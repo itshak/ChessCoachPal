@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "mode": "single-canonical-baseline",
   "baseline": "20261107000000_chesscoachpal_baseline.sql",
-  "baselineSha256": "bc0d240969ea5d45058d2154b4b9162b355e5d6b7c2ceecbf00240663548051c",
+  "baselineSha256": "dcdd4709665d410d6fe23ffbff6c0a13ee70df88c292121333171caf1cb98a75",
   "operatorCutoverRequired": true,
   "baselineRequiredObjects": [
     "students",

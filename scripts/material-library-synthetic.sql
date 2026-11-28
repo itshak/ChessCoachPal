@@ -428,7 +428,7 @@ END
 $library_export_stamp$;
 DO $library_suggestions$
 DECLARE material uuid:='f9000000-0000-4000-8000-000000000002';
- rev bigint; plan jsonb; hit uuid; other uuid;
+ rev bigint; plan jsonb; hit uuid; other uuid; kind_hit uuid; partial_hit uuid; empty_hit uuid; title_hit uuid;
 BEGIN
  SELECT revision INTO STRICT rev FROM public.material_library_state WHERE teacher_id=auth.uid();
  plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'Lucena','',NULL);
@@ -445,6 +445,22 @@ BEGIN
  THEN RAISE EXCEPTION 'SUGGEST_METADATA_ONLY'; END IF;
  IF public.ccp_material_library_classification_suggest(ARRAY[material],'Context only',5) IS DISTINCT FROM plan
  THEN RAISE EXCEPTION 'SUGGEST_NONDETERMINISTIC'; END IF;
+ -- Regression: normalized punctuation/case, complete words only, empty
+ -- normalized phrases excluded, context ranks eligible metadata matches.
+ plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'External-Link','',NULL);
+ kind_hit:=(plan->'collectionIds'->>0)::uuid; rev:=(plan->>'libraryRevision')::bigint;
+ plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'Luc','',NULL);
+ partial_hit:=(plan->'collectionIds'->>0)::uuid; rev:=(plan->>'libraryRevision')::bigint;
+ plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'!!!','',NULL);
+ empty_hit:=(plan->'collectionIds'->>0)::uuid; rev:=(plan->>'libraryRevision')::bigint;
+ plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'Synthetic','',NULL);
+ title_hit:=(plan->'collectionIds'->>0)::uuid; rev:=(plan->>'libraryRevision')::bigint;
+ plan:=public.ccp_material_library_classification_suggest(ARRAY[material],'LUCENA!',20);
+ IF plan->'items'->0->'candidates'->0->>'collectionId' IS DISTINCT FROM hit::text
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(plan->'items'->0->'candidates') e(v) WHERE v->>'collectionId'=kind_hit::text AND v->>'reason'='Collection name matches the verified material kind.')
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(plan->'items'->0->'candidates') e(v) WHERE v->>'collectionId'=title_hit::text AND v->>'reason'='Collection name matches the material title.')
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(plan->'items'->0->'candidates') e(v) WHERE v->>'collectionId' IN (partial_hit::text,empty_hit::text,other::text))
+ THEN RAISE EXCEPTION 'SUGGEST_NORMALIZED_RANKING'; END IF;
  PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),rev,material,hit);
  plan:=public.ccp_material_library_classification_suggest(ARRAY[material],NULL,5);
  IF EXISTS(SELECT 1 FROM jsonb_array_elements(plan->'items'->0->'candidates') e(v) WHERE v->>'collectionId'=hit::text)

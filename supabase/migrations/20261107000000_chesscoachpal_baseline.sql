@@ -20546,22 +20546,34 @@ BEGIN
  IF (SELECT count(*) FROM public.learning_materials m WHERE m.teacher_id=o AND m.id=ANY(p_material_ids)
     AND m.archived_at IS NULL)<>cardinality(p_material_ids)
  THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
- WITH materials AS (
-  SELECT m.id,m.title,m.kind,u.ord FROM unnest(p_material_ids) WITH ORDINALITY u(id,ord)
+ -- Normalize each input once, rather than repeatedly applying ICU and regex
+ -- normalization inside the material x collection cross join. Keep the exact
+ -- match_phrase boundary/empty-phrase semantics and deterministic ranking.
+ WITH materials AS MATERIALIZED (
+  SELECT m.id,u.ord,
+   ' '||btrim(regexp_replace(ccp_library_internal.name_key(m.title),'[[:punct:][:space:]]+',' ','g'))||' ' AS title_text,
+   ' '||btrim(regexp_replace(ccp_library_internal.name_key(replace(m.kind::text,'_',' ')),'[[:punct:][:space:]]+',' ','g'))||' ' AS kind_text
+  FROM unnest(p_material_ids) WITH ORDINALITY u(id,ord)
   JOIN public.learning_materials m ON m.teacher_id=o AND m.id=u.id
  ), collections AS MATERIALIZED (
-  SELECT c.id,c.name,c.display_path,c.sort_path,c.id_path FROM ccp_library_internal.collection_read_rows(o) c
-  WHERE c.archived_at IS NULL
+  SELECT c.id,c.display_path,c.sort_path,c.id_path,
+   btrim(regexp_replace(ccp_library_internal.name_key(c.name),'[[:punct:][:space:]]+',' ','g')) AS phrase
+  FROM ccp_library_internal.collection_read_rows(o) c WHERE c.archived_at IS NULL
+ ), context_text AS MATERIALIZED (
+  SELECT ' '||btrim(regexp_replace(ccp_library_internal.name_key(COALESCE(p_context,'')),'[[:punct:][:space:]]+',' ','g'))||' ' AS value
+ ), metadata_scores AS MATERIALIZED (
+  SELECT m.id AS material_id,c.id,c.display_path,c.sort_path,c.id_path,c.phrase,
+   CASE WHEN strpos(m.title_text,' '||c.phrase||' ')>0 THEN 4 ELSE 0 END AS title_match,
+   CASE WHEN strpos(m.kind_text,' '||c.phrase||' ')>0 THEN 2 ELSE 0 END AS kind_match
+  FROM materials m CROSS JOIN collections c WHERE c.phrase<>''
  ), scores AS (
-  SELECT m.id AS material_id,c.id,c.display_path,c.sort_path,c.id_path,
-   CASE WHEN ccp_library_internal.match_phrase(m.title,c.name) THEN 4 ELSE 0 END AS title_match,
-   CASE WHEN ccp_library_internal.match_phrase(replace(m.kind::text,'_',' '),c.name) THEN 2 ELSE 0 END AS kind_match,
-   CASE WHEN ccp_library_internal.match_phrase(COALESCE(p_context,''),c.name) THEN 1 ELSE 0 END AS context_match
-  FROM materials m CROSS JOIN collections c
-  WHERE NOT EXISTS(SELECT 1 FROM public.material_library_memberships l WHERE l.teacher_id=o AND l.material_id=m.id AND l.collection_id=c.id)
+  SELECT s.*,CASE WHEN strpos(x.value,' '||s.phrase||' ')>0 THEN 1 ELSE 0 END AS context_match
+  FROM metadata_scores s CROSS JOIN context_text x
+  WHERE s.title_match+s.kind_match>0
+   AND NOT EXISTS(SELECT 1 FROM public.material_library_memberships l WHERE l.teacher_id=o AND l.material_id=s.material_id AND l.collection_id=s.id)
  ), ranked AS (
   SELECT s.*,row_number() OVER(PARTITION BY material_id ORDER BY title_match+kind_match+context_match DESC,sort_path,id_path) AS rn
-  FROM scores s WHERE title_match+kind_match>0
+  FROM scores s
  ), candidate_lists AS (
   SELECT material_id,jsonb_agg(jsonb_build_object('collectionId',id,'path',display_path,
    'reason',CASE WHEN title_match>0 THEN 'Collection name matches the material title.'
