@@ -147,6 +147,55 @@ echo "==> verify exact seeded guest sharing exists and old family tokens were ne
 docker exec "$source_db" psql -U postgres -d postgres -tAc \
   "SELECT count(*) FROM public.portal_event_invitations WHERE event_id='b0000000-0000-4000-8000-000000000001' AND status='yes'" | grep -qx 1
 
+echo "==> create populated synthetic material library through authenticated RPCs"
+docker exec -i "$source_db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,request_id,request_hash)
+VALUES('f9100000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000001',
+ 'external_link','Synthetic restore material','https://example.invalid/library-restore',gen_random_uuid(),repeat('b',64));
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claim.sub"='00000000-0000-0000-0000-000000000001';
+SET LOCAL "request.jwt.claim.role"='authenticated';
+SET LOCAL "request.jwt.claims"='{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
+DO $library$
+DECLARE root uuid; child uuid; plan jsonb;
+BEGIN
+ root:=(public.ccp_material_library_collection_create('f9100000-0000-4000-8000-000000000002',0,NULL,
+  'Synthetic restore root')->'collectionIds'->>0)::uuid;
+ child:=(public.ccp_material_library_collection_create('f9100000-0000-4000-8000-000000000003',1,root,
+  'Synthetic archived child')->'collectionIds'->>0)::uuid;
+ PERFORM public.ccp_material_library_membership_add('f9100000-0000-4000-8000-000000000004',2,
+  'f9100000-0000-4000-8000-000000000001',root);
+ PERFORM public.ccp_material_library_membership_add('f9100000-0000-4000-8000-000000000005',3,
+  'f9100000-0000-4000-8000-000000000001',child);
+ plan:=public.ccp_material_library_collection_archive_preview(child,4);
+ PERFORM public.ccp_material_library_collection_archive_commit('f9100000-0000-4000-8000-000000000006',4,child,plan->>'impactDigest',true);
+ IF (SELECT count(*) FROM public.material_library_collections)<>2 OR
+    (SELECT count(*) FROM public.material_library_collections WHERE archived_at IS NOT NULL)<>1 OR
+    (SELECT count(*) FROM public.material_library_memberships)<>2 OR
+    (SELECT revision FROM public.material_library_state)<>5
+ THEN RAISE EXCEPTION 'LIBRARY_RESTORE_SOURCE_NOT_POPULATED'; END IF;
+END
+$library$;
+COMMIT;
+SQL
+
+# Exact row comparisons include stable UUIDs, hierarchy, archive-batch identity,
+# ordering, timestamps, membership links, owner revision and replay receipts.
+library_snapshot(){
+ docker exec -i "$1" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+SELECT jsonb_build_object(
+ 'state',(SELECT jsonb_agg(to_jsonb(t) ORDER BY teacher_id) FROM public.material_library_state t),
+ 'collections',(SELECT jsonb_agg(to_jsonb(t) ORDER BY teacher_id,id) FROM public.material_library_collections t),
+ 'memberships',(SELECT jsonb_agg(to_jsonb(t) ORDER BY teacher_id,collection_id,material_id) FROM public.material_library_memberships t),
+ 'receipts',(SELECT jsonb_agg(to_jsonb(t) ORDER BY teacher_id,request_id) FROM public.material_library_receipts t),
+ 'material',(SELECT to_jsonb(t) FROM public.learning_materials t WHERE id='f9100000-0000-4000-8000-000000000001')
+);
+SQL
+}
+library_snapshot "$source_db" > "$tmp/library-source.json"
+[[ -s "$tmp/library-source.json" ]]
+
 echo "==> upload actual synthetic PNG through Storage API"
 printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==' |
   base64 -d > "$tmp/restore-smoke.png"
@@ -264,6 +313,34 @@ docker exec "$target_db" psql -U postgres -d postgres -tAc \
 docker exec "$target_db" psql -U postgres -d postgres -tAc \
   "SELECT count(*) FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest('test-only-private-demo-key','sha256'),'hex')" | grep -qx 1
 diff -qr "$tmp/source-files" "$tmp/target-files"
+echo "==> compare populated library rows and replay after independent restore"
+library_snapshot "$target_db" > "$tmp/library-target.json"
+cmp "$tmp/library-source.json" "$tmp/library-target.json"
+docker exec -i "$target_db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claim.sub"='00000000-0000-0000-0000-000000000001';
+SET LOCAL "request.jwt.claim.role"='authenticated';
+SET LOCAL "request.jwt.claims"='{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
+DO $library$
+DECLARE receipt jsonb;
+BEGIN
+ receipt:=public.ccp_material_library_collection_create('f9100000-0000-4000-8000-000000000002',0,NULL,
+  'Synthetic restore root');
+ IF receipt->>'replayed'<>'true' OR receipt->>'libraryRevision'<>'1' OR
+    (SELECT revision FROM public.material_library_state)<>5 OR
+    (SELECT count(*) FROM public.material_library_collections)<>2 OR
+    (SELECT count(*) FROM public.material_library_memberships)<>2 OR
+    NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE archived_batch_id='f9100000-0000-4000-8000-000000000006')
+ THEN RAISE EXCEPTION 'RESTORED_LIBRARY_REPLAY_MISMATCH'; END IF;
+END
+$library$;
+COMMIT;
+SQL
+library_snapshot "$target_db" > "$tmp/library-replayed.json"
+cmp "$tmp/library-source.json" "$tmp/library-replayed.json"
+echo "MATERIAL_LIBRARY_POPULATED_RESTORE_OK: exact rows and immutable authenticated replay"
+
 echo "==> assert the destructive restore guard rejects a second run on populated target"
 if docker run --rm --network "container:$target_db" \
   -v "$tmp/target-files:/var/lib/storage" \
