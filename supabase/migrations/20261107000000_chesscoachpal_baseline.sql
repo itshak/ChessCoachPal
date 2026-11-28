@@ -19259,10 +19259,10 @@ BEGIN
  RETURN ccp_library_internal.finish_write(o,p_request_id,'membership_remove',h,0,0,changed,ARRAY[p_collection_id],ARRAY[p_material_id]);
 END
 $library_remove$;
-REVOKE ALL ON FUNCTION public.ccp_material_library_membership_add(uuid,bigint,uuid,uuid),
- public.ccp_material_library_membership_remove(uuid,bigint,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_membership_add(uuid,bigint,uuid,uuid),
- public.ccp_material_library_membership_remove(uuid,bigint,uuid,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_material_library_membership_add(uuid,bigint,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_membership_remove(uuid,bigint,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_membership_add(uuid,bigint,uuid,uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_membership_remove(uuid,bigint,uuid,uuid,boolean) TO authenticated;
 
 CREATE FUNCTION public.ccp_material_library_collection_rename(p_request_id uuid,p_expected_revision bigint,
  p_id uuid,p_name text DEFAULT NULL,p_description text DEFAULT NULL)
@@ -19374,12 +19374,12 @@ CREATE FUNCTION public.ccp_material_library_collection_restore_preview(p_id uuid
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $restore_preview$
  SELECT ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_restore',p_id,p_parent_id,NULL,normalize(btrim(p_root_name),NFC))
 $restore_preview$;
-REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_preview(uuid,uuid,uuid,bigint),
- public.ccp_material_library_collection_archive_preview(uuid,bigint),
- public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_preview(uuid,uuid,uuid,bigint),
- public.ccp_material_library_collection_archive_preview(uuid,bigint),
- public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_preview(uuid,uuid,uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_preview(uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_preview(uuid,uuid,uuid,bigint) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_archive_preview(uuid,bigint) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint) TO authenticated;
 
 -- Densely resequence one active sibling set. All callers hold owner state.
 CREATE FUNCTION ccp_library_internal.resequence(o uuid,parent uuid,node uuid,before_node uuid)
@@ -19465,9 +19465,9 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout=
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_restore',
  p_id,p_parent_id,NULL,p_root_name,p_impact_digest,p_confirmed)
 $restore_commit$;
-REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean),
- public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean),
- public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean),
- public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean),
- public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean) TO authenticated;
