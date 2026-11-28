@@ -6593,6 +6593,11 @@ BEGIN
     pg_column_size(p_tables)>2097152
  THEN RAISE EXCEPTION 'IMPORT_VALIDATION_ERROR' USING ERRCODE='22023'; END IF;
 
+ -- Lock the library before any catalog material writes, matching mutation order.
+ IF p_tables ? 'material_library_collections' OR p_tables ? 'material_library_memberships' THEN
+  PERFORM ccp_library_internal.prepare_portable_restore(v_teacher,p_tables);
+ END IF;
+
  -- Safe deterministic FK order: no untyped table names or arbitrary SQL.
  FOREACH v_table IN ARRAY ARRAY[
    'learning_materials','chess_games','chess_puzzles','chess_drills',
@@ -6759,6 +6764,9 @@ BEGIN
    END LOOP;
    v_counts:=jsonb_set(v_counts,ARRAY[v_table],to_jsonb(v_count),true);
  END LOOP;
+ IF p_tables ? 'material_library_collections' OR p_tables ? 'material_library_memberships' THEN
+  v_counts:=v_counts||ccp_library_internal.apply_portable_restore(v_teacher,p_tables);
+ END IF;
  RETURN v_counts;
 END;
 $restore_chess$;
@@ -19651,3 +19659,109 @@ END
 $template_apply$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean) TO authenticated;
+
+-- Portable teacher backup preserves active organization, not private audit receipts.
+-- Empty same-owner destination or exact existing organization only.
+CREATE FUNCTION ccp_library_internal.prepare_portable_restore(o uuid,p_tables jsonb)
+RETURNS void LANGUAGE plpgsql SET search_path='' AS $library_portable_prepare$
+DECLARE nodes jsonb:=p_tables->'material_library_collections';
+ links jsonb:=p_tables->'material_library_memberships';
+BEGIN
+ IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
+ THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
+ IF jsonb_typeof(nodes) IS DISTINCT FROM 'array' OR jsonb_typeof(links) IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'IMPORT_LIBRARY_REQUIRES_BOTH_TABLES' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(nodes)>2000 OR jsonb_array_length(links)>100000
+ THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(nodes)=0 AND jsonb_array_length(links)=0 THEN RETURN; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(nodes) AS e(v) WHERE jsonb_typeof(v)<>'object') OR
+    EXISTS(SELECT 1 FROM jsonb_array_elements(links) AS e(v) WHERE jsonb_typeof(v)<>'object')
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(nodes) AS e(v) WHERE
+      NOT (v ?& ARRAY['id','teacher_id','parent_id','name','description','sort_order','archived_at','archived_batch_id']) OR
+      EXISTS(SELECT 1 FROM jsonb_object_keys(v) k WHERE k NOT IN
+       ('id','teacher_id','parent_id','name','name_key','description','sort_order','archived_at','archived_batch_id','revision','created_at','updated_at')) OR
+      jsonb_typeof(v->'name')<>'string' OR jsonb_typeof(v->'description')<>'string' OR
+      jsonb_typeof(v->'sort_order')<>'number' OR (v->>'sort_order') !~ '^(0|[1-9][0-9]{0,2})$')
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(links) AS e(v) WHERE
+      NOT (v ?& ARRAY['teacher_id','collection_id','material_id']) OR
+      EXISTS(SELECT 1 FROM jsonb_object_keys(v) k WHERE k NOT IN ('teacher_id','collection_id','material_id','created_at')))
+ THEN RAISE EXCEPTION 'IMPORT_INVALID_LIBRARY_ROW' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(nodes) AS e(v) WHERE v->>'archived_at' IS NOT NULL OR v->>'archived_batch_id' IS NOT NULL)
+ THEN RAISE EXCEPTION 'IMPORT_ARCHIVED_LIBRARY_REQUIRES_OPERATOR' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(nodes||links) AS e(v) WHERE (v->>'teacher_id')::uuid IS DISTINCT FROM o)
+ THEN RAISE EXCEPTION 'IMPORT_LIBRARY_OWNER_MAPPING_REQUIRED' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.material_library_state(teacher_id) VALUES(o) ON CONFLICT DO NOTHING;
+ PERFORM 1 FROM public.material_library_state WHERE teacher_id=o FOR UPDATE;
+END
+$library_portable_prepare$;
+REVOKE ALL ON FUNCTION ccp_library_internal.prepare_portable_restore(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.apply_portable_restore(o uuid,p_tables jsonb)
+RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $library_portable_apply$
+DECLARE nodes jsonb:=p_tables->'material_library_collections';
+ links jsonb:=p_tables->'material_library_memberships';
+ n integer:=jsonb_array_length(nodes); m integer:=jsonb_array_length(links);
+ walked integer; max_depth integer; incoming_nodes jsonb; existing_nodes jsonb;
+ incoming_links jsonb; existing_links jsonb;
+BEGIN
+ IF n=0 AND m=0 THEN RETURN jsonb_build_object('material_library_collections',0,'material_library_memberships',0); END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_to_recordset(nodes) AS c(id uuid,parent_id uuid,name text,description text,sort_order integer,name_key text)
+  WHERE id IS NULL OR id=parent_id OR char_length(name) NOT BETWEEN 1 AND 80 OR name<>normalize(name,NFC) OR
+   ccp_library_internal.name_key(name)='' OR (name_key IS NOT NULL AND name_key IS DISTINCT FROM ccp_library_internal.name_key(name)) OR
+   name ~ U&'[\0001-\001F\007F-\009F\061C\200E\200F\202A-\202E\2066-\2069]' OR char_length(description)>500 OR sort_order NOT BETWEEN 0 AND 249)
+ OR EXISTS(SELECT 1 FROM jsonb_to_recordset(nodes) AS c(id uuid) GROUP BY id HAVING count(*)>1)
+ OR EXISTS(SELECT 1 FROM jsonb_to_recordset(nodes) AS c(parent_id uuid,name text)
+    GROUP BY parent_id,ccp_library_internal.name_key(name) COLLATE "C" HAVING count(*)>1)
+ OR EXISTS(SELECT 1 FROM jsonb_to_recordset(nodes) AS c(parent_id uuid,sort_order integer)
+    GROUP BY parent_id HAVING count(*)>250 OR count(DISTINCT sort_order)<>count(*) OR min(sort_order)<>0 OR max(sort_order)<>count(*)-1)
+ THEN RAISE EXCEPTION 'IMPORT_INVALID_LIBRARY_TREE' USING ERRCODE='22023'; END IF;
+ WITH RECURSIVE incoming AS (
+  SELECT * FROM jsonb_to_recordset(nodes) AS c(id uuid,parent_id uuid)
+ ), tree AS (
+  SELECT id,1 AS depth FROM incoming WHERE parent_id IS NULL
+  UNION ALL SELECT c.id,t.depth+1 FROM incoming c JOIN tree t ON c.parent_id=t.id WHERE t.depth<13
+ ) SELECT count(*)::integer,max(depth) INTO walked,max_depth FROM tree;
+ IF walked<>n OR max_depth>12 THEN RAISE EXCEPTION 'IMPORT_INVALID_LIBRARY_TREE' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_to_recordset(links) AS l(collection_id uuid,material_id uuid)
+    WHERE collection_id IS NULL OR material_id IS NULL OR NOT EXISTS(
+     SELECT 1 FROM jsonb_to_recordset(nodes) AS c(id uuid) WHERE c.id=l.collection_id))
+ OR EXISTS(SELECT 1 FROM jsonb_to_recordset(links) AS l(collection_id uuid,material_id uuid)
+    GROUP BY collection_id,material_id HAVING count(*)>1)
+ OR EXISTS(SELECT 1 FROM jsonb_to_recordset(links) AS l(material_id uuid) GROUP BY material_id HAVING count(*)>100)
+ THEN RAISE EXCEPTION 'IMPORT_INVALID_LIBRARY_MEMBERSHIP' USING ERRCODE='22023'; END IF;
+ -- Preserve archived material references, never revive the material.
+ PERFORM 1 FROM public.learning_materials WHERE teacher_id=o AND id IN(
+    SELECT material_id FROM jsonb_to_recordset(links) AS l(material_id uuid))
+    ORDER BY id FOR SHARE;
+ IF EXISTS(SELECT 1 FROM jsonb_to_recordset(links) AS l(material_id uuid)
+    WHERE NOT EXISTS(SELECT 1 FROM public.learning_materials WHERE teacher_id=o AND id=l.material_id))
+ THEN RAISE EXCEPTION 'IMPORT_LIBRARY_MATERIAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT COALESCE(jsonb_agg(jsonb_build_array(id,parent_id,name,description,sort_order) ORDER BY id),'[]'::jsonb)
+  INTO incoming_nodes FROM jsonb_to_recordset(nodes) AS c(id uuid,parent_id uuid,name text,description text,sort_order integer);
+ SELECT COALESCE(jsonb_agg(jsonb_build_array(collection_id,material_id) ORDER BY collection_id,material_id),'[]'::jsonb)
+  INTO incoming_links FROM jsonb_to_recordset(links) AS l(collection_id uuid,material_id uuid);
+ IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o) OR
+    EXISTS(SELECT 1 FROM public.material_library_memberships WHERE teacher_id=o) THEN
+  SELECT COALESCE(jsonb_agg(jsonb_build_array(id,parent_id,name,description,sort_order) ORDER BY id),'[]'::jsonb)
+   INTO existing_nodes FROM public.material_library_collections WHERE teacher_id=o AND archived_at IS NULL;
+  SELECT COALESCE(jsonb_agg(jsonb_build_array(collection_id,material_id) ORDER BY collection_id,material_id),'[]'::jsonb)
+   INTO existing_links FROM public.material_library_memberships WHERE teacher_id=o;
+  IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o AND archived_at IS NOT NULL)
+   OR incoming_nodes IS DISTINCT FROM existing_nodes OR incoming_links IS DISTINCT FROM existing_links
+  THEN RAISE EXCEPTION 'IMPORT_LIBRARY_EXISTING_STRUCTURE_CONFLICT' USING ERRCODE='23505'; END IF;
+  RETURN jsonb_build_object('material_library_collections',n,'material_library_memberships',m);
+ END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_to_recordset(nodes) AS c(id uuid)
+   JOIN public.material_library_collections existing ON existing.id=c.id)
+ THEN RAISE EXCEPTION 'IMPORT_LIBRARY_OWNER_MAPPING_REQUIRED' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.material_library_collections(id,teacher_id,parent_id,name,name_key,description,sort_order)
+ SELECT id,o,parent_id,name,ccp_library_internal.name_key(name),description,sort_order
+ FROM jsonb_to_recordset(nodes) AS c(id uuid,parent_id uuid,name text,description text,sort_order integer);
+ INSERT INTO public.material_library_memberships(teacher_id,collection_id,material_id)
+ SELECT o,collection_id,material_id FROM jsonb_to_recordset(links) AS l(collection_id uuid,material_id uuid);
+ UPDATE public.material_library_state SET revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=o;
+ RETURN jsonb_build_object('material_library_collections',n,'material_library_memberships',m);
+END
+$library_portable_apply$;
+REVOKE ALL ON FUNCTION ccp_library_internal.apply_portable_restore(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;

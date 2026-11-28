@@ -49,9 +49,15 @@ export function teacherImportPreview(raw:unknown,maxBytes=MAX_MCP_IMPORT_BYTES):
  }
  const protectedKinds=OPERATOR_RESTORE_ONLY.filter(table=>
     Array.isArray(payload.tables[table])&&payload.tables[table].length>0);
+ const libraryCollections=payload.tables.material_library_collections;
+ const archivedLibrary=Array.isArray(libraryCollections)&&libraryCollections.some(row=>row.archived_at!=null||row.archived_batch_id!=null);
  const warnings=[
   "Preview changes no records. Import requires a SHA-256-reviewed, one-transaction tenant-scoped source and never mints guest portal access.",
   "Scoped portal grants in the portable backup contain no token digests; teachers must explicitly reissue grants after restore.",
+  ...(Array.isArray(libraryCollections)&&libraryCollections.length?[
+    "Material library import preserves active same-owner organization into an empty library or accepts an identical existing structure. Cross-owner mapping or restructuring requires a reviewed library import. Private mutation receipts are retained by full operator backups only.",
+  ]:[]),
+  ...(archivedLibrary?["Archived material library branches require an operator-verified full backup restore; automatic import is blocked."]:[]),
   ...(protectedKinds.length?[(
     "This backup includes immutable financial or delivery history ("+
     protectedKinds.join(", ")+"). Automatic restore is blocked until a separately authorized operator preserves and verifies that evidence."

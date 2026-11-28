@@ -41,7 +41,11 @@ test("PARITY:PARITY-portable-chess-backup-restores-typed-content-homework-goals-
  const only=(table:string,field:string,value:string)=>
    (backup.tables[table] as Array<Record<string,unknown>>)
      .filter(row=>row[field]===value);
+ const libraryId=randomUUID();
  const tables={
+   material_library_collections:[{id:libraryId,teacher_id:backup.teacherId,parent_id:null,
+     name:"Portable endgames "+suffix,description:"",sort_order:0,archived_at:null,archived_batch_id:null}],
+   material_library_memberships:[{teacher_id:backup.teacherId,collection_id:libraryId,material_id:materialId}],
    learning_materials:only("learning_materials","id",materialId),
    chess_games:only("chess_games","material_id",materialId),
    training_assignments:only("training_assignments","id",assignmentId),
@@ -72,6 +76,8 @@ test("PARITY:PARITY-portable-chess-backup-restores-typed-content-homework-goals-
  const accepted=await apply.json();
  expect(accepted.ok).toBe(true);
  expect(accepted.counts.learning_materials).toBe(1);
+ expect(accepted.counts.material_library_collections).toBe(1);
+ expect(accepted.counts.material_library_memberships).toBe(1);
  expect(accepted.counts.student_training_plan_revisions).toBe(1);
 
  const replay=await call("ccp_settings_import_apply",{
@@ -79,6 +85,12 @@ test("PARITY:PARITY-portable-chess-backup-restores-typed-content-homework-goals-
  });
  expect(replay.error).toBeUndefined();
  expect(replay.data.counts).toEqual(accepted.counts);
+ const exportedAgain=await page.request.get("/api/settings/export");
+ expect(exportedAgain.status(),await exportedAgain.text()).toBe(200);
+ const organization=(await exportedAgain.json()).tables;
+ expect(organization.material_library_collections).toContainEqual(expect.objectContaining({id:libraryId,parent_id:null,name:"Portable endgames "+suffix}));
+ expect(organization.material_library_memberships).toContainEqual(expect.objectContaining({collection_id:libraryId,material_id:materialId}));
+ expect(organization).not.toHaveProperty("material_library_receipts");
  const materialViaMcp=await call("ccp_learning_materials_get",{materialId});
  expect(materialViaMcp.error).toBeUndefined();
  expect(materialViaMcp.data.chess_games.pgn).toBe(materialInput.details.pgn);

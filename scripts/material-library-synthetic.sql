@@ -137,5 +137,64 @@ BEGIN
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END
 $proof$;
+
+-- Portable same-owner restore through the canonical backup transaction.
+RESET ROLE;
+CREATE TEMP TABLE material_library_portable_fixture(payload jsonb) ON COMMIT DROP;
+GRANT SELECT ON material_library_portable_fixture TO authenticated;
+INSERT INTO material_library_portable_fixture
+SELECT jsonb_build_object(
+ 'material_library_collections',(SELECT jsonb_agg(to_jsonb(c) ORDER BY id) FROM public.material_library_collections c
+   WHERE teacher_id='00000000-0000-0000-0000-000000000001'),
+ 'material_library_memberships',(SELECT jsonb_agg(to_jsonb(m) ORDER BY collection_id,material_id) FROM public.material_library_memberships m
+   WHERE teacher_id='00000000-0000-0000-0000-000000000001'));
+DELETE FROM public.material_library_memberships WHERE teacher_id='00000000-0000-0000-0000-000000000001';
+DELETE FROM public.material_library_collections WHERE teacher_id='00000000-0000-0000-0000-000000000001';
+DELETE FROM public.material_library_receipts WHERE teacher_id='00000000-0000-0000-0000-000000000001';
+DELETE FROM public.material_library_state WHERE teacher_id='00000000-0000-0000-0000-000000000001';
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+DO $library_portable$
+DECLARE p jsonb; r jsonb; bad jsonb; current_rev bigint;
+BEGIN
+ SELECT payload INTO STRICT p FROM material_library_portable_fixture;
+ r:=public.ccp_teacher_backup_restore(p,NULL,repeat('1',64));
+ IF r->'counts'->>'material_library_collections'<>'5' OR r->'counts'->>'material_library_memberships'<>'1' OR
+    (SELECT count(*) FROM public.material_library_collections)<>5 OR (SELECT count(*) FROM public.material_library_memberships)<>1
+ THEN RAISE EXCEPTION 'PORTABLE_LIBRARY_COUNT'; END IF;
+ SELECT revision INTO current_rev FROM public.material_library_state;
+ IF current_rev<>1 THEN RAISE EXCEPTION 'PORTABLE_LIBRARY_REVISION'; END IF;
+ IF public.ccp_teacher_backup_restore(p,NULL,repeat('1',64)) IS DISTINCT FROM r OR
+    public.ccp_teacher_backup_restore(p,NULL,repeat('2',64)) IS DISTINCT FROM r OR
+    (SELECT revision FROM public.material_library_state)<>current_rev
+ THEN RAISE EXCEPTION 'PORTABLE_LIBRARY_REPLAY'; END IF;
+ bad:=jsonb_set(p,'{material_library_collections,0,name}','"Unexpected rename"');
+ BEGIN
+  PERFORM public.ccp_teacher_backup_restore(bad,NULL,repeat('3',64));
+  RAISE EXCEPTION 'PORTABLE_LIBRARY_OVERWRITE_ACCEPTED';
+ EXCEPTION WHEN unique_violation OR invalid_parameter_value THEN NULL; END;
+ bad:=jsonb_set(p,'{material_library_collections,0,archived_at}','"2026-11-01T00:00:00Z"');
+ BEGIN
+  PERFORM public.ccp_teacher_backup_restore(bad,NULL,repeat('4',64));
+  RAISE EXCEPTION 'PORTABLE_LIBRARY_ARCHIVE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM<>'IMPORT_ARCHIVED_LIBRARY_REQUIRES_OPERATOR' THEN RAISE; END IF;
+ END;
+ bad:=jsonb_set(p,'{material_library_memberships,0,material_id}',to_jsonb(gen_random_uuid()));
+ BEGIN
+  PERFORM public.ccp_teacher_backup_restore(bad,NULL,repeat('5',64));
+  RAISE EXCEPTION 'PORTABLE_LIBRARY_FOREIGN_MATERIAL_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF EXISTS(SELECT 1 FROM public.teacher_backup_import_receipts WHERE teacher_id=auth.uid()
+   AND digest IN (repeat('3',64),repeat('4',64),repeat('5',64))) OR
+    (SELECT revision FROM public.material_library_state)<>current_rev
+ THEN RAISE EXCEPTION 'PORTABLE_LIBRARY_FAILURE_NOT_ATOMIC'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
+ BEGIN
+  PERFORM public.ccp_teacher_backup_restore(p,NULL,repeat('6',64));
+  RAISE EXCEPTION 'PORTABLE_LIBRARY_FOREIGN_OWNER_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END
+$library_portable$;
 RESET ROLE;
 ROLLBACK;
