@@ -3,8 +3,9 @@ import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {libraryRevision,LIBRARY_REVIEW_LIMIT} from "@/lib/material-library-review-contract";
 import {libraryReadRequestSchema,libraryCollectionSchema,libraryMaterialSummarySchema,libraryExportRowSchema,
- type LibraryReadRequest} from "@/lib/material-library-read-contract";
+ libraryLocale,librarySuggestionResultSchema,type LibraryReadRequest} from "@/lib/material-library-read-contract";
 import {MaterialLibraryError} from "@/lib/server/material-library-mutations";
+import {libraryStarterTemplates} from "@/lib/material-library-templates";
 import {libraryFilterDigest,openLibraryCursor,sealLibraryCursor} from "@/lib/server/material-library-cursor";
 type Db=SupabaseClient;
 const fail=(code:ConstructorParameters<typeof MaterialLibraryError>[0],status:number):never=>{throw new MaterialLibraryError(code,status);};
@@ -83,6 +84,36 @@ export async function readMaterialLibrary(db:Db,owner:string,raw:LibraryReadRequ
   return publicPage(await pageRpc(db,owner,"ccp_material_library_materials_list",{
    p_view:a.view,p_collection_id:a.collectionId??null,p_descendants:a.descendants??false,p_kind:a.kind??null,
    p_query:a.query?.trim()||null,p_archive:a.archive,p_include_archived_collection:a.includeArchivedCollection??false},a,libraryMaterialSummarySchema,now));
+ }
+ case "templates_list":{
+  const {data:profile,error:profileError}=await db.from("teachers").select("preferred_locale").eq("id",owner).maybeSingle();
+  if(profileError)return fail("RETRYABLE_CONFLICT",503);
+  if(!profile)return fail("UNAUTHENTICATED",401);
+  const locale=libraryLocale.safeParse(profile.preferred_locale);
+  const selected=r.input.locale??(locale.success?locale.data:"en");
+  const {data,error}=await db.from("material_library_state").select("revision").eq("teacher_id",owner).maybeSingle();
+  if(error)return fail("RETRYABLE_CONFLICT",503);
+  const revision=libraryRevision.safeParse(data?.revision??0);
+  if(!revision.success)return fail("RETRYABLE_CONFLICT",503);
+  return {templates:libraryStarterTemplates(selected),libraryRevision:revision.data};
+ }
+ case "classification_suggest":{
+  const a=r.input;
+  const {data,error}=await db.rpc("ccp_material_library_classification_suggest",{
+   p_material_ids:a.materialIds,p_context:a.context??null,p_limit:a.limit});
+  if(error){
+   if(error.message==="NOT_FOUND")return fail("NOT_FOUND",404);
+   if(error.message==="UNAUTHENTICATED")return fail("UNAUTHENTICATED",401);
+   if(error.code==="22023")return fail("INVALID_INPUT",400);
+   return fail("RETRYABLE_CONFLICT",503);
+  }
+  if(Buffer.byteLength(JSON.stringify(data),"utf8")>LIBRARY_REVIEW_LIMIT)return fail("LIMIT_EXCEEDED",413);
+  const result=librarySuggestionResultSchema.safeParse(data);
+  if(!result.success||result.data.items.length!==a.materialIds.length||
+    result.data.items.some((item,i)=>item.materialId.toLowerCase()!==a.materialIds[i].toLowerCase()||
+     item.candidates.length>a.limit||new Set(item.candidates.map(c=>c.collectionId)).size!==item.candidates.length))
+   return fail("RETRYABLE_CONFLICT",503);
+  return result.data;
  }
  case "export_page":{
   const a=r.input;

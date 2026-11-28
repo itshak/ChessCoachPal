@@ -32,7 +32,7 @@ export const libraryExportRowSchema=z.discriminatedUnion("type",[
   sortOrder:z.number().int().min(0).max(249),archivedAt:z.iso.datetime({offset:true}).nullable(),archiveBatchId:nullableUuid}).strict(),
  z.object({type:z.literal("membership"),collectionSourceId:uuid,materialSourceId:uuid}).strict(),
 ]);
-const templateNode=z.object({key:z.string().min(1).max(64),parentKey:z.string().min(1).max(64).nullable(),
+export const libraryTemplateNodeSchema=z.object({key:z.string().min(1).max(64),parentKey:z.string().min(1).max(64).nullable(),
  name,description,order:z.number().int().min(0).max(99)}).strict();
 export const libraryMovePreviewSchema=z.object({...expected,id:uuid,parentId:nullableUuid,beforeId:nullableUuid}).strict();
 export const libraryArchivePreviewSchema=z.object({...expected,id:uuid}).strict();
@@ -41,7 +41,7 @@ export const libraryRestorePreviewSchema=z.object({...expected,id:uuid,rootName:
 export const libraryRestructurePreviewSchema=z.object({...expected,changes:z.array(change).min(1).max(100)}).strict();
 export const libraryTemplatePreviewSchema=z.object({...expected,templateId:z.enum(["topics","levels","course"]),
  version:z.number().int().positive().max(2147483647),locale:z.enum(["en","he","ru"]),parentId:nullableUuid,
- nodes:z.array(templateNode).min(1).max(100)}).strict();
+ nodes:z.array(libraryTemplateNodeSchema).min(1).max(100)}).strict();
 export const libraryImportPreviewSchema=z.object({...expected,format:z.literal("library-v1"),
  rows:z.array(libraryExportRowSchema).min(1).max(100),materialMappings:mappings,collectionMappings:mappings}).strict();
 export const LIBRARY_REVIEW_LIMIT=2*1024*1024;
