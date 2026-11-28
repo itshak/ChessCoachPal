@@ -4,6 +4,7 @@ import {formatLocalizedInstantDate} from "@/i18n/date-time";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {useLessonDrafts,type LessonDecision as Decision} from "./LessonDraftProvider";
 import {useLocale,useTranslations} from "next-intl";
 import type { DailyCombinedCommitInput } from "@/lib/server/daily-lesson-combined";
 
@@ -26,10 +27,11 @@ async function combinedRequest<T>(action:"preview"|"commit",payload:object):Prom
 }
 type Pin={sessionId:string;workplaceId:string|null};
 type Register={student_id:string;status:string;note:string;updated_at:string|null};
-type Decision={studentId:string;status:""|"present"|"absent"|"late"|"excused";
- note:string;expectedUpdatedAt:string|null};
-const select="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-2 text-foreground";
+const select="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-2 min-h-11 text-base text-foreground";
 const statuses=["present","absent","late","excused"] as const;
+function revisionOf(roster:Roster,decisions:Record<string,Decision>){
+ return JSON.stringify([roster.updatedAt,roster.participants.map(p=>[p.studentId,decisions[p.studentId]?.expectedUpdatedAt??null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
+}
 
 async function api<T>(action:string,args:Record<string,unknown>={},fallback="Unable to load lesson"):Promise<T>{
  const res=await fetch("/api/agent/v1",{
@@ -66,6 +68,16 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
  const [taught,setTaught]=useState<string[]>([]);
  const [review,setReview]=useState<CombinedReview|null>(null);
  const [combinedKey,setCombinedKey]=useState<string|null>(null);
+ const getDrafts=useLessonDrafts((pinned?"exact:":"general:")+(pinned?.workplaceId??workplaceId??"all"));
+ const [dirty,setDirty]=useState(false);
+ const [draftNotice,setDraftNotice]=useState("");
+ // Keep uncommitted edits in the owner-scoped layout, not persistent storage.
+ // Never store a reviewed payload, replay key or confirmation.
+ useEffect(()=>{
+  if(!dirty||busy||!roster||roster.sessionId!==sessionId)return;
+  getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote,
+   ...(pinned?{material:{enabled:withMaterial,query:materialQuery,choices:materialChoices,id:materialId,taught}}:{})});
+ },[dirty,busy,roster,sessionId,decisions,lessonNote,pinned,withMaterial,materialQuery,materialChoices,materialId,taught,getDrafts]);
  const clearApproval=useCallback(()=>{setConfirmed(false);setReview(null);setCombinedKey(null);},[]);
 
  // A slow roster read must never replace the learner decisions for a newer
@@ -92,7 +104,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
 
  const refresh=useCallback(async(id:string)=>{
   const generation=++rosterLoad.current;
-  clearApproval();setTaught([]);
+  clearApproval();
   if(!id){setRoster(null);setDecisions({});return;}
   let details:Roster,register:Register[];
   try{
@@ -117,7 +129,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   setError("");
   const current=new Map(register.map(x=>[x.student_id,x]));
   setRoster(details);
-  setDecisions(Object.fromEntries(details.participants.map(p=>{
+  const savedDecisions=Object.fromEntries(details.participants.map(p=>{
     const r=current.get(p.studentId);
     return [p.studentId,{
      studentId:p.studentId,
@@ -126,9 +138,20 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
      note:r?.note??"",
      expectedUpdatedAt:r?.updated_at??null,
     }];
-  })));
+  }));
+  const drafts=getDrafts(),draft=drafts.get(id);
+  const valid=draft&&draft.revision===revisionOf(details,savedDecisions);
+  if(valid){
+   setDecisions(draft.decisions);setLessonNote(draft.lessonNote);setDirty(true);setDraftNotice(t("draftRestored"));
+   setWithMaterial(draft.material?.enabled??false);setMaterialQuery(draft.material?.query??"");
+   setMaterialChoices(draft.material?.choices??null);setMaterialId(draft.material?.id??"");setTaught(draft.material?.taught??[]);
+  }else{
+   if(draft)drafts.delete(id);
+   setDecisions(savedDecisions);setLessonNote("");setDirty(false);setDraftNotice(draft?t("draftChanged"):"");
+   setWithMaterial(false);setMaterialQuery("");setMaterialChoices(null);setMaterialId("");setTaught([]);
+  }
   setConfirmed(false);
- },[pinned,readExact,t,toUserError,clearApproval]);
+ },[pinned,readExact,t,toUserError,clearApproval,getDrafts]);
  const refreshSessions=useCallback(async()=>{
   const items=await api<Session[]>("sessions.list",{workplaceId},t("loadFailed"));
   setSessions(items);
@@ -141,7 +164,17 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   void refresh(sessionId);
  },[sessionId,refresh]);
 
+ function switchLesson(id:string){
+  if(id===sessionId||busy)return;
+  if(roster&&dirty&&roster.sessionId===sessionId){
+   getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote});
+  }
+  rosterLoad.current++;setRoster(null);setDecisions({});setSessionId(id);
+  setLessonNote("");setDirty(false);setDraftNotice("");clearApproval();setNotice("");setError("");
+ }
+
  function change(studentId:string,patch:Partial<Decision>){
+  setDirty(true);
   setDecisions(old=>({...old,[studentId]:{...old[studentId],...patch}}));
   if(patch.status==="absent"||patch.status==="excused"||patch.status==="")
    setTaught(old=>old.filter(id=>id!==studentId));
@@ -181,7 +214,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   setBusy(true);setError("");setNotice("");
   try{
    await combinedRequest("commit",{...review.proposed,requestId:combinedKey,confirmed:true});
-   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setTaught([]);clearApproval();
+   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setTaught([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
   }catch(e){
    // Unknown connection/result keeps the identical reviewed payload and key
    // for replay. A typed refusal requires a separate review.
@@ -226,9 +259,10 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
    }
    setNotice(complete?t("committed"):t("attendanceSaved"));
    setConfirmed(false);
+   getDrafts().delete(roster.sessionId);setDirty(false);setDraftNotice("");
    if(complete)setLessonNote("");
    if(pinned&&complete)setRoster(null);
-   else await refresh(roster.sessionId);
+   else {await refresh(roster.sessionId);if(!complete&&lessonNote.trim()){setLessonNote(lessonNote);setDirty(true);}}
   }catch(e){if(pinned){setRoster(null);setConfirmed(false);}
    setError(e instanceof ExactReviewError?e.message:toUserError(e, t("attendanceFailed")));}
   finally{setBusy(false);}
@@ -240,13 +274,15 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   else await commit(true);
  }
 
- return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-5 space-y-4">
+ return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-5 text-[15px] leading-relaxed">
   <header>
    <h2 className="text-lg font-semibold">{t("title")}</h2>
    <p className="text-sm text-muted">{t("description")}</p>
   </header>
   {error&&<p role="alert" className="text-error">{error}</p>}
   {notice&&<p role="status" className="text-success">{notice}</p>}
+  {draftNotice&&<p role="status" className="text-muted">{draftNotice}</p>}
+  <p className="text-sm text-muted">{t("draftLocal")}</p>
   {!pinned&&<button type="button" disabled={busy} className="text-sm underline"
    onClick={()=>void refreshSessions().catch(e=>setError(String(e)))}>
    {t("refresh")}
@@ -257,9 +293,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   </button>
   {pinned? <p>{t("exactMode")}{roster&&<>{" "}<bdi dir="auto">{roster.title}</bdi></>}</p>: <label className="block">{t("lesson")}
    <select className={select} aria-label={t("lessonToComplete")} value={sessionId}
-     onChange={e=>{rosterLoad.current++;setRoster(null);setDecisions({});
-      setSessionId(e.target.value);setLessonNote("");setConfirmed(false);
-      setNotice("");setError("");}}>
+     disabled={busy} onChange={e=>switchLesson(e.target.value)}>
     {!sessions.length&&<option value="">{t("noSessions")}</option>}
     {sessions.map(s=><option value={s.id} key={s.id}>
      {s.title} · {formatLocalizedInstantDate(s.starts_at,locale,s.sessionTimeZone)} · {statusName(s.status)}
@@ -270,7 +304,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
    <p className="text-sm font-medium">{t("frozenRoster",{count:roster.participants.length,status:statusName(roster.status)})}</p>
    {roster.participants.map(person=>{
     const decision=decisions[person.studentId];
-    return <div key={person.studentId} data-roster-student-id={person.studentId} className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border border-border p-3 sm:grid-cols-2">
+    return <div key={person.studentId} data-roster-student-id={person.studentId} className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-2">
      <label><bdi dir="auto">{person.name}</bdi>: {t("attendance")}
       <select className={select} aria-label={t("attendanceFor",{name:person.name})} data-student-id={person.studentId}
        disabled={Boolean(pinned)&&busy} value={decision?.status??""} required onChange={e=>change(person.studentId,{
@@ -287,26 +321,26 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     </div>;
    })}
    <label className="block">{t("sharedNote")}
-    <textarea className={select} maxLength={10000} rows={2} disabled={Boolean(pinned)&&busy} value={lessonNote}
-     onChange={e=>{setLessonNote(e.target.value);clearApproval();}}/>
+    <textarea className={select} maxLength={10000} rows={4} disabled={Boolean(pinned)&&busy} value={lessonNote}
+     onChange={e=>{setLessonNote(e.target.value);setDirty(true);clearApproval();}}/>
    </label>
    {pinned&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
     <legend className="font-medium">{t("combinedHeading")}</legend>
     <label className="flex gap-2 items-center">
-     <input type="checkbox" checked={withMaterial} onChange={e=>{setWithMaterial(e.target.checked);clearApproval();}}/>
+     <input type="checkbox" checked={withMaterial} onChange={e=>{setDirty(true);setWithMaterial(e.target.checked);clearApproval();}}/>
      {t("combinedUseMaterial")}
     </label>
     {withMaterial&&<>
      <label className="block">{t("combinedSearchLabel")}
       <input className={select} maxLength={120} value={materialQuery}
-       onChange={e=>setMaterialQuery(e.target.value)}
+       onChange={e=>{setDirty(true);setMaterialQuery(e.target.value);}}
        onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchMaterial();}}}/>
      </label>
      <button type="button" className="underline" onClick={()=>void searchMaterial()}>{t("combinedSearch")}</button>
      {materialChoices&&<>
       {!materialChoices.materials.length?<p role="status">{t("combinedNoMaterial")}</p>:
        <label className="block">{t("combinedMaterial")}
-        <select className={select} value={materialId} onChange={e=>{setMaterialId(e.target.value);clearApproval();}}>
+        <select className={select} value={materialId} onChange={e=>{setDirty(true);setMaterialId(e.target.value);clearApproval();}}>
          <option value="">{t("combinedChooseMaterial")}</option>
          {materialChoices.materials.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}
         </select>
@@ -318,7 +352,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
       {roster.participants.map(p=><label className="flex gap-2 items-center" key={p.studentId}>
        <input type="checkbox" checked={taught.includes(p.studentId)}
         disabled={!["present","late"].includes(decisions[p.studentId]?.status??"")}
-        onChange={e=>{setTaught(old=>e.target.checked?[...old,p.studentId]:old.filter(id=>id!==p.studentId));clearApproval();}}/>
+        onChange={e=>{setDirty(true);setTaught(old=>e.target.checked?[...old,p.studentId]:old.filter(id=>id!==p.studentId));clearApproval();}}/>
        <bdi dir="auto">{p.name}</bdi>
       </label>)}
      </fieldset>

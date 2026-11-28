@@ -29,7 +29,12 @@ test("fresh database retained owner opens the dashboard with default workspace a
     await page.locator('form input[type="password"]').fill(password);
     await page.locator('form button[type="submit"]').click();
     await page.waitForURL("**/dashboard",{timeout:20000});
-    await expect(page.getByRole("heading",{level:1})).toContainText(displayName);
+    await expect(page.locator(".ccp-home-page")).toBeVisible();
+    await expect(page.getByRole("heading",{level:1})).toHaveText("Home");
+    const account=page.getByRole("button",{name:"Account menu"});
+    await expect(account).toHaveAttribute("title",displayName);
+    await account.click();
+    await expect(page.getByText(displayName,{exact:true})).toBeVisible();
     const context=await page.request.get("/api/teacher/context");
     expect(context.status()).toBe(200);
     expect(await context.json()).toMatchObject({

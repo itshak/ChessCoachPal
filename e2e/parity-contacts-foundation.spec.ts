@@ -194,12 +194,13 @@ test("PARITY:PARITY-contact-ui shows an MCP-created contact in the localized tea
 test("PARITY:PARITY-contact-navigation has no legacy Family editor",async({page})=>{
   await signInAsTeacher(page);
   await page.goto("/dashboard");
-  await page.locator("nav button[aria-expanded]").first().click();
-  // Desktop navigation may render the secondary links inline instead of a
-  // More popover, depending on viewport. Assert the destination, not layout.
-  await expect(page.locator('nav a[href="/contacts"]').first()).toBeAttached();
-  await expect(page.locator('nav a[href="/families"]')).toHaveCount(0);
-  await page.goto("/contacts");
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator(".ccp-shell-sidebar").getByRole("button",{name:"More coaching options"}).click();
+  const menu=page.getByRole("dialog",{name:"More",exact:true});
+  await expect(menu.getByRole("link",{name:"Contacts & Guardians"})).toBeVisible();
+  await expect(page.locator('a[href="/families"]')).toHaveCount(0);
+  await menu.getByRole("link",{name:"Contacts & Guardians"}).click();
+  await expect(page).toHaveURL(/\/contacts$/);
   await expect(page.locator("h1")).toContainText("Contacts");
   // No compatibility UI survives the pre-v1 cutover.
   const obsolete=await page.request.get("/families");
