@@ -20465,3 +20465,56 @@ END
 $library_export_page$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_export_page(boolean,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_export_page(boolean,integer,integer) TO authenticated;
+
+-- Conservative, deterministic candidate retrieval. Context never qualifies
+-- a candidate on its own; only verified material title/kind can do so.
+CREATE FUNCTION ccp_library_internal.match_phrase(p_text text,p_phrase text)
+RETURNS boolean LANGUAGE sql IMMUTABLE STRICT SET search_path='' AS $library_match_phrase$
+ SELECT char_length(p_phrase)>0 AND strpos(
+  ' '||btrim(regexp_replace(ccp_library_internal.name_key(p_text),'[[:punct:][:space:]]+',' ','g'))||' ',
+  ' '||btrim(regexp_replace(ccp_library_internal.name_key(p_phrase),'[[:punct:][:space:]]+',' ','g'))||' ')>0
+ AND btrim(regexp_replace(ccp_library_internal.name_key(p_phrase),'[[:punct:][:space:]]+',' ','g'))<>''
+$library_match_phrase$;
+REVOKE ALL ON FUNCTION ccp_library_internal.match_phrase(text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_material_library_classification_suggest(p_material_ids uuid[],p_context text,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $library_suggest$
+DECLARE o uuid:=auth.uid(); rev bigint:=ccp_library_internal.read_revision(o,0,p_limit); result jsonb;
+BEGIN
+ IF p_material_ids IS NULL OR cardinality(p_material_ids) NOT BETWEEN 1 AND 20 OR p_limit>20
+ OR char_length(p_context)>500 OR array_position(p_material_ids,NULL::uuid) IS NOT NULL
+ OR (SELECT count(DISTINCT x) FROM unnest(p_material_ids) AS e(x))<>cardinality(p_material_ids)
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF (SELECT count(*) FROM public.learning_materials m WHERE m.teacher_id=o AND m.id=ANY(p_material_ids)
+    AND m.archived_at IS NULL)<>cardinality(p_material_ids)
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ WITH materials AS (
+  SELECT m.id,m.title,m.kind,u.ord FROM unnest(p_material_ids) WITH ORDINALITY u(id,ord)
+  JOIN public.learning_materials m ON m.teacher_id=o AND m.id=u.id
+ ), collections AS MATERIALIZED (
+  SELECT c.id,c.name,c.display_path,c.sort_path,c.id_path FROM ccp_library_internal.collection_read_rows(o) c
+  WHERE c.archived_at IS NULL
+ ), scores AS (
+  SELECT m.id AS material_id,c.id,c.display_path,c.sort_path,c.id_path,
+   CASE WHEN ccp_library_internal.match_phrase(m.title,c.name) THEN 4 ELSE 0 END AS title_match,
+   CASE WHEN ccp_library_internal.match_phrase(replace(m.kind::text,'_',' '),c.name) THEN 2 ELSE 0 END AS kind_match,
+   CASE WHEN ccp_library_internal.match_phrase(COALESCE(p_context,''),c.name) THEN 1 ELSE 0 END AS context_match
+  FROM materials m CROSS JOIN collections c
+  WHERE NOT EXISTS(SELECT 1 FROM public.material_library_memberships l WHERE l.teacher_id=o AND l.material_id=m.id AND l.collection_id=c.id)
+ ), ranked AS (
+  SELECT s.*,row_number() OVER(PARTITION BY material_id ORDER BY title_match+kind_match+context_match DESC,sort_path,id_path) AS rn
+  FROM scores s WHERE title_match+kind_match>0
+ ), candidate_lists AS (
+  SELECT material_id,jsonb_agg(jsonb_build_object('collectionId',id,'path',display_path,
+   'reason',CASE WHEN title_match>0 THEN 'Collection name matches the material title.'
+   ELSE 'Collection name matches the verified material kind.' END) ORDER BY rn) AS candidates
+  FROM ranked WHERE rn<=p_limit GROUP BY material_id
+ )
+ SELECT jsonb_build_object('libraryRevision',rev,'items',COALESCE(jsonb_agg(jsonb_build_object(
+  'materialId',m.id,'candidates',COALESCE(c.candidates,'[]'::jsonb),'uncategorizedAllowed',true) ORDER BY m.ord),'[]'::jsonb))
+ INTO result FROM materials m LEFT JOIN candidate_lists c ON c.material_id=m.id;
+ RETURN result;
+END
+$library_suggest$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_classification_suggest(uuid[],text,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_classification_suggest(uuid[],text,integer) TO authenticated;

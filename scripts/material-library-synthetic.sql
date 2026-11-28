@@ -426,5 +426,37 @@ BEGIN
  THEN RAISE EXCEPTION 'READ_EXPORT_MATERIAL_STAMP'; END IF;
 END
 $library_export_stamp$;
+DO $library_suggestions$
+DECLARE material uuid:='f9000000-0000-4000-8000-000000000002';
+ rev bigint; plan jsonb; hit uuid; other uuid;
+BEGIN
+ SELECT revision INTO STRICT rev FROM public.material_library_state WHERE teacher_id=auth.uid();
+ plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'Lucena','',NULL);
+ hit:=(plan->'collectionIds'->>0)::uuid;
+ rev:=(plan->>'libraryRevision')::bigint;
+ plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'Context only','',NULL);
+ other:=(plan->'collectionIds'->>0)::uuid;
+ rev:=(plan->>'libraryRevision')::bigint;
+ plan:=public.ccp_material_library_classification_suggest(ARRAY[material],'Context only',5);
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(plan->'items'->0->'candidates') e(v) WHERE v->>'collectionId'=hit::text)
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(plan->'items'->0->'candidates') e(v) WHERE v->>'collectionId'=other::text)
+ OR plan->'items'->0->>'uncategorizedAllowed'<>'true'
+ OR (SELECT revision FROM public.material_library_state WHERE teacher_id=auth.uid())<>rev
+ THEN RAISE EXCEPTION 'SUGGEST_METADATA_ONLY'; END IF;
+ IF public.ccp_material_library_classification_suggest(ARRAY[material],'Context only',5) IS DISTINCT FROM plan
+ THEN RAISE EXCEPTION 'SUGGEST_NONDETERMINISTIC'; END IF;
+ PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),rev,material,hit);
+ plan:=public.ccp_material_library_classification_suggest(ARRAY[material],NULL,5);
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(plan->'items'->0->'candidates') e(v) WHERE v->>'collectionId'=hit::text)
+ THEN RAISE EXCEPTION 'SUGGEST_EXISTING_MEMBERSHIP'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
+ BEGIN
+  PERFORM public.ccp_material_library_classification_suggest(ARRAY[material],NULL,5);
+  RAISE EXCEPTION 'SUGGEST_FOREIGN_MATERIAL';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM<>'NOT_FOUND' THEN RAISE; END IF;
+ END;
+END
+$library_suggestions$;
 RESET ROLE;
 ROLLBACK;
