@@ -41,3 +41,6 @@
 - [x] Integrate candidate collection navigation, selection, material placements and management/review controls into existing responsive materials catalog; preserve existing provider/evidence areas.
 - [ ] Verify exact candidate UI, browser parity, localization and boundary/performance evidence. Advanced bulk/import and descendant rename map currently use typed JSON editors; refine coach-facing controls if acceptance requires it.
 - [ ] Independent exact successor review and protected-base permit, then all green checks, canonical specs/status and archive. No completion claim until these gates pass.
+
+- [x] Wire maximum-capacity disposable SQL performance and rejection proof to E2E workflow; run still required.
+- [x] Add localized UI creation/read-back and desktop/mobile browser acceptance assertions; run still required.

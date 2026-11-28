@@ -91,8 +91,16 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
   expect(invalid.status()).toBe(400);
   expect((await call("ccp_material_library_collections_list",{teacherId:owner})).error?.code).toBe("INVALID_INPUT");
   await page.goto("/learning");
+  await expect(page.getByRole("region",{name:"Collections",exact:true})).toBeVisible();
   const nav=page.getByRole("region",{name:"Collections",exact:true});
   await expect(nav).toBeVisible();
+  await nav.getByRole("button",{name:"New collection",exact:true}).click();
+  const edit=nav.getByRole("region",{name:"New collection",exact:true});
+  await edit.getByLabel("Collection name", {exact:true}).fill("UI collection");
+  await edit.getByRole("button",{name:"Save collection",exact:true}).click();
+  await expect(nav.getByRole("status").filter({hasText:"Library updated."})).toBeVisible();
+  const ui=await model("ccp_material_library_collection_resolve",{ref:{name:"UI collection"}});
+  expect(ui.resolution).toBe("unique");
   await nav.getByRole("button",{name:"Expand Rook endings"}).click();
   await nav.getByRole("button",{name:/Lucena restored/}).click();
   const record=page.locator("[data-material-id='"+materialId+"'] button");

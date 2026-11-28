@@ -96,6 +96,7 @@ export function LearningMaterialsCatalog(){
        setItems(data.items.map(m=>({id:m.id,kind:m.kind,title:m.title,description:"",source_url:null,revision:m.revision,
         archived_at:m.archivedAt,chess_games:null,chess_puzzles:null,chess_drills:null,chess_study_chapters:null})));
        setTotal(data.items.length);setNextCursor(data.nextCursor);setNextOffset(null);setLoading(false);
+       if(selectedRef.current&&!data.items.some(m=>m.id===selectedRef.current)){setSelectedId(null);selectedRef.current=null;setScopedDetail(null);}
        const activeId=selectedRef.current;
        if(activeId&&data.items.some(m=>m.id===activeId)){
         const response=await fetch("/api/training/materials?id="+encodeURIComponent(activeId),{cache:"no-store"});
@@ -220,7 +221,7 @@ export function LearningMaterialsCatalog(){
       const data=await response.json();
       if(!response.ok)throw new Error(toUserError(data, t("createError")));
       setStatus(editing?t("corrected"):t("saved"));
-      if(data?.material?.id)setSelectedId(data.material.id);
+      if(data?.material?.id){setSelectedId(data.material.id);selectedRef.current=data.material.id;if(scoped)setScopedDetail(data.material);}
       setEditing(null);setFormOpen(false);
       setTitle("");setDescription("");setPgn("");setFen("");setInstructions("");
       setSourceUrl("");setStudyId("");setChapterId("");setThemes("");setSolution("");

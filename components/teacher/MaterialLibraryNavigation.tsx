@@ -108,6 +108,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  const [renames,setRenames]=useState("[]"),[plan,setPlan]=useState<Plan|null>(null),[commitName,setCommitName]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const requestId=useRef<string|null>(null);
+ const [editRevision,setEditRevision]=useState<number|null>(null);
  const current=view.collection??null;
  const active=current&&!current.archivedAt;
  const latest=async()=> (await libraryCall<Page<LibraryCollection>>("collections_list",{limit:1})).libraryRevision;
@@ -115,7 +116,17 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  function begin(mode:Editor){setEditor(mode);setName(mode==="rename"||mode==="restore"?current?.name??"":"");
   setDescription(mode==="rename"?current?.description??"":"");setParent(mode==="move"||mode==="restore"?null:active?current:null);
   setBefore(null);setRenames("[]");setJson(mode==="bulk"?"[]":"");setMappings("[]");setCollectionMappings("[]");setTemplate(null);setNodes([]);
-  clearReview();setError("");setNotice("");
+  clearReview();setError("");setNotice("");setEditRevision(null);setBusy(true);
+  void (async()=>{
+   const revision=await latest();
+   if((mode==="restore"||mode==="move")&&current?.parentId){
+    const result=await libraryCall<{collection:LibraryCollection;libraryRevision:number}>("collection_get",{id:current.parentId});
+    if(result.libraryRevision!==revision)throw new LibraryClientError("STALE_REVISION");
+    if(!result.collection.archivedAt)setParent(result.collection);
+    else if(mode==="restore")setError(t("stale"));
+   }
+   setEditRevision(revision);
+  })().catch(e=>setError(errorText(e))).finally(()=>setBusy(false));
   if(mode==="templates")void libraryCall<{templates:Template[]}>("templates_list",{locale:["en","he","ru"].includes(locale)?locale:"en"})
    .then(x=>setTemplates(x.templates)).catch(e=>setError(errorText(e)));
  }
@@ -132,7 +143,8 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  }
  async function submit(){
   await perform(async()=>{
-   const rev=await latest(),base={expectedLibraryRevision:rev};
+   if(editRevision===null)throw new LibraryClientError("STALE_REVISION");
+   const rev=editRevision,base={expectedLibraryRevision:rev};
    if(editor==="create"||editor==="rename"){
     const input=editor==="create"?{...base,parentId:parent?.id??null,name,description,beforeId:null}:{...base,id:current!.id,name,description};
     const rid=requestId.current??crypto.randomUUID();requestId.current=rid;
@@ -201,7 +213,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
     {editor==="import"&&<><label className="block">{t("materialMappings")}<textarea className={field+" font-mono"} dir="ltr" value={mappings} onChange={e=>setMappings(e.target.value)}/></label>
      <label className="block">{t("collectionMappings")}<textarea className={field+" font-mono"} dir="ltr" value={collectionMappings} onChange={e=>setCollectionMappings(e.target.value)}/></label></>}
     {editor==="export"&&<p>{t("exportHint")}</p>}
-    <ContextActions><button type="button" className={btn} disabled={busy||(["create","rename","restore"].includes(editor)&&!name.trim())||(editor==="templates"&&!nodes.length)} onClick={()=>void submit()}>
+    <ContextActions><button type="button" className={btn} disabled={busy||editRevision===null||(["create","rename","restore"].includes(editor)&&!name.trim())||(editor==="templates"&&!nodes.length)} onClick={()=>void submit()}>
      {t(editor==="create"||editor==="rename"?"save":editor==="export"?"export":"preview")}</button>
      <button type="button" className={btn} disabled={busy} onClick={()=>{setEditor(null);clearReview();}}>{common("cancel")}</button></ContextActions>
    </>}
@@ -219,9 +231,11 @@ export function MaterialLibraryPlacements({materialId,archived,refresh,onChanged
  const [page,setPage]=useState<Page<LibraryCollection>|null>(null),[target,setTarget]=useState<LibraryCollection|null>(null);
  const [suggestions,setSuggestions]=useState<Candidate[]|null>(null),[pending,setPending]=useState<LibraryCollection|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[cursor,setCursor]=useState<string|null>(null);
+ const previousRefresh=useRef(refresh);
  const request=useRef<{key:string;id:string}|null>(null);
  useEffect(()=>{setTarget(null);setSuggestions(null);setPending(null);setCursor(null);request.current=null;},[materialId]);
  useEffect(()=>{let active=true;const abort=new AbortController();setPage(null);setError("");
+  if(previousRefresh.current!==refresh){previousRefresh.current=refresh;if(cursor){setCursor(null);return ()=>abort.abort();}}
   void libraryCall<Page<LibraryCollection>>("memberships_list",{materialId,includeArchived:true,limit:30,...(cursor?{cursor}:{})},abort.signal)
    .then(x=>{if(active)setPage(x);}).catch(()=>{if(active)setError(t("stale"));});
   return()=>{active=false;abort.abort();};
@@ -238,7 +252,7 @@ export function MaterialLibraryPlacements({materialId,archived,refresh,onChanged
  }
  const locked=busy||disabled||!page;
  return <RecordSection title={t("placements")}>
-  {error&&<p role="alert">{error}</p>}
+  {error&&<><p role="alert">{error}</p><button type="button" className={btn} onClick={()=>{setCursor(null);onChanged();}}>{t("firstPage")}</button></>}
   {!page&&!error&&<p role="status">{common("loading")}</p>}
   {page?.items.length===0&&<p>{t("uncategorized")}</p>}
   {page?.items.map(c=><div className="ccp-library-branch" key={c.id}><bdi className="min-w-0 break-words" dir="auto">{pathLabel(c.path)}{c.archivedAt?" · "+t("archived"):""}</bdi>

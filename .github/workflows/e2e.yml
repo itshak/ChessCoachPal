@@ -57,6 +57,7 @@ jobs:
         run: |
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/material-library-synthetic.sql
           bash scripts/verify-material-library-race.sh supabase_db_chesscoachpal
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/material-library-capacity.sql
 
       - name: Export Supabase keys to environment
         run: |
