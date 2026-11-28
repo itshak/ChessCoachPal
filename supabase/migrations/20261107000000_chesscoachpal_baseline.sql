@@ -19129,15 +19129,27 @@ GRANT SELECT ON public.material_library_state,public.material_library_collection
 
 -- Shared owner lock and replay guard. Private helpers are not Data API routes.
 CREATE FUNCTION ccp_library_internal.begin_write(p_owner uuid,p_request uuid,p_expected bigint,
- p_operation text,p_hash text) RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $library_begin$
+ p_operation text,p_hash text,p_replay_only boolean DEFAULT false) RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $library_begin$
 DECLARE v_revision bigint; v_receipt public.material_library_receipts%ROWTYPE;
 BEGIN
  IF p_owner IS NULL OR p_owner IS DISTINCT FROM auth.uid() OR NOT EXISTS(
   SELECT 1 FROM public.teachers WHERE id=p_owner) THEN
   RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501';
  END IF;
- IF p_request IS NULL OR p_expected IS NULL OR p_expected NOT BETWEEN 0 AND 9007199254740991 THEN
+ IF p_request IS NULL OR p_expected IS NULL OR p_expected NOT BETWEEN 0 AND 9007199254740991 OR p_replay_only IS NULL THEN
   RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023';
+ END IF;
+ -- Expired signed reviews can recover only an already committed exact
+ -- receipt. This branch never inserts state, acquires a writer lock, or
+ -- reaches revision/plan validation or a mutating executor.
+ IF p_replay_only THEN
+  SELECT * INTO v_receipt FROM public.material_library_receipts
+   WHERE teacher_id=p_owner AND request_id=p_request;
+  IF NOT FOUND THEN RAISE EXCEPTION 'PREVIEW_EXPIRED' USING ERRCODE='22023'; END IF;
+  IF v_receipt.operation<>p_operation OR v_receipt.request_hash<>p_hash THEN
+   RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
+  END IF;
+  RETURN v_receipt.response||jsonb_build_object('replayed',true);
  END IF;
  INSERT INTO public.material_library_state(teacher_id) VALUES(p_owner) ON CONFLICT DO NOTHING;
  SELECT revision INTO STRICT v_revision FROM public.material_library_state WHERE teacher_id=p_owner FOR UPDATE;
@@ -19171,7 +19183,7 @@ BEGIN
  RETURN v_response;
 END
 $library_finish$;
-REVOKE ALL ON FUNCTION ccp_library_internal.begin_write(uuid,uuid,bigint,text,text),
+REVOKE ALL ON FUNCTION ccp_library_internal.begin_write(uuid,uuid,bigint,text,text,boolean),
  ccp_library_internal.finish_write(uuid,uuid,text,text,integer,integer,integer,uuid[],uuid[])
  FROM PUBLIC,anon,authenticated,service_role;
 
@@ -19465,7 +19477,7 @@ $resequence$;
 REVOKE ALL ON FUNCTION ccp_library_internal.resequence(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION ccp_library_internal.tree_commit(o uuid,p_request uuid,expected bigint,op text,node uuid,
- destination uuid,before_node uuid,root_name text,impact text,confirmed boolean,p_renames jsonb DEFAULT '[]'::jsonb)
+ destination uuid,before_node uuid,root_name text,impact text,confirmed boolean,p_renames jsonb DEFAULT '[]'::jsonb,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $tree_commit$
 DECLARE h text; prior jsonb; plan jsonb; ids uuid[]; changed uuid[]:=ARRAY[]::uuid[];
  old_parent uuid; batch uuid; affected uuid[]; normalized_name text:=normalize(btrim(root_name),NFC); renames jsonb;
@@ -19474,7 +19486,7 @@ BEGIN
  IF impact IS NULL OR impact !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  renames:=ccp_library_internal.restore_rename_map(p_renames);
  h:=encode(extensions.digest(jsonb_build_array(op,expected,node,destination,before_node,normalized_name,renames,impact,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request,expected,op,h);
+ prior:=ccp_library_internal.begin_write(o,p_request,expected,op,h,p_replay_only);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  plan:=ccp_library_internal.tree_plan(o,expected,op,node,destination,before_node,normalized_name,renames);
  IF plan->>'impactDigest' IS DISTINCT FROM impact THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
@@ -19508,33 +19520,33 @@ BEGIN
  RETURN ccp_library_internal.finish_write(o,p_request,op,h,cardinality(affected),0,0,affected,ARRAY[]::uuid[]);
 END
 $tree_commit$;
-REVOKE ALL ON FUNCTION ccp_library_internal.tree_commit(uuid,uuid,bigint,text,uuid,uuid,uuid,text,text,boolean,jsonb)
+REVOKE ALL ON FUNCTION ccp_library_internal.tree_commit(uuid,uuid,bigint,text,uuid,uuid,uuid,text,text,boolean,jsonb,boolean)
  FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_material_library_collection_move_commit(p_request_id uuid,p_expected_revision bigint,
- p_id uuid,p_parent_id uuid,p_before_id uuid,p_impact_digest text,p_confirmed boolean)
+ p_id uuid,p_parent_id uuid,p_before_id uuid,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $move_commit$
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_move',
- p_id,p_parent_id,p_before_id,NULL,p_impact_digest,p_confirmed)
+ p_id,p_parent_id,p_before_id,NULL,p_impact_digest,p_confirmed,'[]'::jsonb,p_replay_only)
 $move_commit$;
 CREATE FUNCTION public.ccp_material_library_collection_archive_commit(p_request_id uuid,p_expected_revision bigint,
- p_id uuid,p_impact_digest text,p_confirmed boolean)
+ p_id uuid,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $archive_commit$
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_archive',
- p_id,NULL,NULL,NULL,p_impact_digest,p_confirmed)
+ p_id,NULL,NULL,NULL,p_impact_digest,p_confirmed,'[]'::jsonb,p_replay_only)
 $archive_commit$;
 CREATE FUNCTION public.ccp_material_library_collection_restore_commit(p_request_id uuid,p_expected_revision bigint,
- p_id uuid,p_parent_id uuid,p_root_name text,p_impact_digest text,p_confirmed boolean,p_descendant_renames jsonb DEFAULT '[]'::jsonb)
+ p_id uuid,p_parent_id uuid,p_root_name text,p_impact_digest text,p_confirmed boolean,p_descendant_renames jsonb DEFAULT '[]'::jsonb,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $restore_commit$
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_restore',
- p_id,p_parent_id,NULL,p_root_name,p_impact_digest,p_confirmed,p_descendant_renames)
+ p_id,p_parent_id,NULL,p_root_name,p_impact_digest,p_confirmed,p_descendant_renames,p_replay_only)
 $restore_commit$;
-REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean,jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean,jsonb,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean,jsonb,boolean) TO authenticated;
 
 -- Optional customized starter structures: read-only deterministic plan, then one
 -- owner-serialized transaction. No automatic material or evidence creation.
@@ -19635,7 +19647,7 @@ REVOKE ALL ON FUNCTION public.ccp_material_library_template_preview(bigint,text,
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_template_preview(bigint,text,integer,text,uuid,jsonb) TO authenticated;
 
 CREATE FUNCTION public.ccp_material_library_template_apply(p_request_id uuid,p_expected_revision bigint,p_template_id text,
- p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb,p_impact_digest text,p_confirmed boolean)
+ p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $template_apply$
 DECLARE o uuid:=auth.uid(); h text; prior jsonb; plan jsonb; ids uuid[]; changed integer;
 BEGIN
@@ -19644,7 +19656,7 @@ BEGIN
  THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  h:=encode(extensions.digest(jsonb_build_array('template_apply',p_expected_revision,p_template_id,p_template_version,
   p_locale,p_parent_id,p_nodes,p_impact_digest,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'template_apply',h);
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'template_apply',h,p_replay_only);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  plan:=ccp_library_internal.template_plan(o,p_expected_revision,p_template_id,p_template_version,p_locale,p_parent_id,p_nodes);
  IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
@@ -19657,8 +19669,8 @@ BEGIN
  RETURN ccp_library_internal.finish_write(o,p_request_id,'template_apply',h,changed,0,0,ids,ARRAY[]::uuid[]);
 END
 $template_apply$;
-REVOKE ALL ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean,boolean) TO authenticated;
 
 -- Portable teacher backup preserves active organization, not private audit receipts.
 -- Empty same-owner destination or exact existing organization only.
@@ -20041,7 +20053,7 @@ $bulk_apply$;
 REVOKE ALL ON FUNCTION ccp_library_internal.restructure_apply(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_material_library_restructure_commit(p_request_id uuid,p_expected_revision bigint,
- p_changes jsonb,p_impact_digest text,p_confirmed boolean)
+ p_changes jsonb,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $bulk_commit$
 DECLARE o uuid:=auth.uid(); changes jsonb; h text; prior jsonb; plan jsonb;
  target_ids uuid[]; material_ids uuid[];
@@ -20050,7 +20062,7 @@ BEGIN
  IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  changes:=ccp_library_internal.restructure_normalize(p_changes);
  h:=encode(extensions.digest(jsonb_build_array('restructure',p_expected_revision,changes,p_impact_digest,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'restructure',h);
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'restructure',h,p_replay_only);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
    SELECT (e.item->>'materialId')::uuid FROM jsonb_array_elements(changes) AS e(item) WHERE e.item->>'type' IN ('add','remove'))
@@ -20064,8 +20076,8 @@ BEGIN
   (plan->>'added')::integer,(plan->>'removed')::integer,target_ids,material_ids);
 END
 $bulk_commit$;
-REVOKE ALL ON FUNCTION public.ccp_material_library_restructure_commit(uuid,bigint,jsonb,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_restructure_commit(uuid,bigint,jsonb,text,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_material_library_restructure_commit(uuid,bigint,jsonb,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_restructure_commit(uuid,bigint,jsonb,text,boolean,boolean) TO authenticated;
 
 -- Interactive library-v1 imports are bounded reviewed chunks. Source IDs
 -- carry no authority. Existing destinations require explicit one-to-one
@@ -20226,7 +20238,7 @@ REVOKE ALL ON FUNCTION public.ccp_material_library_import_preview(bigint,jsonb,j
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_import_preview(bigint,jsonb,jsonb,jsonb) TO authenticated;
 
 CREATE FUNCTION public.ccp_material_library_import_commit(p_request_id uuid,p_expected_revision bigint,p_rows jsonb,
- p_material_mappings jsonb,p_collection_mappings jsonb,p_impact_digest text,p_confirmed boolean)
+ p_material_mappings jsonb,p_collection_mappings jsonb,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $import_commit$
 DECLARE o uuid:=auth.uid(); normalized_rows jsonb; mm jsonb; cm jsonb; h text; prior jsonb; plan jsonb; receipt jsonb;
  target_ids uuid[]; material_ids uuid[];
@@ -20237,7 +20249,7 @@ BEGIN
  mm:=ccp_library_internal.import_map(p_material_mappings);
  cm:=ccp_library_internal.import_map(p_collection_mappings);
  h:=encode(extensions.digest(jsonb_build_array('import',p_expected_revision,normalized_rows,mm,cm,p_impact_digest,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'import',h);
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'import',h,p_replay_only);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
    SELECT x::uuid FROM jsonb_each_text(mm) AS e(k,x)) ORDER BY m.id FOR SHARE;
@@ -20253,5 +20265,5 @@ BEGIN
  RETURN receipt;
 END
 $import_commit$;
-REVOKE ALL ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean,boolean) TO authenticated;

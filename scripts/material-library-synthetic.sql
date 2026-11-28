@@ -296,7 +296,7 @@ BEGIN
   NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=child_target AND parent_id=root_target) OR
   NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=child_target AND material_id=material_target)
  THEN RAISE EXCEPTION 'IMPORT_CHUNK_NOT_ATOMIC'; END IF;
- collection_map:=collection_map||receipt->'collectionMappings';
+ collection_map:=collection_map||(receipt->'collectionMappings');
  plan:=public.ccp_material_library_import_preview(4,rows_in,material_map,collection_map);
  IF public.ccp_material_library_import_commit(gen_random_uuid(),4,rows_in,material_map,collection_map,plan->>'impactDigest',true)->>'libraryRevision'<>'4'
  THEN RAISE EXCEPTION 'IMPORT_MAPPED_NOOP_CHANGED_REVISION'; END IF;
@@ -315,5 +315,54 @@ BEGIN
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END
 $library_import$;
+-- Explicit receipt-only paths run without a writer lock or new state.
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+DO $library_expired_replay$
+DECLARE root uuid; req uuid:=gen_random_uuid(); absent uuid:=gen_random_uuid();
+ plan jsonb; receipt jsonb; changes jsonb; original_revision bigint;
+BEGIN
+ SELECT id INTO STRICT root FROM public.material_library_collections WHERE name='Imported course';
+ SELECT revision INTO original_revision FROM public.material_library_state WHERE teacher_id=auth.uid();
+ plan:=public.ccp_material_library_collection_move_preview(root,NULL,NULL,original_revision);
+ receipt:=public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,plan->>'impactDigest',true);
+ IF public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,plan->>'impactDigest',true,true)
+    IS DISTINCT FROM (receipt||jsonb_build_object('replayed',true)) THEN RAISE EXCEPTION 'EXPIRED_MOVE_REPLAY'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,repeat('0',64),true,true);
+  RAISE EXCEPTION 'EXPIRED_CHANGED_DIGEST_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN
+  IF SQLERRM<>'IDEMPOTENCY_CONFLICT' THEN RAISE; END IF;
+ END;
+ SELECT revision INTO original_revision FROM public.material_library_state WHERE teacher_id=auth.uid();
+ changes:=jsonb_build_array(jsonb_build_object('type','rename','id',root,'name','Must not write','description',''));
+ plan:=public.ccp_material_library_restructure_preview(original_revision,changes);
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_commit(absent,original_revision,changes,plan->>'impactDigest',true,true);
+  RAISE EXCEPTION 'EXPIRED_NEW_MUTATION_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF;
+ END;
+ IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=root AND name='Imported course') OR
+    (SELECT revision FROM public.material_library_state WHERE teacher_id=auth.uid())<>original_revision
+ THEN RAISE EXCEPTION 'EXPIRED_REPLAY_CHANGED_TREE'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,repeat('0',64),true,true);
+  RAISE EXCEPTION 'EXPIRED_FOREIGN_RECEIPT_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF;
+ END;
+ IF EXISTS(SELECT 1 FROM public.material_library_state WHERE teacher_id=auth.uid()) THEN
+  RAISE EXCEPTION 'EXPIRED_REPLAY_CREATED_STATE';
+ END IF;
+END
+$library_expired_replay$;
 RESET ROLE;
+DO $library_expired_receipt_check$
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.material_library_receipts WHERE teacher_id='f9000000-0000-4000-8000-000000000001') THEN
+  RAISE EXCEPTION 'EXPIRED_REPLAY_CREATED_RECEIPT';
+ END IF;
+END
+$library_expired_receipt_check$;
 ROLLBACK;
