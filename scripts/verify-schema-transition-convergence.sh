@@ -30,6 +30,7 @@ supabase db reset --yes
 sql < scripts/schema-final-baseline-synthetic.sql >/dev/null
 sql < scripts/schema-effective-roles-synthetic.sql >/dev/null
 sql < scripts/material-evidence-restore-synthetic.sql >/dev/null
+sql < scripts/material-library-synthetic.sql >/dev/null
 sql < scripts/financial-ledger-synthetic.sql >/dev/null
 sql < scripts/finance-native-rpc-synthetic.sql >/dev/null
 # Rehearse current contact-first student RPC and its idempotent replay inside rollback.
@@ -41,6 +42,7 @@ supabase db reset --yes
 sql < scripts/schema-final-baseline-synthetic.sql >/dev/null
 sql < scripts/schema-effective-roles-synthetic.sql >/dev/null
 sql < scripts/material-evidence-restore-synthetic.sql >/dev/null
+sql < scripts/material-library-synthetic.sql >/dev/null
 sql < scripts/financial-ledger-synthetic.sql >/dev/null
 sql < scripts/finance-native-rpc-synthetic.sql >/dev/null
 # Rehearse current contact-first student RPC and its idempotent replay inside rollback.

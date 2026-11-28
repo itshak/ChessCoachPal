@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "mode": "single-canonical-baseline",
   "baseline": "20261107000000_chesscoachpal_baseline.sql",
-  "baselineSha256": "cd80acc4b18b9f21cbad2c6c419128cd45fa6a094390271f278db5407e4b3a9f",
+  "baselineSha256": "90dc766b0ed1db7f9f6bc6e1fbc1dfe0c540e36afffc8b6b85f23be6b2a06eb1",
   "operatorCutoverRequired": true,
   "baselineRequiredObjects": [
     "students",
@@ -100,6 +100,13 @@
     "online_rating_provider_budget",
     "ccp_online_rating_budget_acquire",
     "ccp_online_rating_budget_finish",
-    "ccp_online_rating_enqueue_due"
+    "ccp_online_rating_enqueue_due",
+    "material_library_state",
+    "material_library_collections",
+    "material_library_memberships",
+    "material_library_receipts",
+    "ccp_material_library_collection_create",
+    "ccp_material_library_membership_add",
+    "ccp_material_library_membership_remove"
   ]
 }

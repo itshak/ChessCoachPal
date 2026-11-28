@@ -1,0 +1,74 @@
+-- Disposable fresh canonical database only. Roll back all synthetic rows.
+BEGIN;
+DO $acl$
+DECLARE r regclass;
+BEGIN
+ FOREACH r IN ARRAY ARRAY['public.material_library_state'::regclass,'public.material_library_collections'::regclass,
+ 'public.material_library_memberships'::regclass,'public.material_library_receipts'::regclass] LOOP
+  IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=r AND relrowsecurity) OR
+    has_any_column_privilege('anon',r,'SELECT,INSERT,UPDATE') OR has_table_privilege('anon',r,'DELETE') OR
+    has_any_column_privilege('authenticated',r,'INSERT,UPDATE') OR has_table_privilege('authenticated',r,'DELETE') OR
+    has_any_column_privilege('service_role',r,'SELECT,INSERT,UPDATE') OR has_table_privilege('service_role',r,'DELETE')
+  THEN RAISE EXCEPTION 'LIBRARY_ACL_MISMATCH %',r; END IF;
+ END LOOP;
+ IF has_table_privilege('authenticated','public.material_library_receipts','SELECT') OR
+    has_function_privilege('anon','public.ccp_material_library_collection_create(uuid,bigint,uuid,text,text,uuid)','EXECUTE') OR
+    has_function_privilege('service_role','public.ccp_material_library_collection_create(uuid,bigint,uuid,text,text,uuid)','EXECUTE')
+ THEN RAISE EXCEPTION 'LIBRARY_PRIVATE_ACCESS'; END IF;
+ IF EXISTS(SELECT 1 FROM public.material_library_collections) OR EXISTS(SELECT 1 FROM public.material_library_state) THEN
+  RAISE EXCEPTION 'UNREQUESTED_LIBRARY_DEFAULTS'; END IF;
+END
+$acl$;
+INSERT INTO auth.users(id,email,raw_app_meta_data,raw_user_meta_data,aud,role)
+ VALUES('f9000000-0000-4000-8000-000000000001','material-library-foreign@example.invalid','{}','{}','authenticated','authenticated');
+INSERT INTO public.teachers(id,email,display_name)
+ VALUES('f9000000-0000-4000-8000-000000000001','material-library-foreign@example.invalid','Synthetic foreign coach');
+INSERT INTO public.learning_materials(id,teacher_id,kind,title,request_id,request_hash)
+ VALUES('f9000000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000001','external_link','Synthetic Lucena',gen_random_uuid(),repeat('a',64));
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+DO $proof$
+DECLARE a uuid;b uuid;c uuid;r jsonb;k uuid:=gen_random_uuid();
+BEGIN
+ r:=public.ccp_material_library_collection_create(k,0,NULL,'Endgames');
+ a:=(r->'collectionIds'->>0)::uuid;
+ IF (r->>'libraryRevision')::int<>1 THEN RAISE EXCEPTION 'CREATE_REVISION'; END IF;
+ IF public.ccp_material_library_collection_create(k,0,NULL,'Endgames')->>'replayed'<>'true' THEN RAISE EXCEPTION 'CREATE_REPLAY'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_create(k,0,NULL,'Other');
+  RAISE EXCEPTION 'REUSED_REQUEST_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_create(gen_random_uuid(),1,NULL,U&'endgames\00A0');
+  RAISE EXCEPTION 'NORMALIZED_DUPLICATE_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+ r:=public.ccp_material_library_collection_create(gen_random_uuid(),1,a,'Rook endgames');
+ b:=(r->'collectionIds'->>0)::uuid;
+ r:=public.ccp_material_library_collection_create(gen_random_uuid(),2,NULL,'Advanced course');
+ c:=(r->'collectionIds'->>0)::uuid;
+ PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),3,'f9000000-0000-4000-8000-000000000002',b);
+ PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),4,'f9000000-0000-4000-8000-000000000002',c);
+ IF (SELECT count(*) FROM public.material_library_memberships)<>2 THEN RAISE EXCEPTION 'MULTIPLE_PLACEMENTS'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_membership_remove(gen_random_uuid(),5,'f9000000-0000-4000-8000-000000000002',b,false);
+  RAISE EXCEPTION 'UNCONFIRMED_REMOVE';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM public.ccp_material_library_membership_remove(gen_random_uuid(),5,'f9000000-0000-4000-8000-000000000002',b,true);
+ IF (SELECT count(*) FROM public.material_library_memberships)<>1 OR NOT EXISTS(
+  SELECT 1 FROM public.learning_materials WHERE id='f9000000-0000-4000-8000-000000000002') THEN RAISE EXCEPTION 'MATERIAL_DESTROYED'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_create(gen_random_uuid(),0,NULL,'Stale');
+  RAISE EXCEPTION 'STALE_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
+ IF EXISTS(SELECT 1 FROM public.material_library_collections) OR EXISTS(SELECT 1 FROM public.material_library_memberships) THEN
+  RAISE EXCEPTION 'FOREIGN_VISIBILITY';
+ END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_create(gen_random_uuid(),0,a,'Foreign parent');
+  RAISE EXCEPTION 'FOREIGN_PARENT_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END
+$proof$;
+RESET ROLE;
+ROLLBACK;

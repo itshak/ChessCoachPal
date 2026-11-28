@@ -31,3 +31,7 @@
 - [x] Clarify restore conflict resolution, SQL-authoritative name normalization, token/replay boundaries and active-only interactive import; full restore remains separate.
 - [ ] Verify exact ICU normalization behavior and canonical backup/restore integration on approved isolated candidate.
 - [ ] Run strict OpenSpec CLI on reviewed head; previous CI runs do not run that command.
+
+## Candidate checkpoint — 2026-11-28
+- [x] Operator authorized isolated schema development, reconciled obsolete settlement branch with main.
+- [ ] Verify the initial physical candidate (four relations, typed rows, normalized sibling uniqueness, owner lock, receipts, create/add/remove) in disposable PostgreSQL; complete remaining guarded mutation functions, portable backup, import and concurrency/restore coverage before exact successor permit. Do not mark the whole change implemented.

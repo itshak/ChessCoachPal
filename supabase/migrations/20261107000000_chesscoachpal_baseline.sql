@@ -19036,3 +19036,230 @@ $body$;
 
 REVOKE ALL ON FUNCTION public.ccp_online_rating_enqueue_due(text,integer) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_online_rating_enqueue_due(text,integer) TO service_role;
+
+-- Teacher-owned material library: separate from assessed skills, provenance and
+-- teaching evidence. No default hierarchy and no direct authenticated DML.
+CREATE SCHEMA ccp_library_internal;
+REVOKE ALL ON SCHEMA ccp_library_internal FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.name_key(p_name text)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path='' AS $library_name$
+ SELECT normalize(lower(btrim(regexp_replace(
+   translate(normalize(p_name,NFC),
+     U&'\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\202F\205F\3000',
+     repeat(' ',16)), ' +',' ','g')) COLLATE pg_catalog."und-x-icu"),NFC)
+$library_name$;
+REVOKE ALL ON FUNCTION ccp_library_internal.name_key(text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE TABLE public.material_library_state (
+ teacher_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+ revision bigint NOT NULL DEFAULT 0 CHECK(revision BETWEEN 0 AND 9007199254740991),
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE public.material_library_collections (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ teacher_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ parent_id uuid,
+ name text NOT NULL CHECK(char_length(name) BETWEEN 1 AND 80
+   AND name=normalize(name,NFC)
+   AND name !~ U&'[\0001-\001F\007F-\009F\061C\200E\200F\202A-\202E\2066-\2069]'),
+ name_key text COLLATE "C" NOT NULL CHECK(char_length(name_key)>0 AND name_key=ccp_library_internal.name_key(name)),
+ description text NOT NULL DEFAULT '' CHECK(char_length(description)<=500),
+ sort_order integer NOT NULL DEFAULT 0 CHECK(sort_order BETWEEN 0 AND 249),
+ archived_at timestamptz,
+ archived_batch_id uuid,
+ revision bigint NOT NULL DEFAULT 1 CHECK(revision BETWEEN 1 AND 9007199254740991),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(teacher_id,id),
+ FOREIGN KEY(teacher_id,parent_id) REFERENCES public.material_library_collections(teacher_id,id) DEFERRABLE INITIALLY DEFERRED,
+ CHECK(parent_id IS DISTINCT FROM id),
+ CHECK((archived_at IS NULL)=(archived_batch_id IS NULL))
+);
+CREATE UNIQUE INDEX material_library_active_sibling_name
+ ON public.material_library_collections(teacher_id,parent_id,name_key) NULLS NOT DISTINCT WHERE archived_at IS NULL;
+CREATE INDEX material_library_parent_order
+ ON public.material_library_collections(teacher_id,parent_id,sort_order,id);
+CREATE INDEX material_library_archive
+ ON public.material_library_collections(teacher_id,archived_at,id);
+
+CREATE TABLE public.material_library_memberships (
+ teacher_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ collection_id uuid NOT NULL,
+ material_id uuid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(teacher_id,collection_id,material_id),
+ FOREIGN KEY(teacher_id,collection_id) REFERENCES public.material_library_collections(teacher_id,id) DEFERRABLE INITIALLY DEFERRED,
+ FOREIGN KEY(teacher_id,material_id) REFERENCES public.learning_materials(teacher_id,id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE INDEX material_library_material_memberships
+ ON public.material_library_memberships(teacher_id,material_id,collection_id);
+CREATE TABLE public.material_library_receipts (
+ teacher_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ request_id uuid NOT NULL,
+ operation text NOT NULL CHECK(operation IN
+  ('collection_create','collection_rename','collection_move','collection_archive','collection_restore',
+   'membership_add','membership_remove','restructure','template_apply','import')),
+ request_hash text NOT NULL CHECK(request_hash ~ '^[0-9a-f]{64}$'),
+ response jsonb NOT NULL CHECK(jsonb_typeof(response)='object' AND pg_column_size(response)<=262144),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(teacher_id,request_id)
+);
+ALTER TABLE public.material_library_state ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.material_library_collections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.material_library_memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.material_library_receipts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY material_library_state_owner ON public.material_library_state
+ FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+CREATE POLICY material_library_collections_owner ON public.material_library_collections
+ FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+CREATE POLICY material_library_memberships_owner ON public.material_library_memberships
+ FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+REVOKE ALL ON public.material_library_state,public.material_library_collections,
+ public.material_library_memberships,public.material_library_receipts FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON public.material_library_state,public.material_library_collections,public.material_library_memberships TO authenticated;
+
+-- Shared owner lock and replay guard. Private helpers are not Data API routes.
+CREATE FUNCTION ccp_library_internal.begin_write(p_owner uuid,p_request uuid,p_expected bigint,
+ p_operation text,p_hash text) RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $library_begin$
+DECLARE v_revision bigint; v_receipt public.material_library_receipts%ROWTYPE;
+BEGIN
+ IF p_owner IS NULL OR p_owner IS DISTINCT FROM auth.uid() OR NOT EXISTS(
+  SELECT 1 FROM public.teachers WHERE id=p_owner) THEN
+  RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501';
+ END IF;
+ IF p_request IS NULL OR p_expected IS NULL OR p_expected NOT BETWEEN 0 AND 9007199254740991 THEN
+  RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023';
+ END IF;
+ INSERT INTO public.material_library_state(teacher_id) VALUES(p_owner) ON CONFLICT DO NOTHING;
+ SELECT revision INTO STRICT v_revision FROM public.material_library_state WHERE teacher_id=p_owner FOR UPDATE;
+ SELECT * INTO v_receipt FROM public.material_library_receipts WHERE teacher_id=p_owner AND request_id=p_request;
+ IF FOUND THEN
+  IF v_receipt.operation<>p_operation OR v_receipt.request_hash<>p_hash THEN
+   RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT' USING ERRCODE='23505';
+  END IF;
+  RETURN v_receipt.response || jsonb_build_object('replayed',true);
+ END IF;
+ IF v_revision<>p_expected THEN RAISE EXCEPTION 'STALE_REVISION' USING ERRCODE='40001'; END IF;
+ RETURN NULL;
+END
+$library_begin$;
+CREATE FUNCTION ccp_library_internal.finish_write(p_owner uuid,p_request uuid,p_operation text,p_hash text,
+ p_collections integer,p_added integer,p_removed integer,p_ids uuid[],p_materials uuid[])
+RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $library_finish$
+DECLARE v_revision bigint; v_response jsonb;
+BEGIN
+ IF p_collections+p_added+p_removed>0 THEN
+  UPDATE public.material_library_state SET revision=revision+1,updated_at=clock_timestamp()
+   WHERE teacher_id=p_owner RETURNING revision INTO STRICT v_revision;
+ ELSE
+  SELECT revision INTO STRICT v_revision FROM public.material_library_state WHERE teacher_id=p_owner;
+ END IF;
+ v_response:=jsonb_build_object('requestId',p_request,'operation',p_operation,'libraryRevision',v_revision,
+  'replayed',false,'changedCollections',p_collections,'addedMemberships',p_added,'removedMemberships',p_removed,
+  'collectionIds',p_ids,'materialIds',p_materials);
+ INSERT INTO public.material_library_receipts(teacher_id,request_id,operation,request_hash,response)
+ VALUES(p_owner,p_request,p_operation,p_hash,v_response);
+ RETURN v_response;
+END
+$library_finish$;
+REVOKE ALL ON FUNCTION ccp_library_internal.begin_write(uuid,uuid,bigint,text,text),
+ ccp_library_internal.finish_write(uuid,uuid,text,text,integer,integer,integer,uuid[],uuid[])
+ FROM PUBLIC,anon,authenticated,service_role;
+
+-- First exact typed mutation, using owner-scoped state, no template or material
+-- creation side effects. Further tree/review routines require the same lock.
+CREATE FUNCTION public.ccp_material_library_collection_create(p_request_id uuid,p_expected_revision bigint,
+ p_parent_id uuid,p_name text,p_description text DEFAULT '',p_before_id uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $library_create$
+DECLARE o uuid:=auth.uid(); h text; prior jsonb; new_id uuid; target_order integer;
+ depth_count integer; changed integer:=0; shifted uuid[]:=ARRAY[]::uuid[];
+ display_name text:=normalize(btrim(p_name),NFC); normalized_key text:=ccp_library_internal.name_key(p_name);
+BEGIN
+ IF display_name IS NULL OR char_length(display_name) NOT BETWEEN 1 AND 80 OR normalized_key='' OR
+ display_name ~ U&'[\0001-\001F\007F-\009F\061C\200E\200F\202A-\202E\2066-\2069]' OR
+ p_description IS NULL OR char_length(p_description)>500 THEN
+  RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023';
+ END IF;
+ h:=encode(extensions.digest(jsonb_build_array('collection_create',p_expected_revision,p_parent_id,
+ display_name,p_description,p_before_id)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'collection_create',h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ IF p_parent_id IS NOT NULL THEN
+  IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o AND id=p_parent_id AND archived_at IS NULL)
+   THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+  WITH RECURSIVE ancestors AS (
+   SELECT id,parent_id,1 AS depth FROM public.material_library_collections WHERE teacher_id=o AND id=p_parent_id
+   UNION ALL SELECT c.id,c.parent_id,a.depth+1 FROM public.material_library_collections c JOIN ancestors a ON c.id=a.parent_id
+    WHERE c.teacher_id=o AND a.depth<12
+  ) SELECT max(depth) INTO depth_count FROM ancestors;
+  IF depth_count>=12 THEN RAISE EXCEPTION 'DEPTH_EXCEEDED' USING ERRCODE='22023'; END IF;
+ END IF;
+ IF (SELECT count(*) FROM public.material_library_collections WHERE teacher_id=o)>=2000 OR
+  (SELECT count(*) FROM public.material_library_collections WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM p_parent_id)>=250
+  THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ IF p_before_id IS NULL THEN
+  SELECT COALESCE(max(sort_order)+1,0) INTO target_order FROM public.material_library_collections
+    WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM p_parent_id AND archived_at IS NULL;
+ ELSE
+  SELECT sort_order INTO target_order FROM public.material_library_collections WHERE teacher_id=o AND id=p_before_id
+   AND parent_id IS NOT DISTINCT FROM p_parent_id AND archived_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+  WITH moved AS (UPDATE public.material_library_collections SET sort_order=sort_order+1,
+    revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM p_parent_id
+    AND archived_at IS NULL AND sort_order>=target_order RETURNING id)
+  SELECT count(*)::integer,COALESCE(array_agg(id ORDER BY id),ARRAY[]::uuid[]) INTO changed,shifted FROM moved;
+ END IF;
+ INSERT INTO public.material_library_collections(teacher_id,parent_id,name,name_key,description,sort_order)
+ VALUES(o,p_parent_id,display_name,normalized_key,p_description,target_order) RETURNING id INTO new_id;
+ RETURN ccp_library_internal.finish_write(o,p_request_id,'collection_create',h,changed+1,0,0,
+  ARRAY[new_id]||shifted,ARRAY[]::uuid[]);
+END
+$library_create$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_create(uuid,bigint,uuid,text,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_create(uuid,bigint,uuid,text,text,uuid) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_membership_add(p_request_id uuid,p_expected_revision bigint,p_material_id uuid,p_collection_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $library_add$
+DECLARE o uuid:=auth.uid(); h text; prior jsonb; changed integer;
+BEGIN
+ IF p_material_id IS NULL OR p_collection_id IS NULL THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ h:=encode(extensions.digest(jsonb_build_array('membership_add',p_expected_revision,p_material_id,p_collection_id)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'membership_add',h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ PERFORM 1 FROM public.learning_materials WHERE teacher_id=o AND id=p_material_id AND archived_at IS NULL FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o AND id=p_collection_id AND archived_at IS NULL)
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE teacher_id=o AND material_id=p_material_id AND collection_id=p_collection_id) THEN
+  IF (SELECT count(*) FROM public.material_library_memberships WHERE teacher_id=o)>=100000 OR
+     (SELECT count(*) FROM public.material_library_memberships WHERE teacher_id=o AND material_id=p_material_id)>=100
+  THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ END IF;
+ INSERT INTO public.material_library_memberships(teacher_id,collection_id,material_id) VALUES(o,p_collection_id,p_material_id)
+ ON CONFLICT DO NOTHING;
+ GET DIAGNOSTICS changed=ROW_COUNT;
+ RETURN ccp_library_internal.finish_write(o,p_request_id,'membership_add',h,0,changed,0,ARRAY[p_collection_id],ARRAY[p_material_id]);
+END
+$library_add$;
+CREATE FUNCTION public.ccp_material_library_membership_remove(p_request_id uuid,p_expected_revision bigint,
+ p_material_id uuid,p_collection_id uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $library_remove$
+DECLARE o uuid:=auth.uid(); h text; prior jsonb; changed integer;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_material_id IS NULL OR p_collection_id IS NULL THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ h:=encode(extensions.digest(jsonb_build_array('membership_remove',p_expected_revision,p_material_id,p_collection_id,true)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'membership_remove',h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.learning_materials WHERE teacher_id=o AND id=p_material_id) OR
+    NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o AND id=p_collection_id)
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ DELETE FROM public.material_library_memberships WHERE teacher_id=o AND collection_id=p_collection_id AND material_id=p_material_id;
+ GET DIAGNOSTICS changed=ROW_COUNT;
+ RETURN ccp_library_internal.finish_write(o,p_request_id,'membership_remove',h,0,0,changed,ARRAY[p_collection_id],ARRAY[p_material_id]);
+END
+$library_remove$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_membership_add(uuid,bigint,uuid,uuid),
+ public.ccp_material_library_membership_remove(uuid,bigint,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_membership_add(uuid,bigint,uuid,uuid),
+ public.ccp_material_library_membership_remove(uuid,bigint,uuid,uuid,boolean) TO authenticated;
