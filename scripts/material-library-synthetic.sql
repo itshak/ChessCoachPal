@@ -458,5 +458,44 @@ BEGIN
  END;
 END
 $library_suggestions$;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+DO $library_conflict_detail$
+DECLARE rev bigint; root uuid; child uuid; detail_text text; plan jsonb; fresh uuid:=gen_random_uuid();
+BEGIN
+ SELECT revision INTO STRICT rev FROM public.material_library_state WHERE teacher_id=auth.uid();
+ SELECT id INTO STRICT root FROM public.material_library_collections WHERE name='Imported course';
+ SELECT id INTO STRICT child FROM public.material_library_collections WHERE name='Imported child';
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_preview(rev,jsonb_build_array(
+   jsonb_build_object('type','create','localId',fresh,'parentId',root,'name','Imported child','description','')));
+  RAISE EXCEPTION 'CONFLICT_BULK_NOT_REJECTED';
+ EXCEPTION WHEN unique_violation THEN
+  GET STACKED DIAGNOSTICS detail_text=PG_EXCEPTION_DETAIL;
+  IF detail_text::jsonb->'libraryConflictPath' IS DISTINCT FROM '["Imported course","Imported child"]'::jsonb
+   THEN RAISE EXCEPTION 'CONFLICT_BULK_PATH'; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_material_library_template_preview(rev,'course',1,'en',root,
+   '[{"key":"a","parentKey":null,"name":"Imported child","description":"","order":0}]'::jsonb);
+  RAISE EXCEPTION 'CONFLICT_TEMPLATE_NOT_REJECTED';
+ EXCEPTION WHEN unique_violation THEN
+  GET STACKED DIAGNOSTICS detail_text=PG_EXCEPTION_DETAIL;
+  IF detail_text::jsonb->'libraryConflictPath' IS DISTINCT FROM '["Imported course","Imported child"]'::jsonb
+   THEN RAISE EXCEPTION 'CONFLICT_TEMPLATE_PATH'; END IF;
+ END;
+ plan:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'Imported child','',NULL);
+ rev:=(plan->>'libraryRevision')::bigint;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_preview(child,NULL,NULL,rev);
+  RAISE EXCEPTION 'CONFLICT_MOVE_NOT_REJECTED';
+ EXCEPTION WHEN unique_violation THEN
+  GET STACKED DIAGNOSTICS detail_text=PG_EXCEPTION_DETAIL;
+  IF detail_text::jsonb->'libraryConflictPath' IS DISTINCT FROM '["Imported child"]'::jsonb
+   THEN RAISE EXCEPTION 'CONFLICT_MOVE_PATH'; END IF;
+ END;
+ IF (SELECT revision FROM public.material_library_state WHERE teacher_id=auth.uid())<>rev
+ THEN RAISE EXCEPTION 'CONFLICT_PREVIEW_MUTATED'; END IF;
+END
+$library_conflict_detail$;
 RESET ROLE;
 ROLLBACK;

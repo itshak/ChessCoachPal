@@ -19340,12 +19340,40 @@ END
 $restore_rename_map$;
 REVOKE ALL ON FUNCTION ccp_library_internal.restore_rename_map(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
+
+-- Render conflict detail only from already validated owner snapshots and
+-- proposed names. Never emit foreign IDs, raw SQL, or an unverified path.
+CREATE FUNCTION ccp_library_internal.conflict_detail(p_nodes jsonb,p_parent text,p_name text)
+RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $library_conflict_detail$
+DECLARE parts text[]:=ARRAY[p_name]; visited text[]:=ARRAY[]::text[]; current_key text:=p_parent; item jsonb;
+BEGIN
+ IF p_name IS NULL OR char_length(p_name) NOT BETWEEN 1 AND 80 THEN RETURN '{}'; END IF;
+ WHILE current_key IS NOT NULL LOOP
+  IF current_key=ANY(visited) OR cardinality(parts)>=12 THEN RETURN '{}'; END IF;
+  visited:=array_append(visited,current_key);
+  item:=p_nodes->current_key;
+  IF item IS NULL OR item->>'name' IS NULL OR char_length(item->>'name') NOT BETWEEN 1 AND 80 THEN RETURN '{}'; END IF;
+  parts:=array_prepend(item->>'name',parts);
+  current_key:=item->>'parentId';
+ END LOOP;
+ RETURN jsonb_build_object('libraryConflictPath',parts)::text;
+END
+$library_conflict_detail$;
+REVOKE ALL ON FUNCTION ccp_library_internal.conflict_detail(jsonb,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.owner_conflict_nodes(o uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $library_conflict_nodes$
+ SELECT COALESCE(jsonb_object_agg(id::text,jsonb_build_object('name',name,'parentId',parent_id)),'{}'::jsonb)
+ FROM public.material_library_collections WHERE teacher_id=o
+$library_conflict_nodes$;
+REVOKE ALL ON FUNCTION ccp_library_internal.owner_conflict_nodes(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION ccp_library_internal.tree_plan(o uuid,expected bigint,op text,node uuid,
  destination uuid,before_node uuid,root_name text,p_renames jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $tree_plan$
 DECLARE v_revision bigint; root public.material_library_collections%ROWTYPE;
  ids uuid[]; depth_count integer:=0; subtree_depth integer:=1;
- affected_memberships integer; plan jsonb; key text; renames jsonb;
+ affected_memberships integer; plan jsonb; key text; renames jsonb; conflict_nodes jsonb; conflict_id uuid; conflict_parent uuid; conflict_name text; rename_row jsonb;
 BEGIN
  IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
  THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
@@ -19378,20 +19406,33 @@ BEGIN
    UNION ALL SELECT c.id,t.depth+1 FROM public.material_library_collections c JOIN physical_tree t ON c.parent_id=t.id
    WHERE c.teacher_id=o AND t.depth<13
   ) SELECT max(depth) INTO subtree_depth FROM physical_tree;
-  IF EXISTS(
-   SELECT 1 FROM public.material_library_collections c
+  -- Select the exact conflicting proposed descendant rather than guess
+  -- which rename caused the collision. The path reflects the proposed root
+  -- and all reviewed ancestor renames, even when a parent also changes.
+  WITH proposed AS (
+   SELECT c.id,c.parent_id,COALESCE(v->>'name',c.name) AS proposed_name,
+    ccp_library_internal.name_key(COALESCE(v->>'name',c.name)) AS proposed_key
+   FROM public.material_library_collections c
    LEFT JOIN jsonb_array_elements(renames) AS e(v) ON (v->>'id')::uuid=c.id
    WHERE c.teacher_id=o AND c.id<>node AND c.id=ANY(ids)
-   GROUP BY c.parent_id,ccp_library_internal.name_key(COALESCE(v->>'name',c.name)) COLLATE "C"
-   HAVING count(*)>1
-  ) OR EXISTS(
-   SELECT 1 FROM public.material_library_collections c
-   LEFT JOIN jsonb_array_elements(renames) AS e(v) ON (v->>'id')::uuid=c.id
-   JOIN public.material_library_collections existing ON existing.teacher_id=o
-    AND existing.parent_id IS NOT DISTINCT FROM c.parent_id AND existing.archived_at IS NULL
-    AND existing.name_key=ccp_library_internal.name_key(COALESCE(v->>'name',c.name)) COLLATE "C"
-   WHERE c.teacher_id=o AND c.id<>node AND c.id=ANY(ids) AND NOT(existing.id=ANY(ids))
-  ) THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+  )
+  SELECT p.id,p.parent_id,p.proposed_name INTO conflict_id,conflict_parent,conflict_name
+  FROM proposed p WHERE EXISTS(SELECT 1 FROM proposed q WHERE q.id<>p.id AND q.parent_id IS NOT DISTINCT FROM p.parent_id
+    AND q.proposed_key COLLATE "C"=p.proposed_key COLLATE "C")
+   OR EXISTS(SELECT 1 FROM public.material_library_collections e WHERE e.teacher_id=o
+     AND e.parent_id IS NOT DISTINCT FROM p.parent_id AND e.archived_at IS NULL AND NOT(e.id=ANY(ids))
+     AND e.name_key=p.proposed_key COLLATE "C")
+  ORDER BY p.id LIMIT 1;
+  IF FOUND THEN
+   conflict_nodes:=ccp_library_internal.owner_conflict_nodes(o);
+   conflict_nodes:=jsonb_set(conflict_nodes,ARRAY[node::text],
+    jsonb_build_object('parentId',destination,'name',COALESCE(root_name,root.name)));
+   FOR rename_row IN SELECT value FROM jsonb_array_elements(renames) LOOP
+    conflict_nodes:=jsonb_set(conflict_nodes,ARRAY[rename_row->>'id','name'],rename_row->'name');
+   END LOOP;
+   RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505',
+    DETAIL=ccp_library_internal.conflict_detail(conflict_nodes,conflict_parent::text,conflict_name);
+  END IF;
  ELSE
   WITH RECURSIVE descendants AS (
    SELECT id,1 AS depth FROM public.material_library_collections WHERE teacher_id=o AND id=node
@@ -19422,7 +19463,8 @@ BEGIN
   key:=ccp_library_internal.name_key(COALESCE(root_name,root.name));
   IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM destination
     AND name_key=key COLLATE "C" AND archived_at IS NULL AND id<>node)
-   THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+   THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505',
+    DETAIL=ccp_library_internal.conflict_detail(ccp_library_internal.owner_conflict_nodes(o),destination::text,COALESCE(root_name,root.name)); END IF;
  END IF;
  SELECT count(*)::integer INTO affected_memberships FROM public.material_library_memberships
   WHERE teacher_id=o AND collection_id=ANY(ids);
@@ -19554,7 +19596,7 @@ CREATE FUNCTION ccp_library_internal.template_plan(o uuid,expected bigint,p_temp
  p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $template_plan$
 DECLARE v_revision bigint; n integer; root_count integer; root_start integer;
- parent_depth integer:=0; tree_depth integer; visited integer; seed text; planned jsonb; plan jsonb;
+ parent_depth integer:=0; tree_depth integer; visited integer; seed text; planned jsonb; plan jsonb; conflict_row jsonb; conflict_nodes jsonb;
 BEGIN
  IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
  THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
@@ -19586,9 +19628,21 @@ BEGIN
       NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) p WHERE p->>'key'=v->>'parentKey')) OR
     EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v GROUP BY v->>'parentKey',v->>'order' HAVING count(*)>1)
  THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
- IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v
-    GROUP BY v->>'parentKey',ccp_library_internal.name_key(v->>'name') COLLATE "C" HAVING count(*)>1)
- THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+ SELECT v INTO conflict_row FROM jsonb_array_elements(p_nodes) v
+ WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) w WHERE w->>'key'<>v->>'key'
+   AND w->>'parentKey' IS NOT DISTINCT FROM v->>'parentKey'
+   AND ccp_library_internal.name_key(w->>'name') COLLATE "C"=ccp_library_internal.name_key(v->>'name') COLLATE "C")
+ ORDER BY v->>'key' LIMIT 1;
+ IF FOUND THEN
+  SELECT ccp_library_internal.owner_conflict_nodes(o)||COALESCE(jsonb_object_agg('template:'||(v->>'key'),
+    jsonb_build_object('name',normalize(btrim(v->>'name'),NFC),'parentId',
+      CASE WHEN v->>'parentKey' IS NULL THEN p_parent_id::text ELSE 'template:'||(v->>'parentKey') END)),'{}'::jsonb)
+  INTO conflict_nodes FROM jsonb_array_elements(p_nodes) v;
+  RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505',
+   DETAIL=ccp_library_internal.conflict_detail(conflict_nodes,
+    CASE WHEN conflict_row->>'parentKey' IS NULL THEN p_parent_id::text ELSE 'template:'||(conflict_row->>'parentKey') END,
+    normalize(btrim(conflict_row->>'name'),NFC));
+ END IF;
  IF p_parent_id IS NOT NULL THEN
   IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o AND id=p_parent_id AND archived_at IS NULL)
   THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
@@ -19602,11 +19656,13 @@ BEGIN
  IF (SELECT count(*) FROM public.material_library_collections WHERE teacher_id=o)+n>2000 OR
     (SELECT count(*) FROM public.material_library_collections WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM p_parent_id)+root_count>250
  THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
- IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v JOIN public.material_library_collections c
+ SELECT v INTO conflict_row FROM jsonb_array_elements(p_nodes) v JOIN public.material_library_collections c
     ON c.teacher_id=o AND c.parent_id IS NOT DISTINCT FROM p_parent_id AND c.archived_at IS NULL
       AND c.name_key=ccp_library_internal.name_key(v->>'name') COLLATE "C"
-    WHERE v->>'parentKey' IS NULL)
- THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+    WHERE v->>'parentKey' IS NULL ORDER BY v->>'key' LIMIT 1;
+ IF FOUND THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505',
+  DETAIL=ccp_library_internal.conflict_detail(ccp_library_internal.owner_conflict_nodes(o),p_parent_id::text,
+   normalize(btrim(conflict_row->>'name'),NFC)); END IF;
  SELECT COALESCE(max(sort_order)+1,0) INTO root_start FROM public.material_library_collections
   WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM p_parent_id AND archived_at IS NULL;
  IF root_start+root_count>250 THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
@@ -19929,7 +19985,8 @@ BEGIN
    IF EXISTS(SELECT 1 FROM jsonb_each(nodes) AS e(k,x)
     WHERE k::uuid<>v_id AND NOT(x->>'archived')::boolean
       AND (x->>'parentId')::uuid IS NOT DISTINCT FROM v_parent AND x->>'nameKey'=name_key COLLATE "C")
-   THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+   THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505',
+    DETAIL=ccp_library_internal.conflict_detail(nodes,v_parent::text,COALESCE(v->>'name',row_value->>'name')); END IF;
    IF op='create' THEN
     IF node_count>=2000 THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
     SELECT COALESCE(max((x->>'sortOrder')::integer)+1,0) INTO position FROM jsonb_each(nodes) AS e(k,x)
@@ -20196,7 +20253,8 @@ BEGIN
    SELECT * INTO STRICT existing FROM public.material_library_collections c WHERE c.teacher_id=o AND c.id=target AND c.archived_at IS NULL;
    IF existing.parent_id IS DISTINCT FROM dest_parent OR existing.name IS DISTINCT FROM v->>'name'
       OR existing.description IS DISTINCT FROM v->>'description'
-   THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+   THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505',
+    DETAIL=ccp_library_internal.conflict_detail(ccp_library_internal.owner_conflict_nodes(o),existing.parent_id::text,existing.name); END IF;
   ELSE
    changes:=changes||jsonb_build_array(jsonb_build_object('type','create','localId',target,'parentId',dest_parent,
     'name',v->>'name','description',v->>'description'));
