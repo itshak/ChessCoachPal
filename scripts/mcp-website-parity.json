@@ -365,33 +365,6 @@
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
-      "path": "app/api/coaching/lesson-completion/route.ts",
-      "methods": [
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_daily_lesson_complete_with_material_preview",
-        "ccp_daily_lesson_complete_with_material_commit"
-      ],
-      "explanation": "Same signed exact Daily browser preview, confirmation, and delegated MCP. Reviews the unchanged frozen roster revisions and one active owned material identity and revision, and writes attendance, notes and only explicitly taught learner evidence through one reviewed database routine. Unknown results reuse the same approved payload and receipt key; no partial fallback, outside calls or inferred mastery.",
-      "evidenceTest": "e2e/parity-daily-combined-close.spec.ts"
-    },
-    {
-      "path": "app/api/coaching/lesson-preparation/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_lesson_preparation_get"
-      ],
-      "explanation": "Same exact-session Daily dashboard, signed GET and delegated MCP. Same-owner active workplace or All, frozen roster, nonvoid explicit prior material, verified observation counts, teacher-wide assignment counts and bounded current planned/in-progress goal totals on the frozen learners’ active teacher-wide plans. No goal text, learner notes, recurrence, or invented mastery.",
-      "evidenceTest": "e2e/parity-daily-lesson-preparation.spec.ts"
-    },
-    {
       "path": "app/api/coaching/calendar/makeup-credits/route.ts",
       "methods": [
         "GET"
@@ -416,6 +389,21 @@
       ],
       "explanation": "Browser venue-local defaults do not create attendance or a lesson. A confirmed explicit venue UUID and local date/time are sent to the same canonical website/MCP writer; null retains the Personal default. e2e/parity-workplace-calendar-context.spec.ts verifies exact replay and no pre-submit write.",
       "evidenceTest": "e2e/canonical-private-sessions-parity.spec.ts"
+    },
+    {
+      "path": "app/api/coaching/calendar/slots/[id]/route.ts",
+      "methods": [
+        "PATCH",
+        "DELETE"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_recurring_slots_update",
+        "ccp_recurring_slots_delete"
+      ],
+      "explanation": "Shared canonical transaction protects attendance/notes/billing and rescheduled sessions while reconciling future slots with stable receipt and expected revision.",
+      "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
     },
     {
       "path": "app/api/coaching/calendar/slots/occurrence-cancellation/route.ts",
@@ -448,36 +436,6 @@
       "evidenceTest": "e2e/parity-professional-occurrence-move.spec.ts"
     },
     {
-      "path": "app/api/coaching/calendar/slots/scoped/route.ts",
-      "methods": [
-        "POST",
-        "PUT"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_recurring_series_edit_preview",
-        "ccp_recurring_series_edit_commit"
-      ],
-      "explanation": "Shared authenticated scope review and digest-bound atomic time, duration and bounded weekday edit use the locked database. The latter discloses independent old and proposed date lists, checked in e2e/parity-professional-bounded-weekday.spec.ts. Cutoffs use original local occurrence dates, not a moved event's actual time. Protected evidence persists; uncertain commits preserve the same approved request.",
-      "evidenceTest": "e2e/parity-professional-scoped-series.spec.ts"
-    },
-    {
-      "path": "app/api/coaching/calendar/slots/[id]/route.ts",
-      "methods": [
-        "PATCH",
-        "DELETE"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_recurring_slots_update",
-        "ccp_recurring_slots_delete"
-      ],
-      "explanation": "Shared canonical transaction protects attendance/notes/billing and rescheduled sessions while reconciling future slots with stable receipt and expected revision.",
-      "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
-    },
-    {
       "path": "app/api/coaching/calendar/slots/route.ts",
       "methods": [
         "GET",
@@ -491,6 +449,21 @@
       ],
       "explanation": "Shared recurring intent list and atomic create with preserved ownership and idempotency. Blank browser drafts use the selected venue’s local date and weekday without modifying explicit edits or history. MCP takes the same explicit venue-local input. e2e/parity-workplace-calendar-context.spec.ts.",
       "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
+    },
+    {
+      "path": "app/api/coaching/calendar/slots/scoped/route.ts",
+      "methods": [
+        "POST",
+        "PUT"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_recurring_series_edit_preview",
+        "ccp_recurring_series_edit_commit"
+      ],
+      "explanation": "Shared authenticated scope review and digest-bound atomic time, duration and bounded weekday edit use the locked database. The latter discloses independent old and proposed date lists, checked in e2e/parity-professional-bounded-weekday.spec.ts. Cutoffs use original local occurrence dates, not a moved event's actual time. Protected evidence persists; uncertain commits preserve the same approved request.",
+      "evidenceTest": "e2e/parity-professional-scoped-series.spec.ts"
     },
     {
       "path": "app/api/coaching/chapter-evidence/route.ts",
@@ -559,6 +532,19 @@
       "evidenceTest": "e2e/parity-lesson-schedule-inference.spec.ts"
     },
     {
+      "path": "app/api/coaching/lesson-capture/recovery/commit/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lessons_archived_recovery_commit"
+      ],
+      "explanation": "Website and delegated MCP share the same owner-scoped archived lesson recovery teacher-confirmed SQL transaction and idempotency receipt. Requires explicit review and forbids historical auto-reactivation. The frozen SQL transaction rechecks quota and rolls back every approved learner if capacity changed.",
+      "evidenceTest": "e2e/parity-archived-lesson-recovery.spec.ts"
+    },
+    {
       "path": "app/api/coaching/lesson-capture/recovery/completed/route.ts",
       "methods": [
         "POST",
@@ -574,19 +560,6 @@
       "evidenceTest": "e2e/parity-completed-archived-recovery.spec.ts"
     },
     {
-      "path": "app/api/coaching/lesson-capture/recovery/commit/route.ts",
-      "methods": [
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_lessons_archived_recovery_commit"
-      ],
-      "explanation": "Website and delegated MCP share the same owner-scoped archived lesson recovery teacher-confirmed SQL transaction and idempotency receipt. Requires explicit review and forbids historical auto-reactivation. The frozen SQL transaction rechecks quota and rolls back every approved learner if capacity changed.",
-      "evidenceTest": "e2e/parity-archived-lesson-recovery.spec.ts"
-    },
-    {
       "path": "app/api/coaching/lesson-capture/recovery/preview/route.ts",
       "methods": [
         "POST"
@@ -598,6 +571,33 @@
       ],
       "explanation": "Website and delegated MCP share the same owner-scoped archived lesson recovery no-write exact-ID/period preview with advisory aggregate SQL capacity and owner-only retained credit/expiry/venue notice counts, not funding or spend authority. Requires explicit review and forbids historical auto-reactivation.",
       "evidenceTest": "e2e/parity-archived-lesson-recovery.spec.ts"
+    },
+    {
+      "path": "app/api/coaching/lesson-completion/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_daily_lesson_complete_with_material_preview",
+        "ccp_daily_lesson_complete_with_material_commit"
+      ],
+      "explanation": "Same signed exact Daily browser preview, confirmation, and delegated MCP. Reviews the unchanged frozen roster revisions and one active owned material identity and revision, and writes attendance, notes and only explicitly taught learner evidence through one reviewed database routine. Unknown results reuse the same approved payload and receipt key; no partial fallback, outside calls or inferred mastery.",
+      "evidenceTest": "e2e/parity-daily-combined-close.spec.ts"
+    },
+    {
+      "path": "app/api/coaching/lesson-preparation/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lesson_preparation_get"
+      ],
+      "explanation": "Same exact-session Daily dashboard, signed GET and delegated MCP. Same-owner active workplace or All, frozen roster, nonvoid explicit prior material, verified observation counts, teacher-wide assignment counts and bounded current planned/in-progress goal totals on the frozen learners’ active teacher-wide plans. No goal text, learner notes, recurrence, or invented mastery.",
+      "evidenceTest": "e2e/parity-daily-lesson-preparation.spec.ts"
     },
     {
       "path": "app/api/coaching/materials/lesson-use/route.ts",
@@ -762,28 +762,44 @@
     },
     {
       "path": "app/api/compensation-agreements/completed-lessons/route.ts",
-      "methods": ["GET"],
+      "methods": [
+        "GET"
+      ],
       "kind": "teacher",
       "parity": "mcp",
-      "existingTools": ["ccp_compensation_completed_lessons"],
+      "existingTools": [
+        "ccp_compensation_completed_lessons"
+      ],
       "explanation": "Owner-scoped completed lesson picker, one exact venue and local date, with no roster or notes. Exact scope approval and both live interfaces exercised by signed end-to-end evidence.",
       "evidenceTest": "e2e/parity-compensation-exact-session.spec.ts"
     },
     {
       "path": "app/api/compensation-agreements/exact-sponsor/route.ts",
-      "methods": ["GET", "POST"],
+      "methods": [
+        "GET",
+        "POST"
+      ],
       "kind": "teacher",
       "parity": "mcp",
-      "existingTools": ["ccp_compensation_exact_sponsor_review", "ccp_compensation_exact_sponsor_commit"],
+      "existingTools": [
+        "ccp_compensation_exact_sponsor_review",
+        "ccp_compensation_exact_sponsor_commit"
+      ],
       "explanation": "Exact owned completed lesson, participant and active sponsor review, then guarded confirmed creation or archival with exact replay; separate from native posting and cash. Archival retains invoice and credit review.",
       "evidenceTest": "e2e/parity-compensation-exact-sponsor.spec.ts"
     },
     {
       "path": "app/api/compensation-agreements/private-series/route.ts",
-      "methods": ["GET", "POST"],
+      "methods": [
+        "GET",
+        "POST"
+      ],
       "kind": "teacher",
       "parity": "mcp",
-      "existingTools": ["ccp_compensation_private_series_review", "ccp_compensation_private_series_confirm"],
+      "existingTools": [
+        "ccp_compensation_private_series_review",
+        "ccp_compensation_private_series_confirm"
+      ],
       "explanation": "Owned private recurring roots, existing terms, earned occurrence review and explicit frozen-root approval. Browser and named MCP share exact DTOs, signed source and immutable retry; no invoices, credit or payments.",
       "evidenceTest": "e2e/parity-compensation-private-series.spec.ts"
     },
@@ -868,19 +884,6 @@
       "explanation": "Background event reminder dispatch"
     },
     {
-      "path": "app/api/dashboard/homework-focus/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_daily_homework_focus_get"
-      ],
-      "explanation": "The Dashboard opens a focused Learning page for one exact actionable assignment. The signed GET, page and delegated MCP use the same bounded owner-scoped read and current All-workplaces context. The exact authorized focus includes only the learner display name, assignment ID, date, material and current reason. The aggregate queue still omits learner identity. Stale, foreign, archived and not-due rows never fall back or write.",
-      "evidenceTest": "e2e/parity-daily-homework.spec.ts"
-    },
-    {
       "path": "app/api/dashboard/credit-expiry/route.ts",
       "methods": [
         "GET"
@@ -892,6 +895,19 @@
       ],
       "explanation": "The optional Dashboard expiry review and delegated read share a scoped current workplace calendar and bounded candidate paths for base expiry and approved extensions. It shows already-issued packages with positive recorded unredeemed units, without implying spending eligibility, funding or estimated use. The signed case compares exact output, excludes other and archived scopes, verifies the effective date and confirms no writes.",
       "evidenceTest": "e2e/parity-professional-credit-expiry.spec.ts"
+    },
+    {
+      "path": "app/api/dashboard/homework-focus/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_daily_homework_focus_get"
+      ],
+      "explanation": "The Dashboard opens a focused Learning page for one exact actionable assignment. The signed GET, page and delegated MCP use the same bounded owner-scoped read and current All-workplaces context. The exact authorized focus includes only the learner display name, assignment ID, date, material and current reason. The aggregate queue still omits learner identity. Stale, foreign, archived and not-due rows never fall back or write.",
+      "evidenceTest": "e2e/parity-daily-homework.spec.ts"
     },
     {
       "path": "app/api/dashboard/summary/route.ts",
@@ -1007,30 +1023,16 @@
     },
     {
       "path": "app/api/finance-ledger/earnings-summary/route.ts",
-      "methods": ["GET"],
+      "methods": [
+        "GET"
+      ],
       "kind": "teacher",
       "parity": "mcp",
-      "existingTools": ["ccp_finance_earning_summary"],
+      "existingTools": [
+        "ccp_finance_earning_summary"
+      ],
       "explanation": "Authoritative posted coaching earnings, net applied receipts and outstanding balance for one owned venue, currency and frozen source-date range. Shared read only; no forecast or unallocated receipt inference.",
       "evidenceTest": "e2e/parity-compensation-earnings-summary.spec.ts"
-    },
-    {
-      "path": "app/api/finance-ledger/period-end-actuals/route.ts",
-      "methods": ["GET"],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": ["ccp_finance_period_end_actuals"],
-      "explanation": "Read-only current settlement of exact posted obligations for one owned workplace, full source month and currency. Independent categories and no workplace cash claims.",
-      "evidenceTest": "e2e/parity-professional-period-end-actuals.spec.ts"
-    },
-    {
-      "path": "app/api/finance-ledger/period-end-review/route.ts",
-      "methods": ["GET"],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": ["ccp_finance_period_end_review"],
-      "explanation": "Bounded advisory fixed-period candidates for the exact workplace, month, currency and optional payer; no posting, authorization, forecast of lesson charges or complete accounting assertion. Same signed website and MCP contract.",
-      "evidenceTest": "e2e/parity-professional-period-end-review.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/obligations/route.ts",
@@ -1057,6 +1059,32 @@
       ],
       "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+    },
+    {
+      "path": "app/api/finance-ledger/period-end-actuals/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_finance_period_end_actuals"
+      ],
+      "explanation": "Read-only current settlement of exact posted obligations for one owned workplace, full source month and currency. Independent categories and no workplace cash claims.",
+      "evidenceTest": "e2e/parity-professional-period-end-actuals.spec.ts"
+    },
+    {
+      "path": "app/api/finance-ledger/period-end-review/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_finance_period_end_review"
+      ],
+      "explanation": "Bounded advisory fixed-period candidates for the exact workplace, month, currency and optional payer; no posting, authorization, forecast of lesson charges or complete accounting assertion. Same signed website and MCP contract.",
+      "evidenceTest": "e2e/parity-professional-period-end-review.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/reversals/route.ts",
@@ -1670,6 +1698,69 @@
       "evidenceTest": "e2e/parity-federation-ratings.spec.ts"
     },
     {
+      "path": "app/api/students/[id]/learning-evidence/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_learner_evidence_get"
+      ],
+      "explanation": "Teacher student profile and signed website/MCP reads share one bounded exact-ID projection distinguishing completed teaching, imported dates and aggregate-only evidence, including archived learner history, unknown decisions and recorded workplace provenance.",
+      "evidenceTest": "e2e/parity-daily-learner-evidence.spec.ts"
+    },
+    {
+      "path": "app/api/students/[id]/private-reports/audience/route.ts",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_private_learner_report_audience_list",
+        "ccp_private_learner_report_audience_review",
+        "ccp_private_learner_report_audience_approve",
+        "ccp_private_learner_report_audience_revoke"
+      ],
+      "explanation": "Owned signed review and explicit approval of one sealed report for an already-issued grant, exact replay, approved audience listing and one-way revocation. Independent browser portal evidence sees only the exact sealed candidate. No token, new link, notification or billing operation.",
+      "evidenceTest": "e2e/parity-professional-private-report-audience.spec.ts"
+    },
+    {
+      "path": "app/api/students/[id]/private-reports/lifecycle/route.ts",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_private_learner_report_replacement_choices",
+        "ccp_private_learner_report_lifecycle_review",
+        "ccp_private_learner_report_revoke_or_supersede"
+      ],
+      "explanation": "Signed website/MCP review of read-only exact terminal report decisions, stale affected-audience rejection, explicit confirmation and exact replay with zero inherited guest access; prior artifacts stay privately readable.",
+      "evidenceTest": "e2e/parity-professional-private-report-lifecycle.spec.ts"
+    },
+    {
+      "path": "app/api/students/[id]/private-reports/route.ts",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_private_learner_report_review",
+        "ccp_private_learner_report_save",
+        "ccp_private_learner_reports_list",
+        "ccp_private_learner_report_get"
+      ],
+      "explanation": "Shared signed teacher-only review, explicit exact immutable save, owned list and reopen. Saved snapshots omit provenance from clients; no audience or notification.",
+      "evidenceTest": "e2e/parity-professional-private-report-save.spec.ts"
+    },
+    {
       "path": "app/api/students/[id]/ratings/consent/route.ts",
       "methods": [
         "GET",
@@ -1702,69 +1793,6 @@
       "evidenceTest": "e2e/parity-conversational-batch.spec.ts"
     },
     {
-      "path": "app/api/students/[id]/learning-evidence/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_learner_evidence_get"
-      ],
-      "explanation": "Teacher student profile and signed website/MCP reads share one bounded exact-ID projection distinguishing completed teaching, imported dates and aggregate-only evidence, including archived learner history, unknown decisions and recorded workplace provenance.",
-      "evidenceTest": "e2e/parity-daily-learner-evidence.spec.ts"
-    },
-    {
-      "path": "app/api/students/[id]/private-reports/lifecycle/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_private_learner_report_replacement_choices",
-        "ccp_private_learner_report_lifecycle_review",
-        "ccp_private_learner_report_revoke_or_supersede"
-      ],
-      "explanation": "Signed website/MCP review of read-only exact terminal report decisions, stale affected-audience rejection, explicit confirmation and exact replay with zero inherited guest access; prior artifacts stay privately readable.",
-      "evidenceTest": "e2e/parity-professional-private-report-lifecycle.spec.ts"
-    },
-    {
-      "path": "app/api/students/[id]/private-reports/audience/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_private_learner_report_audience_list",
-        "ccp_private_learner_report_audience_review",
-        "ccp_private_learner_report_audience_approve",
-        "ccp_private_learner_report_audience_revoke"
-      ],
-      "explanation": "Owned signed review and explicit approval of one sealed report for an already-issued grant, exact replay, approved audience listing and one-way revocation. Independent browser portal evidence sees only the exact sealed candidate. No token, new link, notification or billing operation.",
-      "evidenceTest": "e2e/parity-professional-private-report-audience.spec.ts"
-    },
-    {
-      "path": "app/api/students/[id]/private-reports/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_private_learner_report_review",
-        "ccp_private_learner_report_save",
-        "ccp_private_learner_reports_list",
-        "ccp_private_learner_report_get"
-      ],
-      "explanation": "Shared signed teacher-only review, explicit exact immutable save, owned list and reopen. Saved snapshots omit provenance from clients; no audience or notification.",
-      "evidenceTest": "e2e/parity-professional-private-report-save.spec.ts"
-    },
-    {
       "path": "app/api/students/[id]/report-preview/route.ts",
       "methods": [
         "GET"
@@ -1776,19 +1804,6 @@
       ],
       "explanation": "Exact teacher-owned learner, workplace and dates yield a read-only candidate sourced from recorded local dates and the selected learner's attendance. No private notes, recipients, or publication.",
       "evidenceTest": "e2e/parity-professional-learner-report-preview.spec.ts"
-    },
-    {
-      "path": "app/api/students/[id]/workplaces/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_students_workplaces"
-      ],
-      "explanation": "Owner-scoped website and MCP share a privacy-minimized reverse membership read. Current/future periods use the canonical teacher date. Source workplace attendance without current enrollment is explicitly informational; no calendar data or membership is created.",
-      "evidenceTest": "e2e/parity-student-workplace-import-history.spec.ts"
     },
     {
       "path": "app/api/students/[id]/route.ts",
@@ -1825,6 +1840,19 @@
       ],
       "explanation": "Shared append-only 1-5 teacher skill assessment service now accepts optional backdated teacher-local assessedOn on both website and MCP, rejects future days and preserves idempotent request receipts across retries at local midnight. Delegated E2E checks dated replay, history pagination, conflicts and cross-tenant restrictions in e2e/parity-skill-assessment-receipts.spec.ts.",
       "evidenceTest": "e2e/parity-skill-assessment-receipts.spec.ts"
+    },
+    {
+      "path": "app/api/students/[id]/workplaces/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_students_workplaces"
+      ],
+      "explanation": "Owner-scoped website and MCP share a privacy-minimized reverse membership read. Current/future periods use the canonical teacher date. Source workplace attendance without current enrollment is explicitly informational; no calendar data or membership is created.",
+      "evidenceTest": "e2e/parity-student-workplace-import-history.spec.ts"
     },
     {
       "path": "app/api/students/bulk-lifecycle/route.ts",
@@ -1945,6 +1973,285 @@
       ],
       "explanation": "Website/MCP share assignment list/create, student-specific teacher-approved material review, attempt recording and reviewed feedback services. Authenticated E2E covers assignment idempotent creation, attempt/review lifecycle, teacher-evidence-only progress and cross-client readback. Goals belong to separately evidenced training-plan route.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/archive/commit/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_archive_commit"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/archive/preview/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_archive_preview"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/collection/route.ts",
+      "methods": [
+        "GET",
+        "POST",
+        "PATCH"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_get",
+        "ccp_material_library_collection_create",
+        "ccp_material_library_collection_rename"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/collections/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collections_list"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/export/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_export_page"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/import/commit/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_import_commit"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/import/preview/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_import_preview"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/materials/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_materials_list"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/membership/route.ts",
+      "methods": [
+        "POST",
+        "DELETE"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_membership_add",
+        "ccp_material_library_membership_remove"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/memberships/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_memberships_list"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/move/commit/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_move_commit"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/move/preview/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_move_preview"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/resolve/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_resolve"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/restore/commit/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_restore_commit"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/restore/preview/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_collection_restore_preview"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/restructure/commit/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_restructure_commit"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/restructure/preview/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_restructure_preview"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/suggestions/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_classification_suggest"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/template/apply/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_template_apply"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/template/preview/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_template_preview"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
+    },
+    {
+      "path": "app/api/training/materials/library/templates/route.ts",
+      "methods": [
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_material_library_templates_list"
+      ],
+      "explanation": "Both candidate transports use the same typed scoped library dispatcher and canonical owner service. Executable isolated authenticated cross-client tests are added in this change; runtime acceptance remains pending.",
+      "evidenceTest": "e2e/parity-material-library.spec.ts"
     },
     {
       "path": "app/api/training/materials/lifecycle/route.ts",

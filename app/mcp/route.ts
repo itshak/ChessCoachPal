@@ -3,29 +3,32 @@ import { authorizeBearer } from "@/lib/server/agent-oauth";
 import { oauthOrigin } from "@/lib/server/agent-oauth-core";
 import { exposedTools, runTool, toolScopeByName } from "@/lib/server/agent-tools";
 import packageJson from "@/package.json";
+import {materialLibraryByName} from "@/lib/material-library-operations";
+import {LIBRARY_REVIEW_LIMIT} from "@/lib/material-library-review-contract";
 
 export const dynamic = "force-dynamic";
 const protocol = "2025-06-18";
 // The historical import accepts 250 rows/256 KiB; OAuth JSON-RPC framing
 // also has overhead. Never advertise a tool payload larger than the gateway.
 const MAX_MCP_REQUEST_BYTES = 320*1024;
+const MAX_LIBRARY_REQUEST_BYTES=LIBRARY_REVIEW_LIMIT+16*1024;
 async function boundedJson(req: NextRequest){
  const reader=req.body?.getReader();
- if(!reader)return {value:null,tooLarge:false};
+ if(!reader)return {value:null,tooLarge:false,bytes:0};
  const chunks:Buffer[]=[];
  let bytes=0;
  for(;;){
   const {done,value}=await reader.read();
   if(done)break;
   bytes+=value.byteLength;
-  if(bytes>MAX_MCP_REQUEST_BYTES){
+  if(bytes>MAX_LIBRARY_REQUEST_BYTES){
    await reader.cancel();
-   return {value:null,tooLarge:true};
+   return {value:null,tooLarge:true,bytes};
   }
   chunks.push(Buffer.from(value));
  }
- try{return {value:JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown,tooLarge:false};}
- catch{return {value:null,tooLarge:false};}
+ try{return {value:JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown,tooLarge:false,bytes};}
+ catch{return {value:null,tooLarge:false,bytes};}
 }
 function json(body: unknown, status = 200, headers: Record<string,string> = {}) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
@@ -48,7 +51,7 @@ export async function POST(req: NextRequest) {
     if (!auth) return unauthorized();
     if (!req.headers.get("content-type")?.startsWith("application/json"))
       return json({ error: "json_required" }, 415);
-    if (Number(req.headers.get("content-length") ?? 0) > MAX_MCP_REQUEST_BYTES)
+    if (Number(req.headers.get("content-length") ?? 0) > MAX_LIBRARY_REQUEST_BYTES)
       return json({ error: "payload_too_large" }, 413);
     const decoded=await boundedJson(req);
     if(decoded.tooLarge)return json({error:"payload_too_large"},413);
@@ -57,6 +60,8 @@ export async function POST(req: NextRequest) {
     if (!message || typeof message!=="object"|| message.jsonrpc !== "2.0" || typeof message.method !== "string" ||
         (message.id !== undefined && !(typeof message.id === "string" || Number.isSafeInteger(message.id))))
       return json(rpc(null, undefined, {code:-32600,message:"Invalid JSON-RPC request"}), 400);
+    if(decoded.bytes>MAX_MCP_REQUEST_BYTES&&!(message.method==="tools/call"&&typeof message.params?.name==="string"&&materialLibraryByName.has(message.params.name)))
+      return json({error:"payload_too_large"},413);
     if (message.id === undefined) return new NextResponse(null, { status: 202 });
     const id = message.id as string | number;
     if (message.method === "initialize") return json(rpc(id, {
