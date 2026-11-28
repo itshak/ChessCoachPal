@@ -20267,3 +20267,201 @@ END
 $import_commit$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean,boolean) TO authenticated;
+
+-- Owner-scoped read models. Every public read is a fixed typed RPC. STABLE
+-- functions share the caller's statement snapshot, including page fingerprint.
+CREATE FUNCTION ccp_library_internal.read_revision(o uuid,p_offset integer,p_limit integer)
+RETURNS bigint LANGUAGE plpgsql STABLE SET search_path='' AS $library_read_revision$
+BEGIN
+ IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
+ THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
+ IF p_offset IS NULL OR p_offset NOT BETWEEN 0 AND 102000 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ RETURN COALESCE((SELECT revision FROM public.material_library_state WHERE teacher_id=o),0);
+END
+$library_read_revision$;
+REVOKE ALL ON FUNCTION ccp_library_internal.read_revision(uuid,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.collection_read_rows(o uuid)
+RETURNS TABLE(id uuid,parent_id uuid,name text,name_key text,description text,sort_order integer,
+ revision bigint,archived_at timestamptz,archived_batch_id uuid,display_path text[],key_path text[],
+ sort_path integer[],id_path uuid[],child_count bigint,direct_active_material_count bigint)
+LANGUAGE sql STABLE SET search_path='' AS $library_collection_rows$
+ WITH RECURSIVE tree AS (
+  SELECT c.id,c.parent_id,c.name,c.name_key,c.description,c.sort_order,c.revision,c.archived_at,c.archived_batch_id,
+   ARRAY[c.name] AS display_path,ARRAY[c.name_key] AS key_path,ARRAY[c.sort_order] AS sort_path,ARRAY[c.id] AS id_path
+  FROM public.material_library_collections c WHERE c.teacher_id=o AND c.parent_id IS NULL
+  UNION ALL
+  SELECT c.id,c.parent_id,c.name,c.name_key,c.description,c.sort_order,c.revision,c.archived_at,c.archived_batch_id,
+   t.display_path||c.name,t.key_path||c.name_key,t.sort_path||c.sort_order,t.id_path||c.id
+  FROM public.material_library_collections c JOIN tree t ON t.id=c.parent_id
+  WHERE c.teacher_id=o AND cardinality(t.id_path)<12 AND NOT(c.id=ANY(t.id_path))
+ ), children AS (
+  SELECT c.parent_id,count(*) n FROM public.material_library_collections c
+  WHERE c.teacher_id=o AND c.archived_at IS NULL GROUP BY c.parent_id
+ ), active_materials AS (
+  SELECT l.collection_id,count(*) n FROM public.material_library_memberships l
+  JOIN public.learning_materials m ON m.teacher_id=l.teacher_id AND m.id=l.material_id
+  WHERE l.teacher_id=o AND m.archived_at IS NULL GROUP BY l.collection_id
+ )
+ SELECT t.*,COALESCE(ch.n,0),COALESCE(a.n,0) FROM tree t
+ LEFT JOIN children ch ON ch.parent_id=t.id LEFT JOIN active_materials a ON a.collection_id=t.id
+$library_collection_rows$;
+REVOKE ALL ON FUNCTION ccp_library_internal.collection_read_rows(uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.collection_read_page(o uuid,p_mode text,p_id uuid,p_parent_id uuid,
+ p_filter_parent boolean,p_query text,p_path text[],p_name text,p_include_archived boolean,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $library_collection_page$
+DECLARE rev bigint:=ccp_library_internal.read_revision(o,p_offset,p_limit); result jsonb; keys text[];
+BEGIN
+ IF p_include_archived IS NULL OR p_filter_parent IS NULL OR p_mode NOT IN ('list','get','resolve','memberships')
+ OR char_length(p_query)>160 OR char_length(p_name)>80 OR cardinality(p_path)>12
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF p_mode='list' AND p_filter_parent AND p_parent_id IS NOT NULL AND NOT EXISTS(
+  SELECT 1 FROM public.material_library_collections c WHERE c.teacher_id=o AND c.id=p_parent_id
+   AND (p_include_archived OR c.archived_at IS NULL))
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ IF p_mode='memberships' AND NOT EXISTS(SELECT 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id=p_id)
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ IF p_mode='resolve' THEN
+  IF (p_id IS NOT NULL)::integer+(p_path IS NOT NULL)::integer+(p_name IS NOT NULL)::integer<>1
+   OR (p_path IS NOT NULL AND (cardinality(p_path)<1 OR EXISTS(SELECT 1 FROM unnest(p_path) AS e(x) WHERE x IS NULL OR char_length(x) NOT BETWEEN 1 AND 80)))
+  THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+  IF p_path IS NOT NULL THEN
+   SELECT array_agg(ccp_library_internal.name_key(x) ORDER BY ord) INTO keys FROM unnest(p_path) WITH ORDINALITY AS e(x,ord);
+  END IF;
+ END IF;
+ WITH selected AS (
+  SELECT c.*,jsonb_build_object('id',c.id,'parentId',c.parent_id,'name',c.name,'description',c.description,
+   'sortOrder',c.sort_order,'revision',c.revision,'archivedAt',c.archived_at,'path',c.display_path,
+   'childCount',c.child_count,'directActiveMaterialCount',c.direct_active_material_count) AS item
+  FROM ccp_library_internal.collection_read_rows(o) c
+  WHERE (p_include_archived OR c.archived_at IS NULL) AND CASE p_mode
+   WHEN 'list' THEN (NOT p_filter_parent OR c.parent_id IS NOT DISTINCT FROM p_parent_id)
+    AND (p_query IS NULL OR strpos(c.name_key,ccp_library_internal.name_key(p_query))>0)
+   WHEN 'get' THEN c.id=p_id
+   WHEN 'resolve' THEN (p_id IS NOT NULL AND c.id=p_id) OR
+     (p_name IS NOT NULL AND c.name_key=ccp_library_internal.name_key(p_name) COLLATE "C") OR
+     (p_path IS NOT NULL AND cardinality(c.key_path)=cardinality(keys) AND NOT EXISTS(SELECT 1 FROM generate_subscripts(keys,1) AS s(i) WHERE c.key_path[s.i] COLLATE "C" IS DISTINCT FROM keys[s.i] COLLATE "C"))
+   WHEN 'memberships' THEN EXISTS(SELECT 1 FROM public.material_library_memberships l
+      WHERE l.teacher_id=o AND l.material_id=p_id AND l.collection_id=c.id)
+   ELSE false END
+ ), numbered AS (
+  SELECT item,row_number() OVER(ORDER BY sort_path,id_path) AS rn FROM selected
+ )
+ SELECT jsonb_build_object('libraryRevision',rev,'total',count(*),
+  'snapshotDigest',encode(extensions.digest(COALESCE(string_agg(encode(extensions.digest(item::text,'sha256'),'hex'),'' ORDER BY rn),''),'sha256'),'hex'),
+  'items',COALESCE(jsonb_agg(item ORDER BY rn) FILTER(WHERE rn>p_offset AND rn<=p_offset+p_limit),'[]'::jsonb))
+ INTO result FROM numbered;
+ IF p_mode='get' AND (result->>'total')::integer=0 THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ RETURN result;
+END
+$library_collection_page$;
+REVOKE ALL ON FUNCTION ccp_library_internal.collection_read_page(uuid,text,uuid,uuid,boolean,text,text[],text,boolean,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_material_library_collections_list(p_parent_id uuid,p_filter_parent boolean,p_include_archived boolean,
+ p_query text,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $library_collections_list$
+ SELECT ccp_library_internal.collection_read_page(auth.uid(),'list',NULL,p_parent_id,p_filter_parent,p_query,NULL,NULL,p_include_archived,p_offset,p_limit)
+$library_collections_list$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collections_list(uuid,boolean,boolean,text,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collections_list(uuid,boolean,boolean,text,integer,integer) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_collection_get(p_id uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $library_collection_get$
+ SELECT ccp_library_internal.collection_read_page(auth.uid(),'get',p_id,NULL,false,NULL,NULL,NULL,true,0,1)
+$library_collection_get$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_get(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_get(uuid) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_collection_resolve(p_id uuid,p_path text[],p_name text,p_include_archived boolean,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $library_collection_resolve$
+ SELECT ccp_library_internal.collection_read_page(auth.uid(),'resolve',p_id,NULL,false,NULL,p_path,p_name,p_include_archived,p_offset,p_limit)
+$library_collection_resolve$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_resolve(uuid,text[],text,boolean,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_resolve(uuid,text[],text,boolean,integer,integer) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_memberships_list(p_material_id uuid,p_include_archived boolean,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $library_memberships_list$
+ SELECT ccp_library_internal.collection_read_page(auth.uid(),'memberships',p_material_id,NULL,false,NULL,NULL,NULL,p_include_archived,p_offset,p_limit)
+$library_memberships_list$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_memberships_list(uuid,boolean,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_memberships_list(uuid,boolean,integer,integer) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_materials_list(p_view text,p_collection_id uuid,p_descendants boolean,
+ p_kind text,p_query text,p_archive text,p_include_archived_collection boolean,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $library_materials_list$
+DECLARE o uuid:=auth.uid(); rev bigint:=ccp_library_internal.read_revision(o,p_offset,p_limit); result jsonb;
+BEGIN
+ IF p_view IS NULL OR p_view NOT IN ('all','uncategorized','collection') OR p_archive IS NULL OR p_archive NOT IN ('all','active','archived')
+ OR p_descendants IS NULL OR p_include_archived_collection IS NULL OR char_length(p_query)>160
+ OR (p_kind IS NOT NULL AND p_kind NOT IN ('game','puzzle','drill','study_chapter','external_link'))
+ OR ((p_view='collection') IS DISTINCT FROM (p_collection_id IS NOT NULL))
+ OR (p_view<>'collection' AND (p_descendants OR p_include_archived_collection))
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF p_view='collection' AND NOT EXISTS(SELECT 1 FROM public.material_library_collections c
+  WHERE c.teacher_id=o AND c.id=p_collection_id AND (p_include_archived_collection OR c.archived_at IS NULL))
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ WITH RECURSIVE branch AS (
+  SELECT c.id,1 AS depth FROM public.material_library_collections c WHERE c.teacher_id=o AND c.id=p_collection_id
+  UNION ALL SELECT c.id,b.depth+1 FROM public.material_library_collections c JOIN branch b ON c.parent_id=b.id
+   WHERE c.teacher_id=o AND p_descendants AND b.depth<12 AND (p_include_archived_collection OR c.archived_at IS NULL)
+ ), placements AS (
+  SELECT l.material_id,count(*) FILTER(WHERE c.archived_at IS NULL) AS active_count,
+   bool_or(c.id IN(SELECT id FROM branch)) AS in_branch
+  FROM public.material_library_memberships l JOIN public.material_library_collections c
+   ON c.teacher_id=l.teacher_id AND c.id=l.collection_id WHERE l.teacher_id=o GROUP BY l.material_id
+ ), selected AS (
+  SELECT m.id,jsonb_build_object('id',m.id,'title',m.title,'kind',m.kind,'revision',m.revision,'archivedAt',m.archived_at,
+   'activeCollectionCount',COALESCE(p.active_count,0)) AS item
+  FROM public.learning_materials m LEFT JOIN placements p ON p.material_id=m.id
+  WHERE m.teacher_id=o AND (p_kind IS NULL OR m.kind=p_kind)
+  AND (p_archive='all' OR (p_archive='active' AND m.archived_at IS NULL) OR (p_archive='archived' AND m.archived_at IS NOT NULL))
+  AND (p_query IS NULL OR strpos(ccp_library_internal.name_key(m.title),ccp_library_internal.name_key(p_query))>0)
+  AND (p_view='all' OR (p_view='uncategorized' AND COALESCE(p.active_count,0)=0) OR (p_view='collection' AND p.in_branch))
+  ORDER BY m.id LIMIT 100001
+ ), numbered AS (
+  SELECT item,row_number() OVER(ORDER BY id) AS rn FROM selected
+ )
+ SELECT jsonb_build_object('libraryRevision',rev,'total',count(*),
+  'snapshotDigest',encode(extensions.digest(COALESCE(string_agg(encode(extensions.digest(item::text,'sha256'),'hex'),'' ORDER BY rn),''),'sha256'),'hex'),
+  'items',COALESCE(jsonb_agg(item ORDER BY rn) FILTER(WHERE rn>p_offset AND rn<=p_offset+p_limit),'[]'::jsonb))
+ INTO result FROM numbered;
+ IF (result->>'total')::integer>100000 THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ RETURN result;
+END
+$library_materials_list$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_materials_list(text,uuid,boolean,text,text,text,boolean,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_materials_list(text,uuid,boolean,text,text,text,boolean,integer,integer) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_export_page(p_confirmed boolean,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $library_export_page$
+DECLARE o uuid:=auth.uid(); rev bigint:=ccp_library_internal.read_revision(o,p_offset,p_limit); result jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ WITH tree AS MATERIALIZED (
+  SELECT * FROM ccp_library_internal.collection_read_rows(o)
+ ), ordered AS (
+  SELECT 0 AS phase,c.sort_path,c.id_path,c.id AS first_id,NULL::uuid AS second_id,
+   jsonb_build_object('type','collection','sourceId',c.id,'parentSourceId',c.parent_id,'name',c.name,'description',c.description,
+    'sortOrder',c.sort_order,'archivedAt',c.archived_at,'archiveBatchId',c.archived_batch_id) AS item,
+   jsonb_build_array(c.revision) AS stamp FROM tree c
+  UNION ALL
+  SELECT 1,ARRAY[]::integer[],ARRAY[]::uuid[],l.collection_id,l.material_id,
+   jsonb_build_object('type','membership','collectionSourceId',l.collection_id,'materialSourceId',l.material_id),
+   jsonb_build_array(m.revision,m.archived_at)
+  FROM public.material_library_memberships l JOIN public.learning_materials m
+   ON m.teacher_id=l.teacher_id AND m.id=l.material_id WHERE l.teacher_id=o
+ ), numbered AS (
+  SELECT item,stamp,row_number() OVER(ORDER BY phase,sort_path,id_path,first_id,second_id) AS rn FROM ordered
+ )
+ SELECT jsonb_build_object('libraryRevision',rev,'total',count(*),
+  'snapshotDigest',encode(extensions.digest(COALESCE(string_agg(encode(extensions.digest(jsonb_build_array(item,stamp)::text,'sha256'),'hex'),'' ORDER BY rn),''),'sha256'),'hex'),
+  'items',COALESCE(jsonb_agg(item ORDER BY rn) FILTER(WHERE rn>p_offset AND rn<=p_offset+p_limit),'[]'::jsonb))
+ INTO result FROM numbered;
+ IF (result->>'total')::integer>102000 THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ RETURN result;
+END
+$library_export_page$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_export_page(boolean,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_export_page(boolean,integer,integer) TO authenticated;

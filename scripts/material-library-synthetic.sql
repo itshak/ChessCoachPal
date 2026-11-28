@@ -365,4 +365,66 @@ BEGIN
  END IF;
 END
 $library_expired_receipt_check$;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+DO $library_reads$
+DECLARE root uuid; child uuid; material uuid:='f9000000-0000-4000-8000-000000000002';
+ page jsonb; next_page jsonb; before_page jsonb; after_page jsonb; rev bigint;
+BEGIN
+ SELECT id INTO STRICT root FROM public.material_library_collections WHERE name='Imported course';
+ SELECT id INTO STRICT child FROM public.material_library_collections WHERE name='Imported child';
+ SELECT revision INTO STRICT rev FROM public.material_library_state WHERE teacher_id=auth.uid();
+ page:=public.ccp_material_library_collection_get(child);
+ IF page->'items'->0->'path' IS DISTINCT FROM '["Imported course","Imported child"]'::jsonb OR
+  page->'items'->0->>'directActiveMaterialCount'<>'1' THEN RAISE EXCEPTION 'READ_PATH_COUNT'; END IF;
+ page:=public.ccp_material_library_collection_resolve(NULL,ARRAY['  IMPORTED COURSE  ','Imported child'],NULL,false,0,1);
+ IF page->>'total'<>'1' OR page->'items'->0->>'id'<>child::text THEN RAISE EXCEPTION 'READ_NORMALIZED_PATH'; END IF;
+ page:=public.ccp_material_library_collections_list(root,true,false,NULL,0,1);
+ IF page->>'total'<>'1' OR page->'items'->0->>'id'<>child::text THEN RAISE EXCEPTION 'READ_CHILDREN'; END IF;
+ page:=public.ccp_material_library_materials_list('collection',root,true,NULL,NULL,'active',false,0,1);
+ IF page->>'total'<>'1' OR page->'items'->0->>'id'<>material::text THEN RAISE EXCEPTION 'READ_DESCENDANT_MATERIAL'; END IF;
+ page:=public.ccp_material_library_memberships_list(material,false,0,1);
+ next_page:=public.ccp_material_library_memberships_list(material,false,1,1);
+ IF (page->>'total')::integer<2 OR page->>'snapshotDigest' IS DISTINCT FROM next_page->>'snapshotDigest'
+  OR page->'items'->0->>'id'=next_page->'items'->0->>'id' THEN RAISE EXCEPTION 'READ_MEMBERSHIP_PAGING'; END IF;
+ before_page:=public.ccp_material_library_export_page(true,0,1);
+ next_page:=public.ccp_material_library_export_page(true,1,1);
+ IF before_page->>'snapshotDigest' IS DISTINCT FROM next_page->>'snapshotDigest' OR
+  before_page->'items'->0->>'sourceId'=next_page->'items'->0->>'sourceId' THEN RAISE EXCEPTION 'READ_EXPORT_PAGING'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_export_page(false,0,1);
+  RAISE EXCEPTION 'READ_EXPORT_WITHOUT_CONFIRMATION';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ IF (SELECT revision FROM public.material_library_state WHERE teacher_id=auth.uid())<>rev THEN RAISE EXCEPTION 'READ_MUTATION'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
+ page:=public.ccp_material_library_collections_list(NULL,false,true,NULL,0,100);
+ IF page->>'total'<>'0' THEN RAISE EXCEPTION 'READ_FOREIGN_TREE'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_get(child);
+  RAISE EXCEPTION 'READ_FOREIGN_COLLECTION';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM<>'NOT_FOUND' THEN RAISE; END IF;
+ END;
+END
+$library_reads$;
+RESET ROLE;
+-- Material catalog edits are not necessarily organization mutations, but
+-- their revision still invalidates a library export snapshot.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+CREATE TEMP TABLE library_export_read_stamp AS SELECT public.ccp_material_library_export_page(true,0,1) AS value;
+RESET ROLE;
+UPDATE public.learning_materials SET revision=revision+1 WHERE id='f9000000-0000-4000-8000-000000000002';
+SET LOCAL ROLE authenticated;
+DO $library_export_stamp$
+DECLARE before_page jsonb; after_page jsonb;
+BEGIN
+ SELECT value INTO STRICT before_page FROM library_export_read_stamp;
+ after_page:=public.ccp_material_library_export_page(true,0,1);
+ IF before_page->>'libraryRevision' IS DISTINCT FROM after_page->>'libraryRevision' OR
+  before_page->>'snapshotDigest' IS NOT DISTINCT FROM after_page->>'snapshotDigest'
+ THEN RAISE EXCEPTION 'READ_EXPORT_MATERIAL_STAMP'; END IF;
+END
+$library_export_stamp$;
+RESET ROLE;
 ROLLBACK;
