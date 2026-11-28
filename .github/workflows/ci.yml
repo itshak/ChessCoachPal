@@ -107,6 +107,32 @@ jobs:
       - name: Unit tests
         run: npm test && node --test lib/server/federation-ratings/synthetic-fide-editions.test.mjs lib/server/online-rating-transport.test.mjs lib/server/online-rating-worker.test.mjs
 
+  # Isolated candidate evidence, not a replacement for the protected test job.
+  # The normal freeze gate must remain red until a separate reviewed permit.
+  candidate-source-evidence:
+    if: github.event_name == 'pull_request' && github.head_ref == 'schema/material-library-candidate'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Independent source and parity checks
+        run: |
+          npm run pre1:final-cutover:audit
+          npm run schema:final:inventory:strict
+          npm run schema:attendance:strict
+          npm run mcp:parity:strict
+          npm run mcp:parity:guard-test
+      - name: Typecheck and unit tests
+        run: |
+          npm run typecheck
+          npm test
+
   docker:
     runs-on: ubuntu-latest
 
