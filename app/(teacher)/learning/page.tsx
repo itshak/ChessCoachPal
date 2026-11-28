@@ -55,7 +55,7 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   const scope=workplaceId??"all";
   const materials=await getTranslations("materialCatalog");
   const lichessName="Lichess";
-  return <div className="space-y-6">
+  return <div className="space-y-6 ccp-learning-page">
     <h1 className="text-2xl font-bold ccp-mobile-sr-only">{t("learning")}</h1>
     <nav className="flex flex-wrap gap-2 border-b border-border pb-3" aria-label={t("learning")}>
       <a className="min-h-11 content-center rounded-lg px-3 text-primary" href="#material-library">{materials("title")}</a>

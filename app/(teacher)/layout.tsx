@@ -9,6 +9,7 @@ import { teacherWorkplaceContextGet } from "@/lib/server/teacher-workplace-conte
 import { OnboardingTour } from "@/components/teacher/OnboardingTour";
 import { PushOwnership } from "@/components/teacher/PushOwnership";
 import { WorkspaceShell } from "@/components/ui/workspace-shell";
+import { LessonDraftProvider } from "@/components/teacher/LessonDraftProvider";
 import { TeacherNav } from "@/components/teacher/TeacherNav";
 import { TeacherThemeProvider } from "@/components/teacher/TeacherThemeProvider";
 
@@ -65,6 +66,7 @@ export default async function TeacherLayout({
   return (
     <TeacherThemeProvider>
       <PushOwnership />
+      <LessonDraftProvider key={user.id}>
       <WorkspaceShell utilities={<TeacherNav
         teacherName={teacher?.display_name ?? user.email ?? "Teacher"}
         avatarUrl={teacher?.avatar_url ?? null}
@@ -74,6 +76,7 @@ export default async function TeacherLayout({
       />}>
         {children}
       </WorkspaceShell>
+      </LessonDraftProvider>
       <OnboardingTour initialShow={showTour} />
     </TeacherThemeProvider>
   );

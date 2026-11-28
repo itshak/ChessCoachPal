@@ -2585,7 +2585,7 @@
   "lessonCompletion": {
     "draftRestored": "Unsaved attendance and note restored. Review again before saving.",
     "draftChanged": "The recorded roster or attendance changed. The earlier draft was not applied.",
-    "draftLocal": "Unsaved edits stay in this workspace while switching lessons. Review again before saving.",
+    "draftLocal": "Unsaved edits stay in this signed-in workspace during navigation. Reloading or signing out can discard them. Review again before saving.",
     "combinedHeading": "Optional taught material",
     "combinedUseMaterial": "Record taught material together with this lesson",
     "combinedSearchLabel": "Search active materials by title",

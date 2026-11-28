@@ -63,3 +63,7 @@
 @media(min-width:800px){.ccp-material-workspace .ccp-master-detail[data-open=true]{grid-template-columns:minmax(0,1fr) minmax(280px,48%);}}
 
 @media(min-width:800px){.ccp-student-workspace .ccp-master-detail[data-open=true]{grid-template-columns:minmax(13rem,1fr) minmax(0,2.3fr);}.ccp-student-workspace .ccp-master{align-self:start;position:sticky;top:5rem;max-height:calc(100dvh - 6rem);overflow-y:auto;}.ccp-student-workspace .ccp-master-detail[data-open=false] .ccp-master{position:static;max-height:none;}}
+
+/* A material selection is a dedicated mobile reading/editing screen, not a
+   detail block followed by unrelated provider and evidence panels. */
+@media(max-width:799px){.ccp-learning-page:has(.ccp-master-detail[data-mobile-detail=true]) > :not(#material-library){display:none;}}

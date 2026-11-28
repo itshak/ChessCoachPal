@@ -4,6 +4,7 @@ import {formatLocalizedInstantDate} from "@/i18n/date-time";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
+import {useLessonDrafts,type LessonDecision as Decision} from "./LessonDraftProvider";
 import {useLocale,useTranslations} from "next-intl";
 import type { DailyCombinedCommitInput } from "@/lib/server/daily-lesson-combined";
 
@@ -26,11 +27,8 @@ async function combinedRequest<T>(action:"preview"|"commit",payload:object):Prom
 }
 type Pin={sessionId:string;workplaceId:string|null};
 type Register={student_id:string;status:string;note:string;updated_at:string|null};
-type Decision={studentId:string;status:""|"present"|"absent"|"late"|"excused";
- note:string;expectedUpdatedAt:string|null};
 const select="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-2 min-h-11 text-base text-foreground";
 const statuses=["present","absent","late","excused"] as const;
-type LocalDraft={revision:string;decisions:Record<string,Decision>;lessonNote:string};
 function revisionOf(roster:Roster,decisions:Record<string,Decision>){
  return JSON.stringify([roster.updatedAt,roster.participants.map(p=>[p.studentId,decisions[p.studentId]?.expectedUpdatedAt??null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]);
 }
@@ -70,15 +68,16 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
  const [taught,setTaught]=useState<string[]>([]);
  const [review,setReview]=useState<CombinedReview|null>(null);
  const [combinedKey,setCombinedKey]=useState<string|null>(null);
- const drafts=useRef(new Map<string,LocalDraft>());
+ const getDrafts=useLessonDrafts((pinned?"exact:":"general:")+(pinned?.workplaceId??workplaceId??"all"));
  const [dirty,setDirty]=useState(false);
  const [draftNotice,setDraftNotice]=useState("");
- // Only component-local memory. Never put learner notes in local/session storage.
+ // Keep uncommitted edits in the owner-scoped layout, not persistent storage.
+ // Never store a reviewed payload, replay key or confirmation.
  useEffect(()=>{
-  const warn=(event:BeforeUnloadEvent)=>{if(dirty||drafts.current.size){event.preventDefault();event.returnValue="";}};
-  window.addEventListener("beforeunload",warn);
-  return ()=>window.removeEventListener("beforeunload",warn);
- },[dirty]);
+  if(!dirty||busy||!roster||roster.sessionId!==sessionId)return;
+  getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote,
+   ...(pinned?{material:{enabled:withMaterial,query:materialQuery,choices:materialChoices,id:materialId,taught}}:{})});
+ },[dirty,busy,roster,sessionId,decisions,lessonNote,pinned,withMaterial,materialQuery,materialChoices,materialId,taught,getDrafts]);
  const clearApproval=useCallback(()=>{setConfirmed(false);setReview(null);setCombinedKey(null);},[]);
 
  // A slow roster read must never replace the learner decisions for a newer
@@ -105,7 +104,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
 
  const refresh=useCallback(async(id:string)=>{
   const generation=++rosterLoad.current;
-  clearApproval();setTaught([]);
+  clearApproval();
   if(!id){setRoster(null);setDecisions({});return;}
   let details:Roster,register:Register[];
   try{
@@ -140,19 +139,19 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
      expectedUpdatedAt:r?.updated_at??null,
     }];
   }));
-  const draft=drafts.current.get(id);
-  if(draft){
-   drafts.current.delete(id);
-   if(draft.revision===revisionOf(details,savedDecisions)){
-    setDecisions(draft.decisions);setLessonNote(draft.lessonNote);setDirty(true);setDraftNotice(t("draftRestored"));
-   }else{
-    setDecisions(savedDecisions);setLessonNote("");setDirty(false);setDraftNotice(t("draftChanged"));
-   }
+  const drafts=getDrafts(),draft=drafts.get(id);
+  const valid=draft&&draft.revision===revisionOf(details,savedDecisions);
+  if(valid){
+   setDecisions(draft.decisions);setLessonNote(draft.lessonNote);setDirty(true);setDraftNotice(t("draftRestored"));
+   setWithMaterial(draft.material?.enabled??false);setMaterialQuery(draft.material?.query??"");
+   setMaterialChoices(draft.material?.choices??null);setMaterialId(draft.material?.id??"");setTaught(draft.material?.taught??[]);
   }else{
-   setDecisions(savedDecisions);
+   if(draft)drafts.delete(id);
+   setDecisions(savedDecisions);setLessonNote("");setDirty(false);setDraftNotice(draft?t("draftChanged"):"");
+   setWithMaterial(false);setMaterialQuery("");setMaterialChoices(null);setMaterialId("");setTaught([]);
   }
   setConfirmed(false);
- },[pinned,readExact,t,toUserError,clearApproval]);
+ },[pinned,readExact,t,toUserError,clearApproval,getDrafts]);
  const refreshSessions=useCallback(async()=>{
   const items=await api<Session[]>("sessions.list",{workplaceId},t("loadFailed"));
   setSessions(items);
@@ -168,7 +167,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
  function switchLesson(id:string){
   if(id===sessionId||busy)return;
   if(roster&&dirty&&roster.sessionId===sessionId){
-   drafts.current.set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote});
+   getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote});
   }
   rosterLoad.current++;setRoster(null);setDecisions({});setSessionId(id);
   setLessonNote("");setDirty(false);setDraftNotice("");clearApproval();setNotice("");setError("");
@@ -215,7 +214,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   setBusy(true);setError("");setNotice("");
   try{
    await combinedRequest("commit",{...review.proposed,requestId:combinedKey,confirmed:true});
-   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setTaught([]);setDirty(false);drafts.current.delete(roster?.sessionId??"");clearApproval();
+   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setTaught([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
   }catch(e){
    // Unknown connection/result keeps the identical reviewed payload and key
    // for replay. A typed refusal requires a separate review.
@@ -260,10 +259,10 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
    }
    setNotice(complete?t("committed"):t("attendanceSaved"));
    setConfirmed(false);
-   drafts.current.delete(roster.sessionId);setDirty(!complete&&Boolean(lessonNote.trim()));setDraftNotice("");
+   getDrafts().delete(roster.sessionId);setDirty(false);setDraftNotice("");
    if(complete)setLessonNote("");
    if(pinned&&complete)setRoster(null);
-   else await refresh(roster.sessionId);
+   else {await refresh(roster.sessionId);if(!complete&&lessonNote.trim()){setLessonNote(lessonNote);setDirty(true);}}
   }catch(e){if(pinned){setRoster(null);setConfirmed(false);}
    setError(e instanceof ExactReviewError?e.message:toUserError(e, t("attendanceFailed")));}
   finally{setBusy(false);}
@@ -283,7 +282,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   {error&&<p role="alert" className="text-error">{error}</p>}
   {notice&&<p role="status" className="text-success">{notice}</p>}
   {draftNotice&&<p role="status" className="text-muted">{draftNotice}</p>}
-  {!pinned&&<p className="text-sm text-muted">{t("draftLocal")}</p>}
+  <p className="text-sm text-muted">{t("draftLocal")}</p>
   {!pinned&&<button type="button" disabled={busy} className="text-sm underline"
    onClick={()=>void refreshSessions().catch(e=>setError(String(e)))}>
    {t("refresh")}
@@ -328,20 +327,20 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
    {pinned&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
     <legend className="font-medium">{t("combinedHeading")}</legend>
     <label className="flex gap-2 items-center">
-     <input type="checkbox" checked={withMaterial} onChange={e=>{setWithMaterial(e.target.checked);clearApproval();}}/>
+     <input type="checkbox" checked={withMaterial} onChange={e=>{setDirty(true);setWithMaterial(e.target.checked);clearApproval();}}/>
      {t("combinedUseMaterial")}
     </label>
     {withMaterial&&<>
      <label className="block">{t("combinedSearchLabel")}
       <input className={select} maxLength={120} value={materialQuery}
-       onChange={e=>setMaterialQuery(e.target.value)}
+       onChange={e=>{setDirty(true);setMaterialQuery(e.target.value);}}
        onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchMaterial();}}}/>
      </label>
      <button type="button" className="underline" onClick={()=>void searchMaterial()}>{t("combinedSearch")}</button>
      {materialChoices&&<>
       {!materialChoices.materials.length?<p role="status">{t("combinedNoMaterial")}</p>:
        <label className="block">{t("combinedMaterial")}
-        <select className={select} value={materialId} onChange={e=>{setMaterialId(e.target.value);clearApproval();}}>
+        <select className={select} value={materialId} onChange={e=>{setDirty(true);setMaterialId(e.target.value);clearApproval();}}>
          <option value="">{t("combinedChooseMaterial")}</option>
          {materialChoices.materials.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}
         </select>
@@ -353,7 +352,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
       {roster.participants.map(p=><label className="flex gap-2 items-center" key={p.studentId}>
        <input type="checkbox" checked={taught.includes(p.studentId)}
         disabled={!["present","late"].includes(decisions[p.studentId]?.status??"")}
-        onChange={e=>{setTaught(old=>e.target.checked?[...old,p.studentId]:old.filter(id=>id!==p.studentId));clearApproval();}}/>
+        onChange={e=>{setDirty(true);setTaught(old=>e.target.checked?[...old,p.studentId]:old.filter(id=>id!==p.studentId));clearApproval();}}/>
        <bdi dir="auto">{p.name}</bdi>
       </label>)}
      </fieldset>

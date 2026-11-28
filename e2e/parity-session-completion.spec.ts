@@ -234,6 +234,18 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  await expect(note).toHaveValue(draftNote);
  await expect(selected.locator('select[data-student-id="'+persons[0].studentId+'"]')).toHaveValue("late");
  await expect(panel.getByRole("button",{name:"Complete lesson"})).toBeDisabled();
+ await page.setViewportSize({width:1440,height:900});
+ const sidebar=page.locator(".ccp-shell-sidebar");
+ await sidebar.getByRole("link",{name:"Home",exact:true}).click();
+ await expect(page).toHaveURL(/\/dashboard$/);
+ await expect(page.locator(".ccp-home-page")).toBeVisible();
+ await sidebar.getByRole("link",{name:"Lessons",exact:true}).click();
+ await expect(page).toHaveURL(/\/coaching$/);
+ await panel.getByLabel("Lesson to complete").selectOption(ctx.sessionId);
+ await expect(selected).toBeVisible();
+ await expect(note).toHaveValue(draftNote);
+ await expect(selected.locator('select[data-student-id="'+persons[0].studentId+'"]')).toHaveValue("late");
+ await expect(panel.getByRole("button",{name:"Complete lesson"})).toBeDisabled();
  const noWrite=await call("ccp_attendance_preview",{sessionId:ctx.sessionId});
  expect(noWrite.data.attendance.every((row:{status:string})=>row.status==="unmarked")).toBe(true);
  await note.fill("");
