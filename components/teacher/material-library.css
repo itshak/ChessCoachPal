@@ -12,3 +12,5 @@
 .ccp-library-picker{max-height:55vh;overflow:auto}
 .ccp-library-template-row{display:flex;align-items:end;flex-wrap:wrap;gap:8px;min-width:0}
 @media(min-width:1200px){.ccp-material-workspace .ccp-master{display:grid;grid-template-columns:minmax(180px,38%) minmax(0,1fr);gap:16px;align-items:start}.ccp-material-workspace .ccp-inspector-toggle{grid-column:1/-1}.ccp-material-workspace .ccp-library-nav{grid-column:1}.ccp-material-workspace .ccp-library-catalog-list{grid-column:2}}
+
+@media(min-width:1200px){.ccp-material-workspace .ccp-master-detail[data-mobile-detail=true] .ccp-master{display:grid}}

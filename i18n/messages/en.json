@@ -3770,6 +3770,22 @@
       "archive": "Archive",
       "restore": "Restore",
       "path_change": "Inherited path change"
-    }
+    },
+    "archivedParent": "The original parent is archived. Explicitly choose a new active parent or the library root.",
+    "refresh": "Refresh library",
+    "importMappingsReceipt": "Last committed collection mappings",
+    "importFile": "Library export file (active organization only)",
+    "importProgress": "Committed {done} of {total} rows",
+    "importExplicitMappings": "Choose the exact existing target IDs. Previously committed collection mappings are retained; each chunk requires review.",
+    "collectionMapping": "Target collection ID for source",
+    "materialMapping": "Target material for source",
+    "chunkHint": "Review the next {count} rows as one atomic chunk.",
+    "chooseMaterial": "Choose existing material",
+    "searchMaterials": "Search materials",
+    "composeBulk": "Compose change",
+    "operation": "Operation",
+    "appendChange": "Add to reviewed batch",
+    "titleMatch": "Collection name matches the material title.",
+    "kindMatch": "Collection name matches the verified material type."
   }
 }

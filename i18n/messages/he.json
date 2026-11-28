@@ -3770,6 +3770,22 @@
       "archive": "ארכוב",
       "restore": "שחזור",
       "path_change": "שינוי נתיב בירושה"
-    }
+    },
+    "archivedParent": "אוסף האב המקורי בארכיון. יש לבחור במפורש אב פעיל או את שורש הספרייה.",
+    "refresh": "רענן ספרייה",
+    "importMappingsReceipt": "מיפויי אוספים שנשמרו לאחרונה",
+    "importFile": "קובץ ייצוא ספרייה (ארגון פעיל בלבד)",
+    "importProgress": "נשמרו {done} מתוך {total} שורות",
+    "importExplicitMappings": "בחר מזהי יעד קיימים ומדויקים. מיפויים שנשמרו נשמרים להמשך; כל מקטע דורש סקירה.",
+    "collectionMapping": "מזהה אוסף יעד למקור",
+    "materialMapping": "חומר יעד למקור",
+    "chunkHint": "סקור את {count} השורות הבאות כמקטע אטומי.",
+    "chooseMaterial": "בחירת חומר קיים",
+    "searchMaterials": "חיפוש חומרים",
+    "composeBulk": "הרכבת שינוי",
+    "operation": "פעולה",
+    "appendChange": "הוסף למקבץ לסקירה",
+    "titleMatch": "שם האוסף תואם לכותרת החומר.",
+    "kindMatch": "שם האוסף תואם לסוג החומר המאומת."
   }
 }

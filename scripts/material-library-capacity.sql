@@ -13,7 +13,7 @@ CREATE TEMP TABLE capacity_materials AS
 -- One root, 12 physical levels, eight broad branches, bounded sibling order.
 WITH proposed AS (
  SELECT c.i,c.id,CASE WHEN c.i=1 THEN NULL WHEN c.i<=12 THEN c.i-1 WHEN c.i<=20 THEN 1
-  ELSE 13+((c.i-21)%8) END AS parent_i FROM capacity_collections c
+  WHEN c.i<=270 THEN 13 ELSE 14+((c.i-271)%7) END AS parent_i FROM capacity_collections c
 ), ranked AS (
  SELECT p.*,row_number() OVER(PARTITION BY parent_i ORDER BY i)-1 AS position FROM proposed p
 )
@@ -38,6 +38,7 @@ SET LOCAL statement_timeout='5s';
 EXPLAIN (ANALYZE,BUFFERS) SELECT public.ccp_material_library_materials_list('collection','f9110000-0000-4000-8000-000000000001',true,NULL,NULL,'active',false,0,100);
 EXPLAIN (ANALYZE,BUFFERS) SELECT public.ccp_material_library_export_page(true,101900,100);
 EXPLAIN (ANALYZE,BUFFERS) SELECT public.ccp_material_library_collection_archive_preview('f9110000-0000-4000-8000-000000000001',0);
+EXPLAIN (ANALYZE,BUFFERS) SELECT public.ccp_material_library_classification_suggest(ARRAY(SELECT ('f9120000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid FROM generate_series(1,20) g(i)),NULL,5);
 EXPLAIN (ANALYZE,BUFFERS) SELECT collection_id FROM public.material_library_memberships
  WHERE teacher_id=auth.uid() AND material_id='f9120000-0000-4000-8000-000000000001';
 EXPLAIN (ANALYZE,BUFFERS) SELECT id FROM public.material_library_collections
@@ -82,6 +83,24 @@ BEGIN
  IF (SELECT revision FROM public.material_library_state WHERE teacher_id=auth.uid())<>0 THEN RAISE EXCEPTION 'CAPACITY_PARTIAL_WRITE'; END IF;
 END
 $capacity_bounds$;
+RESET ROLE;
+-- Free global capacity without freeing the full sibling set or the selected material cap.
+DELETE FROM public.material_library_memberships WHERE teacher_id='f9100000-0000-4000-8000-000000000001' AND collection_id='f9110000-0000-4000-8000-000000002000';
+DELETE FROM public.material_library_collections WHERE id='f9110000-0000-4000-8000-000000002000';
+SET LOCAL ROLE authenticated;
+DO $capacity_specific$
+BEGIN
+ BEGIN
+  PERFORM public.ccp_material_library_collection_create(gen_random_uuid(),0,'f9110000-0000-4000-8000-000000000013','Too many siblings');
+  RAISE EXCEPTION 'CAPACITY_SIBLINGS_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'LIMIT_EXCEEDED' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),0,'f9120000-0000-4000-8000-000000000001','f9110000-0000-4000-8000-000000000101');
+  RAISE EXCEPTION 'CAPACITY_PLACEMENTS_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'LIMIT_EXCEEDED' THEN RAISE; END IF; END;
+ IF (SELECT revision FROM public.material_library_state WHERE teacher_id=auth.uid())<>0 THEN RAISE EXCEPTION 'CAPACITY_SPECIFIC_PARTIAL_WRITE'; END IF;
+END
+$capacity_specific$;
 RESET ROLE;
 ROLLBACK;
 SELECT 'MATERIAL_LIBRARY_CAPACITY_OK: 2000 collections, 100000 placements, depth 12, five-second read budgets, explicit +1 rejection';
