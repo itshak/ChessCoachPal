@@ -29,6 +29,7 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 DO $proof$
 DECLARE a uuid;b uuid;c uuid;r jsonb;k uuid:=gen_random_uuid();
+ template_request uuid:=gen_random_uuid(); template_plan jsonb; template_nodes jsonb:='[{"key":"root","parentKey":null,"name":"Tactical themes","description":"","order":0},{"key":"child","parentKey":"root","name":"Forks","description":"","order":0}]'::jsonb;
 BEGIN
  r:=public.ccp_material_library_collection_create(k,0,NULL,'Endgames');
  a:=(r->'collectionIds'->>0)::uuid;
@@ -79,6 +80,38 @@ BEGIN
  PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true);
  IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE archived_at IS NOT NULL) OR
     NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=c) THEN RAISE EXCEPTION 'RESTORE_FAILED'; END IF;
+ -- Template preview is read-only and commit creates exactly the reviewed tree.
+ template_plan:=public.ccp_material_library_template_preview(10,'topics',1,'en',c,template_nodes);
+ IF template_plan->>'affectedCollections'<>'2' OR (SELECT count(*) FROM public.material_library_collections)<>3
+ THEN RAISE EXCEPTION 'TEMPLATE_PREVIEW_WROTE_OR_WRONG_IMPACT'; END IF;
+ IF template_plan IS DISTINCT FROM public.ccp_material_library_template_preview(10,'topics',1,'en',c,template_nodes)
+ THEN RAISE EXCEPTION 'TEMPLATE_PREVIEW_NOT_DETERMINISTIC'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,repeat('0',64),true);
+  RAISE EXCEPTION 'TEMPLATE_STALE_DIGEST_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'impactDigest',false);
+  RAISE EXCEPTION 'UNCONFIRMED_TEMPLATE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ r:=public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'impactDigest',true);
+ IF r->>'libraryRevision'<>'11' OR r->>'changedCollections'<>'2' OR
+  (SELECT count(*) FROM public.material_library_collections)<>5 OR (SELECT count(*) FROM public.material_library_memberships)<>1
+ THEN RAISE EXCEPTION 'TEMPLATE_NOT_ATOMIC'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.material_library_collections child JOIN public.material_library_collections parent
+   ON child.parent_id=parent.id WHERE child.name='Forks' AND parent.name='Tactical themes' AND parent.parent_id=c)
+ THEN RAISE EXCEPTION 'TEMPLATE_WRONG_TREE'; END IF;
+ IF public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'impactDigest',true)->>'replayed'<>'true'
+ THEN RAISE EXCEPTION 'TEMPLATE_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_template_preview(11,'topics',1,'en',c,template_nodes);
+  RAISE EXCEPTION 'DUPLICATE_TEMPLATE_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_material_library_template_preview(11,'topics',1,'en',c,
+   '[{"key":"a","parentKey":"b","name":"A","description":"","order":0},{"key":"b","parentKey":"a","name":"B","description":"","order":0}]'::jsonb);
+  RAISE EXCEPTION 'CYCLIC_TEMPLATE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
  IF EXISTS(SELECT 1 FROM public.material_library_collections) OR EXISTS(SELECT 1 FROM public.material_library_memberships) THEN
   RAISE EXCEPTION 'FOREIGN_VISIBILITY';

@@ -19471,3 +19471,127 @@ REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_commit(uui
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean) TO authenticated;
+
+-- Optional customized starter structures: read-only deterministic plan, then one
+-- owner-serialized transaction. No automatic material or evidence creation.
+CREATE FUNCTION ccp_library_internal.template_plan(o uuid,expected bigint,p_template_id text,
+ p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $template_plan$
+DECLARE v_revision bigint; n integer; root_count integer; root_start integer;
+ parent_depth integer:=0; tree_depth integer; visited integer; seed text; planned jsonb; plan jsonb;
+BEGIN
+ IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
+ THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
+ IF expected IS NULL OR expected NOT BETWEEN 0 AND 9007199254740991 OR
+    p_template_id IS NULL OR p_template_id NOT IN ('topics','levels','course') OR
+    p_template_version IS NULL OR p_template_version<1 OR p_locale IS NULL OR p_locale NOT IN ('en','he','ru') OR
+    jsonb_typeof(p_nodes) IS DISTINCT FROM 'array'
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ n:=jsonb_array_length(p_nodes);
+ IF n NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v WHERE jsonb_typeof(v)<>'object')
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v WHERE
+    NOT (v ?& ARRAY['key','parentKey','name','description','order']) OR
+    EXISTS(SELECT 1 FROM jsonb_object_keys(v) k WHERE k NOT IN ('key','parentKey','name','description','order')) OR
+    jsonb_typeof(v->'key')<>'string' OR char_length(v->>'key') NOT BETWEEN 1 AND 64 OR
+    jsonb_typeof(v->'parentKey') NOT IN ('string','null') OR
+    (v->>'parentKey' IS NOT NULL AND char_length(v->>'parentKey') NOT BETWEEN 1 AND 64) OR
+    jsonb_typeof(v->'name')<>'string' OR char_length(normalize(btrim(v->>'name'),NFC)) NOT BETWEEN 1 AND 80 OR
+    ccp_library_internal.name_key(v->>'name')='' OR
+    normalize(btrim(v->>'name'),NFC) ~ U&'[\0001-\001F\007F-\009F\061C\200E\200F\202A-\202E\2066-\2069]' OR
+    jsonb_typeof(v->'description')<>'string' OR char_length(v->>'description')>500 OR
+    jsonb_typeof(v->'order')<>'number' OR (v->>'order') !~ '^(0|[1-9][0-9]?)$')
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ SELECT COALESCE((SELECT revision FROM public.material_library_state WHERE teacher_id=o),0) INTO v_revision;
+ IF v_revision<>expected THEN RAISE EXCEPTION 'STALE_REVISION' USING ERRCODE='40001'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v GROUP BY v->>'key' HAVING count(*)>1) OR
+    EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v WHERE v->>'parentKey' IS NOT NULL AND
+      NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) p WHERE p->>'key'=v->>'parentKey')) OR
+    EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v GROUP BY v->>'parentKey',v->>'order' HAVING count(*)>1)
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v
+    GROUP BY v->>'parentKey',ccp_library_internal.name_key(v->>'name') COLLATE "C" HAVING count(*)>1)
+ THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+ IF p_parent_id IS NOT NULL THEN
+  IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=o AND id=p_parent_id AND archived_at IS NULL)
+  THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+  WITH RECURSIVE ancestors AS (
+   SELECT id,parent_id,1 AS depth FROM public.material_library_collections WHERE teacher_id=o AND id=p_parent_id
+   UNION ALL SELECT c.id,c.parent_id,a.depth+1 FROM public.material_library_collections c JOIN ancestors a ON c.id=a.parent_id
+   WHERE c.teacher_id=o AND a.depth<13
+  ) SELECT max(depth) INTO parent_depth FROM ancestors;
+ END IF;
+ SELECT count(*) INTO root_count FROM jsonb_array_elements(p_nodes) v WHERE v->>'parentKey' IS NULL;
+ IF (SELECT count(*) FROM public.material_library_collections WHERE teacher_id=o)+n>2000 OR
+    (SELECT count(*) FROM public.material_library_collections WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM p_parent_id)+root_count>250
+ THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_nodes) v JOIN public.material_library_collections c
+    ON c.teacher_id=o AND c.parent_id IS NOT DISTINCT FROM p_parent_id AND c.archived_at IS NULL
+      AND c.name_key=ccp_library_internal.name_key(v->>'name') COLLATE "C"
+    WHERE v->>'parentKey' IS NULL)
+ THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+ SELECT COALESCE(max(sort_order)+1,0) INTO root_start FROM public.material_library_collections
+  WHERE teacher_id=o AND parent_id IS NOT DISTINCT FROM p_parent_id AND archived_at IS NULL;
+ IF root_start+root_count>250 THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ seed:=encode(extensions.digest(jsonb_build_array(o,expected,p_template_id,p_template_version,p_locale,p_parent_id,p_nodes)::text,'sha256'),'hex');
+ WITH RECURSIVE raw AS (
+  SELECT v->>'key' AS node_key,v->>'parentKey' AS parent_key,normalize(btrim(v->>'name'),NFC) AS name,
+   v->>'description' AS description,(v->>'order')::integer AS ord,
+   md5(jsonb_build_array(seed,v->>'key')::text) AS hex_id FROM jsonb_array_elements(p_nodes) v
+ ), nodes AS (
+  SELECT *, (substr(hex_id,1,8)||'-'||substr(hex_id,9,4)||'-4'||substr(hex_id,14,3)||'-8'||substr(hex_id,18,3)||'-'||substr(hex_id,21,12))::uuid AS id,
+   (row_number() OVER(PARTITION BY parent_key ORDER BY ord,node_key)-1)::integer AS position
+  FROM raw
+ ), tree AS (
+  SELECT n.*,p_parent_id AS actual_parent,1 AS depth FROM nodes n WHERE parent_key IS NULL
+  UNION ALL SELECT n.*,t.id,t.depth+1 FROM nodes n JOIN tree t ON n.parent_key=t.node_key
+ )
+ SELECT count(*)::integer,max(depth),jsonb_agg(jsonb_build_object('key',node_key,'id',id,'parentId',actual_parent,
+  'name',name,'description',description,'sortOrder',position+CASE WHEN parent_key IS NULL THEN root_start ELSE 0 END)
+  ORDER BY depth,parent_key NULLS FIRST,position,node_key) INTO visited,tree_depth,planned FROM tree;
+ IF visited<>n THEN RAISE EXCEPTION 'CYCLE' USING ERRCODE='22023'; END IF;
+ IF parent_depth+tree_depth>12 THEN RAISE EXCEPTION 'DEPTH_EXCEEDED' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(planned) v JOIN public.material_library_collections c ON c.id=(v->>'id')::uuid)
+ THEN RAISE EXCEPTION 'RETRYABLE_CONFLICT' USING ERRCODE='40001'; END IF;
+ plan:=jsonb_build_object('operation','template_apply','templateId',p_template_id,'version',p_template_version,
+  'locale',p_locale,'libraryRevision',v_revision,'parentId',p_parent_id,'affectedCollections',n,'affectedMemberships',0,
+  'committable',true,'nodes',planned);
+ RETURN plan||jsonb_build_object('impactDigest',encode(extensions.digest(jsonb_build_array(o,plan)::text,'sha256'),'hex'));
+END
+$template_plan$;
+REVOKE ALL ON FUNCTION ccp_library_internal.template_plan(uuid,bigint,text,integer,text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_material_library_template_preview(p_expected_revision bigint,p_template_id text,
+ p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $template_preview$
+ SELECT ccp_library_internal.template_plan(auth.uid(),p_expected_revision,p_template_id,p_template_version,p_locale,p_parent_id,p_nodes)
+$template_preview$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_template_preview(bigint,text,integer,text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_template_preview(bigint,text,integer,text,uuid,jsonb) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_template_apply(p_request_id uuid,p_expected_revision bigint,p_template_id text,
+ p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb,p_impact_digest text,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $template_apply$
+DECLARE o uuid:=auth.uid(); h text; prior jsonb; plan jsonb; ids uuid[]; changed integer;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' OR p_nodes IS NULL OR pg_column_size(p_nodes)>2097152
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ h:=encode(extensions.digest(jsonb_build_array('template_apply',p_expected_revision,p_template_id,p_template_version,
+  p_locale,p_parent_id,p_nodes,p_impact_digest,true)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'template_apply',h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ plan:=ccp_library_internal.template_plan(o,p_expected_revision,p_template_id,p_template_version,p_locale,p_parent_id,p_nodes);
+ IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ WITH inserted AS (
+  INSERT INTO public.material_library_collections(id,teacher_id,parent_id,name,name_key,description,sort_order)
+  SELECT (v->>'id')::uuid,o,(v->>'parentId')::uuid,v->>'name',ccp_library_internal.name_key(v->>'name'),
+   v->>'description',(v->>'sortOrder')::integer FROM jsonb_array_elements(plan->'nodes') v
+  RETURNING id
+ ) SELECT count(*)::integer,array_agg(id ORDER BY id) INTO changed,ids FROM inserted;
+ RETURN ccp_library_internal.finish_write(o,p_request_id,'template_apply',h,changed,0,0,ids,ARRAY[]::uuid[]);
+END
+$template_apply$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_template_apply(uuid,bigint,text,integer,text,uuid,jsonb,text,boolean) TO authenticated;
