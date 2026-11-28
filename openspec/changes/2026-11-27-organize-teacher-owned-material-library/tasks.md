@@ -39,8 +39,13 @@
 ## Consolidated implementation checkpoint
 - [x] Implement candidate SQL domain, shared services, localized templates, signed review/cursor contracts and mounted web/MCP operations.
 - [x] Integrate candidate collection navigation, selection, material placements and management/review controls into existing responsive materials catalog; preserve existing provider/evidence areas.
-- [ ] Verify exact candidate UI, browser parity, localization and boundary/performance evidence. Advanced bulk/import and descendant rename map currently use typed JSON editors; refine coach-facing controls if acceptance requires it.
+- [ ] Verify exact candidate UI, browser parity, localization and boundary/performance evidence. Visual bulk, file import and descendant rename controls are implemented; typed JSON remains an optional advanced escape hatch.
 - [ ] Independent exact successor review and protected-base permit, then all green checks, canonical specs/status and archive. No completion claim until these gates pass.
 
 - [x] Wire maximum-capacity disposable SQL performance and rejection proof to E2E workflow; run still required.
 - [x] Add localized UI creation/read-back and desktop/mobile browser acceptance assertions; run still required.
+
+## Consolidated candidate correction
+- [x] Capacity proof at eae2096: 2,000 collections, 100,000 placements, 12 depth, 250 siblings and per-material 100 placement limits, including +1 rejection; five-second statement budget passed (E2E 46195512649, job 141135746963). Backup/restore and security passed; UI build failed two strict translation-key types.
+- [x] Correct both translation-key types, finish reviewed descendant rename picker, target sibling selection, cumulative import mappings, refresh and scoped inspector request guards; extend real browser archive/cancel/restore and tablet acceptance.
+- [x] Wire pinned strict OpenSpec validation to independent candidate verification; execution not yet verified.

@@ -40,7 +40,7 @@ export function LearningMaterialsCatalog(){
   const [items,setItems]=useState<Material[]>([]);
   const [libraryView,setLibraryView]=useState<LibraryView>({view:"all"}),[libraryRefresh,setLibraryRefresh]=useState(0);
   const [cursor,setCursor]=useState<string|null>(null),[nextCursor,setNextCursor]=useState<string|null>(null);
-  const [scopedDetail,setScopedDetail]=useState<Material|null>(null);
+  const [scopedDetail,setScopedDetail]=useState<Material|null>(null),[detailLoading,setDetailLoading]=useState(false);
   const scoped=libraryView.view!=="all"||libraryView.archive==="archived";
   const detailSequence=useRef(0),selectedRef=useRef<string|null>(null);
   const libraryLabels=useTranslations("materialLibrary");
@@ -100,7 +100,7 @@ export function LearningMaterialsCatalog(){
        const activeId=selectedRef.current;
        if(activeId&&data.items.some(m=>m.id===activeId)){
         const response=await fetch("/api/training/materials?id="+encodeURIComponent(activeId),{cache:"no-store"});
-        if(sequence===listRequest.current&&response.ok)setScopedDetail(await response.json());
+        if(sequence===listRequest.current&&response.ok){const data=await response.json();if(sequence===listRequest.current&&selectedRef.current===activeId)setScopedDetail(data);}
        }
       }catch(e){if(sequence===listRequest.current){setLoading(false);setListUnavailable(true);if(cursor)setCursor(null);}throw e;}
       return;
@@ -120,9 +120,9 @@ export function LearningMaterialsCatalog(){
   },[load,t]);
   function reveal(){origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDetailOpen(true);setMobileDetail(true);}
   function back(){setMobileDetail(false);requestAnimationFrame(()=>{origin.current?.scrollIntoView({block:"nearest"});origin.current?.focus({preventScroll:true});});}
-  function choose(material:Material){if(formOpen||busy||relationSource||archivePreview)return;setSelectedId(material.id);selectedRef.current=material.id;setError("");setStatus("");reveal();if(scoped){setScopedDetail(null);const seq=++detailSequence.current;void fetch("/api/training/materials?id="+encodeURIComponent(material.id),{cache:"no-store"}).then(async res=>{if(!res.ok)throw Error(t("loadError"));const data=await res.json();if(seq===detailSequence.current)setScopedDetail(data);}).catch(()=>{if(seq===detailSequence.current)setError(t("loadError"));});}}
-  function changeLibraryView(v:LibraryView){detailSequence.current++;selectedRef.current=null;setSelectedId(null);setScopedDetail(null);setOffset(0);setCursor(null);setLibraryView(v);setMobileDetail(false);}
-  function refreshLibrary(){setCursor(null);setLibraryRefresh(n=>n+1);}
+  function choose(material:Material){if(formOpen||busy||relationSource||archivePreview)return;setSelectedId(material.id);selectedRef.current=material.id;setError("");setStatus("");reveal();if(scoped){setScopedDetail(null);setDetailLoading(true);const seq=++detailSequence.current;void fetch("/api/training/materials?id="+encodeURIComponent(material.id),{cache:"no-store"}).then(async res=>{if(!res.ok)throw Error(t("loadError"));const data=await res.json();if(seq===detailSequence.current)setScopedDetail(data);}).catch(()=>{if(seq===detailSequence.current)setError(t("loadError"));}).finally(()=>{if(seq===detailSequence.current)setDetailLoading(false);});}}
+  function changeLibraryView(v:LibraryView){detailSequence.current++;setDetailLoading(false);selectedRef.current=null;setSelectedId(null);setScopedDetail(null);setOffset(0);setCursor(null);setLibraryView(v);setMobileDetail(false);}
+  function refreshLibrary(){setCursor(null);setLibraryRefresh(n=>n+1);setError("");}
   function beginEdit(material:Material){
     setFormOpen(true);setDetailOpen(true);setMobileDetail(true);
     setEditing({id:material.id,revision:material.revision});
@@ -377,7 +377,7 @@ export function LearningMaterialsCatalog(){
         {material.source_url&&<a className="text-sm underline" href={material.source_url} target="_blank" rel="noopener noreferrer">{t("originalSource")}</a>}
       </>;})()}
     </div>}
-    {!formOpen&&!relationSource&&!archivePreview&&!selected&&<p className="text-muted">{t("selectMaterial")}</p>}
+    {!formOpen&&!relationSource&&!archivePreview&&!selected&&<p role={detailLoading?"status":undefined} className="text-muted">{detailLoading?common("loading"):t("selectMaterial")}</p>}
   </div>;
   const master=<><MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/><div className="space-y-3 ccp-library-catalog-list">
     <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2><button type="button" className={button} disabled={busy} onClick={()=>{if(!relationSource&&!archivePreview)setFormOpen(true);reveal();}}>{formOpen||relationSource||archivePreview?t("resumeForm"):t("addMaterial")}</button></div>

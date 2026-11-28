@@ -21,9 +21,9 @@ function useLibraryError(){
   ?t("stale"):e instanceof LibraryClientError&&e.code==="NAME_CONFLICT"?t("conflict"):t("failed");
 }
 function useCollectionPage(parentId:string|null,query:string,includeArchived:boolean,refresh:number){
- const [page,setPage]=useState<Page<LibraryCollection>|null>(null),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false);
+ const [page,setPage]=useState<Page<LibraryCollection>|null>(null),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
  const [cursor,setCursor]=useState<string|null>(null);
- const queryKey=JSON.stringify([parentId,query,includeArchived,refresh]);
+ const queryKey=JSON.stringify([parentId,query,includeArchived,refresh,retry]);
  const previous=useRef(queryKey);
  useEffect(()=>{
   const abort=new AbortController();let active=true;
@@ -35,46 +35,46 @@ function useCollectionPage(parentId:string|null,query:string,includeArchived:boo
    .then(result=>{if(active)setPage(result);}).catch(()=>{if(active)setFailed(true);})
    .finally(()=>{if(active)setLoading(false);});
   return ()=>{active=false;abort.abort();};
- },[parentId,query,includeArchived,refresh,cursor,queryKey]);
- return {page,loading,failed,next:()=>setCursor(page?.nextCursor??null),first:()=>setCursor(null),cursor};
+ },[parentId,query,includeArchived,refresh,cursor,queryKey,retry]);
+ return {page,loading,failed,next:()=>setCursor(page?.nextCursor??null),first:()=>{setCursor(null);setRetry(n=>n+1);},cursor};
 }
-function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSelect,disabled=false,depth=0}:{
- parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;
+function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSelect,disabled=false,depth=0,canSelect}:{
+ parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;canSelect?:(c:LibraryCollection)=>boolean;
 }){
  const t=useTranslations("materialLibrary"),common=useTranslations("common");
  const {page,loading,failed,next,first,cursor}=useCollectionPage(parentId,query,includeArchived,refresh);
  const [expanded,setExpanded]=useState<Set<string>>(new Set());
  return <div className="ccp-library-tree" role="group" aria-label={t("collections")}>
   {loading&&<p role="status">{common("loading")}</p>}
-  {failed&&<p role="alert">{t("stale")}</p>}
+  {failed&&<><p role="alert">{t("stale")}</p><button type="button" className={btn} onClick={first}>{t("refresh")}</button></>}
   {!loading&&!failed&&page?.items.length===0&&<p className="text-sm text-muted">{t("emptyCollections")}</p>}
   {page?.items.map(c=><div key={c.id} className="min-w-0">
    <div className="ccp-library-branch">
     {!query&&depth<11&&(c.childCount>0||includeArchived)&&<button type="button" className={btn} disabled={disabled} aria-expanded={expanded.has(c.id)}
      aria-label={t(expanded.has(c.id)?"collapse":"expand",{name:c.name})} onClick={()=>setExpanded(old=>{const n=new Set(old);if(n.has(c.id))n.delete(c.id);else n.add(c.id);return n;})}>{expanded.has(c.id)?"−":"+"}</button>}
     <RecordRow title={<bdi dir="auto">{query?pathLabel(c.path):c.name}</bdi>} description={c.archivedAt?t("archived"):undefined}
-     meta={c.directActiveMaterialCount} selected={selected===c.id} disabled={disabled} onSelect={()=>onSelect(c)}/>
+     meta={c.directActiveMaterialCount} selected={selected===c.id} disabled={disabled||canSelect?.(c)===false} onSelect={()=>onSelect(c)}/>
    </div>
    {expanded.has(c.id)&&!query&&<div className="ccp-library-child"><CollectionRows parentId={c.id} includeArchived={includeArchived} refresh={refresh}
-    selected={selected} onSelect={onSelect} disabled={disabled} depth={depth+1}/></div>}
+    selected={selected} onSelect={onSelect} disabled={disabled} depth={depth+1} canSelect={canSelect}/></div>}
   </div>)}
   <ContextActions>{cursor&&<button type="button" className={btn} onClick={first}>{t("firstPage")}</button>}
    {page?.nextCursor&&<button type="button" className={btn} onClick={next}>{common("next")}</button>}</ContextActions>
  </div>;
 }
-function Picker({value,onPick,refresh,allowRoot=false,exclude,disabled=false}:{
- value:LibraryCollection|null;onPick:(c:LibraryCollection|null)=>void;refresh:number;allowRoot?:boolean;exclude?:string;disabled?:boolean;
+function Picker({value,onPick,refresh,allowRoot=false,exclude,disabled=false,includeArchived=false,canSelect,emptyLabel}:{
+ value:LibraryCollection|null;onPick:(c:LibraryCollection|null)=>void;refresh:number;allowRoot?:boolean;exclude?:string;disabled?:boolean;includeArchived?:boolean;canSelect?:(c:LibraryCollection)=>boolean;emptyLabel?:string;
 }){
  const t=useTranslations("materialLibrary");
  const [query,setQuery]=useState(""),[open,setOpen]=useState(false);
  return <div className="space-y-2 min-w-0">
   <button type="button" className={btn} disabled={disabled} aria-expanded={open} onClick={()=>setOpen(!open)}>
-   <bdi dir="auto">{value?pathLabel(value.path):allowRoot?t("root"):t("chooseCollection")}</bdi></button>
+   <bdi dir="auto">{value?pathLabel(value.path):emptyLabel??(allowRoot?t("root"):t("chooseCollection"))}</bdi></button>
   {open&&<div className="ccp-library-picker">
    {allowRoot&&<button type="button" className={btn} onClick={()=>{onPick(null);setOpen(false);}}>{t("root")}</button>}
    <input className={field} aria-label={t("searchCollections")} value={query} maxLength={160} onChange={e=>setQuery(e.target.value)}/>
-   <CollectionRows parentId={null} query={query} includeArchived={false} refresh={refresh} selected={value?.id} onSelect={c=>{
-    if(c.id!==exclude){onPick(c);setOpen(false);}
+   <CollectionRows parentId={null} query={query} includeArchived={includeArchived} refresh={refresh} selected={value?.id} canSelect={c=>c.id!==exclude&&canSelect?.(c)!==false} onSelect={c=>{
+    if(c.id!==exclude&&canSelect?.(c)!==false){onPick(c);setOpen(false);}
    }}/>
   </div>}
  </div>;
@@ -86,7 +86,7 @@ function Review({plan,onApply,onCancel,busy}:{plan:Plan;onApply:()=>void;onCance
   {plan.committable?<><p>{t("impact",{collections:plan.affectedCollections,memberships:plan.affectedMemberships})}</p>
    <p className="text-sm text-muted">{t("noContentChange")}</p>
    <ol className="space-y-2">{plan.previewChanges.map((c,i)=><li key={i} className="text-sm">
-    <strong>{t("change."+c.type)}</strong>{" "}
+    <strong>{t(`change.${c.type}` as const)}</strong>{" "}
     {"previousPath" in c&&<bdi dir="auto">{pathLabel(c.previousPath)}</bdi>}
     {"previousPath" in c&&"resultingPath" in c&&" → "}
     {"resultingPath" in c&&<bdi dir="auto">{pathLabel(c.resultingPath)}</bdi>}
@@ -126,12 +126,12 @@ function BulkComposer({refresh,disabled,onAppend}:{refresh:number;disabled:boole
  const allowed=kind==="create"?!!name.trim():kind==="rename"?!!source&&!!name.trim():kind==="move"?!!source:!!source&&!!material;
  return <fieldset className="ccp-library-review" disabled={disabled}><legend>{t("composeBulk")}</legend>
   <label>{t("operation")}<select className={field} value={kind} onChange={e=>{setKind(e.target.value as typeof kind);setSource(null);setParent(null);setBefore(null);setName("");setDescription("");setMaterial("");}}>
-   {(["create","rename","move","add","remove"] as const).map(k=><option key={k} value={k}>{t("change."+k)}</option>)}</select></label>
+   {(["create","rename","move","add","remove"] as const).map(k=><option key={k} value={k}>{t(`change.${k}` as const)}</option>)}</select></label>
   {kind!=="create"&&<Picker value={source} onPick={c=>{setSource(c);if(kind==="rename"&&c){setName(c.name);setDescription(c.description);}}} refresh={refresh}/>}
   {(kind==="create"||kind==="rename")&&<><label>{t("name")}<input className={field} value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>
    <label>{t("description")}<textarea className={field} value={description} maxLength={500} onChange={e=>setDescription(e.target.value)}/></label></>}
   {(kind==="create"||kind==="move")&&<><p>{t("destination")}</p><Picker value={parent} onPick={c=>{setParent(c);setBefore(null);}} refresh={refresh} allowRoot exclude={source?.id}/></>}
-  {kind==="move"&&<><p>{t("before")}</p><Picker value={before} onPick={setBefore} refresh={refresh} allowRoot exclude={source?.id}/></>}
+  {kind==="move"&&<><p>{t("before")}</p><Picker value={before} onPick={setBefore} refresh={refresh} allowRoot emptyLabel={t("appendLast")} exclude={source?.id} canSelect={c=>c.parentId===(parent?.id??null)}/></>}
   {(kind==="add"||kind==="remove")&&<MaterialPicker value={material} onPick={setMaterial} refresh={refresh}/>}
   <button type="button" className={btn} disabled={!allowed} onClick={append}>{t("appendChange")}</button>
  </fieldset>;
@@ -146,7 +146,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  const [parent,setParent]=useState<LibraryCollection|null>(null),[before,setBefore]=useState<LibraryCollection|null>(null);
  const [templates,setTemplates]=useState<Template[]>([]),[template,setTemplate]=useState<Template|null>(null);
  const [nodes,setNodes]=useState<Node[]>([]),[json,setJson]=useState(""),[mappings,setMappings]=useState("[]"),[collectionMappings,setCollectionMappings]=useState("[]");
- const [renames,setRenames]=useState("[]"),[plan,setPlan]=useState<Plan|null>(null),[commitName,setCommitName]=useState("");
+ const [renames,setRenames]=useState("[]"),[renameTarget,setRenameTarget]=useState<LibraryCollection|null>(null),[renameValue,setRenameValue]=useState(""),[plan,setPlan]=useState<Plan|null>(null),[commitName,setCommitName]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const requestId=useRef<string|null>(null);
  const [editRevision,setEditRevision]=useState<number|null>(null);
@@ -154,15 +154,16 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  const [importRows,setImportRows]=useState<LibraryExportRow[]>([]),[importOffset,setImportOffset]=useState(0);
  const [importCollectionMap,setImportCollectionMap]=useState<Record<string,string>>({}),[importMaterialMap,setImportMaterialMap]=useState<Record<string,string>>({});
  const [lastImportMappings,setLastImportMappings]=useState<{sourceId:string;targetId:string}[]>([]);
+ const [importDone,setImportDone]=useState(0);
  const current=view.collection??null;
  const active=current&&!current.archivedAt;
  const latest=async()=> (await libraryCall<Page<LibraryCollection>>("collections_list",{limit:1})).libraryRevision;
  function clearReview(){setPlan(null);requestId.current=null;}
  function begin(mode:Editor){setEditor(mode);setName(mode==="rename"||mode==="restore"?current?.name??"":"");
   setDescription(mode==="rename"?current?.description??"":"");setParent(mode==="move"||mode==="restore"?null:active?current:null);
-  setBefore(null);setRenames("[]");setJson(mode==="bulk"?"[]":"");setMappings("[]");setCollectionMappings("[]");setTemplate(null);setNodes([]);
+  setBefore(null);setRenames("[]");setRenameTarget(null);setRenameValue("");setJson(mode==="bulk"?"[]":"");setMappings("[]");setCollectionMappings("[]");setTemplate(null);setNodes([]);
   clearReview();setError("");setNotice("");setEditRevision(null);setParentRequired(false);setBusy(true);
-  if(mode==="import"){setImportRows([]);setImportOffset(0);setImportCollectionMap({});setImportMaterialMap({});setLastImportMappings([]);}
+  if(mode==="import"){setImportRows([]);setImportOffset(0);setImportDone(0);setImportCollectionMap({});setImportMaterialMap({});setLastImportMappings([]);}
   void (async()=>{
    const revision=await latest();
    if(current&&["create","rename","move","archive","restore","templates"].includes(mode)){
@@ -184,7 +185,8 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  async function perform(action:()=>Promise<void>){setBusy(true);setError("");try{await action();}catch(e){setError(errorText(e));}finally{setBusy(false);}}
  function changed(receipt:Receipt){setNotice(t("saved"));clearReview();onChanged();
   if(receipt.operation==="import"){
-   const mapped=receipt.collectionMappings??[];setLastImportMappings(mapped);
+   const mapped=receipt.collectionMappings??[];setLastImportMappings(old=>[...new Map([...old,...mapped].map(m=>[m.sourceId,m])).values()]);
+   if(importRows.length)setImportDone(Math.min(importOffset+100,importRows.length));
    setImportCollectionMap(old=>({...old,...Object.fromEntries(mapped.map(m=>[m.sourceId,m.targetId]))}));
    if(importRows.length&&importOffset+100<importRows.length){setImportOffset(importOffset+100);setEditRevision(receipt.libraryRevision);return receipt;}
   }
@@ -277,6 +279,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
   </ContextActions>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {error&&!editor&&<button type="button" className={btn} onClick={()=>{onChanged();if(current)void libraryCall<{collection:LibraryCollection}>("collection_get",{id:current.id}).then(x=>onView({...view,collection:x.collection})).catch(()=>onView({view:"all"}));setError("");}}>{t("refresh")}</button>}
+  {importRows.length>0&&importDone>0&&<p role="status">{t("importProgress",{done:importDone,total:importRows.length})}</p>}
   {lastImportMappings.length>0&&<details><summary>{t("importMappingsReceipt")}</summary><pre dir="ltr" className="whitespace-pre-wrap break-all text-xs">{JSON.stringify(lastImportMappings,null,2)}</pre></details>}
   {editor&&<section className="ccp-library-review" aria-label={t(editor)}>
    <h3 className="font-semibold">{t(editor)}</h3>
@@ -284,8 +287,22 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
     {(editor==="create"||editor==="rename"||editor==="restore")&&<label className="block">{t("name")}<input className={field} value={name} maxLength={80} disabled={busy} onChange={e=>{setName(e.target.value);requestId.current=null;}}/></label>}
     {(editor==="create"||editor==="rename")&&<label className="block">{t("description")}<textarea className={field} value={description} maxLength={500} disabled={busy} onChange={e=>{setDescription(e.target.value);requestId.current=null;}}/></label>}
     {(["create","move","restore","templates"] as Editor[]).includes(editor)&&<><p>{t("destination")}</p><Picker value={parent} onPick={c=>{setParent(c);setBefore(null);setParentRequired(false);requestId.current=null;}} allowRoot refresh={refresh} exclude={editor==="move"||editor==="restore"?current?.id:undefined} disabled={busy}/></>}
-    {editor==="move"&&<><p>{t("before")}</p><Picker value={before} onPick={setBefore} allowRoot refresh={refresh} exclude={current?.id} disabled={busy}/></>}
-    {editor==="restore"&&<label className="block">{t("descendantRenames")}<textarea className={field+" font-mono"} dir="ltr" value={renames} onChange={e=>setRenames(e.target.value)}/></label>}
+    {editor==="move"&&<><p>{t("before")}</p><Picker value={before} onPick={setBefore} allowRoot emptyLabel={t("appendLast")} refresh={refresh} exclude={current?.id} canSelect={c=>c.parentId===(parent?.id??null)} disabled={busy}/></>}
+    {editor==="restore"&&current&&<section className="ccp-library-review">
+     <h4 className="font-semibold">{t("renameDescendants")}</h4>
+     <p className="text-sm text-muted">{t("renameDescendantsHint")}</p>
+     <Picker value={renameTarget} onPick={c=>{setRenameTarget(c);setRenameValue(c?.name??"");}} refresh={refresh}
+      includeArchived exclude={current.id} disabled={busy} canSelect={c=>!!c.archivedAt&&c.path.length>current.path.length&&current.path.every((n,i)=>c.path[i]===n)}/>
+     <label>{t("name")}<input className={field} value={renameValue} maxLength={80} disabled={busy||!renameTarget} onChange={e=>setRenameValue(e.target.value)}/></label>
+     <button type="button" className={btn} disabled={busy||!renameTarget||!renameValue.trim()} onClick={()=>{
+      try{const old=validator.array(validator.object({id:validator.string().uuid(),name:validator.string()})).max(100).parse(JSON.parse(renames));
+       const next=[...old.filter(r=>r.id!==renameTarget!.id),{id:renameTarget!.id,name:renameValue}];
+       if(next.length>100)throw new LibraryClientError("LIMIT_EXCEEDED");
+       setRenames(JSON.stringify(next,null,2));setRenameTarget(null);setRenameValue("");
+      }catch(e){setError(errorText(e));}
+     }}>{t("appendRename")}</button>
+     <details><summary>{t("descendantRenames")}</summary><textarea aria-label={t("descendantRenames")} className={field+" font-mono"} dir="ltr" value={renames} onChange={e=>setRenames(e.target.value)}/></details>
+    </section>}
     {editor==="templates"&&<><p className="text-sm text-muted">{t("templateHint")}</p><ContextActions>{templates.map(x=><button key={x.id} type="button" className={btn} aria-pressed={template?.id===x.id} onClick={()=>{setTemplate(x);setNodes(x.nodes.map(n=>({...n})));}}>{x.title}</button>)}</ContextActions>
      {nodes.map(n=><div key={n.key} className="ccp-library-template-row"><label className="min-w-0 flex-1">{n.parentKey&&<bdi>{nodes.find(p=>p.key===n.parentKey)?.name}{" / "}</bdi>}{t("name")}<input className={field} value={n.name} maxLength={80} onChange={e=>setNodes(old=>old.map(x=>x.key===n.key?{...x,name:e.target.value}:x))}/></label>
       <button type="button" className={btn} onClick={()=>setNodes(old=>{const remove=new Set([n.key]);let again=true;while(again){again=false;for(const x of old)if(x.parentKey&&remove.has(x.parentKey)&&!remove.has(x.key)){remove.add(x.key);again=true;}}return old.filter(x=>!remove.has(x.key));})}>{t("omit")}</button></div>)}</>}
@@ -293,7 +310,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
     {editor==="import"&&<><label className="block">{t("importFile")}<input type="file" accept="application/json,.json" disabled={busy} className={field} onChange={e=>{const file=e.target.files?.[0];if(file)void loadImportFile(file);}}/></label>
      {importRows.length>0&&<><p>{t("importProgress",{done:importOffset,total:importRows.length})}</p>
       <p className="text-sm">{t("importExplicitMappings")}</p>
-      {collectionNeeds.map(id=><label key={id} className="block text-sm">{t("collectionMapping")} <bdi dir="ltr">{id}</bdi><input className={field} dir="ltr" value={importCollectionMap[id]??""} onChange={e=>setImportCollectionMap(old=>({...old,[id]:e.target.value}))}/></label>)}
+      {collectionNeeds.map(id=><div key={id} className="space-y-1"><p className="text-sm">{t("collectionMapping")} <bdi dir="ltr">{id}</bdi></p><input aria-label={t("collectionMapping")+" "+id} className={field} dir="ltr" value={importCollectionMap[id]??""} onChange={e=>setImportCollectionMap(old=>({...old,[id]:e.target.value}))}/><Picker value={null} onPick={c=>{if(c)setImportCollectionMap(old=>({...old,[id]:c.id}));}} refresh={refresh} disabled={busy}/></div>)}
       {materialNeeds.map(id=><div key={id} className="space-y-1"><p className="text-sm">{t("materialMapping")} <bdi dir="ltr">{id}</bdi></p><MaterialPicker refresh={refresh} value={importMaterialMap[id]??""} onPick={targetId=>setImportMaterialMap(old=>({...old,[id]:targetId}))}/></div>)}
       <p className="text-sm text-muted">{t("chunkHint",{count:currentChunk.length})}</p></>}</>}
     {(editor==="bulk"||(editor==="import"&&!importRows.length))&&<><p className="text-sm">{t(editor==="bulk"?"bulkHint":"importHint")}</p>
@@ -343,6 +360,7 @@ export function MaterialLibraryPlacements({materialId,archived,refresh,onChanged
   {error&&<><p role="alert">{error}</p><button type="button" className={btn} onClick={()=>{setCursor(null);onChanged();}}>{t("firstPage")}</button></>}
   {!page&&!error&&<p role="status">{common("loading")}</p>}
   {page?.items.length===0&&<p>{t("uncategorized")}</p>}
+  {page&&page.items.length>0&&page.items.every(c=>!!c.archivedAt)&&<p className="text-sm text-muted">{t("noActivePlacements")}</p>}
   {page?.items.map(c=><div className="ccp-library-branch" key={c.id}><bdi className="min-w-0 break-words" dir="auto">{pathLabel(c.path)}{c.archivedAt?" · "+t("archived"):""}</bdi>
    {!c.archivedAt&&<button type="button" className={btn} disabled={locked} onClick={()=>setPending(c)}>{t("removePlacement")}</button>}</div>)}
   {pending&&<div className="ccp-library-review"><p>{t("removeConfirm",{name:pathLabel(pending.path)})}</p><ContextActions>

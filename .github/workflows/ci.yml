@@ -132,6 +132,13 @@ jobs:
         run: |
           npm run typecheck
           npm test
+      - name: Validate the material library OpenSpec change
+        env:
+          OPENSPEC_TELEMETRY: "0"
+          DO_NOT_TRACK: "1"
+        run: |
+          npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec --version
+          npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec validate 2026-11-27-organize-teacher-owned-material-library --strict
 
   docker:
     runs-on: ubuntu-latest

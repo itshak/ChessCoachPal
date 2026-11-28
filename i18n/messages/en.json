@@ -3786,6 +3786,11 @@
     "operation": "Operation",
     "appendChange": "Add to reviewed batch",
     "titleMatch": "Collection name matches the material title.",
-    "kindMatch": "Collection name matches the verified material type."
+    "kindMatch": "Collection name matches the verified material type.",
+    "appendLast": "Append at end",
+    "renameDescendants": "Resolve descendant names",
+    "renameDescendantsHint": "Select an archived descendant and its new name. The reviewed restore validates the exact archive batch; no individual rename happens yet.",
+    "appendRename": "Add rename to restore plan",
+    "noActivePlacements": "No active collection on this page; archived placements are preserved."
   }
 }

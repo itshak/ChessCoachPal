@@ -5,7 +5,7 @@ import {delegatedTool} from "./helpers/delegated-mcp";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
 test("PARITY:PARITY-material-library exact authenticated web and MCP operations, receipts and owner isolation",async({page,request,browser})=>{
- test.setTimeout(180_000);
+ test.setTimeout(240_000);
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -108,11 +108,36 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
   await expect(record).toBeVisible();await record.click();
   await expect(page.getByRole("heading",{name:"Lucena position",exact:true})).toBeVisible();
   await expect(page.locator(".ccp-inspector").getByText("Rook endings / Lucena restored",{exact:true})).toBeVisible();
+  await page.setViewportSize({width:900,height:900});
+  await expect(page.locator(".ccp-inspector").getByRole("heading",{name:"Lucena position",exact:true})).toBeVisible();
   await page.setViewportSize({width:375,height:812});
   await expect(page.getByRole("heading",{name:"Lucena position",exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Back",exact:true}).click();
+  await page.locator(".ccp-material-workspace .ccp-inspector").getByRole("button",{name:"Back",exact:true}).click();
   await expect(record).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);
+  await page.setViewportSize({width:1440,height:960});
+  // Review a real collection archive through the browser, cancel once, then confirm and read through MCP.
+  await nav.getByRole("button",{name:"Archive collection",exact:true}).click();
+  const archiveEditor=nav.getByRole("region",{name:"Archive collection",exact:true});
+  await archiveEditor.getByRole("button",{name:"Preview changes",exact:true}).click();
+  let review=archiveEditor.getByRole("region",{name:"Review changes",exact:true});
+  await expect(review.getByRole("button",{name:"Confirm and apply",exact:true})).toBeEnabled();
+  await review.getByRole("button",{name:"Cancel",exact:true}).click();
+  expect((await model("ccp_material_library_collection_get",{id:child})).collection.archivedAt).toBeNull();
+  await archiveEditor.getByRole("button",{name:"Preview changes",exact:true}).click();
+  review=archiveEditor.getByRole("region",{name:"Review changes",exact:true});
+  await review.getByRole("button",{name:"Confirm and apply",exact:true}).click();
+  await expect(archiveEditor).toHaveCount(0);
+  expect((await model("ccp_material_library_collection_get",{id:child})).collection.archivedAt).not.toBeNull();
+  await nav.getByLabel("Include archived collections",{exact:true}).check();
+  await nav.getByLabel("Search collections",{exact:true}).fill("Lucena restored");
+  await nav.getByRole("button",{name:/Rook endings \/ Lucena restored/}).click();
+  await nav.getByRole("button",{name:"Restore collection",exact:true}).click();
+  const restoreEditor=nav.getByRole("region",{name:"Restore collection",exact:true});
+  await restoreEditor.getByRole("button",{name:"Preview changes",exact:true}).click();
+  await restoreEditor.getByRole("button",{name:"Confirm and apply",exact:true}).click();
+  await expect(restoreEditor).toHaveCount(0);
+  expect((await model("ccp_material_library_collection_get",{id:child})).collection.archivedAt).toBeNull();
   const read=await delegatedTool(page,request,"coach:read");
   expect((await read.listTools()).map(t=>t.name)).not.toContain("ccp_material_library_collection_create");
   expect((await read("ccp_material_library_collection_create",create)).error?.code).toBe("FORBIDDEN");
