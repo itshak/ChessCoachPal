@@ -51,6 +51,13 @@ jobs:
           } | docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/ccp-schema-types.json"
           node scripts/check-db-row-contracts.mjs "$RUNNER_TEMP/ccp-schema-types.json"
 
+      - name: Verify material library SQL and concurrent owner mutations
+        env:
+          CCP_SYNTHETIC_SCHEMA: "1"
+        run: |
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/material-library-synthetic.sql
+          bash scripts/verify-material-library-race.sh supabase_db_chesscoachpal
+
       - name: Export Supabase keys to environment
         run: |
           eval "$(supabase status -o env)"
