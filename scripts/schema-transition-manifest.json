@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "mode": "single-canonical-baseline",
   "baseline": "20261107000000_chesscoachpal_baseline.sql",
-  "baselineSha256": "dd8df8d5423723abe0cd15c40988080e2094d9d123718e9274ad67f4f7af610e",
+  "baselineSha256": "f5e09faf71cff7f05daa1d146e2137fa2677d49228062de5643d39c71d9a8444",
   "operatorCutoverRequired": true,
   "baselineRequiredObjects": [
     "students",
@@ -116,6 +116,8 @@
     "ccp_material_library_collection_restore_preview",
     "ccp_material_library_collection_restore_commit",
     "ccp_material_library_template_preview",
-    "ccp_material_library_template_apply"
+    "ccp_material_library_template_apply",
+    "ccp_material_library_restructure_preview",
+    "ccp_material_library_restructure_commit"
   ]
 }

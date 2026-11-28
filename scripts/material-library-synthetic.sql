@@ -196,5 +196,61 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END
 $library_portable$;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+DO $library_bulk$
+DECLARE a uuid; c uuid; root_local uuid:=gen_random_uuid(); child_local uuid:=gen_random_uuid();
+ root_id uuid; child_id uuid; material uuid:='f9000000-0000-4000-8000-000000000002';
+ changes jsonb; plan jsonb; receipt jsonb; req uuid:=gen_random_uuid(); noop jsonb;
+BEGIN
+ SELECT id INTO STRICT a FROM public.material_library_collections WHERE name='Endgames';
+ SELECT id INTO STRICT c FROM public.material_library_collections WHERE name='Tournament preparation';
+ changes:=jsonb_build_array(
+  jsonb_build_object('type','create','localId',child_local,'parentId',root_local,'name','Calculated lines','description',''),
+  jsonb_build_object('type','create','localId',root_local,'parentId',NULL,'name','New course','description',''),
+  jsonb_build_object('type','rename','id',c,'name','Course revised','description',''),
+  jsonb_build_object('type','move','id',a,'parentId',child_local,'beforeId',NULL),
+  jsonb_build_object('type','add','materialId',material,'collectionId',child_local),
+  jsonb_build_object('type','remove','materialId',material,'collectionId',c));
+ plan:=public.ccp_material_library_restructure_preview(1,changes);
+ IF plan IS DISTINCT FROM public.ccp_material_library_restructure_preview(1,changes) OR
+  (SELECT count(*) FROM public.material_library_collections)<>5 OR
+  plan->>'added'<>'1' OR plan->>'removed'<>'1'
+ THEN RAISE EXCEPTION 'BULK_PREVIEW_WRONG'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,repeat('0',64),true);
+  RAISE EXCEPTION 'BULK_WRONG_DIGEST_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',false);
+  RAISE EXCEPTION 'BULK_UNCONFIRMED_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ receipt:=public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',true);
+ SELECT id INTO STRICT root_id FROM public.material_library_collections WHERE name='New course';
+ SELECT id INTO STRICT child_id FROM public.material_library_collections WHERE name='Calculated lines';
+ IF receipt->>'libraryRevision'<>'2' OR receipt->>'addedMemberships'<>'1' OR receipt->>'removedMemberships'<>'1' OR
+  (SELECT count(*) FROM public.material_library_collections)<>7 OR
+  NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=child_id AND parent_id=root_id) OR
+  NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=a AND parent_id=child_id) OR
+  NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=c AND name='Course revised') OR
+  NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=child_id AND material_id=material) OR
+  EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=c AND material_id=material)
+ THEN RAISE EXCEPTION 'BULK_NOT_ATOMIC'; END IF;
+ IF public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',true)->>'replayed'<>'true'
+ THEN RAISE EXCEPTION 'BULK_REPLAY_FAILED'; END IF;
+ noop:=jsonb_build_array(jsonb_build_object('type','add','materialId',material,'collectionId',child_id));
+ plan:=public.ccp_material_library_restructure_preview(2,noop);
+ IF public.ccp_material_library_restructure_commit(gen_random_uuid(),2,noop,plan->>'impactDigest',true)->>'libraryRevision'<>'2'
+ THEN RAISE EXCEPTION 'BULK_NOOP_REVISION'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_preview(2,noop||noop);
+  RAISE EXCEPTION 'BULK_DUPLICATE_PAIR_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_preview(2,jsonb_build_array(
+   jsonb_build_object('type','move','id',root_id,'parentId',a,'beforeId',NULL)));
+  RAISE EXCEPTION 'BULK_CYCLE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END
+$library_bulk$;
 RESET ROLE;
 ROLLBACK;
