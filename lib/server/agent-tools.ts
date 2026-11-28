@@ -2039,7 +2039,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
   if (!scopes.includes(requiredScope))
     return { error: { code: "FORBIDDEN", message: "Insufficient OAuth scope" } };
   const parsed = validateCall(name, input);
-  if ("error" in parsed) return { error: parsed.error };
+  if ("error" in parsed) return materialLibraryByName.has(name)
+    ? {error:{code:"INVALID_INPUT",message:"INVALID_INPUT"}} : {error:parsed.error};
   const { tool, args } = parsed;
   void tool;
   try {

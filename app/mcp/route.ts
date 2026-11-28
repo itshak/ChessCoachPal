@@ -57,11 +57,11 @@ export async function POST(req: NextRequest) {
     if(decoded.tooLarge)return json({error:"payload_too_large"},413);
     const message=decoded.value as {jsonrpc?:string;method?:string;id?:string|number|null;
       params?:{name?:unknown;arguments?:unknown}}|null;
+    if(decoded.bytes>MAX_MCP_REQUEST_BYTES&&!(message?.method==="tools/call"&&typeof message.params?.name==="string"&&materialLibraryByName.has(message.params.name)))
+      return json({error:"payload_too_large"},413);
     if (!message || typeof message!=="object"|| message.jsonrpc !== "2.0" || typeof message.method !== "string" ||
         (message.id !== undefined && !(typeof message.id === "string" || Number.isSafeInteger(message.id))))
       return json(rpc(null, undefined, {code:-32600,message:"Invalid JSON-RPC request"}), 400);
-    if(decoded.bytes>MAX_MCP_REQUEST_BYTES&&!(message.method==="tools/call"&&typeof message.params?.name==="string"&&materialLibraryByName.has(message.params.name)))
-      return json({error:"payload_too_large"},413);
     if (message.id === undefined) return new NextResponse(null, { status: 202 });
     const id = message.id as string | number;
     if (message.method === "initialize") return json(rpc(id, {

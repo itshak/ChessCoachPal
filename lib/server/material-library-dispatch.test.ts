@@ -4,6 +4,7 @@ import {randomUUID} from "node:crypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {materialLibraryOperations,materialLibraryByName,materialLibraryByRoute} from "@/lib/material-library-operations";
 import {dispatchMaterialLibrary} from "@/lib/server/material-library-dispatch";
+import {exposedTools,toolScopeByName,runTool} from "@/lib/server/agent-tools";
 const teacherId=randomUUID(),id=randomUUID();
 describe("closed shared library transport catalogue",()=>{
  it("defines all 24 unique typed operations and unique method/path pairs with exact scopes",()=>{
@@ -20,12 +21,23 @@ describe("closed shared library transport catalogue",()=>{
    expect(op.annotations.idempotentHint).toBe(true);
   }
  });
+ it("keeps actual MCP discovery and scope metadata exactly in sync with the shared catalogue",()=>{
+  const advertised=exposedTools.filter(t=>t.name.startsWith("ccp_material_library_"));
+  expect(advertised).toHaveLength(24);
+  for(const op of materialLibraryOperations){
+   const tool=advertised.find(t=>t.name===op.name);
+   expect(tool).toMatchObject({description:op.description,inputSchema:z.toJSONSchema(op.schema),annotations:op.annotations});
+   expect(toolScopeByName.get(op.name)).toBe(op.scope);
+  }
+ });
  it("checks delegated scope before validation or database work and rejects unknown operations",async()=>{
   const rpc=vi.fn(),db={rpc} as unknown as SupabaseClient;
   const ctx={db,teacherId,scopes:["coach:read"]};
   expect(await dispatchMaterialLibrary(ctx,"ccp_material_library_collection_create",null)).toMatchObject({ok:false,error:{code:"FORBIDDEN"}});
   expect(await dispatchMaterialLibrary(ctx,"ccp_material_library_execute_sql",{})).toMatchObject({ok:false,error:{code:"NOT_FOUND"}});
   expect(await dispatchMaterialLibrary(ctx,"ccp_material_library_collections_list",{teacherId})).toMatchObject({ok:false,error:{code:"INVALID_INPUT"}});
+  expect(await runTool(db,teacherId,"ccp_material_library_collections_list",{teacherId},["coach:read"],"test")).toMatchObject({error:{code:"INVALID_INPUT"}});
+  expect(await runTool(db,teacherId,"ccp_material_library_collection_create",null,["coach:read"],"test")).toMatchObject({error:{code:"FORBIDDEN"}});
   expect(rpc).not.toHaveBeenCalled();
  });
  it("returns the shared read envelope and forwards nondefault input exactly",async()=>{

@@ -19,7 +19,9 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
    onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
   await configureSyntheticStudentCapacity(admin,owner,10,5);
   const call=await delegatedTool(page,request,"coach:read coach:write",{email,password});
-  const names=(await call.listTools()).map(x=>x.name).filter(n=>n.startsWith("ccp_material_library_"));
+  const tools=(await call.listTools()).filter(x=>x.name.startsWith("ccp_material_library_"));
+  for(const tool of tools)expect(tool.inputSchema).toMatchObject({type:"object",additionalProperties:false});
+  const names=tools.map(x=>x.name);
   expect(names.sort()).toEqual(["ccp_material_library_classification_suggest","ccp_material_library_collection_archive_commit","ccp_material_library_collection_archive_preview","ccp_material_library_collection_create","ccp_material_library_collection_get","ccp_material_library_collection_move_commit","ccp_material_library_collection_move_preview","ccp_material_library_collection_rename","ccp_material_library_collection_resolve","ccp_material_library_collection_restore_commit","ccp_material_library_collection_restore_preview","ccp_material_library_collections_list","ccp_material_library_export_page","ccp_material_library_import_commit","ccp_material_library_import_preview","ccp_material_library_materials_list","ccp_material_library_membership_add","ccp_material_library_membership_remove","ccp_material_library_memberships_list","ccp_material_library_restructure_commit","ccp_material_library_restructure_preview","ccp_material_library_template_apply","ccp_material_library_template_preview","ccp_material_library_templates_list"]);
   const model=async(name:string,input:Record<string,unknown>)=>{const x=await call(name,input);expect(x.error,name).toBeUndefined();return x.data;};
   const web=async(method:string,path:string,input:Record<string,unknown>={})=>{
@@ -85,6 +87,9 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
   expect((await call("ccp_material_library_collection_get",{id:randomUUID()})).error?.code).toBe("NOT_FOUND");
   const denied=await page.request.post(base+"collection",{headers:{Origin:"https://foreign.invalid"},data:{...create,requestId:randomUUID()}});
   expect(denied.status()).toBe(403);
+  const invalid=await page.request.get(base+"collections?teacherId="+owner);
+  expect(invalid.status()).toBe(400);
+  expect((await call("ccp_material_library_collections_list",{teacherId:owner})).error?.code).toBe("INVALID_INPUT");
   const read=await delegatedTool(page,request,"coach:read");
   expect((await read.listTools()).map(t=>t.name)).not.toContain("ccp_material_library_collection_create");
   expect((await read("ccp_material_library_collection_create",create)).error?.code).toBe("FORBIDDEN");
