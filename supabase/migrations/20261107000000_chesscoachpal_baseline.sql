@@ -19294,17 +19294,45 @@ GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_rename(uuid,big
 -- Plan generation is read-only and binds the complete proposed impact to the
 -- owner and library revision. A signed application preview must additionally
 -- bind the actor, expiry and exact normalized arguments before calling commit.
+-- Canonicalize a bounded map of explicit descendant renames; no implicit rename.
+CREATE FUNCTION ccp_library_internal.restore_rename_map(p_renames jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $restore_rename_map$
+DECLARE result jsonb;
+BEGIN
+ IF jsonb_typeof(p_renames) IS DISTINCT FROM 'array' THEN
+  RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(p_renames)>100 OR pg_column_size(p_renames)>65536 THEN
+  RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_renames) AS e(v) WHERE jsonb_typeof(v)<>'object')
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_renames) AS e(v) WHERE
+  NOT (v ?& ARRAY['id','name']) OR EXISTS(SELECT 1 FROM jsonb_object_keys(v) k WHERE k NOT IN ('id','name')) OR
+  jsonb_typeof(v->'id')<>'string' OR (v->>'id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' OR
+  jsonb_typeof(v->'name')<>'string' OR char_length(normalize(btrim(v->>'name'),NFC)) NOT BETWEEN 1 AND 80 OR
+  ccp_library_internal.name_key(v->>'name')='' OR normalize(btrim(v->>'name'),NFC) ~ U&'[\0001-\001F\007F-\009F\061C\200E\200F\202A-\202E\2066-\2069]')
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_renames) AS e(v) GROUP BY (v->>'id')::uuid HAVING count(*)>1)
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ SELECT COALESCE(jsonb_agg(jsonb_build_object('id',(v->>'id')::uuid,'name',normalize(btrim(v->>'name'),NFC))
+  ORDER BY (v->>'id')::uuid),'[]'::jsonb) INTO result FROM jsonb_array_elements(p_renames) AS e(v);
+ RETURN result;
+END
+$restore_rename_map$;
+REVOKE ALL ON FUNCTION ccp_library_internal.restore_rename_map(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION ccp_library_internal.tree_plan(o uuid,expected bigint,op text,node uuid,
- destination uuid,before_node uuid,root_name text)
+ destination uuid,before_node uuid,root_name text,p_renames jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $tree_plan$
 DECLARE v_revision bigint; root public.material_library_collections%ROWTYPE;
  ids uuid[]; depth_count integer:=0; subtree_depth integer:=1;
- affected_memberships integer; plan jsonb; key text;
+ affected_memberships integer; plan jsonb; key text; renames jsonb;
 BEGIN
  IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
  THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
  IF expected IS NULL OR node IS NULL OR op NOT IN ('collection_move','collection_archive','collection_restore')
  THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ renames:=ccp_library_internal.restore_rename_map(p_renames);
+ IF op<>'collection_restore' AND renames<>'[]'::jsonb THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  SELECT COALESCE((SELECT revision FROM public.material_library_state WHERE teacher_id=o),0) INTO v_revision;
  IF v_revision<>expected THEN RAISE EXCEPTION 'STALE_REVISION' USING ERRCODE='40001'; END IF;
  SELECT * INTO root FROM public.material_library_collections WHERE teacher_id=o AND id=node;
@@ -19320,6 +19348,30 @@ BEGIN
    UNION ALL SELECT c.id,b.depth+1 FROM public.material_library_collections c JOIN batch b ON c.parent_id=b.id
     WHERE c.teacher_id=o AND c.archived_batch_id=root.archived_batch_id AND b.depth<13
   ) SELECT array_agg(id ORDER BY id),max(depth) INTO ids,subtree_depth FROM batch;
+  -- Only selected batch descendants can be renamed. Older archived branches
+  -- remain archived but still count toward the physical depth when root moves.
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(renames) AS e(v)
+    WHERE (v->>'id')::uuid=node OR NOT ((v->>'id')::uuid=ANY(ids)))
+  THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+  WITH RECURSIVE physical_tree AS (
+   SELECT id,1 AS depth FROM public.material_library_collections WHERE teacher_id=o AND id=node
+   UNION ALL SELECT c.id,t.depth+1 FROM public.material_library_collections c JOIN physical_tree t ON c.parent_id=t.id
+   WHERE c.teacher_id=o AND t.depth<13
+  ) SELECT max(depth) INTO subtree_depth FROM physical_tree;
+  IF EXISTS(
+   SELECT 1 FROM public.material_library_collections c
+   LEFT JOIN jsonb_array_elements(renames) AS e(v) ON (v->>'id')::uuid=c.id
+   WHERE c.teacher_id=o AND c.id<>node AND c.id=ANY(ids)
+   GROUP BY c.parent_id,ccp_library_internal.name_key(COALESCE(v->>'name',c.name)) COLLATE "C"
+   HAVING count(*)>1
+  ) OR EXISTS(
+   SELECT 1 FROM public.material_library_collections c
+   LEFT JOIN jsonb_array_elements(renames) AS e(v) ON (v->>'id')::uuid=c.id
+   JOIN public.material_library_collections existing ON existing.teacher_id=o
+    AND existing.parent_id IS NOT DISTINCT FROM c.parent_id AND existing.archived_at IS NULL
+    AND existing.name_key=ccp_library_internal.name_key(COALESCE(v->>'name',c.name)) COLLATE "C"
+   WHERE c.teacher_id=o AND c.id<>node AND c.id=ANY(ids) AND NOT(existing.id=ANY(ids))
+  ) THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
  ELSE
   WITH RECURSIVE descendants AS (
    SELECT id,1 AS depth FROM public.material_library_collections WHERE teacher_id=o AND id=node
@@ -19355,12 +19407,12 @@ BEGIN
  SELECT count(*)::integer INTO affected_memberships FROM public.material_library_memberships
   WHERE teacher_id=o AND collection_id=ANY(ids);
  plan:=jsonb_build_object('operation',op,'libraryRevision',v_revision,'collectionId',node,'parentId',destination,
-  'beforeId',before_node,'rootName',root_name,'collectionIds',ids,'affectedCollections',cardinality(ids),
+  'beforeId',before_node,'rootName',root_name,'descendantRenames',renames,'collectionIds',ids,'affectedCollections',cardinality(ids),
   'affectedMemberships',affected_memberships,'committable',true);
  RETURN plan||jsonb_build_object('impactDigest',encode(extensions.digest(jsonb_build_array(o,plan)::text,'sha256'),'hex'));
 END
 $tree_plan$;
-REVOKE ALL ON FUNCTION ccp_library_internal.tree_plan(uuid,bigint,text,uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION ccp_library_internal.tree_plan(uuid,bigint,text,uuid,uuid,uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_material_library_collection_move_preview(p_id uuid,p_parent_id uuid,p_before_id uuid,p_expected_revision bigint)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $move_preview$
@@ -19370,16 +19422,16 @@ CREATE FUNCTION public.ccp_material_library_collection_archive_preview(p_id uuid
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $archive_preview$
  SELECT ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_archive',p_id,NULL,NULL,NULL)
 $archive_preview$;
-CREATE FUNCTION public.ccp_material_library_collection_restore_preview(p_id uuid,p_parent_id uuid,p_root_name text,p_expected_revision bigint)
+CREATE FUNCTION public.ccp_material_library_collection_restore_preview(p_id uuid,p_parent_id uuid,p_root_name text,p_expected_revision bigint,p_descendant_renames jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $restore_preview$
- SELECT ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_restore',p_id,p_parent_id,NULL,normalize(btrim(p_root_name),NFC))
+ SELECT ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_restore',p_id,p_parent_id,NULL,normalize(btrim(p_root_name),NFC),p_descendant_renames)
 $restore_preview$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_preview(uuid,uuid,uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_preview(uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_preview(uuid,uuid,uuid,bigint) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_archive_preview(uuid,bigint) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_preview(uuid,uuid,text,bigint,jsonb) TO authenticated;
 
 -- Densely resequence one active sibling set. All callers hold owner state.
 CREATE FUNCTION ccp_library_internal.resequence(o uuid,parent uuid,node uuid,before_node uuid)
@@ -19405,17 +19457,18 @@ $resequence$;
 REVOKE ALL ON FUNCTION ccp_library_internal.resequence(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION ccp_library_internal.tree_commit(o uuid,p_request uuid,expected bigint,op text,node uuid,
- destination uuid,before_node uuid,root_name text,impact text,confirmed boolean)
+ destination uuid,before_node uuid,root_name text,impact text,confirmed boolean,p_renames jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $tree_commit$
 DECLARE h text; prior jsonb; plan jsonb; ids uuid[]; changed uuid[]:=ARRAY[]::uuid[];
- old_parent uuid; batch uuid; affected uuid[]; normalized_name text:=normalize(btrim(root_name),NFC);
+ old_parent uuid; batch uuid; affected uuid[]; normalized_name text:=normalize(btrim(root_name),NFC); renames jsonb;
 BEGIN
  IF confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  IF impact IS NULL OR impact !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
- h:=encode(extensions.digest(jsonb_build_array(op,expected,node,destination,before_node,normalized_name,impact,true)::text,'sha256'),'hex');
+ renames:=ccp_library_internal.restore_rename_map(p_renames);
+ h:=encode(extensions.digest(jsonb_build_array(op,expected,node,destination,before_node,normalized_name,renames,impact,true)::text,'sha256'),'hex');
  prior:=ccp_library_internal.begin_write(o,p_request,expected,op,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- plan:=ccp_library_internal.tree_plan(o,expected,op,node,destination,before_node,normalized_name);
+ plan:=ccp_library_internal.tree_plan(o,expected,op,node,destination,before_node,normalized_name,renames);
  IF plan->>'impactDigest' IS DISTINCT FROM impact THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
  SELECT array_agg(value::uuid) INTO ids FROM jsonb_array_elements_text(plan->'collectionIds');
  SELECT parent_id,archived_batch_id INTO old_parent,batch FROM public.material_library_collections WHERE teacher_id=o AND id=node;
@@ -19436,6 +19489,9 @@ BEGIN
   UPDATE public.material_library_collections SET parent_id=destination,
    name=COALESCE(normalized_name,name),name_key=ccp_library_internal.name_key(COALESCE(normalized_name,name))
    WHERE teacher_id=o AND id=node;
+  UPDATE public.material_library_collections c SET name=v->>'name',name_key=ccp_library_internal.name_key(v->>'name')
+   FROM jsonb_array_elements(renames) AS e(v) WHERE c.teacher_id=o AND c.id=(v->>'id')::uuid
+    AND c.archived_batch_id=batch AND c.id=ANY(ids) AND c.id<>node;
   UPDATE public.material_library_collections SET archived_at=NULL,archived_batch_id=NULL,
    revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=o AND archived_batch_id=batch AND id=ANY(ids);
   changed:=ids||ccp_library_internal.resequence(o,destination,node,NULL);
@@ -19444,7 +19500,7 @@ BEGIN
  RETURN ccp_library_internal.finish_write(o,p_request,op,h,cardinality(affected),0,0,affected,ARRAY[]::uuid[]);
 END
 $tree_commit$;
-REVOKE ALL ON FUNCTION ccp_library_internal.tree_commit(uuid,uuid,bigint,text,uuid,uuid,uuid,text,text,boolean)
+REVOKE ALL ON FUNCTION ccp_library_internal.tree_commit(uuid,uuid,bigint,text,uuid,uuid,uuid,text,text,boolean,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_material_library_collection_move_commit(p_request_id uuid,p_expected_revision bigint,
@@ -19460,17 +19516,17 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout=
  p_id,NULL,NULL,NULL,p_impact_digest,p_confirmed)
 $archive_commit$;
 CREATE FUNCTION public.ccp_material_library_collection_restore_commit(p_request_id uuid,p_expected_revision bigint,
- p_id uuid,p_parent_id uuid,p_root_name text,p_impact_digest text,p_confirmed boolean)
+ p_id uuid,p_parent_id uuid,p_root_name text,p_impact_digest text,p_confirmed boolean,p_descendant_renames jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $restore_commit$
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_restore',
- p_id,p_parent_id,NULL,p_root_name,p_impact_digest,p_confirmed)
+ p_id,p_parent_id,NULL,p_root_name,p_impact_digest,p_confirmed,p_descendant_renames)
 $restore_commit$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_collection_restore_commit(uuid,bigint,uuid,uuid,text,text,boolean,jsonb) TO authenticated;
 
 -- Optional customized starter structures: read-only deterministic plan, then one
 -- owner-serialized transaction. No automatic material or evidence creation.

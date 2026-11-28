@@ -76,8 +76,23 @@ BEGIN
  PERFORM public.ccp_material_library_collection_archive_commit(gen_random_uuid(),8,c,r->>'impactDigest',true);
  IF (SELECT count(*) FROM public.material_library_collections WHERE archived_at IS NOT NULL)<>2 OR
     (SELECT count(*) FROM public.material_library_memberships)<>1 THEN RAISE EXCEPTION 'ARCHIVE_LOST_DATA'; END IF;
- r:=public.ccp_material_library_collection_restore_preview(c,NULL,'Tournament preparation',9);
- PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true);
+ BEGIN
+  PERFORM public.ccp_material_library_collection_restore_preview(c,NULL,'Tournament preparation',9,
+    jsonb_build_array(jsonb_build_object('id',a,'name','Not in batch')));
+  RAISE EXCEPTION 'OUTSIDE_BATCH_RENAME_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ r:=public.ccp_material_library_collection_restore_preview(c,NULL,'Tournament preparation',9,
+   jsonb_build_array(jsonb_build_object('id',b,'name','Rook endings')));
+ IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=b AND name='Rook endgames' AND archived_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'RESTORE_PREVIEW_WROTE'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true);
+  RAISE EXCEPTION 'ALTERED_RESTORE_PLAN_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+ PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true,
+   jsonb_build_array(jsonb_build_object('id',b,'name','Rook endings')));
+ IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=b AND name='Rook endings' AND archived_at IS NULL)
+ THEN RAISE EXCEPTION 'DESCENDANT_RENAME_LOST'; END IF;
  IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE archived_at IS NOT NULL) OR
     NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=c) THEN RAISE EXCEPTION 'RESTORE_FAILED'; END IF;
  -- Template preview is read-only and commit creates exactly the reviewed tree.
