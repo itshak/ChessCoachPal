@@ -2,7 +2,7 @@ import "server-only";
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {
- libraryDirectMutationSchema,libraryReviewedPayloadSchema,libraryReceiptSchema,libraryRevision,LIBRARY_REVIEW_LIMIT,
+ libraryDirectMutationSchema,libraryReviewedPayloadSchema,libraryReceiptSchema,libraryRevision,libraryName,LIBRARY_REVIEW_LIMIT,
  type LibraryDirectMutation,type LibraryReviewedPayload,type LibraryReviewCommit,type LibraryReceipt,
 } from "@/lib/material-library-review-contract";
 import {inspectLibraryPreview,sealLibraryPreview,LibraryPreviewError} from "@/lib/server/material-library-preview-token";
@@ -14,7 +14,7 @@ export type LibraryErrorCode="INVALID_INPUT"|"UNAUTHENTICATED"|"FORBIDDEN"|"NOT_
  "CYCLE"|"DEPTH_EXCEEDED"|"LIMIT_EXCEEDED"|"ARCHIVED_TARGET"|"STALE_REVISION"|"STALE_CURSOR"|"STALE_PREVIEW"|
  "PREVIEW_EXPIRED"|"CONFIRMATION_REQUIRED"|"IDEMPOTENCY_CONFLICT"|"RETRYABLE_CONFLICT";
 export class MaterialLibraryError extends Error {
- constructor(public code:LibraryErrorCode,public status:number,message=code){super(message);}
+ constructor(public code:LibraryErrorCode,public status:number,message=code,public conflictPath?:string[]){super(message);}
 }
 const fail=(code:LibraryErrorCode,status:number):never=>{throw new MaterialLibraryError(code,status);};
 const errors:Partial<Record<LibraryErrorCode,number>>={
@@ -22,10 +22,16 @@ const errors:Partial<Record<LibraryErrorCode,number>>={
  DEPTH_EXCEEDED:409,LIMIT_EXCEEDED:413,ARCHIVED_TARGET:409,STALE_REVISION:409,STALE_PREVIEW:409,
  PREVIEW_EXPIRED:409,CONFIRMATION_REQUIRED:400,IDEMPOTENCY_CONFLICT:409,RETRYABLE_CONFLICT:503,
 };
-function sqlError(error:{code?:string;message:string}):never {
+function sqlError(error:{code?:string;message:string;details?:string|null}):never {
  // Exact known domain identifiers only. Never return SQL strings, foreign IDs,
  // table names, constraint details or server exception context to either client.
  const code=error.message as LibraryErrorCode;
+ if(code==="NAME_CONFLICT"&&error.code==="23505"&&typeof error.details==="string"&&error.details.length<=8192){
+  let detail:unknown;
+  try{detail=JSON.parse(error.details);}catch{detail=null;}
+  const parsed=z.object({libraryConflictPath:z.array(libraryName).min(1).max(12)}).strict().safeParse(detail);
+  if(parsed.success)throw new MaterialLibraryError("NAME_CONFLICT",409,"NAME_CONFLICT",parsed.data.libraryConflictPath);
+ }
  if(Object.hasOwn(errors,code))return fail(code,errors[code]!);
  if(error.message==="RESTORE_BATCH_ROOT_REQUIRED")return fail("ARCHIVED_TARGET",409);
  if(error.code==="23505")return fail("NAME_CONFLICT",409);

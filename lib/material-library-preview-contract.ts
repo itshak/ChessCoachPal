@@ -9,12 +9,17 @@ export const libraryPreviewChangeSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("remove"),collectionId:uuid,materialId:uuid,previousPath:path}).strict(),
  z.object({type:z.literal("archive"),collectionId:uuid,previousPath:path}).strict(),
  z.object({type:z.literal("restore"),collectionId:uuid,previousPath:path,resultingPath:path}).strict(),
+ z.object({type:z.literal("path_change"),collectionId:uuid,causeCollectionId:uuid,previousPath:path,resultingPath:path}).strict(),
 ]);
 export type LibraryPreviewChange=z.infer<typeof libraryPreviewChangeSchema>;
-export const libraryPublicPlanSchema=z.object({
- token:z.string().min(1).max(2*1024*1024),expiresAt:z.iso.datetime({offset:true}),libraryRevision,
+const planFields={libraryRevision,
  affectedCollections:z.number().int().min(0).max(2000),affectedMemberships:z.number().int().min(0).max(100000),
  added:z.number().int().min(0).max(100000),removed:z.number().int().min(0).max(100000),
- conflicts:z.array(z.object({code:z.string(),path}).strict()).max(100),committable:z.literal(true),
  previewChanges:z.array(libraryPreviewChangeSchema).max(100),moreChanges:z.boolean(),
-}).strict();
+};
+export const libraryPublicPlanSchema=z.discriminatedUnion("committable",[
+ z.object({...planFields,token:z.string().min(1).max(2*1024*1024),expiresAt:z.iso.datetime({offset:true}),
+  conflicts:z.array(z.never()).max(0),committable:z.literal(true)}).strict(),
+ z.object({...planFields,token:z.null(),expiresAt:z.null(),committable:z.literal(false),
+  conflicts:z.array(z.object({code:z.literal("NAME_CONFLICT"),path}).strict()).min(1).max(100)}).strict(),
+]);

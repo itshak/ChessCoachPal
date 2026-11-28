@@ -33,6 +33,8 @@ export function projectLibraryPlan(raw:unknown,rows:Node[]){
  const nodes=new Map(rows.map(n=>[n.id,{...n}]));
  if(nodes.size!==rows.length||nodes.size>2000)return fail("RETRYABLE_CONFLICT",503);
  const changes:LibraryPreviewChange[]=[];
+ let changeCount=0;
+ function emit(change:LibraryPreviewChange){changeCount++;if(changes.length<100)changes.push(change);}
  function node(id:string){
   const n=nodes.get(id);if(!n)return fail("RETRYABLE_CONFLICT",503);return n;
  }
@@ -45,10 +47,34 @@ export function projectLibraryPlan(raw:unknown,rows:Node[]){
   }
   return parts;
  }
+ function subtreePaths(root:string){
+  const children=new Map<string,string[]>();
+  for(const n of nodes.values()){
+   if(n.parent_id===null)continue;
+   const existing=children.get(n.parent_id)??[];existing.push(n.id);children.set(n.parent_id,existing);
+  }
+  const pending=[root],seen=new Set<string>(),result=new Map<string,string[]>();
+  while(pending.length){
+   const id=pending.pop()!;
+   if(seen.has(id)||seen.size>=2000)return fail("RETRYABLE_CONFLICT",503);
+   seen.add(id);result.set(id,path(id));
+   const next=(children.get(id)??[]).sort().reverse();
+   pending.push(...next);
+  }
+  return result;
+ }
+ function inherited(root:string,before:Map<string,string[]>,exclude:ReadonlySet<string>=new Set([root])){
+  for(const [id,previousPath] of before){
+   if(exclude.has(id))continue;
+   const resultingPath=path(id);
+   if(JSON.stringify(previousPath)!==JSON.stringify(resultingPath))
+    emit({type:"path_change",collectionId:id,causeCollectionId:root,previousPath,resultingPath});
+  }
+ }
  function create(id:string,parent:string|null,name:string){
   if(nodes.has(id))return fail("RETRYABLE_CONFLICT",503);
   nodes.set(id,{id,parent_id:parent,name,archived_at:null});
-  changes.push({type:"create",collectionId:id,parentId:parent,name,resultingPath:path(id)});
+  emit({type:"create",collectionId:id,parentId:parent,name,resultingPath:path(id)});
  }
  if(header.operation==="template_apply"){
   const plan=checked(templatePlan,raw);
@@ -60,15 +86,19 @@ export function projectLibraryPlan(raw:unknown,rows:Node[]){
    if(a.type==="create"){create(id,a.parentId,a.name);continue;}
    const previousPath=path(id);
    if(a.type==="rename"){
+    const before=subtreePaths(id);
     node(id).name=a.name;
-    changes.push({type:"rename",collectionId:id,name:a.name,previousPath,resultingPath:path(id)});
+    emit({type:"rename",collectionId:id,name:a.name,previousPath,resultingPath:path(id)});
+    inherited(id,before);
    }else if(a.type==="move"){
+    const before=subtreePaths(id);
     node(id).parent_id=a.parentId;
-    changes.push({type:"move",collectionId:id,parentId:a.parentId,previousPath,resultingPath:path(id)});
+    emit({type:"move",collectionId:id,parentId:a.parentId,previousPath,resultingPath:path(id)});
+    inherited(id,before);
    }else if(a.type==="add"&&a.effective){
-    changes.push({type:"add",collectionId:id,materialId:a.materialId,resultingPath:previousPath});
+    emit({type:"add",collectionId:id,materialId:a.materialId,resultingPath:previousPath});
    }else if(a.type==="remove"&&a.effective){
-    changes.push({type:"remove",collectionId:id,materialId:a.materialId,previousPath});
+    emit({type:"remove",collectionId:id,materialId:a.materialId,previousPath});
    }
   }
  }else{
@@ -79,8 +109,9 @@ export function projectLibraryPlan(raw:unknown,rows:Node[]){
   const ids=[root,...plan.collectionIds.filter(id=>id!==root)];
   const previous=new Map(ids.map(id=>[id,path(id)]));
   if(header.operation==="collection_archive"){
-   for(const id of ids)changes.push({type:"archive",collectionId:id,previousPath:previous.get(id)!});
+   for(const id of ids)emit({type:"archive",collectionId:id,previousPath:previous.get(id)!});
   }else{
+   const physicalBefore=subtreePaths(root);
    node(root).parent_id=plan.parentId;
    if(header.operation==="collection_restore"){
     if(plan.rootName!==null)node(root).name=plan.rootName;
@@ -91,16 +122,17 @@ export function projectLibraryPlan(raw:unknown,rows:Node[]){
    }
    for(const id of ids){
     const previousPath=previous.get(id)!,resultingPath=path(id);
-    if(header.operation==="collection_move")
-     changes.push({type:"move",collectionId:id,parentId:node(id).parent_id,previousPath,resultingPath});
-    else changes.push({type:"restore",collectionId:id,previousPath,resultingPath});
+    if(header.operation==="collection_move"){
+     if(id===root)emit({type:"move",collectionId:id,parentId:node(id).parent_id,previousPath,resultingPath});
+    }else emit({type:"restore",collectionId:id,previousPath,resultingPath});
    }
+   inherited(root,physicalBefore,header.operation==="collection_restore"?new Set(ids):new Set([root]));
   }
  }
  const previewChanges=checked(z.array(libraryPreviewChangeSchema).max(100),changes.slice(0,100));
  return {libraryRevision:header.libraryRevision,affectedCollections:header.affectedCollections,
   affectedMemberships:header.affectedMemberships,added:header.added??0,removed:header.removed??0,
-  conflicts:[],committable:true as const,previewChanges,moreChanges:changes.length>100};
+  conflicts:[],committable:true as const,previewChanges,moreChanges:changeCount>100};
 }
 async function revision(db:SupabaseClient,owner:string){
  const {data,error}=await db.from("material_library_state").select("revision").eq("teacher_id",owner).maybeSingle();
@@ -128,7 +160,19 @@ async function treeAtRevision(db:SupabaseClient,owner:string,expected:number){
  * or during the owner tree read invalidates the projected preview.
  */
 export async function previewMaterialLibrary(db:SupabaseClient,owner:string,review:LibraryReviewedPayload,now=Date.now()){
- const prepared=await prepareLibraryReview(db,owner,review,now);
+ let prepared:Awaited<ReturnType<typeof prepareLibraryReview>>;
+ try{prepared=await prepareLibraryReview(db,owner,review,now);}
+ catch(error){
+  if(error instanceof MaterialLibraryError&&error.code==="NAME_CONFLICT"&&error.conflictPath){
+   // This is a rejected plan, not an alternative proposal. No executable
+   // token or misleading predicted mutation counts are returned.
+   if(await revision(db,owner)!==review.input.expectedLibraryRevision)return fail("STALE_PREVIEW",409);
+   return checked(libraryPublicPlanSchema,{committable:false,token:null,expiresAt:null,
+    libraryRevision:review.input.expectedLibraryRevision,affectedCollections:0,affectedMemberships:0,
+    added:0,removed:0,conflicts:[{code:"NAME_CONFLICT",path:error.conflictPath}],previewChanges:[],moreChanges:false});
+  }
+  throw error;
+ }
  const rows=await treeAtRevision(db,owner,prepared.plan.libraryRevision);
  const plan=checked(libraryPublicPlanSchema,{
   token:prepared.previewToken,expiresAt:prepared.expiresAt,...projectLibraryPlan(prepared.plan,rows),
