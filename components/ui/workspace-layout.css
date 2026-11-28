@@ -67,3 +67,16 @@
 /* A material selection is a dedicated mobile reading/editing screen, not a
    detail block followed by unrelated provider and evidence panels. */
 @media(max-width:799px){.ccp-learning-page:has(.ccp-master-detail[data-mobile-detail=true]) > :not(#material-library){display:none;}}
+
+/* Keep actionable evidence readable, compress quiet review categories without
+   hiding warnings, controls, or already verified daily-review deep links. */
+.ccp-home-attention{display:grid;grid-template-columns:minmax(0,1fr);gap:0 1.5rem;margin-block-end:2rem;border-block-start:1px solid var(--color-border-subtle);}
+.ccp-attention-section{min-width:0;padding-block:12px;border-block-end:1px solid var(--color-border-subtle);overflow-wrap:anywhere;}
+.ccp-attention-section h2{font-size:1rem;line-height:1.4;margin-block-end:4px;}
+.ccp-attention-section[data-expanded=false]{font-size:.875rem;color:var(--color-muted);}
+.ccp-attention-section[data-expanded=false] h2{color:var(--color-foreground);}
+.ccp-attention-section[data-expanded=true]{grid-column:1/-1;}
+@media(min-width:800px){.ccp-home-attention{grid-template-columns:repeat(2,minmax(0,1fr));}.ccp-attention-section[data-expanded=true]{padding-block:16px;}}
+.ccp-invoice-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;min-height:56px;}
+.ccp-invoice-row .ccp-invoice-amount{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 12px;min-width:0;}
+@media(max-width:480px){.ccp-invoice-row{grid-template-columns:minmax(0,1fr);gap:6px;}.ccp-invoice-row .ccp-invoice-amount{justify-content:space-between;}}

@@ -2067,6 +2067,7 @@
     "components/teacher/LearningMaterialsCatalog.tsx",
     "components/teacher/LessonCapturePreviewPanel.tsx",
     "components/teacher/LessonCompletionPanel.tsx",
+    "components/teacher/LessonDraftProvider.tsx",
     "components/teacher/LichessConnectionPanel.tsx",
     "components/teacher/LichessPuzzlePublisher.tsx",
     "components/teacher/LichessStudyExplorer.tsx",

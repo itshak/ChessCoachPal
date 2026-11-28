@@ -459,13 +459,12 @@ export function InvoiceDetailClient({
             <h1 className="text-2xl font-bold"><bdi dir="auto">{billingAccountName}</bdi></h1>
             <InvoiceStatusBadge status={status} partiallyPaid={partiallyPaid} />
           </div>
-          <p className="text-sm text-muted">
-            {periodStart} → {periodEnd} ·{" "}
-            {formatMoney(isDraft ? liveTotal : subtotalCents, currency)}
+          <p className="text-sm text-muted">{periodStart} → {periodEnd}</p>
+          <p className="text-2xl font-semibold tabular-nums leading-snug mt-2">{formatMoney(isDraft ? liveTotal : subtotalCents, currency)}</p>
+          <p className="text-base text-muted">
             {partiallyPaid && (
               <>
-                {" "}
-                · {t("paidAmount",{amount:formatMoney(paidCents,currency)})} ·{" "}
+                {t("paidAmount",{amount:formatMoney(paidCents,currency)})} ·{" "}
                 <span className="font-semibold text-foreground">
                   {t("dueAmount",{amount:formatMoney(balanceCents,currency)})}
                 </span>
@@ -718,7 +717,7 @@ export function InvoiceDetailClient({
                 </>
               ) : (
                 <>
-                  <div className="text-sm flex-1 min-w-0">{item.description}</div>
+                  <div className="text-base flex-1 min-w-0 [overflow-wrap:anywhere]">{item.description}</div>
                   <div className="text-sm font-medium tabular-nums shrink-0">
                     {formatMoney(item.amountCents, currency)}
                   </div>

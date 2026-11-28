@@ -186,7 +186,8 @@ export default async function DashboardPage({ searchParams }: {
       </div>
       {home&&!home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
       <h2 className="text-xl font-semibold mb-4">{words.attention}</h2>
-      {filters.success && daily && dailyTime && <section aria-labelledby="daily-attendance" className="mb-8">
+      <div className="ccp-home-attention">
+      {filters.success && daily && dailyTime && <section aria-labelledby="daily-attendance" className="ccp-attention-section" data-expanded={daily.missingAttendance.status!=="ready"||attendanceTasks.length>0||daily.missingAttendance.truncated}>
         <h2 id="daily-attendance" className="text-lg font-semibold mb-3">{t("dailyAttendanceHeading")}</h2>
         {daily.missingAttendance.status === "unavailable" ? <p role="alert">{t("dailyAttendanceUnavailable")}</p> : <>
           {!attendanceTasks.length && !pendingShown.size && !daily.missingAttendance.truncated &&
@@ -214,7 +215,7 @@ export default async function DashboardPage({ searchParams }: {
         </>}
       </section>}
 
-      {filters.success && daily && <section aria-labelledby="daily-homework" className="mb-8">
+      {filters.success && daily && <section aria-labelledby="daily-homework" className="ccp-attention-section" data-expanded={daily.homework.status!=="ready"||daily.homework.assignments.length>0||!!daily.homework.nextAfter}>
         <h2 id="daily-homework" className="text-lg font-semibold mb-3">{t("dailyHomeworkHeading")}</h2>
         {daily.homework.status === "workplace_scope_unavailable" ? <p>{t("dailyHomeworkAllOnly")}</p>
           : daily.homework.status === "unavailable" ? <p role="alert">{t("dailyHomeworkUnavailable")}</p>
@@ -244,7 +245,7 @@ export default async function DashboardPage({ searchParams }: {
           </>}
       </section>}
 
-      {filters.success && daily && <section aria-labelledby="daily-rating-review" className="mb-8">
+      {filters.success && daily && <section aria-labelledby="daily-rating-review" className="ccp-attention-section" data-expanded={daily.ratingReview.status!=="ready"||daily.ratingReview.issues.length>0||daily.ratingReview.truncated}>
         <h2 id="daily-rating-review" className="text-lg font-semibold mb-3">{t("dailyRatingHeading")}</h2>
         {daily.ratingReview.status==="workplace_scope_unavailable" ? <p>{t("dailyRatingAllOnly")}</p>
           : daily.ratingReview.status==="unavailable" ? <p role="alert">{t("dailyRatingUnavailable")}</p>
@@ -264,7 +265,7 @@ export default async function DashboardPage({ searchParams }: {
           </>}
       </section>}
 
-      {filters.success && daily && <section aria-labelledby="daily-rating-freshness" className="mb-8">
+      {filters.success && daily && <section aria-labelledby="daily-rating-freshness" className="ccp-attention-section" data-expanded={!!ratingFreshness}>
         <h2 id="daily-rating-freshness" className="text-lg font-semibold mb-3">{t("dailyFreshness.heading")}</h2>
         {!ratingFreshness ? <Link className="text-primary underline" prefetch={false} href={freshnessHref}>
           {t("dailyFreshness.open")}
@@ -290,7 +291,7 @@ export default async function DashboardPage({ searchParams }: {
           </>}
       </section>}
 
-      {filters.success && daily && dailyTime && <section aria-labelledby="day-end-review" className="mb-8">
+      {filters.success && daily && dailyTime && <section aria-labelledby="day-end-review" className="ccp-attention-section" data-expanded={!!closeReview}>
         <h2 id="day-end-review" className="text-lg font-semibold mb-3">{t("dayEndTitle")}</h2>
         {!closeReview ? <Link href={"/dashboard?date=" + daily.date + "&closeReview=1#day-end-review"}
           className="text-primary underline">{t("dayEndOpen")}</Link> : <>
@@ -318,7 +319,7 @@ export default async function DashboardPage({ searchParams }: {
         </>}
       </section>}
 
-      <section aria-labelledby="professional-credit-expiry" className="mb-8">
+      <section aria-labelledby="professional-credit-expiry" className="ccp-attention-section" data-expanded={creditExpiryWorkplace!==undefined}>
         <h2 id="professional-credit-expiry" className="text-lg font-semibold mb-3">{t("creditExpiryTitle")}</h2>
         {creditExpiryWorkplace === undefined
           ? summary.workplaceId ? <Link href={creditOpenHref} prefetch={false} className="text-primary underline">
@@ -349,6 +350,7 @@ export default async function DashboardPage({ searchParams }: {
           </>}
       </section>
 
+      </div>
       {home&&home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8 mb-6 min-w-0 border-t border-border pt-4">
         <div className="min-w-0 [overflow-wrap:anywhere]">

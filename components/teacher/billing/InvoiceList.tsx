@@ -236,15 +236,15 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
             />
             <Link
               href={`/billing/${inv.id}`}
-              className="flex flex-1 items-center justify-between gap-3 min-w-0"
+              className="ccp-invoice-row flex-1 min-w-0"
             >
               <div className="min-w-0">
-                <div className="font-medium truncate"><bdi dir="auto">{inv.billingAccountName}</bdi></div>
+                <div className="font-medium [overflow-wrap:anywhere]"><bdi dir="auto">{inv.billingAccountName}</bdi></div>
                 <div className="text-xs text-muted">
                   {inv.periodStart} → {inv.periodEnd}
                 </div>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="ccp-invoice-amount">
                 <InvoiceStatusBadge
                   status={inv.status}
                   partiallyPaid={inv.paidCents > 0}
