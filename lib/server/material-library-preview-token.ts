@@ -41,8 +41,8 @@ export function sealLibraryPreview(owner:string,review:LibraryReviewedPayload,im
  return {previewToken,expiresAt:new Date(payload.expiresAt).toISOString()};
 }
 /** Authenticates the complete reviewed envelope including owner, operation
- * and revision. An expired envelope may be inspected ONLY by a future
- * receipt-only replay path; never pass it to a normal mutation RPC.
+ * and revision. An expired envelope may be passed ONLY to the exact SQL receipt-only
+ * branch; never authorize an ordinary mutation from it.
  * No public tool or API is wired to this module in the schema candidate.
  */
 export function inspectLibraryPreview(owner:string,operation:LibraryReviewedPayload["operation"],

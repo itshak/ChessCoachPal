@@ -39,7 +39,7 @@ export const libraryRestorePreviewSchema=z.object({...expected,id:uuid,rootName:
  rootParentId:nullableUuid.optional(),descendantRenames:z.array(z.object({id:uuid,name}).strict()).max(100).optional()}).strict();
 export const libraryRestructurePreviewSchema=z.object({...expected,changes:z.array(change).min(1).max(100)}).strict();
 export const libraryTemplatePreviewSchema=z.object({...expected,templateId:z.enum(["topics","levels","course"]),
- version:z.number().int().positive().max(Number.MAX_SAFE_INTEGER),locale:z.enum(["en","he","ru"]),parentId:nullableUuid,
+ version:z.number().int().positive().max(2147483647),locale:z.enum(["en","he","ru"]),parentId:nullableUuid,
  nodes:z.array(templateNode).min(1).max(100)}).strict();
 export const libraryImportPreviewSchema=z.object({...expected,format:z.literal("library-v1"),
  rows:z.array(exportRow).min(1).max(100),materialMappings:mappings,collectionMappings:mappings}).strict();
@@ -56,3 +56,28 @@ export const libraryReviewedPayloadSchema=z.discriminatedUnion("operation",[
 ]);
 export type LibraryReviewedPayload=z.infer<typeof libraryReviewedPayloadSchema>;
 export type LibraryReviewCommit=z.infer<typeof libraryReviewCommitSchema>;
+
+const write={...expected,requestId:uuid};
+export const libraryCollectionCreateSchema=z.object({...write,parentId:nullableUuid,name,
+ description:description.default(""),beforeId:nullableUuid.default(null)}).strict();
+export const libraryCollectionRenameSchema=z.object({...write,id:uuid,name:name.optional(),description:description.optional()})
+ .strict().refine(v=>v.name!==undefined||v.description!==undefined,{message:"Provide a name or description"});
+export const libraryMembershipAddSchema=z.object({...write,materialId:uuid,collectionId:uuid}).strict();
+export const libraryMembershipRemoveSchema=libraryMembershipAddSchema.extend({confirmed:z.literal(true)}).strict();
+
+export const libraryDirectMutationSchema=z.discriminatedUnion("operation",[
+ z.object({operation:z.literal("collection_create"),input:libraryCollectionCreateSchema}).strict(),
+ z.object({operation:z.literal("collection_rename"),input:libraryCollectionRenameSchema}).strict(),
+ z.object({operation:z.literal("membership_add"),input:libraryMembershipAddSchema}).strict(),
+ z.object({operation:z.literal("membership_remove"),input:libraryMembershipRemoveSchema}).strict(),
+]);
+export type LibraryDirectMutation=z.infer<typeof libraryDirectMutationSchema>;
+const count=z.number().int().min(0).max(100000);
+export const libraryReceiptSchema=z.object({
+ requestId:uuid,operation:z.enum(["collection_create","collection_rename","membership_add","membership_remove",
+ "collection_move","collection_archive","collection_restore","restructure","template_apply","import"]),
+ libraryRevision,replayed:z.boolean(),changedCollections:count,addedMemberships:count,removedMemberships:count,
+ collectionIds:z.array(uuid).max(2000),materialIds:z.array(uuid).max(100),
+ collectionMappings:mappings.optional(),
+}).strict();
+export type LibraryReceipt=z.infer<typeof libraryReceiptSchema>;
