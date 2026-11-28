@@ -252,5 +252,68 @@ BEGIN
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END
 $library_bulk$;
+DO $library_import$
+DECLARE root_source uuid; child_source uuid:=gen_random_uuid(); material_source uuid:=gen_random_uuid();
+ material_target uuid:='f9000000-0000-4000-8000-000000000002'; root_target uuid; child_target uuid;
+ rows_in jsonb; material_map jsonb; collection_map jsonb; plan jsonb; receipt jsonb; req uuid:=gen_random_uuid();
+BEGIN
+ -- Source ID intentionally equals an existing owned ID: do not adopt it.
+ SELECT id INTO STRICT root_source FROM public.material_library_collections WHERE name='New course';
+ rows_in:=jsonb_build_array(jsonb_build_object('type','collection','sourceId',root_source,'parentSourceId',NULL,
+  'name','Imported course','description','Imported root','sortOrder',0,'archivedAt',NULL,'archiveBatchId',NULL));
+ plan:=public.ccp_material_library_import_preview(2,rows_in,'[]'::jsonb,'[]'::jsonb);
+ IF plan IS DISTINCT FROM public.ccp_material_library_import_preview(2,rows_in,'[]'::jsonb,'[]'::jsonb)
+ OR (SELECT count(*) FROM public.material_library_collections)<>7 THEN RAISE EXCEPTION 'IMPORT_PREVIEW_MUTATED'; END IF;
+ root_target:=(plan->'collectionMappings'->0->>'targetId')::uuid;
+ IF root_target=root_source THEN RAISE EXCEPTION 'IMPORT_REUSED_SOURCE_ID'; END IF;
+ receipt:=public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'impactDigest',true);
+ IF receipt->>'libraryRevision'<>'3' OR receipt->'collectionMappings' IS DISTINCT FROM plan->'collectionMappings'
+ THEN RAISE EXCEPTION 'IMPORT_MAPPING_RECEIPT'; END IF;
+ IF public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'impactDigest',true)->>'replayed'<>'true'
+ THEN RAISE EXCEPTION 'IMPORT_REPLAY'; END IF;
+ collection_map:=receipt->'collectionMappings';
+ material_map:=jsonb_build_array(jsonb_build_object('sourceId',material_source,'targetId',material_target));
+ rows_in:=jsonb_build_array(
+  jsonb_build_object('type','membership','collectionSourceId',child_source,'materialSourceId',material_source),
+  jsonb_build_object('type','collection','sourceId',child_source,'parentSourceId',root_source,'name','Imported child',
+   'description','','sortOrder',0,'archivedAt',NULL,'archiveBatchId',NULL));
+ BEGIN
+  PERFORM public.ccp_material_library_import_preview(3,rows_in,'[]'::jsonb,collection_map);
+  RAISE EXCEPTION 'IMPORT_UNMAPPED_MATERIAL_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_material_library_import_preview(3,rows_in,material_map,'[]'::jsonb);
+  RAISE EXCEPTION 'IMPORT_UNMAPPED_PARENT_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ plan:=public.ccp_material_library_import_preview(3,rows_in,material_map,collection_map);
+ child_target:=(plan->'collectionMappings'->0->>'targetId')::uuid;
+ BEGIN
+  PERFORM public.ccp_material_library_import_commit(gen_random_uuid(),3,rows_in,material_map,collection_map,repeat('0',64),true);
+  RAISE EXCEPTION 'IMPORT_WRONG_DIGEST_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+ receipt:=public.ccp_material_library_import_commit(gen_random_uuid(),3,rows_in,material_map,collection_map,plan->>'impactDigest',true);
+ IF receipt->>'libraryRevision'<>'4' OR receipt->>'addedMemberships'<>'1' OR
+  NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=child_target AND parent_id=root_target) OR
+  NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=child_target AND material_id=material_target)
+ THEN RAISE EXCEPTION 'IMPORT_CHUNK_NOT_ATOMIC'; END IF;
+ collection_map:=collection_map||receipt->'collectionMappings';
+ plan:=public.ccp_material_library_import_preview(4,rows_in,material_map,collection_map);
+ IF public.ccp_material_library_import_commit(gen_random_uuid(),4,rows_in,material_map,collection_map,plan->>'impactDigest',true)->>'libraryRevision'<>'4'
+ THEN RAISE EXCEPTION 'IMPORT_MAPPED_NOOP_CHANGED_REVISION'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_import_preview(4,jsonb_set(rows_in,'{1,name}','"Changed definition"'),material_map,collection_map);
+  RAISE EXCEPTION 'IMPORT_OVERWROTE_MAPPED_DEFINITION';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_material_library_import_preview(4,jsonb_set(rows_in,'{1,archivedAt}','"2026-11-01T00:00:00Z"'),material_map,collection_map);
+  RAISE EXCEPTION 'IMPORT_ARCHIVED_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
+ BEGIN
+  PERFORM public.ccp_material_library_import_preview(0,rows_in,material_map,collection_map);
+  RAISE EXCEPTION 'IMPORT_FOREIGN_MAPPING_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END
+$library_import$;
 RESET ROLE;
 ROLLBACK;

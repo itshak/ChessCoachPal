@@ -19996,24 +19996,13 @@ $bulk_preview$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_restructure_preview(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_restructure_preview(bigint,jsonb) TO authenticated;
 
-CREATE FUNCTION public.ccp_material_library_restructure_commit(p_request_id uuid,p_expected_revision bigint,
- p_changes jsonb,p_impact_digest text,p_confirmed boolean)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $bulk_commit$
-DECLARE o uuid:=auth.uid(); changes jsonb; h text; prior jsonb; plan jsonb; v jsonb; op text;
- v_id uuid; v_parent uuid; v_before uuid; old_parent uuid; v_material uuid; changed integer;
- added integer:=0; removed integer:=0; target_ids uuid[]; material_ids uuid[];
+-- Private shared executor. Only callers with the owner lock and reviewed
+-- freshly recomputed plan may invoke this; no public grants.
+CREATE FUNCTION ccp_library_internal.restructure_apply(o uuid,plan jsonb)
+RETURNS void LANGUAGE plpgsql SET search_path='' AS $bulk_apply$
+DECLARE v jsonb; op text; v_id uuid; v_parent uuid; v_before uuid; old_parent uuid; v_material uuid;
+ changed integer; added integer:=0; removed integer:=0;
 BEGIN
- IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
- IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
- changes:=ccp_library_internal.restructure_normalize(p_changes);
- h:=encode(extensions.digest(jsonb_build_array('restructure',p_expected_revision,changes,p_impact_digest,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'restructure',h);
- IF prior IS NOT NULL THEN RETURN prior; END IF;
- PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
-   SELECT (e.item->>'materialId')::uuid FROM jsonb_array_elements(changes) AS e(item) WHERE e.item->>'type' IN ('add','remove'))
-  ORDER BY m.id FOR SHARE;
- plan:=ccp_library_internal.restructure_plan(o,p_expected_revision,changes);
- IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
  FOR v IN SELECT value FROM jsonb_array_elements(plan->'actions') LOOP
   op:=v->>'type';v_id:=(v->>'collectionId')::uuid;
   v_parent:=(v->>'parentId')::uuid;v_before:=(v->>'beforeId')::uuid;v_material:=(v->>'materialId')::uuid;
@@ -20047,11 +20036,222 @@ BEGIN
  IF added<>(plan->>'added')::integer OR removed<>(plan->>'removed')::integer OR
     encode(extensions.digest(ccp_library_internal.restructure_snapshot(o)::text,'sha256'),'hex') IS DISTINCT FROM plan->>'afterDigest'
  THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+END
+$bulk_apply$;
+REVOKE ALL ON FUNCTION ccp_library_internal.restructure_apply(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_material_library_restructure_commit(p_request_id uuid,p_expected_revision bigint,
+ p_changes jsonb,p_impact_digest text,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $bulk_commit$
+DECLARE o uuid:=auth.uid(); changes jsonb; h text; prior jsonb; plan jsonb;
+ target_ids uuid[]; material_ids uuid[];
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ changes:=ccp_library_internal.restructure_normalize(p_changes);
+ h:=encode(extensions.digest(jsonb_build_array('restructure',p_expected_revision,changes,p_impact_digest,true)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'restructure',h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
+   SELECT (e.item->>'materialId')::uuid FROM jsonb_array_elements(changes) AS e(item) WHERE e.item->>'type' IN ('add','remove'))
+  ORDER BY m.id FOR SHARE;
+ plan:=ccp_library_internal.restructure_plan(o,p_expected_revision,changes);
+ IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ PERFORM ccp_library_internal.restructure_apply(o,plan);
  SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO target_ids FROM jsonb_array_elements_text(plan->'collectionIds');
  SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO material_ids FROM jsonb_array_elements_text(plan->'materialIds');
  RETURN ccp_library_internal.finish_write(o,p_request_id,'restructure',h,(plan->>'affectedCollections')::integer,
-  added,removed,target_ids,material_ids);
+  (plan->>'added')::integer,(plan->>'removed')::integer,target_ids,material_ids);
 END
 $bulk_commit$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_restructure_commit(uuid,bigint,jsonb,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_restructure_commit(uuid,bigint,jsonb,text,boolean) TO authenticated;
+
+-- Interactive library-v1 imports are bounded reviewed chunks. Source IDs
+-- carry no authority. Existing destinations require explicit one-to-one
+-- owned mappings; unmapped collection rows get new deterministic UUIDs.
+CREATE FUNCTION ccp_library_internal.import_map(p_map jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $import_map$
+DECLARE v jsonb; result jsonb:='{}'::jsonb; source_id uuid; target_id uuid;
+BEGIN
+ IF jsonb_typeof(p_map) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(p_map)>100 THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ FOR v IN SELECT value FROM jsonb_array_elements(p_map) LOOP
+  IF jsonb_typeof(v)<>'object' OR NOT(v ?& ARRAY['sourceId','targetId']) OR
+   v-ARRAY['sourceId','targetId']<>'{}'::jsonb OR
+   jsonb_typeof(v->'sourceId') IS DISTINCT FROM 'string' OR jsonb_typeof(v->'targetId') IS DISTINCT FROM 'string' OR
+   (v->>'sourceId') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' OR
+   (v->>'targetId') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+  source_id:=(v->>'sourceId')::uuid;target_id:=(v->>'targetId')::uuid;
+  IF result ? source_id::text OR EXISTS(SELECT 1 FROM jsonb_each_text(result) AS e(k,x) WHERE x=target_id::text)
+  THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+  result:=jsonb_set(result,ARRAY[source_id::text],to_jsonb(target_id),true);
+ END LOOP;
+ RETURN result;
+END
+$import_map$;
+REVOKE ALL ON FUNCTION ccp_library_internal.import_map(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.import_normalize(p_rows jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $import_normalize$
+DECLARE v jsonb; keys text[]; k text; op text; n text; result jsonb:='[]'::jsonb;
+BEGIN
+ IF jsonb_typeof(p_rows) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(p_rows) NOT BETWEEN 1 AND 100 OR pg_column_size(p_rows)>2097152
+ THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ FOR v IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
+  IF jsonb_typeof(v)<>'object' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+  op:=v->>'type';
+  keys:=CASE op WHEN 'collection' THEN ARRAY['type','sourceId','parentSourceId','name','description','sortOrder','archivedAt','archiveBatchId']
+                WHEN 'membership' THEN ARRAY['type','collectionSourceId','materialSourceId'] END;
+  IF keys IS NULL OR NOT(v ?& keys) OR v-keys<>'{}'::jsonb THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+  IF op='collection' THEN
+   IF v->'archivedAt'<>'null'::jsonb OR v->'archiveBatchId'<>'null'::jsonb
+   THEN RAISE EXCEPTION 'ARCHIVED_TARGET' USING ERRCODE='22023'; END IF;
+   n:=normalize(btrim(v->>'name'),NFC);
+   IF jsonb_typeof(v->'name') IS DISTINCT FROM 'string' OR char_length(n) NOT BETWEEN 1 AND 80 OR
+    ccp_library_internal.name_key(n)='' OR n ~ U&'[\0001-\001F\007F-\009F\061C\200E\200F\202A-\202E\2066-\2069]' OR
+    jsonb_typeof(v->'description') IS DISTINCT FROM 'string' OR char_length(v->>'description')>500 OR
+    jsonb_typeof(v->'sortOrder') IS DISTINCT FROM 'number' OR (v->>'sortOrder') !~ '^(0|[1-9][0-9]{0,2})$'
+   THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+   IF (v->>'sortOrder')::integer>249 THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+   v:=jsonb_set(v,'{name}',to_jsonb(n));
+  END IF;
+  FOREACH k IN ARRAY keys LOOP
+   IF k IN ('sourceId','parentSourceId','collectionSourceId','materialSourceId') THEN
+    IF k='parentSourceId' AND v->k='null'::jsonb THEN CONTINUE; END IF;
+    IF jsonb_typeof(v->k) IS DISTINCT FROM 'string' OR (v->>k) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+    v:=jsonb_set(v,ARRAY[k],to_jsonb((v->>k)::uuid));
+   END IF;
+  END LOOP;
+  result:=result||jsonb_build_array(v);
+ END LOOP;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(result) AS e(x) WHERE x->>'type'='collection' GROUP BY x->>'sourceId' HAVING count(*)>1)
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(result) AS e(x) WHERE x->>'type'='collection'
+  GROUP BY x->>'parentSourceId',x->>'sortOrder' HAVING count(*)>1)
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(result) AS e(x) WHERE x->>'type'='membership'
+  GROUP BY x->>'collectionSourceId',x->>'materialSourceId' HAVING count(*)>1)
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ RETURN result;
+END
+$import_normalize$;
+REVOKE ALL ON FUNCTION ccp_library_internal.import_normalize(jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.import_plan(o uuid,expected bigint,p_rows jsonb,p_material_mappings jsonb,p_collection_mappings jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $import_plan$
+DECLARE rows_in jsonb:=ccp_library_internal.import_normalize(p_rows);
+ mm jsonb:=ccp_library_internal.import_map(p_material_mappings);
+ cm jsonb:=ccp_library_internal.import_map(p_collection_mappings);
+ aliases jsonb:='{}'::jsonb; changes jsonb:='[]'::jsonb; resolved jsonb;
+ v jsonb; a jsonb; seed text; hex_id text; src uuid; parent_src uuid; target uuid; dest_parent uuid; material uuid;
+ current_revision bigint; existing public.material_library_collections%ROWTYPE; bulk jsonb; plan jsonb; result_mappings jsonb;
+BEGIN
+ IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
+ THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
+ IF expected IS NULL OR expected NOT BETWEEN 0 AND 9007199254740991 THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ SELECT COALESCE((SELECT revision FROM public.material_library_state WHERE teacher_id=o),0) INTO current_revision;
+ IF current_revision<>expected THEN RAISE EXCEPTION 'STALE_REVISION' USING ERRCODE='40001'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_each_text(cm) AS e(k,x)
+   WHERE NOT EXISTS(SELECT 1 FROM public.material_library_collections c WHERE c.teacher_id=o AND c.id=x::uuid AND c.archived_at IS NULL))
+ OR EXISTS(SELECT 1 FROM jsonb_each_text(mm) AS e(k,x)
+   WHERE NOT EXISTS(SELECT 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id=x::uuid AND m.archived_at IS NULL))
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+ seed:=encode(extensions.digest(jsonb_build_array(o,expected,rows_in,mm,cm)::text,'sha256'),'hex');
+ -- Separate plan-local aliases from source IDs: even an exported ID that
+ -- already exists in this or another account must never be adopted implicitly.
+ FOR v IN SELECT value FROM jsonb_array_elements(rows_in) WHERE value->>'type'='collection' LOOP
+  src:=(v->>'sourceId')::uuid;
+  IF cm ? src::text THEN CONTINUE; END IF;
+  hex_id:=md5(jsonb_build_array('import-local',seed,src)::text);
+  target:=(substr(hex_id,1,8)||'-'||substr(hex_id,9,4)||'-4'||substr(hex_id,14,3)||'-8'||substr(hex_id,18,3)||'-'||substr(hex_id,21,12))::uuid;
+  IF EXISTS(SELECT 1 FROM jsonb_each_text(aliases||cm) AS e(k,x) WHERE x=target::text)
+   OR EXISTS(SELECT 1 FROM public.material_library_collections c WHERE c.id=target)
+  THEN RAISE EXCEPTION 'RETRYABLE_CONFLICT' USING ERRCODE='40001'; END IF;
+  aliases:=jsonb_set(aliases,ARRAY[src::text],to_jsonb(target),true);
+ END LOOP;
+ resolved:=cm||aliases;
+ -- Sort source siblings by their explicit order; append new collections to
+ -- an existing destination without silently reordering its existing children.
+ FOR v IN SELECT value FROM jsonb_array_elements(rows_in) WHERE value->>'type'='collection'
+   ORDER BY value->>'parentSourceId',(value->>'sortOrder')::integer,value->>'sourceId' LOOP
+  src:=(v->>'sourceId')::uuid;parent_src:=(v->>'parentSourceId')::uuid;
+  target:=(resolved->>src::text)::uuid;
+  dest_parent:=(resolved->>parent_src::text)::uuid;
+  IF parent_src IS NOT NULL AND dest_parent IS NULL THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+  IF cm ? src::text THEN
+   SELECT * INTO STRICT existing FROM public.material_library_collections c WHERE c.teacher_id=o AND c.id=target AND c.archived_at IS NULL;
+   IF existing.parent_id IS DISTINCT FROM dest_parent OR existing.name IS DISTINCT FROM v->>'name'
+      OR existing.description IS DISTINCT FROM v->>'description'
+   THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+  ELSE
+   changes:=changes||jsonb_build_array(jsonb_build_object('type','create','localId',target,'parentId',dest_parent,
+    'name',v->>'name','description',v->>'description'));
+  END IF;
+ END LOOP;
+ FOR v IN SELECT value FROM jsonb_array_elements(rows_in) WHERE value->>'type'='membership' LOOP
+  target:=(resolved->>(v->>'collectionSourceId'))::uuid;material:=(mm->>(v->>'materialSourceId'))::uuid;
+  IF target IS NULL OR material IS NULL THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='22023'; END IF;
+  changes:=changes||jsonb_build_array(jsonb_build_object('type','add','collectionId',target,'materialId',material));
+ END LOOP;
+ IF jsonb_array_length(changes)>0 THEN
+  bulk:=ccp_library_internal.restructure_plan(o,expected,changes);
+  FOR a IN SELECT value FROM jsonb_array_elements(bulk->'actions') WHERE value->>'type'='create' LOOP
+   SELECT k::uuid INTO STRICT src FROM jsonb_each_text(aliases) AS e(k,x) WHERE x=a->>'localId';
+   resolved:=jsonb_set(resolved,ARRAY[src::text],a->'collectionId',true);
+  END LOOP;
+ ELSE
+  bulk:=jsonb_build_object('affectedCollections',0,'affectedMemberships',0,'added',0,'removed',0,
+   'collectionIds','[]'::jsonb,'materialIds','[]'::jsonb,'actions','[]'::jsonb,
+   'afterDigest',encode(extensions.digest(ccp_library_internal.restructure_snapshot(o)::text,'sha256'),'hex'));
+ END IF;
+ -- Return only mappings for collection rows in this chunk. Prior chunk
+ -- mappings are inputs, not newly created entities or additional receipt rows.
+ SELECT COALESCE(jsonb_agg(jsonb_build_object('sourceId',x->>'sourceId','targetId',resolved->(x->>'sourceId'))
+    ORDER BY x->>'sourceId'),'[]'::jsonb) INTO result_mappings
+ FROM jsonb_array_elements(rows_in) AS e(x) WHERE x->>'type'='collection';
+ plan:=bulk||jsonb_build_object('operation','import','libraryRevision',expected,'committable',true,
+  'collectionMappings',result_mappings);
+ RETURN plan||jsonb_build_object('impactDigest',encode(extensions.digest(jsonb_build_array(o,rows_in,mm,cm,plan)::text,'sha256'),'hex'));
+END
+$import_plan$;
+REVOKE ALL ON FUNCTION ccp_library_internal.import_plan(uuid,bigint,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_material_library_import_preview(p_expected_revision bigint,p_rows jsonb,p_material_mappings jsonb,p_collection_mappings jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $import_preview$
+ SELECT ccp_library_internal.import_plan(auth.uid(),p_expected_revision,p_rows,p_material_mappings,p_collection_mappings)
+$import_preview$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_import_preview(bigint,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_import_preview(bigint,jsonb,jsonb,jsonb) TO authenticated;
+
+CREATE FUNCTION public.ccp_material_library_import_commit(p_request_id uuid,p_expected_revision bigint,p_rows jsonb,
+ p_material_mappings jsonb,p_collection_mappings jsonb,p_impact_digest text,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $import_commit$
+DECLARE o uuid:=auth.uid(); normalized_rows jsonb; mm jsonb; cm jsonb; h text; prior jsonb; plan jsonb; receipt jsonb;
+ target_ids uuid[]; material_ids uuid[];
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ normalized_rows:=ccp_library_internal.import_normalize(p_rows);
+ mm:=ccp_library_internal.import_map(p_material_mappings);
+ cm:=ccp_library_internal.import_map(p_collection_mappings);
+ h:=encode(extensions.digest(jsonb_build_array('import',p_expected_revision,normalized_rows,mm,cm,p_impact_digest,true)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'import',h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
+   SELECT x::uuid FROM jsonb_each_text(mm) AS e(k,x)) ORDER BY m.id FOR SHARE;
+ plan:=ccp_library_internal.import_plan(o,p_expected_revision,normalized_rows,p_material_mappings,p_collection_mappings);
+ IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ PERFORM ccp_library_internal.restructure_apply(o,plan);
+ SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO target_ids FROM jsonb_array_elements_text(plan->'collectionIds');
+ SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO material_ids FROM jsonb_array_elements_text(plan->'materialIds');
+ receipt:=ccp_library_internal.finish_write(o,p_request_id,'import',h,(plan->>'affectedCollections')::integer,
+  (plan->>'added')::integer,(plan->>'removed')::integer,target_ids,material_ids);
+ receipt:=receipt||jsonb_build_object('collectionMappings',plan->'collectionMappings');
+ UPDATE public.material_library_receipts SET response=receipt WHERE teacher_id=o AND request_id=p_request_id;
+ RETURN receipt;
+END
+$import_commit$;
+REVOKE ALL ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_material_library_import_commit(uuid,bigint,jsonb,jsonb,jsonb,text,boolean) TO authenticated;

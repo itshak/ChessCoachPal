@@ -31,6 +31,10 @@ test("fresh database retained owner opens the dashboard with default workspace a
     await page.waitForURL("**/dashboard",{timeout:20000});
     await expect(page.locator(".ccp-home-page")).toBeVisible();
     await expect(page.getByRole("heading",{level:1})).toHaveText("Home");
+    // A genuinely new retained profile gets the normal onboarding tour.
+    // Dismiss it as a coach would; do not force-click behind its modal.
+    await page.getByRole("dialog").getByRole("button",{name:"Skip",exact:true}).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     const account=page.getByRole("button",{name:"Account menu"});
     await expect(account).toHaveAttribute("title",displayName);
     await account.click();
