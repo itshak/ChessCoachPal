@@ -11,7 +11,7 @@ type Db=SupabaseClient;
 type Operation=LibraryReceipt["operation"];
 type Rpc={name:string;args:Record<string,unknown>};
 export type LibraryErrorCode="INVALID_INPUT"|"UNAUTHENTICATED"|"FORBIDDEN"|"NOT_FOUND"|"NAME_CONFLICT"|
- "CYCLE"|"DEPTH_EXCEEDED"|"LIMIT_EXCEEDED"|"ARCHIVED_TARGET"|"STALE_REVISION"|"STALE_PREVIEW"|
+ "CYCLE"|"DEPTH_EXCEEDED"|"LIMIT_EXCEEDED"|"ARCHIVED_TARGET"|"STALE_REVISION"|"STALE_CURSOR"|"STALE_PREVIEW"|
  "PREVIEW_EXPIRED"|"CONFIRMATION_REQUIRED"|"IDEMPOTENCY_CONFLICT"|"RETRYABLE_CONFLICT";
 export class MaterialLibraryError extends Error {
  constructor(public code:LibraryErrorCode,public status:number,message=code){super(message);}

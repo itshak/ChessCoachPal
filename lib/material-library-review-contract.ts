@@ -8,9 +8,10 @@ const nullableUuid=uuid.nullable();
 const scalarText=(min:number,max:number)=>z.string().refine(
  value=>Array.from(value.normalize("NFC")).length>=min&&Array.from(value.normalize("NFC")).length<=max,
  {message:"Invalid text length"});
-const name=scalarText(1,80).refine(value=>value.trim().length>0&&
+export const libraryName=scalarText(1,80).refine(value=>value.trim().length>0&&
  !/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(value),
  {message:"Invalid collection name"});
+const name=libraryName;
 const description=scalarText(0,500);
 const expected={expectedLibraryRevision:libraryRevision};
 const mapping=z.object({sourceId:uuid,targetId:uuid}).strict();
@@ -26,7 +27,7 @@ const change=z.discriminatedUnion("type",[
  z.object({type:z.literal("add"),materialId:uuid,collectionId:uuid}).strict(),
  z.object({type:z.literal("remove"),materialId:uuid,collectionId:uuid}).strict(),
 ]);
-const exportRow=z.discriminatedUnion("type",[
+export const libraryExportRowSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("collection"),sourceId:uuid,parentSourceId:nullableUuid,name,description,
   sortOrder:z.number().int().min(0).max(249),archivedAt:z.iso.datetime({offset:true}).nullable(),archiveBatchId:nullableUuid}).strict(),
  z.object({type:z.literal("membership"),collectionSourceId:uuid,materialSourceId:uuid}).strict(),
@@ -42,7 +43,7 @@ export const libraryTemplatePreviewSchema=z.object({...expected,templateId:z.enu
  version:z.number().int().positive().max(2147483647),locale:z.enum(["en","he","ru"]),parentId:nullableUuid,
  nodes:z.array(templateNode).min(1).max(100)}).strict();
 export const libraryImportPreviewSchema=z.object({...expected,format:z.literal("library-v1"),
- rows:z.array(exportRow).min(1).max(100),materialMappings:mappings,collectionMappings:mappings}).strict();
+ rows:z.array(libraryExportRowSchema).min(1).max(100),materialMappings:mappings,collectionMappings:mappings}).strict();
 export const LIBRARY_REVIEW_LIMIT=2*1024*1024;
 export const libraryReviewCommitSchema=z.object({...expected,requestId:uuid,
  previewToken:z.string().min(1).max(LIBRARY_REVIEW_LIMIT),confirmed:z.literal(true)}).strict();
