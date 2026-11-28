@@ -20010,7 +20010,7 @@ BEGIN
  prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'restructure',h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
-   SELECT (v->>'materialId')::uuid FROM jsonb_array_elements(changes) AS e(v) WHERE v->>'type' IN ('add','remove'))
+   SELECT (e.item->>'materialId')::uuid FROM jsonb_array_elements(changes) AS e(item) WHERE e.item->>'type' IN ('add','remove'))
   ORDER BY m.id FOR SHARE;
  plan:=ccp_library_internal.restructure_plan(o,p_expected_revision,changes);
  IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
