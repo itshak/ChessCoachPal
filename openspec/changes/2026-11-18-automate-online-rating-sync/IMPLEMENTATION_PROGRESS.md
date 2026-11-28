@@ -2,6 +2,8 @@
 
 **Status:** Active. The website and delegated MCP offer teacher-reviewed, on-demand Lichess and Chess.com evidence. Automatic refresh is not enabled. Leave the composite acceptance tasks open.
 
+The [scheduled worker proposal](../schedule-online-rating-sync-worker/proposal.md) tracks the runtime wiring and synthetic scheduler acceptance as a separate implementation slice. Live activation remains a separate decision.
+
 ## Merged evidence
 
 - [#166](https://github.com/itshak/ChessCoachPal/pull/166) extracted the shared transport. [#167](https://github.com/itshak/ChessCoachPal/pull/167) bounded streamed response bytes at 80,000, including when Content-Length is missing or inaccurate, under one ten-second deadline. The tests use synthetic data.
