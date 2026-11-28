@@ -377,7 +377,7 @@ export function LearningMaterialsCatalog(){
         {material.source_url&&<a className="text-sm underline" href={material.source_url} target="_blank" rel="noopener noreferrer">{t("originalSource")}</a>}
       </>;})()}
     </div>}
-    {!formOpen&&!relationSource&&!archivePreview&&!selected&&<p role={detailLoading?"status":undefined} className="text-muted">{detailLoading?common("loading"):t("selectMaterial")}</p>}
+    {!formOpen&&!relationSource&&!archivePreview&&!selected&&(detailLoading?<p role="status" className="text-muted">{common("loading")}</p>:<p className="text-muted">{t("selectMaterial")}</p>)}
   </div>;
   const master=<><MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/><div className="space-y-3 ccp-library-catalog-list">
     <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2><button type="button" className={button} disabled={busy} onClick={()=>{if(!relationSource&&!archivePreview)setFormOpen(true);reveal();}}>{formOpen||relationSource||archivePreview?t("resumeForm"):t("addMaterial")}</button></div>
