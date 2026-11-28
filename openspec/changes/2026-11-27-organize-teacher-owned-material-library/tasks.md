@@ -35,3 +35,9 @@
 ## Candidate checkpoint — 2026-11-28
 - [x] Operator authorized isolated schema development, reconciled obsolete settlement branch with main.
 - [ ] Verify the initial physical candidate (four relations, typed rows, normalized sibling uniqueness, owner lock, receipts, create/add/remove) in disposable PostgreSQL; complete remaining guarded mutation functions, portable backup, import and concurrency/restore coverage before exact successor permit. Do not mark the whole change implemented.
+
+## Consolidated implementation checkpoint
+- [x] Implement candidate SQL domain, shared services, localized templates, signed review/cursor contracts and mounted web/MCP operations.
+- [x] Integrate candidate collection navigation, selection, material placements and management/review controls into existing responsive materials catalog; preserve existing provider/evidence areas.
+- [ ] Verify exact candidate UI, browser parity, localization and boundary/performance evidence. Advanced bulk/import and descendant rename map currently use typed JSON editors; refine coach-facing controls if acceptance requires it.
+- [ ] Independent exact successor review and protected-base permit, then all green checks, canonical specs/status and archive. No completion claim until these gates pass.
