@@ -52,7 +52,7 @@ test.describe("mobile layout", () => {
     await page.goto("/schedule");
 
     await page.getByRole("button", { name: "+ Private session" }).click();
-    await expect(page.getByLabel("Date")).toBeVisible();
+    await expect(page.getByLabel("Date",{exact:true})).toBeVisible();
   });
 
   test("long student names wrap without overflow", async ({ page }) => {
@@ -83,7 +83,7 @@ test.describe("mobile layout", () => {
       await page.getByLabel("Local time",{exact:true}).fill("09:07");
        await page.getByRole("button",{name:"Create session"}).click();
        await expect(page.getByText("Private teaching session scheduled")).toBeVisible();
-      const card=page.locator("div.rounded-lg.border.border-border.bg-background")
+      const card=page.locator("[data-calendar-session]")
         .filter({hasText:longName}).first();
       await expect(card).toBeVisible();
       const overflow=await overflowOf(page);
@@ -189,7 +189,7 @@ test.describe("mobile layout", () => {
     await page.getByLabel("Local time",{exact:true}).fill("11:13");
      await page.getByRole("button",{name:"Create session"}).click();
      await expect(page.getByText("Private teaching session scheduled")).toBeVisible();
-    const card=page.locator("div.rounded-lg.border.border-border.bg-background")
+    const card=page.locator("[data-calendar-session]")
       .filter({hasText:name}).first();
     await expect(card).toBeVisible();
     await card.getByRole("button",{name:"Attendance"}).click();

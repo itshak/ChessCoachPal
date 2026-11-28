@@ -83,7 +83,7 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await page.goto("/schedule?week=2063-01-10");
   await expect(page.locator('[data-calendar-date="2063-01-11"]').getByRole("link",{name:new RegExp(eventName)})).toBeVisible();
   await expect(page.locator('[data-calendar-date="2063-01-10"]').getByText(learnerName,{exact:true})).toBeVisible();
-  await page.getByRole("link",{name:"Today",exact:true}).and(page.locator('a[href="/schedule"]')).click();
+  await page.locator(".ccp-calendar-controls").getByRole("link",{name:"Today",exact:true}).click();
   await expect(page.locator('[data-calendar-date="'+venueToday+'"]')).toHaveClass(/bg-primary/);
   await expect(page.getByText(startOfWeek(venueToday)+" – "+addDays(startOfWeek(venueToday),6),{exact:true})).toBeVisible();
   await expect(page.getByRole("link",{name:"Teacher settings"})).toBeVisible();

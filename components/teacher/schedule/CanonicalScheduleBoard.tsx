@@ -427,7 +427,7 @@ export function CanonicalScheduleBoard({
   {detailMissing&&<p role="alert">{t("lessonLinkUnavailable")}</p>}
   {calendarStatus!=="ready"&&<p role="alert">{calendarStatus==="partial"?words.partial:words.unavailable}</p>}
   <div className="ccp-calendar-workspace">
-  <div className="ccp-calendar-list" data-view={view}>
+  <div className="ccp-calendar-list-frame"><div className="ccp-calendar-list" data-view={view}>
    {days.map(date=><div key={date} data-calendar-date={date} data-empty={!byDay.get(date)?.length&&!events.some(e=>e.localDate===date)} className={
     "ccp-calendar-day min-w-0 border-b border-border p-2 "+
      (date===today?"border-primary/60 bg-primary/5":"border-border bg-surface")
@@ -459,9 +459,9 @@ export function CanonicalScheduleBoard({
      </div>)}
    </div>)}
   {calendarStatus==="ready"&&!sessions.length&&!events.length&&<p className="p-3" role="status">{words.empty}</p>}
-  </div>
+  </div></div>
   {open&&<div ref={detailRef} tabIndex={-1} role="dialog" aria-label={t("teachingSessionDetails")}
-    className="ccp-calendar-detail min-w-0 border border-border bg-surface p-4 space-y-4">
+    className="ccp-calendar-detail min-w-0 border-s border-border ps-5 space-y-4">
    <div className="flex justify-between gap-2">
     <div>
      <h2 className="font-semibold [overflow-wrap:anywhere]"><bdi dir="auto">{open.title}</bdi></h2>
