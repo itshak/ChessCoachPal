@@ -23,8 +23,8 @@ INSERT INTO auth.users(id,email,raw_app_meta_data,raw_user_meta_data,aud,role)
  VALUES('f9000000-0000-4000-8000-000000000001','material-library-foreign@example.invalid','{}','{}','authenticated','authenticated');
 INSERT INTO public.teachers(id,email,display_name)
  VALUES('f9000000-0000-4000-8000-000000000001','material-library-foreign@example.invalid','Synthetic foreign coach');
-INSERT INTO public.learning_materials(id,teacher_id,kind,title,request_id,request_hash)
- VALUES('f9000000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000001','external_link','Synthetic Lucena',gen_random_uuid(),repeat('a',64));
+INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,request_id,request_hash)
+ VALUES('f9000000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000001','external_link','Synthetic Lucena','https://example.invalid/lucena',gen_random_uuid(),repeat('a',64));
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 DO $proof$
@@ -60,6 +60,25 @@ BEGIN
   PERFORM public.ccp_material_library_collection_create(gen_random_uuid(),0,NULL,'Stale');
   RAISE EXCEPTION 'STALE_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
+ -- Explicit rename, move and archive/restore exercise the same owner lock.
+ r:=public.ccp_material_library_collection_rename(gen_random_uuid(),6,c,'Tournament prep');
+ IF (r->>'libraryRevision')::int<>7 THEN RAISE EXCEPTION 'RENAME_REVISION'; END IF;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_preview(a,b,NULL,7);
+  RAISE EXCEPTION 'CYCLE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ r:=public.ccp_material_library_collection_move_preview(b,c,NULL,7);
+ PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,r->>'impactDigest',true);
+ IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=b AND parent_id=c) THEN RAISE EXCEPTION 'MOVE_FAILED'; END IF;
+ r:=public.ccp_material_library_collection_archive_preview(c,8);
+ IF (r->>'affectedCollections')::int<>2 THEN RAISE EXCEPTION 'ARCHIVE_IMPACT'; END IF;
+ PERFORM public.ccp_material_library_collection_archive_commit(gen_random_uuid(),8,c,r->>'impactDigest',true);
+ IF (SELECT count(*) FROM public.material_library_collections WHERE archived_at IS NOT NULL)<>2 OR
+    (SELECT count(*) FROM public.material_library_memberships)<>1 THEN RAISE EXCEPTION 'ARCHIVE_LOST_DATA'; END IF;
+ r:=public.ccp_material_library_collection_restore_preview(c,NULL,'Tournament preparation',9);
+ PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true);
+ IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE archived_at IS NOT NULL) OR
+    NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=c) THEN RAISE EXCEPTION 'RESTORE_FAILED'; END IF;
  PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
  IF EXISTS(SELECT 1 FROM public.material_library_collections) OR EXISTS(SELECT 1 FROM public.material_library_memberships) THEN
   RAISE EXCEPTION 'FOREIGN_VISIBILITY';
