@@ -266,14 +266,14 @@ test("anonymous public try, hosting, password recovery and missing-page texts fo
     const page=await context.newPage();
     const cases=[
       {locale:"en",dir:"ltr",tryTitle:"Try ChessCoachPal",
-        hostingTitle:"Host ChessCoachPal your way",resetIntro:"Choose a new password",
-        missingTitle:"Page not found 😕"},
+        hostingTitle:"ChessCoachPal service and access",resetIntro:"Choose a new password",
+        missingTitle:"Page not found"},
       {locale:"he",dir:"rtl",tryTitle:"התנסות ב-ChessCoachPal",
-        hostingTitle:"מארחים את ChessCoachPal בדרך שלכם",resetIntro:"בחרו סיסמה חדשה",
-        missingTitle:"הדף לא נמצא 😕"},
+        hostingTitle:"השירות והגישה ל-ChessCoachPal",resetIntro:"בחרו סיסמה חדשה",
+        missingTitle:"הדף לא נמצא"},
       {locale:"ru",dir:"ltr",tryTitle:"Попробовать ChessCoachPal",
-        hostingTitle:"Размещайте ChessCoachPal на своих условиях",resetIntro:"Выберите новый пароль",
-        missingTitle:"Страница не найдена 😕"}
+        hostingTitle:"Сервис ChessCoachPal и доступ к нему",resetIntro:"Выберите новый пароль",
+        missingTitle:"Страница не найдена"}
     ] as const;
     for(const row of cases){
       const response=await context.request.post("/api/preferences/locale",{data:{locale:row.locale}});
