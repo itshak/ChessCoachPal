@@ -118,7 +118,15 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await capture(page,testInfo,"populated-students-"+suffix);
   await studentRow.click();
   await expect(page.locator("#workspace-main article h1:visible")).toHaveCount(1);
-  await expect(page.locator("#workspace-main article h1:visible")).toContainText("Synthetic learner");
+  const profileHeading=page.locator("#workspace-main article h1:visible");
+  await expect(profileHeading).toContainText("Synthetic learner");
+  if(width<800){
+   await expect.poll(async()=>{
+    const heading=await profileHeading.boundingBox();
+    const toolbar=await page.locator(".ccp-shell-topbar").boundingBox();
+    return heading&&toolbar?heading.y-toolbar.y-toolbar.height:-1000;
+   },{message:"Mobile student heading must not be obscured by sticky toolbar"}).toBeGreaterThanOrEqual(-1);
+  }
   await capture(page,testInfo,"populated-student-detail-"+suffix);
   await page.goto("/learning");
   const row=page.locator('#workspace-main [data-material-id="'+materialId+'"] button:visible');
