@@ -1,6 +1,6 @@
 # ChessCoachPal OpenSpec: active work and acceptance tracker
 
-**Updated 2026-11-29 (integration checkpoint).** The [consolidated schema](archive/2026-11-21-consolidate-final-preproduction-saas-schema/SOURCE_ACCEPTANCE.md) is frozen on [merged main](https://github.com/itshak/ChessCoachPal/commit/0147c7aa34f680b6defa9f202f28c64e9fc6b5ba). [ADR-0019](../../docs/adr/0019-single-final-schema-and-commercial-entitlements.md) and the schema lock govern changes. The older 2026-11-19 freeze proposal was superseded, not separately completed. The current exact source lock is the [ADR-0030 successor](../../docs/adr/0030-daily-completion-and-taught-material-source-review.md), approved in [#188](https://github.com/itshak/ChessCoachPal/pull/188) and active in source on [#189](https://github.com/itshak/ChessCoachPal/pull/189).
+**Updated 2026-11-29 (merged source checkpoint).** The [consolidated schema](archive/2026-11-21-consolidate-final-preproduction-saas-schema/SOURCE_ACCEPTANCE.md) is frozen on [merged main](https://github.com/itshak/ChessCoachPal/commit/0147c7aa34f680b6defa9f202f28c64e9fc6b5ba). [ADR-0019](../../docs/adr/0019-single-final-schema-and-commercial-entitlements.md) and the schema lock govern changes. The older 2026-11-19 freeze proposal was superseded, not separately completed. The current exact source lock is [ADR-0038](../../docs/adr/0038-material-library-source-review.md), separately approved in #276 and activated in merged #275.
 
 **November 27 evidence and open decisions:** see [the current source status](../../docs/OPENSPEC_SOURCE_REMAINING.md). The source freeze was advanced by [ADR-0037](../../docs/adr/0037-online-rating-budget-cadence-source-review.md); the dated lock references below describe the earlier checkpoint.
 
@@ -33,7 +33,10 @@
 
 ## Additional active changes
 
-- [Teacher-owned material library constructor](2026-11-27-organize-teacher-owned-material-library/proposal.md): customizable nested collections, optional editable starter structures, multi-placement, local Lichess organization and MCP parity. Exact candidate independently accepted; ADR-0038 permit merged in #276. Final integrated checks and source merge remain pending. See [source acceptance checkpoint](2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md). No release or live cutover authorization.
 - [Online rating scheduler execution slice](schedule-online-rating-sync-worker/proposal.md): default-off packaged runner and isolated scheduler verification remain open; does not replace the parent online rating proposal.
 
-Redesign #273 is merged into source; retain its active acceptance tasks for visual/accessibility and evidence reconciliation. There are thirteen active change directories at this checkpoint.
+Redesign #273 is merged into source; retain its active acceptance tasks for visual/accessibility and evidence reconciliation. There are twelve active change directories and twenty-three archived changes at this checkpoint.
+
+## Newly source accepted
+
+- [Teacher-owned material library](archive/2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md) merged as #275 after complete exact integrated CI, E2E, catalog, restore and independent ADR-0038 review. Canonical [requirements](../specs/material-library-organization/spec.md) are active. Remaining release-hardening tests (additional adversarial RPC/concurrency and Unicode permutations, keyboard/assistive technology, localized visual and real-client acceptance) remain explicit; see the archived test matrix and active redesign/source-status tracker. No live rollout authorized.

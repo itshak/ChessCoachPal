@@ -1,6 +1,6 @@
 # ChessCoachPal: verified source and remaining OpenSpec work
 
-As of November 27, 2026, [main at 26bbdcf1](https://github.com/itshak/ChessCoachPal/commit/26bbdcf1e3683a026cae95969f2674a714223977) is ahead of the [deployed invite-only beta v0.2.0-beta.1](PRIVATE_BETA_RELEASE_0_2_0_BETA_1.md). The source baseline remains locked by [ADR-0037](adr/0037-online-rating-budget-cadence-source-review.md). The accepted source, deployed build and verified behavior on real accounts are separate facts. Current source testing used disposable synthetic data.
+As of November 27, 2026, [main at 26bbdcf1](https://github.com/itshak/ChessCoachPal/commit/26bbdcf1e3683a026cae95969f2674a714223977) is ahead of the [deployed invite-only beta v0.2.0-beta.1](PRIVATE_BETA_RELEASE_0_2_0_BETA_1.md). At that historical checkpoint the source baseline was locked by [ADR-0037](adr/0037-online-rating-budget-cadence-source-review.md). See the November 29 checkpoint below for the current lock. The accepted source, deployed build and verified behavior on real accounts are separate facts. Current source testing used disposable synthetic data.
 
 ## Implementation and verification still in scope
 
@@ -33,6 +33,10 @@ The approved production redesign [PR #273](https://github.com/itshak/ChessCoachP
 
 ## November 29 integration checkpoint
 
-- Main contains the isolated onboarding test correction #277 and independently approved ADR-0038 permit #276 (`672ac24e6f0be36e7cc6da0a25d01918a608a9c7`). The previous baseline, manifest and active lock were unchanged by approval. Material library #275 is undergoing exact authorized lock activation and final protected verification; see its [source acceptance checkpoint](../openspec/changes/2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md).
+- Main contains the isolated onboarding test correction #277, approved ADR-0038 permit #276 and merged material library #275 at [`60775613`](https://github.com/itshak/ChessCoachPal/commit/60775613a662b1aa640a840dee8f4f2dd8dd92c2). The exact successor lock is active; 683 unit, 480 browser and 3 service-worker tests passed, with protected CI, materialized catalog comparison, security, restore and Compose. See [archived source acceptance](../openspec/changes/archive/2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md).
 - [Rating scheduler execution slice](../openspec/changes/schedule-online-rating-sync-worker/proposal.md) is separately tracked, not yet implemented/accepted. Keep runtime and provider activation off.
-- Thirteen active OpenSpec directories; twenty-two archived at this checkpoint. No blanket completion or production deployment is inferred from merged source.
+- Twelve active OpenSpec directories; twenty-three archived in this documentation checkpoint. No blanket completion or production deployment is inferred from merged source.
+
+## Release-hardening follow-up for the material library
+
+The implemented source is accepted, not every historical test-matrix permutation. Retain additional direct-RPC adversarial and concurrency combinations, Unicode/collation boundaries where not independently demonstrated, full keyboard/assistive-technology and localized visual coverage, and actual client acceptance in release hardening. No live cutover or release is implied.

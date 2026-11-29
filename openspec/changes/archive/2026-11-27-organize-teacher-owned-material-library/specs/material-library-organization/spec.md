@@ -105,3 +105,11 @@ The system SHALL permit explicit review of replacement names or destinations whe
 - **WHEN** an authorized caller retries exactly the committed request after preview expiry
 - **THEN** the original receipt SHALL be returned without another write
 - **AND** an expired preview with no committed receipt SHALL be rejected.
+
+### Requirement: Database-authorized reviewed mutations
+The system SHALL require a database-issued, installation-local signed review proof for first execution of move, archive, restore, template application, restructuring and mapped import. The proof SHALL bind owner, operation, revision, exact input, plan impact and issuance time; the database SHALL enforce a ten-minute expiry and recheck the impact under the owner lock. Current authorization and an exact proof-inclusive request hash SHALL precede immutable receipt replay. Private signing keys SHALL be inaccessible to API roles and excluded from portable teacher data.
+
+#### Scenario: Direct authenticated RPC bypass attempt
+- **WHEN** an authenticated caller submits an unsigned, forged, foreign, stale or expired unused review proof
+- **THEN** the operation SHALL fail without admitting a new mutation or receipt
+- **AND** an exact authorized replay of a committed request MAY return the original immutable receipt after expiry without writing again.

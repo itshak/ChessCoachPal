@@ -77,6 +77,12 @@ jobs:
           PARITY_HEAD_SHA: ${{ github.sha }}
         run: node scripts/mcp-parity-pr-guard.mjs
 
+      - name: Validate canonical material library specification
+        env:
+          OPENSPEC_TELEMETRY: "0"
+          DO_NOT_TRACK: "1"
+        run: npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec validate material-library-organization --type spec --strict
+
       - name: Validate release helpers
         run: npm run release:check
 
@@ -108,7 +114,7 @@ jobs:
         run: npm test && node --test lib/server/federation-ratings/synthetic-fide-editions.test.mjs lib/server/online-rating-transport.test.mjs lib/server/online-rating-worker.test.mjs
 
   # Isolated candidate evidence, not a replacement for the protected test job.
-  # The normal freeze gate must remain red until a separate reviewed permit.
+  # Historical isolated candidate review; ADR-0038 is now accepted.
   candidate-source-evidence:
     if: github.event_name == 'pull_request' && github.head_ref == 'schema/material-library-candidate'
     runs-on: ubuntu-latest
@@ -138,7 +144,11 @@ jobs:
           DO_NOT_TRACK: "1"
         run: |
           npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec --version
-          npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec validate 2026-11-27-organize-teacher-owned-material-library --strict
+          if [[ -d openspec/changes/2026-11-27-organize-teacher-owned-material-library ]]; then
+            npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec validate 2026-11-27-organize-teacher-owned-material-library --strict
+          else
+            npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec validate material-library-organization --type spec --strict
+          fi
 
   # Temporary exact predecessor-to-candidate catalog evidence for ADR-0020.
   material-library-catalog-evidence:

@@ -1,6 +1,6 @@
 # ADR-0038: Review exact teacher-owned material library successor
 
-**Status: Independent technical schema review passed; proposed permit pending final approval-only PR inspection and merge.** Date: 2026-11-29. The [independent review decision](https://github.com/itshak/ChessCoachPal/pull/276#issuecomment-7248471098) accepts the technical evidence for the exact candidate below, within the documented review scope. This record transcribes that decision; it is not a new independent review by the implementation agent, a formal GitHub approval, or an already-landed permit. The separate approval-only PR #276 must pass its checks and final independent inspection before landing under [ADR-0020](0020-review-exact-preproduction-schema-successors.md). The earlier proposed c35e841 successor was rejected and is superseded.
+**Status: Accepted and activated in merged source.** Date: 2026-11-29. The [independent review decision](https://github.com/itshak/ChessCoachPal/pull/276#issuecomment-7248471098) accepts the technical evidence for the exact candidate below, within the documented review scope. This record transcribes that decision; it is not a new independent review by the implementation agent, a formal GitHub approval, or an already-landed permit. The separate approval-only PR #276 must pass its checks and final independent inspection before landing under [ADR-0020](0020-review-exact-preproduction-schema-successors.md). The earlier proposed c35e841 successor was rejected and is superseded.
 
 ## Requirement and decision
 
@@ -71,11 +71,15 @@ Successor lock bytes (two-space JSON indentation, final LF):
 
 The separate version-1 permit names ADR-0038 and these two complete lock digests only. This PR does not activate the lock.
 
+## Completion record
+
+Approval-only #276 merged at `672ac24e6f0be36e7cc6da0a25d01918a608a9c7`; the exact authorized lock transition and implementation #275 merged at `60775613a662b1aa640a840dee8f4f2dd8dd92c2` after all applicable final integrated checks passed. See [source acceptance](../../openspec/changes/archive/2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md). The implementation tree matches the tested tree. This does not certify release or live cutover. The following is the historical procedure checklist.
+
 ## Remaining procedure
 
 - [x] Independent technical schema review and exact digest/catalog/runtime evidence accepted for ccda73f.
-- [ ] Independent final inspection of the renewed approval-only diff and its own checks; merge #276 only after applicable requirements pass.
-- [ ] Integrate reviewed protected base into #275, preserve accepted-source ancestry (no squash/rebase removing either accepted source), activate exact lock bytes, retain unchanged guard.
+- [x] Independent final inspection of the renewed approval-only diff and its own checks; merge #276 only after applicable requirements pass.
+- [x] Integrate reviewed protected base into #275, preserve accepted-source ancestry (no squash/rebase removing either accepted source), activate exact lock bytes, retain unchanged guard.
 - [ ] Complete canonical specs and archive only after acceptance requirements, run all protected final checks, merge implementation and verify merged source.
 - [ ] Separate real-client and expressly authorized live cutover gates remain outside this decision.
 

@@ -1,6 +1,6 @@
 # Change: teacher-owned material library constructor
 
-**Status:** Proposed for review; no implementation, schema or release authorization.
+**Status:** Source implemented and accepted on main in #275; archived after exact verification. See [source acceptance](SOURCE_ACCEPTANCE.md). Release and live cutover remain separate.
 **Priority:** Proposed P1, coordinated with the Materials workspace redesign.
 **Schema authority:** Unexpected post-freeze requirement. ADR-0019 requires a separately reviewed schema change-control ADR before any physical change. No independent migration, freeze-lock edit or live cutover.
 
@@ -22,4 +22,4 @@ No fixed curriculum, automatic mastery assessment, duplicated material records, 
 Coordinate with the coach UI redesign, typed material/evidence and Lichess workflows, multilingual support and ADR-0003/0007 parity. Source inventory and post-freeze ADR review precede any schema work. Only after the schema authority is explicitly approved may implementation proceed; the sole final pre-v1 cutover remains separately authorized under ADR-0017. Verify synthetic fresh baseline, independent restores, tenant isolation, bounded search and concurrency, browser and delegated MCP parity, responsive and localized library UX. Final real client checks remain a separate release gate.
 
 ## Review package
-See [schema review and proposed ADR](schema-review.md), [exact proposed MCP contracts](mcp-contracts.md) and [acceptance matrix](acceptance.md). Product concept approved; physical amendment and implementation remain blocked. PR #223 is a divergent historical activation draft; main already includes settlement routine and ADR-0037 lock. Recheck actual accepted base with designated schema owner before any candidate.
+See [schema review and proposed ADR](schema-review.md), [exact proposed MCP contracts](mcp-contracts.md) and [acceptance matrix](acceptance.md). Historical proposal-stage review: the physical amendment and implementation were subsequently approved under ADR-0038 and merged in #275. PR #223 is a divergent historical activation draft; main already includes settlement routine and ADR-0037 lock. Recheck actual accepted base with designated schema owner before any candidate.
