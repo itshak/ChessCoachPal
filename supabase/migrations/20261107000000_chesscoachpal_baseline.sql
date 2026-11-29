@@ -19164,6 +19164,76 @@ BEGIN
  RETURN NULL;
 END
 $library_begin$;
+-- Private installation-local HMAC key. Never accessible to API roles.
+-- Restored installations get a fresh key; exact committed receipt replay
+-- remains bound to the original proof-inclusive request hash.
+CREATE TABLE ccp_library_internal.review_signing_key (
+ singleton boolean PRIMARY KEY CHECK(singleton),
+ secret bytea NOT NULL CHECK(octet_length(secret)=32)
+);
+ALTER TABLE ccp_library_internal.review_signing_key ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE ccp_library_internal.review_signing_key FROM PUBLIC,anon,authenticated,service_role;
+INSERT INTO ccp_library_internal.review_signing_key(singleton,secret) VALUES(true,extensions.gen_random_bytes(32));
+
+CREATE FUNCTION ccp_library_internal.review_mac(o uuid,op text,rev bigint,impact text,issued bigint,payload jsonb)
+RETURNS text LANGUAGE sql STABLE STRICT SET search_path='' AS $review_mac$
+ SELECT encode(extensions.hmac(convert_to(jsonb_build_array('ccp-library-review-v1',o,op,rev,impact,issued,payload)::text,'UTF8'),
+  k.secret,'sha256'),'hex') FROM ccp_library_internal.review_signing_key k WHERE k.singleton
+$review_mac$;
+REVOKE ALL ON FUNCTION ccp_library_internal.review_mac(uuid,text,bigint,text,bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.seal_review(o uuid,plan jsonb,payload jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path='' AS $review_seal$
+DECLARE issued bigint:=floor(extract(epoch FROM statement_timestamp())*1000)::bigint;
+ impact text:=plan->>'impactDigest'; mac text;
+BEGIN
+ mac:=ccp_library_internal.review_mac(o,plan->>'operation',(plan->>'libraryRevision')::bigint,impact,issued,payload);
+ IF mac IS NULL THEN RAISE EXCEPTION 'RETRYABLE_CONFLICT' USING ERRCODE='40001'; END IF;
+ RETURN plan||jsonb_build_object('reviewProof',impact||'.'||issued::text||'.'||mac);
+END
+$review_seal$;
+REVOKE ALL ON FUNCTION ccp_library_internal.seal_review(uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.require_review(o uuid,op text,rev bigint,proof text,payload jsonb)
+RETURNS text LANGUAGE plpgsql SET search_path='' AS $review_require$
+DECLARE impact text; issued bigint; expected_mac text; now_ms bigint;
+ mismatch integer:=0; i integer; a bytea; b bytea;
+BEGIN
+ IF proof IS NULL OR proof !~ '^[0-9a-f]{64}[.][0-9]{13}[.][0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ impact:=split_part(proof,'.',1); issued:=split_part(proof,'.',2)::bigint;
+ expected_mac:=ccp_library_internal.review_mac(o,op,rev,impact,issued,payload);
+ IF expected_mac IS NULL THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ a:=decode(split_part(proof,'.',3),'hex'); b:=decode(expected_mac,'hex');
+ FOR i IN 0..31 LOOP mismatch:=mismatch | (get_byte(a,i) # get_byte(b,i)); END LOOP;
+ IF mismatch<>0 THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ now_ms:=floor(extract(epoch FROM clock_timestamp())*1000)::bigint;
+ IF issued>now_ms THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ IF now_ms-issued>=600000 THEN RAISE EXCEPTION 'PREVIEW_EXPIRED' USING ERRCODE='22023'; END IF;
+ RETURN impact;
+END
+$review_require$;
+REVOKE ALL ON FUNCTION ccp_library_internal.require_review(uuid,text,bigint,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION ccp_library_internal.begin_reviewed_write(o uuid,req uuid,rev bigint,op text,h text,
+ replay_only boolean,proof text,payload jsonb)
+RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $review_begin$
+DECLARE prior jsonb;
+BEGIN
+ IF o IS NULL OR o IS DISTINCT FROM auth.uid() OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=o)
+ THEN RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501'; END IF;
+ IF req IS NULL OR rev IS NULL OR rev NOT BETWEEN 0 AND 9007199254740991 OR replay_only IS NULL
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF replay_only OR EXISTS(SELECT 1 FROM public.material_library_receipts WHERE teacher_id=o AND request_id=req)
+ THEN RETURN ccp_library_internal.begin_write(o,req,rev,op,h,true); END IF;
+ PERFORM ccp_library_internal.require_review(o,op,rev,proof,payload);
+ prior:=ccp_library_internal.begin_write(o,req,rev,op,h,false);
+ IF prior IS NULL THEN PERFORM ccp_library_internal.require_review(o,op,rev,proof,payload); END IF;
+ RETURN prior;
+END
+$review_begin$;
+REVOKE ALL ON FUNCTION ccp_library_internal.begin_reviewed_write(uuid,uuid,bigint,text,text,boolean,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION ccp_library_internal.finish_write(p_owner uuid,p_request uuid,p_operation text,p_hash text,
  p_collections integer,p_added integer,p_removed integer,p_ids uuid[],p_materials uuid[])
 RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $library_finish$
@@ -19478,15 +19548,15 @@ REVOKE ALL ON FUNCTION ccp_library_internal.tree_plan(uuid,bigint,text,uuid,uuid
 
 CREATE FUNCTION public.ccp_material_library_collection_move_preview(p_id uuid,p_parent_id uuid,p_before_id uuid,p_expected_revision bigint)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $move_preview$
- SELECT ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_move',p_id,p_parent_id,p_before_id,NULL)
+ SELECT ccp_library_internal.seal_review(auth.uid(),ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_move',p_id,p_parent_id,p_before_id,NULL),jsonb_build_array(p_id,p_parent_id,p_before_id))
 $move_preview$;
 CREATE FUNCTION public.ccp_material_library_collection_archive_preview(p_id uuid,p_expected_revision bigint)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $archive_preview$
- SELECT ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_archive',p_id,NULL,NULL,NULL)
+ SELECT ccp_library_internal.seal_review(auth.uid(),ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_archive',p_id,NULL,NULL,NULL),jsonb_build_array(p_id))
 $archive_preview$;
 CREATE FUNCTION public.ccp_material_library_collection_restore_preview(p_id uuid,p_parent_id uuid,p_root_name text,p_expected_revision bigint,p_descendant_renames jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $restore_preview$
- SELECT ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_restore',p_id,p_parent_id,NULL,normalize(btrim(p_root_name),NFC),p_descendant_renames)
+ SELECT ccp_library_internal.seal_review(auth.uid(),ccp_library_internal.tree_plan(auth.uid(),p_expected_revision,'collection_restore',p_id,p_parent_id,NULL,normalize(btrim(p_root_name),NFC),p_descendant_renames),jsonb_build_array(p_id,p_parent_id,p_root_name,p_descendant_renames))
 $restore_preview$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_preview(uuid,uuid,uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_preview(uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
@@ -19525,13 +19595,15 @@ DECLARE h text; prior jsonb; plan jsonb; ids uuid[]; changed uuid[]:=ARRAY[]::uu
  old_parent uuid; batch uuid; affected uuid[]; normalized_name text:=normalize(btrim(root_name),NFC); renames jsonb;
 BEGIN
  IF confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
- IF impact IS NULL OR impact !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  renames:=ccp_library_internal.restore_rename_map(p_renames);
  h:=encode(extensions.digest(jsonb_build_array(op,expected,node,destination,before_node,normalized_name,renames,impact,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request,expected,op,h,p_replay_only);
+ prior:=ccp_library_internal.begin_reviewed_write(o,p_request,expected,op,h,p_replay_only,impact,
+  CASE op WHEN 'collection_move' THEN jsonb_build_array(node,destination,before_node)
+   WHEN 'collection_archive' THEN jsonb_build_array(node)
+   ELSE jsonb_build_array(node,destination,root_name,p_renames) END);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  plan:=ccp_library_internal.tree_plan(o,expected,op,node,destination,before_node,normalized_name,renames);
- IF plan->>'impactDigest' IS DISTINCT FROM impact THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ IF plan->>'impactDigest' IS DISTINCT FROM split_part(impact,'.',1) THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
  SELECT array_agg(value::uuid) INTO ids FROM jsonb_array_elements_text(plan->'collectionIds');
  SELECT parent_id,archived_batch_id INTO old_parent,batch FROM public.material_library_collections WHERE teacher_id=o AND id=node;
  IF op='collection_archive' THEN
@@ -19566,22 +19638,22 @@ REVOKE ALL ON FUNCTION ccp_library_internal.tree_commit(uuid,uuid,bigint,text,uu
  FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_material_library_collection_move_commit(p_request_id uuid,p_expected_revision bigint,
- p_id uuid,p_parent_id uuid,p_before_id uuid,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
+ p_id uuid,p_parent_id uuid,p_before_id uuid,p_review_proof text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $move_commit$
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_move',
- p_id,p_parent_id,p_before_id,NULL,p_impact_digest,p_confirmed,'[]'::jsonb,p_replay_only)
+ p_id,p_parent_id,p_before_id,NULL,p_review_proof,p_confirmed,'[]'::jsonb,p_replay_only)
 $move_commit$;
 CREATE FUNCTION public.ccp_material_library_collection_archive_commit(p_request_id uuid,p_expected_revision bigint,
- p_id uuid,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
+ p_id uuid,p_review_proof text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $archive_commit$
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_archive',
- p_id,NULL,NULL,NULL,p_impact_digest,p_confirmed,'[]'::jsonb,p_replay_only)
+ p_id,NULL,NULL,NULL,p_review_proof,p_confirmed,'[]'::jsonb,p_replay_only)
 $archive_commit$;
 CREATE FUNCTION public.ccp_material_library_collection_restore_commit(p_request_id uuid,p_expected_revision bigint,
- p_id uuid,p_parent_id uuid,p_root_name text,p_impact_digest text,p_confirmed boolean,p_descendant_renames jsonb DEFAULT '[]'::jsonb,p_replay_only boolean DEFAULT false)
+ p_id uuid,p_parent_id uuid,p_root_name text,p_review_proof text,p_confirmed boolean,p_descendant_renames jsonb DEFAULT '[]'::jsonb,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $restore_commit$
  SELECT ccp_library_internal.tree_commit(auth.uid(),p_request_id,p_expected_revision,'collection_restore',
- p_id,p_parent_id,NULL,p_root_name,p_impact_digest,p_confirmed,p_descendant_renames,p_replay_only)
+ p_id,p_parent_id,NULL,p_root_name,p_review_proof,p_confirmed,p_descendant_renames,p_replay_only)
 $restore_commit$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_move_commit(uuid,bigint,uuid,uuid,uuid,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_material_library_collection_archive_commit(uuid,bigint,uuid,text,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
@@ -19697,25 +19769,25 @@ REVOKE ALL ON FUNCTION ccp_library_internal.template_plan(uuid,bigint,text,integ
 CREATE FUNCTION public.ccp_material_library_template_preview(p_expected_revision bigint,p_template_id text,
  p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $template_preview$
- SELECT ccp_library_internal.template_plan(auth.uid(),p_expected_revision,p_template_id,p_template_version,p_locale,p_parent_id,p_nodes)
+ SELECT ccp_library_internal.seal_review(auth.uid(),ccp_library_internal.template_plan(auth.uid(),p_expected_revision,p_template_id,p_template_version,p_locale,p_parent_id,p_nodes),jsonb_build_array(p_template_id,p_template_version,p_locale,p_parent_id,p_nodes))
 $template_preview$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_template_preview(bigint,text,integer,text,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_template_preview(bigint,text,integer,text,uuid,jsonb) TO authenticated;
 
 CREATE FUNCTION public.ccp_material_library_template_apply(p_request_id uuid,p_expected_revision bigint,p_template_id text,
- p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
+ p_template_version integer,p_locale text,p_parent_id uuid,p_nodes jsonb,p_review_proof text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $template_apply$
 DECLARE o uuid:=auth.uid(); h text; prior jsonb; plan jsonb; ids uuid[]; changed integer;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
- IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' OR p_nodes IS NULL OR pg_column_size(p_nodes)>2097152
+ IF p_nodes IS NULL OR pg_column_size(p_nodes)>2097152
  THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  h:=encode(extensions.digest(jsonb_build_array('template_apply',p_expected_revision,p_template_id,p_template_version,
-  p_locale,p_parent_id,p_nodes,p_impact_digest,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'template_apply',h,p_replay_only);
+  p_locale,p_parent_id,p_nodes,p_review_proof,true)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_reviewed_write(o,p_request_id,p_expected_revision,'template_apply',h,p_replay_only,p_review_proof,jsonb_build_array(p_template_id,p_template_version,p_locale,p_parent_id,p_nodes));
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  plan:=ccp_library_internal.template_plan(o,p_expected_revision,p_template_id,p_template_version,p_locale,p_parent_id,p_nodes);
- IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ IF plan->>'impactDigest' IS DISTINCT FROM split_part(p_review_proof,'.',1) THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
  WITH inserted AS (
   INSERT INTO public.material_library_collections(id,teacher_id,parent_id,name,name_key,description,sort_order)
   SELECT (v->>'id')::uuid,o,(v->>'parentId')::uuid,v->>'name',ccp_library_internal.name_key(v->>'name'),
@@ -20060,7 +20132,7 @@ REVOKE ALL ON FUNCTION ccp_library_internal.restructure_plan(uuid,bigint,jsonb) 
 
 CREATE FUNCTION public.ccp_material_library_restructure_preview(p_expected_revision bigint,p_changes jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $bulk_preview$
- SELECT ccp_library_internal.restructure_plan(auth.uid(),p_expected_revision,p_changes)
+ SELECT ccp_library_internal.seal_review(auth.uid(),ccp_library_internal.restructure_plan(auth.uid(),p_expected_revision,p_changes),jsonb_build_array(p_changes))
 $bulk_preview$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_restructure_preview(bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_restructure_preview(bigint,jsonb) TO authenticated;
@@ -20110,22 +20182,21 @@ $bulk_apply$;
 REVOKE ALL ON FUNCTION ccp_library_internal.restructure_apply(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_material_library_restructure_commit(p_request_id uuid,p_expected_revision bigint,
- p_changes jsonb,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
+ p_changes jsonb,p_review_proof text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $bulk_commit$
 DECLARE o uuid:=auth.uid(); changes jsonb; h text; prior jsonb; plan jsonb;
  target_ids uuid[]; material_ids uuid[];
 BEGIN
  IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
- IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  changes:=ccp_library_internal.restructure_normalize(p_changes);
- h:=encode(extensions.digest(jsonb_build_array('restructure',p_expected_revision,changes,p_impact_digest,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'restructure',h,p_replay_only);
+ h:=encode(extensions.digest(jsonb_build_array('restructure',p_expected_revision,changes,p_review_proof,true)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_reviewed_write(o,p_request_id,p_expected_revision,'restructure',h,p_replay_only,p_review_proof,jsonb_build_array(p_changes));
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
    SELECT (e.item->>'materialId')::uuid FROM jsonb_array_elements(changes) AS e(item) WHERE e.item->>'type' IN ('add','remove'))
   ORDER BY m.id FOR SHARE;
  plan:=ccp_library_internal.restructure_plan(o,p_expected_revision,changes);
- IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ IF plan->>'impactDigest' IS DISTINCT FROM split_part(p_review_proof,'.',1) THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
  PERFORM ccp_library_internal.restructure_apply(o,plan);
  SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO target_ids FROM jsonb_array_elements_text(plan->'collectionIds');
  SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO material_ids FROM jsonb_array_elements_text(plan->'materialIds');
@@ -20290,29 +20361,28 @@ REVOKE ALL ON FUNCTION ccp_library_internal.import_plan(uuid,bigint,jsonb,jsonb,
 
 CREATE FUNCTION public.ccp_material_library_import_preview(p_expected_revision bigint,p_rows jsonb,p_material_mappings jsonb,p_collection_mappings jsonb)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $import_preview$
- SELECT ccp_library_internal.import_plan(auth.uid(),p_expected_revision,p_rows,p_material_mappings,p_collection_mappings)
+ SELECT ccp_library_internal.seal_review(auth.uid(),ccp_library_internal.import_plan(auth.uid(),p_expected_revision,p_rows,p_material_mappings,p_collection_mappings),jsonb_build_array(p_rows,p_material_mappings,p_collection_mappings))
 $import_preview$;
 REVOKE ALL ON FUNCTION public.ccp_material_library_import_preview(bigint,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_material_library_import_preview(bigint,jsonb,jsonb,jsonb) TO authenticated;
 
 CREATE FUNCTION public.ccp_material_library_import_commit(p_request_id uuid,p_expected_revision bigint,p_rows jsonb,
- p_material_mappings jsonb,p_collection_mappings jsonb,p_impact_digest text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
+ p_material_mappings jsonb,p_collection_mappings jsonb,p_review_proof text,p_confirmed boolean,p_replay_only boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $import_commit$
 DECLARE o uuid:=auth.uid(); normalized_rows jsonb; mm jsonb; cm jsonb; h text; prior jsonb; plan jsonb; receipt jsonb;
  target_ids uuid[]; material_ids uuid[];
 BEGIN
  IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
- IF p_impact_digest IS NULL OR p_impact_digest !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
  normalized_rows:=ccp_library_internal.import_normalize(p_rows);
  mm:=ccp_library_internal.import_map(p_material_mappings);
  cm:=ccp_library_internal.import_map(p_collection_mappings);
- h:=encode(extensions.digest(jsonb_build_array('import',p_expected_revision,normalized_rows,mm,cm,p_impact_digest,true)::text,'sha256'),'hex');
- prior:=ccp_library_internal.begin_write(o,p_request_id,p_expected_revision,'import',h,p_replay_only);
+ h:=encode(extensions.digest(jsonb_build_array('import',p_expected_revision,normalized_rows,mm,cm,p_review_proof,true)::text,'sha256'),'hex');
+ prior:=ccp_library_internal.begin_reviewed_write(o,p_request_id,p_expected_revision,'import',h,p_replay_only,p_review_proof,jsonb_build_array(p_rows,p_material_mappings,p_collection_mappings));
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  PERFORM 1 FROM public.learning_materials m WHERE m.teacher_id=o AND m.id IN(
    SELECT x::uuid FROM jsonb_each_text(mm) AS e(k,x)) ORDER BY m.id FOR SHARE;
  plan:=ccp_library_internal.import_plan(o,p_expected_revision,normalized_rows,p_material_mappings,p_collection_mappings);
- IF plan->>'impactDigest' IS DISTINCT FROM p_impact_digest THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
+ IF plan->>'impactDigest' IS DISTINCT FROM split_part(p_review_proof,'.',1) THEN RAISE EXCEPTION 'STALE_PREVIEW' USING ERRCODE='40001'; END IF;
  PERFORM ccp_library_internal.restructure_apply(o,plan);
  SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO target_ids FROM jsonb_array_elements_text(plan->'collectionIds');
  SELECT COALESCE(array_agg(value::uuid),ARRAY[]::uuid[]) INTO material_ids FROM jsonb_array_elements_text(plan->'materialIds');

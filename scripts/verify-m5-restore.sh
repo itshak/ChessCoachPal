@@ -169,7 +169,7 @@ BEGIN
  PERFORM public.ccp_material_library_membership_add('f9100000-0000-4000-8000-000000000005',3,
   'f9100000-0000-4000-8000-000000000001',child);
  plan:=public.ccp_material_library_collection_archive_preview(child,4);
- PERFORM public.ccp_material_library_collection_archive_commit('f9100000-0000-4000-8000-000000000006',4,child,plan->>'impactDigest',true);
+ PERFORM public.ccp_material_library_collection_archive_commit('f9100000-0000-4000-8000-000000000006',4,child,plan->>'reviewProof',true);
  IF (SELECT count(*) FROM public.material_library_collections)<>2 OR
     (SELECT count(*) FROM public.material_library_collections WHERE archived_at IS NOT NULL)<>1 OR
     (SELECT count(*) FROM public.material_library_memberships)<>2 OR

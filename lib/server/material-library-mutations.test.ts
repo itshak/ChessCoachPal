@@ -6,7 +6,7 @@ import {prepareLibraryReview,executeLibraryReviewedMutation,executeLibraryDirect
 import {sealLibraryPreview,LIBRARY_PREVIEW_TTL_MS} from "@/lib/server/material-library-preview-token";
 import type {LibraryReviewedPayload} from "@/lib/material-library-review-contract";
 const owner=randomUUID(),id=randomUUID(),parent=randomUUID(),material=randomUUID(),requestId=randomUUID();
-const now=1800000000000,digest="a".repeat(64),rev=7;
+const now=1800000000000,digest="a".repeat(64),proof=digest+"."+now+"."+"b".repeat(64),rev=7;
 const expectedLibraryRevision=rev;
 afterEach(()=>vi.unstubAllEnvs());
 function dbStub(data:unknown,error:null|{code:string;message:string}=null){
@@ -43,7 +43,7 @@ describe("shared library mutation boundary",()=>{
  for(const [review,previewName,commitName,args] of cases){
   it("forwards exact reviewed fields and selects receipt-only expiry for "+review.operation,async()=>{
    key();
-   const plan={operation:review.operation,libraryRevision:rev,impactDigest:digest,
+   const plan={operation:review.operation,libraryRevision:rev,impactDigest:digest,reviewProof:proof,
      affectedCollections:1,affectedMemberships:0,committable:true};
    const {db,rpc}=dbStub(plan);
    const prepared=await prepareLibraryReview(db,owner,review,now);
@@ -52,7 +52,7 @@ describe("shared library mutation boundary",()=>{
    const extra=review.operation==="import"?{collectionMappings:[{sourceId:id,targetId:parent}]}:{};
    const fresh=dbStub(receipt(review.operation,false,extra));
    await executeLibraryReviewedMutation(fresh.db,owner,review.operation,commit(prepared.previewToken),now+1);
-   const commitArgs={...previewArgs,p_request_id:requestId,p_impact_digest:digest,p_confirmed:true};
+   const commitArgs={...previewArgs,p_request_id:requestId,p_review_proof:proof,p_confirmed:true};
    expect(fresh.rpc).toHaveBeenCalledExactlyOnceWith("ccp_material_library_"+commitName,{...commitArgs,p_replay_only:false});
    const expired=dbStub(receipt(review.operation,true,extra));
    const result=await executeLibraryReviewedMutation(expired.db,owner,review.operation,commit(prepared.previewToken),now+LIBRARY_PREVIEW_TTL_MS);
@@ -62,7 +62,7 @@ describe("shared library mutation boundary",()=>{
  }
  it("rejects an expired missing receipt without falling back to a write",async()=>{
   key();
-  const review=cases[0][0],previewToken=sealLibraryPreview(owner,review,digest,now).previewToken;
+  const review=cases[0][0],previewToken=sealLibraryPreview(owner,review,proof,now).previewToken;
   const {db,rpc}=dbStub(null,{code:"22023",message:"PREVIEW_EXPIRED"});
   await expect(executeLibraryReviewedMutation(db,owner,review.operation,commit(previewToken),now+LIBRARY_PREVIEW_TTL_MS))
     .rejects.toMatchObject({code:"PREVIEW_EXPIRED"});
@@ -70,7 +70,7 @@ describe("shared library mutation boundary",()=>{
  });
  it("rejects an unexpected non-replayed receipt in expired mode and foreign token before RPC",async()=>{
   key();
-  const review=cases[0][0],previewToken=sealLibraryPreview(owner,review,digest,now).previewToken;
+  const review=cases[0][0],previewToken=sealLibraryPreview(owner,review,proof,now).previewToken;
   const {db,rpc}=dbStub(receipt(review.operation,false));
   await expect(executeLibraryReviewedMutation(db,randomUUID(),review.operation,commit(previewToken),now))
     .rejects.toMatchObject({code:"STALE_PREVIEW"});

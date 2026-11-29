@@ -8,7 +8,7 @@ export const LIBRARY_PREVIEW_TTL_MS=10*60*1000;
 const envelopeSchema=z.object({
  version:z.literal(1),owner:z.string().uuid(),issuedAt:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
  expiresAt:z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
- impactDigest:z.string().regex(/^[0-9a-f]{64}$/),review:libraryReviewedPayloadSchema,
+ reviewProof:z.string().regex(/^[0-9a-f]{64}\.[0-9]{13}\.[0-9a-f]{64}$/),review:libraryReviewedPayloadSchema,
 }).strict();
 export class LibraryPreviewError extends Error {
  constructor(public code:"INVALID_INPUT"|"STALE_PREVIEW"|"PREVIEW_EXPIRED"|"LIMIT_EXCEEDED"|"RETRYABLE_CONFLICT"){
@@ -29,9 +29,11 @@ function sign(body:string){
 function checkBound(value:unknown){
  if(Buffer.byteLength(JSON.stringify(value),"utf8")>LIBRARY_REVIEW_LIMIT)fail("LIMIT_EXCEEDED");
 }
-export function sealLibraryPreview(owner:string,review:LibraryReviewedPayload,impactDigest:string,now=Date.now()){
- const payload=envelopeSchema.parse({version:1,owner:owner.toLowerCase(),issuedAt:now,
-  expiresAt:now+LIBRARY_PREVIEW_TTL_MS,impactDigest,review});
+export function sealLibraryPreview(owner:string,review:LibraryReviewedPayload,reviewProof:string,now=Date.now()){
+ // Never advertise a later expiry than the database-issued proof.
+ const issuedAt=Math.min(now,Number(reviewProof.split('.')[1]));
+ const payload=envelopeSchema.parse({version:1,owner:owner.toLowerCase(),issuedAt,
+  expiresAt:issuedAt+LIBRARY_PREVIEW_TTL_MS,reviewProof,review});
  checkBound(payload);
  const body=Buffer.from(JSON.stringify(payload),"utf8").toString("base64url");
  const previewToken=body+"."+sign(body).toString("base64url");

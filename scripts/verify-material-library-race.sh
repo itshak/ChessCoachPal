@@ -41,12 +41,12 @@ for id in "$a" "$b"; do [[ "$id" =~ ^[0-9a-f-]{36}$ ]] || exit 1; done
 read -r plan_a plan_b < <(sql -F ' ' <<SQL
 BEGIN;
 $auth_sql
-SELECT public.ccp_material_library_collection_move_preview('$a','$b',NULL,2)->>'impactDigest',
-       public.ccp_material_library_collection_move_preview('$b','$a',NULL,2)->>'impactDigest';
+SELECT public.ccp_material_library_collection_move_preview('$a','$b',NULL,2)->>'reviewProof',
+       public.ccp_material_library_collection_move_preview('$b','$a',NULL,2)->>'reviewProof';
 ROLLBACK;
 SQL
 )
-for digest in "$plan_a" "$plan_b"; do [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1; done
+for digest in "$plan_a" "$plan_b"; do [[ "$digest" =~ ^[0-9a-f]{64}[.][0-9]{13}[.][0-9a-f]{64}$ ]] || exit 1; done
 
 first_name="ccp-library-first-${teacher:0:8}"
 second_name="ccp-library-second-${teacher:0:8}"

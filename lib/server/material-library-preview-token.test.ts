@@ -7,7 +7,7 @@ import {sealLibraryPreview,inspectLibraryPreview,requireFreshLibraryPreview,
 const owner=randomUUID(),id=randomUUID(),requestId=randomUUID();
 const now=1_800_000_000_000;
 const reviewed:LibraryReviewedPayload={operation:"collection_move",input:{id,parentId:null,beforeId:null,expectedLibraryRevision:5}};
-const digest="a".repeat(64);
+const digest="a".repeat(64)+"."+now+"."+"b".repeat(64);
 afterEach(()=>vi.unstubAllEnvs());
 function token(){
  vi.stubEnv("TOKEN_ENCRYPTION_KEY","1".repeat(64));
@@ -19,7 +19,7 @@ describe("signed material library review envelopes",()=>{
   const input=commit(token());
   const result=requireFreshLibraryPreview(owner,"collection_move",input,now+1);
   expect(result.envelope.review).toEqual(reviewed);
-  expect(result.envelope.impactDigest).toBe(digest);
+  expect(result.envelope.reviewProof).toBe(digest);
   expect(result.requestId).toBe(requestId);
   expect(result.expired).toBe(false);
  });

@@ -106,6 +106,7 @@ const rpcNames={
  import:["ccp_material_library_import_preview","ccp_material_library_import_commit"],
 } as const;
 const planHeader=z.object({operation:z.string(),libraryRevision,impactDigest:z.string().regex(/^[0-9a-f]{64}$/),
+ reviewProof:z.string().regex(/^[0-9a-f]{64}\.[0-9]{13}\.[0-9a-f]{64}$/),
  affectedCollections:z.number().int().min(0).max(2000),affectedMemberships:z.number().int().min(0).max(100000),
  committable:z.literal(true)}).passthrough();
 function previewError(error:unknown):never{
@@ -136,7 +137,7 @@ export async function prepareLibraryReview(db:Db,teacherId:string,raw:LibraryRev
    result.data.libraryRevision!==review.input.expectedLibraryRevision)
   return fail("RETRYABLE_CONFLICT",503);
  try{
-  const sealed=sealLibraryPreview(teacherId,review,result.data.impactDigest,now);
+  const sealed=sealLibraryPreview(teacherId,review,result.data.reviewProof,now);
   return {plan:result.data,...sealed};
  }catch(error){return previewError(error);}
 }
@@ -151,6 +152,6 @@ export async function executeLibraryReviewedMutation(db:Db,teacherId:string,
  catch(error){return previewError(error);}
  const {envelope,requestId,expired}=checked;
  const rpc:Rpc={name:rpcNames[operation][1],args:{...reviewedArgs(envelope.review),p_request_id:requestId,
-  p_impact_digest:envelope.impactDigest,p_confirmed:true,p_replay_only:expired}};
+  p_review_proof:envelope.reviewProof,p_confirmed:true,p_replay_only:expired}};
  return receiptFrom(await call(db,rpc),requestId,operation,expired);
 }

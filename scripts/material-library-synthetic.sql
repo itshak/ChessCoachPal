@@ -1,5 +1,13 @@
 -- Disposable fresh canonical database only. Roll back all synthetic rows.
 BEGIN;
+-- Test-only privileged signer, rolled back with this disposable fixture.
+CREATE FUNCTION public.ccp_test_library_aged_proof(op text,rev bigint,plan jsonb,payload jsonb,age_ms bigint)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $test_proof$
+DECLARE issued bigint:=floor(extract(epoch FROM clock_timestamp())*1000)::bigint-age_ms; impact text:=plan->>'impactDigest';
+BEGIN RETURN impact||'.'||issued::text||'.'||ccp_library_internal.review_mac(auth.uid(),op,rev,impact,issued,payload); END
+$test_proof$;
+REVOKE ALL ON FUNCTION public.ccp_test_library_aged_proof(text,bigint,jsonb,jsonb,bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_test_library_aged_proof(text,bigint,jsonb,jsonb,bigint) TO authenticated;
 DO $acl$
 DECLARE r regclass;
 BEGIN
@@ -69,11 +77,27 @@ BEGIN
   RAISE EXCEPTION 'CYCLE_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.ccp_material_library_collection_move_preview(b,c,NULL,7);
- PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,r->>'impactDigest',true);
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,r->>'impactDigest',true);
+  RAISE EXCEPTION 'UNSIGNED_COLLECTION_MOVE_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,public.ccp_test_library_aged_proof('collection_move',7,r,jsonb_build_array(b,c,NULL),600001),true);
+  RAISE EXCEPTION 'EXPIRED_COLLECTION_MOVE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,r->>'reviewProof',true);
  IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=b AND parent_id=c) THEN RAISE EXCEPTION 'MOVE_FAILED'; END IF;
  r:=public.ccp_material_library_collection_archive_preview(c,8);
  IF (r->>'affectedCollections')::int<>2 THEN RAISE EXCEPTION 'ARCHIVE_IMPACT'; END IF;
- PERFORM public.ccp_material_library_collection_archive_commit(gen_random_uuid(),8,c,r->>'impactDigest',true);
+ BEGIN
+  PERFORM public.ccp_material_library_collection_archive_commit(gen_random_uuid(),8,c,r->>'impactDigest',true);
+  RAISE EXCEPTION 'UNSIGNED_COLLECTION_ARCHIVE_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_archive_commit(gen_random_uuid(),8,c,public.ccp_test_library_aged_proof('collection_archive',8,r,jsonb_build_array(c),600001),true);
+  RAISE EXCEPTION 'EXPIRED_COLLECTION_ARCHIVE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ PERFORM public.ccp_material_library_collection_archive_commit(gen_random_uuid(),8,c,r->>'reviewProof',true);
  IF (SELECT count(*) FROM public.material_library_collections WHERE archived_at IS NOT NULL)<>2 OR
     (SELECT count(*) FROM public.material_library_memberships)<>1 THEN RAISE EXCEPTION 'ARCHIVE_LOST_DATA'; END IF;
  BEGIN
@@ -86,10 +110,20 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=b AND name='Rook endgames' AND archived_at IS NOT NULL)
  THEN RAISE EXCEPTION 'RESTORE_PREVIEW_WROTE'; END IF;
  BEGIN
-  PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true);
+  PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'reviewProof',true);
   RAISE EXCEPTION 'ALTERED_RESTORE_PLAN_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
- PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true,
+ BEGIN
+  PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'impactDigest',true,
+   jsonb_build_array(jsonb_build_object('id',b,'name','Rook endings')));
+  RAISE EXCEPTION 'UNSIGNED_COLLECTION_RESTORE_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',public.ccp_test_library_aged_proof('collection_restore',9,r,jsonb_build_array(c,NULL,'Tournament preparation',jsonb_build_array(jsonb_build_object('id',b,'name','Rook endings'))),600001),true,
+   jsonb_build_array(jsonb_build_object('id',b,'name','Rook endings')));
+  RAISE EXCEPTION 'EXPIRED_COLLECTION_RESTORE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ PERFORM public.ccp_material_library_collection_restore_commit(gen_random_uuid(),9,c,NULL,'Tournament preparation',r->>'reviewProof',true,
    jsonb_build_array(jsonb_build_object('id',b,'name','Rook endings')));
  IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=b AND name='Rook endings' AND archived_at IS NULL)
  THEN RAISE EXCEPTION 'DESCENDANT_RENAME_LOST'; END IF;
@@ -99,24 +133,32 @@ BEGIN
  template_plan:=public.ccp_material_library_template_preview(10,'topics',1,'en',c,template_nodes);
  IF template_plan->>'affectedCollections'<>'2' OR (SELECT count(*) FROM public.material_library_collections)<>3
  THEN RAISE EXCEPTION 'TEMPLATE_PREVIEW_WROTE_OR_WRONG_IMPACT'; END IF;
- IF template_plan IS DISTINCT FROM public.ccp_material_library_template_preview(10,'topics',1,'en',c,template_nodes)
+ IF (template_plan-'reviewProof') IS DISTINCT FROM (public.ccp_material_library_template_preview(10,'topics',1,'en',c,template_nodes)-'reviewProof')
  THEN RAISE EXCEPTION 'TEMPLATE_PREVIEW_NOT_DETERMINISTIC'; END IF;
  BEGIN
   PERFORM public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,repeat('0',64),true);
   RAISE EXCEPTION 'TEMPLATE_STALE_DIGEST_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
  BEGIN
-  PERFORM public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'impactDigest',false);
+  PERFORM public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'reviewProof',false);
   RAISE EXCEPTION 'UNCONFIRMED_TEMPLATE_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
- r:=public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'impactDigest',true);
+ BEGIN
+  PERFORM public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'impactDigest',true);
+  RAISE EXCEPTION 'UNSIGNED_TEMPLATE_APPLY_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,public.ccp_test_library_aged_proof('template_apply',10,template_plan,jsonb_build_array('topics',1,'en',c,template_nodes),600001),true);
+  RAISE EXCEPTION 'EXPIRED_TEMPLATE_APPLY_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ r:=public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'reviewProof',true);
  IF r->>'libraryRevision'<>'11' OR r->>'changedCollections'<>'2' OR
   (SELECT count(*) FROM public.material_library_collections)<>5 OR (SELECT count(*) FROM public.material_library_memberships)<>1
  THEN RAISE EXCEPTION 'TEMPLATE_NOT_ATOMIC'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.material_library_collections child JOIN public.material_library_collections parent
    ON child.parent_id=parent.id WHERE child.name='Forks' AND parent.name='Tactical themes' AND parent.parent_id=c)
  THEN RAISE EXCEPTION 'TEMPLATE_WRONG_TREE'; END IF;
- IF public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'impactDigest',true)->>'replayed'<>'true'
+ IF public.ccp_material_library_template_apply(template_request,10,'topics',1,'en',c,template_nodes,template_plan->>'reviewProof',true)->>'replayed'<>'true'
  THEN RAISE EXCEPTION 'TEMPLATE_REPLAY_FAILED'; END IF;
  BEGIN
   PERFORM public.ccp_material_library_template_preview(11,'topics',1,'en',c,template_nodes);
@@ -221,10 +263,18 @@ BEGIN
   RAISE EXCEPTION 'BULK_WRONG_DIGEST_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
  BEGIN
-  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',false);
+  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,plan->>'reviewProof',false);
   RAISE EXCEPTION 'BULK_UNCONFIRMED_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
- receipt:=public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',true);
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',true);
+  RAISE EXCEPTION 'UNSIGNED_RESTRUCTURE_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,public.ccp_test_library_aged_proof('restructure',1,plan,jsonb_build_array(changes),600001),true);
+  RAISE EXCEPTION 'EXPIRED_RESTRUCTURE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ receipt:=public.ccp_material_library_restructure_commit(req,1,changes,plan->>'reviewProof',true);
  SELECT id INTO STRICT root_id FROM public.material_library_collections WHERE name='New course';
  SELECT id INTO STRICT child_id FROM public.material_library_collections WHERE name='Calculated lines';
  IF receipt->>'libraryRevision'<>'2' OR receipt->>'addedMemberships'<>'1' OR receipt->>'removedMemberships'<>'1' OR
@@ -235,11 +285,11 @@ BEGIN
   NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=child_id AND material_id=material) OR
   EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=c AND material_id=material)
  THEN RAISE EXCEPTION 'BULK_NOT_ATOMIC'; END IF;
- IF public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',true)->>'replayed'<>'true'
+ IF public.ccp_material_library_restructure_commit(req,1,changes,plan->>'reviewProof',true)->>'replayed'<>'true'
  THEN RAISE EXCEPTION 'BULK_REPLAY_FAILED'; END IF;
  noop:=jsonb_build_array(jsonb_build_object('type','add','materialId',material,'collectionId',child_id));
  plan:=public.ccp_material_library_restructure_preview(2,noop);
- IF public.ccp_material_library_restructure_commit(gen_random_uuid(),2,noop,plan->>'impactDigest',true)->>'libraryRevision'<>'2'
+ IF public.ccp_material_library_restructure_commit(gen_random_uuid(),2,noop,plan->>'reviewProof',true)->>'libraryRevision'<>'2'
  THEN RAISE EXCEPTION 'BULK_NOOP_REVISION'; END IF;
  BEGIN
   PERFORM public.ccp_material_library_restructure_preview(2,noop||noop);
@@ -266,10 +316,18 @@ BEGIN
  OR (SELECT count(*) FROM public.material_library_collections)<>7 THEN RAISE EXCEPTION 'IMPORT_PREVIEW_MUTATED'; END IF;
  root_target:=(plan->'collectionMappings'->0->>'targetId')::uuid;
  IF root_target=root_source THEN RAISE EXCEPTION 'IMPORT_REUSED_SOURCE_ID'; END IF;
- receipt:=public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'impactDigest',true);
+ BEGIN
+  PERFORM public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'impactDigest',true);
+  RAISE EXCEPTION 'UNSIGNED_IMPORT_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,public.ccp_test_library_aged_proof('import',2,plan,jsonb_build_array(rows_in,'[]'::jsonb,'[]'::jsonb),600001),true);
+  RAISE EXCEPTION 'EXPIRED_IMPORT_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ receipt:=public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'reviewProof',true);
  IF receipt->>'libraryRevision'<>'3' OR receipt->'collectionMappings' IS DISTINCT FROM plan->'collectionMappings'
  THEN RAISE EXCEPTION 'IMPORT_MAPPING_RECEIPT'; END IF;
- IF public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'impactDigest',true)->>'replayed'<>'true'
+ IF public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'reviewProof',true)->>'replayed'<>'true'
  THEN RAISE EXCEPTION 'IMPORT_REPLAY'; END IF;
  collection_map:=receipt->'collectionMappings';
  material_map:=jsonb_build_array(jsonb_build_object('sourceId',material_source,'targetId',material_target));
@@ -291,14 +349,14 @@ BEGIN
   PERFORM public.ccp_material_library_import_commit(gen_random_uuid(),3,rows_in,material_map,collection_map,repeat('0',64),true);
   RAISE EXCEPTION 'IMPORT_WRONG_DIGEST_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
- receipt:=public.ccp_material_library_import_commit(gen_random_uuid(),3,rows_in,material_map,collection_map,plan->>'impactDigest',true);
+ receipt:=public.ccp_material_library_import_commit(gen_random_uuid(),3,rows_in,material_map,collection_map,plan->>'reviewProof',true);
  IF receipt->>'libraryRevision'<>'4' OR receipt->>'addedMemberships'<>'1' OR
   NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=child_target AND parent_id=root_target) OR
   NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=child_target AND material_id=material_target)
  THEN RAISE EXCEPTION 'IMPORT_CHUNK_NOT_ATOMIC'; END IF;
  collection_map:=collection_map||(receipt->'collectionMappings');
  plan:=public.ccp_material_library_import_preview(4,rows_in,material_map,collection_map);
- IF public.ccp_material_library_import_commit(gen_random_uuid(),4,rows_in,material_map,collection_map,plan->>'impactDigest',true)->>'libraryRevision'<>'4'
+ IF public.ccp_material_library_import_commit(gen_random_uuid(),4,rows_in,material_map,collection_map,plan->>'reviewProof',true)->>'libraryRevision'<>'4'
  THEN RAISE EXCEPTION 'IMPORT_MAPPED_NOOP_CHANGED_REVISION'; END IF;
  BEGIN
   PERFORM public.ccp_material_library_import_preview(4,jsonb_set(rows_in,'{1,name}','"Changed definition"'),material_map,collection_map);
@@ -324,8 +382,12 @@ BEGIN
  SELECT id INTO STRICT root FROM public.material_library_collections WHERE name='Imported course';
  SELECT revision INTO original_revision FROM public.material_library_state WHERE teacher_id=auth.uid();
  plan:=public.ccp_material_library_collection_move_preview(root,NULL,NULL,original_revision);
- receipt:=public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,plan->>'impactDigest',true);
- IF public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,plan->>'impactDigest',true,true)
+ plan:=plan||jsonb_build_object('reviewProof',public.ccp_test_library_aged_proof('collection_move',original_revision,plan,jsonb_build_array(root,NULL,NULL),595000));
+ receipt:=public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,plan->>'reviewProof',true);
+ PERFORM pg_sleep(5.1);
+ IF public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,plan->>'reviewProof',true,false)
+    IS DISTINCT FROM (receipt||jsonb_build_object('replayed',true)) THEN RAISE EXCEPTION 'EXPIRED_MOVE_DEFAULT_REPLAY'; END IF;
+ IF public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,plan->>'reviewProof',true,true)
     IS DISTINCT FROM (receipt||jsonb_build_object('replayed',true)) THEN RAISE EXCEPTION 'EXPIRED_MOVE_REPLAY'; END IF;
  BEGIN
   PERFORM public.ccp_material_library_collection_move_commit(req,original_revision,root,NULL,NULL,repeat('0',64),true,true);
@@ -337,7 +399,7 @@ BEGIN
  changes:=jsonb_build_array(jsonb_build_object('type','rename','id',root,'name','Must not write','description',''));
  plan:=public.ccp_material_library_restructure_preview(original_revision,changes);
  BEGIN
-  PERFORM public.ccp_material_library_restructure_commit(absent,original_revision,changes,plan->>'impactDigest',true,true);
+  PERFORM public.ccp_material_library_restructure_commit(absent,original_revision,changes,plan->>'reviewProof',true,true);
   RAISE EXCEPTION 'EXPIRED_NEW_MUTATION_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN
   IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF;
