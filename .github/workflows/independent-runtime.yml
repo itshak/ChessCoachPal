@@ -48,6 +48,7 @@ jobs:
           python3 scripts/component-release-plan.test.py
           python3 scripts/component-release-gate.test.py
           python3 scripts/attest-coolify-components.test.py
+          python3 scripts/prepare-coolify-components.test.py
           bash scripts/check-independent-compose.sh
       - uses: supabase/setup-cli@v1
         with:
@@ -118,6 +119,8 @@ jobs:
           done
           exit 1
       - run: npx playwright install chromium
+      - name: Signed browser consent preflight
+        run: npx playwright test --config services/mcp/e2e/playwright.config.ts consent.spec.ts
       - name: Signed browser and MCP parity through direct proxy
         run: |
           npx playwright test e2e/agent-mcp.spec.ts e2e/parity-mcp-completed-group-capture.spec.ts \
@@ -125,7 +128,7 @@ jobs:
             e2e/canonical-finance-website-mcp.spec.ts e2e/parity-multilingual-oauth-consent.spec.ts \
             e2e/parity-professional-learner-report-preview.spec.ts
       - name: Actual application outage isolation
-        run: npx playwright test --config services/mcp/e2e/playwright.config.ts
+        run: npx playwright test --config services/mcp/e2e/playwright.config.ts outage.spec.ts
       - name: Stop only synthetic test containers
         if: always()
         run: docker rm -f ccp-independent-ci-proxy ccp-independent-ci-mcp ccp-independent-ci-web || true

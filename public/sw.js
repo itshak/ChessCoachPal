@@ -1,12 +1,12 @@
 // Bump when the precached icon artwork, list, or /offline changes: activate() drops every other
 // cache name, which is what evicts the previous shell.
-const CACHE = "chesscoachpal-shell-v4";
+const CACHE = "chesscoachpal-shell-v5";
 const OFFLINE_URL = "/offline";
 // The offline page is self-contained, so only it and the home-screen icon are
 // needed for a correct cold first offline render.
 const PRECACHE = [OFFLINE_URL, "/icon/chesscoachpal.svg"];
 // Mirrored in lib/pwa.ts as CACHE_EXCLUDED_PATTERN (lib/pwa.test.ts keeps them in sync).
-const EXCLUDED = /^\/(api|auth|portal)(?:\/|$)/;
+const EXCLUDED = /^\/(api|auth|portal|oauth|mcp|\.well-known)(?:\/|$)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

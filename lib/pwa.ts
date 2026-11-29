@@ -1,7 +1,7 @@
-/** Prefixes the service worker must never touch: /api, /auth and /portal are
- *  per-session (public/sw.js EXCLUDED). That file is plain JS and cannot
+/** Prefixes the service worker must never touch: per-session API/auth/portal
+ *  and directly routed MCP/OAuth/discovery endpoints (public/sw.js EXCLUDED). That file is plain JS and cannot
  *  import this module, so lib/pwa.test.ts asserts the two stay in sync. */
-export const CACHE_EXCLUDED_PATTERN = /^\/(api|auth|portal)(?:\/|$)/;
+export const CACHE_EXCLUDED_PATTERN = /^\/(api|auth|portal|oauth|mcp|\.well-known)(?:\/|$)/;
 
 export type IosBrowserSignals = {
   userAgent: string;

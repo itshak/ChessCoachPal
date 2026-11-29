@@ -103,3 +103,27 @@ IDs/start times, and rollback verified against retained image IDs.
 Record current source/image/contract/runtime versions and exact live test
 results. If any gate cannot be completed, leave the OpenSpec active and
 the known-good live deployment unchanged.
+
+### One-time supported provisioning authorization
+
+The resource-scoped existing deployment token cannot create sibling resources:
+the actual Coolify create endpoint returned HTTP 403 after a successful dry
+run. Obtain an authorized temporary project-scoped setup token (read, write,
+deploy), through Coolify Keys & Tokens, using a root-only file on the server
+rather than chat, logs or GitHub. Do not replace the restricted routine
+deployment identity. Run scripts/prepare-coolify-components.py in plan mode
+first; then explicitly apply each component only after review. The script
+does not deploy, assign domains, clone secrets, or change the existing
+resource. Reconcile actual returned resource IDs before continuing. Revoke
+the temporary setup token once setup has been accepted.
+
+The candidate release workflow runs plan before deploy. Until the new forced
+command is installed, the old command must reject the plan and deployment
+must stop. First split release bootstrap needs explicit operator-controlled
+activation; do not bypass the failed plan.
+
+A local encrypted backup and successful local restore are not proof of
+off-host recovery. Provide a narrowly scoped upload/verification credential
+for the existing private backup bucket and independently recoverable key
+custody. Verify the complete encrypted backup plus manifest remotely before
+switching traffic. Do not send backup bytes or recovery keys through chat.

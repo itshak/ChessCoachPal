@@ -66,11 +66,14 @@ def checked_config(data):
 def snapshot(config, path=ATTESTATION):
     result = read_root_json(path)
     require(0 <= time.time()-result["observed_at"] <= 180, "stale runtime attestation")
+    require(not result.get("invalid"), "runtime observer reported failure")
     records = result["components"]
     require(set(records) == set(COMPONENTS), "incomplete runtime attestation")
     for name, record in records.items():
         require(record["resource_uuid"] == config["resources"][name], "resource identity changed")
         require(SHA.fullmatch(record["sha"]) and record["healthy"] is True, "unverified runtime")
+        require(TAG.fullmatch("v"+record["product_version"]) and
+                re.fullmatch(r"[a-f0-9]{64}",record["schema_contract_sha256"]),"missing actual version or schema contract")
         require(record["containers"] and all(IMAGE.fullmatch(x["image_id"]) for x in record["containers"]),
                 "missing actual image identity")
     return records

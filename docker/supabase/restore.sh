@@ -57,6 +57,8 @@ BEGIN
     INTO names
     FROM pg_tables
     WHERE schemaname IN ('public', 'auth', 'storage')
+      AND (schemaname, tablename) NOT IN (('auth','schema_migrations'),('storage','migrations'),
+        ('storage','buckets_vectors'),('storage','vector_indexes'))
       AND has_table_privilege(format('%I.%I', schemaname, tablename), 'TRUNCATE')
       AND has_table_privilege(format('%I.%I', schemaname, tablename), 'INSERT');
   IF names IS NOT NULL THEN

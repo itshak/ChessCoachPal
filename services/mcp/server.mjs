@@ -6,8 +6,10 @@ try{checkRuntimeConfiguration();}catch{
 }
 const port=Number(process.env.PORT??3001);
 if(!Number.isSafeInteger(port)||port<1||port>65535)throw new Error("Invalid PORT");
+const bindHost=process.env.MCP_BIND_HOST??"0.0.0.0";
+if(!["0.0.0.0","127.0.0.1"].includes(bindHost))throw new Error("Invalid MCP_BIND_HOST");
 const server=Bun.serve({
-  hostname:"0.0.0.0",
+  hostname:bindHost,
   port,
   maxRequestBodySize:MAX_HTTP_BODY_BYTES,
   idleTimeout:30,

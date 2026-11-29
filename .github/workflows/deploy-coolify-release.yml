@@ -1,4 +1,4 @@
-name: Deploy published ChessCoachPal release to Coolify private beta
+name: Deploy published ChessCoachPal component release to Coolify
 
 on:
   release:
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy exact published commit to Coolify private beta
+    name: Plan and deploy exact published component revisions
     runs-on: ubuntu-latest
     # Existing staging-named GitHub environment holds the restricted deploy
     # key for the SAME Coolify resource repurposed as production. Rename the
@@ -72,9 +72,12 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$known"
           chmod 600 "$key" "$known"
           trap 'rm -f "$key" "$known"' EXIT
-          ssh -T -i "$key" -p 22 \
-            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$known" \
-            -o ServerAliveInterval=30 -o ServerAliveCountMax=5 \
-            -o ConnectTimeout=15 \
-            "ccpdeploy@$DEPLOY_HOST" "deploy $RELEASE_TAG $RELEASE_SHA"
+          # The old combined-resource forced command refuses plan. Do not
+          # allow it to deploy a split-topology release accidentally.
+          ssh_args=(-T -i "$key" -p 22
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$known"
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=5
+            -o ConnectTimeout=15)
+          ssh "${ssh_args[@]}" "ccpdeploy@$DEPLOY_HOST" "plan $RELEASE_TAG $RELEASE_SHA"
+          ssh "${ssh_args[@]}" "ccpdeploy@$DEPLOY_HOST" "deploy $RELEASE_TAG $RELEASE_SHA"

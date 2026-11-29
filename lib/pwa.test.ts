@@ -54,6 +54,11 @@ describe("service worker cache policy", () => {
       "/auth",
       "/portal/abc123",
       "/portal",
+      "/oauth",
+      "/oauth/authorize",
+      "/oauth/token",
+      "/mcp",
+      "/.well-known/oauth-protected-resource/mcp",
     ]) {
       expect(CACHE_EXCLUDED_PATTERN.test(path), path).toBe(true);
     }
@@ -68,6 +73,8 @@ describe("service worker cache policy", () => {
       "/students/portal-notes",
       "/help/offline-tips",
       "/api-key-settings",
+      "/mcp-settings",
+      "/oauth-settings",
     ]) {
       expect(CACHE_EXCLUDED_PATTERN.test(path), path).toBe(false);
     }
