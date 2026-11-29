@@ -40,3 +40,7 @@ The approved production redesign [PR #273](https://github.com/itshak/ChessCoachP
 ## Release-hardening follow-up for the material library
 
 The implemented source is accepted, not every historical test-matrix permutation. Retain additional direct-RPC adversarial and concurrency combinations, Unicode/collation boundaries where not independently demonstrated, full keyboard/assistive-technology and localized visual coverage, and actual client acceptance in release hardening. No live cutover or release is implied.
+
+## November 29 deployed UX correction
+
+v0.2.1 deployed at `b08745edf4f2bcfacaa25534cd36f57e23aabaf0`; functional source and live health passed, but owner rejected actual Home, Students and Materials page design. [P0 corrective workspace rebuild](../openspec/changes/2026-11-29-rebuild-coach-workspaces-from-first-principles/proposal.md) inventories all 28 page entry points, requires centered prominent workplace context, page-specific progressive disclosure and actual production-component visual acceptance. Thirteen active changes including this corrective slice; 23 archived. Parent design remains active. No schema or deployment change authorized by this proposal.

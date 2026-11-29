@@ -35,7 +35,7 @@
 
 - [Online rating scheduler execution slice](schedule-online-rating-sync-worker/proposal.md): default-off packaged runner and isolated scheduler verification remain open; does not replace the parent online rating proposal.
 
-Redesign #273 is merged into source; retain its active acceptance tasks for visual/accessibility and evidence reconciliation. There are twelve active change directories and twenty-three archived changes at this checkpoint.
+Redesign #273 is merged and deployed in v0.2.1, but the owner rejected the actual Home/Students/Materials visual experience. [P0 page-by-page workspace rebuild](2026-11-29-rebuild-coach-workspaces-from-first-principles/proposal.md) is the corrective implementation slice of the parent; no new brand exploration, no DDL. Keep both active until page-level visual acceptance is reconciled. Prioritize this P0 over unrelated new features. There are thirteen active change directories and twenty-three archived changes after the corrective proposal.
 
 ## Newly source accepted
 
