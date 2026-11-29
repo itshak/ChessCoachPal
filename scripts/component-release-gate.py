@@ -58,6 +58,7 @@ def checked_config(data):
     ids = list(data["resources"].values())
     require(all(isinstance(i, str) and UUID.fullmatch(i) for i in ids) and len(set(ids)) == 3,
             "resource allowlist must contain three distinct UUIDs")
+    require(data.get("credential_mode","per-resource") in ("per-resource","project"), "unsupported credential mode")
     require(data.get("enabled") is True, "component gate not activated")
     require(type(data.get("minimum_free_bytes")) is int and data["minimum_free_bytes"] >= 3*1024**3,
             "invalid disk reserve")
@@ -165,15 +166,69 @@ def wait_snapshot(config, component, sha, not_before):
         time.sleep(5)
     raise Refused("exact healthy runtime was not attested")
 
-def component_call(name):
-    # Each token is scoped to one resource; infrastructure has no token here.
-    require(name in APPS,"unsupported application")
-    token=(STATE/".config"/("coolify-"+name+"-token")).read_text().strip()
-    return lambda method,path,data=None:request(API+path,token,method,data)
+def component_call(config, name):
+    """Restrict calls to an approved application, even with a project token.
+
+    The operator can choose separate resource credentials or one project-
+    scoped credential. The latter is broader at the API provider; the
+    root-owned gate must never expose an arbitrary request interface.
+    """
+    require(name in APPS, "unsupported application")
+    uuid = config["resources"][name]
+    require(UUID.fullmatch(uuid) and uuid != config["resources"]["infrastructure"],
+            "invalid application resource")
+    mode = config.get("credential_mode", "per-resource")
+    require(mode in ("per-resource", "project"), "unsupported credential mode")
+    filename = "coolify-web-token" if mode == "project" else "coolify-"+name+"-token"
+    p = STATE/".config"/filename
+    st = p.lstat()
+    require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+            and stat.S_IMODE(st.st_mode) == 0o600, "untrusted deployment credential")
+    token = p.read_text().strip()
+    require(token, "missing deployment credential")
+    app_path = "/applications/"+uuid
+    deployments = set()
+
+    def call(method, path, data=None):
+        if method == "GET":
+            allowed = (path in (app_path, app_path+"/rollback-images")
+                       or path.startswith("/deployments/") and
+                       path[len("/deployments/"):] in deployments)
+            require(allowed and data is None, "read outside application allowlist")
+        elif method == "PATCH":
+            require(path == app_path and isinstance(data,dict)
+                    and set(data) == {"git_branch","git_commit_sha","is_auto_deploy_enabled"}
+                    and isinstance(data["git_branch"],str) and TAG.fullmatch(data["git_branch"])
+                    and isinstance(data["git_commit_sha"],str) and SHA.fullmatch(data["git_commit_sha"])
+                    and data["is_auto_deploy_enabled"] is False, "write outside application allowlist")
+        elif method == "POST":
+            deploy = path == "/deploy" and data == {"uuid":uuid,"force":True,"cancel_previous":"queued"}
+            rollback = (path == app_path+"/rollback" and isinstance(data,dict)
+                        and set(data) == {"commit"} and isinstance(data["commit"],str)
+                        and SHA.fullmatch(data["commit"]))
+            require(deploy or rollback, "deployment outside application allowlist")
+        else:
+            raise Refused("unsupported API method")
+        result = request(API+path,token,method,data)
+        if method == "POST" and path == "/deploy":
+            entries = result.get("deployments", [])
+            require(len(entries)==1 and entries[0].get("resource_uuid")==uuid,
+                    "unexpected deployment resource")
+            deployment = entries[0].get("deployment_uuid")
+            require(isinstance(deployment,str) and UUID.fullmatch(deployment),
+                    "invalid deployment identifier")
+            deployments.add(deployment)
+        if method == "POST" and path == app_path+"/rollback":
+            deployment = result.get("deployment_uuid")
+            require(isinstance(deployment,str) and UUID.fullmatch(deployment),
+                    "invalid rollback identifier")
+            deployments.add(deployment)
+        return result
+    return call
 
 def deploy_one(config,name,tag,sha,before):
     uuid=config["resources"][name]
-    call=component_call(name)
+    call=component_call(config,name)
     app=call("GET","/applications/"+uuid)
     require(app.get("uuid")==uuid and app.get("build_pack")=="dockerfile",
             "unexpected application type or ID")

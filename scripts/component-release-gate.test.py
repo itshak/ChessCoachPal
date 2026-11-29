@@ -1,6 +1,8 @@
 import importlib.util
 import pathlib
 import unittest
+import tempfile
+from unittest.mock import patch
 
 p=pathlib.Path(__file__).with_name("component-release-gate.py")
 spec=importlib.util.spec_from_file_location("gate",p)
@@ -62,5 +64,49 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(g.Refused):run("web","infrastructure")
         with self.assertRaises(g.Refused):run("web","mcp")
         self.assertEqual(calls,[])
+    def test_project_credential_application_allowlist(self):
+        config={"resources":{"web":"web-resource-uuid","mcp":"mcp-resource-uuid",
+                "infrastructure":"infra-resource-uuid"},"credential_mode":"project"}
+        sha="2"*40
+        with tempfile.TemporaryDirectory() as tmp:
+            state=pathlib.Path(tmp)
+            (state/".config").mkdir()
+            token=state/".config"/"coolify-web-token"
+            token.write_text("synthetic-only")
+            token.chmod(0o600)
+            with patch.object(g,"STATE",state), patch.object(g,"request") as api:
+                with self.assertRaises(g.Refused):g.component_call(config,"infrastructure")
+                for name in g.APPS:
+                    uuid=config["resources"][name]
+                    p="/applications/"+uuid
+                    call=g.component_call(config,name)
+                    api.return_value={"uuid":uuid}
+                    call("GET",p)
+                    api.assert_called_with(g.API+p,"synthetic-only","GET",None)
+                    for method,path,data in [
+                        ("GET","/applications/infra-resource-uuid",None),
+                        ("GET","/deployments/unknown-deployment",None),
+                        ("POST","/deploy",{"uuid":"infra-resource-uuid","force":True,"cancel_previous":"queued"}),
+                        ("POST","/deploy",{"uuid":uuid+",infra-resource-uuid","force":True,"cancel_previous":"queued"}),
+                        ("PATCH",p,{"git_branch":"main","git_commit_sha":sha,"is_auto_deploy_enabled":False}),
+                        ("PATCH",p,{"git_branch":"v0.2.3","git_commit_sha":sha,"is_auto_deploy_enabled":True}),
+                        ("PATCH",p+"/envs/bulk",{"data":[]}),
+                        ("POST",p+"/stop",None),
+                        ("DELETE",p,None),
+                    ]:
+                        before=api.call_count
+                        with self.assertRaises(g.Refused):call(method,path,data)
+                        self.assertEqual(api.call_count,before)
+                    call("PATCH",p,{"git_branch":"v0.2.3","git_commit_sha":sha,"is_auto_deploy_enabled":False})
+                    api.return_value={"deployments":[{"resource_uuid":uuid,"deployment_uuid":"valid-deployment-uuid"}]}
+                    call("POST","/deploy",{"uuid":uuid,"force":True,"cancel_previous":"queued"})
+                    api.return_value={"status":"finished"}
+                    call("GET","/deployments/valid-deployment-uuid")
+                    api.return_value={"deployment_uuid":"valid-rollback-uuid"}
+                    call("POST",p+"/rollback",{"commit":sha})
+                    call("GET","/deployments/valid-rollback-uuid")
+                token.chmod(0o644)
+                with self.assertRaises(g.Refused):g.component_call(config,"web")
+
 if __name__=="__main__":
     unittest.main()

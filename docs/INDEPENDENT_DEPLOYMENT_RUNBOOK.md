@@ -59,9 +59,13 @@ the split has been accepted. Do not switch it merely because code exists.
 
 - Install the new gate and scripts/component-release-plan.py in a root-owned
   non-writable directory. The restricted deployment user must not have
-  arbitrary shell/Docker/sudo access. Keep separate scope-limited API
-  tokens for Web and MCP at the private configured token files; no
-  infrastructure deploy credential in that account. Git mirror and optional
+  arbitrary shell/Docker/sudo access. Prefer separate scope-limited API
+  tokens for Web and MCP at the private configured token files. An explicit
+  root-owned credential_mode=project setting allows the operator-provided
+  ChessCoachPal-project-scoped credential instead; its provider scope is
+  broader, so the root-owned request allowlist must reject infrastructure,
+  unrelated resources, arbitrary configuration writes and arbitrary methods.
+  Never give the deploy user the administrative setup token. Git mirror and optional
   authenticated GitHub release lookup must be restricted to this repository.
 - Root-owned /etc/chesscoachpal-release/components.json defines enabled,
   three unique resources, minimum_free_bytes (at least 3 GiB; use higher
@@ -182,3 +186,20 @@ correctly refused to deploy. Do not activate the observer or replace the
 existing forced SSH entrypoint until the accepted split installation,
 least-privilege application credentials and verified rollback are ready.
 The broad operator setup token is never exposed to the release user.
+
+### Operator-selected project-scoped deployment credential
+
+The operator provisioned one ChessCoachPal project-scoped API credential
+at `/var/lib/chesscoachpal-deploy/.config/coolify-web-token` and requested
+its use for both applications. This regular file must belong to ccpdeploy
+with mode 0600; do not copy it to logs or source. In project mode the gate
+uses this single file and enforces the exact selected application's UUID,
+read/rollback-image endpoints, release-only PATCH fields, deploy/rollback
+request bodies and deployment IDs returned by those authorized requests.
+Infrastructure changes remain separately authorized and refused by ordinary
+release dispatch. The provider credential itself is not per-application;
+compromise of the deployment account/credential therefore has a broader
+project blast radius than separate resource tokens. No global setup token
+is used. For two separately scoped tokens, use the default per-resource
+mode. The credential-mode setting must be root-owned and reviewed before
+activation.
