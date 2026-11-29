@@ -204,7 +204,7 @@ test("PARITY:PARITY-daily-lesson-close",async({page,request})=>{
     await expect(panel.locator("form")).toHaveCount(0);
     expect(markedAfter.data?.filter(row=>row.session_id===cancellationCase))
       .toEqual(before.data?.filter(row=>row.session_id===cancellationCase));
-    await page.goto("/coaching");
+    await page.goto("/coaching#lesson-completion");
     await expect(panel.getByRole("combobox",{name:"Lesson to complete"})).toBeVisible();
   }finally{
     for(const id of identities) expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();

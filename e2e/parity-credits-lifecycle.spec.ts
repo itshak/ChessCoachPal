@@ -423,7 +423,7 @@ isolatedTeacherTest("PARITY: credit packages separate invoice status, recorded i
    invoiceWorkflowStatus:"void",funding:{status:"none_recorded",recordedInvoicePaymentCents:0},
    entitlement:{issued:false},
   }});
-  await page.goto("/students/"+studentId);
+  await page.goto("/students/"+studentId+"#student-finance");
   await expect(page.getByText("Invoice status: Sent",{exact:true})).toBeVisible();
   await expect(page.getByText("Invoice status: Voided",{exact:true})).toBeVisible();
   await expect(page.getByText("Credits are issued for eligible lessons. This does not indicate payment.",{exact:true})).toBeVisible();

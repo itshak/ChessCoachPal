@@ -93,7 +93,7 @@ async function close(server:Server){
 
 test("PARITY:PARITY-lichess-fen-visual-correction-requires-revalidation-before-sharing",async({page,request})=>{
  await delegatedTool(page,request); // authenticated teacher website
- await page.goto("/learning");
+ await page.goto("/learning#source-evidence");
  const panel=page.locator('section[aria-label="FEN position validation"]');
  const fenInput=panel.getByRole("textbox",{name:"Reviewed six-field FEN"});
  await fenInput.fill(sampleFen);

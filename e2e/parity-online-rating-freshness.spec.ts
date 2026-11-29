@@ -91,7 +91,7 @@ test("PARITY:online ratings freshness distinguishes filtered history, current ev
   expect(report.student).toMatchObject({lichessRating:1720,chesscomRating:1720,strength:8});
   expect(report.latestPlatformRatings).toHaveLength(2);
   expect(report.latestPlatformRatings.every((row:{rating:number})=>row.rating===1720)).toBe(true);
-  await page.goto("/students/"+studentId);
+  await page.goto("/students/"+studentId+"#student-ratings");
   const panel=page.getByRole("region",{name:"Online chess rating history",exact:true});
   await expect(panel.getByText(/Lichess: Recently checked/)).toBeVisible();
   await expect(panel.getByText(/Chess.com: Check is at least 48 hours old/)).toBeVisible();

@@ -117,7 +117,7 @@ test("PARITY:PARITY-groups-default-study-scoped verifies official study link aga
      requestId:randomUUID()},
  });
  expect(malicious.status()).toBe(400);
- await page.goto("/coaching");
+ await page.goto("/coaching#coaching-learning");
  const panel=page.locator('section[aria-label="Material learning history"]');
  await expect(panel).toBeVisible();
  await panel.getByLabel("Workplace (optional)").selectOption(workplaceId);

@@ -867,7 +867,7 @@ const catalogue = [
   },
   {
     name:"ccp_workplace_context_get",
-    description:"Read the teacher's global filter and active owned workplaces. An archived saved workplace falls back to null (All Workplaces) with selectionWasStale=true. If the reference is already cleared, including on deletion, a fresh read returns ordinary All (null, selectionWasStale=false); it cannot infer the previous venue. This is a filter, not an access grant or a historical data change.",
+    description:"Read the teacher's global filter and active owned workplaces, the same selection displayed in the website workspace switcher. An archived saved workplace falls back to null (All Workplaces) with selectionWasStale=true. If the reference is already cleared, including on deletion, a fresh read returns ordinary All (null, selectionWasStale=false); it cannot infer the previous venue. This is a filter, not an access grant or a historical data change.",
     schema:z.object({}).strict(),scope:"coach:read",readOnly:true,
   },
   {

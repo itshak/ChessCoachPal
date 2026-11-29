@@ -365,7 +365,7 @@ isolatedTeacherTest("PARITY: archived recovery advises on aggregate capacity and
   expect(blocked).toMatchObject({canCommit:false,proposedCommit:null,
    capacity:{remaining:1,limit:2,requestedReactivations:2,blocked:true},
    issues:[{code:"CAPACITY_EXCEEDED"}],review:{writesPerformed:false}});
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   await page.getByLabel("Student names, one per line (1–50)").fill(f.names.join("\n"));
   await page.getByLabel("Workplace / time zone").selectOption(f.workplaceId);
   await page.getByLabel("Lesson title").fill(payload.title);
@@ -465,7 +465,7 @@ isolatedTeacherTest("PARITY: an existing archived learner historical note correc
    const pathname=new URL(request.url()).pathname;
    if(request.method()==="GET"&&pathname===path)noteReads.push(pathname);
   });
-  await page.goto("/coaching");
+  await page.goto("/coaching#coaching-admin");
   const attendance=page.getByRole("heading",{name:"Session attendance",exact:true}).locator("..");
   const lessonPicker=attendance.locator("select").filter({
    has:page.locator('option[value="'+sessionId+'"]'),
@@ -583,7 +583,7 @@ isolatedTeacherTest("PARITY: choose exact owned identities for mixed and multipl
   expect((await page.request.post(endpoint,{data:malformed})).status()).toBe(400);
   expect((await call("ccp_lessons_capture_preview",malformed)).error?.code).toBe("VALIDATION_ERROR");
 
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   const openPreview=async(alias:string)=>{
    await page.getByLabel("Student names, one per line (1–50)").fill(alias);
    await page.getByLabel("Workplace / time zone").selectOption(f.workplaceId);

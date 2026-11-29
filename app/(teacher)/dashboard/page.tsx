@@ -19,6 +19,7 @@ export default async function DashboardPage({ searchParams }: {
   const t=await getTranslations("dashboard");
   const locale=await getLocale();
   const words=homeCopy(locale);
+  const v=await getTranslations("workspaceViews");
   const now=new Date();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -97,9 +98,7 @@ export default async function DashboardPage({ searchParams }: {
             {teacher?.display_name?t("welcome",{name:teacher.display_name}):null}
           </p>
         </div>
-        <Link href="/coaching" className="inline-flex items-center px-4 py-2 rounded-lg bg-primary text-white font-semibold text-sm hover:bg-primary-dark">
-          {t("openWorkspace")}
-        </Link>
+        <Link href="/schedule" className="ccp-quiet-action">{words.calendar}</Link>
       </div>
 
       <div className="ccp-home-workspace">
@@ -108,6 +107,7 @@ export default async function DashboardPage({ searchParams }: {
         <h2 id="daily-coaching" className={dailyHeadingClass}>{t("dailyHeading")}</h2>
         {home&&<AdaptiveAgenda model={home} locale={locale} selectedId={typeof prepareTarget==="string"?prepareTarget:undefined}/>}
 
+        <details className="ccp-disclosure" open={rawDate!==undefined}><summary>{t("dailyDate")}</summary>
         <form action="/dashboard" method="get" className="flex flex-wrap items-end gap-3 my-3">
           <label className="grid gap-1">
             {t("dailyDate")}
@@ -116,7 +116,7 @@ export default async function DashboardPage({ searchParams }: {
           </label>
           <button type="submit" className="rounded border px-3 py-1">{t("dailyShow")}</button>
           {rawDate !== undefined && <Link href="/dashboard" className="text-primary underline">{t("dailyReset")}</Link>}
-        </form>
+        </form></details>
         {home?null:!filters.success ? <p role="alert">{t("dailyInvalid")}</p>
           : !daily || !dailyTime ? <p role="alert">{t("dailyUnavailable")}</p>
           : <>
@@ -352,6 +352,7 @@ export default async function DashboardPage({ searchParams }: {
 
       </div>
       {home&&home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
+      <details className="ccp-disclosure mt-6"><summary>{v("administration")}</summary>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8 mb-6 min-w-0 border-t border-border pt-4">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="text-sm text-muted">{t("activeStudents")}</div>
@@ -369,7 +370,7 @@ export default async function DashboardPage({ searchParams }: {
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="text-sm text-muted">{t("classGroups")}</div>
           <div className="text-lg font-semibold mt-1">{summary.groupCount}</div>
-          <Link href="/coaching" className="text-sm text-primary hover:underline">{t("viewClasses")}</Link>
+          <Link href="/coaching#manage-workplaces" className="text-sm text-primary hover:underline">{t("viewClasses")}</Link>
         </div>
       </div>
 
@@ -396,6 +397,7 @@ export default async function DashboardPage({ searchParams }: {
           {t("reviewLearning")}
         </Link>
       </div>
+      </details>
     </div>
   );
 }

@@ -236,7 +236,7 @@ test("PARITY: spreadsheet reviews an explicit active workplace before backend im
   expect((await admin.from("teacher_spreadsheet_import_receipts").select("idempotency_key",{head:true,count:"exact"}).eq("teacher_id",teacherId)).count).toBe(0);
   expect((await call("ccp_students_roster",{query:learner})).data.students).toEqual([]);
 
-  await page.goto("/account");
+  await page.goto("/account#data-management");
   const [chooser]=await Promise.all([
    page.waitForEvent("filechooser"),
    page.getByRole("button",{name:"Upload spreadsheet…",exact:true}).click(),
@@ -433,7 +433,7 @@ test("PARITY: keyboard review exposes all rows and unlocks a lost authoritative 
   const names=[homonym,homonym,...Array.from({length:50},(_,i)=>"Keyboard new learner "+(i+1))];
   const rows=names.map((name,i)=>({"Student Name":name,Venue:i===51?first.id+"; "+second.id:first.id}));
   const csv="Student Name,Venue\n"+rows.map(r=>r["Student Name"]+","+r.Venue).join("\n")+"\n";
-  await page.goto("/account");
+  await page.goto("/account#data-management");
   const [chooser]=await Promise.all([
    page.waitForEvent("filechooser"),
    page.getByRole("button",{name:"Upload spreadsheet…",exact:true}).click(),
@@ -549,7 +549,7 @@ test("PARITY: an explicitly chosen active context never silently supplies or cha
   const noImplicit=await call("ccp_import_spreadsheet_commit",{...input,confirmed:true});
   expect(noImplicit.error?.code).toBe("WORKPLACE_REQUIRED");
 
-  await page.goto("/account");
+  await page.goto("/account#data-management");
   const [chooser]=await Promise.all([
    page.waitForEvent("filechooser"),
    page.getByRole("button",{name:"Upload spreadsheet…",exact:true}).click(),

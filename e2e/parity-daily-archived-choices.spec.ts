@@ -69,7 +69,7 @@ test("PARITY:PARITY-daily-archived-choices preserves no-write options and retrie
    return result.map(r=>r.data!.map(row=>JSON.stringify(row)).sort());
   }
   const original=await snapshots();
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   await page.waitForLoadState("networkidle");
   const names=page.getByLabel("Student names, one per line (1–50)");
   const keep=page.getByRole("button",{name:"Keep archived"});
@@ -107,7 +107,7 @@ test("PARITY:PARITY-daily-archived-choices preserves no-write options and retrie
   expect((await call("ccp_learner_evidence_get",{studentId:archived})).data).toMatchObject({archived:true});
   expect(await snapshots()).toEqual(original);
 
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   await page.waitForLoadState("networkidle");
   await review(4);
   await page.getByRole("button",{name:"Review archived learner and lesson"}).click();

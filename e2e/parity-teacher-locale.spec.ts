@@ -52,8 +52,11 @@ test("PARITY: teacher language preference persists identically via website and M
     await page.goto("/schedule");
     await expect(page).toHaveTitle(/לוח שיעורים/);
     await expect(page.getByRole("heading",{name:"לוח שיעורים"})).toBeVisible();
+    await page.goto("/schedule#recurring-slots");
     await expect(page.getByRole("heading",{name:"שיעורים קבועים"})).toBeVisible();
+    await page.goto("/schedule#makeup");
     await expect(page.getByRole("heading",{name:"זיכויי שיעורי השלמה"})).toBeVisible();
+    await page.goto("/schedule#calendar");
     await page.getByRole("button",{name:/Private session|שיעור פרטי/}).click();
     await expect(page.getByRole("heading",{name:"קביעת שיעור שחמט פרטי"})).toBeVisible();
     await page.goto("/events");
@@ -68,11 +71,15 @@ test("PARITY: teacher language preference persists identically via website and M
     const studentLink=page.locator('a[href^="/students/"]').first();
     await expect(studentLink).toBeVisible();
     await studentLink.click();
+    await page.locator('a[href="#student-ratings"]').click();
     const hebrewOnlineRatings=page.getByRole("region",{name:"היסטוריית דירוגי שחמט מקוונים",exact:true});
     await expect(hebrewOnlineRatings.getByRole("heading",{name:"דירוגים מקוונים לפי מקור וקצב משחק",exact:true})).toBeVisible();
+    await page.locator('a[href="#student-progress"]').click();
     await expect(page.getByRole("heading",{name:"התקדמות"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"למידת שחמט"})).toBeVisible();
+    await page.locator('a[href="#student-learning"]').click();
     await expect(page.getByRole("heading",{name:"חומרים שהוקצו, נלמדו והושלמו"})).toBeVisible();
+    await page.locator('a[href="#student-overview"]').click();
     await expect(page.getByText("מתאמן מאז",{exact:true})).toBeVisible();
     const mcp = await call("ccp_teacher_profile_update",{
       preferredLocale:"ru", confirmed:true
@@ -88,8 +95,11 @@ test("PARITY: teacher language preference persists identically via website and M
     await page.goto("/schedule");
     await expect(page).toHaveTitle(/Расписание занятий/);
     await expect(page.getByRole("heading",{name:"Расписание занятий"})).toBeVisible();
+    await page.goto("/schedule#recurring-slots");
     await expect(page.getByRole("heading",{name:"Повторяющиеся уроки"})).toBeVisible();
+    await page.goto("/schedule#makeup");
     await expect(page.getByRole("heading",{name:"Кредиты на отработки"})).toBeVisible();
+    await page.goto("/schedule#calendar");
     await page.goto("/events");
     await expect(page.getByRole("heading",{name:"Шахматные мероприятия"})).toBeVisible();
     await page.goto("/contacts");
@@ -98,11 +108,15 @@ test("PARITY: teacher language preference persists identically via website and M
     const russianStudentLink=page.locator('a[href^="/students/"]').first();
     await expect(russianStudentLink).toBeVisible();
     await russianStudentLink.click();
+    await page.locator('a[href="#student-ratings"]').click();
     const russianOnlineRatings=page.getByRole("region",{name:"История шахматных онлайн-рейтингов",exact:true});
     await expect(russianOnlineRatings.getByRole("heading",{name:"Онлайн-рейтинги по источникам и контролю времени",exact:true})).toBeVisible();
+    await page.locator('a[href="#student-progress"]').click();
     await expect(page.getByRole("heading",{name:"Прогресс"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Изучение шахмат"})).toBeVisible();
+    await page.locator('a[href="#student-learning"]').click();
     await expect(page.getByRole("heading",{name:"Назначенные, изученные и завершённые материалы"})).toBeVisible();
+    await page.locator('a[href="#student-overview"]').click();
     await expect(page.getByText("Занимается с",{exact:true})).toBeVisible();
     const invalidWeb = await page.request.put("/api/auth/update-profile", {
       data:{preferredLocale:"unsupported"}

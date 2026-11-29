@@ -83,7 +83,7 @@ test("PARITY: private recurring coach terms use the proven root and actual non-U
   expect((await neighbor("ccp_compensation_private_series_review",args)).error?.code).toBe("PRIVATE_SERIES_SCOPE_UNAVAILABLE");
   expect((await visitor.request.get(uri+"?"+new URLSearchParams(args))).status()).toBe(404);
  }finally{await other.close();}
- await page.goto("/coaching");
+ await page.goto("/coaching#compensation");
  await page.getByRole("region",{name:"Compensation agreements"}).getByRole("combobox",{name:"Workplace",exact:true})
   .selectOption(workplaceId,{timeout:15000});
  const panel=page.getByRole("region",{name:"Private recurring coach rates"});

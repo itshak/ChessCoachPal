@@ -274,7 +274,7 @@ test("PARITY: online rating history filters before counting and paging, without 
  expect(federation.data).toEqual(await federations.json());
  expect(ids(federation.data.snapshots).sort()).toEqual([fide.id,icf.id].sort());
  expect(federation.data.currentEvidence.fide[0]).toMatchObject({status:"recorded",snapshot:{id:fide.id}});
- await page.goto("/students/"+studentId);
+ await page.goto("/students/"+studentId+"#student-ratings");
  const region=page.getByRole("region",{name:"Online chess rating history"});
  const table=region.getByRole("table",{name:"Recent online rating observations"});
  await expect(table.getByRole("row").filter({hasText:"1651"})).toContainText("Lichess");

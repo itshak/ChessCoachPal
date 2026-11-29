@@ -39,12 +39,13 @@ const secondary=[
  {href:"/contacts",key:"contacts",icon:"students",tour:"families"},
  {href:"/events",key:"events",icon:"calendar",tour:"events"},
  {href:"/billing",key:"billing",icon:"reports",tour:"billing"},
+ {href:"/ai-connections",key:"connections",icon:"settings",tour:"account"},
 ] as const;
 const mobile=[...primary.slice(0,3),{href:"/coaching?capture=1",key:"capture",icon:"capture",tour:"coaching"}] as const;
 const destinations=[...primary,...secondary,{href:"/account",key:"account",icon:"settings",tour:"account"},{href:"/help",key:"help",icon:"learning",tour:"help"}] as const;
 type Destination=(typeof destinations)[number]|(typeof mobile)[number];
 function active(path:string,href:string){const route=href.split("?")[0];return path===route||path.startsWith(route+"/");}
-export function WorkspaceShell({utilities,children}:{utilities:ReactNode;children:ReactNode}){
+export function WorkspaceShell({workspace,utilities,children}:{workspace:ReactNode;utilities:ReactNode;children:ReactNode}){
  const t=useTranslations("nav"),locale=useLocale(),pathname=usePathname()||"";
  const [dialog,setDialog]=useState<"search"|"more"|null>(null),[query,setQuery]=useState("");
  const search=useRef<HTMLButtonElement>(null),trigger=useRef<HTMLElement|null>(null),input=useRef<HTMLInputElement>(null);
@@ -60,7 +61,7 @@ export function WorkspaceShell({utilities,children}:{utilities:ReactNode;childre
  return <LocaleProvider locale={locale}><div className="ccp-shell">
   <a className="ccp-skip" href="#workspace-main">{t("skipToContent")}</a>
   <div className="ccp-shell-sidebar">{brand}<nav aria-label={t("navigation")}>{primary.map(navLink)}{destinations.filter(x=>x.key==="reports").map(navLink)}{more()}</nav></div>
-  <div className="ccp-shell-topbar"><div className="ccp-top-brand">{brand}</div><div className="ccp-legacy-toolbar">{utilities}</div><button ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} onClick={e=>open("search",e.currentTarget)}><Icon name="search"/><span>{t("searchPages")}</span><kbd>{shortcut}</kbd></button></div>
+  <div className="ccp-shell-topbar"><div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><button ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} onClick={e=>open("search",e.currentTarget)}><Icon name="search"/><span>{t("searchPages")}</span><kbd>{shortcut}</kbd></button>{utilities}</div></div>
   <nav className="ccp-tablet-nav" aria-label={t("navigation")}>{primary.map(navLink)}{more()}</nav>
   <main id="workspace-main" className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{children}</main>
   <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")}>{mobile.map(navLink)}{more(true)}</nav>

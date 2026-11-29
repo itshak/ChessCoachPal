@@ -1,3 +1,4 @@
+import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
@@ -22,6 +23,7 @@ export default async function BillingPage({
   searchParams: Promise<{ paymentSettings?: string }>;
 }) {
   const t=await getTranslations("billingPage");
+  const v=await getTranslations("workspaceViews");
   const showPaymentCredentials=(await searchParams).paymentSettings==="1";
   const supabase = await createClient();
   const {
@@ -93,8 +95,9 @@ export default async function BillingPage({
         </div>
       </div>
 
-      <NativeFinanceLedgerPanel />
-      <Card padding="sm">
+<WorkspaceViews label={t("title")} views={[
+{id:"invoices",label:v("invoice"),content:<>
+<Card padding="sm">
         {!rows.length ? (
           <p className="text-sm text-muted py-4 text-center">
             {t("empty")}
@@ -103,6 +106,10 @@ export default async function BillingPage({
           <InvoiceList invoices={rows} />
         )}
       </Card>
-    </div>
+</>},
+{id:"ledger",label:v("ledger"),content:<>
+<NativeFinanceLedgerPanel/>
+</>}
+]}/>    </div>
   );
 }

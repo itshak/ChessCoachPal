@@ -1,3 +1,4 @@
+import {WorkspaceViews} from "@/components/ui/workspace-views";
 import Link from "next/link";
 import { dailyHomeworkFocusInput, teacherDailyHomeworkFocus } from "@/lib/server/daily-homework";
 import {getTranslations} from "next-intl/server";
@@ -20,14 +21,14 @@ export async function generateMetadata(){
   return {title:t("learning")};
 }
 
-type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[]};
+type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[];lichess?:string|string[]};
 
 export default async function LearningPage({searchParams}:{searchParams:Promise<LearningSearch>}) {
   const t=await getTranslations("nav");
   const db=await createClient();
   const {data:{user}}=await db.auth.getUser();
   if(!user)return null;
-  const {dailyHomework,dueThrough}=await searchParams;
+  const {dailyHomework,dueThrough,lichess}=await searchParams;
   if(dailyHomework!==undefined || dueThrough!==undefined) {
     const home=await getTranslations("dashboard");
     const input=dailyHomeworkFocusInput.safeParse({assignmentId:dailyHomework,dueThrough});
@@ -55,22 +56,23 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   const scope=workplaceId??"all";
   const materials=await getTranslations("materialCatalog");
   const lichessName="Lichess";
+  const lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
+  const v=await getTranslations("workspaceViews");
   return <div className="space-y-6 ccp-learning-page">
     <h1 className="text-2xl font-bold ccp-mobile-sr-only">{t("learning")}</h1>
-    <nav className="flex flex-wrap gap-2 border-b border-border pb-3" aria-label={t("learning")}>
-      <a className="min-h-11 content-center rounded-lg px-3 text-primary" href="#material-library">{materials("title")}</a>
-      <a className="min-h-11 content-center rounded-lg px-3 text-primary" href="#lichess-library">{lichessName}</a>
-      <a className="min-h-11 content-center rounded-lg px-3 text-primary" href="#learning-evidence">{materials("teachingEvidence")}</a>
-    </nav>
-    <div id="material-library" className="scroll-mt-24"><LearningMaterialsCatalog /></div>
-    <section id="lichess-library" className="scroll-mt-24 space-y-5 border-t border-border pt-6">
-      <h2 className="text-xl font-semibold">{lichessName}</h2>
-      <LichessConnectionPanel /><LichessStudyExplorer /><StudyPreferencesPanel /><StudyChapterEvidencePanel /><PuzzleSeriesPanel /><FenReviewPanel /><LichessPuzzlePublisher />
-    </section>
-    <section id="learning-evidence" className="scroll-mt-24 space-y-5 border-t border-border pt-6">
-      <h2 className="text-xl font-semibold">{materials("teachingEvidence")}</h2>
-      <TrainingHomeworkPanel key={"homework:"+scope} workplaceId={workplaceId} /><ChessLearningPanel key={"learning:"+scope} workplaceId={workplaceId} />
-      <MaterialHistoryPanel key={"materials:"+scope} initialWorkplaceId={workplaceId} initialWorkplaces={workplaces} />
-    </section>
+    <WorkspaceViews label={t("learning")} initialView={lichess!==undefined?lichessLibraryView:undefined} views={[
+      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog/>},
+      {id:"lichess-library",label:lichessName,content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
+        {id:"source-search",label:v("sourceSearch"),content:<><LichessStudyExplorer/><StudyPreferencesPanel/></>},
+        {id:"source-evidence",label:v("sourceEvidence"),content:<><StudyChapterEvidencePanel/><PuzzleSeriesPanel/><FenReviewPanel/></>},
+        {id:"source-publish",label:v("publish"),content:<LichessPuzzlePublisher/>},
+        {id:"source-connection",label:v("sourceConnection"),content:<LichessConnectionPanel/>}
+      ]}/> ,aliases:["source-search","source-evidence","source-publish","source-connection"]},
+      {id:"learning-evidence",label:materials("teachingEvidence"),content:<WorkspaceViews label={materials("teachingEvidence")} views={[
+        {id:"assignments",label:v("assignments"),content:<TrainingHomeworkPanel key={"homework:"+scope} workplaceId={workplaceId}/>},
+        {id:"learning-records",label:v("review"),content:<ChessLearningPanel key={"learning:"+scope} workplaceId={workplaceId}/>},
+        {id:"material-history",label:v("history"),content:<MaterialHistoryPanel key={"materials:"+scope} initialWorkplaceId={workplaceId} initialWorkplaces={workplaces}/>}
+      ]}/>,aliases:["assignments","learning-records","material-history"]}
+    ]}/>
   </div>;
 }

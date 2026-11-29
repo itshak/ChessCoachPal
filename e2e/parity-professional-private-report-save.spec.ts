@@ -108,7 +108,7 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
   expect(unsigned.status()).toBe(400);
 
   await page.setViewportSize({width:320,height:820});
-  await page.goto("/students/"+studentId);
+  await page.goto("/students/"+studentId+"#student-reports");
   await page.getByText("Learner report preview",{exact:true}).click();
   const panel=page.locator("details").filter({hasText:"Learner report preview"});
   await expect(panel.getByLabel("Workplace")).toBeEnabled();

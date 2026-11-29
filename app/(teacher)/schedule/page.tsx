@@ -1,3 +1,4 @@
+import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
 import {createClient} from "@/lib/supabase/server";
 import {getPolicy} from "@/lib/server/scheduling";
@@ -24,6 +25,7 @@ export default async function SchedulePage({
  searchParams,
 }:{searchParams:Promise<{week?:string;session?:string;view?:string}>}){
  const t=await getTranslations("calendar");
+ const v=await getTranslations("workspaceViews");
  const db=await createClient(),{data:{user}}=await db.auth.getUser();
  if(!user)return null;
  const {week,session:requestedSession,view:rawView}=await searchParams;
@@ -104,27 +106,31 @@ export default async function SchedulePage({
 
  return <div className="space-y-6 ccp-calendar-page">
   <header>
-   <h1 className="font-bold text-2xl ccp-mobile-sr-only">{t("heading")}</h1>
+   <div className="ccp-page-heading"><h1 className="font-bold text-2xl ccp-mobile-sr-only">{t("heading")}</h1><Link href="/settings#scheduling-policy" className="ccp-quiet-action">{t("teacherSettingsLink")}</Link></div>
   </header>
   {requestedSession!==undefined&&!noteTarget&&<p role="status">{t("lessonLinkUnavailable")}</p>}
-  <CanonicalScheduleBoard
+<WorkspaceViews label={t("heading")} views={[
+{id:"calendar",label:t("heading"),content:<>
+<CanonicalScheduleBoard
    key={[anchorDate,view,selection??"all"].join(":")} calendarStatus={calendarStatus}
    weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
    selectedWorkplaceId={selection} workplaceTimezones={workplaceTimezones} workplaceNames={workplaceNames}
    sessions={scopedCalendar} events={events} students={students}
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>
-  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 ccp-calendar-management">
-   <CanonicalSlotManager slots={scopedSlots as Slot[]}
+</>},
+{id:"recurring-slots",label:v("slots"),content:<>
+<CanonicalSlotManager slots={scopedSlots as Slot[]}
     students={students} workplaces={workplaces}
     today={today} personalToday={teacherToday} selectedWorkplaceId={selection} durationOptions={policy.lesson_duration_options}/>
-   <div className="space-y-4">
-    <CanonicalMakeupPanel credits={scopedMakeup} timezone={policy.timezone}
+</>},
+{id:"makeup",label:v("makeup"),content:<>
+<CanonicalMakeupPanel credits={scopedMakeup} timezone={policy.timezone}
      personalToday={teacherToday} selectedWorkplaceId={selection} workplaces={workplaces}/>
     <p className="text-muted text-sm">
      {t("policy")}{" "}
      <Link className="text-primary hover:underline" href="/settings">{t("teacherSettingsLink")}</Link>.
     </p>
-   </div>
-  </div>
+</>}
+]}/>
  </div>;
 }

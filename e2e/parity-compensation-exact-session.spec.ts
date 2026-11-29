@@ -1,3 +1,4 @@
+import {switchWorkplace} from "./helpers/workplace-switcher";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -58,7 +59,7 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
  expect((await call("ccp_compensation_agreements_create",{...terms,exactSessionId:scheduled,...key()})).error?.code)
   .toBe("EXACT_AGREEMENT_SCOPE_UNAVAILABLE");
 
- await page.goto("/coaching");
+ await page.goto("/coaching#compensation");
  const panel=page.getByRole("region",{name:"Compensation agreements"});
  await panel.getByRole("combobox",{name:"Workplace",exact:true}).selectOption(workplaceId,{timeout:15000});
  await panel.getByRole("combobox",{name:"Applies to",exact:true}).selectOption("exact",{timeout:15000});
@@ -89,7 +90,7 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
   await route.continue();
  });
  try{
-  await page.locator("#global-workplace-switch").selectOption(String(otherVenue.entityId));
+  await switchWorkplace(page,String(otherVenue.entityId));
   await contextRead;
   await expect(choices).toBeDisabled();
   await expect(choices.getByRole("option")).toHaveCount(1);
@@ -101,7 +102,7 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
  }finally{releaseContextRead();releaseNewRead();}
  await page.unroute("**/api/teacher/workplace-context");
  await expect(panel.getByRole("status").filter({hasText:"No completed lessons match this workplace and date."})).toBeVisible();
- await page.locator("#global-workplace-switch").selectOption(workplaceId);
+ await switchWorkplace(page,workplaceId);
  await expect(panel.getByRole("combobox",{name:"Workplace",exact:true})).toHaveValue(workplaceId);
  await expect(choices.getByRole("option")).toHaveCount(3);
  await expect(choices).toHaveValue("");

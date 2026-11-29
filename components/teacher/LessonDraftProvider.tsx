@@ -32,3 +32,10 @@ export function useLessonDrafts(scope:string){
   return drafts;
  },[scopes,scope,fallback]);
 }
+
+/** Scope changes warn when a pending lesson draft exists. This is only a
+ * presentation safeguard; canonical writes still use their own review tokens. */
+export function useHasLessonDrafts(){
+ const scopes=useContext(DraftContext);
+ return useCallback(()=>scopes!==null&&[...scopes.values()].some(drafts=>drafts.size>0),[scopes]);
+}

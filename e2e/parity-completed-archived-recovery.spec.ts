@@ -49,7 +49,7 @@ test("PARITY: newly completed archived lesson is read-only until exact signed HT
     expect((await anonymous.request.put(endpoint,{data:draft})).status()).toBe(401);
    }finally{await anonymous.close();}
   }finally{await readContext.close();}
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   await page.getByLabel("Student names, one per line (1–50)").fill(studentNames.join("\n"));
   await page.getByLabel("Workplace / time zone").selectOption(input.workplaceId);
   await page.getByLabel("Lesson title").fill(args.title);

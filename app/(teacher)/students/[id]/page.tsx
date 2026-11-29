@@ -1,3 +1,4 @@
+import {WorkspaceViews} from "@/components/ui/workspace-views";
 import type { Metadata } from "next";
 import {getTranslations} from "next-intl/server";
 import Link from "next/link";
@@ -127,6 +128,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const common=await getTranslations("common");
   const history=await getTranslations("lessonHistory");
 
+  const v=await getTranslations("workspaceViews");
+  const nav=await getTranslations("nav");
   return (
     <div className="ccp-student-workspace">
       <RouteMasterDetail key={id} masterLabel={st("title")} detailLabel={st("profile")} mobileDetail={true} backHref={backHref} showMobileBack={false}
@@ -164,21 +167,30 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         ].map(metric=><div key={metric.label} className="min-w-0"><dt className="text-sm text-muted">{metric.label}</dt><dd className="mt-1 text-2xl font-semibold tabular-nums">{metric.value}</dd></div>)}
       </dl>
       </header>
-      <nav aria-label={st("profile")} className="flex flex-wrap gap-2 mb-5">
-        {[["#student-learning",history("title")],["#student-ratings",st("chessProfile")],["#student-contacts",t("contacts")],["#student-progress",t("progress")]].map(([href,label])=><a key={href} href={href} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm text-primary">{label}</a>)}
-      </nav>
-      <section id="student-learning" className="scroll-mt-4 space-y-4 mb-6">
-      {!student.archived_at&&<NextStudentLesson db={supabase} teacherId={user.id} studentId={id} timezone={policy.timezone}/>}
+<WorkspaceViews label={st("profile")} views={[
+{id:"student-overview",label:v("overview"),aliases:["learner-evidence"],content:<>
+{!student.archived_at&&<NextStudentLesson db={supabase} teacherId={user.id} studentId={id} timezone={policy.timezone}/>}
       <CoachBriefingPanel key={id} studentId={id} />
       <LearnerEvidencePanel evidence={learnerEvidence} />
-      <UnifiedLessonHistoryPanel key={id} fixedStudentId={id}/>
+      <StudentInfoCard
+        studentId={id}
+        initialLevel={student.level ?? null}
+        initialBirthdate={student.birthdate ?? null}
+        initialPracticeStartDate={student.practice_start_date ?? null}
+        createdAt={student.created_at}
+        initialDefaultRateCents={student.default_rate_cents ?? null}
+        initialTravelFeeCents={student.travel_fee_cents ?? null}
+      />
+</>},
+{id:"student-learning",label:history("title"),content:<>
+<UnifiedLessonHistoryPanel key={id} fixedStudentId={id}/>
       <MaterialHistoryPanel fixedStudentId={id}/>
       <StudentTrainingPlansPanel studentId={id} />
       <StudentLessonNotes key={id} notes={lessonNotes} timezone={policy.timezone} />
       <StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes ?? ""}/>
-      </section>
-      <section id="student-ratings" className="scroll-mt-4 space-y-3 mb-6">
-      <StudentChessProfileEditor key={id}
+</>},
+{id:"student-ratings",label:st("chessProfile"),aliases:["automatic-ratings"],content:<>
+<StudentChessProfileEditor key={id}
         studentId={id}
         initialAliases={student.name_aliases ?? []}
         initialStrength={student.strength ?? null}
@@ -192,20 +204,14 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <StudentAutomaticRatingsPanel studentId={id} />
       <StudentRatingHistoryPanel studentId={id} />
       <StudentFederationsPanel studentId={id} />
-      </section>
-      <StudentInfoCard
-        studentId={id}
-        initialLevel={student.level ?? null}
-        initialBirthdate={student.birthdate ?? null}
-        initialPracticeStartDate={student.practice_start_date ?? null}
-        createdAt={student.created_at}
-        initialDefaultRateCents={student.default_rate_cents ?? null}
-        initialTravelFeeCents={student.travel_fee_cents ?? null}
-      />
-      <StudentContactsPanel studentId={id} />
+</>},
+{id:"student-relationships",label:t("contacts"),aliases:["student-contacts"],content:<>
+<StudentContactsPanel studentId={id} />
       <StudentBillingAssignmentsPanel studentId={id} workplaces={sharingWorkplaces}/>
       <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
-      <CreditPackagesCard
+</>},
+{id:"student-finance",label:v("finance"),content:<>
+<CreditPackagesCard
         studentId={id}
         hasBillingAccount={!payerReadError&&creditWorkplaces.length>0}
         workplaces={creditWorkplaces}
@@ -228,15 +234,18 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         durationRates={policy.duration_rate_cents}
         rateBasis={policy.rate_basis}
       />
-
-      <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
-
-      <h2 id="student-progress" className="scroll-mt-4 text-lg font-semibold mb-3">{t("progress")}</h2>
+</>},
+{id:"student-progress",label:t("progress"),content:<>
+<h2  className="scroll-mt-4 text-lg font-semibold mb-3">{t("progress")}</h2>
       <div className="mb-8">
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
       </div>
       <ChessLearningPanel fixedStudentId={id} />
-      </article>}/>
+</>},
+{id:"student-reports",label:nav("reports"),content:<>
+<LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
+</>}
+]}/>      </article>}/>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
@@ -9,6 +10,8 @@ export async function generateMetadata(){const t=await getTranslations("teacherS
 
 export default async function TeacherSettingsPage() {
   const t=await getTranslations("teacherSettingsPage");
+  const v=await getTranslations("workspaceViews");
+  const nav=await getTranslations("nav");
   const supabase = await createClient();
   const {
     data: { user },
@@ -35,11 +38,17 @@ export default async function TeacherSettingsPage() {
         </p>
       </div>
 
-      <div className="space-y-6">
-        <BusinessSettingsForm policy={clientPolicy} />
-        <PolicySettings policy={clientPolicy} defaultOpen />
-        <BillingSettingsForm policy={clientPolicy} />
-      </div>
+      <WorkspaceViews label={t("title")} views={[
+{id:"teaching-policy",label:v("policy"),content:<>
+<BusinessSettingsForm policy={clientPolicy}/>
+</>},
+{id:"scheduling-policy",label:nav("calendar"),content:<>
+<PolicySettings policy={clientPolicy} defaultOpen/>
+</>},
+{id:"billing-policy",label:nav("billing"),content:<>
+<BillingSettingsForm policy={clientPolicy}/>
+</>}
+]}/>
     </div>
   );
 }

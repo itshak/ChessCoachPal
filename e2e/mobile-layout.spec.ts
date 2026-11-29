@@ -63,6 +63,7 @@ test.describe("mobile layout", () => {
 
     try {
       await page.goto("/students");
+    await page.getByTestId("add-student-open").click();
       await page.getByPlaceholder("Student name").fill(longName);
       await page.getByRole("button", { name: "Add Student" }).click();
       const studentLink = page.getByRole("link", {
@@ -159,7 +160,7 @@ test.describe("mobile layout", () => {
 
     for (const width of MOBILE_WIDTHS) {
       await page.setViewportSize({ width, height: 812 });
-      await page.goto("/learning");
+      await page.goto("/learning#learning-records");
       await expect(
         page.getByRole("heading", { name: "Chess learning" })
       ).toBeVisible();
@@ -176,6 +177,7 @@ test.describe("mobile layout", () => {
     await page.setViewportSize({width:360,height:812});
     await signInAsTeacher(page);
     await page.goto("/students");
+    await page.getByTestId("add-student-open").click();
     await page.getByPlaceholder("Student name").fill(name);
     await page.getByRole("button",{name:"Add Student"}).click();
     const studentLink=page.getByRole("link",{name:new RegExp("^"+name)});

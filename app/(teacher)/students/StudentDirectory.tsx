@@ -25,7 +25,7 @@ interface StudentListRow {
 export async function StudentDirectory({
   searchParams, selectedId,
 }: {
-  searchParams: Promise<{ show?: string; q?: string }>;
+  searchParams: Promise<{ show?: string; q?: string; add?: string }>;
   selectedId?: string;
 }) {
   const t=await getTranslations("students");
@@ -47,8 +47,7 @@ export async function StudentDirectory({
     return "/students" + (q.size ? "?" + q.toString() : "");
   };
   const clearHref=showArchived ? "/students?show=archived" : "/students";
-  const layoutClass=selectedId ? "min-w-0" : "grid min-w-0 grid-cols-1 lg:grid-cols-3 gap-6";
-  const listClass=selectedId ? "min-w-0" : "min-w-0 lg:col-span-2";
+  const addHref=filterHref(showArchived)+(filterHref(showArchived).includes("?")?"&":"?")+"add=1";
   const detailHref = (id: string) => filterHref(showArchived).replace("/students", `/students/${id}`);
   // The roster opts into selected workplace context; global identity
   // choosers keep their existing unscoped list.
@@ -87,10 +86,15 @@ export async function StudentDirectory({
   ]);
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;
 
+  if(!selectedId && params.add==="1")return <div className="ccp-focused-page space-y-5">
+    <header className="ccp-page-heading"><h1>{t("addButton")}</h1><Link href={filterHref(showArchived)} className="ccp-quiet-action">{common("back")}</Link></header>
+    <AddStudentForm returnHref={filterHref(showArchived)}/>
+  </div>;
   return (
     <div>
-      <div className="mb-6">
+      <div className="ccp-page-heading mb-4">
         {selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold ccp-mobile-sr-only">{t("title")}</h1>}
+        {!selectedId && !showArchived && <Link href={addHref} data-testid="add-student-open" className="ccp-primary-action">{t("addButton")}</Link>}
         <p className="text-xs text-muted mt-2">
           {showArchived ? (
             <Link href={filterHref(false)} className="text-primary font-semibold">
@@ -125,11 +129,10 @@ export async function StudentDirectory({
       )}
       {rosterError && <p role="alert" className="mb-4 text-sm text-error">{rosterError}</p>}
 
-      <div className={layoutClass}>
-        <div className={listClass}>
+      <div className="min-w-0">
+        <div className="min-w-0">
           {rosterError ? null : !students.length ? (
-            <Card className="text-center text-muted py-12">
-              <div className="text-4xl mb-3">👋</div>
+            <Card className="ccp-empty-state text-muted py-5">
               <p className="text-lg">
                 {query ? common("noResults") : showArchived ? t("noArchived") : t("noStudents")}
               </p>
@@ -139,7 +142,7 @@ export async function StudentDirectory({
             </Card>
           ) : (
             <StudentDirectoryScroll ownerId={user.id} scopeKey={JSON.stringify([workplaceId,showArchived,query])}>
-            <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-col divide-y divide-border">
               {students.map((student) => {
                 const age =
                   student.birthdate != null
@@ -156,11 +159,11 @@ export async function StudentDirectory({
                     aria-current={current}
                     id={"student-row-"+student.id}
                     data-student-directory-id={student.id}
-                    className="block min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-primary"
+                    className="block min-w-0 rounded-lg ccp-student-link focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <Card
                       padding="sm"
-                      className={rowClass}
+                      className={rowClass+" !border-0 !rounded-none !bg-transparent ccp-student-list-row"}
                     >
                       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
                         <div className="min-w-0 flex-1">
@@ -192,10 +195,7 @@ export async function StudentDirectory({
           )}
         </div>
 
-        {!selectedId && <details open className="self-start rounded-xl border border-border bg-surface p-4">
-          <summary className="min-h-11 cursor-pointer font-semibold">{t("addButton")}</summary>
-          <div className="pt-3"><AddStudentForm /></div>
-        </details>}
+
       </div>
     </div>
   );

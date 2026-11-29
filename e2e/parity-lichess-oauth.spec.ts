@@ -117,7 +117,7 @@ test("PARITY:PARITY-lichess-oauth-provider-consent authenticates browser PKCE an
 
     const unsafeReturn=await page.request.get("/api/lichess/connect?mode=read&returnTo=https://example.com");
     expect(unsafeReturn.status()).toBe(400);
-    await page.goto("/account");
+    await page.goto("/account#connections");
     const accountLichess=page.getByRole("region",{name:"Lichess study connection"});
     await expect(accountLichess.getByRole("link",{name:"Connect Lichess studies (read-only)"}))
       .toHaveAttribute("href","/api/lichess/connect?mode=read&returnTo=account");
@@ -148,7 +148,7 @@ test("PARITY:PARITY-lichess-oauth-provider-consent authenticates browser PKCE an
     await accountLichess.getByRole("link",{name:/Enable study publishing/}).click();
     await page.waitForURL(u=>u.pathname==="/account"&&u.searchParams.get("lichess")==="connected");
     await expect(accountLichess).toContainText("study:write");
-    await page.goto("/learning");
+    await page.goto("/learning#source-connection");
     const materialsLichess=page.getByRole("region",{name:"Lichess study connection"});
     await expect(materialsLichess).toContainText("Connected as mockchesscoach");
     await expect(materialsLichess.getByRole("button",{name:"Disconnect Lichess"})).toBeVisible();

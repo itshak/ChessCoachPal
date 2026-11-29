@@ -66,7 +66,7 @@
 
 /* A material selection is a dedicated mobile reading/editing screen, not a
    detail block followed by unrelated provider and evidence panels. */
-@media(max-width:799px){.ccp-learning-page:has(.ccp-master-detail[data-mobile-detail=true]) > :not(#material-library){display:none;}}
+@media(max-width:799px){.ccp-learning-page:has(.ccp-master-detail[data-mobile-detail=true]) > h1,.ccp-learning-page:has(.ccp-master-detail[data-mobile-detail=true]) > .ccp-workspace-views > .ccp-view-nav{display:none;}}
 
 /* Keep actionable evidence readable, compress quiet review categories without
    hiding warnings, controls, or already verified daily-review deep links. */
@@ -80,3 +80,17 @@
 .ccp-invoice-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;min-height:56px;}
 .ccp-invoice-row .ccp-invoice-amount{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 12px;min-width:0;}
 @media(max-width:480px){.ccp-invoice-row{grid-template-columns:minmax(0,1fr);gap:6px;}.ccp-invoice-row .ccp-invoice-amount{justify-content:space-between;}}
+
+.ccp-primary-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:8px;background:var(--color-primary);color:var(--color-background);font-size:14px;font-weight:650;text-decoration:none;}
+.ccp-empty-state{border-style:dashed;background:transparent;text-align:start;}
+.ccp-student-link[aria-current=page]{background:color-mix(in srgb,var(--color-primary) 12%,transparent);}
+.ccp-student-link:hover{background:var(--color-surface-dim);}
+.ccp-workspace-views{min-width:0;}
+.ccp-view-nav{display:flex;gap:4px 12px;flex-wrap:wrap;border-block-end:1px solid var(--color-border-subtle);margin-block:12px 20px;}
+.ccp-view-nav a{display:flex;align-items:center;min-height:44px;padding:4px 10px;border-block-end:2px solid transparent;color:var(--color-muted);font-size:14px;font-weight:500;overflow-wrap:anywhere;}
+.ccp-view-nav a[aria-current=page]{border-block-end-color:var(--color-primary);color:var(--color-primary);font-weight:650;}
+.ccp-view-content{min-width:0;display:grid;gap:20px;scroll-margin-top:100px;align-content:start;}
+.ccp-view-content > *{min-width:0;}
+.ccp-disclosure{border-block-end:1px solid var(--color-border-subtle);padding-block:8px;}
+.ccp-disclosure>summary{cursor:pointer;min-height:44px;align-content:center;color:var(--color-muted);font-size:14px;font-weight:500;}
+.ccp-disclosure[open]>summary{margin-block-end:12px;color:var(--color-foreground);}

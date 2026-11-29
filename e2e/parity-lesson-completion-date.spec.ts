@@ -56,7 +56,7 @@ isolatedTeacherTest("PARITY: lesson completion dates use the frozen or owned wor
  expect(source).toEqual(expect.arrayContaining([
   {id:ordinaryId,local_timezone:null},{id:frozen.id,local_timezone:frozen.timeZone},
  ]));
- await page.goto("/coaching");
+ await page.goto("/coaching#lesson-completion");
  await expect(page.locator("html")).toHaveAttribute("lang","ru");
  expect(await page.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("Pacific/Honolulu");
  const chooser=page.getByRole("combobox",{name:"Занятие для завершения",exact:true});

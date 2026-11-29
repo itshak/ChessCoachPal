@@ -66,6 +66,7 @@ function Picker({value,onPick,refresh,allowRoot=false,exclude,disabled=false,inc
  value:LibraryCollection|null;onPick:(c:LibraryCollection|null)=>void;refresh:number;allowRoot?:boolean;exclude?:string;disabled?:boolean;includeArchived?:boolean;canSelect?:(c:LibraryCollection)=>boolean;emptyLabel?:string;
 }){
  const t=useTranslations("materialLibrary");
+ const more=useTranslations("workspaceViews");
  const [query,setQuery]=useState(""),[open,setOpen]=useState(false);
  return <div className="space-y-2 min-w-0">
   <button type="button" className={btn} disabled={disabled} aria-expanded={open} onClick={()=>setOpen(!open)}>
@@ -275,7 +276,9 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
    <button type="button" className={btn} disabled={locked} onClick={()=>begin("create")}>{t("create")}</button>
    {active&&<>{(["rename","move","archive"] as const).map(m=><button type="button" className={btn} key={m} disabled={locked} onClick={()=>begin(m)}>{t(m)}</button>)}</>}
    {current?.archivedAt&&<button type="button" className={btn} disabled={locked} onClick={()=>begin("restore")}>{t("restore")}</button>}
+   <details className="ccp-disclosure"><summary>{more("collectionTools")}</summary><ContextActions>
    {(["templates","bulk","import","export"] as const).map(m=><button type="button" className={btn} key={m} disabled={locked} onClick={()=>begin(m)}>{t(m)}</button>)}
+   </ContextActions></details>
   </ContextActions>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {error&&!editor&&<button type="button" className={btn} onClick={()=>{onChanged();if(current)void libraryCall<{collection:LibraryCollection}>("collection_get",{id:current.id}).then(x=>onView({...view,collection:x.collection})).catch(()=>onView({view:"all"}));setError("");}}>{t("refresh")}</button>}

@@ -47,7 +47,7 @@ test("PARITY:PARITY-professional-period-end-review finds fixed unposted amounts 
  expect((await page.request.get(path(scope)+"&currency=USD")).status()).toBe(400);
 
  await page.setViewportSize({width:320,height:780});
- await page.goto("/billing");
+ await page.goto("/billing#ledger");
  await page.getByRole("button",{name:"Review month-end settlement"}).click();
  const panel=page.getByRole("region",{name:"Month-end settlement"});
  await panel.getByLabel("Workplace").selectOption(workplaceId);

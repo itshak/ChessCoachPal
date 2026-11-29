@@ -94,6 +94,7 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
       .toBe("VALIDATION_ERROR");
     await compare("",{},counters(a,1,1,1)); // Read-only overrides did not persist.
     await page.goto("/dashboard");
+    await page.getByText("Administration",{exact:true}).click();
     for(const label of ["Active students","Workplaces","Class groups"]){
       const card=page.getByText(label,{exact:true}).locator("..");
       await expect(card.getByText("1",{exact:true})).toBeVisible();
@@ -111,7 +112,7 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
       await expect(countLink).toBeFocused();
       await countLink.press("Enter");
       await expect(page).toHaveURL(/\/schedule$/);
-      await expect(page.locator("#global-workplace-switch")).toHaveValue(selectedId);
+      await expect(page.locator("#global-workplace-switch")).toHaveAttribute("data-selected-workplace",selectedId);
     };
     await openSchedule(1,a);
     expect((await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBe(a);
@@ -122,6 +123,7 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
       selectedWorkplaceId:null,expectedSelectedWorkplaceId:a,confirmed:true,
     })).error).toBeUndefined();
     await page.goto("/dashboard");
+    await page.getByText("Administration",{exact:true}).click();
     await openSchedule(4,"all");
     await page.getByRole("button",{name:"Private session"}).click();
     await expect(page.getByRole("heading",{name:"Schedule an individual chess lesson"}).locator("..").locator("select").nth(1)).toHaveValue("");

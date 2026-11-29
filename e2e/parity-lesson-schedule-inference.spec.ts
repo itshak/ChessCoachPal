@@ -304,7 +304,7 @@ test("PARITY:PARITY-website-reviewer-date-only-form-commits-matching-roster",asy
  const date="2066-01-06";
  for(const studentId of students)
   await createSlot(call,workplaceId,studentId,"16:00",date,60);
- await page.goto("/coaching");
+ await page.goto("/coaching#lesson-capture");
  await expect(page.getByRole("heading",{
   name:"Capture a lesson from student names",
  })).toBeVisible();

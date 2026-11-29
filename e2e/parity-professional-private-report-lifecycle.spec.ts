@@ -143,7 +143,7 @@ test("PARITY:PARITY-professional-private-report-lifecycle reviews, replaces and 
    await seen(second,0);
    await seen(third,1);
    await page.setViewportSize({width:320,height:820});
-   await page.goto("/students/"+studentId);
+   await page.goto("/students/"+studentId+"#student-reports");
    await page.getByText("Learner report preview",{exact:true}).click();
    const panel=page.locator("details").filter({hasText:"Learner report preview"});
    await panel.getByRole("button",{name:"Saved private reports",exact:true}).click();

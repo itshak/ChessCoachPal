@@ -536,7 +536,7 @@ test("PARITY:PARITY-history-import-form shows actual workplace choices and recov
  // Regression: the same-origin website POST must work with an explicit Origin
  // while cross-origin cookie requests remain forbidden. Coolify publishes
  // NEXT_PUBLIC_SITE_URL, which the server must prefer to its internal URL.
- await page.goto("/account");
+ await page.goto("/account#data-management");
  const origin=new URL(page.url()).origin;
  const allowed=await page.request.post("/api/agent/v1",{
   headers:{Origin:origin},data:{action:"workplaces.list"},
@@ -555,7 +555,7 @@ test("PARITY:PARITY-history-import-form shows actual workplace choices and recov
   status:503,contentType:"application/json",
   body:JSON.stringify({error:"Synthetic student roster outage"}),
  }));
- await page.goto("/account");
+ await page.goto("/account#data-management");
  await expect(workplace.locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
  await expect(student.locator(`option[value="${studentId}"]`)).toHaveCount(0);
  await expect(panel.getByRole("alert")).toHaveCount(1);

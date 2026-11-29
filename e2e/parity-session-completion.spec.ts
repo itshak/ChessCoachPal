@@ -194,7 +194,7 @@ test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays
 test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner approval",async({page,request})=>{
  const call=await delegatedTool(page,request);
  const ctx=await fixture(call);
- await page.goto("/coaching");
+ await page.goto("/coaching#lesson-completion");
  const panel=page.locator('section[aria-label="Complete coaching lesson"]');
  await expect(panel).toBeVisible();
  await panel.getByLabel("Lesson to complete").selectOption(ctx.sessionId);

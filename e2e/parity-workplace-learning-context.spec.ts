@@ -1,3 +1,4 @@
+import {switchWorkplace} from "./helpers/workplace-switcher";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -55,7 +56,7 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
    dueOn:null,requestId:randomUUID(),confirmed:true,
   });
   expect(assignment.error).toBeUndefined();
-  await page.goto("/learning");
+  await page.goto("/learning#material-history");
   const history=page.getByRole("region",{name:"Material learning history"});
   const historyVenue=history.getByLabel("Workplace (optional)");
   const related=page.getByRole("combobox",{name:"Related coaching lesson"});
@@ -64,10 +65,13 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   const materialPicker=homework.getByRole("combobox").nth(1);
   const option=(picker:typeof related,value:string)=>picker.locator('option[value="'+value+'"]');
   const expectSchool=async()=>{
-   await expect(page.locator("#global-workplace-switch")).toHaveValue(school);
+   await expect(page.locator("#global-workplace-switch")).toHaveAttribute("data-selected-workplace",school);
+   await page.goto("/learning#material-history");
    await expect(historyVenue).toHaveValue(school);
+   await page.goto("/learning#learning-records");
    await expect(option(related,schoolLesson)).toHaveCount(1);
    await expect(option(related,privateLesson)).toHaveCount(0);
+   await page.goto("/learning#assignments");
    await expect(option(studentPicker,studentId)).toHaveCount(1);
    await expect(option(studentPicker,privateStudentId)).toHaveCount(0);
    await expect(option(materialPicker,materialId)).toHaveCount(1);
@@ -91,23 +95,30 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   const coaching=page.getByRole("link",{name:"Lessons",exact:true}).first();
   await coaching.click();
   await expect(page).toHaveURL(/\/coaching$/);
+  await page.goto("/coaching#coaching-learning");
   await expect(historyVenue).toHaveValue(school);
   await expect(option(related,schoolLesson)).toHaveCount(1);
   await expect(option(related,privateLesson)).toHaveCount(0);
   await page.getByRole("link",{name:"Training & Materials",exact:true}).first().click();
   await expect(page).toHaveURL(/\/learning$/);
   await expectSchool();
-  await page.locator("#global-workplace-switch").selectOption(privateId);
+  await switchWorkplace(page,privateId);
+  await page.goto("/learning#material-history");
   await expect(historyVenue).toHaveValue(privateId);
+  await page.goto("/learning#learning-records");
   await expect(option(related,privateLesson)).toHaveCount(1);
   await expect(option(related,schoolLesson)).toHaveCount(0);
+  await page.goto("/learning#assignments");
   await expect(option(studentPicker,studentId)).toHaveCount(1);
   await expect(option(studentPicker,privateStudentId)).toHaveCount(1);
   await expect(option(materialPicker,materialId)).toHaveCount(1);
-  await page.locator("#global-workplace-switch").selectOption("all");
+  await switchWorkplace(page,"all");
+  await page.goto("/learning#material-history");
   await expect(historyVenue).toHaveValue("");
+  await page.goto("/learning#learning-records");
   await expect(option(related,schoolLesson)).toHaveCount(1);
   await expect(option(related,privateLesson)).toHaveCount(1);
+  await page.goto("/learning#assignments");
   await expect(option(studentPicker,privateStudentId)).toHaveCount(1);
   await expect(option(materialPicker,materialId)).toHaveCount(1);
   const actual=await admin.from("training_assignments").select("id",{count:"exact",head:true}).eq("teacher_id",teacherId);

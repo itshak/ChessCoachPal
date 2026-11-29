@@ -128,7 +128,7 @@ test("PARITY:PARITY-earnings-summary displays exact posted, applied and outstand
   expect(unpaid.obligations.reduce((sum,row)=>sum+row.amount_cents,0)).toBe(72000);
   expect(unpaid.payments).toEqual([]);
   await report({obligationCount:4,grossPostedCents:72000,correctedPostedCents:72000,netAllocatedReceivedCents:0,outstandingCents:72000});
-  await page.goto("/billing");
+  await page.goto("/billing#ledger");
   const panel=page.getByRole("region",{name:"Posted coaching earnings"});
   await expect(panel.getByRole("status")).toBeEmpty();
   await panel.getByLabel("Workplace for earnings").selectOption(workplaceId);

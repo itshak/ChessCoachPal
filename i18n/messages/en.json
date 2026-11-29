@@ -1,10 +1,40 @@
 {
+  "workspaceViews": {
+    "completeLesson": "Complete lesson",
+    "recordLesson": "Record lesson",
+    "noAttention": "No actionable exceptions in the loaded records.",
+
+    "leaveDraft": "Leave this view? Unsaved edits may be lost.",
+    "review": "Review records",
+    "finance": "Financial records",
+    "security": "Security",
+    "preferences": "Preferences",
+    "data": "Data management",
+    "sources": "Sources",
+    "assignments": "Assignments",
+    "policy": "Policy",
+    "management": "Manage",
+    "history": "History",
+    "overview": "Overview",
+    "personal": "Profile",
+    "slots": "Recurring slots",
+    "makeup": "Make-up lessons",
+    "ledger": "Ledger",
+    "invoice": "Invoices",
+    "collectionTools": "Collection tools",
+    "sourceSearch": "Study search",
+    "sourceEvidence": "Study and position evidence",
+    "publish": "Publish puzzles",
+    "sourceConnection": "Source connection",
+    "administration": "Administration"
+  },
   "language": {
     "label": "Interface language",
     "failed": "Could not change the language. Try again.",
     "hint": "Choose the language used in the app."
   },
   "nav": {
+    "connections": "Connections",
     "home": "Home",
     "capture": "Capture",
     "searchPages": "Find pages",

@@ -1,3 +1,4 @@
+import {switchWorkplace} from "./helpers/workplace-switcher";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -81,11 +82,14 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     await expect(page.getByText(firstStudentName,{exact:true})).toBeVisible();
     await expect(page.getByText(secondStudentName,{exact:true})).toHaveCount(0);
     await page.goto("/dashboard");
+    await page.locator("details").filter({has:page.locator("summary").getByText("Administration",{exact:true})}).locator("summary").click();
     await expect(page.getByText(firstStudentName,{exact:true})).toBeVisible();
     await expect(page.getByText(secondStudentName,{exact:true})).toHaveCount(0);
-    await page.goto("/coaching");
+    await page.goto("/coaching#coaching-admin");
     await expect(page.getByTestId("coaching-workplace-select")).toHaveValue(aId);
+    await page.goto("/coaching#coaching-reports");
     await expect(page.getByTestId("report-workplace-select")).toHaveValue(aId);
+    await page.goto("/coaching#lesson-history");
     await expect(page.getByTestId("history-workplace-select")).toHaveValue(aId);
     const siteA=await page.request.get("/api/teacher/workplace-context");
     expect((await siteA.json()).selectedWorkplaceId).toBe(aId);
@@ -108,9 +112,11 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     await page.goto("/students");
     await expect(page.getByText(secondStudentName,{exact:true})).toBeVisible();
     await expect(page.getByText(firstStudentName,{exact:true})).toHaveCount(0);
-    await page.goto("/coaching");
+    await page.goto("/coaching#coaching-admin");
     await expect(page.getByTestId("coaching-workplace-select")).toHaveValue(bId);
+    await page.goto("/coaching#coaching-reports");
     await expect(page.getByTestId("report-workplace-select")).toHaveValue(bId);
+    await page.goto("/coaching#lesson-history");
     await expect(page.getByTestId("history-workplace-select")).toHaveValue(bId);
     const toolRead=await call("ccp_workplace_context_get",{});
     expect(toolRead.error).toBeUndefined();
@@ -124,9 +130,9 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
 
     await page.goto("/dashboard");
     const switcher=page.locator("#global-workplace-switch");
-    await expect(switcher).toHaveValue(bId);
-    await switcher.selectOption("all");
-    await expect(switcher).toHaveValue("all");
+    await expect(switcher).toHaveAttribute("data-selected-workplace",bId);
+    await switchWorkplace(page,"all");
+    await expect(switcher).toHaveAttribute("data-selected-workplace","all");
     await expect.poll(async()=>{
       const response=await page.request.get("/api/teacher/workplace-context");
       return (await response.json()).selectedWorkplaceId;
@@ -160,10 +166,12 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     expect(browserFallback.status()).toBe(200);
     expect(await browserFallback.json()).toEqual(fallback.data);
     await page.goto("/students");
-    await expect(switcher).toHaveValue("all");
-    await expect(switcher.locator('option[value="'+archivedId+'"]')).toHaveCount(0);
+    await expect(switcher).toHaveAttribute("data-selected-workplace","all");
+    await switcher.click();
+    await expect(page.locator('[data-workplace-option="'+archivedId+'"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await expect(page.getByText("Previous workplace unavailable. Showing all workplaces.",{exact:true})).toBeVisible();
-    await switcher.selectOption(aId);
+    await switchWorkplace(page,aId);
     await expect.poll(async()=>(await call("ccp_workplace_context_get",{})).data)
       .toMatchObject({selectedWorkplaceId:aId,selectionWasStale:false});
     await expect(page.getByText("Previous workplace unavailable. Showing all workplaces.",{exact:true})).toHaveCount(0);

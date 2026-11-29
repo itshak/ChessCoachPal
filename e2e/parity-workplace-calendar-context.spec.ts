@@ -88,17 +88,19 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await expect(page.getByText(startOfWeek(venueToday)+" – "+addDays(startOfWeek(venueToday),6),{exact:true})).toBeVisible();
   await expect(page.getByRole("link",{name:"Teacher settings"})).toBeVisible();
 
+  await page.goto("/schedule#recurring-slots");
   await page.getByRole("button",{name:"Add weekly slot"}).click();
   await expect(page.getByLabel("Starts on",{exact:true})).toHaveValue(venueToday);
   await expect(page.locator("label").filter({hasText:"Weekday"}).locator("select")).toHaveValue(String(new Date(venueToday+"T12:00:00Z").getUTCDay()));
   // Close the recurring draft before opening a private draft; neither is saved.
-  await page.goto("/schedule");
+  await page.goto("/schedule#makeup");
   await expect(page.getByText(formatLessonDate(missedInstant,"UTC","short"),{exact:false})).toBeVisible();
   await page.getByRole("button",{name:"Book make-up"}).click();
   const makeup=page.getByRole("heading",{name:/Make-up lesson for/}).locator("..");
   await expect(makeup.locator("select")).toHaveValue(workplaceId);
   await expect(makeup.locator('input[type="date"]')).toHaveValue(venueToday);
   await makeup.getByRole("button",{name:"Cancel",exact:true}).click();
+  await page.goto("/schedule#calendar");
   await page.getByRole("button",{name:"Private session"}).click();
   await expect(fields.venue).toHaveValue(workplaceId);
   await expect(fields.date).toHaveValue(venueToday);

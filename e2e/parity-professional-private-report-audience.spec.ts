@@ -125,7 +125,7 @@ test("PARITY:PARITY-professional-private-report-audience explicitly approves a s
     requestId:randomUUID(),reviewDigest:initial.data.reviewDigest,confirmed:true}});
    expect(wrongOrigin.status()).toBe(403);
    await page.setViewportSize({width:320,height:820});
-   await page.goto("/students/"+studentId);
+   await page.goto("/students/"+studentId+"#student-reports");
    await page.getByText("Learner report preview",{exact:true}).click();
    const panel=page.locator("details").filter({hasText:"Learner report preview"});
    await panel.getByRole("button",{name:"Saved private reports",exact:true}).click();

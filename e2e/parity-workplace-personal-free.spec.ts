@@ -141,7 +141,7 @@ test("PARITY: signed owner deletion of an empty selected workplace falls back to
       selectionWasStale:false,workplaces:[{id:expect.any(String)}]});
     expect(mcp.data.workplaces[0].id).not.toBe(id);
     await page.goto("/dashboard");
-    await expect(page.locator("#global-workplace-switch")).toHaveValue("all");
+    await expect(page.locator("#global-workplace-switch")).toHaveAttribute("data-selected-workplace","all");
     expect((await call("ccp_dashboard_summary",{})).data).toMatchObject({workplaceId:null,scopedWorkplaceCount:1});
   }finally{await cleanup();}
 });

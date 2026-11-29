@@ -181,7 +181,7 @@ test("serves a push-capable service worker", async ({ request }) => {
 test("renders a usable push control when the build has push enabled", async ({ page }) => {
   test.skip(!prodBuild, prodOnly);
   await signInAsTeacher(page);
-  await page.goto("/account");
+  await page.goto("/account#preferences");
 
   const control = page.getByText(/Push notifications on this device/i);
   if ((await control.count()) === 0) return; // built without a VAPID key

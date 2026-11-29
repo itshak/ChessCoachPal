@@ -1,3 +1,4 @@
+import {WorkspaceViews} from "@/components/ui/workspace-views";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {resolveRequestLocale} from "@/i18n/server";
@@ -23,8 +24,11 @@ export async function generateMetadata(){
   return {title:t("heading")};
 }
 
-export default async function AccountPage() {
+export default async function AccountPage({searchParams}:{searchParams:Promise<{lichess?:string}>}) {
+  const connectionsView="connections";
+  const providerReturn=(await searchParams).lichess!==undefined;
   const t=await getTranslations("account");
+  const v=await getTranslations("workspaceViews");
   const supabase = await createClient();
   const {
     data: { user },
@@ -90,8 +94,9 @@ export default async function AccountPage() {
 
       {limitBanner}
 
-      <div className="space-y-6">
-        <AccountSettings
+<WorkspaceViews label={t("heading")} initialView={providerReturn?connectionsView:undefined} views={[
+{id:"profile",label:t("profile"),content:<>
+<AccountSettings
           initialName={teacher?.display_name ?? ""}
           initialAvatarUrl={teacher?.avatar_url ?? null}
           currentEmail={accountEmail}
@@ -100,17 +105,21 @@ export default async function AccountPage() {
         >
           {hostingSection}
         </AccountSettings>
-        <AccountMfaSettings />
-
-        <div id="lichess-connection">
+</>},
+{id:"security",label:v("security"),content:<>
+<AccountMfaSettings/>
+</>},
+{id:"connections",label:t("connections"),aliases:["lichess-connection"],content:<>
+<div id="lichess-connection">
           <LichessConnectionPanel returnTo="account" />
         </div>
 
         {teacher?.calendar_token && (
           <TeacherCalendarFeed token={teacher.calendar_token} />
         )}
-
-        <NotificationSettingsForm
+</>},
+{id:"preferences",label:v("preferences"),aliases:["optional-ai-credentials"],content:<>
+<NotificationSettingsForm
           policy={clientPolicy}
           accountEmail={accountEmail}
           pushConfigured={isPushConfigured()}
@@ -122,7 +131,9 @@ export default async function AccountPage() {
             masked: maskSecret(policy.ai_api_key),
           }}
         />
-        <SpreadsheetImportSettings
+</>},
+{id:"data-management",label:v("data"),aliases:["historical-attendance-import", "bulk-student-lifecycle"],content:<>
+<SpreadsheetImportSettings
           aiConfigured={
             policy.ai_provider !== "none" && Boolean(policy.ai_api_key)
           }
@@ -130,7 +141,8 @@ export default async function AccountPage() {
         <HistoricalAttendanceImportPanel />
         <BulkStudentLifecyclePanel />
         <DataTransferSettings />
-      </div>
+</>}
+]}/>
     </div>
   );
 }

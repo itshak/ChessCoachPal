@@ -53,7 +53,7 @@ test("PARITY: workplace coach estimates respect a frozen effective group without
  expect(refused.error?.code).toBe("GROUP_AGREEMENT_REVIEW_REQUIRED");
  expect(refused.error?.message).toContain("resolve the overlap");
 
- await page.goto("/billing");
+ await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
  await panel.getByLabel("Agreement and revision").selectOption(regional.id);
  await panel.getByLabel("Period start",{exact:true}).fill(day);

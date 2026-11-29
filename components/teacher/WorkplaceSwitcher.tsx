@@ -1,66 +1,83 @@
 "use client";
 
-import {useEffect,useId,useRef,useState} from "react";
+import {useEffect,useId,useRef,useState,useTransition} from "react";
 import {useRouter} from "next/navigation";
-import {useTranslations} from "next-intl";
+import {useLocale,useTranslations} from "next-intl";
+import Link from "next/link";
+import {Dialog} from "@ark-ui/react/dialog";
+import {Portal} from "@ark-ui/react/portal";
+import {useHasLessonDrafts} from "./LessonDraftProvider";
 
 type Workplace={id:string;name:string};
-/** Persisted teacher preference only; it never authorizes access to records. */
 export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workplaces}:{
  selectedWorkplaceId:string|null;selectionWasStale:boolean;workplaces:Workplace[];
 }){
-  const t=useTranslations("nav");
-  const router=useRouter();
-  const fallbackId=useId();
-  const [current,setCurrent]=useState(selectedWorkplaceId);
-  const [pending,setPending]=useState(false);
-  const [error,setError]=useState(false);
-  const previousSelection=useRef(selectedWorkplaceId);
-  const [lostDisplayedSelection,setLostDisplayedSelection]=useState(false);
-  useEffect(()=>{
-    const prior=previousSelection.current;
-    if(selectedWorkplaceId!==null)setLostDisplayedSelection(false);
-    else if(prior!==null)setLostDisplayedSelection(!workplaces.some(w=>w.id===prior));
-    previousSelection.current=selectedWorkplaceId;
-    setCurrent(selectedWorkplaceId);
-    setError(false);
-  },[selectedWorkplaceId,workplaces]);
-  const fallback=selectionWasStale||lostDisplayedSelection;
-  async function change(selected:string){
-    if(pending)return;
-    const desired=selected==="all"?null:selected;
-    const previous=current;
-    if(previous===desired)return;
-    setPending(true);setError(false);
-    try{
-      const response=await fetch("/api/teacher/workplace-context",{
-        method:"PUT",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({selectedWorkplaceId:desired,
-          expectedSelectedWorkplaceId:previous,confirmed:true}),
-      });
-      if(!response.ok)throw new Error("CONTEXT_CHANGE_FAILED");
-      const data=await response.json() as {selectedWorkplaceId:string|null};
-      previousSelection.current=data.selectedWorkplaceId;
-      setLostDisplayedSelection(false);
-      setCurrent(data.selectedWorkplaceId);
-      router.refresh();
-    }catch{
-      // Server owns the selection; reload rather than keeping stale UI state.
-      setError(true);setCurrent(previous);router.refresh();
-    }finally{setPending(false);}
-  }
-  return <div className="min-w-0 flex flex-col items-start gap-0.5">
-    <label htmlFor="global-workplace-switch" className="sr-only">{t("workplaceFilter")}</label>
-    <select id="global-workplace-switch" value={current??"all"}
-      onChange={event=>void change(event.target.value)} disabled={pending}
-      aria-busy={pending} aria-describedby={fallback?fallbackId:undefined} title={t("workplaceFilter")}
-      className="w-28 sm:w-36 lg:w-40 truncate rounded-lg border border-border bg-surface text-foreground px-2 py-1.5 text-xs cursor-pointer focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-60">
-      <option value="all">{t("allWorkplaces")}</option>
-      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-    </select>
-    {fallback&&<span id={fallbackId} className="max-w-40 text-[10px] text-muted" role="status">
-      {t("workplaceFilterFallback")}
-    </span>}
-    {error&&<span className="text-[10px] text-error" role="alert">{t("workplaceFilterFailed")}</span>}
-  </div>;
+ const t=useTranslations("nav"),common=useTranslations("common"),views=useTranslations("workspaceViews"),coaching=useTranslations("coaching"),locale=useLocale();
+ const router=useRouter(),hasDrafts=useHasLessonDrafts();
+ const fallbackId=useId(),errorId=useId(),trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
+ const [current,setCurrent]=useState(selectedWorkplaceId),[open,setOpen]=useState(false),[query,setQuery]=useState("");
+ const [pending,setPending]=useState(false),[refreshing,startRefresh]=useTransition(),[error,setError]=useState(false);
+ const previousSelection=useRef(selectedWorkplaceId);
+ const [lostDisplayedSelection,setLostDisplayedSelection]=useState(false);
+ useEffect(()=>{
+   const prior=previousSelection.current;
+   if(selectedWorkplaceId!==null)setLostDisplayedSelection(false);
+   else if(prior!==null)setLostDisplayedSelection(!workplaces.some(w=>w.id===prior));
+   previousSelection.current=selectedWorkplaceId;
+   setCurrent(selectedWorkplaceId);
+ },[selectedWorkplaceId,workplaces]);
+ const busy=pending||refreshing;
+ useEffect(()=>{if(!busy&&!error&&current===selectedWorkplaceId)setOpen(false);},[busy,error,current,selectedWorkplaceId]);
+ const fallback=selectionWasStale||lostDisplayedSelection;
+ const title=workplaces.find(w=>w.id===current)?.name??t("allWorkplaces");
+ const items=[{id:"all",name:t("allWorkplaces")},...workplaces];
+ const matches=items.filter(w=>w.name.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
+ async function change(selected:string){
+   if(busy)return;
+   const desired=selected==="all"?null:selected;
+   if(current===desired){setOpen(false);return;}
+   if(hasDrafts()&&!window.confirm(views("leaveDraft")))return;
+   const previous=current;
+   setPending(true);setError(false);
+   try{
+     const response=await fetch("/api/teacher/workplace-context",{
+       method:"PUT",headers:{"Content-Type":"application/json"},
+       body:JSON.stringify({selectedWorkplaceId:desired,expectedSelectedWorkplaceId:previous,confirmed:true}),
+     });
+     if(!response.ok)throw new Error("CONTEXT_CHANGE_FAILED");
+     const data=await response.json() as {selectedWorkplaceId:string|null};
+     previousSelection.current=data.selectedWorkplaceId;
+     setLostDisplayedSelection(false);
+     setCurrent(data.selectedWorkplaceId);
+     startRefresh(()=>router.refresh());
+   }catch{
+     setError(true);setCurrent(previous);startRefresh(()=>router.refresh());
+   }finally{setPending(false);}
+ }
+ const alertRole="alert" as const;
+ const described=[fallback?fallbackId:"",error?errorId:""].filter(Boolean).join(" ")||undefined;
+ return <div className="ccp-workplace-switcher">
+   <Dialog.Root open={open} onOpenChange={e=>{if(!busy){setOpen(e.open);if(e.open)setQuery("");}}}
+    closeOnEscape={!busy} closeOnInteractOutside={!busy} initialFocusEl={()=>search.current} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
+    <button ref={trigger} id="global-workplace-switch" type="button" aria-haspopup="dialog" aria-expanded={open} aria-busy={busy}
+     aria-describedby={described} data-selected-workplace={current??"all"} disabled={busy} onClick={()=>{setQuery("");setOpen(true);}}
+     className="ccp-workplace-select">
+      <span className="ccp-workplace-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h16v11H4z M9 9V5h6v4 M4 13h16 M10 13v2h4v-2"/></svg></span>
+      <span className="ccp-workplace-title"><span className="ccp-workplace-label">{t("workplaceFilter")}</span><bdi dir="auto" title={title}>{title}</bdi></span>
+      <svg className="ccp-workplace-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog">
+     <div className="ccp-dialog-header"><Dialog.Title>{t("workplaceFilter")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-icon-button" disabled={busy}>{common("close")}</Dialog.CloseTrigger></div>
+     {items.length>5&&<input ref={search} type="search" autoComplete="off" aria-label={common("search")} className="ccp-page-search" value={query} onChange={e=>setQuery(e.target.value)}/>}
+     <div className="ccp-dialog-links">{matches.map(w=><button key={w.id} type="button" className="ccp-record-row" data-workplace-option={w.id}
+      aria-pressed={w.id===(current??"all")} disabled={busy} onClick={()=>void change(w.id)}><bdi dir="auto">{w.name}</bdi>{w.id===(current??"all")&&<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6"/></svg>}</button>)}
+      {!matches.length&&<p role="status">{common("noResults")}</p>}
+     </div>
+     {error&&<p role="alert" className="text-error">{t("workplaceFilterFailed")}</p>}
+     <Link href="/coaching#manage-workplaces" onClick={()=>setOpen(false)} className="ccp-quiet-action">{coaching("workplaces")}</Link>
+    </Dialog.Content></Dialog.Positioner></Portal>
+   </Dialog.Root>
+   {fallback&&<span id={fallbackId} className="max-w-full text-xs text-muted" role="status">{t("workplaceFilterFallback")}</span>}
+   {error&&<span id={errorId} className="text-xs text-error" role={open?undefined:alertRole}>{t("workplaceFilterFailed")}</span>}
+ </div>;
 }

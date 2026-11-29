@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm";
 
-export function AddStudentForm() {
+export function AddStudentForm({returnHref}:{returnHref?:string}={}) {
   const router = useRouter();
   const t=useTranslations("students");
   const toUserError=useLocalizedApiError();
@@ -78,6 +78,7 @@ export function AddStudentForm() {
     setContactPhone("");
     setContactName("");
     setAdultSelf(false);
+    if(returnHref)router.push(returnHref);
     router.refresh();
     setLoading(false);
   }

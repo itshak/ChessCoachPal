@@ -3,7 +3,7 @@ import { signInAsTeacher } from "./helpers/auth";
 
 test("workplace report is teacher-scoped, counts group minutes once, and exports", async ({ page }) => {
   await signInAsTeacher(page);
-  await page.goto("/coaching");
+  await page.goto("/coaching#coaching-reports");
   const suffix = Date.now().toString(36);
   const action = async (name: string, payload: Record<string, unknown> = {}) => {
     const response = await page.request.post("/api/agent/v1", {

@@ -10,7 +10,8 @@ import { OnboardingTour } from "@/components/teacher/OnboardingTour";
 import { PushOwnership } from "@/components/teacher/PushOwnership";
 import { WorkspaceShell } from "@/components/ui/workspace-shell";
 import { LessonDraftProvider } from "@/components/teacher/LessonDraftProvider";
-import { TeacherNav } from "@/components/teacher/TeacherNav";
+import { TeacherUtilities } from "@/components/teacher/TeacherNav";
+import {WorkplaceSwitcher} from "@/components/teacher/WorkplaceSwitcher";
 import { TeacherThemeProvider } from "@/components/teacher/TeacherThemeProvider";
 
 /** The installed app's title bar follows the teacher theme. Reading the cookie
@@ -67,13 +68,10 @@ export default async function TeacherLayout({
     <TeacherThemeProvider>
       <PushOwnership />
       <LessonDraftProvider key={user.id}>
-      <WorkspaceShell utilities={<TeacherNav
-        teacherName={teacher?.display_name ?? user.email ?? "Teacher"}
-        avatarUrl={teacher?.avatar_url ?? null}
-        workplaces={context?.workplaces??[]}
+      <WorkspaceShell workspace={<WorkplaceSwitcher workplaces={context?.workplaces??[]}
         selectedWorkplaceId={context?.selectedWorkplaceId??null}
-        selectionWasStale={context?.selectionWasStale??false}
-      />}>
+        selectionWasStale={context?.selectionWasStale??false}/>}
+        utilities={<TeacherUtilities teacherName={teacher?.display_name ?? user.email ?? "Teacher"} avatarUrl={teacher?.avatar_url ?? null}/>}>
         {children}
       </WorkspaceShell>
       </LessonDraftProvider>

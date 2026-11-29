@@ -19,7 +19,15 @@ isolatedTeacherTest("authenticated responsive shell, page finder and screenshots
    const rect=await page.locator(".ccp-mobile-nav > *").first().boundingBox();
    expect(rect!.height).toBeGreaterThanOrEqual(44);
   }
-  await expect(page.locator("#global-workplace-switch")).toBeVisible();
+  const scope=page.locator("#global-workplace-switch");
+  await expect(scope).toBeVisible();
+  const rect=await scope.boundingBox();
+  expect(rect!.height).toBeGreaterThanOrEqual(44);
+  if(name==="desktop"){
+   const top=await page.locator(".ccp-shell-topbar").boundingBox();
+   expect(Math.abs(rect!.x+rect!.width/2-top!.x-top!.width/2)).toBeLessThanOrEqual(16);
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({path:testInfo.outputPath(`shell-${name}.png`),animations:"disabled"});
  }
  await page.locator(".ccp-mobile-nav").getByRole("link",{name:"Capture",exact:true}).click();

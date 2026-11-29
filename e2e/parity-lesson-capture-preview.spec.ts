@@ -172,7 +172,7 @@ test("PARITY:PARITY-conversational-preview-fails-closed-for-missing-duplicate-am
     expect(mcp.data).toEqual(preview);
   }
   await page.setViewportSize({width:320,height:780});
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   const capture=page.getByRole("region",{name:"Multi-student lesson capture"});
   await capture.getByLabel("Workplace / time zone").selectOption(workplaceId);
   await capture.getByLabel("Student names, one per line (1–50)").fill(shared+"\n"+names[2]);

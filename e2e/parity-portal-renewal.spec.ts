@@ -60,7 +60,7 @@ test("PARITY: exact active portal renewal invalidates old links before separatel
 
   // Current workflow has a real review/confirm UI. Simulate a lost
   // acknowledgement of one ordinary owned renewal, then exact retry.
-  await page.goto("/students/"+studentId);
+  await page.goto("/students/"+studentId+"#student-relationships");
   await page.getByRole("button",{name:"Renew grant",exact:true}).click();
   await page.getByRole("button",{name:"Review renewal",exact:true}).click();
   await expect(page.getByText(/Any existing link stops working/)).toBeVisible();
@@ -145,7 +145,7 @@ test.describe("teacher-timezone portal presentation",()=>{
    permissions:["calendar"],expiresAt:original,...key()});
   const endpoint="/api/portal-grants/"+grant.id;
 
-  await page.goto("/students/"+studentId);
+  await page.goto("/students/"+studentId+"#student-relationships");
   await expect(page.locator("html")).toHaveAttribute("lang","ru");
   const format=(iso:string,withTime:boolean)=>page.evaluate(({iso,withTime,timeZone})=>{
    const parts={year:"numeric",month:"numeric",day:"numeric"} as const;

@@ -1,10 +1,40 @@
 {
+  "workspaceViews": {
+    "completeLesson": "השלמת שיעור",
+    "recordLesson": "תיעוד שיעור",
+    "noAttention": "אין חריגות הדורשות טיפול ברשומות שנטענו.",
+
+    "leaveDraft": "לצאת מהתצוגה? שינויים שלא נשמרו עלולים ללכת לאיבוד.",
+    "review": "בדיקת רשומות",
+    "finance": "רשומות כספיות",
+    "security": "אבטחה",
+    "preferences": "העדפות",
+    "data": "ניהול נתונים",
+    "sources": "מקורות",
+    "assignments": "משימות",
+    "policy": "מדיניות",
+    "management": "ניהול",
+    "history": "היסטוריה",
+    "overview": "סקירה",
+    "personal": "פרופיל",
+    "slots": "שיעורים קבועים",
+    "makeup": "שיעורי השלמה",
+    "ledger": "יומן כספי",
+    "invoice": "חשבוניות",
+    "collectionTools": "כלי אוספים",
+    "sourceSearch": "חיפוש מחקרים",
+    "sourceEvidence": "ראיות ממחקרים ועמדות",
+    "publish": "פרסום תרגילים",
+    "sourceConnection": "חיבור למקור",
+    "administration": "ניהול"
+  },
   "language": {
     "label": "שפת הממשק",
     "failed": "לא ניתן לשנות את השפה. נסו שוב.",
     "hint": "בחרו את השפה שבה יוצג היישום."
   },
   "nav": {
+    "connections": "חיבורים",
     "home": "בית",
     "capture": "תיעוד",
     "searchPages": "חיפוש עמודים",

@@ -3,7 +3,7 @@ import { signInAsTeacher } from "./helpers/auth";
 
 test("fresh website workflow: two workplaces, canonical student, group/private lessons, notes and reload", async ({ page }) => {
   await signInAsTeacher(page);
-  await page.goto("/coaching");
+  await page.goto("/coaching#coaching-admin");
   await expect(page.getByRole("heading", { name: "Chess coaching" })).toBeVisible();
   const workspace = page.getByRole("heading", { name: "Chess coaching", exact: true }).locator("../..");
   await expect(page.getByRole("heading", { name: "Session timeline" })).toBeVisible();
@@ -127,6 +127,6 @@ test("teacher navigation centers lessons and training; contacts and billing stay
   await expect(more).toBeHidden();
   await nav.getByRole("link",{name:"Reports",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Teaching reports"})).toBeVisible();
-  await page.goto("/learning");
+  await page.goto("/learning#assignments");
   await expect(page.getByRole("heading",{name:"Homework and training follow-up"})).toBeVisible();
 });

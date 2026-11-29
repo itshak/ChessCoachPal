@@ -107,7 +107,7 @@ test("PARITY:PARITY-professional-period-end-actuals separates approved earnings,
  }finally{await readOnlyPage.close();}
 
  await page.setViewportSize({width:320,height:780});
- await page.goto("/billing");
+ await page.goto("/billing#ledger");
  const open=page.getByRole("button",{name:"Review month-end settlement"});
  await open.focus();await page.keyboard.press("Enter");
  const panel=page.getByRole("region",{name:"Month-end settlement"});

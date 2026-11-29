@@ -5,7 +5,7 @@ import { signInAsTeacher, SEED_TEACHER } from "./helpers/auth";
 
 test("teacher website: observations and canonical typed material associations",async({page})=>{
  await signInAsTeacher(page);
- await page.goto("/learning");
+ await page.goto("/learning#learning-records");
  await expect(page.getByRole("heading",{name:"Chess learning"})).toBeVisible();
  const studentSelect=page.getByLabel("Chess learner");
  await expect.poll(async()=>studentSelect.inputValue()).not.toBe("");

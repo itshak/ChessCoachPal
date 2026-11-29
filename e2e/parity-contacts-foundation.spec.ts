@@ -288,7 +288,7 @@ test("PARITY:PARITY-contact-student-profile renders localized secondary contact 
     displayName:contactName,idempotencyKey:randomUUID(),confirmed:true,
   });
   expect(contact.error).toBeUndefined();
-  await page.goto("/students/"+studentId);
+  await page.goto("/students/"+studentId+"#student-relationships");
   const section=page.getByRole("heading",{name:"Student relationships"}).locator("..");
   await expect(section).toBeVisible();
   await page.getByRole("combobox",{name:"Contact details"}).selectOption(contact.data.id);
@@ -444,7 +444,7 @@ test("PARITY:PARITY-contact-links keep zero or two contacts, siblings and venue 
     kind:"organization",idempotencyKey:id(),confirmed:true});
   expect(school.error).toBeUndefined();
   const schoolContactId=school.data.id as string;
-  await page.goto("/students/"+pupilId);
+  await page.goto("/students/"+pupilId+"#student-relationships");
   await page.getByRole("combobox",{name:"Contact details"}).selectOption(motherId);
   await page.getByRole("textbox",{name:"Relationship"}).fill("Mother");
   await page.getByRole("button",{name:"Link to student"}).click();

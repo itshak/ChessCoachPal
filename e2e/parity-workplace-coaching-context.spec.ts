@@ -45,7 +45,7 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
   expect((await admin.from("teaching_sessions").insert(rows.map(row=>({...row,teacher_id:teacherId,student_id:studentId,
    duration_minutes:45,local_timezone:"UTC"})))).error).toBeNull();
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:school,expectedSelectedWorkplaceId:null,confirmed:true})).error).toBeUndefined();
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   const capture=page.getByRole("region",{name:"Multi-student lesson capture"});
   const completion=page.getByRole("combobox",{name:"Lesson to complete"});
   const learning=page.getByRole("combobox",{name:"Related coaching lesson"});
@@ -53,8 +53,10 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
   const captureVenue=capture.locator("select").first();
   const historyVenue=history.locator("label").filter({hasText:"Workplace (optional)"}).locator("select");
   await expect(captureVenue).toHaveValue(school);
+  await page.goto("/coaching#coaching-learning");
   await expect(historyVenue).toHaveValue(school);
-  for(const picker of [completion,learning]){
+  for(const [fragment,picker] of [["lesson-completion",completion],["coaching-learning",learning]] as const){
+   await page.goto("/coaching#"+fragment);
    await expect(picker.locator('option[value="'+schoolLesson+'"]')).toHaveCount(1);
    await expect(picker.locator('option[value="'+privateLesson+'"]')).toHaveCount(0);
   }
@@ -104,10 +106,12 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
   await expect(next.locator("a")).toHaveAttribute("href","/dashboard?prepareSession="+upcomingId+"#lesson-preparation");
 
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:null,expectedSelectedWorkplaceId:school,confirmed:true})).error).toBeUndefined();
-  await page.goto("/coaching");
+  await page.goto("/coaching#lesson-capture");
   await expect(captureVenue).toHaveValue("");
+  await page.goto("/coaching#coaching-learning");
   await expect(historyVenue).toHaveValue("");
-  for(const picker of [completion,learning]){
+  for(const [fragment,picker] of [["lesson-completion",completion],["coaching-learning",learning]] as const){
+   await page.goto("/coaching#"+fragment);
    await expect(picker.locator('option[value="'+schoolLesson+'"]')).toHaveCount(1);
    await expect(picker.locator('option[value="'+privateLesson+'"]')).toHaveCount(1);
   }

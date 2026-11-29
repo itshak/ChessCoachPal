@@ -131,7 +131,7 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
   expect(await snapshot()).toEqual(before);
 
   await page.setViewportSize({width:320,height:820});
-  await page.goto("/students/"+studentId);
+  await page.goto("/students/"+studentId+"#student-reports");
   await page.getByText("Learner report preview",{exact:true}).click();
   const panel=page.locator("details").filter({hasText:"Learner report preview"});
   await expect(panel).toContainText("Private to you. This preview does not save, publish, or share anything.");
