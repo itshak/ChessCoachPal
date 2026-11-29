@@ -6,7 +6,7 @@ import { BRAND_ICON_SIZE } from "@/lib/ui-constants";
 export default async function NotFound() {
   const t=await getTranslations("systemUi");
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div data-public-not-found className="min-h-screen flex items-center justify-center bg-background px-4">
       <div className="text-center">
         <BrandMark
           size={BRAND_ICON_SIZE.panel}
