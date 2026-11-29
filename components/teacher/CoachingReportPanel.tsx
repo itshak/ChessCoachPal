@@ -67,7 +67,7 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
   }
   return (
     <section aria-label={t("title")} dir={uiLocale==="he"?"rtl":"ltr"}
-      className="rounded-xl border border-border bg-surface p-5 space-y-4">
+      className="min-w-0 space-y-5">
       <h2 className="text-xl font-semibold">{t("title")}</h2>
       <p className="text-sm text-muted-foreground">
         {t("description")}
@@ -89,7 +89,7 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2" />
         </label>
         <button type="submit" disabled={busy || !workplaceId}
-          className="rounded bg-primary px-4 py-2 text-white disabled:opacity-50">
+          className="ccp-primary-action disabled:opacity-50">
           {busy ? t("generating") : t("generate")}
         </button>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("outputLocale")}
@@ -103,15 +103,15 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
           </select>
         </label>
       </form>
-      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-error">{error}</p>}
       {report && presentation && <div
         aria-live="polite" dir={presentation.direction} className="space-y-3">
-        <p className="flex flex-wrap gap-x-3 gap-y-1">
+        <p className="ccp-report-metrics">
           {presentation.metrics.map(item=><span key={item.key}>
             {item.label}: <strong>{item.value}</strong>
           </span>)}
         </p>
-        <p className="flex flex-wrap gap-x-3 gap-y-1">
+        <p className="ccp-report-metrics">
           {presentation.attendance.map(item=><span key={item.status}>
             {item.label}: <strong>{item.value}</strong>
           </span>)}

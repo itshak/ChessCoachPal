@@ -105,7 +105,7 @@ test("PARITY:PARITY-federation-identity independent FIDE and national IDs, snaps
  expect(notOwned.error?.code).toBe("NOT_FOUND");
  const noForeignBrowser=await page.request.get(`/api/students/${randomUUID()}/federations`);
  expect(noForeignBrowser.status()).toBe(404);
- await page.goto(`/students/${id}`);
+ await page.goto(`/students/${id}#student-ratings`);
  await expect(page.getByTestId("fide-id-input")).toHaveValue("12345678");
 });
 
@@ -223,7 +223,7 @@ test("PARITY:PARITY-federation-evidence retains old IDs and refuses to guess cor
  ]));
  expect(corrected.memberships).toEqual([]);
  expect((await profile()).data).toEqual(strengthBefore.data);
- await page.goto(`/students/${studentId}`);
+ await page.goto(`/students/${studentId}#student-ratings`);
  const panel=page.getByTestId("federation-rating-evidence");
  await expect(panel).toContainText("1963");
  await expect(panel).toContainText("manual evidence only");
@@ -334,7 +334,7 @@ test("PARITY: unlinking a FIDE ID removes the coach export and retains evidence"
   expect(report.snapshots).toEqual(snapshots);
   expect((await profile()).data).toEqual(strengthBefore.data);
  };
- await page.goto(`/students/${studentId}`);
+ await page.goto(`/students/${studentId}#student-ratings`);
  const field=page.getByTestId("fide-id-input");
  const panel=page.getByTestId("federation-rating-evidence");
  await expect(field).toHaveValue(id);
@@ -362,7 +362,7 @@ test("PARITY: unlinking a FIDE ID removes the coach export and retains evidence"
  await assertUnlinked();
  // A genuinely new signed page must show the saved state after the MCP edit.
  const fresh=await page.context().newPage();
- await fresh.goto(`/students/${studentId}`);
+ await fresh.goto(`/students/${studentId}#student-ratings`);
  await expect(fresh.getByTestId("federation-rating-evidence")).toBeVisible();
  await expect(fresh.getByTestId("fide-id-input")).toHaveValue("");
  await expect(fresh.getByLabel("FIDE effective date",{exact:true})).toHaveCount(0);
@@ -421,7 +421,7 @@ test("PARITY: FIDE effective-date review is keyboard usable in English, Hebrew a
   for(const l of locales){
    await test.step(l.lang,async()=>{
     await update(l.lang);
-    await page.goto(`/students/${studentId}`);
+    await page.goto(`/students/${studentId}#student-ratings`);
     await expect(page.locator("html")).toHaveAttribute("lang",l.lang);
     await expect(page.locator("html")).toHaveAttribute("dir",l.dir);
     const field=page.getByLabel(l.date,{exact:true});

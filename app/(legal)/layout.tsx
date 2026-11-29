@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import { notFound } from "next/navigation";
-import { BrandMark } from "@/components/brand/BrandMark";
+import { BrandMark,Wordmark } from "@/components/brand/BrandMark";
 import { getDeploymentMode } from "@/lib/entitlements";
 import { BRAND_ICON_SIZE } from "@/lib/ui-constants";
 
@@ -18,15 +18,15 @@ export default async function LegalLayout({
   const t=await getTranslations("legalLayout");
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="ccp-public-frame flex flex-col">
       <header className="border-b border-border bg-surface shrink-0">
         <div className="max-w-3xl mx-auto px-4 flex items-center justify-between h-14">
           <Link
             href="/"
-            className="flex items-center gap-2 text-xl font-bold text-primary tracking-tight"
+            className="ccp-public-brand"
           >
             <BrandMark size={BRAND_ICON_SIZE.header} className="h-8 w-8" />
-            ChessCoachPal
+            <Wordmark/>
           </Link>
         </div>
       </header>
@@ -34,7 +34,7 @@ export default async function LegalLayout({
         {children}
       </main>
       <footer className="border-t border-border py-4 shrink-0">
-        <div className="flex items-center justify-center gap-4 text-sm text-muted">
+        <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted">
           <Link href="/privacy" className="hover:text-foreground transition-colors">
             {t("privacy")}
           </Link>

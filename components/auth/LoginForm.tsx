@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth-errors";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
 import { Card } from "@/components/ui/card";
 
 type Mode = "signin" | "signup" | "waitlist" | "forgot";
@@ -168,11 +169,11 @@ export function LoginForm({
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-background">
+    <div className="ccp-auth-frame">
       <div className="mb-4"><LanguageSwitcher compact /></div>
-      <Card padding="lg" className="max-w-sm w-full">
-        <div className="text-center mb-6">
-          <h1 className="text-3xl font-bold text-primary">ChessCoachPal</h1>
+      <Card padding="lg" className="ccp-auth-panel">
+        <div className="ccp-auth-identity">
+          <BrandMark size={72} variant="mentor"/><h1 className="text-2xl font-semibold"><Wordmark/></h1>
           <p className="text-muted text-sm mt-1">
             {mode === "signin" && t("signinSubtitle")}
             {mode === "signup" && t("signupSubtitle")}

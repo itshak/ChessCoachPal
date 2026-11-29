@@ -337,7 +337,7 @@ export default async function DashboardPage({ searchParams }: {
                     <div className="border-b border-border py-3 min-w-0 [overflow-wrap:anywhere]">
                       <p className="font-medium"><bdi dir="auto">{row.studentName}</bdi></p>
                       <p>{t("creditExpiryUnits",{count:row.unredeemedUnits,date:row.expiresOn})}</p>
-                      <Link href={row.learnerHref} className="text-primary underline">
+                      <Link href={row.learnerHref+"#student-finance"} className="text-primary underline">
                         {t("creditExpiryLearner",{name:row.studentName})}</Link>
                     </div>
                   </li>)}

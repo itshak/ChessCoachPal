@@ -59,27 +59,34 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
   }).format(new Date(time));
   const calendarPath=`/api/portal/${encodeURIComponent(token)}/calendar`;
   return (
-    <div className="min-h-screen bg-background" dir={languageDirection(isAppLocale(locale)?locale:"en")}>
+    <div className="ccp-public-frame ccp-portal-frame" dir={languageDirection(isAppLocale(locale)?locale:"en")}>
       <header className="bg-surface border-b border-border">
         <div className="max-w-3xl mx-auto px-4 min-h-14 py-2 flex flex-wrap items-center gap-2">
           <BrandMark size={28} className="h-7 w-7" />
-          <span className="text-lg font-semibold text-primary tracking-tight">
+          <span className="text-lg font-semibold text-foreground tracking-tight min-w-0">
             <bdi dir="auto">{ctx.workplace.name}</bdi>
           </span>
           <span className="text-muted text-sm ms-2">{t("title")}</span>
           <div className="ms-auto"><LanguageSwitcher compact /></div>
         </div>
       </header>
-      <main className="max-w-3xl mx-auto px-4 py-6 space-y-8">
+      <main className="max-w-3xl mx-auto px-4 py-8 space-y-8">
         <section>
-          <h1 className="text-2xl font-bold">{t("welcome",{name:ctx.contact.displayName})}</h1>
+          <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{t("welcome",{name:ctx.contact.displayName})}</h1>
           <p className="text-muted text-sm mt-1">{t("scopedIntro")}</p>
           <p className="text-muted text-xs mt-2" dir="auto">
             {ctx.student.name} · {ctx.workplace.name}
           </p>
+          <nav className="ccp-portal-nav mt-4" aria-label={t("title")}>
+            {ctx.grant.permissions.has("calendar")&&<a href="#portal-calendar">{t("upcoming")}</a>}
+            {ctx.grant.permissions.has("event_rsvp")&&events.length>0&&<a href="#portal-events">{t("events")}</a>}
+            {ctx.grant.permissions.has("shared_notes")&&<a href="#portal-notes">{t("teacherNotes")}</a>}
+            {!!reports?.reports.length&&<a href="#shared-learner-reports">{t("sharedLearnerReports")}</a>}
+            {ctx.grant.permissions.has("finance")&&<a href="#portal-finance">{t("invoices")}</a>}
+          </nav>
         </section>
         {ctx.grant.permissions.has("event_rsvp")&&events.length>0&&(
-          <section>
+          <section id="portal-events">
             <h2 className="text-lg font-semibold mb-3">{t("events")}</h2>
             <div className="space-y-2">{events.map(event=><Card key={event.id} padding="sm">
               <p className="font-medium" dir="auto">{event.title}</p>
@@ -94,7 +101,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
           </section>
         )}
         {ctx.grant.permissions.has("calendar")&&(
-          <section>
+          <section id="portal-calendar">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <h2 className="text-lg font-semibold">{t("upcoming")}</h2>
               <a href={calendarPath} download
@@ -126,7 +133,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
           </section>
         )}
         {ctx.grant.permissions.has("shared_notes")&&(
-          <section>
+          <section id="portal-notes">
             <h2 className="text-lg font-semibold mb-3">{t("teacherNotes")}</h2>
             {notes.length===0?<Card className="text-center text-muted">{t("noneNotes")}</Card>:
               <div className="space-y-2">{notes.map(note=><Card key={note.id} padding="sm">
@@ -161,7 +168,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
           </section>
         )}
         {ctx.grant.permissions.has("finance")&&(
-          <section>
+          <section id="portal-finance">
             <h2 className="text-lg font-semibold mb-3">{t("invoices")}</h2>
             {invoices.length===0?<Card className="text-center text-muted">{t("noneInvoices")}</Card>:
               <div className="space-y-2">{invoices.map(invoice=>{
@@ -181,7 +188,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
                     </div>
                     {invoice.status==="sent"&&due>0&&(invoice.checkoutUrl?
                       <a href={invoice.checkoutUrl} target="_blank" rel="noreferrer"
-                        className="bg-primary text-white rounded-lg px-3 py-2 text-sm font-semibold">
+                        className="ccp-public-primary">
                         {t("payOnline")}
                       </a>:<p className="text-sm text-muted">{t("contactCoachForPayment")}</p>)}
                   </div>

@@ -66,7 +66,6 @@ function Picker({value,onPick,refresh,allowRoot=false,exclude,disabled=false,inc
  value:LibraryCollection|null;onPick:(c:LibraryCollection|null)=>void;refresh:number;allowRoot?:boolean;exclude?:string;disabled?:boolean;includeArchived?:boolean;canSelect?:(c:LibraryCollection)=>boolean;emptyLabel?:string;
 }){
  const t=useTranslations("materialLibrary");
- const more=useTranslations("workspaceViews");
  const [query,setQuery]=useState(""),[open,setOpen]=useState(false);
  return <div className="space-y-2 min-w-0">
   <button type="button" className={btn} disabled={disabled} aria-expanded={open} onClick={()=>setOpen(!open)}>
@@ -142,6 +141,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  view:LibraryView;onView:(v:LibraryView)=>void;refresh:number;onChanged:()=>void;disabled?:boolean;
 }){
  const t=useTranslations("materialLibrary"),common=useTranslations("common"),locale=useLocale(),errorText=useLibraryError();
+ const more=useTranslations("workspaceViews");
  const [query,setQuery]=useState(""),[archived,setArchived]=useState(false),[expanded,setExpanded]=useState(true);
  const [editor,setEditor]=useState<Editor|null>(null),[name,setName]=useState(""),[description,setDescription]=useState("");
  const [parent,setParent]=useState<LibraryCollection|null>(null),[before,setBefore]=useState<LibraryCollection|null>(null);

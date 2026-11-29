@@ -182,7 +182,7 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
    viewport:{width:320,height:820}});
   try{
   const reopened=await reopenContext.newPage();
-  await reopened.goto("/students/"+studentId);
+  await reopened.goto("/students/"+studentId+"#student-reports");
   const reopenPanel=reopened.locator("details").filter({hasText:"Learner report preview"});
   await reopened.getByText("Learner report preview",{exact:true}).click();
   await expect(reopenPanel.getByRole("button",{name:"Saved private reports",exact:true})).toBeEnabled();

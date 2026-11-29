@@ -60,7 +60,7 @@ test("PARITY:PARITY-professional-occurrence-move keeps the original Jerusalem se
    starts_at:prior+"T13:00:00Z",local_timezone:zone,title:"Protected existing rule occurrence",
    lesson_note:"Keep this explicit schedule note",status:"scheduled"}).select("*").single();
   expect(recorded.error).toBeNull();
-  await page.goto("/schedule");
+  await page.goto("/schedule#recurring-slots");
   await page.waitForLoadState("networkidle");
   const ep="/api/coaching/calendar/slots/occurrence-move", preview="ccp_recurring_occurrence_move_preview",
    commit="ccp_recurring_occurrence_move_commit";

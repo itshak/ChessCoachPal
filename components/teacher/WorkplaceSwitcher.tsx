@@ -27,7 +27,7 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
    setCurrent(selectedWorkplaceId);
  },[selectedWorkplaceId,workplaces]);
  const busy=pending||refreshing;
- useEffect(()=>{if(!busy&&!error&&current===selectedWorkplaceId)setOpen(false);},[busy,error,current,selectedWorkplaceId]);
+ useEffect(()=>{if(!busy&&!error&&current===selectedWorkplaceId&&!selectionWasStale)setOpen(false);},[busy,error,current,selectedWorkplaceId,selectionWasStale]);
  const fallback=selectionWasStale||lostDisplayedSelection;
  const title=workplaces.find(w=>w.id===current)?.name??t("allWorkplaces");
  const items=[{id:"all",name:t("allWorkplaces")},...workplaces];
@@ -35,7 +35,7 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
  async function change(selected:string){
    if(busy)return;
    const desired=selected==="all"?null:selected;
-   if(current===desired){setOpen(false);return;}
+   if(current===desired&&!fallback){setOpen(false);return;}
    if(hasDrafts()&&!window.confirm(views("leaveDraft")))return;
    const previous=current;
    setPending(true);setError(false);

@@ -19,7 +19,7 @@ export default async function NotFound() {
         </p>
         <Link
           href="/"
-          className="inline-block bg-primary text-white rounded-lg px-6 py-2.5 text-sm font-semibold hover:bg-primary-dark transition-colors"
+          className="ccp-public-primary"
         >
           {t("goHome")}
         </Link>

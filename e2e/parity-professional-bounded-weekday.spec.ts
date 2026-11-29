@@ -65,7 +65,7 @@ test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates b
    });
    expect(size).toBeLessThanOrEqual(1);
   };
-  await page.goto("/schedule");
+  await page.goto("/schedule#recurring-slots");
   await page.waitForLoadState("networkidle");
   const ep="/api/coaching/calendar/slots/scoped",preview="ccp_recurring_series_edit_preview",commit="ccp_recurring_series_edit_commit";
   const key=randomUUID();

@@ -91,6 +91,7 @@ test("PARITY: owned display-name contact search preserves homonyms, redaction an
   await org.focus();await page.keyboard.press("Enter");
   expect((await selected).status()).toBe(200);
   await expect(org).toHaveAttribute("aria-pressed","true");
+  await page.getByRole("button",{name:"Edit",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Edit contact"})).toBeVisible();
   await expect(kind).toHaveValue("organization");
   const oldResponse=page.waitForResponse(r=>new URL(r.url()).pathname===firstPath);

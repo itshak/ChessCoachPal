@@ -54,7 +54,7 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
    });
    expect(size).toBeLessThanOrEqual(1);
   };
-  await page.goto("/schedule");
+  await page.goto("/schedule#recurring-slots");
   await page.waitForLoadState("networkidle");
   await expectNoHorizontalOverflow();
   const path="/api/coaching/calendar/slots/occurrence-cancellation";

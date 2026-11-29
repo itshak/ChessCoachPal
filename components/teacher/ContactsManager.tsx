@@ -49,7 +49,9 @@ async function jsonResponse<T>(response:Response):Promise<T>{
 }
 
 export function ContactsManager(){
-  const t=useTranslations("contacts");
+  const t=useTranslations("contacts"),common=useTranslations("common");
+  const [contactEditing,setContactEditing]=useState(false);
+  const payerSelection=useRef(0);
   const [contacts,setContacts]=useState<Contact[]>([]);
   const [contactQuery,setContactQuery]=useState("");
   const visibleContacts=useMemo(()=>filterContactsByDisplayName(contacts,contactQuery),[contacts,contactQuery]);
@@ -109,7 +111,7 @@ export function ContactsManager(){
   function resetMessages(){setError("");setNotice("");}
   async function selectContact(id:string){
     const selection=++contactSelection.current;
-    resetMessages();setEditingContact(id);setContact(null);setLinks([]);
+    resetMessages();setContactEditing(false);setEditingContact(id);setContact(null);setLinks([]);
     try{
       const [detail,history]=await Promise.all([
         fetch("/api/contacts/"+id,{cache:"no-store"}).then(jsonResponse<Detail>),
@@ -186,18 +188,21 @@ export function ContactsManager(){
     finally{setBusy(false);}
   }
   async function selectPayer(id:string){
+    const selection=++payerSelection.current;
     resetMessages();setEditingPayer(id);setPayer(null);
     try{
       const detail=await fetch("/api/billing-accounts/"+id,
         {cache:"no-store"}).then(jsonResponse<PayerDetail>);
+      if(selection!==payerSelection.current)return;
+      if(detail.id!==id)throw new Error("PAYER_ID_MISMATCH");
       setPayer(detail);
       setPayerForm({displayName:detail.displayName,accountKind:detail.accountKind,
         contactId:detail.contactId??"",status:detail.status});
-    }catch{setError(t("loadError"));}
+    }catch{if(selection===payerSelection.current)setError(t("loadError"));}
   }
   async function savePayer(event:FormEvent){
     event.preventDefault();
-    if(!payerForm.displayName.trim()||busy)return;
+    if(!payerForm.displayName.trim()||busy||(editingPayer!=="new"&&payer?.id!==editingPayer))return;
     setBusy(true);resetMessages();
     try{
       const isNew=editingPayer==="new";
@@ -232,13 +237,13 @@ export function ContactsManager(){
     {error&&<p role="alert" className="text-error text-sm">{error}</p>}
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     {loading&&<p className="text-muted">{t("loading")}</p>}
-    {mode==="contacts"&&<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <Card className="space-y-3">
+    {mode==="contacts"&&<div className="ccp-contact-workspace" data-selected={editingContact!==null}>
+      <Card className="ccp-contact-master space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">{t("allContacts")}</h2>
           <Button size="sm" onClick={()=>{
             contactSelection.current++;
-            resetMessages();setEditingContact("new");setContact(null);
+            resetMessages();setContactEditing(true);setEditingContact("new");setContact(null);
             setContactForm(emptyContact);setLinks([]);
           }}>{t("addContact")}</Button>
         </div>
@@ -254,7 +259,7 @@ export function ContactsManager(){
         </p>
         <div className="space-y-1 max-h-[38rem] overflow-y-auto">
           {visibleContacts.map(c=><button key={c.id} type="button"
-            className={"w-full rounded-lg px-3 py-2 text-start text-sm hover:bg-surface-hover "+
+            className={"ccp-record-row "+
               (editingContact===c.id?"border border-primary":"")}
             aria-pressed={editingContact===c.id}
             onClick={()=>{void selectContact(c.id);}}>
@@ -265,13 +270,14 @@ export function ContactsManager(){
           </button>)}
         </div>
       </Card>
-      <div className="space-y-5">
-        {editingContact===null?<Card><p className="text-sm text-muted">{t("selectContact")}</p></Card>:
+      {editingContact!==null&&<div className="ccp-contact-detail">
+        <button type="button" className="ccp-contact-back ccp-quiet-action" disabled={busy} onClick={()=>{contactSelection.current++;setEditingContact(null);setContact(null);resetMessages();}}>{common("back")}</button>
         <Card className="space-y-4">
-          <h2 className="font-semibold">{editingContact==="new"?t("addContact"):t("editContact")}</h2>
+          {contact&&!contactEditing&&<div className="ccp-contact-identity"><div className="ccp-record-title"><div><h2><bdi dir="auto">{contact.displayName}</bdi></h2><p className="ccp-record-meta">{t(contact.kind)} · {t(contact.status)}</p></div><Button size="sm" onClick={()=>setContactEditing(true)}>{common("edit")}</Button></div><dl><div><dt>{t("email")}</dt><dd dir="ltr">{contact.email||common("unknown")}</dd></div><div><dt>{t("phone")}</dt><dd dir="ltr">{contact.phone||common("unknown")}</dd></div><div><dt>{t("language")}</dt><dd>{contact.preferredLocale? t(contact.preferredLocale==="en"?"englishName":contact.preferredLocale==="he"?"hebrewName":"russianName"):t("defaultLanguage")}</dd></div></dl></div>}
+          {contactEditing&&<h2 className="font-semibold">{editingContact==="new"?t("addContact"):t("editContact")}</h2>}
           {editingContact!=="new"&&(!contact||contact.id!==editingContact)?
             <p role="status" className="text-sm text-muted">{!error&&t("loading")}</p>:
-          <form className="space-y-3" onSubmit={event=>{void saveContact(event);}}>
+          contactEditing&&<form className="space-y-3" onSubmit={event=>{void saveContact(event);}}>
             <label className={label}>{t("contactName")}
               <input className={control} required maxLength={160}
                 value={contactForm.displayName}
@@ -318,11 +324,11 @@ export function ContactsManager(){
               </Button>
               <Button type="button" variant={inactiveVariant} onClick={()=>{
                 contactSelection.current++;
-                setEditingContact(null);setContact(null);resetMessages();
+                if(contact){void selectContact(contact.id);}else{setEditingContact(null);setContact(null);resetMessages();}
               }}>{t("cancel")}</Button>
             </div>
           </form>}
-        </Card>}
+        </Card>
         {editingContact!=="new"&&contact?.id===editingContact&&<Card className="space-y-4">
           <h2 className="font-semibold">{t("studentLinks")}</h2>
           <p className="text-sm text-muted">{t("notShared")}</p>
@@ -367,19 +373,19 @@ export function ContactsManager(){
           </form>}
           {contact.status==="archived"&&<p className="text-sm text-muted">{t("archiveHint")}</p>}
         </Card>}
-      </div>
+      </div>}
     </div>}
     {mode==="billing"&&<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">{t("allPayers")}</h2>
-          <Button size="sm" onClick={()=>{resetMessages();setEditingPayer("new");
+          <Button size="sm" onClick={()=>{resetMessages();payerSelection.current++;setEditingPayer("new");
             setPayer(null);setPayerForm(emptyPayer);}}>{t("addPayer")}</Button>
         </div>
         {payers.length===0&&<p className="text-sm text-muted">{t("emptyPayers")}</p>}
         <div className="space-y-1 max-h-[38rem] overflow-y-auto">
           {payers.map(p=><button key={p.id} type="button"
-            className={"w-full rounded-lg px-3 py-2 text-start text-sm hover:bg-surface-hover "+
+            className={"ccp-record-row "+
               (editingPayer===p.id?"border border-primary":"")}
             aria-pressed={editingPayer===p.id} onClick={()=>{void selectPayer(p.id);}}>
             <div className="font-medium"><bdi dir="auto">{p.displayName}</bdi></div>
@@ -425,7 +431,7 @@ export function ContactsManager(){
               {busy?t("saving"):t("save")}
             </Button>
             <Button type="button" variant={inactiveVariant}
-              onClick={()=>{setEditingPayer(null);setPayer(null);resetMessages();}}>
+              onClick={()=>{payerSelection.current++;setEditingPayer(null);setPayer(null);resetMessages();}}>
               {t("cancel")}</Button>
           </div>
         </form>

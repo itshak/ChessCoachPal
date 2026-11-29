@@ -120,7 +120,7 @@ test("PARITY:PARITY-professional-credit-expiry reads exact active issued package
   await expect(region.getByText(/not a spending forecast or a payment record/)).toBeVisible();
   await expect(region.getByRole("listitem")).toHaveCount(3);
   for(const link of await region.getByRole("link",{name:"Open credit details for Synthetic Credit Learner"}).all())
-   await expect(link).toHaveAttribute("href","/students/"+student);
+   await expect(link).toHaveAttribute("href","/students/"+student+"#student-finance");
   expect(await region.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await region.evaluate(el=>el.clientWidth)+1);
   expect(await snapshot()).toEqual(before);
  }finally{

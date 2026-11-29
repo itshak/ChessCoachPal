@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
 import { formatEventWhen } from "@/lib/events";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import type { RsvpStatus } from "@/lib/supabase/types";
 
 export async function generateMetadata() {const t=await getTranslations("events");return {title:t("title")};}
@@ -47,13 +46,13 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
     return <p className="text-sm text-muted py-2">{empty}</p>;
   }
   return (
-    <div className="space-y-2">
+    <div className="min-w-0">
       {items.map((event) => (
-        <Link key={event.id} href={`/events/${event.id}`} className="block">
-          <Card padding="sm" className="hover:border-primary/40 transition-colors">
+        <Link key={event.id} href={`/events/${event.id}`} className="ccp-event-row">
+          <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="font-semibold truncate"><bdi dir="auto">{event.title}</bdi></div>
+                <div className="font-semibold break-words [overflow-wrap:anywhere]"><bdi dir="auto">{event.title}</bdi></div>
                 <div className="text-sm text-muted mt-0.5">{event.when}</div>
                 {event.location?.trim() ? (
                   <div className="text-sm text-muted mt-0.5">
@@ -70,7 +69,7 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
                 </div>
               </div>
             </div>
-          </Card>
+          </div>
         </Link>
       ))}
     </div>
@@ -115,13 +114,11 @@ export default async function EventsPage() {
             {t("intro")}
           </p>
         </div>
-        <Link href="/events/new">
-          <Button>{t("create")}</Button>
-        </Link>
+        <Link href="/events/new" className="ccp-primary-action">{t("create")}</Link>
       </div>
 
       {rows.length === 0 ? (
-        <Card className="text-center text-muted">
+        <Card className="ccp-empty-state text-muted">
           {t("none")}
         </Card>
       ) : (

@@ -53,14 +53,14 @@
 .ccp-shell-topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;}
 .ccp-workspace-context{min-width:0;width:100%;max-width:360px;justify-self:center;}
 .ccp-top-utilities,.ccp-teacher-utilities{display:flex;align-items:center;gap:4px;min-width:0;}
-.ccp-teacher-utilities button{min-height:44px;min-width:44px;}
+.ccp-teacher-utilities>div>button{min-height:44px;min-width:44px;}
 .ccp-workplace-switcher{display:grid;gap:2px;min-width:0;}
 .ccp-workplace-label{font-size:11px;color:var(--color-muted);font-weight:500;line-height:1.2;}
 .ccp-workplace-select{width:100%;min-width:0;min-height:48px;overflow:hidden;text-overflow:ellipsis;border:1px solid var(--color-border);border-radius:10px;background:var(--color-background);color:var(--color-foreground);padding:6px 12px;font-size:16px;font-weight:600;cursor:pointer;}
 .ccp-workplace-select:disabled{opacity:.65;cursor:wait;}
 .ccp-workplace-select:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px;}
 @media(min-width:1280px){.ccp-shell-topbar{grid-template-columns:minmax(0,1fr) minmax(280px,360px) minmax(0,1fr);min-height:76px;}.ccp-workspace-context{grid-column:2;}.ccp-top-utilities{grid-column:3;justify-self:end;}.ccp-workplace-select{min-height:50px;}}
-@media(max-width:559px){.ccp-shell-topbar{gap:4px;padding-inline:8px;}.ccp-top-utilities,.ccp-teacher-utilities{gap:0;}.ccp-search-trigger{padding-inline:8px;}.ccp-workplace-select{font-size:14px;padding-inline:6px;}.ccp-top-brand .ccp-shell-brand svg{width:28px;height:28px;}.ccp-teacher-utilities button{min-width:40px;}}
+@media(max-width:559px){.ccp-shell-topbar{gap:4px;padding-inline:8px;}.ccp-top-utilities,.ccp-teacher-utilities{gap:0;}.ccp-search-trigger{padding-inline:8px;}.ccp-workplace-select{font-size:14px;padding-inline:6px;}.ccp-top-brand .ccp-shell-brand svg{width:28px;height:28px;}.ccp-teacher-utilities>div>button{min-width:40px;}}
 
 .ccp-workplace-select{display:flex;gap:10px;align-items:center;text-align:start;}
 .ccp-workplace-title{display:grid;min-width:0;flex:1;gap:2px;}
@@ -69,3 +69,8 @@
 .ccp-workplace-icon{display:grid;place-items:center;width:30px;height:30px;flex:none;background:color-mix(in srgb,var(--color-primary) 12%,transparent);color:var(--color-primary);border-radius:7px;}
 .ccp-workplace-select[aria-expanded=true]{border-color:var(--color-primary);}
 @media(max-width:559px){.ccp-workplace-select{gap:4px;}.ccp-workplace-icon{display:none;}.ccp-workplace-chevron{width:14px;height:14px;}}
+
+.ccp-workplace-title bdi{min-width:0;}
+.ccp-dialog-links .ccp-record-row bdi{min-width:0;overflow-wrap:anywhere;}
+.ccp-top-brand .ccp-brand-mark{width:32px!important;height:32px!important;}
+@media(max-width:559px){.ccp-top-brand .ccp-brand-mark{width:28px!important;height:28px!important;}}

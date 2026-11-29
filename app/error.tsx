@@ -24,16 +24,16 @@ export default function Error({
         <p className="text-muted mb-6">
           {t("errorIntro")}
         </p>
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-3 justify-center">
           <button
             onClick={() => reset()}
-            className="bg-primary text-white rounded-lg px-6 py-2.5 text-sm font-semibold hover:bg-primary-dark transition-colors"
+            className="ccp-public-primary"
           >
             {t("tryAgain")}
           </button>
           <Link
             href="/"
-            className="border border-border rounded-lg px-6 py-2.5 text-sm font-semibold hover:bg-surface-dim transition-colors"
+            className="ccp-public-secondary"
           >
             {t("goHome")}
           </Link>

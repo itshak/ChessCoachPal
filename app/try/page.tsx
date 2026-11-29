@@ -1,23 +1,24 @@
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
-import { Card } from "@/components/ui/card";
+import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
 export async function generateMetadata(){
   const t=await getTranslations("publicTry");return {title:t("title")};
 }
 export default async function TryPage() {
   const t=await getTranslations("publicTry");
   return (
-    <main className="max-w-3xl mx-auto px-4 py-10">
+    <main className="ccp-public-frame max-w-3xl mx-auto px-4 py-10">
+      <Link href="/" className="ccp-public-brand mb-8"><BrandMark size={36}/><Wordmark/></Link>
       <h1 className="text-3xl font-bold mb-3">{t("title")}</h1>
       <p className="text-muted mb-6">{t("intro")}</p>
-      <Card>
+      <section className="border-t border-border pt-6">
         <h2 className="font-semibold mb-2">{t("starting")}</h2>
         <p className="text-sm text-muted mb-4">{t("description")}</p>
         <div className="flex gap-4 flex-wrap">
-          <Link href="/login" className="font-medium text-primary hover:underline">{t("signIn")}</Link>
-          <Link href="/hosting" className="font-medium text-primary hover:underline">{t("hosting")}</Link>
+          <Link href="/login" className="ccp-public-primary">{t("signIn")}</Link>
+          <Link href="/hosting" className="ccp-public-secondary">{t("hosting")}</Link>
         </div>
-      </Card>
+      </section>
       <p className="text-xs text-muted mt-5">{t("privacy")}</p>
     </main>
   );

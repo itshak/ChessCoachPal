@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
+import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
 import { Card } from "@/components/ui/card";
 
 const inputClass =
@@ -53,10 +54,10 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-      <Card padding="lg" className="max-w-sm w-full">
-        <div className="text-center mb-6">
-          <h1 className="text-3xl font-bold text-primary">ChessCoachPal</h1>
+    <div className="ccp-auth-frame">
+      <Card padding="lg" className="ccp-auth-panel">
+        <div className="ccp-auth-identity">
+          <BrandMark size={72} variant="mentor"/><h1 className="text-2xl font-semibold"><Wordmark/></h1>
           <p className="text-muted text-sm mt-1">{t("intro")}</p>
         </div>
 
@@ -95,7 +96,7 @@ export default function ResetPasswordPage() {
               required
               minLength={6}
             />
-            {error && <p className="text-error text-sm text-center">{error}</p>}
+            {error && <p role="alert" className="text-error text-sm text-center">{error}</p>}
             <Button type="submit" size="lg" disabled={saving} className="w-full">
               {saving ? t("saving") : t("save")}
             </Button>

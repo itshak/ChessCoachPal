@@ -84,7 +84,7 @@ test("PARITY:PARITY-student-billing-assignment one explicit payer with effective
  const tools=await readOnly.listTools();
  expect(tools.some((x:{name:string})=>x.name==="ccp_student_billing_assignments_list")).toBe(true);
  expect(tools.some((x:{name:string})=>x.name==="ccp_student_billing_assignments_create")).toBe(false);
- await page.goto(`/students/${studentId}`);
+ await page.goto(`/students/${studentId}#student-relationships`);
  await expect(page.getByTestId("payer-workplace")).toHaveValue(workplaceId);
 });
 

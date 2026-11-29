@@ -1,0 +1,1218 @@
+{
+  "baseline": "b08745edf4f2bcfacaa25534cd36f57e23aabaf0",
+  "status": "source inventory; not visual or functional acceptance",
+  "routes": [
+    {
+      "path": "app/page.tsx",
+      "purpose": "Product introduction",
+      "defaultVisible": "Approved identity, existing product claims, sign-in and source link",
+      "conditional": "Public locale",
+      "pending": "Production visual comparison, keyboard and contrast",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/dashboard/page.tsx",
+      "purpose": "Prepare next teaching session",
+      "defaultVisible": "Adaptive agenda, relevant attention, recent records",
+      "conditional": "Preparation, date filter, administrative summary, daily exceptions",
+      "pending": "Quiet/busy visual review; attention density and all exception variants",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/students/page.tsx",
+      "purpose": "Find learner records",
+      "defaultVisible": "Search, active/archived directory, Add",
+      "conditional": "Focused create, scoped capacity, no match, unavailable",
+      "pending": "Long lists, selected context and form review",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/students/[id]/page.tsx",
+      "purpose": "Read learner history",
+      "defaultVisible": "Identity, strength/ratings, overview",
+      "conditional": "History, ratings, relationships, finance, progress, report, archive/delete",
+      "pending": "Detailed editor and all consent/review variants",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/learning/page.tsx",
+      "purpose": "Find and reuse teaching materials",
+      "defaultVisible": "Canonical library and collections",
+      "conditional": "Selected material/board, sources, assignments, evidence, lifecycle/bulk/import/template",
+      "pending": "Deep collection, actual board, every provider and review state",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/coaching/page.tsx",
+      "purpose": "Review or record teaching",
+      "defaultVisible": "History register",
+      "conditional": "Management, capture, completion, reports, compensation, learning",
+      "pending": "Deeper administration layout and correction review states",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/coaching/lessons/[id]/page.tsx",
+      "purpose": "Read canonical lesson record",
+      "defaultVisible": "Identity and recorded attendance/evidence",
+      "conditional": "Correction, notes and material detail as permitted",
+      "pending": "Selected/frozen/unavailable visual comparison",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/schedule/page.tsx",
+      "purpose": "Plan and inspect sessions",
+      "defaultVisible": "Calendar agenda/week/day/month",
+      "conditional": "Record dialog, private session, recurring slot, make-up",
+      "pending": "Month/agenda/record/recurrence/credit reviews",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/contacts/page.tsx",
+      "purpose": "Find contact and payer identities",
+      "defaultVisible": "Searchable contact register",
+      "conditional": "Selected contact, explicit edit, relationships, payer mode",
+      "pending": "Payer inspector and mobile focus/back, conflict/empty/long identities",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/events/page.tsx",
+      "purpose": "Find scheduled and past events",
+      "defaultVisible": "Chronological register, create",
+      "conditional": "Upcoming and past lists, empty",
+      "pending": "Selected/empty/populated review",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/events/[id]/page.tsx",
+      "purpose": "Read and manage event",
+      "defaultVisible": "Event detail",
+      "conditional": "RSVP, invitations, edit, delete and email review",
+      "pending": "Record-specific hierarchy, consent and review states",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/events/new/page.tsx",
+      "purpose": "Schedule event",
+      "defaultVisible": "Focused create form",
+      "conditional": "Date and participant selection",
+      "pending": "Validation and responsive form review",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/billing/page.tsx",
+      "purpose": "Read invoices and native ledger",
+      "defaultVisible": "Invoice register",
+      "conditional": "Ledger, settlement, generation, payment settings",
+      "pending": "Financial inspector and paid/unpaid/partial/void states",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/billing/[id]/page.tsx",
+      "purpose": "Read invoice",
+      "defaultVisible": "Invoice detail and exact amounts",
+      "conditional": "Draft, payment, send preview, PDF, checkout and void",
+      "pending": "Review all financial states",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/reports/page.tsx",
+      "purpose": "Generate teaching report",
+      "defaultVisible": "Report composer",
+      "conditional": "Generated metrics and exports",
+      "pending": "Private report audience workflows and populated output comparison",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/settings/page.tsx",
+      "purpose": "Configure coaching policies",
+      "defaultVisible": "Business policy",
+      "conditional": "Schedule and billing policy",
+      "pending": "All settings fields and confirmation/error variants",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/account/page.tsx",
+      "purpose": "Manage teacher account",
+      "defaultVisible": "Profile",
+      "conditional": "Security, connections, preferences and data import/export",
+      "pending": "MFA, plan, provider errors and data-management review",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/ai-connections/page.tsx",
+      "purpose": "Connect delegated AI",
+      "defaultVisible": "Connection inventory",
+      "conditional": "Connect, inspect and revoke",
+      "pending": "Real consent and revoked states",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(teacher)/help/page.tsx",
+      "purpose": "Learn application workflow",
+      "defaultVisible": "Help topics",
+      "conditional": "Locale-specific links",
+      "pending": "Content and accessible layout review",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/login/page.tsx",
+      "purpose": "Authenticate",
+      "defaultVisible": "Branded sign-in",
+      "conditional": "Signup, waitlist, password recovery, beta/consent",
+      "pending": "MFA, errors and hosted variants",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/reset-password/page.tsx",
+      "purpose": "Recover account",
+      "defaultVisible": "Branded recovery",
+      "conditional": "Checking, expired token, password update",
+      "pending": "Valid synthetic recovery and error states",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/try/page.tsx",
+      "purpose": "Choose trial path",
+      "defaultVisible": "Existing trial guidance",
+      "conditional": "Sign-in or hosting",
+      "pending": "Public locale visual comparison",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/hosting/page.tsx",
+      "purpose": "Choose hosting",
+      "defaultVisible": "Existing self-host/hosted options",
+      "conditional": "Account or source link",
+      "pending": "Public locale visual comparison",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/offline/page.tsx",
+      "purpose": "Recover offline access",
+      "defaultVisible": "Inline branded retry",
+      "conditional": "Cached offline rendering",
+      "pending": "Actual offline browser evidence",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(legal)/privacy/page.tsx",
+      "purpose": "Read hosted privacy terms",
+      "defaultVisible": "Readable legal content",
+      "conditional": "Hosted-only; unavailable on self-host",
+      "pending": "Hosted fixture and visual review",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/(legal)/terms/page.tsx",
+      "purpose": "Read hosted service terms",
+      "defaultVisible": "Readable legal content",
+      "conditional": "Hosted-only; unavailable on self-host",
+      "pending": "Hosted fixture and visual review",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/portal/[token]/page.tsx",
+      "purpose": "Read specifically granted learner records",
+      "defaultVisible": "Scoped identity and allowed section links",
+      "conditional": "Calendar, event RSVP, notes, sealed reports and finance only when granted",
+      "pending": "Valid/expired/revoked grants and all permitted combinations",
+      "acceptance": "open"
+    },
+    {
+      "path": "app/design-lab/page.tsx",
+      "purpose": "Gated design exploration",
+      "defaultVisible": "Not found unless explicit environment gate",
+      "conditional": "Experimental laboratory",
+      "pending": "Retain nonproduction gating; actual gated render comparison",
+      "acceptance": "open"
+    }
+  ],
+  "operationGroups": [
+    {
+      "destination": "/students",
+      "apiRoutes": [
+        {
+          "path": "app/api/students/resolve/route.ts",
+          "tools": [
+            "ccp_students_resolve"
+          ],
+          "evidence": "e2e/parity-lesson-capture-preview.spec.ts"
+        },
+        {
+          "path": "app/api/students/route.ts",
+          "tools": [
+            "ccp_students_search",
+            "ccp_students_create",
+            "ccp_students_roster",
+            "ccp_students_create_full"
+          ],
+          "evidence": "e2e/parity-students.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/students/[id]#student-ratings",
+      "apiRoutes": [
+        {
+          "path": "app/api/students/[id]/federation-ratings/route.ts",
+          "tools": [
+            "ccp_student_federation_ratings_record"
+          ],
+          "evidence": "e2e/parity-federation-ratings.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/federations/[membershipId]/route.ts",
+          "tools": [
+            "ccp_student_federations_update"
+          ],
+          "evidence": "e2e/parity-federation-ratings.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/federations/route.ts",
+          "tools": [
+            "ccp_student_federations_get",
+            "ccp_student_federations_link"
+          ],
+          "evidence": "e2e/parity-federation-ratings.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/ratings/consent/route.ts",
+          "tools": [
+            "ccp_student_ratings_consent_get",
+            "ccp_student_ratings_consent_set"
+          ],
+          "evidence": "e2e/parity-online-rating-consent.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/ratings/route.ts",
+          "tools": [
+            "ccp_student_ratings_list",
+            "ccp_student_ratings_record",
+            "ccp_student_ratings_refresh_preview",
+            "ccp_student_ratings_refresh_commit"
+          ],
+          "evidence": "e2e/parity-conversational-batch.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/students/[id]#student-relationships",
+      "apiRoutes": [
+        {
+          "path": "app/api/portal-grants/[id]/issue/route.ts",
+          "tools": [],
+          "evidence": null
+        },
+        {
+          "path": "app/api/portal-grants/[id]/route.ts",
+          "tools": [
+            "ccp_portal_grants_get",
+            "ccp_portal_grants_renew_preview",
+            "ccp_portal_grants_renew",
+            "ccp_portal_grants_revoke"
+          ],
+          "evidence": "e2e/parity-portal-renewal.spec.ts"
+        },
+        {
+          "path": "app/api/portal-grants/route.ts",
+          "tools": [
+            "ccp_portal_grants_list",
+            "ccp_portal_grants_create"
+          ],
+          "evidence": "e2e/parity-scoped-portal-grants.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/billing-assignments/[assignmentId]/route.ts",
+          "tools": [
+            "ccp_student_billing_assignments_end"
+          ],
+          "evidence": "e2e/parity-student-billing-assignments.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/billing-assignments/route.ts",
+          "tools": [
+            "ccp_student_billing_assignments_list",
+            "ccp_student_billing_assignments_create"
+          ],
+          "evidence": "e2e/parity-student-billing-assignments.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/contacts/[linkId]/route.ts",
+          "tools": [
+            "ccp_student_contacts_unlink"
+          ],
+          "evidence": "e2e/parity-contacts-foundation.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/contacts/route.ts",
+          "tools": [
+            "ccp_student_contacts_list",
+            "ccp_student_contacts_link"
+          ],
+          "evidence": "e2e/parity-contacts-foundation.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/students/[id]#student-finance",
+      "apiRoutes": [
+        {
+          "path": "app/api/billing/credit-packages/[id]/route.ts",
+          "tools": [
+            "ccp_credits_package_expiry"
+          ],
+          "evidence": "e2e/parity-credits-lifecycle.spec.ts"
+        },
+        {
+          "path": "app/api/billing/credit-packages/route.ts",
+          "tools": [
+            "ccp_credits_packages_list",
+            "ccp_credits_package_create"
+          ],
+          "evidence": "e2e/parity-credits-lifecycle.spec.ts"
+        },
+        {
+          "path": "app/api/billing/credit-redemptions/[id]/route.ts",
+          "tools": [
+            "ccp_credits_redemption_return"
+          ],
+          "evidence": "e2e/parity-credits-lifecycle.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/students/[id]#student-reports",
+      "apiRoutes": [
+        {
+          "path": "app/api/students/[id]/private-reports/audience/route.ts",
+          "tools": [
+            "ccp_private_learner_report_audience_list",
+            "ccp_private_learner_report_audience_review",
+            "ccp_private_learner_report_audience_approve",
+            "ccp_private_learner_report_audience_revoke"
+          ],
+          "evidence": "e2e/parity-professional-private-report-audience.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/private-reports/lifecycle/route.ts",
+          "tools": [
+            "ccp_private_learner_report_replacement_choices",
+            "ccp_private_learner_report_lifecycle_review",
+            "ccp_private_learner_report_revoke_or_supersede"
+          ],
+          "evidence": "e2e/parity-professional-private-report-lifecycle.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/private-reports/route.ts",
+          "tools": [
+            "ccp_private_learner_report_review",
+            "ccp_private_learner_report_save",
+            "ccp_private_learner_reports_list",
+            "ccp_private_learner_report_get"
+          ],
+          "evidence": "e2e/parity-professional-private-report-save.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/report-preview/route.ts",
+          "tools": [
+            "ccp_learner_report_preview"
+          ],
+          "evidence": "e2e/parity-professional-learner-report-preview.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/students/[id]#student-progress",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/student-progress/route.ts",
+          "tools": [
+            "ccp_reports_student_progress"
+          ],
+          "evidence": "e2e/parity-student-progress.spec.ts"
+        },
+        {
+          "path": "app/api/students/[id]/skills/route.ts",
+          "tools": [
+            "ccp_student_skill_assessments_list",
+            "ccp_student_skill_assessments_record"
+          ],
+          "evidence": "e2e/parity-skill-assessment-receipts.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/learning#material-library",
+      "apiRoutes": [
+        {
+          "path": "app/api/training/materials/library/archive/commit/route.ts",
+          "tools": [
+            "ccp_material_library_collection_archive_commit"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/archive/preview/route.ts",
+          "tools": [
+            "ccp_material_library_collection_archive_preview"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/collection/route.ts",
+          "tools": [
+            "ccp_material_library_collection_get",
+            "ccp_material_library_collection_create",
+            "ccp_material_library_collection_rename"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/collections/route.ts",
+          "tools": [
+            "ccp_material_library_collections_list"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/export/route.ts",
+          "tools": [
+            "ccp_material_library_export_page"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/import/commit/route.ts",
+          "tools": [
+            "ccp_material_library_import_commit"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/import/preview/route.ts",
+          "tools": [
+            "ccp_material_library_import_preview"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/materials/route.ts",
+          "tools": [
+            "ccp_material_library_materials_list"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/membership/route.ts",
+          "tools": [
+            "ccp_material_library_membership_add",
+            "ccp_material_library_membership_remove"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/memberships/route.ts",
+          "tools": [
+            "ccp_material_library_memberships_list"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/move/commit/route.ts",
+          "tools": [
+            "ccp_material_library_collection_move_commit"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/move/preview/route.ts",
+          "tools": [
+            "ccp_material_library_collection_move_preview"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/resolve/route.ts",
+          "tools": [
+            "ccp_material_library_collection_resolve"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/restore/commit/route.ts",
+          "tools": [
+            "ccp_material_library_collection_restore_commit"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/restore/preview/route.ts",
+          "tools": [
+            "ccp_material_library_collection_restore_preview"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/restructure/commit/route.ts",
+          "tools": [
+            "ccp_material_library_restructure_commit"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/restructure/preview/route.ts",
+          "tools": [
+            "ccp_material_library_restructure_preview"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/suggestions/route.ts",
+          "tools": [
+            "ccp_material_library_classification_suggest"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/template/apply/route.ts",
+          "tools": [
+            "ccp_material_library_template_apply"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/template/preview/route.ts",
+          "tools": [
+            "ccp_material_library_template_preview"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/library/templates/route.ts",
+          "tools": [
+            "ccp_material_library_templates_list"
+          ],
+          "evidence": "e2e/parity-material-library.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/lifecycle/route.ts",
+          "tools": [
+            "ccp_learning_material_archive_preview",
+            "ccp_learning_material_lifecycle_change"
+          ],
+          "evidence": "e2e/agent-mcp.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/relations/route.ts",
+          "tools": [
+            "ccp_learning_material_relations_list",
+            "ccp_learning_material_relation_change"
+          ],
+          "evidence": "e2e/agent-mcp.spec.ts"
+        },
+        {
+          "path": "app/api/training/materials/route.ts",
+          "tools": [
+            "ccp_learning_materials_list",
+            "ccp_learning_materials_get",
+            "ccp_learning_materials_create",
+            "ccp_learning_materials_update"
+          ],
+          "evidence": "e2e/agent-mcp.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/learning#assignments",
+      "apiRoutes": [
+        {
+          "path": "app/api/training/assignments/route.ts",
+          "tools": [
+            "ccp_training_assignments_list",
+            "ccp_training_assignments_create",
+            "ccp_training_attempt_record",
+            "ccp_training_review_record"
+          ],
+          "evidence": "e2e/agent-mcp.spec.ts"
+        },
+        {
+          "path": "app/api/training/plans/route.ts",
+          "tools": [
+            "ccp_training_plans_list",
+            "ccp_training_plans_get",
+            "ccp_training_plans_commit"
+          ],
+          "evidence": "e2e/parity-training-plans.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/learning#source-search",
+      "apiRoutes": [
+        {
+          "path": "app/api/lichess/studies/route.ts",
+          "tools": [
+            "ccp_lichess_studies_search"
+          ],
+          "evidence": "e2e/parity-lichess-oauth.spec.ts"
+        },
+        {
+          "path": "app/api/lichess/study-preferences/route.ts",
+          "tools": [
+            "ccp_materials_preferences_list",
+            "ccp_materials_preferences_resolve",
+            "ccp_materials_preferences_set"
+          ],
+          "evidence": "e2e/parity-conversational-batch.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/learning#source-evidence",
+      "apiRoutes": [
+        {
+          "path": "app/api/lichess/chapter-index/route.ts",
+          "tools": [
+            "ccp_materials_chapters_search",
+            "ccp_materials_chapters_get",
+            "ccp_materials_chapters_sync"
+          ],
+          "evidence": "e2e/parity-conversational-batch.spec.ts"
+        },
+        {
+          "path": "app/api/lichess/fen-validate/route.ts",
+          "tools": [
+            "ccp_chess_fen_validate"
+          ],
+          "evidence": "e2e/parity-conversational-batch.spec.ts"
+        },
+        {
+          "path": "app/api/lichess/puzzle-series/route.ts",
+          "tools": [
+            "ccp_puzzles_study_series_list",
+            "ccp_puzzles_study_capacity",
+            "ccp_puzzles_study_create",
+            "ccp_puzzles_study_reconcile"
+          ],
+          "evidence": "e2e/parity-conversational-batch.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/learning#source-publish",
+      "apiRoutes": [
+        {
+          "path": "app/api/lichess/puzzles/preview/route.ts",
+          "tools": [
+            "ccp_lichess_puzzle_preview",
+            "ccp_lichess_image_fen_propose"
+          ],
+          "evidence": "e2e/parity-lichess-puzzle.spec.ts"
+        },
+        {
+          "path": "app/api/lichess/puzzles/route.ts",
+          "tools": [
+            "ccp_lichess_puzzle_publish"
+          ],
+          "evidence": "e2e/parity-lichess-puzzle.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/learning#source-connection",
+      "apiRoutes": [
+        {
+          "path": "app/api/lichess/connect/route.ts",
+          "tools": [
+            "ccp_lichess_connect_handoff"
+          ],
+          "evidence": null
+        },
+        {
+          "path": "app/api/lichess/connection/route.ts",
+          "tools": [
+            "ccp_lichess_connection_status",
+            "ccp_lichess_connection_disconnect"
+          ],
+          "evidence": "e2e/parity-lichess-oauth.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/learning#material-history",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/chapter-evidence/route.ts",
+          "tools": [
+            "ccp_materials_link_preview",
+            "ccp_materials_link_commit"
+          ],
+          "evidence": "e2e/parity-conversational-batch.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/materials/lesson-use/route.ts",
+          "tools": [
+            "ccp_materials_lesson_use_preview",
+            "ccp_materials_lesson_use_commit"
+          ],
+          "evidence": "e2e/parity-mcp-material-lesson-use.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/materials/route.ts",
+          "tools": [
+            "ccp_materials_history_list",
+            "ccp_materials_history_record",
+            "ccp_materials_history_void",
+            "ccp_materials_aggregate"
+          ],
+          "evidence": "e2e/agent-mcp.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/coaching#lesson-history",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/unified-lessons/route.ts",
+          "tools": [
+            "ccp_lessons_history_unified"
+          ],
+          "evidence": "e2e/agent-mcp.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/coaching#lesson-capture",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/lesson-capture/commit/route.ts",
+          "tools": [
+            "ccp_lessons_capture_commit_with_chapter"
+          ],
+          "evidence": "e2e/parity-conversational-batch.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-capture/completed/route.ts",
+          "tools": [
+            "ccp_lessons_capture_completed"
+          ],
+          "evidence": "e2e/parity-mcp-completed-group-capture.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-capture/day/route.ts",
+          "tools": [
+            "ccp_schedule_day_preview"
+          ],
+          "evidence": "e2e/parity-lesson-schedule-inference.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-capture/preview/route.ts",
+          "tools": [
+            "ccp_lessons_capture_preview"
+          ],
+          "evidence": "e2e/parity-lesson-schedule-inference.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-capture/recovery/commit/route.ts",
+          "tools": [
+            "ccp_lessons_archived_recovery_commit"
+          ],
+          "evidence": "e2e/parity-archived-lesson-recovery.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-capture/recovery/completed/route.ts",
+          "tools": [
+            "ccp_lessons_completed_archived_recovery_preview",
+            "ccp_lessons_completed_archived_recovery_commit"
+          ],
+          "evidence": "e2e/parity-completed-archived-recovery.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-capture/recovery/preview/route.ts",
+          "tools": [
+            "ccp_lessons_archived_recovery_preview"
+          ],
+          "evidence": "e2e/parity-archived-lesson-recovery.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/coaching#lesson-completion",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/lesson-completion/route.ts",
+          "tools": [
+            "ccp_daily_lesson_complete_with_material_preview",
+            "ccp_daily_lesson_complete_with_material_commit"
+          ],
+          "evidence": "e2e/parity-daily-combined-close.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/dashboard (preparation)",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/lesson-preparation/route.ts",
+          "tools": [
+            "ccp_lesson_preparation_get"
+          ],
+          "evidence": "e2e/parity-daily-lesson-preparation.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/schedule#calendar",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/calendar/private-sessions/route.ts",
+          "tools": [
+            "ccp_private_sessions_create"
+          ],
+          "evidence": "e2e/canonical-private-sessions-parity.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/sessions/[id]/attendance/route.ts",
+          "tools": [
+            "ccp_session_attendance_list",
+            "ccp_session_attendance_set",
+            "ccp_session_attendance_bulk_set"
+          ],
+          "evidence": "e2e/canonical-session-attendance-parity.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/sessions/[id]/lifecycle/route.ts",
+          "tools": [
+            "ccp_sessions_edit"
+          ],
+          "evidence": "e2e/canonical-session-lifecycle-parity.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/sessions/[id]/notes/route.ts",
+          "tools": [
+            "ccp_session_notes_list",
+            "ccp_session_notes_save"
+          ],
+          "evidence": "e2e/canonical-session-notes-parity.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/sessions/[id]/roster/route.ts",
+          "tools": [
+            "ccp_sessions_roster_preview",
+            "ccp_sessions_roster_correct",
+            "ccp_sessions_roster_revisions_list"
+          ],
+          "evidence": "e2e/parity-completed-roster-correction.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/schedule#recurring-slots",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/calendar/slots/[id]/route.ts",
+          "tools": [
+            "ccp_recurring_slots_update",
+            "ccp_recurring_slots_delete"
+          ],
+          "evidence": "e2e/canonical-recurring-slots-parity.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/calendar/slots/occurrence-cancellation/route.ts",
+          "tools": [
+            "ccp_recurring_occurrence_cancellation_preview",
+            "ccp_recurring_occurrence_cancellation_commit"
+          ],
+          "evidence": "e2e/parity-professional-occurrence-cancellation.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/calendar/slots/occurrence-move/route.ts",
+          "tools": [
+            "ccp_recurring_occurrence_move_preview",
+            "ccp_recurring_occurrence_move_commit"
+          ],
+          "evidence": "e2e/parity-professional-occurrence-move.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/calendar/slots/route.ts",
+          "tools": [
+            "ccp_recurring_slots_list",
+            "ccp_recurring_slots_create"
+          ],
+          "evidence": "e2e/canonical-recurring-slots-parity.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/calendar/slots/scoped/route.ts",
+          "tools": [
+            "ccp_recurring_series_edit_preview",
+            "ccp_recurring_series_edit_commit"
+          ],
+          "evidence": "e2e/parity-professional-scoped-series.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/schedule#makeup",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/calendar/makeup-credits/route.ts",
+          "tools": [
+            "ccp_canonical_makeup_credits_list"
+          ],
+          "evidence": "e2e/canonical-makeup-credits-parity.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/contacts",
+      "apiRoutes": [
+        {
+          "path": "app/api/billing-accounts/[id]/route.ts",
+          "tools": [
+            "ccp_billing_accounts_detail",
+            "ccp_billing_accounts_update"
+          ],
+          "evidence": "e2e/parity-contacts-foundation.spec.ts"
+        },
+        {
+          "path": "app/api/billing-accounts/route.ts",
+          "tools": [
+            "ccp_billing_accounts_list",
+            "ccp_billing_accounts_create"
+          ],
+          "evidence": "e2e/parity-contacts-foundation.spec.ts"
+        },
+        {
+          "path": "app/api/contacts/[id]/links/route.ts",
+          "tools": [
+            "ccp_contacts_links_list"
+          ],
+          "evidence": "e2e/parity-contacts-foundation.spec.ts"
+        },
+        {
+          "path": "app/api/contacts/[id]/route.ts",
+          "tools": [
+            "ccp_contacts_detail",
+            "ccp_contacts_update"
+          ],
+          "evidence": "e2e/parity-contacts-foundation.spec.ts"
+        },
+        {
+          "path": "app/api/contacts/route.ts",
+          "tools": [
+            "ccp_contacts_list",
+            "ccp_contacts_create"
+          ],
+          "evidence": "e2e/parity-contact-search.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/events",
+      "apiRoutes": [
+        {
+          "path": "app/api/events/[id]/email/route.ts",
+          "tools": [
+            "ccp_events_email_preview",
+            "ccp_events_email_invites"
+          ],
+          "evidence": "e2e/parity-event-email-delivery.spec.ts"
+        },
+        {
+          "path": "app/api/events/[id]/portal-invitations/[inviteId]/route.ts",
+          "tools": [
+            "ccp_events_portal_invitations_revoke"
+          ],
+          "evidence": "e2e/parity-scoped-event-invitations.spec.ts"
+        },
+        {
+          "path": "app/api/events/[id]/portal-invitations/route.ts",
+          "tools": [
+            "ccp_events_portal_invitations_list",
+            "ccp_events_portal_invitations_create"
+          ],
+          "evidence": "e2e/parity-scoped-event-invitations.spec.ts"
+        },
+        {
+          "path": "app/api/events/[id]/route.ts",
+          "tools": [
+            "ccp_events_detail",
+            "ccp_events_update",
+            "ccp_events_delete_impact",
+            "ccp_events_delete"
+          ],
+          "evidence": "e2e/parity-events-current.spec.ts"
+        },
+        {
+          "path": "app/api/events/route.ts",
+          "tools": [
+            "ccp_events_list",
+            "ccp_events_create"
+          ],
+          "evidence": "e2e/parity-events-current.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/billing#invoices",
+      "apiRoutes": [
+        {
+          "path": "app/api/billing/export/route.ts",
+          "tools": [
+            "ccp_billing_payments_export"
+          ],
+          "evidence": "e2e/parity-accounting-export.spec.ts"
+        },
+        {
+          "path": "app/api/billing/generate/route.ts",
+          "tools": [
+            "ccp_billing_generation_preview",
+            "ccp_billing_generation_commit"
+          ],
+          "evidence": "e2e/parity-billing-finance-receipts.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/checkout/route.ts",
+          "tools": [
+            "ccp_billing_invoice_checkout"
+          ],
+          "evidence": "e2e/parity-configured-stripe.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/mark-paid/route.ts",
+          "tools": [
+            "ccp_billing_manual_payment_record"
+          ],
+          "evidence": "e2e/parity-billing-lifecycle.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/payments/[paymentId]/route.ts",
+          "tools": [
+            "ccp_billing_manual_payment_delete"
+          ],
+          "evidence": "e2e/parity-billing-lifecycle.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/pdf/route.ts",
+          "tools": [
+            "ccp_billing_invoice_pdf"
+          ],
+          "evidence": "e2e/parity-invoice-pdf-pages.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/regenerate/route.ts",
+          "tools": [
+            "ccp_billing_invoice_regenerate"
+          ],
+          "evidence": "e2e/parity-billing-finance-receipts.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/route.ts",
+          "tools": [
+            "ccp_billing_invoice_detail",
+            "ccp_billing_invoice_draft_update",
+            "ccp_billing_invoice_delete"
+          ],
+          "evidence": "e2e/parity-invoice-draft.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/send/route.ts",
+          "tools": [
+            "ccp_billing_invoice_send_preview",
+            "ccp_billing_invoice_send"
+          ],
+          "evidence": "e2e/parity-invoice-send-race.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/[id]/void/route.ts",
+          "tools": [
+            "ccp_billing_invoice_void"
+          ],
+          "evidence": "e2e/parity-billing-lifecycle.spec.ts"
+        },
+        {
+          "path": "app/api/billing/invoices/bulk/route.ts",
+          "tools": [
+            "ccp_billing_invoices_bulk_preview",
+            "ccp_billing_invoices_bulk"
+          ],
+          "evidence": "e2e/parity-bulk-preview-race.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/reports",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/report/route.ts",
+          "tools": [
+            "ccp_reports_workplace_summary"
+          ],
+          "evidence": "e2e/agent-mcp.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/settings",
+      "apiRoutes": [
+        {
+          "path": "app/api/settings/policy/route.ts",
+          "tools": [
+            "ccp_teacher_settings_get",
+            "ccp_teacher_settings_update",
+            "ccp_teacher_credentials_handoff"
+          ],
+          "evidence": "e2e/parity-policy-credential-handoff.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/account#data-management",
+      "apiRoutes": [
+        {
+          "path": "app/api/settings/export/route.ts",
+          "tools": [
+            "ccp_settings_export",
+            "ccp_settings_export_csv"
+          ],
+          "evidence": "e2e/parity-teacher-export.spec.ts"
+        },
+        {
+          "path": "app/api/settings/import/route.ts",
+          "tools": [
+            "ccp_settings_import_preview",
+            "ccp_settings_import_apply"
+          ],
+          "evidence": "e2e/parity-import-atomic.spec.ts"
+        },
+        {
+          "path": "app/api/students/bulk-lifecycle/route.ts",
+          "tools": [
+            "ccp_students_bulk_lifecycle_preview",
+            "ccp_students_bulk_lifecycle_commit"
+          ],
+          "evidence": "e2e/parity-historical-import.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "Shared workplace control",
+      "apiRoutes": [
+        {
+          "path": "app/api/teacher/workplace-context/route.ts",
+          "tools": [
+            "ccp_workplace_context_get",
+            "ccp_workplace_context_set"
+          ],
+          "evidence": "e2e/parity-workplace-context.spec.ts"
+        }
+      ]
+    }
+  ],
+  "nestedOutstanding": [
+    "Full per-control/service/dispatcher mapping including all legacy gateway actions and browser-only flows",
+    "All dialogs, loading/error/not-found variants, long/archived records and focus/scroll paths",
+    "Gated design-lab, hosted legal/consent, valid and invalid portal grants",
+    "Actual screenshots, annotated comparison, assistive technology and contrast evidence"
+  ]
+}

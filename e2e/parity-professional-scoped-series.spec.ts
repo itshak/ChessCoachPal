@@ -40,7 +40,7 @@ test("PARITY:PARITY-professional-scoped-series reviews and edits linked future r
   expect(later.error).toBeNull();
   // Populate the schedule UI before taking the no-write proof: loading that
   // existing screen may materialize its normal bounded calendar window.
-  await page.goto("/schedule");
+  await page.goto("/schedule#recurring-slots");
   await page.waitForLoadState("networkidle");
   const base={slotId,scope:"this_and_future",originalCutoff:day(14),reviewThrough:day(42),successorId:randomUUID(),
    expectedUpdatedAt:root.data!.updated_at,changes:{startTime:"12:30"}};

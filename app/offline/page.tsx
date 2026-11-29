@@ -11,10 +11,10 @@ export default async function OfflinePage(){
   return <main style={{
     minHeight:"100dvh",display:"flex",flexDirection:"column",alignItems:"center",
     justifyContent:"center",gap:"0.75rem",padding:"0 1.5rem",textAlign:"center",
-    fontFamily:"system-ui, sans-serif",background:"#faf9f7",color:"#1a1a2e"
+    fontFamily:"system-ui, sans-serif",background:"#1C1D23",color:"#F1F2F8"
   }}>
     <h1 style={{fontSize:"1.125rem",fontWeight:600,margin:0}}>{t("title")}</h1>
-    <p style={{fontSize:"0.875rem",color:"#6b7280",maxWidth:"24rem",margin:0}}>{t("detail")}</p>
-    <Link href="/" style={{fontSize:"0.875rem",color:"#2a9d8f"}}>{t("retry")}</Link>
+    <p style={{fontSize:"0.875rem",color:"#BBC0D0",maxWidth:"24rem",margin:0}}>{t("detail")}</p>
+    <Link href="/" style={{fontSize:"0.875rem",background:"#B3A9E8",color:"#1C1D23",padding:"12px 20px",borderRadius:"8px",minHeight:"44px",fontWeight:600}}>{t("retry")}</Link>
   </main>;
 }
