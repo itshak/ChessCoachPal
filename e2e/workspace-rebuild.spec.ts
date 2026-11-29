@@ -290,9 +290,24 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
    await expect(guest.locator("html")).toHaveAttribute("lang",locale);
    await capture(guest,testInfo,"portal-scope-"+locale+"-public-"+width);
   }
+  const calendarUrl="http://localhost:3000/api/portal/"+encodeURIComponent(portal.token)+"/calendar";
+  const beforeRevocation=await guest.request.get(calendarUrl);
+  expect(beforeRevocation.status()).toBe(200);
+  expect(await beforeRevocation.text()).toContain("BEGIN:VCALENDAR");
   await run("ccp_portal_grants_revoke",{grantId:portal.grantId,expectedRevision:2,idempotencyKey:randomUUID(),confirmed:true});
-  expect((await guest.reload())?.status()).toBe(404);
+  // Unlike streamed HTML, this non-streaming capability endpoint must return a hard 404.
+  const denied=await guest.request.get(calendarUrl);
+  expect(denied.status()).toBe(404);
+  expect(denied.headers()["cache-control"]).toContain("no-store");
+  expect(await denied.json()).toEqual({error:"Not found"});
+  const revokedPage=await guest.reload();
+  expect([404,200]).toContain(revokedPage?.status());
+  await expect(guest.locator("[data-public-not-found]:visible")).toHaveCount(1);
   await expect(guest.locator(".ccp-portal-frame")).toHaveCount(0);
+  await expect(guest.locator("#portal-calendar, #portal-events, #portal-finance, #portal-notes")).toHaveCount(0);
+  expect(await revokedPage?.text()).not.toContain("Synthetic secondary learner");
+  expect(await revokedPage?.text()).not.toContain("Synthetic reviewed event");
+  await expect.poll(()=>guest.locator('meta[name="robots"]').evaluateAll(nodes=>nodes.some(node=>(node.getAttribute("content")??"").includes("noindex")))).toBe(true);
   await capture(guest,testInfo,"portal-revoked");
  }finally{await guestContext.close();}
 });
