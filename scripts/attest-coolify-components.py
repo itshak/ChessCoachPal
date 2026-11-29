@@ -32,7 +32,7 @@ def inspect_container(container):
 def source_metadata(sha):
     repo=gate.STATE/"repository.git"
     def read(path):
-        return subprocess.check_output(["/usr/bin/git","-C",str(repo),"show",sha+":"+path],
+        return subprocess.check_output(["/usr/sbin/runuser","-u","ccpdeploy","--","/usr/bin/git","-C",str(repo),"show",sha+":"+path],
             stderr=subprocess.DEVNULL,timeout=20,env={"PATH":"/usr/bin:/bin","HOME":str(gate.STATE),"GIT_TERMINAL_PROMPT":"0"})
     version=json.loads(read("package.json"))["version"]
     gate.require(gate.TAG.fullmatch("v"+version),"invalid source product version")

@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import unittest
 import os
+import json
 
 p=pathlib.Path(__file__).with_name("component-release-plan.py")
 spec=importlib.util.spec_from_file_location("release_plan",p)
@@ -14,6 +15,12 @@ class SelectionTests(unittest.TestCase):
     def test_boundaries(self):
         for path,expected in (
             ("docs/CHANGE.md",set()),
+            ("scripts/component-release-gate.py",set()),
+            ("scripts/configure-coolify-components.test.py",set()),
+            ("services/mcp/e2e/playwright.config.ts",set()),
+            ("services/mcp/signed-rehearsal.mjs",set()),
+            (".dockerignore",{"web"}),
+            ("Dockerfile.mcp.dockerignore",{"mcp"}),
             ("app/dashboard/page.tsx",{"web"}),
             ("services/mcp/server.mjs",{"mcp"}),
             ("lib/server/agent-tools.ts",{"web","mcp"}),
@@ -47,6 +54,36 @@ class SelectionTests(unittest.TestCase):
                 self.assertTrue(m.plan(a,dict.fromkeys(m.COMPONENTS,d))["web"]["affected"])
                 with self.assertRaises(ValueError):
                     m.plan("HEAD",dict.fromkeys(m.COMPONENTS,a))
+            finally:
+                os.chdir(old)
+    def test_version_only_and_actual_dependency_change(self):
+        old=os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                os.chdir(tmp)
+                def git(*args):
+                    return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL).decode().strip()
+                git("init");git("config","user.name","Synthetic");git("config","user.email","test@example.invalid")
+                def write(version,dependency,gui=False):
+                    pathlib.Path("package.json").write_text(json.dumps({"name":"ccp","version":version,"dependencies":{"x":dependency}}))
+                    pathlib.Path("package-lock.json").write_text(json.dumps({"name":"ccp","version":version,"packages":{"":{"version":version,"dependencies":{"x":dependency}},"node_modules/x":{"version":dependency}}}))
+                    if gui:
+                        p=pathlib.Path("app/page.tsx");p.parent.mkdir(exist_ok=True);p.write_text("GUI")
+                    git("add",".");git("commit","-m",version);return git("rev-parse","HEAD")
+                a=write("0.2.2","1.0.0")
+                b=write("0.2.3","1.0.0",True)
+                out=m.plan(b,dict.fromkeys(m.COMPONENTS,a))
+                self.assertTrue(out["web"]["affected"])
+                self.assertFalse(out["mcp"]["affected"])
+                self.assertFalse(out["infrastructure"]["affected"])
+                c=write("0.2.4","1.0.0",True)
+                out=m.plan(c,{"web":b,"mcp":a,"infrastructure":a})
+                self.assertFalse(any(v["affected"] for v in out.values()))
+                d=write("0.2.5","2.0.0",True)
+                out=m.plan(d,{"web":b,"mcp":a,"infrastructure":a})
+                self.assertTrue(out["web"]["affected"])
+                self.assertTrue(out["mcp"]["affected"])
+                self.assertFalse(out["infrastructure"]["affected"])
             finally:
                 os.chdir(old)
 if __name__=="__main__":

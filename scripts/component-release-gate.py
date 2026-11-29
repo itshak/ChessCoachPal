@@ -63,9 +63,9 @@ def checked_config(data):
             "invalid disk reserve")
     return data
 
-def snapshot(config, path=ATTESTATION):
+def snapshot(config, path=ATTESTATION, not_before=0):
     result = read_root_json(path)
-    require(0 <= time.time()-result["observed_at"] <= 180, "stale runtime attestation")
+    require(not_before <= result["observed_at"] and 0 <= time.time()-result["observed_at"] <= 180, "stale runtime attestation")
     require(not result.get("invalid"), "runtime observer reported failure")
     records = result["components"]
     require(set(records) == set(COMPONENTS), "incomplete runtime attestation")
@@ -153,11 +153,11 @@ def wait_deployment(call, uuid):
         time.sleep(10)
     raise Refused("deployment state uncertain; stop further changes")
 
-def wait_snapshot(config, component, sha):
+def wait_snapshot(config, component, sha, not_before):
     end=time.monotonic()+240
     while time.monotonic()<end:
         try:
-            current=snapshot(config)
+            current=snapshot(config,not_before=not_before)
             if current[component]["sha"]==sha:
                 return current
         except (Refused,OSError,ValueError,KeyError):
@@ -192,7 +192,7 @@ def deploy_one(config,name,tag,sha,before):
     require(len(ids)==1,"ambiguous deployment response")
     try:
         wait_deployment(call,ids[0])
-        after=wait_snapshot(config,name,sha)
+        after=wait_snapshot(config,name,sha,time.time())
         unchanged(before,after,name)
         return after
     except Refused:
@@ -203,11 +203,22 @@ def deploy_one(config,name,tag,sha,before):
                 "deployment uncertain; automatic rollback refused")
         queued=call("POST","/applications/"+uuid+"/rollback",{"commit":previous})
         wait_deployment(call,queued.get("deployment_uuid"))
-        restored=wait_snapshot(config,name,previous)
+        restored=wait_snapshot(config,name,previous,time.time())
         unchanged(before,restored,name)
         require(restored[name]["containers"][0]["image_id"]==before[name]["containers"][0]["image_id"],
                 "rollback image identity mismatch")
         raise Refused("candidate failed; previous image verified, release stopped")
+
+def execute_plan(config, plan, actual, tag, sha, approval=None, deploy=None):
+    if deploy is None:
+        deploy=deploy_one
+    order=approved_order(plan,actual,sha,approval)
+    for name in order:
+        updated=deploy(config,name,tag,sha,actual)
+        unchanged(actual,updated,name)
+        require(updated[name]["sha"]==sha,"updated component SHA mismatch")
+        actual=updated
+    return actual,order
 
 def main():
     action,tag,sha=parse_command(os.environ.get("SSH_ORIGINAL_COMMAND",""))
@@ -224,12 +235,11 @@ def main():
         for item in actual.values():
             git(repo,"merge-base","--is-ancestor",item["sha"],sha)
         plan=load_planner(repo).plan(sha,{n:actual[n]["sha"] for n in COMPONENTS})
-        if action=="plan":
-            print(json.dumps(plan,sort_keys=True));return
         approval=read_root_json(APPROVAL) if APPROVAL.exists() else None
-        order=approved_order(plan,actual,sha,approval)
-        for name in order:
-            actual=deploy_one(config,name,tag,sha,actual)
+        if action=="plan":
+            order=approved_order(plan,actual,sha,approval)
+            print(json.dumps({"components":plan,"deployment_order":order},sort_keys=True));return
+        actual,order=execute_plan(config,plan,actual,tag,sha,approval)
         print("DEPLOYMENT_VERIFIED",tag,sha,",".join(order) or "no affected components")
 if __name__=="__main__":
     try:

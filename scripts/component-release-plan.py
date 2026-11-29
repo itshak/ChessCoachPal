@@ -14,11 +14,24 @@ COMPONENTS = ("web", "mcp", "infrastructure")
 SHA = re.compile(r"[0-9a-f]{40}")
 
 def affected(path):
-    if path.startswith(("docs/", "openspec/", ".github/", "e2e/")) or path in (
+    if path.startswith(("docs/", "openspec/", ".github/", "e2e/", "services/mcp/e2e/")) or path in (
         "README.md", "CHANGELOG.md", "AGENTS.md", "LICENSE",
     ):
         return set()
-    if path.endswith((".test.ts", ".test.tsx", ".test.mjs", ".spec.ts", ".spec.tsx")):
+    if path.endswith((".test.ts", ".test.tsx", ".test.mjs", ".test.py", ".spec.ts", ".spec.tsx")):
+        return set()
+    # Source-only validation and release controls do not run inside any
+    # component. Changing them requires reviewing/installing the controls,
+    # not restarting a healthy application or the database.
+    if path in {
+        "scripts/component-release-plan.py", "scripts/component-release-gate.py",
+        "scripts/attest-coolify-components.py", "scripts/prepare-coolify-components.py",
+        "scripts/configure-coolify-components.py", "scripts/rehearse-independent-runtime.sh",
+        "scripts/check-independent-compose.sh", "scripts/check-coolify-compose.sh",
+        "scripts/mcp-website-parity.json", "scripts/build-workspace-review-index.mjs",
+        "scripts/coolify-release-gate.py", "services/mcp/signed-rehearsal.mjs",
+        "services/mcp/smoke.mjs",
+    }:
         return set()
     if path=="docker-compose.coolify.yml":
         return set(COMPONENTS)
@@ -35,8 +48,11 @@ def affected(path):
         if path.startswith(("app/oauth/", "app/mcp/", "app/.well-known/")):
             return {"web", "mcp"}
         return {"web"}
+    # The split build has its own Dockerfile-specific ignore file.
+    if path==".dockerignore":
+        return {"web"}
     if path.startswith(("lib/", "i18n/", "assets/")) or path in (
-        "package.json", "package-lock.json", "tsconfig.json", ".dockerignore",
+        "package.json", "package-lock.json", "tsconfig.json",
     ):
         return {"web", "mcp"}
     # Unknown paths and release scripts: fail safe, never assume a harmless edit.
@@ -51,6 +67,25 @@ def verify_sha(value):
     if git("rev-parse", "--verify", value+"^{commit}").decode().strip()!=value:
         raise ValueError("not an exact commit SHA")
 
+def version_only(path, current, target):
+    """Only ignore the root product-version fields, never dependency edits."""
+    if path not in ("package.json", "package-lock.json"):
+        return False
+    try:
+        a,b=(json.loads(git("show",sha+":"+path)) for sha in (current,target))
+        for data in (a,b):
+            if not isinstance(data,dict) or not isinstance(data.get("version"),str):
+                return False
+            version=data.pop("version")
+            if path=="package-lock.json":
+                root=data.get("packages",{}).get("")
+                if not isinstance(root,dict) or root.get("version")!=version:
+                    return False
+                root.pop("version")
+        return a==b
+    except (subprocess.CalledProcessError, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
 def plan(target, deployed):
     verify_sha(target)
     if set(deployed)!=set(COMPONENTS):
@@ -64,7 +99,7 @@ def plan(target, deployed):
         paths=[p.decode("utf-8", "strict") for p in raw.split(b"\0") if p]
         if any(PurePosixPath(p).is_absolute() or ".." in PurePosixPath(p).parts for p in paths):
             raise ValueError("unexpected repository path")
-        changes=[p for p in paths if name in affected(p)]
+        changes=[p for p in paths if name in affected(p) and not version_only(p,current,target)]
         result[name]={"current":current,"target":target,"affected":bool(changes),
                       "paths":changes,"requires_explicit_approval":name=="infrastructure" and bool(changes)}
     return result

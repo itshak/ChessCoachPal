@@ -37,5 +37,30 @@ class GateTests(unittest.TestCase):
         b=dict(a);b["mcp"]={"sha":"2"*40,"containers":[{"id":"new"}]}
         g.unchanged(a,b,"mcp")
         with self.assertRaises(g.Refused):g.unchanged(a,b,"web")
+    def test_dispatch_only_selected_resources(self):
+        target="2"*40
+        before={n:{"sha":"1"*40,"containers":[{"id":n}]} for n in g.COMPONENTS}
+        calls=[]
+        def deploy(config,name,tag,sha,actual):
+            calls.append(name)
+            return {**actual,name:{"sha":sha,"containers":[{"id":"new-"+name}]}}
+        def run(*affected):
+            return g.execute_plan({}, {n:{"affected":n in affected} for n in g.COMPONENTS},
+                before,"v0.2.3",target,deploy=deploy)
+        result,order=run("web")
+        self.assertEqual(calls,["web"])
+        self.assertEqual(order,["web"])
+        self.assertEqual(result["mcp"],before["mcp"])
+        self.assertEqual(result["infrastructure"],before["infrastructure"])
+        calls.clear()
+        result,order=run("mcp")
+        self.assertEqual(calls,["mcp"])
+        self.assertEqual(result["web"],before["web"])
+        self.assertEqual(result["infrastructure"],before["infrastructure"])
+        calls.clear()
+        self.assertEqual(run(),(before,[]))
+        with self.assertRaises(g.Refused):run("web","infrastructure")
+        with self.assertRaises(g.Refused):run("web","mcp")
+        self.assertEqual(calls,[])
 if __name__=="__main__":
     unittest.main()

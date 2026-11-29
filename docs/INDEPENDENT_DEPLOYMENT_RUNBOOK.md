@@ -154,3 +154,31 @@ credentials are excluded. Both application containers resolve the existing
 public Supabase gateway via the host-gateway alias. Review existing
 configuration before rerunning against a changed environment; never use
 this script for a running or domain-assigned resource.
+
+### Selective published-release hook
+
+GitHub Actions uses the existing restricted SSH deployment identity to run
+`plan TAG SHA` followed by `deploy TAG SHA`. The server verifies the exact
+published release, main ancestry, per-component deployed source revisions,
+fresh health and container identity, and retained local rollback image.
+A Web-only diff deploys Web alone; an MCP-only diff deploys MCP alone;
+shared runtime code or actual dependency changes select both, with reviewed
+mixed-version order; documentation, tests, release-control files and a
+root product-version-only change select no application. Infrastructure
+changes fail closed for a separate authorized deployment. Unclassified
+runtime paths are treated conservatively. Skipped components retain their
+actual version and image identity. Affected-component dispatch and
+unaffected identities are independently checked; the post-deploy snapshot
+must be observed after the deployment terminates.
+
+The new server-local root-owned scripts are staged under
+`/usr/local/libexec/chesscoachpal-components/`, with an exact resource
+and volume allowlist at `/etc/chesscoachpal-release/components.json`
+(disabled until live acceptance), the unprivileged deployment user's Git
+mirror at `/var/lib/chesscoachpal-deploy/repository.git`, and disabled
+observer service/timer templates in the same root-owned script directory.
+The disabled gate was executed under the restricted release identity and
+correctly refused to deploy. Do not activate the observer or replace the
+existing forced SSH entrypoint until the accepted split installation,
+least-privilege application credentials and verified rollback are ready.
+The broad operator setup token is never exposed to the release user.
