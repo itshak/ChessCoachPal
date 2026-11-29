@@ -136,3 +136,9 @@
 /* The mobile detail focus target must sit below the sticky workspace switcher. */
 @media(max-width:799px){.ccp-inspector{scroll-margin-block-start:calc(80px + env(safe-area-inset-top,0px));}.ccp-student-workspace .ccp-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:12px;}}
 .ccp-student-workspace .ccp-metrics dd[data-unknown=true]{font-size:1rem;line-height:1.4;overflow-wrap:normal;hyphens:auto;}
+
+/* A lifecycle review is a reading surface, not an oversized header action. */
+.ccp-student-identity:has([data-lifecycle-review-open=true]){flex-direction:column;align-items:stretch;}
+.ccp-student-lifecycle-actions:has([data-lifecycle-review-open=true]){display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;width:100%;}
+.ccp-student-lifecycle-actions [data-lifecycle-review-open=true]{width:100%;overflow-wrap:anywhere;}
+.ccp-student-lifecycle-actions [data-lifecycle-review-open=true] button{max-width:100%;white-space:normal;}
