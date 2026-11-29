@@ -90,7 +90,7 @@ export function ArchiveStudentButton({
    setPreview(null); // A new preview is required after an ambiguous conflict.
   }finally{setBusy(false);}
  };
- return <div className="space-y-3">
+ return <div className="space-y-3 min-w-0" data-lifecycle-review-open={Boolean(preview)}>
   <Button type="button" variant="secondary" size="sm" disabled={busy}
    onClick={preview?()=>{setPreview(null);requestId.current=null;}:start}
    title={archived?t("restoreTitle",{name:studentName}):t("archiveTitle",{name:studentName})}>
