@@ -29,6 +29,7 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
   const providerReturn=(await searchParams).lichess!==undefined;
   const t=await getTranslations("account");
   const v=await getTranslations("workspaceViews");
+  const nav=await getTranslations("nav");
   const supabase = await createClient();
   const {
     data: { user },
@@ -90,7 +91,6 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold mb-6">{t("heading")}</h1>
-      <Link href="/ai-connections" className="underline text-sm">{t("connections")}</Link>
 
       {limitBanner}
 
@@ -107,9 +107,11 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
         </AccountSettings>
 </>},
 {id:"security",label:v("security"),content:<>
+<AccountSettings section="security" initialName={teacher?.display_name??""} initialAvatarUrl={teacher?.avatar_url??null} currentEmail={accountEmail} memberSinceLabel={memberSinceLabel} timezone={policy.timezone}/>
 <AccountMfaSettings/>
 </>},
-{id:"connections",label:t("connections"),aliases:["lichess-connection"],content:<>
+{id:"connections",label:nav("connections"),aliases:["lichess-connection"],content:<>
+<Link href="/ai-connections" className="ccp-linked-record">{t("connections")}</Link>
 <div id="lichess-connection">
           <LichessConnectionPanel returnTo="account" />
         </div>

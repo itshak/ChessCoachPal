@@ -106,7 +106,7 @@ export default async function SchedulePage({
 
  return <div className="space-y-6 ccp-calendar-page">
   <header>
-   <div className="ccp-page-heading"><h1 className="font-bold text-2xl ccp-mobile-sr-only">{t("heading")}</h1><Link href="/settings#scheduling-policy" className="ccp-quiet-action">{t("teacherSettingsLink")}</Link></div>
+   <div className="ccp-page-heading"><h1 className="font-bold text-2xl">{t("heading")}</h1><Link href="/settings#scheduling-policy" className="ccp-quiet-action">{t("teacherSettingsLink")}</Link></div>
   </header>
   {requestedSession!==undefined&&!noteTarget&&<p role="status">{t("lessonLinkUnavailable")}</p>}
 <WorkspaceViews label={t("heading")} views={[

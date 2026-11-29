@@ -2194,6 +2194,7 @@
     "clearSaved": "Clear saved {label}"
   },
   "invoiceDetail": {
+    "lineDescription": "Line description",
     "saved": "Saved",
     "saveFailed": "Save failed",
     "regenerateTitle": "Regenerate line items?",

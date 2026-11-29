@@ -81,7 +81,7 @@
 .ccp-invoice-row .ccp-invoice-amount{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 12px;min-width:0;}
 @media(max-width:480px){.ccp-invoice-row{grid-template-columns:minmax(0,1fr);gap:6px;}.ccp-invoice-row .ccp-invoice-amount{justify-content:space-between;}}
 
-.ccp-primary-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:8px;background:var(--color-primary);color:var(--color-background);font-size:14px;font-weight:650;text-decoration:none;}
+.ccp-primary-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:8px;background:var(--color-primary);color:var(--color-on-primary);font-size:14px;font-weight:650;text-decoration:none;}
 .ccp-empty-state{border-style:dashed;background:transparent;text-align:start;}
 .ccp-student-link[aria-current=page]{background:color-mix(in srgb,var(--color-primary) 12%,transparent);}
 .ccp-student-link:hover{background:var(--color-surface-dim);}
@@ -116,3 +116,17 @@
 .ccp-quiet-reviews .ccp-home-attention{margin-block-end:0;}
 .ccp-quiet-reviews>summary{color:var(--color-primary);}
 #manage-workplaces-heading{scroll-margin-block-start:100px;}
+
+.ccp-detail-article{max-width:960px;min-width:0;display:grid;gap:24px;}
+.ccp-detail-article h1,.ccp-detail-article h2{overflow-wrap:anywhere;}
+.ccp-detail-article .ccp-record-title{align-items:flex-start;}
+.ccp-detail-summary{display:grid;gap:8px;min-width:0;}
+.ccp-detail-summary>p{overflow-wrap:anywhere;}
+.ccp-detail-section{border-block-start:1px solid var(--color-border-subtle);padding-block:20px;min-width:0;}
+.ccp-detail-section h2{font-size:18px;font-weight:650;margin-block-end:12px;}
+.ccp-detail-participants{display:grid;gap:0;}
+.ccp-detail-participants li{border-block-end:1px solid var(--color-border-subtle);padding-block:10px;overflow-wrap:anywhere;}
+.ccp-confirm-positioner{place-items:center;}
+.ccp-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;}
+.ccp-confirm-actions button{min-height:44px;}
+@media(max-width:799px){.ccp-detail-article{gap:16px;}.ccp-detail-section{padding-block:16px;}.ccp-page-heading{margin-block-end:12px;}}

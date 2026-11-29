@@ -47,7 +47,7 @@
 }
 @media(prefers-reduced-motion:reduce){.ccp-shell *, .ccp-dialog *{scroll-behavior:auto;transition-duration:0s;}}
 
-@media(max-width:799px){.ccp-shell-main[data-settings=true] > div > div:first-child > h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}}
+@media(max-width:799px){.ccp-shell-main h1{font-size:clamp(20px,5vw,24px);line-height:1.25;overflow-wrap:anywhere;}}
 
 /* Independent context and utility tracks, centered in the workspace on desktop. */
 .ccp-shell-topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;}
@@ -60,7 +60,7 @@
 .ccp-workplace-select:disabled{opacity:.65;cursor:wait;}
 .ccp-workplace-select:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px;}
 @media(min-width:1280px){.ccp-shell-topbar{grid-template-columns:minmax(0,1fr) minmax(280px,360px) minmax(0,1fr);min-height:76px;}.ccp-workspace-context{grid-column:2;}.ccp-top-utilities{grid-column:3;justify-self:end;}.ccp-workplace-select{min-height:50px;}}
-@media(max-width:559px){.ccp-shell-topbar{gap:4px;padding-inline:8px;}.ccp-top-utilities,.ccp-teacher-utilities{gap:0;}.ccp-search-trigger{padding-inline:8px;}.ccp-workplace-select{font-size:14px;padding-inline:6px;}.ccp-top-brand .ccp-shell-brand svg{width:28px;height:28px;}.ccp-teacher-utilities>div>button{min-width:40px;}}
+@media(max-width:559px){.ccp-shell-topbar{gap:4px;padding-inline:8px;}.ccp-top-utilities,.ccp-teacher-utilities{gap:0;}.ccp-search-trigger{padding-inline:8px;}.ccp-workplace-select{font-size:14px;padding-inline:6px;}.ccp-top-brand .ccp-shell-brand svg{width:28px;height:28px;}.ccp-teacher-utilities>div>button{min-width:44px;}}
 
 .ccp-workplace-select{display:flex;gap:10px;align-items:center;text-align:start;}
 .ccp-workplace-title{display:grid;min-width:0;flex:1;gap:2px;}
@@ -74,3 +74,5 @@
 .ccp-dialog-links .ccp-record-row bdi{min-width:0;overflow-wrap:anywhere;}
 .ccp-top-brand .ccp-brand-mark{width:32px!important;height:32px!important;}
 @media(max-width:559px){.ccp-top-brand .ccp-brand-mark{width:28px!important;height:28px!important;}}
+
+@media(max-width:799px){.ccp-search-trigger{min-width:44px;justify-content:center;}}

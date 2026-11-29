@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
-import {usePathname} from "next/navigation";
+import {usePathname,useSearchParams} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
 import {Dialog} from "@ark-ui/react/dialog";
 import {LocaleProvider} from "@ark-ui/react/locale";
@@ -46,15 +46,16 @@ const destinations=[...primary,...secondary,{href:"/account",key:"account",icon:
 type Destination=(typeof destinations)[number]|(typeof mobile)[number];
 function active(path:string,href:string){const route=href.split("?")[0];return path===route||path.startsWith(route+"/");}
 export function WorkspaceShell({workspace,utilities,children}:{workspace:ReactNode;utilities:ReactNode;children:ReactNode}){
- const t=useTranslations("nav"),locale=useLocale(),pathname=usePathname()||"";
+ const t=useTranslations("nav"),locale=useLocale(),pathname=usePathname()||"",searchParams=useSearchParams();
  const [dialog,setDialog]=useState<"search"|"more"|null>(null),[query,setQuery]=useState("");
  const search=useRef<HTMLButtonElement>(null),trigger=useRef<HTMLElement|null>(null),input=useRef<HTMLInputElement>(null);
  function open(kind:"search"|"more",element:HTMLElement|null){trigger.current=element;setQuery("");setDialog(kind);}
  useEffect(()=>{function key(e:KeyboardEvent){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"&&!e.repeat){e.preventDefault();trigger.current=search.current;setQuery("");setDialog("search");}}window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);},[]);
- const isMore=secondary.some(x=>active(pathname,x.href))||active(pathname,"/account")||active(pathname,"/help");
- const isMobileMore=isMore||primary.slice(4).some(x=>active(pathname,x.href));
- const navLink=(x:Destination)=> {const current=active(pathname,x.href)?("page" as const):undefined;return <Link key={x.href} href={x.href} data-tour={x.tour} aria-current={current} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
- const more=(mobileTab=false)=><button type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></button>;
+ const isMore=secondary.some(x=>x.key!=="reports"&&active(pathname,x.href))||active(pathname,"/account")||active(pathname,"/help");
+ const captureActive=pathname==="/coaching"&&searchParams?.get("capture")==="1";
+ const isMobileMore=isMore||active(pathname,"/reports")||(!captureActive&&primary.slice(3).some(x=>active(pathname,x.href)));
+ const navLink=(x:Destination)=> {const current=(x.key==="capture"?captureActive:active(pathname,x.href))?("page" as const):undefined;return <Link key={x.href} href={x.href} data-tour={x.tour} aria-current={current} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
+ const more=(mobileTab=false,tablet=false)=><button type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:tablet?(isMore||active(pathname,"/reports")):isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></button>;
  const brand=<Link className="ccp-shell-brand" href="/dashboard" aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
  const focused=["/settings","/account","/ai-connections"].some(x=>active(pathname,x));
  const matches=destinations.filter(x=>t(x.key).toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
@@ -62,7 +63,7 @@ export function WorkspaceShell({workspace,utilities,children}:{workspace:ReactNo
   <a className="ccp-skip" href="#workspace-main">{t("skipToContent")}</a>
   <div className="ccp-shell-sidebar">{brand}<nav aria-label={t("navigation")}>{primary.map(navLink)}{destinations.filter(x=>x.key==="reports").map(navLink)}{more()}</nav></div>
   <div className="ccp-shell-topbar"><div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><button ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} onClick={e=>open("search",e.currentTarget)}><Icon name="search"/><span>{t("searchPages")}</span><kbd>{shortcut}</kbd></button>{utilities}</div></div>
-  <nav className="ccp-tablet-nav" aria-label={t("navigation")}>{primary.map(navLink)}{more()}</nav>
+  <nav className="ccp-tablet-nav" aria-label={t("navigation")}>{primary.map(navLink)}{more(false,true)}</nav>
   <main id="workspace-main" className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{children}</main>
   <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")}>{mobile.map(navLink)}{more(true)}</nav>
   <Dialog.Root open={dialog!==null} onOpenChange={e=>{if(!e.open)setDialog(null);}} closeOnEscape initialFocusEl={()=>dialog==="search"?input.current:null} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>

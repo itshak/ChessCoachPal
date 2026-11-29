@@ -3,7 +3,8 @@
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
-import {useTranslations} from "next-intl";
+import {useLocale,useTranslations} from "next-intl";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {EventPortalInvitationPanel} from "@/components/teacher/events/EventPortalInvitationPanel";
@@ -16,6 +17,7 @@ import {
   type EventFormValues,
 } from "@/components/teacher/events/EventForm";
 import {
+  formatEventWhen,
   fromDatetimeLocalValue,
   toDatetimeLocalValue,
 } from "@/lib/events";
@@ -25,6 +27,7 @@ import type { RsvpStatus } from "@/lib/supabase/types";
 
 export function EventDetailClient({
   eventId,
+  timezone,
   title,
   description,
   location,
@@ -39,6 +42,7 @@ export function EventDetailClient({
   rsvps,
 }: {
   eventId: string;
+  timezone:string;
   title: string;
   description: string;
   location: string;
@@ -62,13 +66,14 @@ export function EventDetailClient({
     note: string;
   }[];
 }) {
-  const t=useTranslations("eventDetail");
+  const t=useTranslations("eventDetail"),common=useTranslations("common"),form=useTranslations("eventForm"),locale=useLocale();
+  const confirm=useConfirm();
+  const [editing,setEditing]=useState(false);
   const toUserError=useLocalizedApiError();
   const router = useRouter();
   const { showToast } = useToast();
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const initial: EventFormValues = {
@@ -107,7 +112,7 @@ export function EventDetailClient({
     if (!res.ok) {
       throw new Error(toUserError(data, t("saveFailed")));
     }
-    router.refresh();
+    setEditing(false);router.refresh();
   }
 
   async function handleEmail() {
@@ -132,6 +137,7 @@ export function EventDetailClient({
   }
 
   async function handleDelete() {
+    if(!await confirm({title:t("deleteTitle"),message:t("deleteWarning",{title}),confirmLabel:t("delete"),variant:"danger"}))return;
     setDeleting(true);
     try {
       const res = await fetch(`/api/events/${eventId}`, { method: "DELETE" });
@@ -150,18 +156,20 @@ export function EventDetailClient({
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article className="ccp-detail-article" data-event-record={eventId}>
+      <header className="ccp-record-title">
         <div>
           <h1 className="text-2xl font-bold"><bdi dir="auto">{title}</bdi></h1>
-          <p className="text-muted text-sm mt-1">{t("description")}</p>
+          <p className="text-muted mt-1"><bdi>{formatEventWhen(startsAt,endsAt,timezone,locale)}</bdi>{" · "}<bdi dir="ltr">{timezone}</bdi></p>
+          {location&&<p className="text-muted mt-1"><bdi dir="auto">{location}</bdi></p>}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="ccp-context-actions">
+          {!editing&&<Button size="sm" onClick={()=>setEditing(true)} disabled={deleting}>{common("edit")}</Button>}
           <Button
             variant="secondary"
             size="sm"
             onClick={handleEmail}
-            disabled={emailBusy || rsvps.length === 0}
+            disabled={emailBusy || rsvps.length === 0 || editing}
           >
             {emailBusy?t("sending"):t("emailContacts")}
           </Button>
@@ -169,20 +177,21 @@ export function EventDetailClient({
             variant="ghost"
             size="sm"
             className="text-error hover:bg-error/10 hover:text-error"
-            onClick={() => setConfirmDelete(true)}
+            onClick={handleDelete}
+            disabled={deleting||editing}
           >
             {t("delete")}
           </Button>
         </div>
-      </div>
+      </header>
 
       {emailMessage && (
         <p className="text-sm text-muted">{emailMessage}</p>
       )}
 
-      <Card>
-        <h2 className="font-semibold mb-4">{t("eventDetails")}</h2>
-        <EventForm
+      <section className="ccp-detail-section" aria-label={t("eventDetails")}>
+        <h2>{t("eventDetails")}</h2>
+        {editing?<EventForm
           key={`${eventId}-${startsAt}-${sendReminder}-${reminderSentAt ?? ""}-${students.map((s) => s.studentId).join(",")}`}
           students={allStudents}
           workplaces={workplaces}
@@ -190,8 +199,13 @@ export function EventDetailClient({
           submitLabel={t("saveChanges")}
           onSubmit={handleSave}
           reminderSentAt={reminderSentAt}
-        />
-      </Card>
+          onCancel={()=>setEditing(false)}
+        />:<div className="space-y-5">
+          <dl className="ccp-detail-summary"><div><dt className="ccp-record-meta">{form("workplace")}</dt><dd><bdi dir="auto">{workplaceId?workplaces.find(w=>w.id===workplaceId)?.name??common("unknown"):form("noWorkplace")}</bdi></dd></div><div><dt className="ccp-record-meta">{form("reminder")}</dt><dd>{sendReminder?common("yes"):common("no")}</dd>{reminderSentAt&&<dd className="ccp-record-meta">{form("reminderAlready")}</dd>}</div></dl>
+          {description&&<p className="ccp-record-prose">{description}</p>}
+          <section aria-label={form("participants")}><h3 className="font-semibold mb-2">{form("participants")} · {students.length}</h3>{students.length?<ul className="ccp-detail-participants">{students.map(student=><li key={student.studentId}><strong><bdi dir="auto">{student.name}</bdi></strong>{student.repertoire&&<p className="ccp-record-prose">{student.repertoire}</p>}</li>)}</ul>:<p className="text-muted">{form("noStudents")}</p>}</section>
+        </div>}
+      </section>
 
       <EventPortalInvitationPanel eventId={eventId} workplaceId={workplaceId}
         studentIds={students.map(s=>s.studentId)}/>
@@ -234,40 +248,6 @@ export function EventDetailClient({
         )}
       </Card>
 
-      {confirmDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => !deleting && setConfirmDelete(false)}
-        >
-          <div
-            className="bg-surface border border-border rounded-xl shadow-lg max-w-sm w-full p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="font-semibold text-lg mb-1">{t("deleteTitle")}</h3>
-            <p className="text-muted text-sm mb-4">
-              {t("deleteWarning",{title})}
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setConfirmDelete(false)}
-                disabled={deleting}
-              >
-                {t("cancel")}
-              </Button>
-              <Button
-                variant="error"
-                size="sm"
-                onClick={handleDelete}
-                disabled={deleting}
-              >
-                {deleting?t("deleting"):t("delete")}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </article>
   );
 }

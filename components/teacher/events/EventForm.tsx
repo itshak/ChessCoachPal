@@ -2,7 +2,7 @@
 
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 import { Button } from "@/components/ui/button";
 
@@ -30,6 +30,7 @@ export function EventForm({
   initial,
   submitLabel,
   onSubmit,
+  onCancel,
   reminderSentAt = null,
 }: {
   students: EventFormStudent[];
@@ -37,10 +38,12 @@ export function EventForm({
   initial: EventFormValues;
   submitLabel: string;
   onSubmit: (values: EventFormValues) => Promise<void>;
+  onCancel?:()=>void;
   /** ISO timestamp when the day-before reminder was already sent (detail page). */
   reminderSentAt?: string | null;
 }) {
-  const t=useTranslations("eventForm"),locale=useLocale();
+  const t=useTranslations("eventForm"),locale=useLocale(),common=useTranslations("common");
+  const formId=useId();
   const toUserError=useLocalizedApiError();
   const [title, setTitle] = useState(initial.title);
   const [startsAt, setStartsAt] = useState(initial.startsAt);
@@ -124,8 +127,8 @@ export function EventForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="block text-sm font-medium mb-1">{t("title")}</label>
-        <input
+        <label htmlFor={formId+"-title"} className="block text-sm font-medium mb-1">{t("title")}</label>
+        <input id={formId+"-title"}
           className={inputClass}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -136,8 +139,8 @@ export function EventForm({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label className="block text-sm font-medium mb-1">{t("starts")}</label>
-          <input
+          <label htmlFor={formId+"-starts"} className="block text-sm font-medium mb-1">{t("starts")}</label>
+          <input id={formId+"-starts"}
             type="datetime-local"
             className={inputClass}
             value={startsAt}
@@ -146,10 +149,10 @@ export function EventForm({
           />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">
+          <label htmlFor={formId+"-ends"} className="block text-sm font-medium mb-1">
             {t("ends")} <span className="text-muted font-normal">{t("optional")}</span>
           </label>
-          <input
+          <input id={formId+"-ends"}
             type="datetime-local"
             className={inputClass}
             value={endsAt}
@@ -171,10 +174,10 @@ export function EventForm({
       </div>
 
       <div>
-        <label className="block text-sm font-medium mb-1">
+        <label htmlFor={formId+"-location"} className="block text-sm font-medium mb-1">
           {t("location")} <span className="text-muted font-normal">{t("optional")}</span>
         </label>
-        <input
+        <input id={formId+"-location"}
           className={inputClass}
           value={location}
           onChange={(e) => setLocation(e.target.value)}
@@ -183,10 +186,10 @@ export function EventForm({
       </div>
 
       <div>
-        <label className="block text-sm font-medium mb-1">
+        <label htmlFor={formId+"-description"} className="block text-sm font-medium mb-1">
           {t("description")} <span className="text-muted font-normal">{t("optional")}</span>
         </label>
-        <textarea
+        <textarea id={formId+"-description"}
           className={inputClass}
           rows={3}
           value={description}
@@ -273,11 +276,11 @@ export function EventForm({
         )}
       </div>
 
-      {error && <p className="text-sm text-error">{error}</p>}
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
 
-      <Button type="submit" disabled={loading}>
+      <div className="ccp-context-actions"><Button type="submit" disabled={loading}>
         {loading?t("saving"):submitLabel}
-      </Button>
+      </Button>{onCancel&&<Button type="button" variant="secondary" disabled={loading} onClick={onCancel}>{common("cancel")}</Button>}</div>
     </form>
   );
 }

@@ -2194,6 +2194,7 @@
     "clearSaved": "Удалить сохранённый {label}"
   },
   "invoiceDetail": {
+    "lineDescription": "Описание позиции",
     "saved": "Сохранено",
     "saveFailed": "Не удалось сохранить",
     "regenerateTitle": "Пересчитать позиции счёта?",

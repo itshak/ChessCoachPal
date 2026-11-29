@@ -22,6 +22,7 @@ export function AccountSettings({
   memberSinceLabel,
   timezone,
   children,
+  section="profile",
 }: {
   initialName: string;
   initialAvatarUrl: string | null;
@@ -30,6 +31,7 @@ export function AccountSettings({
   timezone: string;
   /** Rendered between Profile and Password (e.g. hosting plan). */
   children?: ReactNode;
+  section?:"profile"|"security";
 }) {
   const router = useRouter();
   const t = useTranslations("account");
@@ -175,7 +177,7 @@ export function AccountSettings({
 
   return (
     <div className="space-y-6">
-      <Card padding="lg">
+      {section==="profile"&&<><Card padding="lg">
         <div className="flex items-start justify-between gap-3 mb-5">
           <h2 className="text-lg font-semibold">{t("profile")}</h2>
           <div className="text-end shrink-0">
@@ -216,7 +218,17 @@ export function AccountSettings({
             </form>
           </div>
 
-          <div className="pt-1 border-t border-border space-y-3">
+          <div className="pt-1 border-t border-border">
+            <div className="pt-4">
+              <TimezoneSettingsForm timezone={timezone} embedded />
+              <div className="pt-4"><LanguageSwitcher authenticated /></div>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {children}</>}
+      {section==="security"&&<>          <Card padding="lg" className="space-y-3">
             <div className="flex items-start justify-between gap-3 pt-4">
               <div className="min-w-0 text-sm">
                 <div className="text-xs text-muted mb-0.5">{t("email")}</div>
@@ -269,18 +281,7 @@ export function AccountSettings({
                 </Button>
               </form>
             )}
-          </div>
-
-          <div className="pt-1 border-t border-border">
-            <div className="pt-4">
-              <TimezoneSettingsForm timezone={timezone} embedded />
-              <div className="pt-4"><LanguageSwitcher authenticated /></div>
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      {children}
+          </Card>
 
       <Card padding="lg">
         <div className="flex items-start justify-between gap-3">
@@ -362,7 +363,7 @@ export function AccountSettings({
             </Button>
           </form>
         )}
-      </Card>
+      </Card></>}
     </div>
   );
 }

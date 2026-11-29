@@ -224,7 +224,7 @@ export function ContactsManager(){
     finally{setBusy(false);}
   }
 
-  return <div className="space-y-6" data-workspace-loading={loading?"true":undefined}>
+  return <div className="space-y-6" data-workspace-loading={loading||undefined}>
     <div className="flex flex-wrap gap-2" role="group" aria-label={t("title")}>
       <Button variant={mode==="contacts"?activeVariant:inactiveVariant} size="sm"
         onClick={()=>{setMode("contacts");resetMessages();}}>{t("contacts")}</Button>

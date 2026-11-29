@@ -80,11 +80,12 @@ export function InvoiceDetailClient({
   creditPackage?: { studentId: string; studentName: string; label: string } | null;
 }) {
   const router = useRouter();
-  const t=useTranslations("invoiceDetail");
+  const t=useTranslations("invoiceDetail"),common=useTranslations("common");
   const toUserError=useLocalizedApiError();
   const locale=useLocale();
   const confirm = useConfirm();
   const [items, setItems] = useState(initialItems);
+  const [editing,setEditing]=useState(false);
   const [notes, setNotes] = useState(initialNotes);
   const [busy, setBusy] = useState(false);
   // Keep the original revision/key across network retries; never treat a
@@ -98,7 +99,7 @@ export function InvoiceDetailClient({
   const isPaidUnsent = status === "paid" && sentAt === null;
   const pendingManualPayment = useRef<{ fingerprint: string; key: string } | null>(null);
   const successfullySavedPaymentDraft = useRef<string | null>(null);
-  const itemsEditable = isDraft && !creditPackage;
+  const itemsEditable = isDraft && !creditPackage && editing;
   const { paidCents, balanceCents } = summarizePayments(subtotalCents, payments);
   const partiallyPaid = (status === "sent" || status === "draft") && paidCents > 0 && balanceCents > 0;
   const liveBalanceCents = isDraft
@@ -141,6 +142,7 @@ export function InvoiceDetailClient({
     });
     setBusy(false);
     if (res.ok) {
+      setEditing(false);
       setFlash({ text:t("saved"), tone: "ok" });
       router.refresh();
     } else {
@@ -452,10 +454,10 @@ export function InvoiceDetailClient({
   const liveTotal = items.reduce((s, i) => s + i.amountCents, 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article className="ccp-detail-article" data-invoice-record={invoiceId}>
+      <header className="ccp-record-title">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
             <h1 className="text-2xl font-bold"><bdi dir="auto">{billingAccountName}</bdi></h1>
             <InvoiceStatusBadge status={status} partiallyPaid={partiallyPaid} />
           </div>
@@ -475,6 +477,7 @@ export function InvoiceDetailClient({
         <div className="flex flex-wrap gap-2">
           {isDraft && (
             <>
+              {!editing&&<Button size="sm" variant="secondary" onClick={()=>setEditing(true)} disabled={busy}>{common("edit")}</Button>}
               {!creditPackage && (
                 <Button
                   size="sm"
@@ -485,14 +488,7 @@ export function InvoiceDetailClient({
                   {t("regenerate")}
                 </Button>
               )}
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={saveDraft}
-                disabled={busy}
-              >
-                {t("saveDraft")}
-              </Button>
+              {editing&&<><Button size="sm" variant="secondary" onClick={saveDraft} disabled={busy}>{t("saveDraft")}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={()=>{setItems(initialItems);setNotes(initialNotes);setEditing(false);}}>{common("cancel")}</Button></>}
               <Button size="sm" onClick={send} disabled={busy}>
                 {t("send")}
               </Button>
@@ -554,7 +550,7 @@ export function InvoiceDetailClient({
             </Button>
           )}
         </div>
-      </div>
+      </header>
 
       {flash && (
         <p
@@ -572,7 +568,7 @@ export function InvoiceDetailClient({
       )}
 
       {paymentForm && (
-        <Card padding="sm">
+        <Card padding="sm" className="min-w-0">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -590,7 +586,7 @@ export function InvoiceDetailClient({
               <label className="flex flex-col gap-1 text-sm">
                 <span className="text-xs font-semibold text-muted">{t("amount")}</span>
                 <span className="flex items-center gap-1.5">
-                  <span className="text-muted">$</span>
+                  <bdi className="text-muted">{currency}</bdi>
                   <input
                     value={paymentForm.amount}
                     onChange={(e) =>
@@ -637,7 +633,7 @@ export function InvoiceDetailClient({
       )}
 
       {checkoutUrl && status === "sent" && (
-        <Card padding="sm">
+        <Card padding="sm" className="min-w-0">
           <div className="text-xs font-semibold text-muted mb-1">
             {t("stripeLink")}
           </div>
@@ -653,7 +649,7 @@ export function InvoiceDetailClient({
       )}
 
       {creditPackage && (
-        <Card padding="sm">
+        <Card padding="sm" className="min-w-0">
           <p className="text-sm text-muted">
             {t("creditPackageFor",{label:creditPackage.label})}{" "}
             <Link
@@ -672,7 +668,7 @@ export function InvoiceDetailClient({
         </Card>
       )}
 
-      <Card padding="sm">
+      <Card padding="sm" className="min-w-0">
         <h2 className="font-semibold mb-3">{t("lineItems")}</h2>
         <div className="space-y-3">
           {items.map((item, index) => (
@@ -683,6 +679,7 @@ export function InvoiceDetailClient({
               {itemsEditable ? (
                 <>
                   <input
+                    aria-label={t("lineDescription")}
                     value={item.description}
                     onChange={(e) =>
                       updateItem(index, { description: e.target.value })
@@ -691,7 +688,7 @@ export function InvoiceDetailClient({
                   />
                   <div className="flex items-center gap-4 shrink-0 self-end sm:self-auto">
                     <label className="flex items-center gap-1.5">
-                      <span className="text-sm text-muted">$</span>
+                      <bdi className="text-sm text-muted">{currency}</bdi>
                       <input
                         value={centsToDollarsInput(item.unitCents)}
                         onChange={(e) => {
@@ -753,10 +750,10 @@ export function InvoiceDetailClient({
         </div>
       </Card>
 
-      <Card padding="sm">
+      <Card padding="sm" className="min-w-0">
         <h2 className="font-semibold mb-2">{t("notes")}</h2>
-        {isDraft ? (
-          <textarea
+        {isDraft&&editing ? (
+          <textarea aria-label={t("notes")}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
@@ -771,7 +768,7 @@ export function InvoiceDetailClient({
       </Card>
 
       {payments.length > 0 && (
-        <Card padding="sm">
+        <Card padding="sm" className="min-w-0">
           <h2 className="font-semibold mb-2">{t("payments")}</h2>
           <ul className="space-y-2">
             {payments.map((p) => (
@@ -818,7 +815,7 @@ export function InvoiceDetailClient({
       )}
 
       {paymentProvider === "manual" && (paymentInstructions || paymentQrCode) && (
-        <Card padding="sm">
+        <Card padding="sm" className="min-w-0">
           <h2 className="font-semibold mb-2">{t("instructions")}</h2>
           {paymentInstructions && (
             <p className="text-sm whitespace-pre-wrap text-muted">
@@ -835,6 +832,6 @@ export function InvoiceDetailClient({
           )}
         </Card>
       )}
-    </div>
+    </article>
   );
 }

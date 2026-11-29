@@ -2194,6 +2194,7 @@
     "clearSaved": "מחיקת {label} השמור"
   },
   "invoiceDetail": {
+    "lineDescription": "תיאור שורה",
     "saved": "נשמר",
     "saveFailed": "השמירה נכשלה",
     "regenerateTitle": "לחשב מחדש את שורות החשבונית?",

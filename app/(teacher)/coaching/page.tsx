@@ -40,7 +40,7 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   }
   if(capture==="1"){
     return <div className="ccp-focused-page space-y-6" data-capture-workspace>
-      <header className="flex items-center justify-between gap-3"><h1 className="text-2xl font-semibold ccp-mobile-sr-only">{nav("capture")}</h1><Link href="/coaching" className="text-primary underline min-h-11 content-center">{nav("lessons")}</Link></header>
+      <header className="flex items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{nav("capture")}</h1><Link href="/coaching" className="text-primary underline min-h-11 content-center">{nav("lessons")}</Link></header>
       <LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>
       <LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>
     </div>;

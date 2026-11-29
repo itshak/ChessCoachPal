@@ -1,5 +1,7 @@
 import {expect,type Page,type TestInfo,test as publicTest} from "@playwright/test";
 import {randomUUID} from "node:crypto";
+import {createClient} from "@supabase/supabase-js";
+import {createScopedPortalAccess,insertTestBillingAccount} from "./helpers/canonical-payer";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 
@@ -97,7 +99,7 @@ test("populated student, upcoming lesson and library evidence uses real delegate
  expect((await call("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
  const lesson=await call("ccp_sessions_create",{workplaceId,studentId,title:"Synthetic rook ending lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
  expect(lesson.error).toBeUndefined();
- const material=await call("ccp_learning_materials_create",{kind:"external_link",title:"Synthetic rook ending resource",description:"Training fixture",sourceUrl:"https://example.invalid/rook-ending",details:{},requestId:randomUUID()});
+ const material=await call("ccp_learning_materials_create",{kind:"puzzle",title:"Synthetic rook ending resource",description:"Training fixture",sourceUrl:null,details:{fen:"8/5pk1/6p1/8/8/5K2/5R2/8 w - - 0 1",solution:null,themes:["endgame"]},requestId:randomUUID()});
  expect(material.error).toBeUndefined();
  const materialId=material.data.material.id as string;
  await page.goto("/dashboard");
@@ -105,8 +107,12 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   const suffix=[locale,theme,width].join("-");
   await setPresentation(page,locale,theme,width,height);
   await page.goto("/dashboard");
-  await expect(page.locator("[data-home-agenda]")).toBeVisible();
-  await expect(page.getByText("Synthetic rook ending lesson",{exact:true}).first()).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+  const agenda=page.locator("#workspace-main [data-home-agenda]:visible");
+  await expect(agenda).toHaveCount(1);
+  await expect(agenda).toBeVisible();
+  await expect(agenda.getByText("Synthetic rook ending lesson",{exact:true})).toBeVisible();
   await capture(page,testInfo,"populated-dashboard-"+suffix);
   await page.goto("/students");
   await expect(page.locator('[data-student-directory-id="'+studentId+'"]')).toBeVisible();
@@ -121,12 +127,29 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await row.click();
   await expect(page.locator(".ccp-material-workspace .ccp-inspector")).toBeVisible();
   await expect(page.locator(".ccp-material-workspace .ccp-inspector").getByRole("heading",{name:"Synthetic rook ending resource",exact:true})).toBeVisible();
+  const board=page.locator(".ccp-material-board:visible");
+  await expect(board).toHaveCount(1);
+  await expect(board.locator("span")).toHaveCount(64);
+  const rect=await board.boundingBox();expect(rect).not.toBeNull();
+  expect(Math.abs(rect!.width-rect!.height)).toBeLessThanOrEqual(1);
   await capture(page,testInfo,"populated-material-detail-"+suffix);
   await page.goto("/schedule");
   const calendar=page.locator("#workspace-main .ccp-calendar-list:visible");
   await expect(calendar).toHaveCount(1);
   await expect(calendar).toBeVisible();
   await capture(page,testInfo,"populated-calendar-"+suffix);
+ }
+ for(const width of [320,360,800,1279,1280,1920]){
+  await setPresentation(page,"en","dark",width,900);
+  for(const route of ["dashboard","students","learning","schedule"]){
+   await page.goto("/"+route);
+   await expect(page.locator("#workspace-main")).toBeVisible();
+   const trigger=page.locator("#global-workplace-switch:visible");
+   await expect(trigger).toHaveCount(1);
+   const box=await trigger.boundingBox();expect(box).not.toBeNull();expect(box!.height).toBeGreaterThanOrEqual(44);
+   if(width>=1280){const main=await page.locator("#workspace-main").boundingBox();expect(main).not.toBeNull();expect(Math.abs(box!.x+box!.width/2-main!.x-main!.width/2)).toBeLessThanOrEqual(16);}
+   await capture(page,testInfo,"boundary-"+route+"-"+width);
+  }
  }
 });
 publicTest("signed-out production public routes and unavailable states",async({page},testInfo)=>{
@@ -144,4 +167,116 @@ publicTest("signed-out production public routes and unavailable states",async({p
    await capture(page,testInfo,"public-"+name+"-"+locale+"-"+width);
   }
  }
+});
+
+
+test("secondary event, invoice, lesson and guest detail screens preserve signed operations",async({page,request,browser,isolatedTeacher},testInfo)=>{
+ test.setTimeout(360000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const run=async(name:string,args:Record<string,unknown>)=>{
+  const result=await call(name,args);
+  expect(result.error,name).toBeUndefined();
+  return result.data;
+ };
+ const learner=await run("ccp_students_create",{name:"Synthetic secondary learner",idempotencyKey:randomUUID()});
+ const studentId=learner.entityId as string;
+ const scope=await run("ccp_workplace_context_get",{});
+ const workplaceId=scope.workplaces[0].id as string;
+ await run("ccp_workplaces_enroll",{studentId,workplaceId,idempotencyKey:randomUUID()});
+ const lesson=await run("ccp_sessions_create",{studentId,workplaceId,title:"Synthetic detail lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
+ const event=await run("ccp_events_create",{title:"Synthetic event detail",workplaceId,studentIds:[studentId],location:"Synthetic hall",description:"Read the tournament plan",startsAt:new Date(Date.now()+8*86400000).toISOString(),repertoireByStudent:{[studentId]:"Rook endings"},idempotencyKey:randomUUID(),confirmed:true});
+ const eventId=event.event.id as string;
+ const portal=await createScopedPortalAccess(call,page,{studentId,workplaceId,permissions:["calendar","event_rsvp"]});
+ await run("ccp_events_portal_invitations_create",{eventId,portalGrantId:portal.grantId,idempotencyKey:randomUUID(),confirmed:true});
+ const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const teacher=await db.from("teachers").select("id").eq("email",isolatedTeacher.email).single();
+ expect(teacher.error).toBeNull();
+ const payer=await insertTestBillingAccount(db,{teacherId:teacher.data!.id,displayName:"Synthetic invoice payer"});
+ expect(payer.error).toBeNull();
+ const invoice=await db.from("invoices").insert({teacher_id:teacher.data!.id,billing_account_id:payer.data!.id,status:"draft",period_start:"2042-06-01",period_end:"2042-06-30",currency:"ILS",subtotal_cents:0}).select("id").single();
+ expect(invoice.error).toBeNull();
+ const invoiceId=invoice.data!.id as string;
+ await run("ccp_billing_invoice_draft_update",{invoiceId,changes:{items:[{description:"Synthetic teaching",quantity:2,unitCents:4500,amountCents:9000}]},confirmed:true});
+ await page.goto("/events/"+eventId);
+ const record=page.locator("#workspace-main [data-event-record]:visible");
+ await expect(record).toHaveCount(1);
+ await expect(record.getByRole("heading",{name:"Synthetic event detail",exact:true})).toBeVisible();
+ await expect(record.getByLabel("Title",{exact:true})).toHaveCount(0);
+ await record.getByRole("button",{name:"Edit",exact:true}).click();
+ await record.getByLabel("Title",{exact:true}).fill("Synthetic cancelled edit");
+ await record.getByRole("button",{name:"Cancel",exact:true}).click();
+ expect((await run("ccp_events_detail",{eventId})).event.title).toBe("Synthetic event detail");
+ await record.getByRole("button",{name:"Edit",exact:true}).click();
+ await record.getByLabel("Title",{exact:true}).fill("Synthetic reviewed event");
+ await record.getByRole("button",{name:"Save changes",exact:true}).click();
+ await expect(record.getByRole("heading",{name:"Synthetic reviewed event",exact:true})).toBeVisible();
+ expect((await run("ccp_events_detail",{eventId})).event.title).toBe("Synthetic reviewed event");
+ const deleteAction=record.getByRole("button",{name:"Delete",exact:true});
+ await deleteAction.focus();await deleteAction.press("Enter");
+ const confirmation=page.getByRole("alertdialog");
+ await expect(confirmation).toBeVisible();
+ await expect(confirmation.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
+ await page.keyboard.press("Shift+Tab");
+ await expect(confirmation.getByRole("button",{name:"Delete",exact:true})).toBeFocused();
+ await page.keyboard.press("Tab");
+ await expect(confirmation.getByRole("button",{name:"Cancel",exact:true})).toBeFocused();
+ await capture(page,testInfo,"event-delete-review");
+ await page.keyboard.press("Escape");
+ await expect(confirmation).toBeHidden();
+ await expect(deleteAction).toBeFocused();
+ expect((await run("ccp_events_detail",{eventId})).event.title).toBe("Synthetic reviewed event");
+ await page.goto("/billing/"+invoiceId);
+ const bill=page.locator("#workspace-main [data-invoice-record]:visible");
+ await expect(bill).toHaveCount(1);
+ await expect(bill.getByLabel("Line description")).toHaveCount(0);
+ await bill.getByRole("button",{name:"Edit",exact:true}).click();
+ await expect(bill.getByLabel("Line amount")).toBeVisible();
+ await expect(bill.getByText("ILS",{exact:true})).toBeVisible();
+ await bill.getByLabel("Line description").fill("Discarded edit");
+ await bill.getByRole("button",{name:"Cancel",exact:true}).click();
+ await expect(bill.getByText("Synthetic teaching",{exact:true})).toBeVisible();
+ await bill.getByRole("button",{name:"Edit",exact:true}).click();
+ await bill.getByLabel("Line description").fill("Reviewed synthetic teaching");
+ await bill.getByRole("button",{name:"Save draft",exact:true}).click();
+ await expect(bill.getByText("Reviewed synthetic teaching",{exact:true})).toBeVisible();
+ const invoiceRead=await page.request.get("/api/billing/invoices/"+invoiceId);
+ expect(invoiceRead.status()).toBe(200);
+ expect(await invoiceRead.text()).toContain("Reviewed synthetic teaching");
+ expect(JSON.stringify(await run("ccp_billing_invoice_detail",{invoiceId}))).toContain("Reviewed synthetic teaching");
+ const guestContext=await browser.newContext();
+ try{
+  const guest=await guestContext.newPage();
+  for(const [locale,theme,width,height] of matrix){
+   const suffix=[locale,theme,width].join("-");
+   await setPresentation(page,locale,theme,width,height);
+   const details=[["event","/events/"+eventId,"Synthetic reviewed event"],["invoice","/billing/"+invoiceId,"Synthetic invoice payer"],["lesson","/coaching/lessons/"+lesson.entityId,"Synthetic detail lesson"]] as const;
+   for(const [name,path,title] of details){
+    await page.goto(path);
+    await expect(page.locator("#workspace-main h1:visible")).toHaveCount(1);
+    await expect(page.locator("#workspace-main h1:visible")).toContainText(title);
+    await capture(page,testInfo,"detail-"+name+"-"+suffix);
+   }
+   await page.goto("/events/new");
+   await expect(page.locator("#workspace-main form:visible")).toBeVisible();
+   await capture(page,testInfo,"event-create-"+suffix);
+   // The teacher-only light preference is not a public portal theme.
+   if(theme==="light")continue;
+   await guest.setViewportSize({width,height});
+   const pref=await guest.request.post("/api/preferences/locale",{data:{locale}});expect(pref.status()).toBe(200);
+   // The guest capability itself is never part of the screenshot name or manifest.
+   const result=await guest.goto("http://localhost:3000/portal/"+portal.token);
+   expect(result?.status()).toBe(200);
+   await expect(guest.locator(".ccp-portal-frame h1:visible")).toBeVisible();
+   await expect(guest.locator("#portal-calendar")).toBeVisible();
+   await expect(guest.locator("#portal-events")).toBeVisible();
+   await expect(guest.locator("#portal-finance")).toHaveCount(0);
+   await expect(guest.locator("#portal-notes")).toHaveCount(0);
+   await expect(guest.locator("html")).toHaveAttribute("lang",locale);
+   await capture(guest,testInfo,"portal-scope-"+locale+"-public-"+width);
+  }
+  await run("ccp_portal_grants_revoke",{grantId:portal.grantId,expectedRevision:2,idempotencyKey:randomUUID(),confirmed:true});
+  expect((await guest.reload())?.status()).toBe(404);
+  await expect(guest.locator(".ccp-portal-frame")).toHaveCount(0);
+  await capture(guest,testInfo,"portal-revoked");
+ }finally{await guestContext.close();}
 });

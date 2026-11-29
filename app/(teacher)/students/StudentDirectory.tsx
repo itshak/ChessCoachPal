@@ -93,7 +93,7 @@ export async function StudentDirectory({
   return (
     <div>
       <div className="ccp-page-heading mb-4">
-        {selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold ccp-mobile-sr-only">{t("title")}</h1>}
+        {selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold">{t("title")}</h1>}
         {!selectedId && !showArchived && <Link href={addHref} data-testid="add-student-open" className="ccp-primary-action">{t("addButton")}</Link>}
         <p className="text-xs text-muted mt-2">
           {showArchived ? (

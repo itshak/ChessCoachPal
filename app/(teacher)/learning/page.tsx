@@ -59,7 +59,7 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   const lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
   const v=await getTranslations("workspaceViews");
   return <div className="space-y-6 ccp-learning-page">
-    <h1 className="text-2xl font-bold ccp-mobile-sr-only">{t("learning")}</h1>
+    <h1 className="text-2xl font-bold">{t("learning")}</h1>
     <WorkspaceViews label={t("learning")} initialView={lichess!==undefined?lichessLibraryView:undefined} views={[
       {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog/>},
       {id:"lichess-library",label:lichessName,content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[

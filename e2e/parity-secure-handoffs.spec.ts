@@ -40,6 +40,8 @@ test("PARITY:PARITY-account-browser-mfa-presence is accessible only through secu
  await page.goto(redirect.data.url);
  await expect(page.getByRole("heading",{name:"Account Settings"})).toBeVisible();
  await expect(page.getByRole("heading",{name:"Two-factor authentication"})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Password",exact:true})).toBeVisible();
+ await expect(page.getByLabel("Display name")).toHaveCount(0);
  const mfaPanel=page.getByRole("region",{name:"Two-factor authentication"});
  await expect(mfaPanel.getByText(/Setup, codes and recovery stay in this secure signed-in browser/i))
    .toBeVisible();
