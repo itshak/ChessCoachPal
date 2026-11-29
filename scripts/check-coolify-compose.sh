@@ -49,13 +49,13 @@ for name, service in services.items():
             assert not mount.startswith("."), f"{name}: relative host bind mount"
 assert services["db"]["image"] == services["migrate"]["image"]
 assert services["gateway"]["image"] == "chesscoachpal-staging-gateway:1.30.6", "Wrong packaged Nginx gateway image"
-# The final canonical baseline cannot share pre-beta persistence.
+# ADR-0038 release must use its isolated v021 persistence cohort.
 expected_mounts = {
     "db": {
-        "/var/lib/postgresql/data": "beta-v020-db-data",
-        "/etc/postgresql-custom": "beta-v020-db-config",
+        "/var/lib/postgresql/data": "release-v021-db-data",
+        "/etc/postgresql-custom": "release-v021-db-config",
     },
-    "storage": {"/var/lib/storage": "beta-v020-storage-data"},
+    "storage": {"/var/lib/storage": "release-v021-storage-data"},
 }
 required_volumes = {source for mounts in expected_mounts.values() for source in mounts.values()}
 assert set(data["volumes"]) == required_volumes, "Expected only the three isolated beta volumes"
