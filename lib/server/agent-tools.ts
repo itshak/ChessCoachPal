@@ -1,3 +1,7 @@
+import {libraryCollectionListSchema,libraryCollectionGetSchema,libraryCollectionResolveSchema,libraryMaterialsListSchema,libraryMembershipListSchema,libraryTemplatesListSchema,libraryClassificationSuggestSchema,libraryExportPageSchema} from "@/lib/material-library-read-contract";
+import {libraryCollectionCreateSchema,libraryCollectionRenameSchema,libraryMembershipAddSchema,libraryMembershipRemoveSchema,libraryMovePreviewSchema,libraryReviewCommitSchema,libraryArchivePreviewSchema,libraryRestorePreviewSchema,libraryRestructurePreviewSchema,libraryTemplatePreviewSchema,libraryImportPreviewSchema} from "@/lib/material-library-review-contract";
+import {materialLibraryByName} from "@/lib/material-library-operations";
+import {dispatchMaterialLibrary} from "@/lib/server/material-library-dispatch";
 import {professionalCreditExpiryInput,teacherProfessionalCreditExpiry} from "@/lib/server/professional-credit-expiry";
 import {workplaceCancellationWindowInput} from "@/lib/server/workplace-cancellation-policy";
 import "server-only";
@@ -303,6 +307,30 @@ const locale = z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/);
 const currency = z.string().regex(/^[A-Z]{3}$/);
 
 const catalogue = [
+  {name:"ccp_material_library_collections_list",description:"Browse owned collections or search by name.",schema:libraryCollectionListSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_collection_get",description:"Get an owned collection and its exact path.",schema:libraryCollectionGetSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_collection_resolve",description:"Resolve a collection ID, exact name or full path without guessing.",schema:libraryCollectionResolveSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_materials_list",description:"List owned materials, uncategorized materials or a collection branch.",schema:libraryMaterialsListSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_memberships_list",description:"List collection placements of an owned material.",schema:libraryMembershipListSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_templates_list",description:"List optional localized editable starter structures; creates nothing.",schema:libraryTemplatesListSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_classification_suggest",description:"Suggest existing owned collections; never writes or creates categories.",schema:libraryClassificationSuggestSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_export_page",description:"Export a confirmed library-v1 page; excludes material bodies.",schema:libraryExportPageSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_collection_create",description:"Create an explicitly requested collection.",schema:libraryCollectionCreateSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_collection_rename",description:"Update an owned collection name or description.",schema:libraryCollectionRenameSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_membership_add",description:"Place an existing material into an explicitly selected active collection.",schema:libraryMembershipAddSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_membership_remove",description:"Remove an explicitly confirmed placement, preserving the material.",schema:libraryMembershipRemoveSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_collection_move_preview",description:"Review exact move or reorder and descendant path effects.",schema:libraryMovePreviewSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_collection_move_commit",description:"Apply an explicitly confirmed signed move preview.",schema:libraryReviewCommitSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_collection_archive_preview",description:"Review archive impact without deleting materials.",schema:libraryArchivePreviewSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_collection_archive_commit",description:"Apply an explicitly confirmed signed subtree archive preview.",schema:libraryReviewCommitSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_collection_restore_preview",description:"Review an archived branch restoration and chosen conflict resolutions.",schema:libraryRestorePreviewSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_collection_restore_commit",description:"Apply an explicitly confirmed signed restore preview.",schema:libraryReviewCommitSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_restructure_preview",description:"Review bounded ordered structural and placement changes.",schema:libraryRestructurePreviewSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_restructure_commit",description:"Apply an explicitly confirmed signed bulk restructure preview.",schema:libraryReviewCommitSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_template_preview",description:"Review the exact editable starter structure; creates nothing.",schema:libraryTemplatePreviewSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_template_apply",description:"Apply an explicitly confirmed signed starter template preview.",schema:libraryReviewCommitSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_material_library_import_preview",description:"Review a bounded library-v1 import with explicit target mappings.",schema:libraryImportPreviewSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_material_library_import_commit",description:"Apply an explicitly confirmed signed mapped import chunk.",schema:libraryReviewCommitSchema,scope:"coach:write",readOnly:false},
   {
     name: "ccp_workplaces_list",
     description: "List the connected teacher's workplaces with stable owned IDs. For historical attendance date imports, verify the workplace ID for the batch; never guess workplace names or create a workplace from an unverified source label. This is the delegated MCP equivalent of the teacher website Manage workplaces inventory and historical import workplaces.list read; both share the owner-scoped workplace service. For active global filter options, use ccp_workplace_context_get. cancellation_window_hours is a make-up notice override; null inherits the typed teacher setting.",
@@ -1985,8 +2013,9 @@ export const exposedTools = catalogue.map(t => ({
   inputSchema: z.toJSONSchema(t.schema),
   annotations: {
     readOnlyHint: t.readOnly,
-    destructiveHint: destructiveTool(t.name,t.readOnly),
+    destructiveHint: materialLibraryByName.get(t.name)?.annotations.destructiveHint ?? destructiveTool(t.name,t.readOnly),
     openWorldHint: externalTool(t.name),
+    ...(materialLibraryByName.has(t.name)?{idempotentHint:true}:{}),
   },
 }));
 
@@ -2010,7 +2039,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
   if (!scopes.includes(requiredScope))
     return { error: { code: "FORBIDDEN", message: "Insufficient OAuth scope" } };
   const parsed = validateCall(name, input);
-  if ("error" in parsed) return { error: parsed.error };
+  if ("error" in parsed) return materialLibraryByName.has(name)
+    ? {error:{code:"INVALID_INPUT",message:"INVALID_INPUT"}} : {error:parsed.error};
   const { tool, args } = parsed;
   void tool;
   try {
@@ -2053,6 +2083,34 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       return {data};
     }
     switch (name) {
+      case "ccp_material_library_collections_list":
+      case "ccp_material_library_collection_get":
+      case "ccp_material_library_collection_resolve":
+      case "ccp_material_library_materials_list":
+      case "ccp_material_library_memberships_list":
+      case "ccp_material_library_templates_list":
+      case "ccp_material_library_classification_suggest":
+      case "ccp_material_library_export_page":
+      case "ccp_material_library_collection_create":
+      case "ccp_material_library_collection_rename":
+      case "ccp_material_library_membership_add":
+      case "ccp_material_library_membership_remove":
+      case "ccp_material_library_collection_move_preview":
+      case "ccp_material_library_collection_move_commit":
+      case "ccp_material_library_collection_archive_preview":
+      case "ccp_material_library_collection_archive_commit":
+      case "ccp_material_library_collection_restore_preview":
+      case "ccp_material_library_collection_restore_commit":
+      case "ccp_material_library_restructure_preview":
+      case "ccp_material_library_restructure_commit":
+      case "ccp_material_library_template_preview":
+      case "ccp_material_library_template_apply":
+      case "ccp_material_library_import_preview":
+      case "ccp_material_library_import_commit":
+      {
+        const result=await dispatchMaterialLibrary({db,teacherId,scopes},name,args);
+        return result.ok?{data:result.data}:{error:result.error};
+      }
       case "ccp_training_plans_list":
         return {data:await teacherTrainingPlansList(db,teacherId,args as Parameters<typeof teacherTrainingPlansList>[2])};
       case "ccp_training_plans_get":

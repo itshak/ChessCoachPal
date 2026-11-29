@@ -31,6 +31,7 @@ const IMPORT_ORDER = [
   "credit_packages","credit_redemptions",
   "learning_materials","chess_games","chess_puzzles","chess_drills",
   "chess_study_chapters","learning_material_relations",
+  "material_library_collections","material_library_memberships",
   "material_links","material_teaching_evidence","training_assignments",
   "assignment_attempts","assignment_reviews",
   "student_training_plans","student_training_plan_revisions",
@@ -59,6 +60,7 @@ const TEACHER_SCOPED = [
   ...OPERATOR_RESTORE_ONLY,
   "learning_materials","chess_games","chess_puzzles","chess_drills",
   "chess_study_chapters","learning_material_relations",
+  "material_library_collections","material_library_memberships",
   "material_links","material_teaching_evidence","training_assignments",
   "assignment_attempts","assignment_reviews",
   "student_training_plans","student_training_plan_revisions",
@@ -113,6 +115,13 @@ export async function buildStudioExport(
   teacherId: string
 ): Promise<StudioDataExport> {
   const tables: StudioDataExport["tables"] = {};
+  // Fail rather than mix organization pages from different revisions.
+  async function libraryRevision(){
+    const {data,error}=await supabase.from("material_library_state").select("revision").eq("teacher_id",teacherId).maybeSingle();
+    if(error)throw new Error("Export material library revision: "+error.message);
+    return data?.revision??0;
+  }
+  const beforeLibraryRevision=await libraryRevision();
   const policy = await supabase.from("teacher_settings").select("*").eq("teacher_id", teacherId).maybeSingle();
   if (policy.error) throw new Error(`Export teacher_settings: ${policy.error.message}`);
   tables.teacher_settings = policyWithoutSecrets(policy.data as Record<string, unknown> | null);
@@ -131,6 +140,7 @@ export async function buildStudioExport(
         chess_games:["material_id"],chess_puzzles:["material_id"],
         chess_drills:["material_id"],chess_study_chapters:["material_id"],
         learning_material_relations:["from_material_id","to_material_id","relation_type"],
+        material_library_memberships:["collection_id","material_id"],
         student_training_plan_revisions:["plan_id","revision"],
       };
       const orderKeys=keyOrders[table]??["id"];
@@ -138,6 +148,15 @@ export async function buildStudioExport(
       const {data,error}=await ordered.range(start,end);
       return {data,error};
     });
+  }
+
+  if(await libraryRevision()!==beforeLibraryRevision)
+    throw new Error("Material library changed during export; retry the backup.");
+  const exportedCollections=new Set(ids(asRows(tables.material_library_collections)));
+  const exportedMaterials=new Set(ids(asRows(tables.learning_materials)));
+  for(const row of asRows(tables.material_library_memberships)){
+    if(!exportedCollections.has(String(row.collection_id))||!exportedMaterials.has(String(row.material_id)))
+      throw new Error("Material library references changed during export; retry the backup.");
   }
 
   async function children(table: string, fk: string, parents: string[]) {
@@ -202,6 +221,14 @@ export async function importStudioExport(
       return {ok:false,error:"Operator-verified restore required for "+table+
         "; no partial restore was attempted"};
   }
+  const libraryCollections=asRows(payload.tables.material_library_collections);
+  const libraryMemberships=asRows(payload.tables.material_library_memberships);
+  if(libraryCollections.length||libraryMemberships.length){
+    if(payload.teacherId!==teacherId||[...libraryCollections,...libraryMemberships].some(row=>row.teacher_id!==teacherId))
+      return {ok:false,error:"Material library owner mapping required; use a reviewed library import."};
+    if(libraryCollections.some(row=>row.archived_at!=null||row.archived_batch_id!=null))
+      return {ok:false,error:"Operator-verified restore required for archived material library; no partial restore was attempted."};
+  }
   const safeTables:StudioDataExport["tables"]={};
   for (const table of IMPORT_ORDER) {
     const source=payload.tables[table];
@@ -249,6 +276,7 @@ export function parseExportPayload(raw: unknown): StudioDataExport | null {
       return null;
     }
   }
+  if(("material_library_collections" in tables)!==("material_library_memberships" in tables))return null;
   if (raw.teacher_profile != null &&
       (!isRecord(raw.teacher_profile) ||
        (raw.teacher_profile.display_name !== undefined &&

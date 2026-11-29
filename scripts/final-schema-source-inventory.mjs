@@ -37,6 +37,8 @@ const internalSqlOnly=new Set([
  "report_publication_snapshots",
  // Provider request reservations, cooldowns and quotas are server-only state.
  "online_rating_provider_budget",
+ // Teacher-library receipts have no direct application role grants.
+ "material_library_receipts",
 ]);
 const rows=names.map(name=>{
  const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");

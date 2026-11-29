@@ -24,6 +24,19 @@ export type RsvpStatus = "pending" | "yes" | "no" | "maybe";
 export interface Database {
   public: {
     Tables: {
+      material_library_state: {
+        Row: {teacher_id:string;revision:number;updated_at:string};
+        Insert: never; Update: never;
+      };
+      material_library_collections: {
+        Row: {id:string;teacher_id:string;parent_id:string|null;name:string;name_key:string;description:string;sort_order:number;archived_at:string|null;archived_batch_id:string|null;revision:number;created_at:string;updated_at:string};
+        Insert: never; Update: never;
+      };
+      material_library_memberships: {
+        Row: {teacher_id:string;collection_id:string;material_id:string;created_at:string};
+        Insert: never; Update: never;
+      };
+
 
       session_amendment_events: {
         Row: {id:string;teacher_id:string;session_id:string;

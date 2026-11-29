@@ -90,6 +90,33 @@ describe("ChessCoachPal portable backup", () => {
       expect(restored[table]).toEqual(payload.tables[table]);
   });
 
+  it("forwards active same-owner organization in one atomic backup",async()=>{
+    const calls:RpcCall[]=[];
+    const payload={...currentPayload(),teacherId:TEACHER};
+    payload.tables.material_library_collections=[{id:"c1",teacher_id:TEACHER,parent_id:null,name:"Endgames",archived_at:null,archived_batch_id:null}];
+    payload.tables.material_library_memberships=[{teacher_id:TEACHER,collection_id:"c1",material_id:"m1"}];
+    expect(parseExportPayload(payload)).not.toBeNull();
+    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    const tables=calls[0].args.p_tables as StudioDataExport["tables"];
+    expect(tables.material_library_collections).toEqual(payload.tables.material_library_collections);
+    expect(tables.material_library_memberships).toEqual(payload.tables.material_library_memberships);
+    expect(tables).not.toHaveProperty("material_library_receipts");
+  });
+
+  it("rejects incomplete, archived or foreign library imports before writes",async()=>{
+    const calls:RpcCall[]=[];
+    const payload={...currentPayload(),teacherId:TEACHER};
+    payload.tables.material_library_collections=[];
+    expect(parseExportPayload(payload)).toBeNull();
+    payload.tables.material_library_memberships=[];
+    payload.tables.material_library_collections=[{id:"c1",teacher_id:TEACHER,archived_at:"2026-11-01"}];
+    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(false);
+    payload.tables.material_library_collections=[{id:"c1",teacher_id:"foreign",archived_at:null}];
+    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
   it("rejects unrecognized table names before any RPC", async()=>{
     const calls:RpcCall[]=[];
     const payload=currentPayload();
@@ -197,6 +224,9 @@ describe("ChessCoachPal portable backup", () => {
     for(const table of ["contacts","student_contacts","billing_accounts"])
       expect(backup.tables).toHaveProperty(table);
     expect(backup.tables).toHaveProperty("learning_materials");
+    expect(backup.tables).toHaveProperty("material_library_collections");
+    expect(backup.tables).toHaveProperty("material_library_memberships");
+    expect(backup.tables).not.toHaveProperty("material_library_receipts");
     expect(backup.tables).toHaveProperty("material_teaching_evidence");
     expect(backup.tables).toHaveProperty("training_assignments");
     expect(backup.tables).toHaveProperty("student_training_plans");
