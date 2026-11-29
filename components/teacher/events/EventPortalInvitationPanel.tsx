@@ -79,7 +79,7 @@ export function EventPortalInvitationPanel({eventId,workplaceId,studentIds}:{
       {loading?<p className="text-sm text-muted">{t("loading")}</p>:
         invites.length===0?<p className="text-sm text-muted">{t("none")}</p>:
           <ul className="space-y-2">{invites.map(i=><li key={i.id}
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm">
+            className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm [overflow-wrap:anywhere]">
             <div>
               <span><bdi dir="auto">{contactName(i.portalGrantId)}</bdi></span>
               {" · "}<span className="text-muted">{i.status}</span>
@@ -90,7 +90,7 @@ export function EventPortalInvitationPanel({eventId,workplaceId,studentIds}:{
               onClick={()=>void revoke(i)}>{t("revoke")}</Button>}
           </li>)}</ul>}
       <div className="flex flex-col sm:flex-row items-start sm:items-end gap-2">
-        <label className="text-sm flex-1">{t("contactGrant")}
+        <label className="text-sm flex-1 min-w-0 w-full">{t("contactGrant")}
           <select className={selectClass} value={grantId} onChange={e=>setGrantId(e.target.value)}>
             <option value="">{t("chooseGrant")}</option>
             {eligible.map(g=><option key={g.id} value={g.id}>
