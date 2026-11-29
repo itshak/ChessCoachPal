@@ -46,7 +46,7 @@ test("PARITY:PARITY-reports-hebrew-rtl-csv renders RTL and exports exact MCP-loc
  expect(site.report.sessions).toBe(1);
  expect(site.report.teachingMinutes).toBe(50);
  expect(site.report.locale).toBe("he");
- await page.goto("/coaching#coaching-reports");
+ await page.goto("/reports");
  const region=page.locator('section[aria-label="Teaching activity report"]');
  await expect(region).toBeVisible();
  await region.getByLabel("Report workplace").selectOption(workplaceId);

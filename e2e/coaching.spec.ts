@@ -6,7 +6,9 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await page.goto("/coaching#coaching-admin");
   await expect(page.getByRole("heading", { name: "Chess coaching" })).toBeVisible();
   const workspace = page.getByRole("heading", { name: "Chess coaching", exact: true }).locator("../..");
+  await page.goto("/coaching#admin-sessions");
   await expect(page.getByRole("heading", { name: "Session timeline" })).toBeVisible();
+  await page.goto("/coaching#admin-workplaces");
   const suffix = Date.now().toString(36);
   const workplaceA = `E2E Chess North ${suffix}`;
   const workplaceB = `E2E Chess South ${suffix}`;
@@ -25,6 +27,7 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await page.getByRole("button", { name: "Save workplace" }).click();
   await expect(workspace.getByRole("status")).toContainText("Workplace saved.");
 
+  await page.goto("/coaching#admin-students");
   await page.getByLabel("New student name").fill(student);
   await page.getByLabel("New student skill level").fill("Pawn endings");
   await page.getByRole("button", { name: "Create student" }).click();
@@ -41,6 +44,7 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await page.getByRole("button", { name: "Enroll in workplace" }).click();
   await expect(workspace.getByRole("status")).toContainText("Student enrolled in workplace.");
 
+  await page.goto("/coaching#admin-groups");
   await page.getByLabel("New group name").fill(group);
   await page.getByRole("button", { name: "Create class group" }).click();
   await expect(workspace.getByRole("status")).toContainText("Class group created.");
@@ -50,12 +54,14 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await expect(workspace.getByRole("status")).toContainText("Student enrolled.");
   await expect(page.getByText("Current group register").locator("..")).toContainText(student);
 
+  await page.goto("/coaching#admin-schedule");
   await page.getByLabel("Session group").selectOption({ label: group });
   await page.getByLabel("Topic or title").fill(topic);
   await page.getByLabel("Local date and time (selected workplace timezone)").fill("2047-10-13T17:00");
   await page.getByLabel("Teaching note").fill("Opposition.");
   await page.getByRole("button", { name: "Create lesson" }).click();
   await expect(workspace.getByRole("status")).toContainText("Lesson session created");
+  await page.goto("/coaching#admin-sessions");
   await expect(page.getByRole("button", { name: "Record attendance" })).toBeVisible();
   await page.getByRole("combobox", { name: "Attendance", exact: true }).selectOption("absent");
   await page.getByLabel("Student note").fill("Absent with notice");
@@ -73,7 +79,7 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await completion.getByRole("checkbox",{name:/I confirm these attendance statuses/}).check();
   await completion.getByRole("button",{name:"Complete lesson"}).click();
   await expect(completion.getByRole("status")).toContainText("committed atomically");
-  await page.goto("/coaching#coaching-admin");
+  await page.goto("/coaching#admin-schedule");
   await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceA });
 
   await page.getByLabel("Lesson type").selectOption("private");
@@ -83,10 +89,12 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await page.getByRole("button", { name: "Create lesson" }).click();
   await expect(workspace.getByRole("status")).toContainText("Lesson session created");
   await expect(page.getByText(/Instructor time in this workplace/)).toContainText("120 minutes");
+  await page.goto("/coaching#admin-sessions");
   await page.getByLabel("Session status").selectOption("cancelled");
   await page.getByRole("button", { name: "Save session changes" }).click();
   await expect(page.getByText(/Instructor time in this workplace/)).toContainText("60 minutes");
 
+  await page.goto("/coaching#admin-students");
   // The same student identity may enroll elsewhere; no duplicate student is created.
   await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceB });
   await page.getByLabel("Student for workplace").selectOption({ label: student });
@@ -95,7 +103,9 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await page.reload();
   await expect(page.getByRole("heading", { name: "Chess coaching" })).toBeVisible();
   await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceA });
+  await page.goto("/coaching#admin-workplaces");
   await expect(page.getByLabel("Workplace policy (JSON)")).toHaveValue(/cancellationHours/);
+  await page.goto("/coaching#admin-sessions");
   const lesson = page.getByRole("combobox", { name: "Lesson", exact: true });
   // Native <option> text filters can be unreliable in headless Chromium.
   // Read the labels and choose by index so persistence is still asserted.

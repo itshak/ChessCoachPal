@@ -6,6 +6,7 @@ import {LocalizedUiError} from "@/i18n/api-error";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {useTranslations,useLocale} from "next-intl";
 import Link from "next/link";
+import {WorkspaceViews} from "@/components/ui/workspace-views";
 import { workplaceLocalToUtc, utcToWorkplaceLocal } from "@/lib/coaching-time";
 import {WorkplaceMembershipEndPanel} from "@/components/teacher/WorkplaceMembershipEndPanel";
 
@@ -461,7 +462,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   return (
     <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
       <div>
-        <h1 className="text-2xl font-bold">{t("heading")}</h1>
+        <h2 className="text-2xl font-bold">{t("heading")}</h2>
         <p className="text-sm text-muted mt-1">
           {t("workspaceIntro")}
         </p>
@@ -479,29 +480,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
         </select>
       </label>
       <p className="text-sm text-muted">{t("instructorTime",{count:teacherMinutes})}</p>
-      <section className={panel} aria-labelledby="coaching-session-timeline">
-        <h2 id="coaching-session-timeline" className="text-lg font-semibold">{t("sessionTimeline")}</h2>
-        <label className="block text-sm">{historyText("loadedSearch")}
-          <input type="search" dir="auto" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)} className={field}/>
-        </label>
-        {displayedSessions.length ? (
-          <ol className="space-y-2">
-            {displayedSessions.map(item => (
-              <li key={item.id}>
-                <button type="button" className="w-full min-h-11 rounded-lg border border-border p-3 text-start text-[15px]"
-                  aria-current={selectedSessionId === item.id ? "true" : undefined}
-                  onClick={() => setSelectedSessionId(item.id)}>
-                  <time dateTime={item.starts_at}>{new Date(item.starts_at).toLocaleString(lang, {
-                    timeZone: activeWorkplace?.timezone ?? "UTC",
-                  })}</time> · <bdi dir="auto">{item.title}</bdi> · {t(item.status)} · {t("minuteCount",{count:item.duration_minutes})}
-                </button>
-              </li>
-            ))}
-          </ol>
-        ) : <p className="text-sm text-muted">{t("emptySessions")}</p>}
-      </section>
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <section id="manage-workplaces" aria-labelledby="manage-workplaces-heading" className={panel}>
+      <WorkspaceViews label={t("heading")} views={[
+        {id:"admin-workplaces",label:t("workplaces"),aliases:["manage-workplaces","manage-workplaces-heading"],content:<section id="manage-workplaces" aria-labelledby="manage-workplaces-heading" className={panel}>
           <h2 ref={workplaceHeadingRef} id="manage-workplaces-heading" tabIndex={-1}
             className="text-lg font-semibold focus-visible:outline-2 focus-visible:outline-primary">{t("workplaces")}</h2>
           <ul className="text-sm space-y-1 [overflow-wrap:anywhere]">
@@ -555,8 +535,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             </label>
             <button className={button} disabled={busy}>{t("saveWorkplace")}</button>
           </form>}
-        </section>
-        <section className={panel}>
+        </section>},
+        {id:"admin-students",label:t("students"),content:<section className={panel}>
           <h2 className="text-lg font-semibold">{t("students")}</h2>
           <form className="space-y-2" onSubmit={e => {
             e.preventDefault();
@@ -612,8 +592,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             key={workplaceId} workplaceId={workplaceId} students={students}
             enrolledIds={enrolledIds} onEnded={refresh}/>}
 
-        </section>
-        <section className={panel}>
+        </section>},
+        {id:"admin-groups",label:t("classGroups"),content:<section className={panel}>
           <h2 className="text-lg font-semibold">{t("classGroups")}</h2>
            <ul className="text-sm space-y-1">
             {localGroups.map(g => <li key={g.id}>{g.name}</li>)}
@@ -659,8 +639,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             <ul className="space-y-2">{(groupMembersId === groupId ? groupMembers : []).map(m => <li key={m.student_id} className="flex flex-wrap items-center justify-between gap-2"><span>{rosterName(m)}</span><button type="button" className="rounded border border-border px-2 py-1 text-sm" disabled={busy} onClick={() => void removeFromGroup(m.student_id)} aria-label={t("removeFromGroup",{name:rosterName(m)})}>{t("remove")}</button></li>)}</ul>
             {groupMembersId === groupId && !groupMembers.length && <p>{t("noStudentsYet")}</p>}
           </div>}
-        </section>
-        <section className={panel}>
+        </section>},
+        {id:"admin-schedule",label:t("scheduleLesson"),content:<section className={panel}>
           <h2 className="text-lg font-semibold">{t("scheduleLesson")}</h2>
           <form className="space-y-2" onSubmit={schedule}>
             <label className="block text-sm">{t("lessonType")}
@@ -711,8 +691,29 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             <button className={button} disabled={busy || !workplaceId}>{t("createLesson")}</button>
             <p className="text-xs text-muted">{t("localTimezoneWarning",{zone:activeWorkplace?.timezone ?? "UTC"})}</p>
           </form>
-        </section>
-        <section className={panel}>
+        </section>},
+        {id:"admin-sessions",label:t("sessionAttendance"),aliases:["coaching-session-timeline"],content:<div className="space-y-4"><section className={panel} aria-labelledby="coaching-session-timeline">
+        <h2 id="coaching-session-timeline" className="text-lg font-semibold">{t("sessionTimeline")}</h2>
+        <label className="block text-sm">{historyText("loadedSearch")}
+          <input type="search" dir="auto" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)} className={field}/>
+        </label>
+        {displayedSessions.length ? (
+          <ol className="space-y-2">
+            {displayedSessions.map(item => (
+              <li key={item.id}>
+                <button type="button" className="w-full min-h-11 rounded-lg border border-border p-3 text-start text-[15px]"
+                  aria-current={selectedSessionId === item.id ? "true" : undefined}
+                  onClick={() => setSelectedSessionId(item.id)}>
+                  <time dateTime={item.starts_at}>{new Date(item.starts_at).toLocaleString(lang, {
+                    timeZone: activeWorkplace?.timezone ?? "UTC",
+                  })}</time> · <bdi dir="auto">{item.title}</bdi> · {t(item.status)} · {t("minuteCount",{count:item.duration_minutes})}
+                </button>
+              </li>
+            ))}
+          </ol>
+        ) : <p className="text-sm text-muted">{t("emptySessions")}</p>}
+      </section>
+<section className={panel}>
           <h2 className="text-lg font-semibold">{t("sessionAttendance")}</h2>
           <label className="block text-sm">{t("lessonOption")}
             <select className={field} value={selectedSessionId}
@@ -815,8 +816,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
               name={rosterName(person)} existing={marked} busy={busy}
               onSave={(status, note) => record(person.student_id, status, note)} />;
           })}
-        </section>
-      </div>
+        </section></div>}
+      ]}/>
     </div>
   );
 }

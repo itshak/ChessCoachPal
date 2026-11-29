@@ -149,6 +149,8 @@ test("PARITY:PARITY-lichess-oauth-provider-consent authenticates browser PKCE an
     await page.waitForURL(u=>u.pathname==="/account"&&u.searchParams.get("lichess")==="connected");
     await expect(accountLichess).toContainText("study:write");
     await page.goto("/learning#source-connection");
+    await page.locator("#source-connection").getByRole("link",{name:"Source connection",exact:true}).click();
+    await expect(page).toHaveURL(/\/account#connections$/);
     const materialsLichess=page.getByRole("region",{name:"Lichess study connection"});
     await expect(materialsLichess).toContainText("Connected as mockchesscoach");
     await expect(materialsLichess.getByRole("button",{name:"Disconnect Lichess"})).toBeVisible();

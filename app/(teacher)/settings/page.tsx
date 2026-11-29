@@ -1,3 +1,6 @@
+import Link from "next/link";
+import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
+import {CompensationAgreementsPanel} from "@/components/teacher/CompensationAgreementsPanel";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
@@ -19,7 +22,10 @@ export default async function TeacherSettingsPage() {
 
   if (!user) return null;
 
-  const policy = await getPolicy(supabase, user.id);
+  const [policy,context,coach,compensation]=await Promise.all([
+    getPolicy(supabase,user.id),teacherWorkplaceContextGet(supabase,user.id),
+    getTranslations("coaching"),getTranslations("compensation")
+  ]);
   // Never pass raw secrets into client components
   const clientPolicy = {
     ...policy,
@@ -30,7 +36,7 @@ export default async function TeacherSettingsPage() {
   };
 
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-5xl">
       <div className="mb-6">
         <h1 className="text-2xl font-bold">{t("title")}</h1>
         <p className="text-muted text-sm mt-1">
@@ -47,7 +53,9 @@ export default async function TeacherSettingsPage() {
 </>},
 {id:"billing-policy",label:nav("billing"),content:<>
 <BillingSettingsForm policy={clientPolicy}/>
-</>}
+</>},
+{id:"workplace-policy",label:coach("workplaces"),content:<Link className="ccp-primary-action" href="/coaching#manage-workplaces">{coach("workplaces")}</Link>},
+{id:"compensation",label:compensation("title"),content:<CompensationAgreementsPanel initialWorkplaceId={context.selectedWorkplaceId}/>}
 ]}/>
     </div>
   );

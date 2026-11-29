@@ -465,7 +465,7 @@ isolatedTeacherTest("PARITY: an existing archived learner historical note correc
    const pathname=new URL(request.url()).pathname;
    if(request.method()==="GET"&&pathname===path)noteReads.push(pathname);
   });
-  await page.goto("/coaching#coaching-admin");
+  await page.goto("/coaching#admin-sessions");
   const attendance=page.getByRole("heading",{name:"Session attendance",exact:true}).locator("..");
   const lessonPicker=attendance.locator("select").filter({
    has:page.locator('option[value="'+sessionId+'"]'),

@@ -69,7 +69,7 @@ test("PARITY:PARITY-reports-workplace-summary uses same timezone-local calculati
 test("requested en/he/ru human presentation matches MCP JSON and safe exports byte-for-byte",async({page,request})=>{
  const callTool=await delegatedTool(page,request),day="2042-03-10";
  const {workplaceId}=await fixture(callTool,page,day);
- await page.goto("/coaching#coaching-reports");
+ await page.goto("/reports");
  const panel=page.getByRole("region",{name:"Teaching activity report"});
  const workplace=panel.getByLabel("Report workplace");
  await expect(workplace.locator(`option[value="${workplaceId}"]`)).toHaveCount(1);

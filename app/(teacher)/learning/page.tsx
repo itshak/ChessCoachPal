@@ -66,7 +66,7 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
         {id:"source-search",label:v("sourceSearch"),content:<><LichessStudyExplorer/><StudyPreferencesPanel/></>},
         {id:"source-evidence",label:v("sourceEvidence"),content:<><StudyChapterEvidencePanel/><PuzzleSeriesPanel/><FenReviewPanel/></>},
         {id:"source-publish",label:v("publish"),content:<LichessPuzzlePublisher/>},
-        {id:"source-connection",label:v("sourceConnection"),content:<LichessConnectionPanel/>}
+        {id:"source-connection",label:v("sourceConnection"),href:"/account#connections",content:lichess!==undefined?<LichessConnectionPanel/>:<Link className="ccp-primary-action" href="/account#connections">{v("sourceConnection")}</Link>}
       ]}/> ,aliases:["source-search","source-evidence","source-publish","source-connection"]},
       {id:"learning-evidence",label:materials("teachingEvidence"),content:<WorkspaceViews label={materials("teachingEvidence")} views={[
         {id:"assignments",label:v("assignments"),content:<TrainingHomeworkPanel key={"homework:"+scope} workplaceId={workplaceId}/>},

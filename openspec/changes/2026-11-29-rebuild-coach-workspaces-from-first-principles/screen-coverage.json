@@ -719,7 +719,7 @@
       ]
     },
     {
-      "destination": "/learning#source-connection",
+      "destination": "/account#connections (source connection)",
       "apiRoutes": [
         {
           "path": "app/api/lichess/connect/route.ts",
@@ -1420,7 +1420,7 @@
       ]
     },
     {
-      "destination": "/coaching#compensation",
+      "destination": "/settings#compensation",
       "apiRoutes": [
         {
           "path": "app/api/compensation-agreements/[id]/preview/route.ts",
@@ -1750,103 +1750,103 @@
   "gatewayTools": [
     {
       "tool": "ccp_workplaces_list",
-      "destination": "/coaching#coaching-admin — workplace management"
+      "destination": "/coaching#admin-workplaces — workplace management"
     },
     {
       "tool": "ccp_workplaces_create",
-      "destination": "/coaching#coaching-admin — workplace management"
+      "destination": "/coaching#admin-workplaces — workplace management"
     },
     {
       "tool": "ccp_workplaces_update",
-      "destination": "/coaching#coaching-admin — workplace management"
+      "destination": "/coaching#admin-workplaces — workplace management"
     },
     {
       "tool": "ccp_workplaces_enroll",
-      "destination": "/coaching#coaching-admin — workplace management"
+      "destination": "/coaching#admin-workplaces — workplace management"
     },
     {
       "tool": "ccp_workplaces_unenroll_preview",
-      "destination": "/coaching#coaching-admin — workplace management"
+      "destination": "/coaching#admin-workplaces — workplace management"
     },
     {
       "tool": "ccp_workplaces_unenroll",
-      "destination": "/coaching#coaching-admin — workplace management"
+      "destination": "/coaching#admin-workplaces — workplace management"
     },
     {
       "tool": "ccp_workplaces_enrollments",
-      "destination": "/coaching#coaching-admin — workplace management"
+      "destination": "/coaching#admin-workplaces — workplace management"
     },
     {
       "tool": "ccp_students_create",
-      "destination": "/coaching#coaching-admin and /students — learner identity"
+      "destination": "/coaching#admin-students and /students — learner identity"
     },
     {
       "tool": "ccp_students_update",
-      "destination": "/coaching#coaching-admin and /students — learner identity"
+      "destination": "/coaching#admin-students and /students — learner identity"
     },
     {
       "tool": "ccp_students_search",
-      "destination": "/coaching#coaching-admin and /students — learner identity"
+      "destination": "/coaching#admin-students and /students — learner identity"
     },
     {
       "tool": "ccp_groups_list",
-      "destination": "/coaching#coaching-admin — class group register"
+      "destination": "/coaching#admin-groups — class group register"
     },
     {
       "tool": "ccp_groups_create",
-      "destination": "/coaching#coaching-admin — class group register"
+      "destination": "/coaching#admin-groups — class group register"
     },
     {
       "tool": "ccp_groups_update",
-      "destination": "/coaching#coaching-admin — class group register"
+      "destination": "/coaching#admin-groups — class group register"
     },
     {
       "tool": "ccp_groups_enroll",
-      "destination": "/coaching#coaching-admin — class group register"
+      "destination": "/coaching#admin-groups — class group register"
     },
     {
       "tool": "ccp_groups_unenroll",
-      "destination": "/coaching#coaching-admin — class group register"
+      "destination": "/coaching#admin-groups — class group register"
     },
     {
       "tool": "ccp_groups_members",
-      "destination": "/coaching#coaching-admin — class group register"
+      "destination": "/coaching#admin-groups — class group register"
     },
     {
       "tool": "ccp_sessions_list",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_sessions_create",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_sessions_ad_hoc_create",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_sessions_edit",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_sessions_complete",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_sessions_participants",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_attendance_preview",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_attendance_record",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_attendance_bulk_record",
-      "destination": "/coaching#coaching-admin — sessions and attendance, /coaching#lesson-completion"
+      "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
       "tool": "ccp_chess_categories_list",

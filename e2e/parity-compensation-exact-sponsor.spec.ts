@@ -76,7 +76,7 @@ test("PARITY: exact participant sponsorship keeps review, posting and cash separ
  }finally{await foreignContext.close();}
  const wrongOrigin=await page.request.post(url,{data:input});
  expect(wrongOrigin.status()).toBe(403);
- await page.goto("/coaching#compensation");
+ await page.goto("/settings#compensation");
  await page.getByRole("region",{name:"Compensation agreements"}).getByRole("combobox",{name:"Workplace",exact:true})
   .selectOption(workplaceId,{timeout:15000});
  const panel=page.getByRole("region",{name:"Single-lesson participant sponsorship"});

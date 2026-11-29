@@ -5,10 +5,6 @@ import {createClient} from "@/lib/supabase/server";
 import {dailyCloseRosterInput} from "@/lib/server/daily-lesson-close";
 import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import { ChessCoachWorkspace } from "@/components/teacher/ChessCoachWorkspace";
-import { ChessLearningPanel } from "@/components/teacher/ChessLearningPanel";
-import { MaterialHistoryPanel } from "@/components/teacher/MaterialHistoryPanel";
-import { CoachingReportPanel } from "@/components/teacher/CoachingReportPanel";
-import {CompensationAgreementsPanel} from "@/components/teacher/CompensationAgreementsPanel";
 import { UnifiedLessonHistoryPanel } from "@/components/teacher/UnifiedLessonHistoryPanel";
 import { LessonCompletionPanel } from "@/components/teacher/LessonCompletionPanel";
 import { LessonCapturePreviewPanel } from "@/components/teacher/LessonCapturePreviewPanel";
@@ -41,20 +37,22 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   if(capture==="1"){
     return <div className="ccp-focused-page space-y-6" data-capture-workspace>
       <header className="flex items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{nav("capture")}</h1><Link href="/coaching" className="text-primary underline min-h-11 content-center">{nav("lessons")}</Link></header>
-      <LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>
-      <LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>
+      <WorkspaceViews label={nav("capture")} views={[
+        {id:"lesson-capture",label:v("recordLesson"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},
+        {id:"lesson-completion",label:v("completeLesson"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>}
+      ]}/>
     </div>;
   }
   return <div className="space-y-4">
     <header className="ccp-page-heading"><h1>{nav("lessons")}</h1><Link href="/coaching?capture=1" className="ccp-primary-action">{nav("capture")}</Link></header>
     <WorkspaceViews label={nav("lessons")} views={[
       {id:"lesson-history",label:v("history"),content:<UnifiedLessonHistoryPanel initialWorkplaceId={selected}/>},
-      {id:"coaching-admin",label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
+      {id:"coaching-admin",label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline","admin-workplaces","admin-students","admin-groups","admin-schedule","admin-sessions"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
       {id:"lesson-completion",label:v("completeLesson"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},
       {id:"lesson-capture",label:v("recordLesson"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},
-      {id:"coaching-reports",label:nav("reports"),content:<CoachingReportPanel initialWorkplaceId={selected}/>},
-      {id:"compensation",label:nav("billing"),content:<CompensationAgreementsPanel initialWorkplaceId={selected}/>},
-      {id:"coaching-learning",label:nav("learning"),content:<><ChessLearningPanel key={"learning:"+(selected??"all")} workplaceId={selected}/><MaterialHistoryPanel key={"materials:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/></>}
+      {id:"coaching-reports",label:nav("reports"),href:"/reports",content:<Link href="/reports" className="ccp-primary-action">{nav("reports")}</Link>},
+      {id:"compensation",label:nav("billing"),href:"/settings#compensation",content:<Link href="/settings#compensation" className="ccp-primary-action">{nav("billing")}</Link>},
+      {id:"coaching-learning",label:nav("learning"),href:"/learning#learning-records",content:<div className="flex flex-wrap gap-4"><Link href="/learning#learning-records" className="ccp-primary-action">{nav("learning")}</Link><Link className="text-primary underline" href="/learning#material-history">{v("history")}</Link></div>}
     ]}/>
   </div>;
 }

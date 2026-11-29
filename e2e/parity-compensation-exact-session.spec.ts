@@ -59,7 +59,7 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
  expect((await call("ccp_compensation_agreements_create",{...terms,exactSessionId:scheduled,...key()})).error?.code)
   .toBe("EXACT_AGREEMENT_SCOPE_UNAVAILABLE");
 
- await page.goto("/coaching#compensation");
+ await page.goto("/settings#compensation");
  const panel=page.getByRole("region",{name:"Compensation agreements"});
  await panel.getByRole("combobox",{name:"Workplace",exact:true}).selectOption(workplaceId,{timeout:15000});
  await panel.getByRole("combobox",{name:"Applies to",exact:true}).selectOption("exact",{timeout:15000});

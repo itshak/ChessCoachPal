@@ -3,7 +3,7 @@ import {useSyncExternalStore,useRef,type ReactNode} from "react";
 import {useTranslations} from "next-intl";
 import "./workspace-layout.css";
 
-type View={id:string;label:string;content:ReactNode;aliases?:string[]};
+type View={id:string;label:string;content:ReactNode;aliases?:string[];href?:string};
 function subscribe(callback:()=>void){
  window.addEventListener("hashchange",callback);window.addEventListener("popstate",callback);
  return ()=>{window.removeEventListener("hashchange",callback);window.removeEventListener("popstate",callback);};
@@ -21,7 +21,7 @@ export function WorkspaceViews({label,views,initialView}:{label:string;views:Vie
  if(!selected)return null;
  return <div className="ccp-workspace-views">
   <nav aria-label={label} className="ccp-view-nav">
-   {views.map(v=><a key={v.id} href={"#"+v.id} aria-current={selected.id===v.id?currentPage:undefined}
+   {views.map(v=><a key={v.id} href={v.href??("#"+v.id)} aria-current={selected.id===v.id?currentPage:undefined}
      onClick={e=>{if(v.id!==selected.id&&dirty.current&&!window.confirm(t("leaveDraft"))){e.preventDefault();return;}if(v.id!==selected.id)dirty.current=false;}}>{v.label}</a>)}
   </nav>
   <div key={selected.id} id={selected.id} className="ccp-view-content" onChangeCapture={e=>{if(e.target instanceof HTMLElement&&e.target.closest("form"))dirty.current=true;}}>

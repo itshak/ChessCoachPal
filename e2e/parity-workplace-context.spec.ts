@@ -87,7 +87,7 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     await expect(page.getByText(secondStudentName,{exact:true})).toHaveCount(0);
     await page.goto("/coaching#coaching-admin");
     await expect(page.getByTestId("coaching-workplace-select")).toHaveValue(aId);
-    await page.goto("/coaching#coaching-reports");
+    await page.goto("/reports");
     await expect(page.getByTestId("report-workplace-select")).toHaveValue(aId);
     await page.goto("/coaching#lesson-history");
     await expect(page.getByTestId("history-workplace-select")).toHaveValue(aId);
@@ -114,7 +114,7 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     await expect(page.getByText(firstStudentName,{exact:true})).toHaveCount(0);
     await page.goto("/coaching#coaching-admin");
     await expect(page.getByTestId("coaching-workplace-select")).toHaveValue(bId);
-    await page.goto("/coaching#coaching-reports");
+    await page.goto("/reports");
     await expect(page.getByTestId("report-workplace-select")).toHaveValue(bId);
     await page.goto("/coaching#lesson-history");
     await expect(page.getByTestId("history-workplace-select")).toHaveValue(bId);
