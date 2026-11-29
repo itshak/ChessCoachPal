@@ -1,4 +1,6 @@
 FROM supabase/postgres:17.6.1.136
+ARG SOURCE_COMMIT=unverified
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT org.chesscoachpal.component=infrastructure
 
 # Coolify stages Compose outside the repository. Bundle initialization and
 # migration assets rather than relying on relative host bind mounts.

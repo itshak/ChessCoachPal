@@ -1,0 +1,131 @@
+name: Independent Web and MCP acceptance
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'lib/**'
+      - 'i18n/**'
+      - 'services/mcp/**'
+      - 'Dockerfile*'
+      - 'docker/**'
+      - 'docker-compose.infrastructure.yml'
+      - 'scripts/*component*.py'
+      - 'scripts/rehearse-independent-runtime.sh'
+      - 'package*.json'
+      - '.github/workflows/independent-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: independent-runtime-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  signed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CCP_INDEPENDENT_RUNTIME_E2E: "1"
+      MCP_PUBLIC_ORIGIN: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      LICHESS_API_ORIGIN: http://127.0.0.1:3999
+      CCP_SYNTHETIC_VISION_ORIGIN: http://127.0.0.1:3998
+      CCP_SYNTHETIC_RATINGS_ORIGIN: http://127.0.0.1:3995
+      CCP_SYNTHETIC_STRIPE_ORIGIN: http://127.0.0.1:3997
+      CCP_SYNTHETIC_AI_ORIGIN: http://127.0.0.1:3996
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "54325"
+      EMAIL_FROM_ADDRESS: notifications@chesscoachpal.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Release and infrastructure guards
+        run: |
+          python3 scripts/component-release-plan.test.py
+          python3 scripts/component-release-gate.test.py
+          python3 scripts/attest-coolify-components.test.py
+          bash scripts/check-independent-compose.sh
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Disposable Supabase
+        run: |
+          set -euo pipefail
+          supabase start
+          supabase db reset --yes
+          eval "$(supabase status -o env)"
+          token_key="$(openssl rand -hex 32)"
+          session_key="$(openssl rand -hex 32)"
+          echo "::add-mask::$token_key"
+          echo "::add-mask::$session_key"
+          echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+            echo "TOKEN_ENCRYPTION_KEY=$token_key"
+            echo "MCP_SESSION_ENCRYPTION_KEY=$session_key"
+          } >> "$GITHUB_ENV"
+      - name: Build isolated test images (no registry push)
+        run: |
+          docker build -f Dockerfile -t ccp-independent-ci-web --build-arg SOURCE_COMMIT="$GITHUB_SHA" \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" .
+          docker build -f Dockerfile.mcp -t ccp-independent-ci-mcp --build-arg SOURCE_COMMIT="$GITHUB_SHA" .
+      - name: Start exact-path ingress and independent runtimes
+        run: |
+          set -euo pipefail
+          envs=(--env CI --env NEXT_PUBLIC_SUPABASE_URL --env NEXT_PUBLIC_SUPABASE_ANON_KEY --env SUPABASE_SERVICE_ROLE_KEY
+            --env TOKEN_ENCRYPTION_KEY --env MCP_SESSION_ENCRYPTION_KEY --env MCP_PUBLIC_ORIGIN --env NEXT_PUBLIC_SITE_URL
+            --env LICHESS_API_ORIGIN --env CCP_SYNTHETIC_VISION_ORIGIN --env CCP_SYNTHETIC_RATINGS_ORIGIN
+            --env CCP_SYNTHETIC_STRIPE_ORIGIN --env CCP_SYNTHETIC_AI_ORIGIN
+            --env EMAIL_PROVIDER --env SMTP_HOST --env SMTP_PORT --env EMAIL_FROM_ADDRESS)
+          docker run -d --name ccp-independent-ci-web --label org.chesscoachpal.synthetic-ci=1 --network host \
+            "${envs[@]}" --env PORT=3002 --env HOSTNAME=127.0.0.1 ccp-independent-ci-web
+          docker run -d --name ccp-independent-ci-mcp --label org.chesscoachpal.synthetic-ci=1 --network host \
+            "${envs[@]}" --env PORT=3001 ccp-independent-ci-mcp
+          cat > "$RUNNER_TEMP/independent-route.yml" <<'YAML'
+          http:
+            routers:
+              web:
+                rule: "PathPrefix(`/`)"
+                priority: 1
+                service: web
+              mcp:
+                rule: "Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource`) || Path(`/.well-known/oauth-protected-resource/mcp`) || Path(`/.well-known/oauth-authorization-server`) || Path(`/oauth/authorize`) || Path(`/oauth/register`) || Path(`/oauth/token`) || Path(`/oauth/revoke`)"
+                priority: 100
+                service: mcp
+            services:
+              web:
+                loadBalancer:
+                  servers: [{url: "http://127.0.0.1:3002"}]
+              mcp:
+                loadBalancer:
+                  servers: [{url: "http://127.0.0.1:3001"}]
+          YAML
+          docker run -d --name ccp-independent-ci-proxy --network host \
+            -v "$RUNNER_TEMP/independent-route.yml:/etc/traefik/route.yml:ro" traefik:v3.6 \
+            --entrypoints.web.address=127.0.0.1:3000 --providers.file.filename=/etc/traefik/route.yml --api=false
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 2 http://127.0.0.1:3001/health/ready >/dev/null &&
+               curl -fsS --max-time 2 http://localhost:3000/icon/chesscoachpal.svg >/dev/null &&
+               curl -fsS --max-time 2 http://localhost:3000/.well-known/oauth-protected-resource >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - run: npx playwright install chromium
+      - name: Signed browser and MCP parity through direct proxy
+        run: |
+          npx playwright test e2e/agent-mcp.spec.ts e2e/parity-mcp-completed-group-capture.spec.ts \
+            e2e/parity-daily-lesson-close.spec.ts e2e/parity-material-library.spec.ts \
+            e2e/canonical-finance-website-mcp.spec.ts e2e/parity-multilingual-oauth-consent.spec.ts \
+            e2e/parity-professional-learner-report-preview.spec.ts
+      - name: Actual application outage isolation
+        run: npx playwright test --config services/mcp/e2e/playwright.config.ts
+      - name: Stop only synthetic test containers
+        if: always()
+        run: docker rm -f ccp-independent-ci-proxy ccp-independent-ci-mcp ccp-independent-ci-web || true

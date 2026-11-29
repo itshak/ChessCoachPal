@@ -1,11 +1,11 @@
-# Tasks (all pending)
+# Tasks (source and operational acceptance tracked separately)
 
 ## 1 Inventory and coordination
-- [ ] Read AGENTS, relevant ADRs, current runtime/routes/release scripts and GUI #280. Coordinate exclusive file ownership and shared files.
+- [x] Read AGENTS, relevant ADRs, current runtime/routes/release scripts and GUI #280. Coordinate exclusive file ownership and shared files.
 - [ ] Inspect actual server/Coolify/proxy/volume/data/capacity/credential ownership without leaking values. Verify same-host path routing in installed version.
 - [ ] Audit shared framework dependencies and choose minimal HTTP adapter. Pin Bun candidate, execute runtime evaluation and record evidence; Node LTS fallback only with rationale.
 ## 2 Standalone runtime
-- [ ] Add independent TypeScript service and Dockerfile, minimal shared framework-neutral adapters, preserve domain/registry/security; no Next runtime or GUI relocation.
+- [x] Add independent TypeScript service and Dockerfile, minimal shared framework-neutral adapters, preserve domain/registry/security; no Next runtime or GUI relocation.
 - [ ] Port MCP transport, OAuth/discovery and secure localized consent/cookie path; coordinate minimal connector links; prove new direct routing, remove legacy handler only when safe.
 - [ ] Add protocol, auth, security, dependency and signed parity tests including large material review and runtime parity. Record benchmarks and selected runtime.
 ## 3 Infrastructure/release
@@ -21,3 +21,5 @@
 - [ ] Verify preservation/recovery/capacity/rollback and coordinate accepted exact release; no unaccepted GUI deployment.
 - [ ] Perform live switch, confirm actual exact versions, account/data/storage, direct route, isolation and rollback per acceptance; no unrelated changes.
 - [ ] Update canonical spec, ADR cross-references, AGENTS/hosting/connectors/release docs, actual manifest/status/tracker; record deferred native tests or blockers, archive only after source and live acceptance.
+
+See implementation-evidence.md for partial progress on the remaining combined tasks. Do not mark a task complete when its live verification clause is outstanding.

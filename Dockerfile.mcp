@@ -7,14 +7,16 @@ RUN --mount=type=cache,target=/root/.npm npm ci
 
 FROM oven/bun:1.4.5-debian AS builder
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY lib ./lib
 COPY i18n ./i18n
 COPY services/mcp ./services/mcp
-RUN bun services/mcp/build.mjs
+RUN --mount=type=bind,from=deps,source=/app/node_modules,target=/app/node_modules \
+  bun services/mcp/build.mjs
 
 FROM oven/bun:1.4.5-debian AS runner
+ARG SOURCE_COMMIT=unverified
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT org.chesscoachpal.component=mcp
 WORKDIR /app
 ENV NODE_ENV=production PORT=3001
 COPY --from=builder --chown=bun:bun /app/build/mcp/handler.mjs ./build/mcp/handler.mjs

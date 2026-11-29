@@ -42,6 +42,8 @@ RUN npm run build
 # compromised process cannot write to the filesystem or escalate privileges.
 # ---------------------------------------------------------------------------
 FROM node:24-bookworm-slim AS runner
+ARG SOURCE_COMMIT=unverified
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT org.chesscoachpal.component=web
 WORKDIR /app
 
 ENV NODE_ENV=production \
@@ -61,6 +63,6 @@ USER nextjs
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/icon/chesscoachpal.svg').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/icon/chesscoachpal.svg').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"
 
 CMD ["node", "server.js"]

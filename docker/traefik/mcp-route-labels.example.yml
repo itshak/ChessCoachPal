@@ -1,0 +1,21 @@
+# Reviewed manual-label candidate for a dedicated Coolify Dockerfile resource.
+# Do not apply before verified same-host routing, exact resource and TLS resolver.
+# Unique router/service names must not collide with any other resource.
+# The Web root router has lower priority; no StripPrefix middleware is present.
+traefik.enable: "true"
+traefik.docker.network: "coolify"
+traefik.http.routers.ccp-mcp-https.entrypoints: "https"
+traefik.http.routers.ccp-mcp-https.rule: 'Host(`chesscoachpal.com`) && (Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource`) || Path(`/.well-known/oauth-protected-resource/mcp`) || Path(`/.well-known/oauth-authorization-server`) || Path(`/oauth/authorize`) || Path(`/oauth/register`) || Path(`/oauth/token`) || Path(`/oauth/revoke`))'
+traefik.http.routers.ccp-mcp-https.priority: "100"
+traefik.http.routers.ccp-mcp-https.tls: "true"
+traefik.http.routers.ccp-mcp-https.tls.certresolver: "letsencrypt"
+traefik.http.routers.ccp-mcp-https.service: "ccp-mcp"
+traefik.http.services.ccp-mcp.loadbalancer.server.port: "3001"
+# No health endpoint is publicly routed. Health checks address the container.
+traefik.http.routers.ccp-mcp-http.entrypoints: "http"
+traefik.http.routers.ccp-mcp-http.rule: 'Host(`chesscoachpal.com`) && (Path(`/mcp`) || Path(`/.well-known/oauth-protected-resource`) || Path(`/.well-known/oauth-protected-resource/mcp`) || Path(`/.well-known/oauth-authorization-server`) || Path(`/oauth/authorize`) || Path(`/oauth/register`) || Path(`/oauth/token`) || Path(`/oauth/revoke`))'
+traefik.http.routers.ccp-mcp-http.priority: "100"
+traefik.http.routers.ccp-mcp-http.middlewares: "ccp-mcp-force-https"
+traefik.http.routers.ccp-mcp-http.service: "ccp-mcp"
+traefik.http.middlewares.ccp-mcp-force-https.redirectscheme.scheme: "https"
+traefik.http.middlewares.ccp-mcp-force-https.redirectscheme.permanent: "true"

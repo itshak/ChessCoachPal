@@ -7,18 +7,21 @@ import {handleRequest} from "../../build/mcp/handler.mjs";
 const dbUrl=process.env.NEXT_PUBLIC_SUPABASE_URL;
 assert.equal(dbUrl,"http://127.0.0.1:18439");
 assert.equal(process.env.CCP_SYNTHETIC_REHEARSAL,"1");
-const origin="https://chesscoachpal.example";
+const proxy=process.env.CCP_SYNTHETIC_PROXY_URL;
+assert.ok(!proxy||proxy==="http://127.0.0.1:18440");
+const origin=proxy??"https://chesscoachpal.example";
 process.env.MCP_PUBLIC_ORIGIN=origin;
 const admin=createClient(dbUrl,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
 const cookieMap=new Map();
 const browser=createServerClient(dbUrl,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,{
+ ...(proxy?{cookieOptions:{name:"sb-gateway-auth-token"}}:{}),
  cookies:{getAll:()=>Array.from(cookieMap,([name,value])=>({name,value})),setAll(values){for(const {name,value} of values)cookieMap.set(name,value);}}
 });
 const email="synthetic-"+randomUUID()+"@example.invalid";
 const password=randomBytes(32).toString("base64url");
 function cookieHeader(){return Array.from(cookieMap,([n,v])=>serializeCookieHeader(n,v,{}).split(";")[0]).join("; ");}
 function updateCookies(response){for(const h of response.headers.getSetCookie()){for(const {name,value} of parseCookieHeader(h.split(";")[0]))cookieMap.set(name,value);}}
-async function req(path,opts={}){return handleRequest(new Request(origin+path,opts));}
+async function req(path,opts={}){return proxy?fetch(origin+path,{...opts,redirect:"manual"}):handleRequest(new Request(origin+path,opts));}
 async function form(path,fields,headers={}){return req(path,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded",...headers},body:new URLSearchParams(fields)});}
 let id;
 try{
@@ -30,7 +33,7 @@ try{
  const signed=await browser.auth.signInWithPassword({email,password});
  assert.equal(signed.error,null,"browser sign-in");
  assert.ok(cookieMap.size);
- const ready=await req("/health/ready"); assert.equal(ready.status,200,"dependency readiness");
+ if(!proxy){const ready=await req("/health/ready"); assert.equal(ready.status,200,"dependency readiness");}
  const redirect="http://127.0.0.1:18999/callback";
  const registration=await req("/oauth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({client_name:"Synthetic runtime",redirect_uris:[redirect],token_endpoint_auth_method:"none"})});
  assert.equal(registration.status,201,"register");
@@ -73,7 +76,7 @@ try{
  assert.equal((await form("/oauth/revoke",{client_id,token:newTokens.access_token,token_type_hint:"access_token"})).status,200,"revoke");
  const rejected=await req("/mcp",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+newTokens.access_token},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"ping"})});
  assert.equal(rejected.status,401,"revoked grant");
- console.log(JSON.stringify({runtime:process.versions.bun?"Bun "+process.versions.bun:"Node "+process.versions.node,registered:true,consent:true,pkce:true,replayDenied:true,tools:list.tools.length,writeReadback:true,refresh:true,revoke:true}));
+ console.log(JSON.stringify({runtime:process.versions.bun?"Bun "+process.versions.bun:"Node "+process.versions.node,transport:proxy?"traefik-http":"in-process",registered:true,consent:true,pkce:true,replayDenied:true,tools:list.tools.length,writeReadback:true,refresh:true,revoke:true}));
 }finally{
  if(id)await admin.auth.admin.deleteUser(id);
 }

@@ -37,6 +37,8 @@ services:
     build: &id002
       context: .
       dockerfile: docker/supabase/Dockerfile.postgres-init
+      args:
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-unverified}
   auth:
     logging: *id001
     image: supabase/gotrue:v2.197.0
@@ -181,6 +183,8 @@ services:
     build:
       context: .
       dockerfile: docker/supabase/Dockerfile.gateway
+      args:
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-unverified}
   migrate:
     profiles: ["explicit-migration"]
     logging: *id001
@@ -204,6 +208,8 @@ services:
     build:
       context: .
       dockerfile: docker/supabase/Dockerfile.auth-templates
+      args:
+        SOURCE_COMMIT: ${SOURCE_COMMIT:-unverified}
     restart: unless-stopped
     security_opt:
     - no-new-privileges:true
