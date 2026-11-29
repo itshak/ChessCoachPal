@@ -117,7 +117,9 @@
 .ccp-quiet-reviews>summary{color:var(--color-primary);}
 #manage-workplaces-heading{scroll-margin-block-start:100px;}
 
-.ccp-detail-article{max-width:960px;min-width:0;display:grid;gap:24px;}
+.ccp-detail-article{width:100%;max-width:960px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:24px;}
+.ccp-detail-article > *, .ccp-detail-article .ccp-record-title > * {min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.ccp-detail-article .ccp-context-actions button {max-width:100%;white-space:normal;overflow-wrap:anywhere;}
 .ccp-detail-article h1,.ccp-detail-article h2{overflow-wrap:anywhere;}
 .ccp-detail-article .ccp-record-title{align-items:flex-start;}
 .ccp-detail-summary{display:grid;gap:8px;min-width:0;}
