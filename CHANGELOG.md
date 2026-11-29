@@ -6,6 +6,21 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
+## [0.2.1] - 2026-11-29
+
+### Added
+- Redesigned adaptive Home, Calendar, student profiles, lessons and materials, using the approved Graphite, Iris & Champagne identity and responsive read-first workspaces.
+- Teacher-owned nested material collections, multiple placements of canonical materials, localized editable starter templates, reviewed bulk changes, archive/restore, mapped import/export, and equivalent authenticated website and MCP operations.
+- Expanded daily coaching, historical attendance, archived learner recovery, professional coaching, portal, ratings and localized reporting capabilities in their verified source scopes.
+
+### Changed
+- Use the exact independently approved ADR-0038 canonical schema. The Coolify release uses a separate v021 persistence cohort; the previous volumes must remain recoverable. No automatic in-place conversion of the old database.
+- Release naming returns to simple numeric pre-1.0 versions. Invitation-only registration and existing provider activation restrictions remain in force; real-client/manual acceptance is deferred by the operator.
+
+### Verification
+- Source main at 24ee141 passed 683 unit tests, 480 authenticated browser tests, 3 service-worker tests, strict website/MCP parity, OpenSpec, SQL concurrency and isolation, independent catalog comparison, synthetic capacity and populated restore, Docker, Compose and security. The release candidate must pass its own exact-commit gates before tagging.
+- Production cutover requires verified off-host recovery and a prepared fresh baseline with the existing authorized owner identity/profile preserved. Release metadata alone is not proof of deployment or live client acceptance.
+
 ## [0.2.0-beta.1] - 2026-11-25
 
 ### Added
