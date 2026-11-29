@@ -49,3 +49,9 @@
 - [x] Capacity proof at eae2096: 2,000 collections, 100,000 placements, 12 depth, 250 siblings and per-material 100 placement limits, including +1 rejection; five-second statement budget passed (E2E 46195512649, job 141135746963). Backup/restore and security passed; UI build failed two strict translation-key types.
 - [x] Correct both translation-key types, finish reviewed descendant rename picker, target sibling selection, cumulative import mappings, refresh and scoped inspector request guards; extend real browser archive/cancel/restore and tablet acceptance.
 - [x] Wire pinned strict OpenSpec validation to independent candidate verification; execution not yet verified.
+
+## Exact approved successor checkpoint — 2026-11-29
+
+- [x] Independent exact-source technical review, catalog comparison, SQL security/restore and candidate runtime evidence passed (see [source acceptance checkpoint](SOURCE_ACCEPTANCE.md)).
+- [x] Separately reviewed ADR-0038 permit landed on main through #276 after its own green checks.
+- [ ] Verify activated exact lock and final integrated protected checks, reconcile remaining acceptance items and archive after merge evidence.

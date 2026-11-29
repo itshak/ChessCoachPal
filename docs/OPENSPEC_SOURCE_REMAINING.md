@@ -29,4 +29,10 @@ As of November 27, 2026, [main at 26bbdcf1](https://github.com/itshak/ChessCoach
 
 ## Redesign integration checkpoint
 
-The approved production design direction is being implemented in [PR #273](https://github.com/itshak/ChessCoachPal/pull/273), not in the deployed beta. See [integration evidence](REDESIGN_INTEGRATION.md). The separate teacher-owned library collection proposal remains subject to post-freeze schema governance. Do not treat synthetic checks or source integration as operator approval for a production deploy.
+The approved production redesign [PR #273](https://github.com/itshak/ChessCoachPal/pull/273) merged at `05ff5492a6a59a44f481c4966adf96e57e1db709`; it is not the deployed beta. See [integration evidence](REDESIGN_INTEGRATION.md). Retain redesign acceptance tasks until the outstanding visual/accessibility and documentation evidence is reconciled. Do not treat synthetic checks or source integration as operator approval for a production deploy.
+
+## November 29 integration checkpoint
+
+- Main contains the isolated onboarding test correction #277 and independently approved ADR-0038 permit #276 (`672ac24e6f0be36e7cc6da0a25d01918a608a9c7`). The previous baseline, manifest and active lock were unchanged by approval. Material library #275 is undergoing exact authorized lock activation and final protected verification; see its [source acceptance checkpoint](../openspec/changes/2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md).
+- [Rating scheduler execution slice](../openspec/changes/schedule-online-rating-sync-worker/proposal.md) is separately tracked, not yet implemented/accepted. Keep runtime and provider activation off.
+- Thirteen active OpenSpec directories; twenty-two archived at this checkpoint. No blanket completion or production deployment is inferred from merged source.
