@@ -28,21 +28,25 @@ test("signed Web and MCP operations survive independent application outages",asy
   });
   expect(workplace.error).toBeUndefined();
   const workplaceId=workplace.data.entityId as string;
-  const name="Outage student "+randomUUID().slice(0,8);
-  const student=await tool("ccp_students_create",{name,idempotencyKey:randomUUID()});
-  expect(student.error).toBeUndefined();
-  const studentId=student.data.entityId as string;
-  expect((await tool("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+  const names=["Outage student "+randomUUID().slice(0,8),"Outage peer "+randomUUID().slice(0,8)];
+  const studentIds:string[]=[];
+  for(const name of names){
+    const student=await tool("ccp_students_create",{name,idempotencyKey:randomUUID()});
+    expect(student.error).toBeUndefined();
+    const studentId=student.data.entityId as string;
+    studentIds.push(studentId);
+    expect((await tool("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+  }
   const mcpBefore=identity(mcp);
   const dbBefore=docker("inspect","--format","{{.Id}} {{.State.StartedAt}}","supabase_db_chesscoachpal");
   try{
     control("stop",web);
     const title="Independent lesson "+randomUUID();
-    const preview=await tool("ccp_lessons_capture_preview",{names:[name],workplaceId,title,
+    const preview=await tool("ccp_lessons_capture_preview",{names,workplaceId,title,
       startsAt:"2094-02-05T09:00:00Z",durationMinutes:45,lessonNote:"Synthetic outage evidence"});
     expect(preview.error).toBeUndefined();
     expect(preview.data.canCommit).toBe(true);
-    const payload={...preview.data.proposedSession,attendance:[{studentId,status:"present"}],requestId:randomUUID(),confirmed:true};
+    const payload={...preview.data.proposedSession,attendance:studentIds.map(studentId=>({studentId,status:"present"})),requestId:randomUUID(),confirmed:true};
     const receipt=await tool("ccp_lessons_capture_completed",payload);
     expect(receipt.error).toBeUndefined();
     expect(receipt.data.status).toBe("completed");
@@ -73,5 +77,5 @@ test("signed Web and MCP operations survive independent application outages",asy
     control("start",mcp);
     await expect.poll(async()=>{try{return (await request.get("/.well-known/oauth-protected-resource",{timeout:3000})).status()}catch{return 0}},{timeout:45_000}).toBe(200);
   }
-  expect((await tool("ccp_students_search",{query:name})).error).toBeUndefined();
+  expect((await tool("ccp_students_search",{query:names[0]})).error).toBeUndefined();
 });

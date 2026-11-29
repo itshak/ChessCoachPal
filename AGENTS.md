@@ -22,4 +22,33 @@ ChessCoachPal is **MCP/Plugin-first**; the website is a secondary viewer/editor 
 
 Final pre-v1 acceptance MUST run `npm run pre1:final-cutover:audit` with zero violations, **in addition** to ordinary schema/parity checks. CI runs this source audit and the strict final schema inventory on the checkout. Passing these checks does not replace independent database comparison, behavioral acceptance, or operator cutover evidence. Do not weaken or skip the gate to archive an OpenSpec.
 
+## aiserver — persistent deployment and recovery access
+
+For authorized ChessCoachPal server work, reuse the existing root-owned credential
+files on **aiserver**. Never request credentials again merely because an agent
+or conversation has changed.
+
+| Purpose | Canonical server path |
+| --- | --- |
+| Coolify administrative setup and repair | `/etc/chesscoachpal-secrets/coolify-setup.token` |
+| Private Cloudflare R2 backup access | `/etc/chesscoachpal-secrets/r2.env` |
+
+The directory must be root-owned mode 0700; both files must be root-owned
+regular files mode 0600. Verify existence, permissions and authorized API
+access without exposing values. The R2 file contains AWS_ACCESS_KEY_ID,
+AWS_SECRET_ACCESS_KEY, R2_ENDPOINT and R2_BUCKET; the expected bucket is
+chesscoachpal-backups. Use a supported S3 client directly on the server,
+not model messages or GitHub as a backup transfer path.
+
+Use the Coolify setup credential only for explicit administrative
+provisioning and repair of ChessCoachPal resources. Do not use its broader
+permissions for ordinary release automation; keep the restricted release
+identity and component allowlist described in ADR-0039 and the deployment
+runbook. Never touch other projects just because a credential permits it.
+Never copy credential values into source, CI, documentation, logs, chat,
+container images or public URLs. On expiry or authentication failure, report
+the precise failed permission and request rotation only if necessary.
+Keep recovery encryption keys independently recoverable; bucket access alone
+does not establish recoverability. Do not weaken existing cutover gates.
+
 Keep upstream MIT attribution and obey current ChessCoachPal proprietary licensing; see [legal notices](THIRD_PARTY_NOTICES.md).
