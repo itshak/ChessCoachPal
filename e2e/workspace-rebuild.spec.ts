@@ -220,6 +220,24 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  const invoice=await db.from("invoices").insert({teacher_id:teacher.data!.id,billing_account_id:payer.data!.id,status:"draft",period_start:"2042-06-01",period_end:"2042-06-30",currency:"ILS",subtotal_cents:0}).select("id").single();
  expect(invoice.error).toBeNull();
  const invoiceId=invoice.data!.id as string;
+ // Review the relocated student relationship and payer surfaces with actual
+ // owner-scoped records, not a seeded fake card. The contact and payer retain
+ // distinct identities and the portal grant does not imply finance permission.
+ await run("ccp_student_billing_assignments_create",{studentId,workplaceId,billingAccountId:payer.data!.id,effectiveFrom:"2042-06-01",effectiveTo:null,idempotencyKey:randomUUID(),confirmed:true});
+ const linkedContacts=await run("ccp_student_contacts_list",{studentId});
+ expect(linkedContacts.some((x:{contactId:string})=>x.contactId===portal.contactId)).toBe(true);
+ const assignments=await run("ccp_student_billing_assignments_list",{studentId});
+ expect(assignments.assignments.some((x:{billingAccountId:string})=>x.billingAccountId===payer.data!.id)).toBe(true);
+ await page.goto("/students/"+studentId+"#student-relationships");
+ const relations=page.locator("#student-relationships:visible");
+ await expect(relations).toHaveCount(1);
+ await expect(relations.getByText("Synthetic invoice payer",{exact:true}).first()).toBeVisible();
+ await expect(relations.getByTestId("payer-workplace")).toHaveValue(workplaceId);
+ await capture(page,testInfo,"student-relationships-populated");
+ await page.goto("/students/"+studentId+"#student-finance");
+ await expect(page.locator("#student-finance:visible")).toHaveCount(1);
+ await expect(page.locator("#student-relationships")).toHaveCount(0);
+ await capture(page,testInfo,"student-finance-populated");
  await run("ccp_billing_invoice_draft_update",{invoiceId,changes:{items:[{description:"Synthetic teaching",quantity:2,unitCents:4500,amountCents:9000}]},confirmed:true});
  await page.goto("/events/"+eventId);
  const record=page.locator("#workspace-main [data-event-record]:visible");
