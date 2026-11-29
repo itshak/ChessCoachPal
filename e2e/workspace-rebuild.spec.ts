@@ -48,11 +48,7 @@ test("production workspaces mount focused views and fit three viewport widths",a
 
 
 const teacherRoutes=["dashboard","students","learning","coaching","schedule","contacts","events","billing","reports","settings","account","ai-connections","help"];
-const matrix=[
- ["en","dark",1440,900],["en","dark",1024,768],["en","dark",390,844],
- ["ru","dark",1440,900],["he","dark",1440,900],["he","dark",390,844],
- ["en","light",1440,900]
-] as const;
+const matrix=(["en","he","ru"] as const).flatMap(locale=>(["dark","light"] as const).flatMap(theme=>([[1440,900],[1024,768],[390,844]] as const).map(([width,height])=>[locale,theme,width,height] as const)));
 async function capture(page:Page,testInfo:TestInfo,name:string){
  await expect(page.locator("[data-workspace-loading]:visible")).toHaveCount(0);
  await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
@@ -73,9 +69,9 @@ async function setPresentation(page:Page,locale:"en"|"he"|"ru",theme:"dark"|"lig
  await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
 }
 test("empty teacher workspace locale and light-mode evidence",async({page,isolatedTeacher},testInfo)=>{
- test.setTimeout(360000);
+ test.setTimeout(600000);
  await login(page,isolatedTeacher);
- for(const [locale,theme,width,height] of matrix.slice(3)){
+ for(const [locale,theme,width,height] of matrix.filter(([locale,theme])=>locale!=="en"||theme!=="dark")){
   await setPresentation(page,locale,theme,width,height);
   for(const route of teacherRoutes){
    await page.goto("/"+route);
@@ -88,7 +84,7 @@ test("empty teacher workspace locale and light-mode evidence",async({page,isolat
  }
 });
 test("populated student, upcoming lesson and library evidence uses real delegated records",async({page,request,isolatedTeacher},testInfo)=>{
- test.setTimeout(360000);
+ test.setTimeout(600000);
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const made=await call("ccp_students_create",{name:"Synthetic learner",idempotencyKey:randomUUID()});
  expect(made.error).toBeUndefined();
@@ -112,16 +108,18 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   const agenda=page.locator("#workspace-main [data-home-agenda]:visible");
   await expect(agenda).toHaveCount(1);
   await expect(agenda).toBeVisible();
-  await expect(agenda.getByText("Synthetic rook ending lesson",{exact:true})).toBeVisible();
+  await expect(agenda.locator(`[data-session-id="${lesson.data.entityId}"]`)).toBeVisible();
+  await expect(agenda.locator(`[data-session-id="${lesson.data.entityId}"]`)).toContainText("Synthetic rook ending lesson");
   await capture(page,testInfo,"populated-dashboard-"+suffix);
   await page.goto("/students");
   await expect(page.locator('[data-student-directory-id="'+studentId+'"]')).toBeVisible();
   await capture(page,testInfo,"populated-students-"+suffix);
   await page.locator('[data-student-directory-id="'+studentId+'"]').click();
-  await expect(page.locator("article h1")).toContainText("Synthetic learner");
+  await expect(page.locator("#workspace-main article h1:visible")).toHaveCount(1);
+  await expect(page.locator("#workspace-main article h1:visible")).toContainText("Synthetic learner");
   await capture(page,testInfo,"populated-student-detail-"+suffix);
   await page.goto("/learning");
-  const row=page.locator('[data-material-id="'+materialId+'"] button');
+  const row=page.locator('#workspace-main [data-material-id="'+materialId+'"] button:visible');
   await expect(row).toBeVisible();
   await capture(page,testInfo,"populated-materials-"+suffix);
   await row.click();
@@ -154,14 +152,14 @@ test("populated student, upcoming lesson and library evidence uses real delegate
 });
 publicTest("signed-out production public routes and unavailable states",async({page},testInfo)=>{
  publicTest.setTimeout(240000);
- const routes=[["landing","/"],["login","/login"],["recovery","/reset-password"],["try","/try"],["hosting","/hosting"],["offline","/offline"],["not-found","/synthetic-unavailable-route"]] as const;
+ const routes=[["landing","/"],["login","/login"],["recovery","/reset-password"],["try","/try"],["hosting","/hosting"],["offline","/offline"],["not-found","/synthetic-unavailable-route"],["selfhost-privacy","/privacy"],["selfhost-terms","/terms"],["gated-design-lab","/design-lab"]] as const;
  for(const [locale,width,height] of [["en",1440,900],["en",1024,768],["en",390,844],["he",390,844],["ru",1440,900]] as const){
   await page.setViewportSize({width,height});
   const result=await page.request.post("/api/preferences/locale",{data:{locale}});
   expect(result.status()).toBe(200);
   for(const [name,path] of routes){
    const response=await page.goto(path);
-   expect(response?.status()).toBe(name==="not-found"?404:200);
+   expect(response?.status()).toBe(["not-found","selfhost-privacy","selfhost-terms","gated-design-lab"].includes(name)?404:200);
    await expect(page.locator("html")).toHaveAttribute("lang",locale);
    await expect(page.locator("h1").first()).toBeVisible();
    await capture(page,testInfo,"public-"+name+"-"+locale+"-"+width);
@@ -171,7 +169,7 @@ publicTest("signed-out production public routes and unavailable states",async({p
 
 
 test("secondary event, invoice, lesson and guest detail screens preserve signed operations",async({page,request,browser,isolatedTeacher},testInfo)=>{
- test.setTimeout(360000);
+ test.setTimeout(600000);
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const run=async(name:string,args:Record<string,unknown>)=>{
   const result=await call(name,args);
@@ -257,7 +255,7 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
     await capture(page,testInfo,"detail-"+name+"-"+suffix);
    }
    await page.goto("/events/new");
-   await expect(page.locator("#workspace-main form:visible")).toBeVisible();
+   await expect(page.locator("#workspace-main form:visible").first()).toBeVisible();
    await capture(page,testInfo,"event-create-"+suffix);
    // The teacher-only light preference is not a public portal theme.
    if(theme==="light")continue;

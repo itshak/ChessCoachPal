@@ -41,6 +41,8 @@ jobs:
 
       - name: Start local Supabase (migrations + seed)
         run: |
+          # Dedicated disposable review runner: avoid normal local Mailpit ports.
+          sed -i -e 's/^port = 54324$/port = 55424/' -e 's/^smtp_port = 54325$/smtp_port = 55425/' supabase/config.toml
           supabase start
           supabase db reset --yes
 
@@ -72,7 +74,7 @@ jobs:
             echo "CCP_SYNTHETIC_AI_ORIGIN=http://127.0.0.1:3996" # fixed loopback optional AI mapping stub
             echo "EMAIL_PROVIDER=smtp"
             echo "SMTP_HOST=127.0.0.1"
-            echo "SMTP_PORT=54325"
+            echo "SMTP_PORT=55425"
             echo "EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test"
           } >> "$GITHUB_ENV"
 
