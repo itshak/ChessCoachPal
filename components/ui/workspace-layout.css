@@ -132,3 +132,7 @@
 .ccp-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;}
 .ccp-confirm-actions button{min-height:44px;}
 @media(max-width:799px){.ccp-detail-article{gap:16px;}.ccp-detail-section{padding-block:16px;}.ccp-page-heading{margin-block-end:12px;}}
+
+/* The mobile detail focus target must sit below the sticky workspace switcher. */
+@media(max-width:799px){.ccp-inspector{scroll-margin-block-start:calc(80px + env(safe-area-inset-top,0px));}.ccp-student-workspace .ccp-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:12px;}}
+.ccp-student-workspace .ccp-metrics dd[data-unknown=true]{font-size:1rem;line-height:1.4;overflow-wrap:normal;hyphens:auto;}
