@@ -112,9 +112,11 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await expect(agenda.locator(`[data-session-id="${lesson.data.entityId}"]`)).toContainText("Synthetic rook ending lesson");
   await capture(page,testInfo,"populated-dashboard-"+suffix);
   await page.goto("/students");
-  await expect(page.locator('[data-student-directory-id="'+studentId+'"]')).toBeVisible();
+  const studentRow=page.locator('#workspace-main [data-student-directory-id="'+studentId+'"]:visible');
+  await expect(studentRow).toHaveCount(1);
+  await expect(studentRow).toBeVisible();
   await capture(page,testInfo,"populated-students-"+suffix);
-  await page.locator('[data-student-directory-id="'+studentId+'"]').click();
+  await studentRow.click();
   await expect(page.locator("#workspace-main article h1:visible")).toHaveCount(1);
   await expect(page.locator("#workspace-main article h1:visible")).toContainText("Synthetic learner");
   await capture(page,testInfo,"populated-student-detail-"+suffix);
