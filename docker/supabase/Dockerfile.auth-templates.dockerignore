@@ -1,0 +1,7 @@
+**
+!docker
+!docker/supabase
+!docker/supabase/auth-templates.nginx.conf
+!public
+!public/auth-email-templates
+!public/auth-email-templates/*.html

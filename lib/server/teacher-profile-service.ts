@@ -67,7 +67,7 @@ export async function teacherProfileUpdate(
        // Delegated MCP uses a verified bearer identity but a stateless
        // Supabase JS client; updateUser may lack a persisted Auth session.
        // The teacher-owned database update above is the authorization gate.
-       const {createServiceClient}=await import("@/lib/supabase/server");
+       const {createServiceClient}=await import("@/lib/supabase/service-client");
        const {error:adminError}=await createServiceClient().auth.admin.updateUserById(
          teacherId,{user_metadata:{preferred_locale:patch.preferred_locale}}
        );

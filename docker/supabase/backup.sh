@@ -33,11 +33,17 @@ PGPASSWORD="${POSTGRES_PASSWORD:?}" psql -v ON_ERROR_STOP=1 -qAt \
   -h "${DB_HOST:-db}" -U postgres -d postgres \
   -c "SELECT format('%I.%I', schemaname, tablename)
       FROM pg_tables WHERE schemaname IN ('public','auth','storage')
-        AND NOT (
-          has_table_privilege(format('%I.%I', schemaname, tablename), 'TRUNCATE')
-          AND has_table_privilege(format('%I.%I', schemaname, tablename), 'INSERT')
+        AND (
+          (schemaname, tablename) IN (('auth','schema_migrations'),('storage','migrations'),
+            ('storage','buckets_vectors'),('storage','vector_indexes'))
+          OR NOT (
+            has_table_privilege(format('%I.%I', schemaname, tablename), 'TRUNCATE')
+            AND has_table_privilege(format('%I.%I', schemaname, tablename), 'INSERT')
+          )
         ) ORDER BY 1" > "$excluded.part.$$"
 mv -f "$excluded.part.$$" "$excluded"
+# Also protect pinned Storage vector tables whose grants can differ on a
+# fresh target. If they contain rows, the data-only backup refuses.
 # Exclusions are limited to provider-owned migration ledgers (recreated by the
 # exact current Supabase image) and *provably empty* optional auth/Storage
 # internal tables. A nonempty protected table must never be silently dropped.

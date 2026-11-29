@@ -34,3 +34,10 @@ scripts
 vitest.config.ts
 playwright.config.ts
 *.md
+
+# Standalone MCP build and local runtime rehearsal artifacts
+build/mcp
+.runtime
+
+# Browser outage tests import helpers from the excluded e2e directory.
+services/mcp/e2e

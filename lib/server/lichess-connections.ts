@@ -1,6 +1,6 @@
 import "server-only";
 import {createHash,randomBytes,timingSafeEqual} from "node:crypto";
-import {createServiceClient} from "@/lib/supabase/server";
+import {createServiceClient} from "@/lib/supabase/service-client";
 import {encryptSecret,decryptSecret} from "@/lib/token";
 import {oauthOrigin} from "@/lib/server/agent-oauth-core";
 

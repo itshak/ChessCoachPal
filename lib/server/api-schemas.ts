@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { NextResponse } from "next/server";
 
 /**
  * Zod schemas for the highest-traffic mutation routes. Unknown fields are
@@ -11,7 +10,7 @@ import { NextResponse } from "next/server";
 export function parseBody<S extends z.ZodType>(
   schema: S,
   raw: unknown
-): { ok: true; data: z.infer<S> } | { ok: false; response: NextResponse } {
+): { ok: true; data: z.infer<S> } | { ok: false; response: Response } {
   const result = schema.safeParse(raw);
   if (result.success) return { ok: true, data: result.data };
   const issue = result.error.issues[0];
@@ -20,7 +19,7 @@ export function parseBody<S extends z.ZodType>(
     : "Invalid request body";
   return {
     ok: false,
-    response: NextResponse.json({ error: message }, { status: 400 }),
+    response: Response.json({ error: message }, { status: 400 }),
   };
 }
 

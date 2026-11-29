@@ -1,4 +1,6 @@
 FROM nginx:1.30.6-alpine
+ARG SOURCE_COMMIT=unverified
+LABEL org.opencontainers.image.revision=$SOURCE_COMMIT org.chesscoachpal.component=infrastructure
 
 # Coolify deploys generated Compose files outside the Git checkout. Package
 # the nginx template inside the image instead of bind-mounting a repo path.

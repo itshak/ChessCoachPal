@@ -1,0 +1,17 @@
+# Bun-first runtime evaluation and decision gate
+
+Owner requested Bun as an option because standalone MCP and future jobs are new runtime boundaries. Prefer Bun if supported; no mandatory conversion of Web or npm tooling. Official TypeScript MCP SDK documents Node/Bun/Deno support (check actual pinned SDK version and current project's custom transport); Supabase JS documents Bun support. Bun provides native TypeScript and Fetch HTTP server, but Node API compatibility is not complete. Do not infer whole-app speedup from a hello-world HTTP benchmark. DB latency, auth, JSON, cryptography, report/export and material payloads may dominate. No new paid dependency.
+
+## Implementation
+- Pin tested stable Bun release/base image (and digest where practical) and existing lockfile dependency graph. npm ci in a build stage is fine; run produced TypeScript or compiled artifact with Bun. No dual competing dependency lockfiles, global package-manager migration, or Web runtime change. Keep tsc/lint and existing Node tests. Do not adopt a newer MCP SDK just to use Bun.
+- Prefer small portable Fetch Request/Response handler with Bun.serve runtime entrypoint, or a lightweight compatible adapter after checking existing protocol; avoid Bun-specific APIs in shared domain code. Verify supported request body bounds before buffering, timeouts, graceful SIGTERM/drain, headers/cookies, TLS behind proxy, no secret logs and non-root image.
+- Check actual transitive dependencies including Node crypto (HMAC, hash, encrypted sessions, timing-safe comparison), Buffer/binary, WebCrypto, Supabase auth/RLS, SSR cookie adapters, streams, zlib/report/export/PGN or native modules as reachable, server-only and aliases. Run existing signed browser/real delegated MCP tests against Bun container, not just unit imports. Exercise OAuth exchange/refresh/revoke, malformed/oversize, scope and tenant denial, replay, concurrency, signed reviews and persistence. Compare shared service semantics on existing Node web vs Bun MCP. Do not weaken security or remove tests to accommodate runtime.
+- Benchmark same exact service/fixtures/host limits against Node LTS baseline with same request mix and equivalent handler where practical: cold start/readiness, idle/loaded RSS, CPU, p50/p95/p99 latency, throughput and errors under repeated warm/cold runs, lightweight dispatch and real Supabase read/reviewed write in disposable tenant; include large material payload and concurrent requests. Record runtime/image size and build time. No production load test, invented metrics, arbitrary speed promise or requirement for dramatic speedup.
+- If Bun passes all correctness/security/operational gates and has acceptable resource/performance behavior, ship Bun even if improvement is modest. If reproducible material incompatibility/regression or maintenance cost, choose pinned supported Node LTS with same independent architecture, document exact evidence and reason. Do not spend disproportionate time on runtime experiments or ship two production runtimes. Runtime choice belongs in component manifest; future workers prefer Bun only after their own dependencies and lifecycle verification.
+
+References (verify actual versions):
+- https://github.com/modelcontextprotocol/typescript-sdk
+- https://ts.sdk.modelcontextprotocol.io/server
+- https://bun.com/docs/runtime/nodejs-compat
+- https://bun.sh/docs/runtime/http/server
+- https://github.com/supabase/supabase-js

@@ -1,4 +1,4 @@
-import { createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service-client";
 /**
  * Administrative OAuth connection metadata. Never include access/refresh
  * tokens, encrypted sessions, PKCE verifiers, or credential digests.

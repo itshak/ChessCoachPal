@@ -5,7 +5,7 @@ const mocks=vi.hoisted(()=>({
  profile:vi.fn(),createService:vi.fn(),rpc:vi.fn(),table:vi.fn(),select:vi.fn(),match:vi.fn(),single:vi.fn(),
 }));
 vi.mock("./student-profile-service",()=>({teacherStudentProfile:mocks.profile}));
-vi.mock("@/lib/supabase/server",()=>({createServiceClient:mocks.createService}));
+vi.mock("@/lib/supabase/service-client",()=>({createServiceClient:mocks.createService}));
 import {teacherOnlineRatingConsentRead,teacherOnlineRatingConsentApply} from "./online-rating-consent";
 
 const studentId="00000000-0000-4000-8000-000000000001",teacherId="00000000-0000-4000-8000-000000000002";

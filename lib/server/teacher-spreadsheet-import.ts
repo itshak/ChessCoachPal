@@ -1,5 +1,4 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {NextResponse} from "next/server";
 import {z} from "zod";
 import {createHash} from "node:crypto";
 import {
@@ -202,14 +201,14 @@ export async function teacherSpreadsheetSuggest(db:SupabaseClient,teacherId:stri
 export async function teacherSpreadsheetCommit(
   supabase:SupabaseClient,teacherId:string,
   body:Partial<SpreadsheetCommitInput>,
-):Promise<NextResponse>{
+):Promise<Response>{
   if(!Array.isArray(body.rows)||!body.mapping)
-    return NextResponse.json({error:"rows and mapping are required"},{status:400});
+    return Response.json({error:"rows and mapping are required"},{status:400});
   if(body.rows.length<1||body.rows.length>500)
-    return NextResponse.json({error:"Import requires 1–500 rows"},{status:400});
+    return Response.json({error:"Import requires 1–500 rows"},{status:400});
   const normalized=normalizeImportRows(body.rows,body.mapping);
   const {rows,issues:rowIssues}=normalized;
-  if(rowIssues.length)return NextResponse.json({
+  if(rowIssues.length)return Response.json({
     code:"IMPORT_REVIEW_REQUIRED",error:"Review and correct every spreadsheet row issue before committing. No rows were imported.",issues:rowIssues,
   },{status:422});
   const issues=rowIssues;
@@ -223,17 +222,17 @@ export async function teacherSpreadsheetCommit(
   if(reviewedEnvelope){
    const digest=reviewDigestFor(teacherId,input,reviewedEnvelope);
    if(!digest||body.reviewDigest!==digest||body.confirmed!==true)
-    return NextResponse.json({code:"IMPORT_REVIEW_REQUIRED",error:"Review and confirm the exact current import",issues},{status:422});
+    return Response.json({code:"IMPORT_REVIEW_REQUIRED",error:"Review and confirm the exact current import",issues},{status:422});
    pRows={...reviewedEnvelope,confirmed:true};keyMaterial=pRows;
   }else{
    if(!body.workplaceId&&!body.workplaceColumn){
     const review=await reviewSpreadsheet(supabase,teacherId,input).catch(()=>null);
-    return NextResponse.json({code:"WORKPLACE_REQUIRED",
+    return Response.json({code:"WORKPLACE_REQUIRED",
      error:"Select an active workplace in the import review. No students were created or changed.",
      workplaces:review?.workplaces??[],issues},{status:422});
    }
    if(body.workplaceColumn||body.reviewDigest||!body.workplaceId)
-    return NextResponse.json({code:"IMPORT_REVIEW_REQUIRED",error:"Review and confirm the exact current import",issues},{status:422});
+    return Response.json({code:"IMPORT_REVIEW_REQUIRED",error:"Review and confirm the exact current import",issues},{status:422});
    // Legacy explicit-venue array content can reach only a previously
    // committed exact receipt, never a fresh SQL write.
    pRows=rows.map(row=>({...row,familyKey:familyGroupKey(row),workplaceId:body.workplaceId}));
@@ -244,7 +243,7 @@ export async function teacherSpreadsheetCommit(
     digest.slice(13,16)+"-a"+digest.slice(17,20)+"-"+digest.slice(20,32);
   const key=body.idempotencyKey??defaultKey;
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(key))
-    return NextResponse.json({error:"Invalid import idempotency key"},{status:400});
+    return Response.json({error:"Invalid import idempotency key"},{status:400});
   const authoritativeDenial=Boolean(reviewedEnvelope&&reviewedEnvelope.teacherId===teacherId);
   const {data,error}=await supabase.rpc("ccp_teacher_spreadsheet_commit",{
     p_rows:pRows,p_idempotency_key:key,
@@ -252,27 +251,27 @@ export async function teacherSpreadsheetCommit(
   if(error){
     const code=error.message??"";
     if(code==="IMPORT_PREVIEW_CHANGED"||code==="IMPORT_ENROLLMENT_NOT_EFFECTIVE")
-      return NextResponse.json({error:"Import review changed. Review the current calendar, identities and workplaces.",
+      return Response.json({error:"Import review changed. Review the current calendar, identities and workplaces.",
         code:"IMPORT_PREVIEW_CHANGED",issues,authoritativeDenial},{status:409});
     if(code==="IMPORT_REVIEW_REQUIRED"&&!reviewedEnvelope&&body.workplaceId){
       const review=await reviewSpreadsheet(supabase,teacherId,input).catch(()=>null);
       if(review&&!review.selectedWorkplaceId)
-       return NextResponse.json({code:"WORKPLACE_REQUIRED",error:"Select an active workplace in the import review",
+       return Response.json({code:"WORKPLACE_REQUIRED",error:"Select an active workplace in the import review",
         workplaces:review.workplaces,issues},{status:422});
     }
     if(code==="IMPORT_REVIEW_REQUIRED")
-      return NextResponse.json({error:"Review and confirm the exact current import",
+      return Response.json({error:"Review and confirm the exact current import",
         code:"IMPORT_REVIEW_REQUIRED",issues},{status:422});
     if(code==="CAPACITY_EXCEEDED")
-      return NextResponse.json({error:"Active-student capacity reached. No rows were imported.",
+      return Response.json({error:"Active-student capacity reached. No rows were imported.",
         code:"CAPACITY_EXCEEDED",issues,authoritativeDenial},{status:409});
     if(code.includes("IMPORT_REPLAY_CONFLICT"))
-      return NextResponse.json({error:"Import idempotency key reused with changed data",
+      return Response.json({error:"Import idempotency key reused with changed data",
         code:"IMPORT_REPLAY_CONFLICT",issues},{status:409});
-    return NextResponse.json({
+    return Response.json({
       error:"Import rejected. No student or family changes were committed.",issues,
       code:"IMPORT_FAILED",
     },{status:500});
   }
-  return NextResponse.json({...data,issues});
+  return Response.json({...data,issues});
 }

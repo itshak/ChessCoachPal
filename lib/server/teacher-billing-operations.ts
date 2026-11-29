@@ -1,7 +1,6 @@
 import {EXACT_SPONSOR_BILLING_REVIEW} from "@/lib/server/canonical-billing";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {createHash,randomUUID} from "node:crypto";
-import {NextResponse} from "next/server";
 import {getPolicy} from "@/lib/server/scheduling";
 import {deriveCanonicalPeriodItems,getInvoicedParticipantKeys} from "@/lib/server/canonical-billing";
 import {loadCanonicalCreditInputs} from "@/lib/server/canonical-credits";
@@ -23,28 +22,28 @@ function validRequestId(value:unknown){
 
 /** Shared website/delegated MCP financial domain services. */
 function sponsorBillingReview(){
- return NextResponse.json({code:EXACT_SPONSOR_BILLING_REVIEW,
+ return Response.json({code:EXACT_SPONSOR_BILLING_REVIEW,
   error:"This lesson requires an explicit finance review before invoice or prepaid credit processing."},
   {status:409,headers:{"Cache-Control":"no-store"}});
 }
 export async function teacherBillingGenerate(supabase:SupabaseClient,teacherId:string,
- body:{periodStart?:string;periodEnd?:string;commit?:boolean;idempotencyKey?:string}):Promise<NextResponse>{
+ body:{periodStart?:string;periodEnd?:string;commit?:boolean;idempotencyKey?:string}):Promise<Response>{
   if(typeof body!=="object"||body===null||Array.isArray(body)||
     Object.keys(body).some(key=>!["periodStart","periodEnd","commit","idempotencyKey"].includes(key))||
     (body.commit!==undefined&&typeof body.commit!=="boolean")||
     !validRequestId(body.idempotencyKey)){
-    return NextResponse.json({error:"Invalid billing generation request"},{status:400});
+    return Response.json({error:"Invalid billing generation request"},{status:400});
   }
   const periodStart = typeof body.periodStart==="string"?body.periodStart:"";
   const periodEnd = typeof body.periodEnd==="string"?body.periodEnd:"";
   if (!DATE_RE.test(periodStart) || !DATE_RE.test(periodEnd)) {
-    return NextResponse.json(
+    return Response.json(
       { error: "Choose a start and end date" },
       { status: 400 }
     );
   }
   if (periodEnd < periodStart) {
-    return NextResponse.json(
+    return Response.json(
       { error: "End date must be on or after the start date" },
       { status: 400 }
     );
@@ -59,11 +58,11 @@ export async function teacherBillingGenerate(supabase:SupabaseClient,teacherId:s
         p_period_start:periodStart,p_period_end:periodEnd,
         p_request_id:body.idempotencyKey,
       });
-    if(lookupError) return NextResponse.json({
+    if(lookupError) return Response.json({
       error:billingConflict(lookupError)?"Idempotency key used for another billing request":
         "Unable to check billing generation receipt",
     },{status:billingConflict(lookupError)?409:500});
-    if(prior) return NextResponse.json(prior);
+    if(prior) return Response.json(prior);
   }
   const policy = await getPolicy(supabase, teacherId);
   let result;
@@ -85,7 +84,7 @@ export async function teacherBillingGenerate(supabase:SupabaseClient,teacherId:s
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if(message===EXACT_SPONSOR_BILLING_REVIEW)return sponsorBillingReview();
-    return NextResponse.json({ error: message }, { status: 500 });
+    return Response.json({ error: message }, { status: 500 });
   }
 
   const { items, skippedAlreadyInvoiced, newRedemptions, creditedByBillingAccount } =
@@ -105,7 +104,7 @@ export async function teacherBillingGenerate(supabase:SupabaseClient,teacherId:s
     : {data:[],error:null};
   if(accountError||accounts?.length!==accountIds.length||
       accounts.some(x=>x.status!=="active"))
-    return NextResponse.json({error:"A billing account is missing or archived; review payer assignments"},
+    return Response.json({error:"A billing account is missing or archived; review payer assignments"},
       {status:409});
   const nameById=new Map((accounts??[]).map(a=>[a.id,a.display_name]));
   const drafts = accountIds.map((billingAccountId) => {
@@ -124,7 +123,7 @@ export async function teacherBillingGenerate(supabase:SupabaseClient,teacherId:s
   });
 
   if (!body.commit) {
-    return NextResponse.json({
+    return Response.json({
       periodStart,
       periodEnd,
       drafts,
@@ -144,12 +143,12 @@ export async function teacherBillingGenerate(supabase:SupabaseClient,teacherId:s
           p_period_start:periodStart,p_period_end:periodEnd,
           p_request_id:body.idempotencyKey,
         });
-      if(replayError) return NextResponse.json({
+      if(replayError) return Response.json({
         error:"Billing generation request conflicts with an existing receipt",
       },{status:billingConflict(replayError)?409:500});
-      if(replayed) return NextResponse.json(replayed);
+      if(replayed) return Response.json(replayed);
     }
-    return NextResponse.json({
+    return Response.json({
       error: skippedAlreadyInvoiced > 0
         ? "All billable lessons in this period are already on another invoice"
         : "No billable lessons in this period",
@@ -172,22 +171,22 @@ export async function teacherBillingGenerate(supabase:SupabaseClient,teacherId:s
   if(commitError){
     if(commitError.message===EXACT_SPONSOR_BILLING_REVIEW)return sponsorBillingReview();
     const conflict=billingConflict(commitError);
-    return NextResponse.json({
+    return Response.json({
       error:conflict?"Lessons have already been invoiced; refresh the preview":
         "Invoice creation failed and was rolled back",
     },{status:conflict?409:500});
   }
-  return NextResponse.json({...committed,skippedAlreadyInvoiced});
+  return Response.json({...committed,skippedAlreadyInvoiced});
 }
 
 export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId:string,id:string,
- options:RegenerateOptions={}):Promise<NextResponse>{
+ options:RegenerateOptions={}):Promise<Response>{
   if(Object.keys(options).some(key=>!["expectedUpdatedAt","idempotencyKey"].includes(key))||
      !validRequestId(options.idempotencyKey)||
      (options.expectedUpdatedAt!==undefined&&
        (typeof options.expectedUpdatedAt!=="string"||
         !Number.isFinite(Date.parse(options.expectedUpdatedAt))))){
-    return NextResponse.json({error:"Invalid regeneration revision or request ID"},{status:400});
+    return Response.json({error:"Invalid regeneration revision or request ID"},{status:400});
   }
   // If the caller supplied its original invoice revision, look for the
   // immutable receipt before reading the now-modified invoice.
@@ -197,11 +196,11 @@ export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId
         p_invoice_id:id,p_expected_updated_at:options.expectedUpdatedAt,
         p_request_id:options.idempotencyKey,
       });
-    if(priorError) return NextResponse.json({
+    if(priorError) return Response.json({
       error:billingConflict(priorError)?"Idempotency key used for another request":
         "Unable to check invoice regeneration receipt",
     },{status:billingConflict(priorError)?409:500});
-    if(prior) return NextResponse.json(prior);
+    if(prior) return Response.json(prior);
   }
   const { data: invoice } = await supabase
     .from("invoices")
@@ -211,7 +210,7 @@ export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId
     .single();
 
   if (!invoice) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return Response.json({ error: "Not found" }, { status: 404 });
   }
   if(options.idempotencyKey&&options.expectedUpdatedAt&&
       (invoice.status!=="draft"||
@@ -223,13 +222,13 @@ export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId
         p_invoice_id:id,p_expected_updated_at:options.expectedUpdatedAt,
         p_request_id:options.idempotencyKey,
       });
-    if(lateError) return NextResponse.json({
+    if(lateError) return Response.json({
       error:"Regeneration request conflicts with an existing receipt",
     },{status:billingConflict(lateError)?409:500});
-    if(late)return NextResponse.json(late);
+    if(late)return Response.json(late);
   }
   if (invoice.status !== "draft") {
-    return NextResponse.json(
+    return Response.json(
       { error: "Only draft invoices can be regenerated" },
       { status: 400 }
     );
@@ -238,11 +237,11 @@ export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId
     // Compare real instants, since serialized Postgres timestamps may differ
     // in precision/offset from an otherwise equivalent ISO timestamp.
     if(Date.parse(options.expectedUpdatedAt)!==Date.parse(invoice.updated_at))
-      return NextResponse.json({error:"Invoice was edited; review the latest draft"},{status:409});
+      return Response.json({error:"Invoice was edited; review the latest draft"},{status:409});
   }
   if (invoice.stripe_checkout_session_id || invoice.stripe_checkout_url ||
       invoice.stripe_payment_intent_id) {
-    return NextResponse.json({
+    return Response.json({
       error: "Reconcile or expire the existing checkout session before regenerating this invoice",
     }, { status: 409 });
   }
@@ -253,7 +252,7 @@ export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId
     .eq("invoice_id", id)
     .maybeSingle();
   if (creditPackage) {
-    return NextResponse.json(
+    return Response.json(
       { error: "Prepaid credit invoices have no lessons to regenerate" },
       { status: 400 }
     );
@@ -301,23 +300,23 @@ export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId
     if(regenError){
       if(regenError.message===EXACT_SPONSOR_BILLING_REVIEW)return sponsorBillingReview();
       const conflict=billingConflict(regenError);
-      return NextResponse.json({
+      return Response.json({
         error:conflict?"Invoice changed or lessons were already billed; refresh first":
           "Invoice regeneration failed; original lines were preserved",
       },{status:conflict?409:500});
     }
-    return NextResponse.json(regenerated);
+    return Response.json(regenerated);
   } catch (err) {
     if(err instanceof Error&&err.message===EXACT_SPONSOR_BILLING_REVIEW)return sponsorBillingReview();
     const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ error: message }, { status: 500 });
+    return Response.json({ error: message }, { status: 500 });
   }
 }
 
-export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:string,id:string,origin:string):Promise<NextResponse>{
+export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:string,id:string,origin:string):Promise<Response>{
   const policy = await getPolicy(supabase, teacherId);
   if (policy.payment_provider !== "stripe" || !policy.stripe_secret_key) {
-    return NextResponse.json(
+    return Response.json(
       { error: "Stripe is not configured for this studio" },
       { status: 400 }
     );
@@ -339,16 +338,16 @@ export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:s
     .single();
 
   if (!invoice) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return Response.json({ error: "Not found" }, { status: 404 });
   }
   if (invoice.status !== "sent" && invoice.status !== "draft") {
-    return NextResponse.json(
+    return Response.json(
       { error: "Checkout is only available for draft or sent invoices" },
       { status: 400 }
     );
   }
   if (invoice.subtotal_cents <= 0) {
-    return NextResponse.json(
+    return Response.json(
       { error: "Invoice total must be greater than zero" },
       { status: 400 }
     );
@@ -361,7 +360,7 @@ export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:s
     )
   );
   if (balanceCents <= 0) {
-    return NextResponse.json(
+    return Response.json(
       { error: "Nothing is owed on this invoice" },
       { status: 400 }
     );
@@ -369,10 +368,10 @@ export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:s
 
   if(invoice.stripe_checkout_session_id||invoice.stripe_checkout_url){
     if(invoice.stripe_checkout_session_id&&invoice.stripe_checkout_url)
-      return NextResponse.json({
+      return Response.json({
         url:invoice.stripe_checkout_url,sessionId:invoice.stripe_checkout_session_id,
       });
-    return NextResponse.json({
+    return Response.json({
       error:"Checkout link is incomplete; reconcile with the provider before retrying",
     },{status:409});
   }
@@ -382,7 +381,7 @@ export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:s
      contacts:{email:string|null}|{email:string|null}[]|null}|
     {id:string;display_name:string;contact_id:string|null;
      contacts:{email:string|null}|{email:string|null}[]|null}[]|null);
-  if(!account)return NextResponse.json({error:"Billing account not found"},{status:409});
+  if(!account)return Response.json({error:"Billing account not found"},{status:409});
   // An account contact alone is not consent to send personal invoice data.
   // Checkout may proceed without email, but prefill only when *every* line is
   // authorized for this contact; this is independently rechecked on send.
@@ -416,7 +415,7 @@ export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:s
         p_checkout_url:session.url,p_expected_balance:balanceCents,
         p_expected_updated_at:invoice.updated_at,
       });
-    if(!claimError&&claimed) return NextResponse.json(claimed);
+    if(!claimError&&claimed) return Response.json(claimed);
 
     // Never overwrite a rival client checkout URL. On a losing claim,
     // inspect the committed link before touching a provider session:
@@ -426,28 +425,28 @@ export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:s
       .select("stripe_checkout_session_id,stripe_checkout_url")
       .eq("id",id).eq("teacher_id",teacherId).maybeSingle();
     if(readError||!current){
-      return NextResponse.json({
+      return Response.json({
         error:"Checkout claim state unknown; reconcile with Stripe before retrying",
       },{status:503});
     }
     if(current.stripe_checkout_session_id===session.sessionId&&
        current.stripe_checkout_url===session.url)
-      return NextResponse.json(session);
+      return Response.json(session);
     try {
       await expireCheckoutSession(policy.stripe_secret_key,session.sessionId);
     } catch {
-      return NextResponse.json({
+      return Response.json({
         error:"Unlinked Stripe checkout may still be open; reconcile the provider session",
       },{status:503});
     }
-    return NextResponse.json({
+    return Response.json({
       error:"Invoice changed or another checkout link won the race; refresh before retrying",
     },{status:409});
   } catch (err) {
     // Provider exception strings are not safe to send to a browser or an AI
     // client: they may contain account identifiers, request internals or URLs.
     console.error("Stripe checkout failed",err instanceof Error?err.name:"ProviderError");
-    return NextResponse.json(
+    return Response.json(
       { error: "Checkout provider unavailable; reconcile this invoice before retrying" },
       { status: 502 }
     );
@@ -467,9 +466,9 @@ function verifiedBulkIds(ids:unknown):ids is string[]{
 export async function teacherBillingBulkPreview(
  db:SupabaseClient,teacherId:string,ids:unknown,
  includeRecipients=false,
-):Promise<NextResponse>{
+):Promise<Response>{
  if(!verifiedBulkIds(ids))
-  return NextResponse.json({error:"Select 1–50 distinct invoice IDs"},{status:400});
+  return Response.json({error:"Select 1–50 distinct invoice IDs"},{status:400});
  const results=[];
  for(const id of ids){
   try{
@@ -491,7 +490,7 @@ export async function teacherBillingBulkPreview(
  const previewDigest=createHash("sha256").update(JSON.stringify(fingerprint))
    .digest("hex");
  const failed=results.filter(x=>!x.ok).length;
- return NextResponse.json({
+ return Response.json({
   ok:failed===0,ids,
   // A digest is authorization to proceed after reviewing all destinations.
   // The anonymized preview deliberately cannot mint that authorization.
@@ -510,29 +509,29 @@ export async function teacherBillingBulkPreview(
 export async function teacherBillingBulk(supabase:SupabaseClient,teacherId:string,
  teacherEmail:string|undefined,origin:string,body:{
   action?:string;ids?:unknown;confirmedEmail?:boolean;previewDigest?:string,
- }):Promise<NextResponse>{
+ }):Promise<Response>{
   if(!body||typeof body!=="object"||Array.isArray(body)||
     Object.keys(body).some(k=>!["action","ids","confirmedEmail","previewDigest"].includes(k))||
     !verifiedBulkIds(body.ids)||!ACTIONS.includes(body.action as BulkAction))
-    return NextResponse.json({error:"Invalid invoice bulk request"},{status:400});
+    return Response.json({error:"Invalid invoice bulk request"},{status:400});
   const action=body.action as BulkAction;
   const ids=body.ids;
   if(action==="send"){
     if(body.confirmedEmail!==true||
        typeof body.previewDigest!=="string"||
        !/^[0-9a-f]{64}$/i.test(body.previewDigest))
-      return NextResponse.json({
+      return Response.json({
        error:"Review all family email recipients and confirm sending before bulk delivery",
       },{status:400});
     const previewResponse=await teacherBillingBulkPreview(
       supabase,teacherId,ids,true);
     if(!previewResponse.ok)
-      return NextResponse.json({error:"Unable to verify invoice recipients"},{status:409});
+      return Response.json({error:"Unable to verify invoice recipients"},{status:409});
     const preview=await previewResponse.json() as {
       ok:boolean;previewDigest:string,
     };
     if(!preview.ok||preview.previewDigest!==body.previewDigest)
-      return NextResponse.json({
+      return Response.json({
        error:"Invoice, amount or recipient list changed; review again before sending",
       },{status:409});
   }
@@ -571,7 +570,7 @@ export async function teacherBillingBulk(supabase:SupabaseClient,teacherId:strin
   const succeeded = results.filter((r) => r.ok).length;
   const failed = results.filter((r) => !r.ok);
 
-  return NextResponse.json({
+  return Response.json({
     ok: failed.length === 0,
     succeeded,
     failed,

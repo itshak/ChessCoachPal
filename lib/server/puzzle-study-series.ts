@@ -1,7 +1,7 @@
 import "server-only";
 import {z} from "zod";
 import {nextPuzzleStudyName,puzzleSeriesSuffix} from "@/lib/puzzle-study-names";
-import {createServiceClient} from "@/lib/supabase/server";
+import {createServiceClient} from "@/lib/supabase/service-client";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {authorizedLichessToken,lichessOrigin} from "@/lib/server/lichess-connections";
 import {teacherLichessStudiesSearch} from "@/lib/server/lichess-studies";
