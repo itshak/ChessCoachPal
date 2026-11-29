@@ -10,7 +10,7 @@
 > **ADR-0017 final-cutover override (2026-11-18):** No backward compatibility or legacy dual-writes before v1. The final deliverable uses the clean canonical baseline and current website/MCP contracts. All planned features deploy with **one final** live migration **or** verified clean rebuild/reimport at the operator's choice; no per-feature production migration. Existing data handling is a deliberate one-time import/mapping decision, not an obligation to retain obsolete Family/Studio/guardian APIs or old portal tokens. Security, tenant isolation and explicit new grants remain required.
 
 
-**Status:** Proposed; discovery and prototype approval required before production redesign.
+**Status:** Brand/foundation approved; corrective redesign execution delegated to agents.
 **Priority:** P1, with Stage 1 design laboratory first.
 **Dependencies:** Coordinate with 2026-11-18-improve-daily-coach-workflows, 2026-11-18-add-workplace-context-and-retire-studio, 2026-11-18-extend-professional-coach-workflows and contacts/compensation proposals. ADR-0003 MCP/web parity is binding.
 
@@ -51,3 +51,11 @@ No production redesign before design-lab approval; no requirement to copy Linear
 The user can inspect working Base UI, React Aria and Ariakit implementations, six or more clearly different palette options, three distinct interface architectures, dark/light, mobile and Hebrew RTL on identical realistic coaching scenarios; evaluate and request changes before a final library is chosen. Approved designs preserve accessible keyboard interactions and verified MCP parity for every teacher business action.
 
 > **Cross-change schema coordination (2026-11-19):** No database schema change planned. Do not change database as a byproduct of design work. See [`../SCHEMA_ROADMAP.md`](../SCHEMA_ROADMAP.md) for shared dependencies and ADR-0017 single-final-cutover rules. Passing the Contacts/Finance PR does not automatically accept this proposal.
+
+## Superseding owner decision — 2026-11-29
+
+The historic exploration and owner approval gates above were for selecting the brand and foundation and do not block the corrective implementation. Follow the [corrective P0 proposal](../2026-11-29-rebuild-coach-workspaces-from-first-principles/proposal.md) for all remaining redesign and rollout decisions.
+
+**Owner decision — 2026-11-29: autonomous execution; deployed-site review only.** Agents own design decisions, iterative visual critique, implementation, automated verification, integration and safe v0.2.2 deployment. No intermediate human design approval, screenshot review, batch sign-off or manual owner test is required. The owner will review only the actual deployed website and report defects. This supersedes earlier human review stops for this redesign, not locked brand decisions, business-action confirmations, authorization, exact-commit technical gates or release/deployment safety procedures. The owner authorizes the normal v0.2.2 deployment after all technical and agent visual gates pass, retaining the existing database. Keep the redesign open until actual live-site owner acceptance; do not claim such acceptance or archive prematurely.
+
+**Schema exception — mandatory stop and owner decision.** Keep the schema frozen by default. If implementation reveals a genuine schema need, do not dismiss it because of the lock, invent missing facts, silently omit required capability or build a workaround solely to avoid the lock. Stop implementation and present the concrete workflow, current schema/service limitation, alternatives (including no-DDL), recommended minimal schema change, rationale, affected data/contracts/RLS/MCP, risks, existing-data handling, migration/recovery and test plan. Obtain explicit owner approval before any schema-changing implementation. If approved, follow ADR-0019/0020 exact-successor change control and the applicable operator-approved migration/cutover process; do not edit or bypass the freeze guard, lock or permit ad hoc. If no change is needed or approved, retain the existing lock. Genuine access/security/technical blockers fail closed and must be reported; no fabricated evidence.

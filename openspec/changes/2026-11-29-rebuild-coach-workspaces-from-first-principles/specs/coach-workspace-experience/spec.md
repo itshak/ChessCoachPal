@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Every user-facing screen SHALL have an intentional workflow-first design
-The product SHALL maintain a reviewed inventory of all user-facing routes and their nested states, define each screen's primary decision, visible information, conditional information, secondary actions and focused editors, and implement the approved design with actual production components. It SHALL preserve essential information, accessible discovery and supported domain capabilities while eliminating redundant presentation and simultaneously displayed irrelevant forms.
+The product SHALL maintain a reviewed inventory of all user-facing routes and their nested states, define each screen's primary decision, visible information, conditional information, secondary actions and focused editors, and implement the agent-reviewed design with actual production components. It SHALL preserve essential information, accessible discovery and supported domain capabilities while eliminating redundant presentation and simultaneously displayed irrelevant forms.
 
 #### Scenario: A coach opens an empty or populated student directory
 - **WHEN** the teacher opens Students without choosing creation
@@ -43,9 +43,21 @@ The UI SHALL prioritize essential coaching decisions, use progressive disclosure
 - **AND** signed browser and delegated MCP tests SHALL demonstrate unchanged persisted semantics without a schema or parity bypass.
 
 ### Requirement: Visual acceptance SHALL be independent of functional integration
-The redesign SHALL NOT be declared complete based solely on merged code, component presence or functional CI. Each inventoried screen SHALL have an approved page-specific design, actual production-build visual and interaction evidence on desktop, tablet and mobile, relevant localized/light/dark and state variants, and a recorded acceptance disposition. Unresolved visual rejection or unreviewed screen SHALL block final redesign acceptance and archive.
+The redesign SHALL NOT be declared complete based solely on merged code, component presence or functional CI. Each inventoried screen SHALL have an agent-reviewed page-specific design, actual production-build visual and interaction evidence on desktop, tablet and mobile, relevant localized/light/dark and state variants, and a recorded acceptance disposition. Unresolved agent-observed visual defects or missing screen evidence SHALL block deployment. Human review SHALL occur only on the deployed website; unresolved owner feedback or absent final owner acceptance SHALL block final redesign acceptance and archive, not an otherwise agent-verified deployment.
 
 #### Scenario: Functional tests pass but a legacy screen remains
-- **WHEN** automated business tests pass but a screen retains rejected legacy form walls, incorrect layout or unapproved design
+- **WHEN** automated business tests pass but a screen retains rejected legacy form walls, incorrect layout or an unverified design
 - **THEN** the redesign SHALL remain incomplete and the page SHALL be corrected and reviewed before final visual acceptance.
 - **AND** the evidence SHALL distinguish prototype, production-component preview, merged source, deployed build and actual user/client acceptance.
+
+### Requirement: Autonomous execution with a mandatory schema decision exception
+Agents SHALL complete all redesign batches, previews, implementation, evidence, technical verification and normal v0.2.2 deployment without intermediate human visual approval. The existing database SHALL remain frozen by default. When a genuine schema need is discovered, agents SHALL stop implementation, document the concrete workflow, alternatives, recommended change, rationale, security/data/MCP implications, migration/recovery and tests, and obtain explicit owner approval before schema-changing implementation. Approved changes SHALL follow ADR-0019/0020 and operator migration procedures. No waiver of security, business-action confirmations, parity, or technical release gates is implied.
+
+#### Scenario: A required UI workflow needs unavailable persistent data
+- **WHEN** existing canonical services and schema cannot support a required workflow correctly
+- **THEN** the agent SHALL stop implementation and present the reason and alternatives for an explicit owner schema decision rather than silently omit functionality or fabricate data.
+- **AND** the lock SHALL remain unchanged until the reviewed change-control process authorizes an exact successor.
+
+#### Scenario: An agent completes a visual batch
+- **WHEN** agent visual and technical verification passes for a batch
+- **THEN** implementation SHALL continue without an owner review checkpoint; the owner SHALL review only the deployed website after all batches pass.

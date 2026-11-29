@@ -18,7 +18,7 @@
 - [ ] Support interactive palette, foundation, typography and density switches with dark/light, desktop/mobile, Hebrew RTL and English/Russian stress tests.
 - [ ] Run keyboard, screen-reader/focus, WCAG contrast, responsive, RTL, performance and component integration checks.
 - [ ] Include the existing rich knight-teacher/pupil/open-book logo in realistic branded preview pages, retaining original and palette-recolored versions alongside relational and typographic/abstract alternatives; explicitly exclude generic standalone chess-piece finalists.
-- [ ] Publish screenshots, preview and comparison rubric, including logo comparisons; obtain explicit user selection or revision requests. **STOP here until approved.**
+- [ ] Publish screenshots, preview and comparison rubric, including logo comparisons; record historical selection and verification evidence. Earlier stop superseded by the approved foundation and 2026-11-29 autonomous execution decision below.
 
 ## 2. Approved brand system
 - [ ] Compare retained rich knight-teacher/pupil/open-book identity (including recoloring in the selected palette), refined relational concept and typographic/abstract concept; do not preselect a winner or replace the current mark by default.
@@ -45,3 +45,5 @@
 > November 29 source checkpoint: redesign PR #273 and material library PR #275 merged; do not reopen the chosen foundation, palette or logo. See [material library source acceptance](../archive/2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md). Retain full keyboard, assistive-technology, localized visual and actual client checks for the library as part of outstanding release-wide acceptance; source merge alone does not prove them.
 
 > November 29 owner rejection of deployed v0.2.1: the first rollout retained legacy page structures. [Corrective P0 page-by-page workspace rebuild](../2026-11-29-rebuild-coach-workspaces-from-first-principles/proposal.md) owns the new screen inventory, information architecture, prominent centered workplace selector, minimalistic page redesign and visual acceptance. Do not close this parent or reopen settled branding. Reconcile only verified milestones after corrective implementation.
+
+> **2026-11-29 superseding owner instruction:** Follow the [corrective P0](../2026-11-29-rebuild-coach-workspaces-from-first-principles/proposal.md); no intermediate human involvement for remaining UX implementation. Human review only on deployed website. Mandatory exception: stop for any genuine schema need, present rationale/alternatives and obtain explicit approval under ADR-0019/0020. Do not treat missing evidence as completed or archive before live acceptance.

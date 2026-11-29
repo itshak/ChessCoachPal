@@ -2,12 +2,12 @@
 
 All items are intentionally unchecked; this is a new proposal, not completed implementation. The original approved brand/foundation is locked. Coordinate independent route owners and shared shell owner; integrate in reviewable slices with exact checks.
 
-## 0 — Inventory and approval
+## 0 — Inventory and agent design verification
 - [ ] Pin v0.2.1 and approved prototype/PR #248/#273; reproduce rejected screens with synthetic data.
 - [ ] Inventory every actual page, nested state/dialog, legacy component and visible control; publish operation→destination/service/API/MCP/test crosswalk and route coverage check (28 baseline pages).
 - [ ] Review actual current public/portal/auth/consent and alternate error/loading routes; decide intentional retain/merge/drop navigation entry points; no unsupported feature deletion.
-- [ ] Produce interactive page-specific designs and populated/empty fixtures for all screens; approve IA, visible/conditional/on-demand decisions, per-screen action/density budget and prominent centered workplace design with owner.
-- [ ] Record batch review decisions; no implementation of unapproved visual batch, no new palette or foundation exploration.
+- [ ] Produce interactive page-specific designs and populated/empty fixtures for all screens; select and verify IA, visible/conditional/on-demand decisions, per-screen action/density budget and prominent centered workplace design autonomously.
+- [ ] Record agent batch review decisions; iterate and implement without waiting for owner approval; no new palette or foundation exploration.
 
 ## 1 — Unified shell and design primitives
 - [ ] Replace legacy toolbar/nav wrappers with coherent desktop 3-pane, tablet 2-pane, mobile 1-pane architecture; appropriate focused exceptions and URL/focus/scroll/collapse handling.
@@ -33,19 +33,26 @@ All items are intentionally unchecked; this is a new proposal, not completed imp
 ## 4 — Every remaining screen
 - [ ] Redesign landing, login, recovery, portal, try, hosting, offline, privacy and terms with actual workflows and approved identity; no unsupported public claims.
 - [ ] Review gated design-lab and all route variants, consent views, loading/errors/not-found, empty/long/archived states; no missing route disposition.
-- [ ] Full responsive and multilingual visual matrix; compare actual production build with approved page-specific design; record owner acceptance and resolve rejection.
+- [ ] Full responsive and multilingual visual matrix; compare actual production build with agent-reviewed page-specific design; resolve agent-observed defects before deployment.
 
 ## 5 — Acceptance and release preparation
-- [ ] Complete screen/operation matrix and accessible visual artifact index, meaningful screenshot comparisons, route inventory completeness guard, owner visual sign-off.
+- [ ] Complete screen/operation matrix and accessible visual artifact index, meaningful screenshot comparisons, route inventory completeness guard, agent visual acceptance evidence.
 - [ ] Signed browser↔MCP tests for relocated/new actions, full functional regression and security, exact schema freeze/strict inventory, i18n/lint/typecheck, unit/E2E, Compose and restore.
-- [ ] Resolve independent review; record actual assistive/native-client limitations separately, no fake completion.
-- [ ] Reconcile parent proposal, canonical UX spec and status docs only after accepted implementation, archive only verified scope. Prepare v0.2.2 separately with exact workflow and explicit deployment authorization; retain existing database.
+- [ ] Resolve agent/automated review; record actual assistive/native-client limitations separately, no fake completion.
+- [ ] Complete exact-commit release and deploy v0.2.2 through normal workflow after all technical and agent visual gates; retain existing database unless separately approved schema change and operator procedure require otherwise. Verify live version and health.
+- [ ] Owner reviews the deployed website only; fix feedback and reconcile parent proposal, canonical UX spec and status docs; archive only after final live-site acceptance.
 
-## Stage 0 evidence — 2026-11-29, first visual batch (pending owner review)
+## Stage 0 evidence — 2026-11-29, first visual batch (historical preview evidence; owner review deferred)
 
 - Baseline inspected: v0.2.1 commit `b08745edf4f2bcfacaa25534cd36f57e23aabaf0`; original prototype reference PR #248 at `21224f9047ab63462eb1bfb8a626edbd421516ae` (superseded by #273). No brand/library reopening.
 - Git tree inventory confirms 28 baseline page entry points (18 teacher, 10 public/legal/portal): teacher account, ai-connections, billing, billing/[id], coaching, coaching/lessons/[id], contacts, dashboard, events, events/[id], events/new, help, learning, reports, schedule, settings, students, students/[id]; other design-lab, hosting, login, offline, landing, portal/[token], reset-password, try, privacy, terms. Nested states/dialogs/operation crosswalk remain incomplete.
 - Source findings: TeacherNav remains embedded in WorkspaceShell; dashboard retains the generic workspace CTA and date form; StudentDirectory mounts AddStudentForm alongside the directory; learning/page.tsx mounts provider, library, study and evidence panels together. These are source observations, not a rendered production baseline comparison.
 - First candidate: standalone interactive synthetic review of shell/Home/Students/Materials delivered separately to owner with 42 screenshots, screenshot index and reproducible Chromium/Playwright script and JSON results. Proposed read-first hierarchy, centered workplace trigger, conditional inspector, explicit focused editors and separated library/source/assignment views. No production API, Ark UI runtime, or persistent writes exercised; other route destinations are placeholders. Font availability may differ from production.
 - Local preview verification: 72 cases (12 viewport/locale/theme combinations × 3 screens × 2 states); 320–1920 CSS px including 800/1279/1280 boundaries; en/he RTL/ru, light/dark; no horizontal overflow; trigger centered (0 px measured offset) and 53.5 px high; conditional inspector, no embedded empty-state form, square chessboard cells, targeted navigation/filter/editor/scope/collection/agenda smoke passed; no page errors. This is a sampled preview matrix, not complete production visual or functional evidence. Artifacts are not yet in repository CI.
-- Blockers: owner approval of this candidate and complete operation crosswalk are outstanding. Direct repository clone unavailable in this execution environment; no production build, signed browser/MCP test, schema audit, or full regression run performed. No production components, schema or deployment changed. Keep every task unchecked until its full criteria are satisfied; preserve this proposal and parent as active.
+- Historical blockers at preview checkpoint: owner approval was previously required (superseded by the decision below); complete operation crosswalk remains outstanding. Direct repository clone unavailable in this execution environment; no production build, signed browser/MCP test, schema audit, or full regression run performed. No production components, schema or deployment changed at that checkpoint. Keep every task unchecked until its full criteria are satisfied; preserve this proposal and parent as active.
+
+## Governing execution decision
+
+**Owner decision — 2026-11-29: autonomous execution; deployed-site review only.** Agents own design decisions, iterative visual critique, implementation, automated verification, integration and safe v0.2.2 deployment. No intermediate human design approval, screenshot review, batch sign-off or manual owner test is required. The owner will review only the actual deployed website and report defects. This supersedes earlier human review stops for this redesign, not locked brand decisions, business-action confirmations, authorization, exact-commit technical gates or release/deployment safety procedures. The owner authorizes the normal v0.2.2 deployment after all technical and agent visual gates pass, retaining the existing database. Keep the redesign open until actual live-site owner acceptance; do not claim such acceptance or archive prematurely.
+
+**Schema exception — mandatory stop and owner decision.** Keep the schema frozen by default. If implementation reveals a genuine schema need, do not dismiss it because of the lock, invent missing facts, silently omit required capability or build a workaround solely to avoid the lock. Stop implementation and present the concrete workflow, current schema/service limitation, alternatives (including no-DDL), recommended minimal schema change, rationale, affected data/contracts/RLS/MCP, risks, existing-data handling, migration/recovery and test plan. Obtain explicit owner approval before any schema-changing implementation. If approved, follow ADR-0019/0020 exact-successor change control and the applicable operator-approved migration/cutover process; do not edit or bypass the freeze guard, lock or permit ad hoc. If no change is needed or approved, retain the existing lock. Genuine access/security/technical blockers fail closed and must be reported; no fabricated evidence.

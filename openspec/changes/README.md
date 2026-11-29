@@ -35,7 +35,7 @@
 
 - [Online rating scheduler execution slice](schedule-online-rating-sync-worker/proposal.md): default-off packaged runner and isolated scheduler verification remain open; does not replace the parent online rating proposal.
 
-Redesign #273 is merged and deployed in v0.2.1, but the owner rejected the actual Home/Students/Materials visual experience. [P0 page-by-page workspace rebuild](2026-11-29-rebuild-coach-workspaces-from-first-principles/proposal.md) is the corrective implementation slice of the parent; no new brand exploration, no DDL. Keep both active until page-level visual acceptance is reconciled. Prioritize this P0 over unrelated new features. There are thirteen active change directories and twenty-three archived changes after the corrective proposal.
+Redesign #273 is merged and deployed in v0.2.1, but the owner rejected the actual Home/Students/Materials visual experience. [P0 page-by-page workspace rebuild](2026-11-29-rebuild-coach-workspaces-from-first-principles/proposal.md) is the corrective implementation slice of the parent; no new brand exploration, no DDL. Agents execute the corrective change autonomously through technically gated v0.2.2 deployment; owner reviews only the deployed website. Keep both active until live visual acceptance. A genuine schema need requires stopping and explicit owner approval under ADR-0019/0020. Prioritize this P0 over unrelated new features. There are thirteen active change directories and twenty-three archived changes after the corrective proposal.
 
 ## Newly source accepted
 
