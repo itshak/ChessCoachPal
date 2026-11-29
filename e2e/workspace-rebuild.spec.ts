@@ -164,9 +164,22 @@ publicTest("signed-out production public routes and unavailable states",async({p
   expect(result.status()).toBe(200);
   for(const [name,path] of routes){
    const response=await page.goto(path);
-   expect(response?.status()).toBe(["not-found","selfhost-privacy","selfhost-terms","gated-design-lab"].includes(name)?404:200);
+   const unavailable=["not-found","selfhost-privacy","selfhost-terms","gated-design-lab"].includes(name);
+   const unavailableSurface=page.locator("[data-public-not-found]:visible");
+   if(unavailable){
+    // Next App Router may stream a notFound response after headers are sent.
+    // A streamed 200 must still render the unavailable UI and carry noindex;
+    // an ordinary successful feature page must never satisfy this assertion.
+    expect([404,200],name).toContain(response?.status());
+    await expect(unavailableSurface).toHaveCount(1);
+    await expect(unavailableSurface.getByRole("heading",{level:1})).toBeVisible();
+    await expect.poll(()=>page.locator('meta[name="robots"]').evaluateAll(nodes=>nodes.some(node=>(node.getAttribute("content")??"").includes("noindex"))),{message:name}).toBe(true);
+   }else{
+    expect(response?.status(),name).toBe(200);
+    await expect(unavailableSurface).toHaveCount(0);
+   }
    await expect(page.locator("html")).toHaveAttribute("lang",locale);
-   await expect(page.locator("h1").first()).toBeVisible();
+   await expect(page.locator("h1:visible").first()).toBeVisible();
    await capture(page,testInfo,"public-"+name+"-"+locale+"-"+width);
   }
  }
