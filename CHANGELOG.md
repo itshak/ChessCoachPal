@@ -6,6 +6,20 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
+## [0.2.2] - 2026-11-29
+
+### Changed
+- Rebuild the coaching workspace presentation around read-first records, an adaptive Home and Calendar, focused student and lesson workflows, contextual editing, and a responsive shared shell using the approved brand and Ark UI foundation.
+- Consolidate materials, contacts, finances, reports, account, settings and connection destinations while retaining existing canonical business operations and MCP parity. Improve English, Hebrew RTL and Russian layouts and keyboard navigation.
+- Keep the approved canonical database schema and existing persistence cohort unchanged; this presentation release does not authorize a database reset, migration or replacement of volumes.
+
+### Fixed
+- Correct narrow-screen event detail overflow, mobile student heading visibility, localized unknown-rating typography, focus restoration and student empty-state instructions.
+- Exercise unavailable public routes and revoked guest portal capabilities independently of streamed HTML status, including a hard API denial and absence of protected records.
+
+### Verification
+- Integrated candidate 7413244 passed all six PR workflows, including 485 browser cases and three repeated scheduling cases. The release candidate must independently pass exact-commit technical and visual checks before publication and deployment. Human acceptance remains a review of the deployed website, not an implied sign-off from these tests.
+
 ## [0.2.1] - 2026-11-29
 
 ### Added
