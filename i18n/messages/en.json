@@ -798,8 +798,8 @@
     "f3Title": "Workplaces and schedules",
     "f3Detail": "See your lessons across schools, clubs and private practice.",
     "f4Title": "Your data, your control",
-    "f4Detail": "Self-host, review and correct records on the website even without AI.",
-    "credits": "ChessCoachPal · MIT licensed · Based on CogNote by Andres Jaime Morales"
+    "f4Detail": "Review and correct your coaching records on the website, even without AI.",
+    "credits": "ChessCoachPal · Based on MIT-licensed CogNote by Andres Jaime Morales"
   },
   "help": {
     "title": "ChessCoachPal help",
@@ -1070,29 +1070,29 @@
   "publicTry": {
     "title": "Try ChessCoachPal",
     "intro": "A chess teacher's workspace for students, coaching groups, lesson attendance, teaching notes, and chess skill observations.",
-    "starting": "Start with a self-hosted workspace",
-    "description": "Sign in to an installation, connect your ChatGPT or Claude client with delegated OAuth, or use the full browser interface. All coaching data belongs to your authenticated teacher account.",
+    "starting": "Start with your coaching account",
+    "description": "Sign in to your ChessCoachPal account and use the full website, or connect a supported ChatGPT or Claude client using delegated authorization. Access to coaching records is scoped to your authenticated account.",
     "signIn": "Sign in",
-    "hosting": "Hosting options",
+    "hosting": "Service and access",
     "privacy": "No sample learner data or public live practice tokens are served by this page."
   },
   "hostingPage": {
-    "metadata": "Hosting",
-    "title": "Host ChessCoachPal your way",
-    "intro": "ChessCoachPal is a self-hostable, open-source chess teacher assistant. Core student, family, coaching and learning workflows run in your own environment, with no mandatory external AI provider.",
-    "selfHost": "Self-host",
-    "selfHostIntro": "Own the application, database, secrets, and backups. No hosted student limits.",
-    "source": "Source and setup instructions",
-    "hosted": "Optional hosted deployment",
-    "hostedIntro": "Optional hosted features are controlled by the installation operator and are not required for self-hosting. Check your account page for availability and terms on a specific server.",
+    "metadata": "Service and access",
+    "title": "ChessCoachPal service and access",
+    "intro": "ChessCoachPal is an operator-managed online service for chess coaches. Use the website to manage students, contacts, lessons and learning records, or connect supported AI tools.",
+    "selfHost": "Managed infrastructure",
+    "selfHostIntro": "The ChessCoachPal operator manages the application, database, and backups. No customer-managed server edition is offered.",
+    "source": "Project documentation",
+    "hosted": "Your coaching account",
+    "hostedIntro": "Access and features depend on your account and the service’s current availability. Review your account for available features and terms.",
     "account": "Account settings",
-    "warning": "Do not point development tests or database reset commands at production databases. Real ChatGPT and Claude interoperability is verified locally at the final v0.1.0 release gate."
+    "warning": "AI integrations are optional. Availability depends on the connected client and your account permissions."
   },
   "systemUi": {
-    "notFoundTitle": "Page not found 😕",
+    "notFoundTitle": "Page not found",
     "notFoundIntro": "The page you're looking for doesn't exist or has been moved.",
     "goHome": "Go Home",
-    "errorTitle": "Something went wrong 😕",
+    "errorTitle": "Something went wrong",
     "errorIntro": "An unexpected error occurred. Please try again.",
     "tryAgain": "Try Again",
     "loading": "Loading..."
