@@ -16,7 +16,7 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
   node.scrollTop=positions.get(scopeKey)??0;
   const hash=window.location.hash;
   if(hash.startsWith("#student-row-")){
-   const target=document.getElementById(hash.slice(1));
+   const target=node.querySelector<HTMLElement>(`#${CSS.escape(hash.slice(1))}`);
    if(target&&node.contains(target)){
     target.scrollIntoView({block:"nearest"});
     target.focus({preventScroll:true});
