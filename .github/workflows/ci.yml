@@ -140,6 +140,33 @@ jobs:
           npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec --version
           npm exec --yes --package=@fission-ai/openspec@1.7.0 -- openspec validate 2026-11-27-organize-teacher-owned-material-library --strict
 
+  # Temporary exact predecessor-to-candidate catalog evidence for ADR-0020.
+  material-library-catalog-evidence:
+    if: github.event_name == 'pull_request' && github.head_ref == 'schema/material-library-candidate'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      CCP_SYNTHETIC_SCHEMA: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Compare materialized accepted and candidate catalogs
+        run: bash scripts/verify-material-library-catalog-delta.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: material-library-catalog-delta
+          path: ${{ runner.temp }}/material-library-catalog/
+          if-no-files-found: error
+
   docker:
     runs-on: ubuntu-latest
 

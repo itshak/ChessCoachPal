@@ -148,7 +148,7 @@ docker exec "$source_db" psql -U postgres -d postgres -tAc \
   "SELECT count(*) FROM public.portal_event_invitations WHERE event_id='b0000000-0000-4000-8000-000000000001' AND status='yes'" | grep -qx 1
 
 echo "==> create populated synthetic material library through authenticated RPCs"
-docker exec -i "$source_db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+archive_proof="$(docker exec -i "$source_db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
 BEGIN;
 INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,request_id,request_hash)
 VALUES('f9100000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000001',
@@ -169,6 +169,7 @@ BEGIN
  PERFORM public.ccp_material_library_membership_add('f9100000-0000-4000-8000-000000000005',3,
   'f9100000-0000-4000-8000-000000000001',child);
  plan:=public.ccp_material_library_collection_archive_preview(child,4);
+ PERFORM set_config('ccp.test.library_archive_proof',plan->>'reviewProof',true);
  PERFORM public.ccp_material_library_collection_archive_commit('f9100000-0000-4000-8000-000000000006',4,child,plan->>'reviewProof',true);
  IF (SELECT count(*) FROM public.material_library_collections)<>2 OR
     (SELECT count(*) FROM public.material_library_collections WHERE archived_at IS NOT NULL)<>1 OR
@@ -177,8 +178,11 @@ BEGIN
  THEN RAISE EXCEPTION 'LIBRARY_RESTORE_SOURCE_NOT_POPULATED'; END IF;
 END
 $library$;
+SELECT current_setting('ccp.test.library_archive_proof');
 COMMIT;
 SQL
+)"
+[[ "$archive_proof" =~ ^[0-9a-f]{64}[.][0-9]{13}[.][0-9a-f]{64}$ ]] || { echo "Missing synthetic archive proof"; exit 1; }
 
 # Exact row comparisons include stable UUIDs, hierarchy, archive-batch identity,
 # ordering, timestamps, membership links, owner revision and replay receipts.
@@ -316,14 +320,15 @@ diff -qr "$tmp/source-files" "$tmp/target-files"
 echo "==> compare populated library rows and replay after independent restore"
 library_snapshot "$target_db" > "$tmp/library-target.json"
 cmp "$tmp/library-source.json" "$tmp/library-target.json"
-docker exec -i "$target_db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+docker exec -i "$target_db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 -v archive_proof="$archive_proof" <<'SQL'
 BEGIN;
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claim.sub"='00000000-0000-0000-0000-000000000001';
 SET LOCAL "request.jwt.claim.role"='authenticated';
 SET LOCAL "request.jwt.claims"='{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}';
+SET LOCAL "ccp.test.library_archive_proof"=:'archive_proof';
 DO $library$
-DECLARE receipt jsonb;
+DECLARE receipt jsonb; child uuid;
 BEGIN
  receipt:=public.ccp_material_library_collection_create('f9100000-0000-4000-8000-000000000002',0,NULL,
   'Synthetic restore root');
@@ -333,6 +338,10 @@ BEGIN
     (SELECT count(*) FROM public.material_library_memberships)<>2 OR
     NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE archived_batch_id='f9100000-0000-4000-8000-000000000006')
  THEN RAISE EXCEPTION 'RESTORED_LIBRARY_REPLAY_MISMATCH'; END IF;
+ SELECT id INTO STRICT child FROM public.material_library_collections WHERE archived_batch_id='f9100000-0000-4000-8000-000000000006';
+ receipt:=public.ccp_material_library_collection_archive_commit('f9100000-0000-4000-8000-000000000006',4,child,
+  current_setting('ccp.test.library_archive_proof'),true,false);
+ IF receipt->>'replayed'<>'true' OR receipt->>'libraryRevision'<>'5' THEN RAISE EXCEPTION 'RESTORED_SIGNED_REPLAY_MISMATCH'; END IF;
 END
 $library$;
 COMMIT;

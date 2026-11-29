@@ -9,8 +9,14 @@ $test_proof$;
 REVOKE ALL ON FUNCTION public.ccp_test_library_aged_proof(text,bigint,jsonb,jsonb,bigint) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_test_library_aged_proof(text,bigint,jsonb,jsonb,bigint) TO authenticated;
 DO $acl$
-DECLARE r regclass;
+DECLARE r regclass; client_role text;
 BEGIN
+ FOREACH client_role IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+  IF has_schema_privilege(client_role,'ccp_library_internal','USAGE') OR
+     has_table_privilege(client_role,'ccp_library_internal.review_signing_key','SELECT,INSERT,UPDATE,DELETE') OR
+     has_function_privilege(client_role,'ccp_library_internal.review_mac(uuid,text,bigint,text,bigint,jsonb)','EXECUTE')
+  THEN RAISE EXCEPTION 'LIBRARY_SIGNING_KEY_ACCESS %',client_role; END IF;
+ END LOOP;
  FOREACH r IN ARRAY ARRAY['public.material_library_state'::regclass,'public.material_library_collections'::regclass,
  'public.material_library_memberships'::regclass,'public.material_library_receipts'::regclass] LOOP
   IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=r AND relrowsecurity) OR
@@ -85,6 +91,22 @@ BEGIN
   PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,public.ccp_test_library_aged_proof('collection_move',7,r,jsonb_build_array(b,c,NULL),600001),true);
   RAISE EXCEPTION 'EXPIRED_COLLECTION_MOVE_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,
+   left(r->>'reviewProof',length(r->>'reviewProof')-1)||CASE WHEN right(r->>'reviewProof',1)='a' THEN 'b' ELSE 'a' END,true,false);
+  RAISE EXCEPTION 'FORGED_MOVE_PROOF_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,
+   public.ccp_test_library_aged_proof('collection_move',7,r,jsonb_build_array(b,c,NULL),600001),true,false);
+  RAISE EXCEPTION 'EXPIRED_MOVE_EXPLICIT_FALSE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
+ PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
+ BEGIN
+  PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,r->>'reviewProof',true,false);
+  RAISE EXCEPTION 'FOREIGN_SIGNED_MOVE_ACCEPTED';
+ EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
+ PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
  PERFORM public.ccp_material_library_collection_move_commit(gen_random_uuid(),7,b,c,NULL,r->>'reviewProof',true);
  IF NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=b AND parent_id=c) THEN RAISE EXCEPTION 'MOVE_FAILED'; END IF;
  r:=public.ccp_material_library_collection_archive_preview(c,8);
