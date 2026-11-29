@@ -361,7 +361,7 @@ const catalogue = [
   },
   {
     name:"ccp_lessons_history_unified",
-    description:"Read bounded lesson history using original recorded workplace and each lesson's saved local timezone. Omit workplaceId to inherit the active global filter, use null for explicit All Workplaces, or provide an owned UUID. Optional studentId is applied to the frozen session roster.",
+    description:"Read bounded lesson history with recorded lesson titles, original workplace and each lesson's saved local timezone. Omit workplaceId to inherit the active global filter, use null for explicit All Workplaces, or provide an owned UUID. Optional studentId is applied to the frozen session roster.",
     schema:unifiedLessonFilter,
     scope:"coach:read",readOnly:true,
   },

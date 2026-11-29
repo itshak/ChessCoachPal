@@ -116,7 +116,7 @@ export async function teacherUnifiedLessonHistory(
   if(filter.studentId&&!students.includes(filter.studentId))continue;
   timezonesUsed.add(effectiveZone);
   records.push({
-   id:session.id,kind:"coaching",startsAt:session.starts_at,
+   id:session.id,kind:"coaching",title:session.title,timeZone:effectiveZone,startsAt:session.starts_at,
    durationMinutes:session.duration_minutes,studentIds:students,
    status:session.status,workplaceId:session.workplace_id,
    booked:session.status!=="cancelled",

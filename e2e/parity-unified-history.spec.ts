@@ -44,7 +44,7 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  expect(site.summary.bookedInstructorMinutes).toBe(60);
  expect(site.summary.evidencedInstructorMinutes).toBe(60);
  expect(site.entries).toHaveLength(1);
- expect(site.entries[0]).toMatchObject({id:sessionId,kind:"coaching"});
+ expect(site.entries[0]).toMatchObject({id:sessionId,kind:"coaching",title:"Duplicate lesson evidence",timeZone:"UTC"});
  const focused=await call("ccp_lessons_history_unified",{
    from:day,to:day,workplaceId:wp,
  });
@@ -58,4 +58,16 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  const websiteDenied=await page.request.get("/api/coaching/unified-lessons?"+
    new URLSearchParams({from:day,to:day,studentId:missingId}));
  expect(websiteDenied.status()).toBe(404);
+ await page.goto("/coaching");
+ const register=page.getByRole("region",{name:"Canonical teaching session history"});
+ await expect(register).toBeVisible();
+ await register.getByText("Date range and workplace",{exact:true}).click();
+ await register.getByLabel("From",{exact:true}).fill(day);
+ await register.getByLabel("To",{exact:true}).fill(day);
+ await register.getByRole("button",{name:"Show history",exact:true}).click();
+ const lesson=register.locator(`[data-history-session-id="${sessionId}"]`).getByRole("link");
+ await expect(lesson).toContainText("Duplicate lesson evidence");
+ await expect(lesson).toHaveAttribute("href","/coaching/lessons/"+sessionId);
+ await lesson.click();
+ await expect(page.locator("#workspace-main h1:visible")).toContainText("Duplicate lesson evidence");
 });

@@ -3,7 +3,7 @@ import {unionMinutes,type LessonTimelineItem} from "./unified-lesson-history";
 
 const entry=(id:string,start:string,minutes:number,studentIds:string[],
  delivered=true):LessonTimelineItem=>({
- id,kind:"coaching",startsAt:start,durationMinutes:minutes,
+ id,kind:"coaching",title:id,timeZone:"UTC",startsAt:start,durationMinutes:minutes,
  status:delivered?"completed":"scheduled",studentIds,workplaceId:"wp",
  booked:true,delivered,
 });

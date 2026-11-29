@@ -2,6 +2,8 @@ import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
 import Link from "next/link";
 import {createClient} from "@/lib/supabase/server";
+import {getPolicy} from "@/lib/server/scheduling";
+import {toLocalDateString} from "@/lib/schedule";
 import {dailyCloseRosterInput} from "@/lib/server/daily-lesson-close";
 import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import { ChessCoachWorkspace } from "@/components/teacher/ChessCoachWorkspace";
@@ -43,10 +45,12 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
       ]}/>
     </div>;
   }
+  const policy=await getPolicy(db,user.id);
+  const today=toLocalDateString(new Date(),context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
   return <div className="space-y-4">
     <header className="ccp-page-heading"><h1>{nav("lessons")}</h1><Link href="/coaching?capture=1" className="ccp-primary-action">{nav("capture")}</Link></header>
     <WorkspaceViews label={nav("lessons")} views={[
-      {id:"lesson-history",label:v("history"),content:<UnifiedLessonHistoryPanel initialWorkplaceId={selected}/>},
+      {id:"lesson-history",label:v("history"),content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} includeUpcoming/>},
       {id:"coaching-admin",label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline","admin-workplaces","admin-students","admin-groups","admin-schedule","admin-sessions"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
       {id:"lesson-completion",label:v("completeLesson"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},
       {id:"lesson-capture",label:v("recordLesson"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},

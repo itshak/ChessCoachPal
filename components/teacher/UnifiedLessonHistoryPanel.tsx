@@ -2,119 +2,140 @@
 
 import Link from "next/link";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
-import {useCallback,useEffect,useState,type FormEvent} from "react";
+import {useEffect,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
+import {addDays} from "@/lib/schedule";
+
 type Workplace={id:string;name:string};
-type Row={id:string;kind:"coaching";startsAt:string;durationMinutes:number;
- status:string;studentIds:string[];workplaceId:string|null;
- booked:boolean;delivered:boolean};
+type Row={id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
+ status:string;studentIds:string[];workplaceId:string|null;booked:boolean;delivered:boolean};
 type Response={entries:Row[];total:number;nextOffset:number|null;summary:{
  bookedInstructorMinutes:number;evidencedInstructorMinutes:number;
  canonicalSessionCount:number;participantAttendanceDecisions:number};
- warnings:string[];filter:{timezone:string}};
+ warnings:string[];filter:{timezone:string;from:string;to:string;workplaceId:string|null}};
+type HistoryQuery={from:string;to:string;workplaceId:string;offset:number};
 const classes="min-w-0 w-full max-w-full rounded-lg border border-border bg-surface px-3 py-2 min-h-11 text-base text-foreground";
-function dateLocal(daysAgo:number){
- const d=new Date();d.setDate(d.getDate()-daysAgo);
- return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),
-  String(d.getDate()).padStart(2,"0")].join("-");
-}
-export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId}:{fixedStudentId?:string;initialWorkplaceId?:string|null}){
- const t=useTranslations("lessonHistory"),locale=useLocale();
- const common=useTranslations("common");
-  const toUserError=useLocalizedApiError();
+const warning="Booked minutes do not prove material was taught. Evidenced minutes require completed sessions or recorded attendance.";
+
+export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,initialDate,includeUpcoming=false}:{
+ fixedStudentId?:string;initialWorkplaceId?:string|null;initialDate:string;includeUpcoming?:boolean;
+}){
+ const t=useTranslations("lessonHistory"),locale=useLocale(),common=useTranslations("common");
+ const toUserError=useLocalizedApiError();
  const statusText=(status:string)=>status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
- const [from,setFrom]=useState(()=>dateLocal(30));
- const [to,setTo]=useState(()=>dateLocal(0));
+ const [from,setFrom]=useState(()=>addDays(initialDate,-30));
+ const [to,setTo]=useState(()=>addDays(initialDate,includeUpcoming?14:0));
  const [workplaces,setWorkplaces]=useState<Workplace[]>([]);
  const [workplaceId,setWorkplaceId]=useState(initialWorkplaceId??"");
+ const [requested,setRequested]=useState<HistoryQuery>(()=>({from,to,workplaceId,offset:0}));
  const [rows,setRows]=useState<Row[]>([]);
  const [result,setResult]=useState<Response|null>(null);
- const [nextOffset,setNextOffset]=useState<number|null>(null);
- const [busy,setBusy]=useState(false);
- const [statusFilter,setStatusFilter]=useState("");
- const [query,setQuery]=useState("");
+ const [busy,setBusy]=useState(true),[error,setError]=useState(""),[workplaceError,setWorkplaceError]=useState("");
+ const [statusFilter,setStatusFilter]=useState(""),[query,setQuery]=useState("");
  const workplaceName=(id:string|null)=>workplaces.find(w=>w.id===id)?.name??common("unknown");
- const rowLabel=(row:Row)=>row.studentIds.length>1?t("groupLesson"):t("privateLesson");
- const rowDate=(row:Row)=>new Date(row.startsAt).toLocaleString(locale,{timeZone:result?.filter.timezone??"UTC"});
+ const rowLabel=(row:Row)=>row.studentIds.length>1?t("groupLesson"):row.studentIds.length===1?t("privateLesson"):common("unknown");
+ const statusTone=(status:string)=>status==="completed"?"success":status==="cancelled"?"neutral":"accent";
+ const rowDate=(row:Row)=>new Date(row.startsAt).toLocaleString(locale,{timeZone:row.timeZone});
  const needle=query.trim().toLocaleLowerCase(locale);
- const visibleRows=rows.filter(row=>(!statusFilter||row.status===statusFilter)&&(!needle||[rowLabel(row),rowDate(row),workplaceName(row.workplaceId),statusText(row.status)].join(" ").toLocaleLowerCase(locale).includes(needle)));
- const [error,setError]=useState("");
- function clearHistory(){setResult(null);setRows([]);setNextOffset(null);setError("");}
- useEffect(()=>{setWorkplaceId(initialWorkplaceId??"");setResult(null);setRows([]);setNextOffset(null);},[initialWorkplaceId]);
+ const visibleRows=rows.filter(row=>(!statusFilter||row.status===statusFilter)&&(!needle||
+  [row.title,rowLabel(row),rowDate(row),workplaceName(row.workplaceId),statusText(row.status)].join(" ").toLocaleLowerCase(locale).includes(needle)));
+ function clearHistory(){setResult(null);setRows([]);setError("");}
  useEffect(()=>{
-  let active=true;
+  const controller=new AbortController();
   void fetch("/api/agent/v1",{method:"POST",headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({action:"workplaces.list"}),cache:"no-store",
-  }).then(r=>r.json()).then(data=>{if(active)setWorkplaces(data.data??[]);})
-  .catch(e=>{if(active)setError(toUserError(e, t("workplacesUnavailable")));});
-  return ()=>{active=false;};
+   body:JSON.stringify({action:"workplaces.list"}),cache:"no-store",signal:controller.signal,
+  }).then(async r=>{const data=await r.json();if(!r.ok||!data.ok)throw data;if(!controller.signal.aborted)setWorkplaces(data.data??[]);})
+  .catch(e=>{if(!controller.signal.aborted)setWorkplaceError(toUserError(e,t("workplacesUnavailable")));});
+  return ()=>controller.abort();
  },[t,toUserError]);
- const fetchHistory=useCallback(async(offset=0)=>{
-  if(from>to)throw new Error(t("invalidRange"));
-  const q=new URLSearchParams({from,to,offset:String(offset),limit:"50"});
+ // A bounded read is the initial state of the register. User changes are
+ // submitted explicitly; aborting or leaving a view cannot publish stale rows.
+ useEffect(()=>{
+  const controller=new AbortController();
+  const q=new URLSearchParams({from:requested.from,to:requested.to,offset:String(requested.offset),limit:"50",
+   workplaceId:requested.workplaceId||"all"});
   if(fixedStudentId)q.set("studentId",fixedStudentId);
-  q.set("workplaceId",workplaceId||"all");
-  const response=await fetch("/api/coaching/unified-lessons?"+q,{cache:"no-store"});
-  const data=await response.json();
-  if(!response.ok)throw new Error(toUserError(data, t("loadError")));
-  const history=data as Response;
-  setRows(old=>offset===0?history.entries:[...old,...history.entries]);
-  setResult(history);setNextOffset(history.nextOffset);
- },[fixedStudentId,from,to,workplaceId,t,toUserError]);
- async function submit(event:FormEvent<HTMLFormElement>){
-  event.preventDefault();setBusy(true);setError("");
-  try{await fetchHistory();}catch(e){setError(toUserError(e, t("unavailable")));}
-  finally{setBusy(false);}
+  void (async()=>{
+   try{
+    const response=await fetch("/api/coaching/unified-lessons?"+q,{cache:"no-store",signal:controller.signal});
+    const data=await response.json();
+    if(!response.ok)throw data;
+    if(controller.signal.aborted)return;
+    const history=data as Response;
+    setRows(old=>requested.offset===0?history.entries:[...old,...history.entries]);
+    setResult(history);
+   }catch(e){if(!controller.signal.aborted)setError(toUserError(e,t("unavailable")));}
+   finally{if(!controller.signal.aborted)setBusy(false);}
+  })();
+  return ()=>controller.abort();
+ },[fixedStudentId,requested,t,toUserError]);
+ function submit(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(from>to){setError(t("invalidRange"));return;}
+  clearHistory();setBusy(true);setRequested({from,to,workplaceId,offset:0});
  }
- return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-4 space-y-3">
+ function more(){
+  if(!result||result.nextOffset===null||busy)return;
+  setBusy(true);setError("");setRequested({...requested,offset:result.nextOffset});
+ }
+ return <section aria-label={t("aria")} className="min-w-0 space-y-4" data-workspace-loading={busy||undefined}>
   <h2 className="text-lg font-semibold">{t("title")}</h2>
-  <p className="text-sm text-muted">{t("description")}</p>
-  <form onSubmit={submit} className="flex flex-wrap gap-3 items-end">
-   <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <input type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
-   <label className="block min-w-0 w-full text-sm sm:w-auto">{t("to")} <input type="date" value={to} disabled={busy} onChange={e=>{setTo(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
-   <label className="block min-w-0 w-full text-sm sm:w-auto">{t("workplace")}
-    <select data-testid="history-workplace-select" value={workplaceId} disabled={busy} onChange={e=>{setWorkplaceId(e.target.value);clearHistory();}} className={"block "+classes}>
-     <option value="">{t("allWorkplaces")}</option>
-     {workplaces.map(w=><option value={w.id} key={w.id}>{w.name}</option>)}
-    </select>
-   </label>
-   <button type="submit" disabled={busy} className="min-h-11 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"> {t("showHistory")}</button>
-  </form>
-  {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+  <details className="ccp-disclosure">
+   <summary>{t("dateRange")}</summary>
+   <form onSubmit={submit} className="flex flex-wrap gap-3 items-end py-3">
+    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <input type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
+    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("to")} <input type="date" value={to} disabled={busy} onChange={e=>{setTo(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
+    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("workplace")}
+     <select data-testid="history-workplace-select" value={workplaceId} disabled={busy} onChange={e=>{setWorkplaceId(e.target.value);clearHistory();}} className={"block "+classes}>
+      <option value="">{t("allWorkplaces")}</option>
+      {workplaces.map(w=><option value={w.id} key={w.id}>{w.name}</option>)}
+     </select>
+    </label>
+    <button type="submit" disabled={busy} className="ccp-primary-action disabled:opacity-50">{t("showHistory")}</button>
+   </form>
+  </details>
+  {workplaceError&&<p role="alert" className="text-sm text-error">{workplaceError}</p>}
+  {error&&<div role="alert" className="text-sm text-error">{error} {error!==t("invalidRange")&&<button type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");setBusy(true);setRequested({...requested});}}>{common("retry")}</button>}</div>}
+  {busy&&<p role="status" className="text-muted">{common("loading")}</p>}
   {result&&<div aria-live="polite" className="space-y-3">
-   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-    <div className="border border-border rounded-lg p-3"><div className="text-xs text-muted">{t("bookedMinutes")}</div><div className="text-2xl font-semibold tabular-nums">{result.summary.bookedInstructorMinutes}</div></div>
-    <div className="border border-border rounded-lg p-3"><div className="text-xs text-muted">{t("teachingMinutes")}</div><div className="text-2xl font-semibold tabular-nums">{result.summary.evidencedInstructorMinutes}</div></div>
-    <div className="border border-border rounded-lg p-3"><div className="text-xs text-muted">{t("attendanceDecisions")}</div><div className="text-2xl font-semibold tabular-nums">{result.summary.participantAttendanceDecisions}</div></div>
-   </div>
-   {result.warnings.map((warning,i)=><p className="text-xs text-muted" key={i}>{warning}</p>)}
-   <p className="text-xs text-muted">{t("records",{count:result.total,timezone:result.filter.timezone})}</p>
-   <p className="text-sm text-muted">{t("loadedFilter")}</p>
-   <label className="block text-sm">{t("loadedSearch")}
-    <input type="search" dir="auto" className={"block "+classes} value={query} onChange={e=>setQuery(e.target.value)} />
-   </label>
-   <label className="block text-sm">{common("status")}
-    <select className={"block "+classes} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
-     <option value="">{t("showAll")}</option>
-     {["scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
-    </select>
-   </label>
-   <ol className="space-y-3 border-s border-border ps-4">
-    {visibleRows.map(row=><li className="relative rounded-lg border border-border bg-background p-4 text-[15px] leading-relaxed" key={row.id}>
-     <span aria-hidden="true" className="absolute -start-[21px] top-5 h-2.5 w-2.5 rounded-full bg-primary"/>
-     <time dateTime={row.startsAt} className="block text-sm text-muted">{rowDate(row)}</time>
-     <div className="mt-1 flex flex-wrap justify-between items-baseline gap-2">
-      <span className="font-semibold">{rowLabel(row)}</span>
-      <span className="rounded-md border border-border px-2 py-0.5 text-sm">{statusText(row.status)}</span>
+   <p className="text-sm text-muted"><bdi>{result.filter.from} — {result.filter.to}</bdi>{" · "}{t("records",{count:result.total,timezone:result.filter.timezone})}</p>
+   {rows.length>0&&<div className="grid gap-3 sm:grid-cols-2">
+    <label className="block text-sm min-w-0">{t("loadedSearch")}
+     <input type="search" dir="auto" className={"block "+classes} value={query} onChange={e=>setQuery(e.target.value)} />
+    </label>
+    <label className="block text-sm min-w-0">{common("status")}
+     <select className={"block "+classes} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+      <option value="">{t("showAll")}</option>
+      {["scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
+     </select>
+    </label>
+   </div>}
+   <ol className="divide-y divide-border-subtle">
+    {visibleRows.map(row=><li className="py-3 min-w-0 [overflow-wrap:anywhere]" key={row.id} data-history-session-id={row.id}>
+     <Link href={"/coaching/lessons/"+row.id} className="ccp-linked-record">
+      <strong><bdi dir="auto">{row.title}</bdi></strong>
+      <span className="ccp-record-meta"><bdi>{rowDate(row)}</bdi>{" · "}<bdi dir="ltr">{row.timeZone}</bdi></span>
+     </Link>
+     <div className="flex flex-wrap justify-between gap-2 text-sm">
+      <span>{rowLabel(row)}{" · "}{t("minutes",{count:row.durationMinutes})}{" · "}{t("students",{count:row.studentIds.length})}</span>
+      <span className="ccp-status" data-tone={statusTone(row.status)}>{statusText(row.status)}</span>
      </div>
-     <p className="text-sm text-muted">{t("minutes",{count:row.durationMinutes})} · {t("students",{count:row.studentIds.length})}</p>
-     <p className="text-sm text-muted"><bdi dir="auto">{workplaceName(row.workplaceId)}</bdi></p>
-     <p>{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</p>
-     <Link href={"/coaching/lessons/"+row.id} className="inline-flex min-h-11 items-center text-primary underline">{common("edit")}</Link>
+     <p className="ccp-record-meta"><bdi dir="auto">{workplaceName(row.workplaceId)}</bdi>{" · "}{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</p>
     </li>)}
    </ol>
    {!visibleRows.length&&<p className="text-muted text-sm">{common("noResults")}</p>}
-   {nextOffset!==null&&<button disabled={busy} className="text-primary underline text-sm" onClick={()=>{setBusy(true);void fetchHistory(nextOffset).catch(e=>setError(String(e))).finally(()=>setBusy(false));}}> {t("loadMore")}</button>}
+   {result.nextOffset!==null&&<button type="button" disabled={busy} className="ccp-quiet-action" onClick={more}>{t("loadMore")}</button>}
+   <details className="ccp-disclosure">
+    <summary>{t("summary")}</summary>
+    <p className="text-sm text-muted">{t("description")}</p>
+    <dl className="ccp-metrics">
+     <div><dt>{t("bookedMinutes")}</dt><dd>{result.summary.bookedInstructorMinutes}</dd></div>
+     <div><dt>{t("teachingMinutes")}</dt><dd>{result.summary.evidencedInstructorMinutes}</dd></div>
+     <div><dt>{t("attendanceDecisions")}</dt><dd>{result.summary.participantAttendanceDecisions}</dd></div>
+    </dl>
+    <p className="text-sm text-muted">{t("loadedFilter")}</p>
+    {result.warnings.map((item,i)=><p className="text-sm text-muted" key={i}>{item===warning?t("evidenceWarning"):item}</p>)}
+   </details>
   </div>}
  </section>;
 }

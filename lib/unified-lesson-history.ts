@@ -2,7 +2,7 @@
  * Group roster size never multiplies a teacher's actual minutes.
  */
 export type LessonTimelineItem={
- id:string;kind:"coaching";startsAt:string;durationMinutes:number;
+ id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
  status:string;studentIds:string[];workplaceId:string|null;
  delivered:boolean;booked:boolean;
 };

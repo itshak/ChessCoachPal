@@ -136,6 +136,9 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await expect(calendar).toHaveCount(1);
   await expect(calendar).toBeVisible();
   await capture(page,testInfo,"populated-calendar-"+suffix);
+  await page.goto("/coaching");
+  await expect(page.locator(`[data-history-session-id="${lesson.data.entityId}"]`).getByRole("link")).toContainText("Synthetic rook ending lesson");
+  await capture(page,testInfo,"populated-lesson-register-"+suffix);
  }
  for(const width of [320,360,800,1279,1280,1920]){
   await setPresentation(page,"en","dark",width,900);

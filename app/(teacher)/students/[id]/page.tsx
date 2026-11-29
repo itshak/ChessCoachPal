@@ -183,7 +183,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       />
 </>},
 {id:"student-learning",label:history("title"),content:<>
-<UnifiedLessonHistoryPanel key={id} fixedStudentId={id}/>
+<UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
       <MaterialHistoryPanel fixedStudentId={id}/>
       <StudentTrainingPlansPanel studentId={id} />
       <StudentLessonNotes key={id} notes={lessonNotes} timezone={policy.timezone} />
