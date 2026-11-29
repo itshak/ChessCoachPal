@@ -161,10 +161,10 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
       <dl className="ccp-metrics">
         {[
-          {label:st("teacherStrength"),value:student.strength==null?common("unknown"):`${student.strength}/10`},
-          {label:st("lichessRating"),value:student.lichess_rating??common("unknown")},
-          {label:st("chesscomRating"),value:student.chesscom_rating??common("unknown")},
-        ].map(metric=><div key={metric.label} className="min-w-0"><dt className="text-sm text-muted">{metric.label}</dt><dd className="mt-1 text-2xl font-semibold tabular-nums">{metric.value}</dd></div>)}
+          {label:st("teacherStrength"),value:student.strength==null?common("unknown"):`${student.strength}/10`,unknown:student.strength==null},
+          {label:st("lichessRating"),value:student.lichess_rating??common("unknown"),unknown:student.lichess_rating==null},
+          {label:st("chesscomRating"),value:student.chesscom_rating??common("unknown"),unknown:student.chesscom_rating==null},
+        ].map(metric=><div key={metric.label} className="min-w-0"><dt className="text-sm text-muted">{metric.label}</dt><dd data-unknown={metric.unknown} className="mt-1 text-2xl font-semibold tabular-nums">{metric.value}</dd></div>)}
       </dl>
       </header>
 <WorkspaceViews label={st("profile")} views={[
