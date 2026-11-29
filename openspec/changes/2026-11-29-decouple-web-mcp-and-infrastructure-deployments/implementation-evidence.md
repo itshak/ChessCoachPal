@@ -28,3 +28,12 @@ Work is isolated from GUI PR #280; no schema, data, GUI page or npm lockfile cha
 - Host filesystem initially 96% used (about 6 GB free). Capacity for independent builds and safe rollback must be demonstrated; no unrelated cleanup.
 - Local encrypted prior recovery artifacts exist, but verified current off-host backup and full isolated recovery acceptance for this change have not been established. Do not use the earlier cutover waiver.
 - No live switch until the accepted exact release and recovery gates are satisfied. No global prune, volume deletion, production migration/reset or GUI deployment.
+
+## Additional isolated signed rehearsal
+- Actual fresh infrastructure-only Compose boot on aiserver using existing local baseline images, explicitly named disposable volumes and a loopback-only gateway, without Web or MCP.
+- Explicit fresh migration completed; Auth gateway healthy.
+- Both Node 24.13.0 and Bun 1.4.5 passed the same signed Fetch-handler workflow against this disposable Supabase: browser session sign-in, client registration, consent and foreign-origin rejection, PKCE and wrong-verifier rejection, replay rejection, 301-tool listing, student create and DB/MCP read-back, refresh, revoke and denial of revoked access.
+- First student write test used an extraneous confirmation field for the basic tool; corrected the test to match the existing strict schema without changing the tool.
+- Test code: services/mcp/signed-rehearsal.mjs; reusable harness: scripts/rehearse-independent-runtime.sh (requires prebuilt exact baseline infrastructure images and Bun). The harness uses only synthetic credentials and loopback; never use production volumes.
+- All disposable containers and volumes removed; live Web and MCP metadata still return HTTP 200, live main unchanged.
+- This does not prove production proxy, browser E2E, full scope/tenant parity, actual independent production outages or rollback. The change remains open.
