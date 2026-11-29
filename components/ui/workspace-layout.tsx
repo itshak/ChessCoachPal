@@ -16,7 +16,7 @@ type MasterDetailProps={
 export function MasterDetail({master,detail,masterLabel,detailLabel,detailOpen,onDetailOpenChange,mobileDetail,onBack,backLabel,showDetailLabel,hideDetailLabel,showMobileBack=true}:MasterDetailProps){
  const id=useId();
  const detailRef=useRef<HTMLElement>(null);
- useEffect(()=>{if(mobileDetail&&window.matchMedia("(max-width:799px)").matches){const frame=requestAnimationFrame(()=>detailRef.current?.focus());return()=>cancelAnimationFrame(frame);}},[mobileDetail]);
+ useEffect(()=>{if(mobileDetail&&window.matchMedia("(max-width:799px)").matches){const frame=requestAnimationFrame(()=>{const pane=detailRef.current;if(!pane)return;pane.focus({preventScroll:true});pane.scrollIntoView({block:"start",inline:"nearest",behavior:"auto"});});return()=>cancelAnimationFrame(frame);}},[mobileDetail]);
  const hasDetail=Boolean(detail);
  return <div className="ccp-master-detail" data-open={hasDetail&&detailOpen} data-mobile-detail={hasDetail&&mobileDetail}>
   <section className="ccp-master" aria-label={masterLabel}>
