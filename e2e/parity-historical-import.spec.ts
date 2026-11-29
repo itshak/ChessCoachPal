@@ -555,7 +555,7 @@ test("PARITY:PARITY-history-import-form shows actual workplace choices and recov
   status:503,contentType:"application/json",
   body:JSON.stringify({error:"Synthetic student roster outage"}),
  }));
- await page.goto("/account#data-management");
+ await page.reload(); // Force the independent requests to run under the installed fault.
  await expect(workplace.locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
  await expect(student.locator(`option[value="${studentId}"]`)).toHaveCount(0);
  await expect(panel.getByRole("alert")).toHaveCount(1);

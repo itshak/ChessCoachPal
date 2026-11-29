@@ -65,6 +65,7 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await page.getByRole("button", { name: "Save session changes" }).click();
   await expect(workspace.getByRole("status")).toContainText("Session changes saved.");
   const completedSessionId=await page.getByRole("combobox",{name:"Lesson",exact:true}).inputValue();
+  await page.goto("/coaching#lesson-completion");
   const completion=page.locator('section[aria-label="Complete coaching lesson"]');
   await completion.getByRole("button",{name:"Refresh lessons"}).click();
   await completion.getByLabel("Lesson to complete").selectOption(completedSessionId);
@@ -72,6 +73,8 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await completion.getByRole("checkbox",{name:/I confirm these attendance statuses/}).check();
   await completion.getByRole("button",{name:"Complete lesson"}).click();
   await expect(completion.getByRole("status")).toContainText("committed atomically");
+  await page.goto("/coaching#coaching-admin");
+  await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceA });
 
   await page.getByLabel("Lesson type").selectOption("private");
   await page.getByRole("combobox", { name: "Private student", exact: true }).selectOption({ label: student });

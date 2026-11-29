@@ -12,7 +12,7 @@ type Workplace={id:string;name:string};
 export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workplaces}:{
  selectedWorkplaceId:string|null;selectionWasStale:boolean;workplaces:Workplace[];
 }){
- const t=useTranslations("nav"),common=useTranslations("common"),views=useTranslations("workspaceViews"),coaching=useTranslations("coaching"),locale=useLocale();
+ const t=useTranslations("nav"),common=useTranslations("common"),views=useTranslations("workspaceViews"),dashboard=useTranslations("dashboard"),locale=useLocale();
  const router=useRouter(),hasDrafts=useHasLessonDrafts();
  const fallbackId=useId(),errorId=useId(),trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
  const [current,setCurrent]=useState(selectedWorkplaceId),[open,setOpen]=useState(false),[query,setQuery]=useState("");
@@ -35,7 +35,7 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
  async function change(selected:string){
    if(busy)return;
    const desired=selected==="all"?null:selected;
-   if(current===desired&&!fallback){setOpen(false);return;}
+   if(current===desired&&!fallback&&!error){setOpen(false);return;}
    if(hasDrafts()&&!window.confirm(views("leaveDraft")))return;
    const previous=current;
    setPending(true);setError(false);
@@ -74,7 +74,7 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
       {!matches.length&&<p role="status">{common("noResults")}</p>}
      </div>
      {error&&<p role="alert" className="text-error">{t("workplaceFilterFailed")}</p>}
-     <Link href="/coaching#manage-workplaces" onClick={()=>setOpen(false)} className="ccp-quiet-action">{coaching("workplaces")}</Link>
+     <Link href="/coaching#manage-workplaces" onClick={()=>setOpen(false)} className="ccp-quiet-action">{dashboard("manageWorkplaces")}</Link>
     </Dialog.Content></Dialog.Positioner></Portal>
    </Dialog.Root>
    {fallback&&<span id={fallbackId} className="max-w-full text-xs text-muted" role="status">{t("workplaceFilterFallback")}</span>}

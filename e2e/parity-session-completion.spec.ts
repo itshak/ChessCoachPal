@@ -240,7 +240,9 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  await expect(page).toHaveURL(/\/dashboard$/);
  await expect(page.locator(".ccp-home-page")).toBeVisible();
  await sidebar.getByRole("link",{name:"Lessons",exact:true}).click();
- await expect(page).toHaveURL(/\/coaching$/);
+ await expect(page).toHaveURL(/\/coaching(?:#lesson-completion)?$/);
+  if(!(await panel.isVisible()))await page.locator('a[href="#lesson-completion"]').click();
+  await expect(page).toHaveURL(/\/coaching#lesson-completion$/);
  await panel.getByLabel("Lesson to complete").selectOption(ctx.sessionId);
  await expect(selected).toBeVisible();
  await expect(note).toHaveValue(draftNote);

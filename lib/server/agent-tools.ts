@@ -2460,7 +2460,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
           db,teacherId,(args as {studentId:string}).studentId)};
       case "ccp_account_security_handoff":
         return {data:{
-          url:oauthOrigin()+"/account",
+          url:oauthOrigin()+"/account#security",
           browserOnly:true,
           action:"account-security",
           explanation:"Open the signed-in Account page and complete any required reauthentication. Email, password, MFA keys and recovery codes must never be submitted to a model.",

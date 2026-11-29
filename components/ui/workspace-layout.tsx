@@ -17,15 +17,16 @@ export function MasterDetail({master,detail,masterLabel,detailLabel,detailOpen,o
  const id=useId();
  const detailRef=useRef<HTMLElement>(null);
  useEffect(()=>{if(mobileDetail&&window.matchMedia("(max-width:799px)").matches){const frame=requestAnimationFrame(()=>detailRef.current?.focus());return()=>cancelAnimationFrame(frame);}},[mobileDetail]);
- return <div className="ccp-master-detail" data-open={detailOpen} data-mobile-detail={mobileDetail}>
+ const hasDetail=Boolean(detail);
+ return <div className="ccp-master-detail" data-open={hasDetail&&detailOpen} data-mobile-detail={hasDetail&&mobileDetail}>
   <section className="ccp-master" aria-label={masterLabel}>
-   <div className="ccp-inspector-toggle"><button type="button" className="ccp-quiet-action" aria-controls={id} aria-expanded={detailOpen} onClick={()=>onDetailOpenChange(!detailOpen)}>{detailOpen?hideDetailLabel:showDetailLabel}</button></div>
+   {hasDetail&&<div className="ccp-inspector-toggle"><button type="button" className="ccp-quiet-action" aria-controls={id} aria-expanded={detailOpen} onClick={()=>onDetailOpenChange(!detailOpen)}>{detailOpen?hideDetailLabel:showDetailLabel}</button></div>}
    {master}
   </section>
-  <aside id={id} ref={detailRef} tabIndex={-1} className="ccp-inspector" aria-label={detailLabel}>
+  {hasDetail&&<aside id={id} ref={detailRef} tabIndex={-1} className="ccp-inspector" aria-label={detailLabel}>
    {showMobileBack&&<button type="button" className="ccp-mobile-back ccp-quiet-action" onClick={onBack}>{backLabel}</button>}
    {detail}
-  </aside>
+  </aside>}
  </div>;
 }
 /** URL selection is authoritative for server-rendered records. Collapsing the

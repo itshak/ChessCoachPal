@@ -11,6 +11,7 @@ test("PARITY:PARITY-account-security-handoff keeps browser reauthentication outs
  const url=new URL(data.url);
  expect(url.pathname).toBe("/account");
  expect(url.search).toBe("");
+ expect(url.hash).toBe("#security");
  const web=await page.request.get("/account");
  expect(web.status(),await web.text()).toBe(200);
  const raw=JSON.stringify(result.data);
@@ -36,7 +37,7 @@ test("PARITY:PARITY-account-browser-mfa-presence is accessible only through secu
  const call=await delegatedTool(page,request,"coach:read");
  const redirect=await call("ccp_account_security_handoff",{});
  expect(redirect.error).toBeUndefined();
- await page.goto(new URL(redirect.data.url).pathname);
+ await page.goto(redirect.data.url);
  await expect(page.getByRole("heading",{name:"Account Settings"})).toBeVisible();
  await expect(page.getByRole("heading",{name:"Two-factor authentication"})).toBeVisible();
  const mfaPanel=page.getByRole("region",{name:"Two-factor authentication"});
@@ -44,7 +45,7 @@ test("PARITY:PARITY-account-browser-mfa-presence is accessible only through secu
    .toBeVisible();
  // Actual authenticator enrollment and factor secret are browser-only actions:
  // there is no MCP TOTP enrollment or code-submission tool to leak the secret.
- expect(redirect.data.url).toBe("http://localhost:3000/account");
+ expect(redirect.data.url).toBe("http://localhost:3000/account#security");
  expect(Object.keys(redirect.data).sort()).toEqual(["action","browserOnly","explanation","url"]);
  expect(JSON.stringify({url:redirect.data.url,action:redirect.data.action}))
    .not.toMatch(/totp_secret|mfa_secret|otp_secret|challenge_id|password=|sk_live_/i);

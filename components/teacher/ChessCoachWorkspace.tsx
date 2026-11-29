@@ -93,7 +93,9 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const workplaceHeadingRef = useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
     if (window.location.hash === "#manage-workplaces") {
-      workplaceHeadingRef.current?.focus({preventScroll:true});
+      const heading=workplaceHeadingRef.current;
+      const frame=requestAnimationFrame(()=>{heading?.scrollIntoView({block:"start"});heading?.focus({preventScroll:true});});
+      return()=>cancelAnimationFrame(frame);
     }
   },[]);
   const groupLoadRef = useRef(0);

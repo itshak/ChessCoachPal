@@ -379,7 +379,8 @@ export function LearningMaterialsCatalog(){
     </div>}
     {!formOpen&&!relationSource&&!archivePreview&&!selected&&(detailLoading?<p role="status" className="text-muted">{common("loading")}</p>:<p className="text-muted">{t("selectMaterial")}</p>)}
   </div>;
-  const master=<><MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/><div className="space-y-3 ccp-library-catalog-list">
+  const hasDetail=Boolean(formOpen||relationSource||archivePreview||selected||detailLoading||(selectedId&&loading));
+  const master=<><div className="space-y-3 ccp-library-catalog-list">
     <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2><button type="button" className={button} disabled={busy} onClick={()=>{if(!relationSource&&!archivePreview)setFormOpen(true);reveal();}}>{formOpen||relationSource||archivePreview?t("resumeForm"):t("addMaterial")}</button></div>
       <div className="flex gap-2 flex-wrap">
         <input className={field+" sm:max-w-xs"} aria-label={t("searchAria")} value={search} maxLength={120} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setSearch(e.target.value);}} placeholder={t("searchHint")}/>
@@ -397,10 +398,10 @@ export function LearningMaterialsCatalog(){
     {!loading&&!listUnavailable&&items.map(material=><div key={material.id} data-material-id={material.id} className="min-w-0"><RecordRow title={<bdi dir="auto">{material.title}</bdi>} description={labels[material.kind]} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
     {scoped&&!listUnavailable&&!loading&&(cursor||nextCursor)&&<nav aria-label={t("title")} className="flex gap-3"><button type="button" className="ccp-quiet-action" disabled={reviewOpen||!cursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(null);}}>{libraryLabels("firstPage")}</button><button type="button" className="ccp-quiet-action" disabled={reviewOpen||!nextCursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(nextCursor);}}>{common("next")}</button></nav>}
     {!scoped&&!listUnavailable&&!loading&&(offset>0||nextOffset!==null)&&<nav aria-label={t("title")} className="flex gap-3"><button type="button" disabled={reviewOpen||offset===0} onClick={()=>{setSelectedId(null);setOffset(Math.max(0,offset-100));}} className="ccp-quiet-action disabled:opacity-50">{common("previous")}</button><button type="button" disabled={reviewOpen||nextOffset===null||nextOffset>100000} onClick={()=>{if(nextOffset!==null){setSelectedId(null);setOffset(nextOffset);}}} className="ccp-quiet-action disabled:opacity-50">{common("next")}</button></nav>}
-  </div></>;
-  return <section className="space-y-4 ccp-material-workspace" aria-label={t("aria")}>
+  </div><MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/></>;
+  return <section className="space-y-4 ccp-material-workspace" aria-label={t("aria")} data-workspace-loading={loading?"true":undefined}>
     {error&&<p role="alert" className="text-sm text-error">{error}</p>}
     {status&&<p role="status" className="text-sm text-success">{status}</p>}
-    <MasterDetail master={master} detail={detail} masterLabel={t("title")} detailLabel={t("materialDetails")} detailOpen={detailOpen} onDetailOpenChange={setDetailOpen} mobileDetail={mobileDetail} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
+    <MasterDetail master={master} detail={hasDetail?detail:null} masterLabel={t("title")} detailLabel={t("materialDetails")} detailOpen={detailOpen} onDetailOpenChange={setDetailOpen} mobileDetail={mobileDetail} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
   </section>;
 }

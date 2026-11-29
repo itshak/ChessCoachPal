@@ -11,7 +11,7 @@ export function AppLoadingScreen({
   className = "min-h-screen bg-background",
 }: AppLoadingScreenProps) {
   return (
-    <div
+    <div data-workspace-loading="true" aria-busy="true"
       className={`flex flex-col items-center justify-center gap-4 font-[family-name:var(--font-nunito)] ${className}`}
     >
       <BrandMark

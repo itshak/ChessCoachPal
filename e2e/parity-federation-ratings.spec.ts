@@ -422,6 +422,8 @@ test("PARITY: FIDE effective-date review is keyboard usable in English, Hebrew a
    await test.step(l.lang,async()=>{
     await update(l.lang);
     await page.goto(`/students/${studentId}#student-ratings`);
+    // A hash-only navigation cannot fetch the newly saved server locale.
+    await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang",l.lang);
     await expect(page.locator("html")).toHaveAttribute("dir",l.dir);
     const field=page.getByLabel(l.date,{exact:true});

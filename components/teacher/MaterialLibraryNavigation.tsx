@@ -44,7 +44,7 @@ function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSe
  const t=useTranslations("materialLibrary"),common=useTranslations("common");
  const {page,loading,failed,next,first,cursor}=useCollectionPage(parentId,query,includeArchived,refresh);
  const [expanded,setExpanded]=useState<Set<string>>(new Set());
- return <div className="ccp-library-tree" role="group" aria-label={t("collections")}>
+ return <div className="ccp-library-tree" data-workspace-loading={loading?"true":undefined} role="group" aria-label={t("collections")}>
   {loading&&<p role="status">{common("loading")}</p>}
   {failed&&<><p role="alert">{t("stale")}</p><button type="button" className={btn} onClick={first}>{t("refresh")}</button></>}
   {!loading&&!failed&&page?.items.length===0&&<p className="text-sm text-muted">{t("emptyCollections")}</p>}

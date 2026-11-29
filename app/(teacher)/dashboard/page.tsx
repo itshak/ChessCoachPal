@@ -87,6 +87,167 @@ export default async function DashboardPage({ searchParams }: {
   const mobileDetail=Boolean(prepareSession!==undefined&&preparation);
   const workspaceKey=typeof prepareTarget==="string"?prepareTarget:"agenda";
   const backHref=home?"/dashboard?"+new URLSearchParams({agendaStart:home.start})+(typeof prepareTarget==="string"?"#agenda-record-"+prepareTarget:"#daily-coaching"):upcomingHref(filters.success?filters.data.upcomingAfter:undefined);
+  const attentionItems=[
+    (filters.success && daily && dailyTime)?{id:"daily-attendance",expanded:daily.missingAttendance.status!=="ready"||attendanceTasks.length>0||daily.missingAttendance.truncated,content:<section aria-labelledby="daily-attendance" className="ccp-attention-section" data-expanded={daily.missingAttendance.status!=="ready"||attendanceTasks.length>0||daily.missingAttendance.truncated}>
+        <h2 id="daily-attendance" className="text-lg font-semibold mb-3">{t("dailyAttendanceHeading")}</h2>
+        {daily.missingAttendance.status === "unavailable" ? <p role="alert">{t("dailyAttendanceUnavailable")}</p> : <>
+          {!attendanceTasks.length && !pendingShown.size && !daily.missingAttendance.truncated &&
+            <p>{t("dailyAttendanceEmpty")}</p>}
+          {!!attendanceTasks.length && <ul className="space-y-2">
+            {attendanceTasks.map(row => <li key={row.id}>
+              <div className="border-b border-border py-3 min-w-0">
+                <p className="font-medium break-words"><bdi dir="auto">{row.title}</bdi></p>
+                <p className="text-sm">
+                  <time dateTime={row.starts_at}>{dailyTime.format(new Date(row.starts_at))}</time>
+                  {" · "}{row.reason === "ATTENDANCE_MISSING" ? t("dailyAttendanceMissing", { count: row.missingCount })
+                    : row.reason === "ROSTER_NOT_RECORDED" ? t("dailyAttendanceUnknown") : t("dailyAttendanceRosterLimit")}
+                </p>
+                {row.scheduleHref && <Link href={row.scheduleHref} className="text-primary underline">
+                  {t("dailyAttendanceOpen", { title: row.title })}
+                </Link>}
+                {row.completionHref && <Link href={row.completionHref} className="block text-primary underline">
+                  {t("dailyCloseOpen",{title:row.title})}
+                </Link>}
+
+              </div>
+            </li>)}
+          </ul>}
+          {daily.missingAttendance.truncated && <p className="mt-2">{t("dailyAttendanceTruncated")}</p>}
+        </>}
+      </section>}:null,
+    (filters.success && daily)?{id:"daily-homework",expanded:daily.homework.status!=="ready"||daily.homework.assignments.length>0||!!daily.homework.nextAfter,content:<section aria-labelledby="daily-homework" className="ccp-attention-section" data-expanded={daily.homework.status!=="ready"||daily.homework.assignments.length>0||!!daily.homework.nextAfter}>
+        <h2 id="daily-homework" className="text-lg font-semibold mb-3">{t("dailyHomeworkHeading")}</h2>
+        {daily.homework.status === "workplace_scope_unavailable" ? <p>{t("dailyHomeworkAllOnly")}</p>
+          : daily.homework.status === "unavailable" ? <p role="alert">{t("dailyHomeworkUnavailable")}</p>
+          : <>
+            <p className="text-sm text-muted mb-2">{t("dailyHomeworkWindow", { date: daily.homework.dueThrough })}</p>
+            {daily.homework.assignments.length === 0 && <p>{t(daily.homework.nextAfter || homeworkAfter
+              ? "dailyHomeworkEmptyPage" : "dailyHomeworkEmpty")}</p>}
+            {!!daily.homework.assignments.length && <ul className="space-y-2">
+              {daily.homework.assignments.map(row => <li key={row.assignmentId}>
+                <div className="border-b border-border py-3 min-w-0">
+                  <p className="font-medium break-words"><bdi dir="auto">{row.materialTitle ?? t("dailyHomeworkUnknownMaterial")}</bdi></p>
+                  <p className="text-sm"><time dateTime={row.dueOn}>{row.dueOn}</time>{" · "}
+                    {t(row.reason === "SUBMISSION_AWAITING_REVIEW" ? "dailyHomeworkReview"
+                      : row.reason === "REVIEW_NEEDS_WORK" ? "dailyHomeworkNeedsWork"
+                      : row.reason === "DUE_AWAITING_SUBMISSION" ? "dailyHomeworkAwaiting" : "dailyHomeworkEvidenceLimit")}</p>
+                  <Link className="text-primary underline" prefetch={false}
+                    href={"/learning?" + new URLSearchParams({dailyHomework:row.assignmentId,dueThrough:daily.date}) + "#daily-homework-focus"}>
+                    {t("dailyHomeworkOpen", { material:row.materialTitle ?? t("dailyHomeworkUnknownMaterial"), date:row.dueOn })}
+                  </Link>
+                </div>
+              </li>)}
+            </ul>}
+            {daily.homework.nextAfter && <Link className="text-primary underline"
+              href={"/dashboard?date=" + daily.date + "&homeworkAfter=" + encodeURIComponent(daily.homework.nextAfter) + "#daily-homework"}>
+              {t("dailyHomeworkNext")}
+            </Link>}
+          </>}
+      </section>}:null,
+    (filters.success && daily)?{id:"daily-rating-review",expanded:daily.ratingReview.status!=="ready"||daily.ratingReview.issues.length>0||daily.ratingReview.truncated,content:<section aria-labelledby="daily-rating-review" className="ccp-attention-section" data-expanded={daily.ratingReview.status!=="ready"||daily.ratingReview.issues.length>0||daily.ratingReview.truncated}>
+        <h2 id="daily-rating-review" className="text-lg font-semibold mb-3">{t("dailyRatingHeading")}</h2>
+        {daily.ratingReview.status==="workplace_scope_unavailable" ? <p>{t("dailyRatingAllOnly")}</p>
+          : daily.ratingReview.status==="unavailable" ? <p role="alert">{t("dailyRatingUnavailable")}</p>
+          : <>
+            <p className="text-sm text-muted mb-2">{t("dailyRatingRecordedOnly", {date:daily.date})}</p>
+            {!daily.ratingReview.issues.length && !daily.ratingReview.truncated && <p>{t("dailyRatingNone")}</p>}
+            {!!daily.ratingReview.issues.length && <ul className="space-y-2">
+              {daily.ratingReview.issues.map(row => <li key={row.provider+":"+row.reason}>
+                <div className="border-b border-border py-3 min-w-0">
+                  <p className="font-medium"><bdi dir="ltr">{row.provider==="lichess" ? t("dailyRatingLichess") : t("dailyRatingChessCom")}</bdi></p>
+                  <p>{t(row.reason==="PROVIDER_FAILURE" ? "dailyRatingFailure"
+                    : row.reason==="PROVIDER_RETRY_RECORDED" ? "dailyRatingRetry" : "dailyRatingDiscarded",{count:row.count})}</p>
+                </div>
+              </li>)}
+            </ul>}
+            {daily.ratingReview.truncated && <p>{t("dailyRatingTruncated")}</p>}
+          </>}
+      </section>}:null,
+    (filters.success && daily)?{id:"daily-rating-freshness",expanded:!!ratingFreshness,content:<section aria-labelledby="daily-rating-freshness" className="ccp-attention-section" data-expanded={!!ratingFreshness}>
+        <h2 id="daily-rating-freshness" className="text-lg font-semibold mb-3">{t("dailyFreshness.heading")}</h2>
+        {!ratingFreshness ? <Link className="text-primary underline" prefetch={false} href={freshnessHref}>
+          {t("dailyFreshness.open")}
+        </Link> : ratingFreshness.status==="current_day_only" ? <p>{t("dailyFreshness.currentOnly")}</p>
+          : ratingFreshness.status==="workplace_scope_unavailable" ? <p>{t("dailyRatingAllOnly")}</p>
+          : ratingFreshness.status==="unavailable" ? <p role="alert">{t("dailyFreshness.unavailable")}</p>
+          : <>
+            <p className="text-sm text-muted mb-2">{t("dailyFreshness.explanation")}</p>
+            <ul className="space-y-2">
+              {ratingFreshness.providers.map(row=><li key={row.provider}>
+                <div className="border-b border-border py-3 min-w-0">
+                  <p className="font-medium"><bdi dir="ltr">{row.provider==="lichess"?t("dailyRatingLichess"):t("dailyRatingChessCom")}</bdi></p>
+                  {row.status==="unavailable" ? <p>{t("dailyFreshness.unavailable")}</p> : <>
+                    <p>{t("dailyFreshness.recent",{count:row.counts.recent})}</p>
+                    <p>{t("dailyFreshness.stale",{count:row.counts.stale})}</p>
+                    <p>{t("dailyFreshness.noObservation",{count:row.counts.no_observation})}</p>
+                    {row.counts.unknown>0&&<p>{t("dailyFreshness.unknown",{count:row.counts.unknown})}</p>}
+                    {row.partial&&<p>{t("dailyFreshness.partial")}</p>}
+                  </>}
+                </div>
+              </li>)}
+            </ul>
+          </>}
+      </section>}:null,
+    (filters.success && daily && dailyTime)?{id:"day-end-review",expanded:!!closeReview,content:<section aria-labelledby="day-end-review" className="ccp-attention-section" data-expanded={!!closeReview}>
+        <h2 id="day-end-review" className="text-lg font-semibold mb-3">{t("dayEndTitle")}</h2>
+        {!closeReview ? <Link href={"/dashboard?date=" + daily.date + "&closeReview=1#day-end-review"}
+          className="text-primary underline">{t("dayEndOpen")}</Link> : <>
+          <p className="mb-2">{t("dayEndExplanation")}</p>
+          {closeReview.status === "unavailable" ? <p role="alert">{t("dayEndUnavailable")}</p> : <>
+            {!closeReview.sessions.length && !closeReview.truncated && <p>{t("dayEndEmpty")}</p>}
+            {!!closeReview.sessions.length && <ul className="space-y-2">
+              {closeReview.sessions.map(row => <li key={row.id}>
+                <div className="border-b border-border py-3 min-w-0 [overflow-wrap:anywhere]">
+                  <p className="font-medium"><bdi dir="auto">{row.title}</bdi></p>
+                  <p className="text-sm"><time dateTime={row.starts_at}>{dailyTime.format(new Date(row.starts_at))}</time>
+                    {" · "}{row.attendance === "missing" ? t("dailyAttendanceMissing", {count: row.missingCount ?? 0})
+                      : t(row.attendance === "marked" ? "dayEndMarked"
+                        : row.attendance === "cancellation_review" ? "dayEndCancellation" : "dayEndUnknown")}</p>
+                  {row.completionHref ? <Link href={row.completionHref} className="text-primary underline">
+                    {t("dailyCloseOpen", {title: row.title})}</Link> : row.scheduleHref ? <Link href={row.scheduleHref}
+                    className="text-primary underline">{t("dailyAttendanceOpen", {title: row.title})}</Link> : null}
+                </div>
+              </li>)}
+            </ul>}
+            {closeReview.truncated && <p>{t("dayEndTruncated", {count: closeReview.limit})}</p>}
+          </>}
+          <Link href={"/dashboard?date=" + daily.date + "#day-end-review"}
+            className="text-primary underline">{t("dayEndHide")}</Link>
+        </>}
+      </section>}:null,
+    {id:"professional-credit-expiry",expanded:creditExpiryWorkplace!==undefined,content:<section aria-labelledby="professional-credit-expiry" className="ccp-attention-section" data-expanded={creditExpiryWorkplace!==undefined}>
+        <h2 id="professional-credit-expiry" className="text-lg font-semibold mb-3">{t("creditExpiryTitle")}</h2>
+        {creditExpiryWorkplace === undefined
+          ? summary.workplaceId ? <Link href={creditOpenHref} prefetch={false} className="text-primary underline">
+            {t("creditExpiryOpen")}</Link> : <p>{t("creditExpiryChooseWorkplace")}</p>
+          : <>
+            {!creditExpiry ? <p role="alert">{t("creditExpiryUnavailable")}</p> : <>
+              <p className="mb-2"><bdi dir="auto">{creditExpiry.workplaceName}</bdi>{" · "}
+                {t("creditExpiryWindow",{from:creditExpiry.asOf,to:creditExpiry.through,zone:creditExpiry.timeZone})}</p>
+              <p>{t("creditExpiryExplanation")}</p>
+              {creditExpiry.status !== "ready" ? <p role="alert">{t(creditExpiry.status === "scope_too_large"
+                ? "creditExpiryLimit" : "creditExpiryUnavailable")}</p> : <>
+                {!creditExpiry.packages.length && <p>{t("creditExpiryEmpty")}</p>}
+                {!!creditExpiry.packages.length && <ul className="space-y-2">
+                  {creditExpiry.packages.map(row => <li key={row.packageId}>
+                    <div className="border-b border-border py-3 min-w-0 [overflow-wrap:anywhere]">
+                      <p className="font-medium"><bdi dir="auto">{row.studentName}</bdi></p>
+                      <p>{t("creditExpiryUnits",{count:row.unredeemedUnits,date:row.expiresOn})}</p>
+                      <Link href={row.learnerHref+"#student-finance"} className="text-primary underline">
+                        {t("creditExpiryLearner",{name:row.studentName})}</Link>
+                    </div>
+                  </li>)}
+                </ul>}
+                {creditExpiry.truncated && <p>{t("creditExpiryTruncated",{count:creditExpiry.limit})}</p>}
+              </>}
+            </>}
+            <Link href={creditBaseHref+"#professional-credit-expiry"} className="text-primary underline">
+              {t("creditExpiryHide")}</Link>
+          </>}
+      </section>}
+  ].filter(item=>item!==null);
+  const activeAttention=attentionItems.filter(item=>item.expanded);
+  const quietAttention=attentionItems.filter(item=>!item.expanded);
   return (
     <div className="ccp-home-page" data-mobile-detail={mobileDetail}>
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
@@ -98,7 +259,7 @@ export default async function DashboardPage({ searchParams }: {
             {teacher?.display_name?t("welcome",{name:teacher.display_name}):null}
           </p>
         </div>
-        <Link href="/schedule" className="ccp-quiet-action">{words.calendar}</Link>
+        {!home&&<Link href="/schedule" className="ccp-quiet-action">{words.calendar}</Link>}
       </div>
 
       <div className="ccp-home-workspace">
@@ -185,172 +346,13 @@ export default async function DashboardPage({ searchParams }: {
       </section>}/>
       </div>
       {home&&!home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
-      <h2 className="text-xl font-semibold mb-4">{words.attention}</h2>
-      <div className="ccp-home-attention">
-      {filters.success && daily && dailyTime && <section aria-labelledby="daily-attendance" className="ccp-attention-section" data-expanded={daily.missingAttendance.status!=="ready"||attendanceTasks.length>0||daily.missingAttendance.truncated}>
-        <h2 id="daily-attendance" className="text-lg font-semibold mb-3">{t("dailyAttendanceHeading")}</h2>
-        {daily.missingAttendance.status === "unavailable" ? <p role="alert">{t("dailyAttendanceUnavailable")}</p> : <>
-          {!attendanceTasks.length && !pendingShown.size && !daily.missingAttendance.truncated &&
-            <p>{t("dailyAttendanceEmpty")}</p>}
-          {!!attendanceTasks.length && <ul className="space-y-2">
-            {attendanceTasks.map(row => <li key={row.id}>
-              <div className="border-b border-border py-3 min-w-0">
-                <p className="font-medium break-words"><bdi dir="auto">{row.title}</bdi></p>
-                <p className="text-sm">
-                  <time dateTime={row.starts_at}>{dailyTime.format(new Date(row.starts_at))}</time>
-                  {" · "}{row.reason === "ATTENDANCE_MISSING" ? t("dailyAttendanceMissing", { count: row.missingCount })
-                    : row.reason === "ROSTER_NOT_RECORDED" ? t("dailyAttendanceUnknown") : t("dailyAttendanceRosterLimit")}
-                </p>
-                {row.scheduleHref && <Link href={row.scheduleHref} className="text-primary underline">
-                  {t("dailyAttendanceOpen", { title: row.title })}
-                </Link>}
-                {row.completionHref && <Link href={row.completionHref} className="block text-primary underline">
-                  {t("dailyCloseOpen",{title:row.title})}
-                </Link>}
-
-              </div>
-            </li>)}
-          </ul>}
-          {daily.missingAttendance.truncated && <p className="mt-2">{t("dailyAttendanceTruncated")}</p>}
-        </>}
-      </section>}
-
-      {filters.success && daily && <section aria-labelledby="daily-homework" className="ccp-attention-section" data-expanded={daily.homework.status!=="ready"||daily.homework.assignments.length>0||!!daily.homework.nextAfter}>
-        <h2 id="daily-homework" className="text-lg font-semibold mb-3">{t("dailyHomeworkHeading")}</h2>
-        {daily.homework.status === "workplace_scope_unavailable" ? <p>{t("dailyHomeworkAllOnly")}</p>
-          : daily.homework.status === "unavailable" ? <p role="alert">{t("dailyHomeworkUnavailable")}</p>
-          : <>
-            <p className="text-sm text-muted mb-2">{t("dailyHomeworkWindow", { date: daily.homework.dueThrough })}</p>
-            {daily.homework.assignments.length === 0 && <p>{t(daily.homework.nextAfter || homeworkAfter
-              ? "dailyHomeworkEmptyPage" : "dailyHomeworkEmpty")}</p>}
-            {!!daily.homework.assignments.length && <ul className="space-y-2">
-              {daily.homework.assignments.map(row => <li key={row.assignmentId}>
-                <div className="border-b border-border py-3 min-w-0">
-                  <p className="font-medium break-words"><bdi dir="auto">{row.materialTitle ?? t("dailyHomeworkUnknownMaterial")}</bdi></p>
-                  <p className="text-sm"><time dateTime={row.dueOn}>{row.dueOn}</time>{" · "}
-                    {t(row.reason === "SUBMISSION_AWAITING_REVIEW" ? "dailyHomeworkReview"
-                      : row.reason === "REVIEW_NEEDS_WORK" ? "dailyHomeworkNeedsWork"
-                      : row.reason === "DUE_AWAITING_SUBMISSION" ? "dailyHomeworkAwaiting" : "dailyHomeworkEvidenceLimit")}</p>
-                  <Link className="text-primary underline" prefetch={false}
-                    href={"/learning?" + new URLSearchParams({dailyHomework:row.assignmentId,dueThrough:daily.date}) + "#daily-homework-focus"}>
-                    {t("dailyHomeworkOpen", { material:row.materialTitle ?? t("dailyHomeworkUnknownMaterial"), date:row.dueOn })}
-                  </Link>
-                </div>
-              </li>)}
-            </ul>}
-            {daily.homework.nextAfter && <Link className="text-primary underline"
-              href={"/dashboard?date=" + daily.date + "&homeworkAfter=" + encodeURIComponent(daily.homework.nextAfter) + "#daily-homework"}>
-              {t("dailyHomeworkNext")}
-            </Link>}
-          </>}
-      </section>}
-
-      {filters.success && daily && <section aria-labelledby="daily-rating-review" className="ccp-attention-section" data-expanded={daily.ratingReview.status!=="ready"||daily.ratingReview.issues.length>0||daily.ratingReview.truncated}>
-        <h2 id="daily-rating-review" className="text-lg font-semibold mb-3">{t("dailyRatingHeading")}</h2>
-        {daily.ratingReview.status==="workplace_scope_unavailable" ? <p>{t("dailyRatingAllOnly")}</p>
-          : daily.ratingReview.status==="unavailable" ? <p role="alert">{t("dailyRatingUnavailable")}</p>
-          : <>
-            <p className="text-sm text-muted mb-2">{t("dailyRatingRecordedOnly", {date:daily.date})}</p>
-            {!daily.ratingReview.issues.length && !daily.ratingReview.truncated && <p>{t("dailyRatingNone")}</p>}
-            {!!daily.ratingReview.issues.length && <ul className="space-y-2">
-              {daily.ratingReview.issues.map(row => <li key={row.provider+":"+row.reason}>
-                <div className="border-b border-border py-3 min-w-0">
-                  <p className="font-medium"><bdi dir="ltr">{row.provider==="lichess" ? t("dailyRatingLichess") : t("dailyRatingChessCom")}</bdi></p>
-                  <p>{t(row.reason==="PROVIDER_FAILURE" ? "dailyRatingFailure"
-                    : row.reason==="PROVIDER_RETRY_RECORDED" ? "dailyRatingRetry" : "dailyRatingDiscarded",{count:row.count})}</p>
-                </div>
-              </li>)}
-            </ul>}
-            {daily.ratingReview.truncated && <p>{t("dailyRatingTruncated")}</p>}
-          </>}
-      </section>}
-
-      {filters.success && daily && <section aria-labelledby="daily-rating-freshness" className="ccp-attention-section" data-expanded={!!ratingFreshness}>
-        <h2 id="daily-rating-freshness" className="text-lg font-semibold mb-3">{t("dailyFreshness.heading")}</h2>
-        {!ratingFreshness ? <Link className="text-primary underline" prefetch={false} href={freshnessHref}>
-          {t("dailyFreshness.open")}
-        </Link> : ratingFreshness.status==="current_day_only" ? <p>{t("dailyFreshness.currentOnly")}</p>
-          : ratingFreshness.status==="workplace_scope_unavailable" ? <p>{t("dailyRatingAllOnly")}</p>
-          : ratingFreshness.status==="unavailable" ? <p role="alert">{t("dailyFreshness.unavailable")}</p>
-          : <>
-            <p className="text-sm text-muted mb-2">{t("dailyFreshness.explanation")}</p>
-            <ul className="space-y-2">
-              {ratingFreshness.providers.map(row=><li key={row.provider}>
-                <div className="border-b border-border py-3 min-w-0">
-                  <p className="font-medium"><bdi dir="ltr">{row.provider==="lichess"?t("dailyRatingLichess"):t("dailyRatingChessCom")}</bdi></p>
-                  {row.status==="unavailable" ? <p>{t("dailyFreshness.unavailable")}</p> : <>
-                    <p>{t("dailyFreshness.recent",{count:row.counts.recent})}</p>
-                    <p>{t("dailyFreshness.stale",{count:row.counts.stale})}</p>
-                    <p>{t("dailyFreshness.noObservation",{count:row.counts.no_observation})}</p>
-                    {row.counts.unknown>0&&<p>{t("dailyFreshness.unknown",{count:row.counts.unknown})}</p>}
-                    {row.partial&&<p>{t("dailyFreshness.partial")}</p>}
-                  </>}
-                </div>
-              </li>)}
-            </ul>
-          </>}
-      </section>}
-
-      {filters.success && daily && dailyTime && <section aria-labelledby="day-end-review" className="ccp-attention-section" data-expanded={!!closeReview}>
-        <h2 id="day-end-review" className="text-lg font-semibold mb-3">{t("dayEndTitle")}</h2>
-        {!closeReview ? <Link href={"/dashboard?date=" + daily.date + "&closeReview=1#day-end-review"}
-          className="text-primary underline">{t("dayEndOpen")}</Link> : <>
-          <p className="mb-2">{t("dayEndExplanation")}</p>
-          {closeReview.status === "unavailable" ? <p role="alert">{t("dayEndUnavailable")}</p> : <>
-            {!closeReview.sessions.length && !closeReview.truncated && <p>{t("dayEndEmpty")}</p>}
-            {!!closeReview.sessions.length && <ul className="space-y-2">
-              {closeReview.sessions.map(row => <li key={row.id}>
-                <div className="border-b border-border py-3 min-w-0 [overflow-wrap:anywhere]">
-                  <p className="font-medium"><bdi dir="auto">{row.title}</bdi></p>
-                  <p className="text-sm"><time dateTime={row.starts_at}>{dailyTime.format(new Date(row.starts_at))}</time>
-                    {" · "}{row.attendance === "missing" ? t("dailyAttendanceMissing", {count: row.missingCount ?? 0})
-                      : t(row.attendance === "marked" ? "dayEndMarked"
-                        : row.attendance === "cancellation_review" ? "dayEndCancellation" : "dayEndUnknown")}</p>
-                  {row.completionHref ? <Link href={row.completionHref} className="text-primary underline">
-                    {t("dailyCloseOpen", {title: row.title})}</Link> : row.scheduleHref ? <Link href={row.scheduleHref}
-                    className="text-primary underline">{t("dailyAttendanceOpen", {title: row.title})}</Link> : null}
-                </div>
-              </li>)}
-            </ul>}
-            {closeReview.truncated && <p>{t("dayEndTruncated", {count: closeReview.limit})}</p>}
-          </>}
-          <Link href={"/dashboard?date=" + daily.date + "#day-end-review"}
-            className="text-primary underline">{t("dayEndHide")}</Link>
-        </>}
-      </section>}
-
-      <section aria-labelledby="professional-credit-expiry" className="ccp-attention-section" data-expanded={creditExpiryWorkplace!==undefined}>
-        <h2 id="professional-credit-expiry" className="text-lg font-semibold mb-3">{t("creditExpiryTitle")}</h2>
-        {creditExpiryWorkplace === undefined
-          ? summary.workplaceId ? <Link href={creditOpenHref} prefetch={false} className="text-primary underline">
-            {t("creditExpiryOpen")}</Link> : <p>{t("creditExpiryChooseWorkplace")}</p>
-          : <>
-            {!creditExpiry ? <p role="alert">{t("creditExpiryUnavailable")}</p> : <>
-              <p className="mb-2"><bdi dir="auto">{creditExpiry.workplaceName}</bdi>{" · "}
-                {t("creditExpiryWindow",{from:creditExpiry.asOf,to:creditExpiry.through,zone:creditExpiry.timeZone})}</p>
-              <p>{t("creditExpiryExplanation")}</p>
-              {creditExpiry.status !== "ready" ? <p role="alert">{t(creditExpiry.status === "scope_too_large"
-                ? "creditExpiryLimit" : "creditExpiryUnavailable")}</p> : <>
-                {!creditExpiry.packages.length && <p>{t("creditExpiryEmpty")}</p>}
-                {!!creditExpiry.packages.length && <ul className="space-y-2">
-                  {creditExpiry.packages.map(row => <li key={row.packageId}>
-                    <div className="border-b border-border py-3 min-w-0 [overflow-wrap:anywhere]">
-                      <p className="font-medium"><bdi dir="auto">{row.studentName}</bdi></p>
-                      <p>{t("creditExpiryUnits",{count:row.unredeemedUnits,date:row.expiresOn})}</p>
-                      <Link href={row.learnerHref+"#student-finance"} className="text-primary underline">
-                        {t("creditExpiryLearner",{name:row.studentName})}</Link>
-                    </div>
-                  </li>)}
-                </ul>}
-                {creditExpiry.truncated && <p>{t("creditExpiryTruncated",{count:creditExpiry.limit})}</p>}
-              </>}
-            </>}
-            <Link href={creditBaseHref+"#professional-credit-expiry"} className="text-primary underline">
-              {t("creditExpiryHide")}</Link>
-          </>}
-      </section>
-
-      </div>
+      <h2 className="text-xl font-semibold mb-3">{words.attention}</h2>
+      {activeAttention.length>0?<div className="ccp-home-attention">{activeAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>:
+        filters.success&&daily?<p className="text-sm text-muted mb-3">{v("noAttention")}</p>:null}
+      {quietAttention.length>0&&<details className="ccp-disclosure ccp-quiet-reviews mb-6" open={rawDate!==undefined}>
+        <summary>{v("review")}</summary>
+        <div className="ccp-home-attention">{quietAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>
+      </details>}
       {home&&home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
       <details className="ccp-disclosure mt-6"><summary>{v("administration")}</summary>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8 mb-6 min-w-0 border-t border-border pt-4">

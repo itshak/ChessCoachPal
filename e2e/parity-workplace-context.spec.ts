@@ -236,7 +236,10 @@ test("PARITY: Manage workplaces is a keyboard target and only the open tab can r
 
     await page.goto("/dashboard");
     await expect(page.locator("html")).toHaveAttribute("dir","rtl");
-    const manage=page.getByRole("link",{name:"ניהול מקומות עבודה",exact:true});
+    const trigger=page.locator("#global-workplace-switch");
+    await trigger.focus();
+    await trigger.press("Enter");
+    const manage=page.getByRole("dialog").getByRole("link",{name:"ניהול מקומות עבודה",exact:true});
     await manage.focus();
     await manage.press("Enter");
     await expect(page).toHaveURL(/\/coaching#manage-workplaces$/);
@@ -249,9 +252,9 @@ test("PARITY: Manage workplaces is a keyboard target and only the open tab can r
     expect(managed.error).toBeUndefined();
     expect(managed.data).toEqual(expect.arrayContaining([expect.objectContaining({id:gone,name})]));
 
-    const selector=page.getByRole("combobox",{name:"הקשר מקום העבודה הפעיל"});
+    const selector=page.locator("#global-workplace-switch");
     const fallback="מקום העבודה הקודם אינו זמין. מוצגים כל מקומות העבודה.";
-    await expect(selector).toHaveValue(gone);
+    await expect(selector).toHaveAttribute("data-selected-workplace",gone);
     expect((await admin.from("workplaces").delete().eq("id",gone).eq("teacher_id",teacherId)
       .select("id").single()).data).toEqual({id:gone});
     const freshApi=await page.request.get("/api/teacher/workplace-context");
@@ -262,21 +265,25 @@ test("PARITY: Manage workplaces is a keyboard target and only the open tab can r
     // Another real selection attempt uses the tab's old CAS and refreshes
     // the route on 409, preserving the mounted header's local observation.
     const conflict=page.waitForResponse(r=>r.url().endsWith("/api/teacher/workplace-context")&&r.request().method()==="PUT");
-    await selector.selectOption(kept);
+    await selector.click();
+    await page.locator(`[data-workplace-option="${kept}"]`).click();
     expect((await conflict).status()).toBe(409);
-    await expect(selector).toHaveValue("all");
-    await expect(selector).toHaveAccessibleDescription(fallback);
+    await expect(selector).toHaveAttribute("data-selected-workplace","all");
+    await expect(selector).toBeEnabled();
+    await expect(page.locator(`[data-workplace-option="${gone}"]`)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(selector).toHaveAccessibleDescription(new RegExp(fallback.slice(0,-1)));
     await expect(page.getByRole("status").filter({hasText:fallback})).toBeVisible();
-    await expect(selector.locator(`option[value="${gone}"]`)).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     const separate=await context.newPage();
     try{
       await separate.goto("/dashboard");
-      await expect(separate.getByRole("combobox",{name:"הקשר מקום העבודה הפעיל"})).toHaveValue("all");
+      await expect(separate.locator("#global-workplace-switch")).toHaveAttribute("data-selected-workplace","all");
       await expect(separate.getByText(fallback,{exact:true})).toHaveCount(0);
     }finally{await separate.close();}
 
-    await selector.selectOption(kept);
+    await switchWorkplace(page,kept);
     await expect.poll(async()=>(await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBe(kept);
     await expect(page.getByText(fallback,{exact:true})).toHaveCount(0);
 
@@ -286,9 +293,9 @@ test("PARITY: Manage workplaces is a keyboard target and only the open tab can r
       selectedWorkplaceId:null,expectedSelectedWorkplaceId:kept,confirmed:true,
     })).error).toBeUndefined();
     const clearRefresh=page.waitForResponse(r=>r.url().endsWith("/api/teacher/workplace-context")&&r.request().method()==="PUT");
-    await selector.selectOption("all");
+    await switchWorkplace(page,"all");
     expect((await clearRefresh).status()).toBe(200);
-    await expect(selector).toHaveValue("all");
+    await expect(selector).toHaveAttribute("data-selected-workplace","all");
     await expect(page.getByText(fallback,{exact:true})).toHaveCount(0);
   }finally{expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();}
 });

@@ -16,6 +16,8 @@ test("production workspaces mount focused views and fit three viewport widths",a
  await expect(page.getByPlaceholder("Student name")).toBeVisible();
  await page.goto("/learning");
  await expect(page.locator("#material-library")).toBeVisible();
+ await expect(page.locator(".ccp-material-workspace .ccp-inspector")).toHaveCount(0);
+ await expect(page.locator(".ccp-material-workspace .ccp-inspector-toggle")).toHaveCount(0);
  await expect(page.getByRole("region",{name:"Student chess homework"})).toHaveCount(0);
  await page.goto("/learning#assignments");
  await expect(page.getByRole("region",{name:"Student chess homework"})).toBeVisible();
@@ -34,6 +36,7 @@ test("production workspaces mount focused views and fit three viewport widths",a
    await page.goto("/"+route);
    await expect(page.locator("#workspace-main")).toBeVisible();
    await expect(page.locator("#global-workplace-switch")).toBeVisible();
+   await expect(page.locator("[data-workspace-loading]:visible")).toHaveCount(0);
    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
    await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
    await page.screenshot({path:testInfo.outputPath("shell-"+route+"-"+width+".png"),animations:"disabled"});
@@ -49,6 +52,7 @@ const matrix=[
  ["en","light",1440,900]
 ] as const;
 async function capture(page:Page,testInfo:TestInfo,name:string){
+ await expect(page.locator("[data-workspace-loading]:visible")).toHaveCount(0);
  await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),{message:name}).toBeLessThanOrEqual(1);
  await page.screenshot({path:testInfo.outputPath("shell-"+name+".png"),animations:"disabled"});
@@ -119,7 +123,9 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await expect(page.locator(".ccp-material-workspace .ccp-inspector").getByRole("heading",{name:"Synthetic rook ending resource",exact:true})).toBeVisible();
   await capture(page,testInfo,"populated-material-detail-"+suffix);
   await page.goto("/schedule");
-  await expect(page.locator(".ccp-calendar-list")).toBeVisible();
+  const calendar=page.locator("#workspace-main .ccp-calendar-list:visible");
+  await expect(calendar).toHaveCount(1);
+  await expect(calendar).toBeVisible();
   await capture(page,testInfo,"populated-calendar-"+suffix);
  }
 });

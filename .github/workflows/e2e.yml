@@ -106,12 +106,19 @@ jobs:
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/completed-archived-recovery-app-fixture.sql > "$CCP_COMPLETED_RECOVERY_FIXTURE"
           npm run test:e2e
 
+      - name: Index production workspace screenshots
+        if: always()
+        run: node scripts/build-workspace-review-index.mjs
+
       - name: Upload production shell screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: production-shell-screenshots
-          path: test-results/**/shell-*.png
+          path: |
+            test-results/**/shell-*.png
+            test-results/workspace-review-index.html
+            test-results/workspace-review-manifest.json
           if-no-files-found: ignore
           retention-days: 7
 

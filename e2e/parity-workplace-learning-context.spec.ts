@@ -100,7 +100,7 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   await expect(option(related,schoolLesson)).toHaveCount(1);
   await expect(option(related,privateLesson)).toHaveCount(0);
   await page.getByRole("link",{name:"Training & Materials",exact:true}).first().click();
-  await expect(page).toHaveURL(/\/learning$/);
+  await expect(page).toHaveURL(/\/learning(?:#assignments)?$/);
   await expectSchool();
   await switchWorkplace(page,privateId);
   await page.goto("/learning#material-history");
