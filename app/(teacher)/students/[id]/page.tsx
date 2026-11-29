@@ -137,8 +137,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       detail={<article className="min-w-0 text-base leading-relaxed">
       <Link href={backHref} className="inline-flex min-h-11 items-center gap-2 mb-3 text-muted hover:text-foreground"><span aria-hidden="true" className="inline-block rtl:rotate-180">←</span>{" "}{t("back")}</Link>
       <header className="border-b border-border pb-5 mb-5">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
-        <div>
+      <div className="ccp-student-identity flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
+        <div className="min-w-0">
           <EditableStudentName studentId={id} initialName={student.name} />
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <span>{student.archived_at?st("archived"):st("active")}</span>
@@ -153,7 +153,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
             {t("learnerEvidenceLink")}
           </a>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="ccp-student-lifecycle-actions flex flex-wrap gap-2 min-w-0">
           <ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)} />
           <RemoveStudentButton studentId={id} studentName={student.name} />
         </div>
