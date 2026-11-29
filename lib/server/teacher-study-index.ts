@@ -2,7 +2,7 @@ import "server-only";
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {teacherLichessStudiesSearch} from "@/lib/server/lichess-studies";
-import {createServiceClient} from "@/lib/supabase/server";
+import {createServiceClient} from "@/lib/supabase/service-client";
 export const studyIndexSyncSchema=z.object({
  studyId:z.string().regex(/^[A-Za-z0-9]{8}$/),
  confirmedExternal:z.literal(true),

@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!tsconfig.json
+!lib
+!lib/**
+!i18n
+!i18n/**
+!services
+!services/mcp
+!services/mcp/**
+!assets
+!assets/fonts
+!assets/fonts/**
+**/*.test.ts
+**/.env
+**/.env.*

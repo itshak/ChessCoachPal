@@ -1,7 +1,7 @@
 import "server-only";
 import {createHash} from "node:crypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {createServiceClient} from "@/lib/supabase/server";
+import {createServiceClient} from "@/lib/supabase/service-client";
 import {teacherStudentProfile} from "@/lib/server/student-profile-service";
 import {ratingListSchema,ratingRecordSchema,ratingFetchSchema,
   parseLichessPerfs,parseChesscomStats,

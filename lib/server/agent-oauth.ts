@@ -1,6 +1,6 @@
 import "server-only";
-import { createClient as createAuthClient } from "@supabase/supabase-js";
-import { createClient as createCookieClient, createServiceClient } from "@/lib/supabase/server";
+import { createClient as createAuthClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createServiceClient } from "@/lib/supabase/service-client";
 import { decryptSession, digest, encryptSession, randomToken, resourceUri, type StoredTeacherSession } from "./agent-oauth-core";
 
 const authConfig = {
@@ -12,8 +12,7 @@ function scopedDb(token: string) {
       ...authConfig, global: { headers: { Authorization: "Bearer " + token } },
     });
 }
-export async function cookieTeacher() {
-  const db = await createCookieClient();
+export async function cookieTeacher(db: SupabaseClient) {
   const { data: { user }, error } = await db.auth.getUser();
   const { data: { session } } = await db.auth.getSession();
   if (error || !user || !session?.access_token || !session.refresh_token) return null;

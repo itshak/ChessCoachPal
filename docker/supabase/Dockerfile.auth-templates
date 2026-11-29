@@ -1,0 +1,7 @@
+FROM nginx:1.30.6-alpine
+COPY --chown=nginx:nginx docker/supabase/auth-templates.nginx.conf /etc/nginx/nginx.conf
+COPY --chown=nginx:nginx public/auth-email-templates /usr/share/nginx/html/auth-email-templates
+USER nginx
+EXPOSE 8080
+ENTRYPOINT ["nginx"]
+CMD ["-g", "daemon off;"]

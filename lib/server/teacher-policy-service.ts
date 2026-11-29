@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPolicy } from "@/lib/server/scheduling";
 import { maskSecret, validateLiveStripeKeys } from "@/lib/billing";
@@ -73,7 +72,7 @@ export async function teacherPolicyView(db:SupabaseClient,teacherId:string){
  */
 export async function teacherPolicyUpdate(
   db:SupabaseClient,teacherId:string,teacherEmail:string|undefined,body:Record<string,unknown>
-):Promise<NextResponse> {
+):Promise<Response> {
   const supabase=db;
   const user={id:teacherId,email:teacherEmail};
 
@@ -97,7 +96,7 @@ export async function teacherPolicyUpdate(
   ]);
   for(const key of Object.keys(body)){
     if(!allowed.has(key))
-      return NextResponse.json({error:"Unsupported policy field: "+key},{status:400});
+      return Response.json({error:"Unsupported policy field: "+key},{status:400});
   }
   const textFields:[string,number][]=[
     ["businessName",120],["businessWebsite",300],["businessContact",300],
@@ -106,7 +105,7 @@ export async function teacherPolicyUpdate(
   for(const [key,max] of textFields){
     if(body[key]!==undefined&&(typeof body[key]!=="string" ||
       (body[key] as string).length>max))
-      return NextResponse.json({error:key+" must be text of at most "+max+" characters"},{status:400});
+      return Response.json({error:key+" must be text of at most "+max+" characters"},{status:400});
   }
 
   // Website and MCP must reject malformed settings before persistence. In
@@ -120,12 +119,12 @@ export async function teacherPolicyUpdate(
   ];
   for(const key of booleanFields){
     if(body[key]!==undefined&&typeof body[key]!=="boolean")
-      return NextResponse.json({error:key+" must be a boolean"},{status:400});
+      return Response.json({error:key+" must be a boolean"},{status:400});
   }
   for(const key of ["clearStripeSecretKey","clearStripePublishableKey",
     "clearStripeWebhookSecret","clearAiApiKey"]){
     if(body[key]!==undefined&&body[key]!==true)
-      return NextResponse.json({error:key+" must be true when present"},{status:400});
+      return Response.json({error:key+" must be true when present"},{status:400});
   }
   const wholeCents=(value:unknown):number|null|undefined=>{
     if(value===null||value==="")return null;
@@ -142,17 +141,17 @@ export async function teacherPolicyUpdate(
   const travelRate=body.travelFeeCents===undefined?undefined:wholeCents(body.travelFeeCents);
   if(body.defaultRateCents!==undefined&&defaultRate===undefined ||
      body.travelFeeCents!==undefined&&travelRate===undefined)
-    return NextResponse.json({error:"Rates and travel fees must be 0–10,000,000 whole cents"},{status:400});
+    return Response.json({error:"Rates and travel fees must be 0–10,000,000 whole cents"},{status:400});
   if(body.cancellationWindowHours!==undefined&&(
     typeof body.cancellationWindowHours!=="number"||
     !Number.isFinite(body.cancellationWindowHours)||
     body.cancellationWindowHours<0||body.cancellationWindowHours>8760))
-    return NextResponse.json({error:"Invalid cancellation window hours"},{status:400});
+    return Response.json({error:"Invalid cancellation window hours"},{status:400});
   if(body.makeupCreditExpiryDays!==undefined&&body.makeupCreditExpiryDays!==null&&(
     typeof body.makeupCreditExpiryDays!=="number"||
     !Number.isSafeInteger(body.makeupCreditExpiryDays)||
     body.makeupCreditExpiryDays<0||body.makeupCreditExpiryDays>3650))
-    return NextResponse.json({error:"Invalid makeup credit expiry days"},{status:400});
+    return Response.json({error:"Invalid makeup credit expiry days"},{status:400});
   if(body.durationRateCents!==undefined){
     const rates=body.durationRateCents;
     if(!rates||typeof rates!=="object"||Array.isArray(rates)||
@@ -160,23 +159,23 @@ export async function teacherPolicyUpdate(
         !/^[0-9]{1,3}$/.test(minutes)||Number(minutes)<5||Number(minutes)>240||
         typeof cents!=="number"||!Number.isSafeInteger(cents)||
         cents<0||cents>10_000_000))
-      return NextResponse.json({error:"Duration rates must map 5–240 minutes to whole cents"},{status:400});
+      return Response.json({error:"Duration rates must map 5–240 minutes to whole cents"},{status:400});
   }
   if(body.currency!==undefined&&(
     typeof body.currency!=="string"||!/^[a-zA-Z]{3}$/.test(body.currency.trim())))
-    return NextResponse.json({error:"Currency must be a three-letter code"},{status:400});
+    return Response.json({error:"Currency must be a three-letter code"},{status:400});
 
   if (body.timezone !== undefined) {
     const { isValidTimezone } = await import("@/lib/timezones");
     if (typeof body.timezone !== "string" || !isValidTimezone(body.timezone)) {
-      return NextResponse.json({ error: "Invalid timezone" }, { status: 400 });
+      return Response.json({ error: "Invalid timezone" }, { status: 400 });
     }
   }
 
   let durationOptions: number[] | undefined;
   if (body.lessonDurationOptions !== undefined) {
     if (!Array.isArray(body.lessonDurationOptions)) {
-      return NextResponse.json(
+      return Response.json(
         { error: "lessonDurationOptions must be an array" },
         { status: 400 }
       );
@@ -184,10 +183,10 @@ export async function teacherPolicyUpdate(
     if(body.lessonDurationOptions.length===0||body.lessonDurationOptions.length>20||
       body.lessonDurationOptions.some(v=>typeof v!=="number"||
         !Number.isInteger(v)||v<5||v>240))
-      return NextResponse.json({error:"Provide 1–20 valid integer time blocks (5–240 minutes)"},{status:400});
+      return Response.json({error:"Provide 1–20 valid integer time blocks (5–240 minutes)"},{status:400});
     durationOptions = [...new Set(body.lessonDurationOptions)].sort((a, b) => a - b);
     if (durationOptions.length === 0) {
-      return NextResponse.json(
+      return Response.json(
         { error: "At least one time block between 5 and 240 minutes is required" },
         { status: 400 }
       );
@@ -196,7 +195,7 @@ export async function teacherPolicyUpdate(
 
   const cadence = body.invoiceCadence as InvoiceCadence | undefined;
   if (cadence !== undefined && cadence !== "monthly" && cadence !== "manual") {
-    return NextResponse.json(
+    return Response.json(
       { error: "invoiceCadence must be monthly or manual" },
       { status: 400 }
     );
@@ -208,7 +207,7 @@ export async function teacherPolicyUpdate(
     rateBasis !== "per_lesson" &&
     rateBasis !== "per_hour"
   ) {
-    return NextResponse.json(
+    return Response.json(
       { error: "rateBasis must be per_lesson or per_hour" },
       { status: 400 }
     );
@@ -220,7 +219,7 @@ export async function teacherPolicyUpdate(
     paymentProvider !== "manual" &&
     paymentProvider !== "stripe"
   ) {
-    return NextResponse.json(
+    return Response.json(
       { error: "paymentProvider must be manual or stripe" },
       { status: 400 }
     );
@@ -233,7 +232,7 @@ export async function teacherPolicyUpdate(
     aiProvider !== "openai" &&
     aiProvider !== "anthropic"
   ) {
-    return NextResponse.json(
+    return Response.json(
       { error: "aiProvider must be none, openai, or anthropic" },
       { status: 400 }
     );
@@ -245,7 +244,7 @@ export async function teacherPolicyUpdate(
     paymentQrCode !== null &&
     !isValidPaymentQrDataUrl(paymentQrCode)
   ) {
-    return NextResponse.json(
+    return Response.json(
       { error: "Payment QR code must be a PNG or JPEG image under 300 KB" },
       { status: 400 }
     );
@@ -256,13 +255,13 @@ export async function teacherPolicyUpdate(
   if (body.bccEmail !== undefined) {
     const trimmed = body.bccEmail === null ? "" : String(body.bccEmail).trim();
     if (trimmed.length > BCC_EMAIL_MAX_LENGTH) {
-      return NextResponse.json(
+      return Response.json(
         { error: "BCC email address is too long" },
         { status: 400 }
       );
     }
     if (trimmed && !BCC_EMAIL_RE.test(trimmed)) {
-      return NextResponse.json(
+      return Response.json(
         { error: "Enter a valid email address to BCC" },
         { status: 400 }
       );
@@ -386,7 +385,7 @@ export async function teacherPolicyUpdate(
       : currentPolicy.bcc_email;
   if (bccEnabled && !nextBccEmail) {
     if (!user.email) {
-      return NextResponse.json(
+      return Response.json(
         { error: "Add an email address to BCC" },
         { status: 400 }
       );
@@ -419,7 +418,7 @@ export async function teacherPolicyUpdate(
           : nextPublishableRaw,
     });
     if (keyError) {
-      return NextResponse.json({ error: keyError }, { status: 400 });
+      return Response.json({ error: keyError }, { status: 400 });
     }
   }
 
@@ -480,10 +479,10 @@ export async function teacherPolicyUpdate(
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error.message }, { status: 500 });
   }
 
   // Re-fetch through getPolicy so defaults merge, then mask for the client
   const policy = await getPolicy(supabase, user.id);
-  return NextResponse.json(toClientPolicy(policy, user.id));
+  return Response.json(toClientPolicy(policy, user.id));
 }

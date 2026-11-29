@@ -2,7 +2,7 @@ import "server-only";
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {provider} from "@/lib/chess-public-ratings";
-import {createServiceClient} from "@/lib/supabase/server";
+import {createServiceClient} from "@/lib/supabase/service-client";
 import {teacherStudentProfile} from "./student-profile-service";
 import {StudentRatingError} from "./online-rating-transport";
 
