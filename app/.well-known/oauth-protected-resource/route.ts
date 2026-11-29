@@ -1,1 +1,9 @@
-export { GET } from "@/lib/server/mcp-http/protected-resource";
+import { standaloneMcpUnavailable } from "@/lib/server/mcp-http/web-route-guard";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const unavailable = standaloneMcpUnavailable();
+  if (unavailable) return unavailable;
+  return (await import("@/lib/server/mcp-http/protected-resource")).GET();
+}

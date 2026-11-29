@@ -49,6 +49,7 @@ jobs:
           python3 scripts/component-release-gate.test.py
           python3 scripts/attest-coolify-components.test.py
           python3 scripts/prepare-coolify-components.test.py
+          python3 scripts/configure-coolify-components.test.py
           bash scripts/check-independent-compose.sh
       - uses: supabase/setup-cli@v1
         with:
@@ -86,7 +87,7 @@ jobs:
             --env CCP_SYNTHETIC_STRIPE_ORIGIN --env CCP_SYNTHETIC_AI_ORIGIN
             --env EMAIL_PROVIDER --env SMTP_HOST --env SMTP_PORT --env EMAIL_FROM_ADDRESS)
           docker run -d --name ccp-independent-ci-web --label org.chesscoachpal.synthetic-ci=1 --network host \
-            "${envs[@]}" --env PORT=3002 --env HOSTNAME=127.0.0.1 ccp-independent-ci-web
+            "${envs[@]}" --env PORT=3002 --env HOSTNAME=127.0.0.1 --env CCP_MCP_STANDALONE=1 ccp-independent-ci-web
           docker run -d --name ccp-independent-ci-mcp --label org.chesscoachpal.synthetic-ci=1 --network host \
             "${envs[@]}" --env PORT=3001 ccp-independent-ci-mcp
           cat > "$RUNNER_TEMP/independent-route.yml" <<'YAML'

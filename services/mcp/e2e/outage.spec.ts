@@ -65,6 +65,17 @@ test("signed Web and MCP operations survive independent application outages",asy
   const webBefore=identity(web);
   try{
     control("stop",mcp);
+    // Docker-provider routers may disappear when their container is down.
+    // The direct Web upstream must fail closed even if Traefik falls through.
+    for(const path of ["/mcp","/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-protected-resource/mcp","/.well-known/oauth-authorization-server",
+      "/oauth/authorize","/oauth/register","/oauth/token","/oauth/revoke"]){
+      const method=["/oauth/register","/oauth/token","/oauth/revoke"].includes(path)?"POST":"GET";
+      const unavailable=await request.fetch("http://127.0.0.1:3002"+path,{method,maxRedirects:0});
+      expect(unavailable.status(),path).toBe(503);
+      expect(unavailable.headers()["cache-control"]).toBe("no-store");
+      expect(await unavailable.json()).toEqual({error:"mcp_runtime_unavailable"});
+    }
     const other="Web outage student "+randomUUID().slice(0,8);
     const created=await page.request.post("/api/students",{data:{name:other,idempotencyKey:randomUUID()}});
     expect(created.status(),await created.text()).toBe(201);

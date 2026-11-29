@@ -41,9 +41,10 @@ extract credentials into a chat, or attempt to bypass a denied operation.
    explicit priority, no prefix stripping, and no fallback to Web on an
    unavailable MCP. Verify TLS, both metadata paths, registration, token,
    revoke and consent on the existing canonical public origin. The login
-   page stays on Web; same-host cookies remain intact. Keep existing Next
-   route wrappers until the verified cutover, then retire the duplicate
-   production handlers with an independently reviewed release.
+   page stays on Web; same-host cookies remain intact. Set Web runtime CCP_MCP_STANDALONE=1. This makes all legacy
+   Next MCP/OAuth/discovery wrappers fail closed with HTTP 503 if the
+   Docker-provider route disappears; no silent Web fallback. Combined
+   self-host/development adapters remain shared, not duplicate domain code.
 5. Infrastructure-owned templates remain private at auth-templates:8080.
    Confirm all six templates via the Auth network even when both apps stop.
    Reconcile public API health, browser signup policy, SMTP configuration
@@ -141,3 +142,15 @@ send credential values, recovery keys or plaintext backups through chat,
 CI or source control. Confirm separately that recovery keys are accessible
 off-host independently of the encrypted archives, and test a current
 isolated restore before switching production traffic.
+
+The stopped-resource environment configuration is repeatable with
+`scripts/configure-coolify-components.py`. It verifies ownership, existing
+environment/destination, stopped status, absent domains and disabled auto
+deployment; plan mode prints key counts/public build-key names only.
+Explicit apply copies an allowlisted set of current application variables
+through the local authenticated Coolify API. Only the Web public build
+arguments are build-time values. Database/JWT-signing/Storage/deploy
+credentials are excluded. Both application containers resolve the existing
+public Supabase gateway via the host-gateway alias. Review existing
+configuration before rerunning against a changed environment; never use
+this script for a running or domain-assigned resource.
