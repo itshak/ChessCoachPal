@@ -26,7 +26,7 @@ def docker(*args):
 
 def inspect_container(container):
     # Only these explicitly selected metadata fields are read from Docker.
-    fmt='{"id":{{json .Id}},"image_id":{{json .Image}},"started_at":{{json .State.StartedAt}},"running":{{json .State.Running}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}"none"{{end}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"application_uuid":{{json (index .Config.Labels "coolify.applicationUuid")}},"legacy_application_id":{{json (index .Config.Labels "coolify.applicationId")}},"pull_request":{{json (index .Config.Labels "coolify.pullRequestId")}},"image_ref":{{json .Config.Image}},"managed":{{json (index .Config.Labels "coolify.managed")}},"mounts":[{{range $i,$m := .Mounts}}{{if $i}},{{end}}{"name":{{json $m.Name}},"type":{{json $m.Type}},"destination":{{json $m.Destination}}}{{end}}]}'
+    fmt='{"id":{{json .Id}},"image_id":{{json .Image}},"started_at":{{json .State.StartedAt}},"running":{{json .State.Running}},"health":{{with index .State "Health"}}{{json .Status}}{{else}}"none"{{end}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"application_uuid":{{json (index .Config.Labels "coolify.applicationUuid")}},"legacy_application_id":{{json (index .Config.Labels "coolify.applicationId")}},"pull_request":{{json (index .Config.Labels "coolify.pullRequestId")}},"image_ref":{{json .Config.Image}},"managed":{{json (index .Config.Labels "coolify.managed")}},"mounts":[{{range $i,$m := .Mounts}}{{if $i}},{{end}}{"name":{{json $m.Name}},"type":{{json $m.Type}},"destination":{{json $m.Destination}}}{{end}}]}'
     return json.loads(docker("inspect","--format",fmt,container))
 
 def source_metadata(sha):
@@ -46,6 +46,7 @@ def collect(config,inspect=inspect_container,docker_call=docker,source=source_me
     for component in COMPONENTS:
         project=projects[component]
         expected=config["services"][component]
+        frozen=config.get("frozen_legacy_infrastructure") if component=="infrastructure" else None
         # Coolify 4.7 uses applicationUuid; legacy deployments may have only
         # applicationId and the resource UUID as their Compose project.
         containers=set()
@@ -91,10 +92,13 @@ def collect(config,inspect=inspect_container,docker_call=docker,source=source_me
                 gate.require(runtime.startswith("postgres (PostgreSQL) "),"unverified PostgreSQL runtime")
             records.append({**{k:record[k] for k in ("id","image_id","image_ref","started_at","mounts")},
                             "service":service,"runtime":runtime})
-        gate.require(seen==set(expected) and len(revisions)==1,"incomplete or mixed component deployment")
-        sha=next(iter(revisions))
+        gate.require(seen==set(expected) and len(revisions)==(0 if frozen else 1),"incomplete or mixed component deployment")
+        sha=frozen["actual_sha"] if frozen else next(iter(revisions))
         result[component]={"resource_uuid":project,"sha":sha,**source(sha),
             "healthy":True,"containers":sorted(records,key=lambda x:x["service"])}
+        if frozen:
+            result[component]["topology"]="frozen-legacy-combined"
+            gate.verify_frozen(config,result[component])
     return {"observed_at":time.time(),"components":result}
 
 def publish(data):

@@ -62,7 +62,35 @@ def checked_config(data):
     require(data.get("enabled") is True, "component gate not activated")
     require(type(data.get("minimum_free_bytes")) is int and data["minimum_free_bytes"] >= 3*1024**3,
             "invalid disk reserve")
+    frozen=data.get("frozen_legacy_infrastructure")
+    if frozen is not None:
+        require(isinstance(frozen,dict) and set(frozen)=={"actual_sha","reviewed_sha","schema_contract_sha256","containers"},
+                "invalid frozen infrastructure approval")
+        require(all(isinstance(frozen[k],str) and SHA.fullmatch(frozen[k]) for k in ("actual_sha","reviewed_sha"))
+                and re.fullmatch(r"[a-f0-9]{64}",frozen["schema_contract_sha256"]),"invalid frozen source approval")
+        expected={"app","db","auth","rest","storage","gateway"}
+        require(set(frozen["containers"])==expected and set(data["services"]["infrastructure"])==expected,
+                "invalid frozen service inventory")
+        for record in frozen["containers"].values():
+            require(set(record)=={"id","image_id","image_ref","started_at"}
+                    and re.fullmatch(r"[a-f0-9]{64}",record["id"]) and IMAGE.fullmatch(record["image_id"])
+                    and isinstance(record["image_ref"],str) and record["image_ref"]
+                    and isinstance(record["started_at"],str) and record["started_at"],"invalid frozen container identity")
+        require(frozen["containers"]["app"]["image_ref"].endswith(":"+frozen["actual_sha"]),
+                "legacy application source not pinned")
+        require(not any(rule.get("revision_label") for rule in data["services"]["infrastructure"].values()),
+                "frozen legacy images must not be described as independently built")
     return data
+
+def verify_frozen(config, record):
+    frozen=config["frozen_legacy_infrastructure"]
+    require(record.get("topology")=="frozen-legacy-combined"
+            and record.get("sha")==frozen["actual_sha"]
+            and record.get("schema_contract_sha256")==frozen["schema_contract_sha256"],
+            "frozen infrastructure source or schema changed")
+    identities={x["service"]:{k:x[k] for k in ("id","image_id","image_ref","started_at")} for x in record["containers"]}
+    require(identities==frozen["containers"] and len(identities)==len(record["containers"]),
+            "frozen infrastructure container identity changed")
 
 def snapshot(config, path=ATTESTATION, not_before=0):
     result = read_root_json(path)
@@ -77,10 +105,36 @@ def snapshot(config, path=ATTESTATION, not_before=0):
                 re.fullmatch(r"[a-f0-9]{64}",record["schema_contract_sha256"]),"missing actual version or schema contract")
         require(record["containers"] and all(IMAGE.fullmatch(x["image_id"]) for x in record["containers"]),
                 "missing actual image identity")
+    if config.get("frozen_legacy_infrastructure") is not None:
+        verify_frozen(config,records["infrastructure"])
+        require(all(r["schema_contract_sha256"]==config["frozen_legacy_infrastructure"]["schema_contract_sha256"] for r in records.values()),
+                "mixed schema contract in frozen infrastructure mode")
     return records
 
-def approved_order(plan, actual, target, approval=None):
-    require(not plan["infrastructure"]["affected"], "infrastructure change requires a separate operator deployment")
+def plan_for_release(config,actual,target,planner,repo):
+    plan=planner.plan(target,{n:actual[n]["sha"] for n in COMPONENTS})
+    frozen=config.get("frozen_legacy_infrastructure")
+    if frozen is not None:
+        verify_frozen(config,actual["infrastructure"])
+        git(repo,"merge-base","--is-ancestor",frozen["actual_sha"],frozen["reviewed_sha"])
+        git(repo,"merge-base","--is-ancestor",frozen["reviewed_sha"],target)
+        # Check exact schema bytes via git diff. Never mark the pending infra revision as deployed.
+        git(repo,"diff","--exit-code",frozen["actual_sha"],target,"--","scripts/schema-freeze-lock.json")
+        remaining=planner.plan(target,{**{n:actual[n]["sha"] for n in APPS},
+            "infrastructure":frozen["reviewed_sha"]})
+        require(not remaining["infrastructure"]["affected"],"new infrastructure changes require separate operator deployment")
+        if plan["infrastructure"]["affected"]:
+            plan["infrastructure"]["deferred"]=True
+            plan["infrastructure"]["reviewed_sha"]=frozen["reviewed_sha"]
+    return plan
+
+def approved_order(plan, actual, target, approval=None, config=None):
+    if plan["infrastructure"]["affected"]:
+        require(config is not None and config.get("frozen_legacy_infrastructure") is not None
+                and plan["infrastructure"].get("deferred") is True
+                and plan["infrastructure"].get("reviewed_sha")==config["frozen_legacy_infrastructure"]["reviewed_sha"],
+                "infrastructure change requires a separate operator deployment")
+        verify_frozen(config,actual["infrastructure"])
     chosen = [name for name in APPS if plan[name]["affected"]]
     if len(chosen) < 2:
         return chosen
@@ -267,7 +321,7 @@ def deploy_one(config,name,tag,sha,before):
 def execute_plan(config, plan, actual, tag, sha, approval=None, deploy=None):
     if deploy is None:
         deploy=deploy_one
-    order=approved_order(plan,actual,sha,approval)
+    order=approved_order(plan,actual,sha,approval,config)
     for name in order:
         updated=deploy(config,name,tag,sha,actual)
         unchanged(actual,updated,name)
@@ -289,10 +343,10 @@ def main():
         validate_release(repo,tag,sha,token)
         for item in actual.values():
             git(repo,"merge-base","--is-ancestor",item["sha"],sha)
-        plan=load_planner(repo).plan(sha,{n:actual[n]["sha"] for n in COMPONENTS})
+        plan=plan_for_release(config,actual,sha,load_planner(repo),repo)
         approval=read_root_json(APPROVAL) if APPROVAL.exists() else None
         if action=="plan":
-            order=approved_order(plan,actual,sha,approval)
+            order=approved_order(plan,actual,sha,approval,config)
             print(json.dumps({"components":plan,"deployment_order":order},sort_keys=True));return
         actual,order=execute_plan(config,plan,actual,tag,sha,approval)
         print("DEPLOYMENT_VERIFIED",tag,sha,",".join(order) or "no affected components")

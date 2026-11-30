@@ -35,6 +35,42 @@ class GateTests(unittest.TestCase):
         approval={"target":target,"from":{n:"1"*40 for n in g.COMPONENTS},"mixed_version_verified":True,"order":["mcp","web"]}
         self.assertEqual(g.approved_order(plan("web","mcp"),a,target,approval),["mcp","web"])
         with self.assertRaises(g.Refused):g.approved_order(plan("web","mcp"),a,"3"*40,approval)
+    def test_frozen_legacy_defer_only_reviewed_infrastructure(self):
+        from unittest.mock import Mock
+        old="1"*40;reviewed="2"*40;target="3"*40
+        roles=("app","db","auth","rest","storage","gateway")
+        pins={role:{"id":str(i)*64,"image_id":"sha256:"+str(i)*64,
+            "image_ref":"legacy:"+old if role=="app" else "fixture:1","started_at":"time"}
+            for i,role in enumerate(roles,1)}
+        policy={"actual_sha":old,"reviewed_sha":reviewed,
+                "schema_contract_sha256":"a"*64,"containers":pins}
+        config={"resources":{"web":"web-resource-uuid","mcp":"mcp-resource-uuid","infrastructure":"infra-resource-uuid"},
+                "enabled":True,"minimum_free_bytes":4*1024**3,
+                "services":{"infrastructure":{role:{} for role in roles}},
+                "frozen_legacy_infrastructure":policy}
+        g.checked_config(config)
+        actual={n:{"sha":reviewed} for n in g.APPS}
+        actual["infrastructure"]={"sha":old,"topology":"frozen-legacy-combined","schema_contract_sha256":"a"*64,
+            "containers":[{"service":role,**pin} for role,pin in pins.items()]}
+        planner=Mock()
+        def plan(*names):
+            return {n:{"affected":n in names,"paths":[]} for n in g.COMPONENTS}
+        planner.plan.side_effect=[plan("web","infrastructure"),plan("web")]
+        with patch.object(g,"git") as git:
+            selected=g.plan_for_release(config,actual,target,planner,"fixture")
+            self.assertEqual(git.call_count,3)
+        self.assertTrue(selected["infrastructure"]["affected"])
+        self.assertTrue(selected["infrastructure"]["deferred"])
+        self.assertEqual(g.approved_order(selected,actual,target,config=config),["web"])
+        with self.assertRaises(g.Refused):g.approved_order(selected,actual,target)
+        planner.plan.side_effect=[plan("web","infrastructure"),plan("web","infrastructure")]
+        with patch.object(g,"git"):
+            with self.assertRaises(g.Refused):g.plan_for_release(config,actual,target,planner,"fixture")
+        actual["infrastructure"]["containers"][0]["started_at"]="changed"
+        with self.assertRaises(g.Refused):g.approved_order(selected,actual,target,config=config)
+        actual["infrastructure"]["containers"][0]["started_at"]="time"
+        actual["infrastructure"]["schema_contract_sha256"]="b"*64
+        with self.assertRaises(g.Refused):g.approved_order(selected,actual,target,config=config)
     def test_isolation(self):
         a={n:{"sha":"1"*40,"containers":[{"id":n}]} for n in g.COMPONENTS}
         b=dict(a);b["mcp"]={"sha":"2"*40,"containers":[{"id":"new"}]}

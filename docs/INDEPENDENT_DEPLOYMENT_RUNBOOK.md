@@ -161,6 +161,39 @@ this script for a running or domain-assigned resource.
 
 ### Selective published-release hook
 
+#### Temporary frozen-infrastructure application-only mode
+
+This optional transition does not transfer infrastructure ownership, authorize
+a schema migration, certify independent infrastructure acceptance, or waive
+off-host recovery-key custody. Keep the normal three-resource gate requirements
+for the eventual cutover. During the transition, the root-owned configuration
+may explicitly pin the existing combined resource's actual source SHA, the
+reviewed published baseline SHA, the identical schema-contract hash, and the
+exact six running service container IDs, image IDs/references and start times
+(app, db, auth, rest, storage, gateway). The legacy app remains part of this
+inventory; no independent auth-templates deployment is claimed. Require the
+existing exact DB/Storage volume cohort and healthy services (only the legacy
+gateway may lack a Docker health check).
+
+The observer reports the real legacy source and topology, not the newer
+application source. The gate checks every pinned identity, the unchanged schema,
+ancestry from the approved baseline and the infrastructure diff against that
+baseline. The existing pending infrastructure diff is reported explicitly as
+deferred; any new infrastructure-affecting path, schema change, restart or
+identity/volume drift fails closed. Only Web and MCP API writes are permitted,
+with existing exact published-release, rollback, disk, isolation and coordinated
+mixed-version approval requirements intact. No new API grant is needed.
+
+Before activating this mode: merge the control-only change after required CI;
+verify the root-owned configuration and actual live read-only attestation,
+retained application rollback images, restricted identity, observer timer and
+no-op plan on the current published release. Review the exact frozen baseline
+as the operator. Keep the gate disabled if any prerequisite fails. No production
+container restart is needed for the no-op verification. An infrastructure
+cutover still requires the separate recovery and live-acceptance steps below.
+Remove the transition pin only through that accepted cutover.
+
+
 **Production checkpoint (2026-11-30, v0.2.3):** all release checks passed and
 Web/MCP were independently upgraded through the operator-authorized Coolify
 application API, preserving the original database container and rollback
@@ -168,10 +201,11 @@ images. The combined infrastructure resource still owns its legacy app and
 does not provide the independent auth-templates service. Its legacy images
 lack the required component/revision labels. The installed SSH command
 rejects the new plan command; do not mistake that rejection for a build
-failure. The root-owned component gate remains disabled. Completing
-infrastructure acceptance, independent recovery-key custody, observer
-attestation and rollback validation is required before replacing that SSH
-entrypoint. Do not mark the pending infrastructure paths as deployed merely
+failure. The root-owned component gate remains disabled. Normal independent
+infrastructure activation requires infrastructure acceptance, independent
+recovery-key custody, observer attestation and rollback validation. The
+explicitly reviewed frozen-infrastructure application-only mode above is a
+separate transition, not a substitute for those cutover checks. Do not mark the pending infrastructure paths as deployed merely
 because both application containers run the current release.
 
 GitHub Actions uses the existing restricted SSH deployment identity to run
@@ -195,9 +229,10 @@ and volume allowlist at `/etc/chesscoachpal-release/components.json`
 mirror at `/var/lib/chesscoachpal-deploy/repository.git`, and disabled
 observer service/timer templates in the same root-owned script directory.
 The disabled gate was executed under the restricted release identity and
-correctly refused to deploy. Do not activate the observer or replace the
-existing forced SSH entrypoint until the accepted split installation,
-least-privilege application credentials and verified rollback are ready.
+correctly refused to deploy. Do not activate the observer or replace the existing forced SSH entrypoint
+until either the accepted split installation or the separately reviewed
+frozen-infrastructure application-only mode, least-privilege application
+credentials and verified rollback are ready.
 The broad operator setup token is never exposed to the release user.
 
 ### Operator-selected project-scoped deployment credential

@@ -45,6 +45,36 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(snapshot["components"]["mcp"]["sha"],"1"*40)
         self.assertEqual(snapshot["components"]["mcp"]["containers"][0]["runtime"],"Bun 1.4.5")
         self.assertEqual(snapshot["components"]["web"]["product_version"],"0.2.1")
+    def test_frozen_legacy_requires_exact_runtime(self):
+        old="2"*40
+        project=self.config["resources"]["infrastructure"]
+        roles=("app","db","auth","rest","storage","gateway")
+        expected={role:{} for role in roles}
+        self.config["services"]["infrastructure"]=expected
+        pins={}
+        self.ids[project]=[]
+        for i,role in enumerate(roles,1):
+            cid="legacy-"+role
+            image="sha256:"+str(i)*64
+            volumes=self.config["persistent_volumes"].get(role,{})
+            self.ids[project].append(cid)
+            pin={"id":str(i)*64,"image_id":image,
+                 "image_ref":"legacy:"+old if role=="app" else "fixture:1","started_at":"time"}
+            pins[role]=pin
+            self.rows[cid]={**pin,"running":True,"health":"healthy","service":role,
+                "project":project,"application_uuid":project,"managed":"true",
+                "mounts":[{"destination":k,"name":v,"type":"volume"} for k,v in volumes.items()]}
+        self.config["frozen_legacy_infrastructure"]={"actual_sha":old,"reviewed_sha":"3"*40,
+            "schema_contract_sha256":"a"*64,"containers":pins}
+        snap=self.collect()
+        infra=snap["components"]["infrastructure"]
+        self.assertEqual(infra["topology"],"frozen-legacy-combined")
+        self.assertEqual(infra["sha"],old)
+        self.rows["legacy-db"]["started_at"]="changed"
+        with self.assertRaises(G.Refused):self.collect()
+        self.rows["legacy-db"]["started_at"]="time"
+        self.rows["legacy-db"]["mounts"][0]["name"]="wrong"
+        with self.assertRaises(G.Refused):self.collect()
     def test_volume_mismatch(self):
         self.rows["container-db"]["mounts"][0]["name"]="unexpected"
         with self.assertRaises(G.Refused):self.collect()
