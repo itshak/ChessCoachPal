@@ -127,7 +127,7 @@ test("PARITY:PARITY-professional-private-report-audience explicitly approves a s
    await page.setViewportSize({width:320,height:820});
    await page.goto("/students/"+studentId+"#student-reports");
    await page.getByText("Learner report preview",{exact:true}).click();
-   const panel=page.locator("details").filter({hasText:"Learner report preview"});
+   const panel=page.locator('[data-scope="collapsible"][data-part="root"]').filter({has:page.getByRole("button",{name:"Learner report preview",exact:true})});
    await panel.getByRole("button",{name:"Saved private reports",exact:true}).click();
    await panel.getByRole("region",{name:"Saved private reports"}).getByRole("button",{name:/Synthetic audience school/}).click();
    const access=panel.getByRole("region",{name:"Report access"});

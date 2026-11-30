@@ -110,7 +110,7 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
   await page.setViewportSize({width:320,height:820});
   await page.goto("/students/"+studentId+"#student-reports");
   await page.getByText("Learner report preview",{exact:true}).click();
-  const panel=page.locator("details").filter({hasText:"Learner report preview"});
+  const panel=page.locator('[data-scope="collapsible"][data-part="root"]').filter({has:page.getByRole("button",{name:"Learner report preview",exact:true})});
   await expect(panel.getByLabel("Workplace")).toBeEnabled();
   await panel.getByLabel("Workplace").selectOption(workplaceId);
   await panel.getByLabel("From date").fill(from);
@@ -183,7 +183,7 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
   try{
   const reopened=await reopenContext.newPage();
   await reopened.goto("/students/"+studentId+"#student-reports");
-  const reopenPanel=reopened.locator("details").filter({hasText:"Learner report preview"});
+  const reopenPanel=reopened.locator('[data-scope="collapsible"][data-part="root"]').filter({has:reopened.getByRole("button",{name:"Learner report preview",exact:true})});
   await reopened.getByText("Learner report preview",{exact:true}).click();
   await expect(reopenPanel.getByRole("button",{name:"Saved private reports",exact:true})).toBeEnabled();
   let failedList:string|null=null;

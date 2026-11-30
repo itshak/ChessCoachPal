@@ -129,7 +129,7 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
     await page.getByRole("button",{name:"Back",exact:true}).click();
     await expect(queue).toBeVisible();
     if(homeViewport)await page.setViewportSize(homeViewport);
-    await queue.locator("details>summary").click();
+    await queue.getByRole("button",{name:"Coaching date",exact:true}).click();
     await queue.getByLabel("Coaching date").fill(date);
     await queue.getByRole("button",{name:"Show lessons"}).click();
     await expect(page).toHaveURL(new RegExp("date="+date));

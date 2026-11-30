@@ -82,7 +82,7 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     await expect(page.getByText(firstStudentName,{exact:true})).toBeVisible();
     await expect(page.getByText(secondStudentName,{exact:true})).toHaveCount(0);
     await page.goto("/dashboard");
-    await page.locator("summary").filter({hasText:"Administration"}).click();
+    await page.getByRole("button",{name:"Administration",exact:true}).click();
     await expect(page.getByText(firstStudentName,{exact:true})).toBeVisible();
     await expect(page.getByText(secondStudentName,{exact:true})).toHaveCount(0);
     await page.goto("/coaching#coaching-admin");

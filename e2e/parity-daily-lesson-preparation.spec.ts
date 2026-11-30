@@ -164,7 +164,7 @@ test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and record
     const queue=page.getByRole("region",{name:"Coaching today"});
     await expect(queue.getByLabel("Coaching date")).toHaveValue(day(0));
     const quietReviews=page.locator(".ccp-quiet-reviews");
-    if(await quietReviews.count()&&!(await page.getByRole("region",{name:"Homework to review"}).isVisible()))await quietReviews.locator("summary").click();
+    if(await quietReviews.count()&&!(await page.getByRole("region",{name:"Homework to review"}).isVisible()))await quietReviews.locator('[data-scope="collapsible"][data-part="trigger"]').click();
     await expect(page.getByRole("region",{name:"Homework to review"})).toBeVisible();
     await page.goto("/dashboard?date="+date);
     await expect(queue.getByLabel("Coaching date")).toHaveValue(date);

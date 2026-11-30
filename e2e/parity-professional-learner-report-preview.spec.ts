@@ -133,7 +133,7 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
   await page.setViewportSize({width:320,height:820});
   await page.goto("/students/"+studentId+"#student-reports");
   await page.getByText("Learner report preview",{exact:true}).click();
-  const panel=page.locator("details").filter({hasText:"Learner report preview"});
+  const panel=page.locator('[data-scope="collapsible"][data-part="root"]').filter({has:page.getByRole("button",{name:"Learner report preview",exact:true})});
   await expect(panel).toContainText("Private to you. This preview does not save, publish, or share anything.");
   await expect(panel.getByLabel("Workplace")).toHaveValue("");
   await expect(panel.getByLabel("Workplace")).toBeEnabled();
