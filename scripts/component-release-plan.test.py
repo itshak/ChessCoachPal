@@ -15,7 +15,9 @@ class SelectionTests(unittest.TestCase):
     def test_boundaries(self):
         for path,expected in (
             ("docs/CHANGE.md",set()),
+            (".gitignore",set()),
             ("scripts/component-release-gate.py",set()),
+            ("scripts/ark-ui-foundation-audit.mjs",set()),
             ("scripts/configure-coolify-components.test.py",set()),
             ("services/mcp/e2e/playwright.config.ts",set()),
             ("services/mcp/signed-rehearsal.mjs",set()),
@@ -49,6 +51,8 @@ class SelectionTests(unittest.TestCase):
                 self.assertFalse(out["web"]["affected"])
                 self.assertTrue(out["mcp"]["affected"])
                 self.assertFalse(out["infrastructure"]["affected"])
+                audit=commit("scripts/ark-ui-foundation-audit.mjs")
+                self.assertFalse(any(v["affected"] for v in m.plan(audit,dict.fromkeys(m.COMPONENTS,c)).values()))
                 d=commit("docker-compose.infrastructure.yml")
                 self.assertTrue(m.plan(d,dict.fromkeys(m.COMPONENTS,c))["infrastructure"]["requires_explicit_approval"])
                 self.assertTrue(m.plan(a,dict.fromkeys(m.COMPONENTS,d))["web"]["affected"])

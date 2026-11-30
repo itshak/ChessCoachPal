@@ -161,6 +161,19 @@ this script for a running or domain-assigned resource.
 
 ### Selective published-release hook
 
+**Production checkpoint (2026-11-30, v0.2.3):** all release checks passed and
+Web/MCP were independently upgraded through the operator-authorized Coolify
+application API, preserving the original database container and rollback
+images. The combined infrastructure resource still owns its legacy app and
+does not provide the independent auth-templates service. Its legacy images
+lack the required component/revision labels. The installed SSH command
+rejects the new plan command; do not mistake that rejection for a build
+failure. The root-owned component gate remains disabled. Completing
+infrastructure acceptance, independent recovery-key custody, observer
+attestation and rollback validation is required before replacing that SSH
+entrypoint. Do not mark the pending infrastructure paths as deployed merely
+because both application containers run the current release.
+
 GitHub Actions uses the existing restricted SSH deployment identity to run
 `plan TAG SHA` followed by `deploy TAG SHA`. The server verifies the exact
 published release, main ancestry, per-component deployed source revisions,

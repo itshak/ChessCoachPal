@@ -13,6 +13,7 @@ class GateTests(unittest.TestCase):
     def test_command(self):
         sha="1"*40
         self.assertEqual(g.parse_command("deploy v0.2.2 "+sha),("deploy","v0.2.2",sha))
+        self.assertEqual(g.parse_command("plan v0.2.2 "+sha),("plan","v0.2.2",sha))
         self.assertEqual(g.parse_command("status"),("status",None,None))
         for s in ["deploy main "+sha,"deploy v0.2.2 abc","deploy v0.2.2 "+sha+" web","deploy infrastructure","rollback web","status; id","deploy v0.2.2  "+sha]:
             with self.assertRaises(g.Refused):g.parse_command(s)

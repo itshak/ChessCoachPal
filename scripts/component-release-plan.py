@@ -15,7 +15,7 @@ SHA = re.compile(r"[0-9a-f]{40}")
 
 def affected(path):
     if path.startswith(("docs/", "openspec/", ".github/", "e2e/", "services/mcp/e2e/")) or path in (
-        "README.md", "CHANGELOG.md", "AGENTS.md", "LICENSE",
+        "README.md", "CHANGELOG.md", "AGENTS.md", "LICENSE", ".gitignore",
     ):
         return set()
     if path.endswith((".test.ts", ".test.tsx", ".test.mjs", ".test.py", ".spec.ts", ".spec.tsx")):
@@ -29,7 +29,8 @@ def affected(path):
         "scripts/configure-coolify-components.py", "scripts/rehearse-independent-runtime.sh",
         "scripts/check-independent-compose.sh", "scripts/check-coolify-compose.sh",
         "scripts/mcp-website-parity.json", "scripts/build-workspace-review-index.mjs",
-        "scripts/coolify-release-gate.py", "services/mcp/signed-rehearsal.mjs",
+        "scripts/coolify-release-gate.py", "scripts/ark-ui-foundation-audit.mjs",
+        "services/mcp/signed-rehearsal.mjs",
         "services/mcp/smoke.mjs",
     }:
         return set()
