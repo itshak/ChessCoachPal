@@ -6,6 +6,21 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
+## [0.2.3] - 2026-11-30
+
+### Changed
+- Standardize the production interactive foundation on shared Ark UI controls, disclosures, record creation and editing dialogs, and confirmation/prompt surfaces.
+- Replace the empty Students instructions with a direct plus/Add Student action in all three locales. Keep the directory mounted while creating a learner, protect unsaved drafts, and open the created record after a successful save.
+- Apply the shared record-dialog pattern to contacts, payers, workplace/group creation and material creation/correction. Preserve dedicated workspaces for complex coaching and import operations.
+- Use native form semantics through Ark Field for ordinary selectors, date/time entry, and autofill; no new UI library or database migration.
+
+### Fixed
+- Keep the student's accessible profile heading separate from the rename action, including on narrow screens.
+- Update browser regression coverage to target the actual Ark dialogs and disclosures while retaining business warning, parity, and data-preservation assertions.
+
+### Verification
+- Release only after exact-candidate CI, authenticated browser tests, independent Web/MCP acceptance, Compose, security and restore checks. Live review remains separate from automated acceptance.
+
 ## [0.2.2] - 2026-11-29
 
 ### Changed

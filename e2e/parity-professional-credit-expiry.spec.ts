@@ -113,7 +113,7 @@ test("PARITY:PARITY-professional-credit-expiry reads exact active issued package
   expect((await page.request.get(route(first)+"&workplaceId="+other)).status()).toBe(400);
   await page.setViewportSize({width:320,height:820});
   await page.goto("/dashboard");
-  await page.locator(".ccp-quiet-reviews summary").click();
+  await page.locator(".ccp-quiet-reviews [data-scope=\"collapsible\"][data-part=\"trigger\"]").click();
   const region=page.getByRole("region",{name:"Prepaid packages nearing expiry"});
   await expect(region.getByRole("listitem")).toHaveCount(0);
   await region.getByRole("link",{name:"Review upcoming package expiries"}).focus();

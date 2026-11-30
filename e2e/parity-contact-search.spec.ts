@@ -71,7 +71,7 @@ test("PARITY: owned display-name contact search preserves homonyms, redaction an
  const held=new Promise<void>(r=>{release=r;});
  const firstRequested=new Promise<void>(r=>{requested=r;});
  const firstDelivered=new Promise<void>(r=>{responseDelivered=r;});
- const form=page.getByRole("heading",{name:"Edit contact"}).locator("..");
+ const form=page.getByRole("dialog",{name:"Edit contact",exact:true});
  const kind=form.locator("select").filter({has:page.locator('option[value="organization"]')});
  const emailField=form.locator('input[type="email"]');
  const firstPath="/api/contacts/"+personId;

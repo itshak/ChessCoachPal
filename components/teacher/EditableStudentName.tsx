@@ -74,8 +74,8 @@ export function EditableStudentName({
   }
 
   return (
-    <h1 className="text-2xl font-bold inline-flex items-center gap-2">
-      <bdi dir="auto">{initialName}</bdi>
+    <div className="flex min-w-0 items-center gap-2">
+      <h1 className="min-w-0 text-2xl font-bold break-words"><bdi dir="auto">{initialName}</bdi></h1>
       <ArkButton
         type="button"
         onClick={() => {
@@ -84,7 +84,7 @@ export function EditableStudentName({
         }}
         aria-label={t("editStudentName")}
         title={t("editName")}
-        className="p-1 rounded-md text-muted hover:text-foreground hover:bg-surface-dim transition-colors cursor-pointer"
+        className="shrink-0 p-1 rounded-md text-muted hover:text-foreground hover:bg-surface-dim transition-colors cursor-pointer"
       >
         <svg
           width="16"
@@ -101,6 +101,6 @@ export function EditableStudentName({
           <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
         </svg>
       </ArkButton>
-    </h1>
+    </div>
   );
 }
