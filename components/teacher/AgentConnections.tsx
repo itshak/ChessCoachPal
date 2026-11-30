@@ -1,9 +1,11 @@
 "use client";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton} from "@/components/ui/ark-controls";
 import { useCallback, useEffect, useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 type Grant = { id:string;client_id:string;scopes:string;created_at:string };
 export function AgentConnections() {
+ const confirmAction=useConfirm();
   const t=useTranslations("agentConnections"),locale=useLocale();
   const [rows,setRows]=useState<Grant[]>([]);
   const [error,setError]=useState("");
@@ -19,7 +21,7 @@ export function AgentConnections() {
   },[t]);
   useEffect(()=>{void reload();},[reload]);
   async function revoke(id:string) {
-    if (!window.confirm(t("revokeConfirm"))) return;
+    if (!(await confirmAction({message:t("revokeConfirm")}))) return;
     setBusy(id);
     try {
       const r=await fetch("/api/agent/connections",{

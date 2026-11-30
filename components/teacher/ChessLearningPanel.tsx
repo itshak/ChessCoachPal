@@ -1,5 +1,6 @@
 "use client";
 
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -36,6 +37,7 @@ async function command<T>(action:string,body:Record<string,unknown>={}):Promise<
  * suggestions; MCP is only allowed to propose, never to call approve/update.
  */
 export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStudentId?:string;workplaceId?:string|null}) {
+ const confirmAction=useConfirm();
   const t=useTranslations("chessLearning"),locale=useLocale();
   const toUserError=useLocalizedApiError();
   const [students,setStudents]=useState<Student[]>([]);
@@ -160,7 +162,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
   }
   async function addLink(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(!materialId)return;
-    if(!window.confirm(t("attachConfirm")))return;
+    if(!(await confirmAction({message:t("attachConfirm")})))return;
     await run(async()=>{
       await command("materials.links.create",{
         materialId,...(target==="session"?{sessionId}:{studentId}),
@@ -184,7 +186,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
       const preview=await command<{evidencePreserved:boolean;explanation:string}>(
         "materials.links.unlinkImpact",{linkId:link.id});
       if(!preview.evidencePreserved||
-         !window.confirm(t("unlinkConfirm")))return;
+         !(await confirmAction({message:t("unlinkConfirm")})))return;
       await command("materials.links.unlink",{
         linkId:link.id,expectedRevision:link.revision,confirmed:true,
       });

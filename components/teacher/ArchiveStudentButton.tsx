@@ -1,5 +1,6 @@
 "use client";
 
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
 import {useTranslations} from "next-intl";
@@ -39,6 +40,7 @@ async function gateway<T>(action:string,args:Record<string,unknown>):Promise<T>{
 export function ArchiveStudentButton({
  studentId,studentName,archived,
 }:{studentId:string;studentName:string;archived:boolean}){
+ const confirmAction=useConfirm();
  const router=useRouter();
  const t=useTranslations("studentArchive");
  const {showToast}=useToast();
@@ -72,8 +74,8 @@ export function ArchiveStudentButton({
  };
  const commit=async()=>{
   if(!preview||reason.trim().length<8)return;
-  if(!archived&&(!preview.canArchive||!window.confirm(t("archiveWarning"))))return;
-  if(archived&&!window.confirm(t("reactivateWarning")))return;
+  if(!archived&&(!preview.canArchive||!(await confirmAction({message:t("archiveWarning")}))))return;
+  if(archived&&!(await confirmAction({message:t("reactivateWarning")})))return;
   setBusy(true);
   try{
    const payload={

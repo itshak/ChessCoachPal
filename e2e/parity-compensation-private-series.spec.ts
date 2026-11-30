@@ -97,8 +97,11 @@ test("PARITY: private recurring coach terms use the proven root and actual non-U
  await panel.getByLabel("Prospective start date").fill(day);
  await panel.getByLabel("End date (inclusive)").fill(later);
  const termRequest=page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname===uri);
- page.once("dialog",dialog=>{expect(dialog.message()).toContain(first.slice(0,8));return dialog.accept();});
  await panel.getByRole("button",{name:"Confirm series terms"}).press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await expect(approval).toContainText(first.slice(0,8));
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  const termPayload=(await termRequest).postDataJSON();
  await expect(panel.getByRole("status")).toContainText("No earning was posted");
  expect((await run("ccp_finance_ledger_list",{})).obligations).toEqual([]);
@@ -137,8 +140,11 @@ test("PARITY: private recurring coach terms use the proven root and actual non-U
   firstAckDropped=true;await route.abort();
  });
  const sent=page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname===uri);
- page.once("dialog",dialog=>{expect(dialog.message()).toContain(taught);return dialog.accept();});
  await panel.getByRole("button",{name:"Approve this coach earning"}).press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await expect(approval).toContainText(taught);
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  const immutable=(await sent).postDataJSON();
  expect(immutable).toMatchObject({privateSeriesId:first,sessionId:occurrence.id,taughtOn:taught});
  const retry=panel.getByRole("button",{name:"Retry identical approval"});
@@ -171,8 +177,10 @@ test("PARITY: private recurring coach terms use the proven root and actual non-U
  const winner=(await run("ccp_compensation_private_series_confirm",competing)).term;
  expect((await call("ccp_compensation_private_series_confirm",{...competing,...key()})).error?.code)
   .toBe("PRIVATE_SERIES_TERMS_OVERLAP");
- page.once("dialog",dialog=>dialog.accept());
  await createTerms.press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  await expect(panel.getByRole("alert")).toContainText("Another approval now overlaps these dates");
  await expect(retry).toHaveCount(0);
  await expect(rootReview).toBeEnabled();
@@ -201,8 +209,10 @@ test("PARITY: private recurring coach terms use the proven root and actual non-U
  const inactive={...competing,billingAccountId:retiring.id,from:later,to:later,...key()};
  expect((await call("ccp_compensation_private_series_confirm",inactive)).error?.code)
   .toBe("PRIVATE_SERIES_PAYER_UNAVAILABLE");
- page.once("dialog",dialog=>dialog.accept());
  await createTerms.press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  await expect(panel.getByRole("alert")).toContainText("The billing account is no longer available");
  await expect(retry).toHaveCount(0);
  await rootReview.press("Enter");

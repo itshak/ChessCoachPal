@@ -1,4 +1,5 @@
 "use client";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
@@ -13,6 +14,7 @@ async function json<T>(path:string,init?:RequestInit):Promise<T>{
  return data as T;
 }
 export function ExactSponsorPanel({workplaceId,onSaved}:{workplaceId:string;onSaved:()=>void}){
+ const confirmAction=useConfirm();
  const t=useTranslations("exactSponsor"),locale=useLocale();
  const [day,setDay]=useState(""),[lesson,setLesson]=useState(""),[student,setStudent]=useState(""),[payer,setPayer]=useState("");
  const [lessons,setLessons]=useState<{key:string;items:Lesson[]}|null>(null),[review,setReview]=useState<Review|null>(null);
@@ -67,7 +69,7 @@ export function ExactSponsorPanel({workplaceId,onSaved}:{workplaceId:string;onSa
    }else{setPending(true);setError(t("uncertain"));}
   }finally{inFlight.current=false;setBusy(false);}
  }
- function approve(archive=false){
+ async function approve(archive=false){
   if(locked||inFlight.current||!ready||!selected)return;
   const amount=Number(rate);
   if(archive&&!active)return;
@@ -76,8 +78,8 @@ export function ExactSponsorPanel({workplaceId,onSaved}:{workplaceId:string;onSa
   const details={lesson:ready.title+" · "+time+" · "+ready.sessionId.slice(0,8),day:ready.day,
    student:selected.name+" · "+selected.id.slice(0,8),
    payer:selectedPayer?selectedPayer.name+" · "+selectedPayer.id.slice(0,8):"",currency:ready.currency,amount};
-  if(!window.confirm(archive?t("archiveConfirm",{lesson:details.lesson,day:details.day,student:details.student}):
-    t("confirm",{...details,model:t(model as "per_session"|"per_student"|"hourly")})+"\n\n"+t("willHold")))return;
+  if(!(await confirmAction({message:archive?t("archiveConfirm",{lesson:details.lesson,day:details.day,student:details.student}):
+    t("confirm",{...details,model:t(model as "per_session"|"per_student"|"hourly")})+"\n\n"+t("willHold")})))return;
   const base={idempotencyKey:crypto.randomUUID(),confirmed:true};
   attempt.current=JSON.stringify(archive&&active?
    {...base,action:"archive",agreementId:active.id,expectedRevision:active.revision}:

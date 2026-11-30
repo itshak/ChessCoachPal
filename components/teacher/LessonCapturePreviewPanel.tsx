@@ -1,5 +1,6 @@
 "use client";
 
+import {RadioGroup} from "@ark-ui/react/radio-group";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -523,16 +524,16 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
                 {t("recoveryReviewHistory",{name:learner.name})}
               </a>)}
           </div>}
-          {canChooseCompleted&&<fieldset className="space-y-1">
-            <legend className="text-sm font-semibold">{t("completedRecoveryMode")}</legend>
-            {(["scheduled","completed"] as const).map(kind=><label key={kind} className="flex items-center gap-2 text-sm">
-              <ArkInput type="radio" name="archived-recovery-kind" checked={recoveryKind===kind} disabled={busy||recoveryLocked} onChange={()=>{
-                if(completedPhaseRef.current!=="idle"||recoveryUnconfirmed)return;
-                setRecoveryKind(kind);setRecoveryPreview(null);setRecoveryApproved(false);recoveryKeyRef.current=null;
-              }}/>
-              {t(kind==="scheduled"?"scheduledRecoveryChoice":"completedRecoveryChoice")}
-            </label>)}
-          </fieldset>}
+          {canChooseCompleted&&<RadioGroup.Root className="space-y-1" value={recoveryKind} name="archived-recovery-kind" disabled={busy||recoveryLocked} onValueChange={e=>{
+             if(completedPhaseRef.current!=="idle"||recoveryUnconfirmed||!(e.value==="scheduled"||e.value==="completed"))return;
+             setRecoveryKind(e.value);setRecoveryPreview(null);setRecoveryApproved(false);recoveryKeyRef.current=null;
+           }}>
+            <RadioGroup.Label className="text-sm font-semibold">{t("completedRecoveryMode")}</RadioGroup.Label>
+            {(["scheduled","completed"] as const).map(kind=><RadioGroup.Item key={kind} value={kind} className="ccp-radio-item">
+              <RadioGroup.ItemHiddenInput className="ccp-ark-radio-input" style={{position:"static",clip:"auto",clipPath:"none",overflow:"visible",width:"18px",height:"18px",margin:0,padding:0,border:undefined,whiteSpace:"normal"}}/>
+              <RadioGroup.ItemText>{t(kind==="scheduled"?"scheduledRecoveryChoice":"completedRecoveryChoice")}</RadioGroup.ItemText>
+            </RadioGroup.Item>)}
+          </RadioGroup.Root>}
           {recoveryKind==="completed"&&canChooseCompleted&&reviewedRecoveryWorkplace&&
             <CompletedArchivedRecoveryPanel workplace={reviewedRecoveryWorkplace} learners={exactRecoveryLearners}
               title={title.trim()} localStart={localStart} durationMinutes={duration}

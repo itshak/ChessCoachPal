@@ -1,4 +1,5 @@
 "use client";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState} from "react";
 import {useTranslations} from "next-intl";
@@ -15,6 +16,7 @@ const selectClass="w-full max-w-md min-w-0 rounded-lg border border-border bg-su
 export function EventPortalInvitationPanel({eventId,workplaceId,studentIds}:{
   eventId:string;workplaceId:string|null;studentIds:string[];
 }){
+ const confirmAction=useConfirm();
   const t=useTranslations("eventPortalInvites");
   const [grants,setGrants]=useState<Grant[]>([]);
   const [invites,setInvites]=useState<Invite[]>([]);
@@ -47,7 +49,7 @@ export function EventPortalInvitationPanel({eventId,workplaceId,studentIds}:{
     return contacts.find(c=>c.id===grant?.contactId)?.displayName??t("unknownContact");
   };
   async function create(){
-    if(busy||!grantId||!window.confirm(t("confirmInvite")))return;
+    if(busy||!grantId||!(await confirmAction({message:t("confirmInvite")})))return;
     setBusy(true);setError("");setNotice("");
     try{
       const r=await fetch(`/api/events/${eventId}/portal-invitations`,{
@@ -59,7 +61,7 @@ export function EventPortalInvitationPanel({eventId,workplaceId,studentIds}:{
     }catch{setError(t("saveFailed"));}finally{setBusy(false);}
   }
   async function revoke(invite:Invite){
-    if(busy||invite.revokedAt||!window.confirm(t("confirmRevoke")))return;
+    if(busy||invite.revokedAt||!(await confirmAction({message:t("confirmRevoke")})))return;
     setBusy(true);setError("");setNotice("");
     try{
       const r=await fetch(`/api/events/${eventId}/portal-invitations/${invite.id}`,{

@@ -1,3 +1,4 @@
+import {AddStudentDialog} from "@/components/teacher/AddStudentForm";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
@@ -383,7 +384,7 @@ export default async function DashboardPage({ searchParams }: {
           <Link href="/students" className="text-sm text-primary hover:underline">{t("viewAll")}</Link>
         </div>
         {!students.length ? (
-          <Card><p className="text-sm text-muted">{t("addFirstStudent")}</p></Card>
+          <AddStudentDialog empty returnHref="/students"/>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 min-w-0">
             {students.map(student => (

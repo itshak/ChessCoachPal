@@ -1,5 +1,6 @@
 "use client";
 
+import {RadioGroup} from "@ark-ui/react/radio-group";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -147,14 +148,15 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
     <div className="space-y-2">
       <h3 className="font-semibold">{t("assignments")} <span className="text-sm text-muted">({total})</span></h3>
       {assignments.length===0&&<p className="text-sm text-muted">{t("noHomework")}</p>}
+      <RadioGroup.Root value={selected} name="activeAssignment" className="space-y-2" aria-label={t("assignments")} onValueChange={e=>setSelected(e.value??"")}>
       {assignments.map(a=>{
         const lastAttempt=[...(a.assignment_attempts||[])].sort((x,y)=>y.recorded_at.localeCompare(x.recorded_at))[0];
         const lastReview=[...(a.assignment_reviews||[])].sort((x,y)=>y.reviewed_at.localeCompare(x.reviewed_at))[0];
         return <div key={a.id} className="rounded-lg border border-border p-3 space-y-1">
-          <label className="flex items-start gap-2 text-sm">
-            <ArkInput type="radio" name="activeAssignment" value={a.id} checked={selected===a.id} onChange={()=>setSelected(a.id)}/>
-            <strong><bdi dir="auto">{a.learning_materials?.title||t("materialUnavailable")}</bdi></strong>
-          </label>
+          <RadioGroup.Item value={a.id} className="ccp-radio-item">
+            <RadioGroup.ItemHiddenInput className="ccp-ark-radio-input" style={{position:"static",clip:"auto",clipPath:"none",overflow:"visible",width:"18px",height:"18px",margin:0,padding:0,border:undefined,whiteSpace:"normal"}}/>
+            <RadioGroup.ItemText><strong><bdi dir="auto">{a.learning_materials?.title||t("materialUnavailable")}</bdi></strong></RadioGroup.ItemText>
+          </RadioGroup.Item>
           <p className="text-xs text-muted">{t("typeDue",{
               kind:a.learning_materials?.kind?kindLabel(a.learning_materials.kind):t("unknown"),
               date:a.due_on?new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"UTC"})
@@ -168,6 +170,7 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
           {lastReview?.feedback&&<p className="text-sm whitespace-pre-wrap" dir="auto">{t("feedbackLine",{text:lastReview.feedback})}</p>}
         </div>;
       })}
+      </RadioGroup.Root>
     </div>
     {selected&&<div className="grid gap-4 md:grid-cols-2">
       <form onSubmit={attempt} className="rounded-xl border border-border p-3 space-y-2">

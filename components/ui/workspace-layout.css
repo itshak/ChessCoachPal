@@ -172,3 +172,8 @@
 }
 .ccp-empty-create-link{display:flex;align-items:center;gap:8px;border-width:1px;border-radius:8px;font-weight:600;}
 .ccp-empty-create-link:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px;}
+
+.ccp-record-dialog-wide{width:min(100%,760px);}
+/* Nested discard/approval dialogs sit above the record editor. */
+.ccp-confirm-positioner{z-index:111;}
+.ccp-dialog-backdrop:has(+ .ccp-confirm-positioner){z-index:110;}

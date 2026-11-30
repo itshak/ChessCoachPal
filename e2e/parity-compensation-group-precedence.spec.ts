@@ -60,9 +60,11 @@ test("PARITY: workplace coach estimates respect a frozen effective group without
  await panel.getByLabel("Period end",{exact:true}).fill(day);
  await panel.getByLabel("Completed lesson UUID (blank for fixed monthly amount)",{exact:true}).fill(groupSessionId);
  await panel.getByRole("spinbutton",{name:"Amount in minor currency units",exact:false}).fill("10000");
- page.once("dialog",d=>void d.accept());
  const response=page.waitForResponse(res=>res.url().endsWith("/api/finance-ledger/obligations")&&res.request().method()==="POST");
  await panel.locator('form').getByRole("button",{name:"Review and confirm",exact:true}).press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  const denial=await response;
  expect(denial.status(),await denial.text()).toBe(409);
  expect((await denial.json()).code).toBe("GROUP_AGREEMENT_REVIEW_REQUIRED");

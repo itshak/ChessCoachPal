@@ -1,5 +1,8 @@
 "use client";
 
+import {RecordDialog} from "@/components/ui/record-dialog";
+import {useConfirm} from "@/components/ui/confirm-dialog";
+import {Button} from "@/components/ui/button";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -34,7 +37,9 @@ function StoredPosition({fen,label}:{fen:string;label:string}){
 }
 export function LearningMaterialsCatalog(){
   const t=useTranslations("materialCatalog"),nav=useTranslations("nav"),common=useTranslations("common");
-  const toUserError=useLocalizedApiError();
+  const toUserError=useLocalizedApiError(),confirm=useConfirm(),views=useTranslations("workspaceViews");
+  const editorOrigin=useRef<HTMLElement|null>(null);
+  const [editorDirty,setEditorDirty]=useState(false);
   const labels:Record<MaterialKind,string>={
     game:t("kindGame"),puzzle:t("kindPuzzle"),drill:t("kindDrill"),
     study_chapter:t("kindChapter"),external_link:t("kindExternal")
@@ -126,7 +131,8 @@ export function LearningMaterialsCatalog(){
   function changeLibraryView(v:LibraryView){detailSequence.current++;setDetailLoading(false);selectedRef.current=null;setSelectedId(null);setScopedDetail(null);setOffset(0);setCursor(null);setLibraryView(v);setMobileDetail(false);}
   function refreshLibrary(){setCursor(null);setLibraryRefresh(n=>n+1);setError("");}
   function beginEdit(material:Material){
-    setFormOpen(true);setDetailOpen(true);setMobileDetail(true);
+    editorOrigin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setEditorDirty(false);
+    setFormOpen(true);
     setEditing({id:material.id,revision:material.revision});
     setKind(material.kind);setTitle(material.title);setDescription(material.description);
     setSourceUrl(material.source_url??"");
@@ -224,7 +230,7 @@ export function LearningMaterialsCatalog(){
       if(!response.ok)throw new Error(toUserError(data, t("createError")));
       setStatus(editing?t("corrected"):t("saved"));
       if(data?.material?.id){setSelectedId(data.material.id);selectedRef.current=data.material.id;if(scoped)setScopedDetail(data.material);}
-      setEditing(null);setFormOpen(false);
+      setEditing(null);setFormOpen(false);setEditorDirty(false);setDetailOpen(true);setMobileDetail(true);
       setTitle("");setDescription("");setPgn("");setFen("");setInstructions("");
       setSourceUrl("");setStudyId("");setChapterId("");setThemes("");setSolution("");
       await load();
@@ -232,48 +238,21 @@ export function LearningMaterialsCatalog(){
     finally{setBusy(false);}
   }
   const reviewOpen=Boolean(formOpen||relationSource||archivePreview||busy);
-  const detail=<div className="space-y-4 ccp-material-detail">
-    {archivePreview&&<div className="rounded-xl border border-border p-4 space-y-2" aria-label={t("archiveAria")}>
-      <h3 className="font-semibold">{t("archivePreview",{name:archivePreview.title})}</h3>
-      <p className="text-sm text-muted">{t("archiveImpact",{
-      assignments:archivePreview.assignmentCount,relations:archivePreview.relationshipCount})}</p>
-      {!archivePreview.canArchive&&<p role="alert" className="text-sm text-red-500">{t("archiveBlocked")}</p>}
-      <div className="flex gap-2">
-        <ArkButton type="button" className={button} disabled={busy||!archivePreview.canArchive} onClick={()=>{void changeMaterialLifecycle(archivePreview.materialId,archivePreview.revision,"archive");}}>{t("confirmArchive")}</ArkButton>
-        <ArkButton type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>setArchivePreview(null)}>{t("cancel")}</ArkButton>
-      </div>
-    </div>}
-    {relationSource&&<form onSubmit={changeRelation} className="rounded-xl border border-border p-4 space-y-3" aria-label={t("relationshipsAria")}>
-      <h3 className="font-semibold">{t("relationshipsTitle",{name:relationSource.title})}</h3>
-      <p className="text-xs text-muted">{t("relationshipsHint")}</p>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-sm">{t("operation")}
-          <ArkSelect className={field} value={relationAction} onChange={e=>setRelationAction(e.target.value as "link"|"unlink")}>
-            <option value="link">{t("link")}</option><option value="unlink">{t("unlink")}</option>
-          </ArkSelect>
-        </label>
-        <label className="text-sm">{t("relationship")}
-          <ArkSelect className={field} value={relationType} onChange={e=>setRelationType(e.target.value as typeof relationType)}>
-            <option value="derived_from">{t("derivedFrom")}</option>
-            <option value="extracted_from">{t("extractedFrom")}</option>
-            <option value="prerequisite">{t("prerequisite")}</option>
-          </ArkSelect>
-        </label>
-        <label className="text-sm">{t("targetMaterial")}
-          <ArkSelect className={field} required value={targetMaterialId} onChange={e=>setTargetMaterialId(e.target.value)}>
-            <option value="">{t("chooseMaterial")}</option>
-            {items.filter(m=>m.id!==relationSource.id).map(m=><option key={m.id} value={m.id}>{labels[m.kind]}: {m.title}</option>)}
-          </ArkSelect>
-        </label>
-      </div>
-      <div className="flex gap-2">
-        <ArkButton type="submit" className={button} disabled={busy||!targetMaterialId}>{relationAction==="link"?t("saveRelationship"):t("removeRelationship")}</ArkButton>
-        <ArkButton type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>{setRelationSource(null);setRelations([]);}}>{t("cancel")}</ArkButton>
-      </div>
-      <p className="text-xs text-muted">{t("existingRelations",{count:relations.length})}</p>
-    </form>}
-    {formOpen&&<form onSubmit={create} className="space-y-3">
-      <h3 className="text-lg font-semibold">{editing?t("correctMaterial"):t("addMaterial")}</h3>
+  async function closeEditor(){
+    if(busy||editorDirty&&!await confirm({message:views("leaveDraft")}))return;
+    setEditing(null);setFormOpen(false);setEditorDirty(false);
+    setTitle("");setDescription("");setPgn("");setFen("");setInstructions("");setSourceUrl("");
+    setStudyId("");setChapterId("");setThemes("");setSolution("");setStatus("");setError("");
+  }
+  function openEditor(){
+    if(reviewOpen)return;
+    editorOrigin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    setEditorDirty(false);setError("");setStatus("");setFormOpen(true);
+  }
+  const emptyCreate=!loading&&!listUnavailable&&!items.length&&!search.trim()&&!filter&&!scoped&&!showArchived;
+  const addActionClass=emptyCreate?"ccp-empty-create":"ccp-create-trigger";
+  const editor=<RecordDialog open={formOpen} title={editing?t("correctMaterial"):t("addMaterial")} busy={busy} dirty={editorDirty} wide onClose={closeEditor} finalFocusEl={()=>editorOrigin.current}>
+    <form onSubmit={create} onChangeCapture={()=>{setEditorDirty(true);}} className="ccp-record-form">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm">{t("materialType")}
           <ArkSelect className={field} value={kind} disabled={!!editing} onChange={e=>setKind(e.target.value as MaterialKind)}>
@@ -346,16 +325,53 @@ export function LearningMaterialsCatalog(){
           <ArkInput dir="ltr" className={field} maxLength={128} value={chapterId} onChange={e=>setChapterId(e.target.value)}/>
         </label>
       </div>}
-      <div className="flex gap-2">
-        <ArkButton className={button} type="submit" disabled={busy}>{busy?t("saving"):editing?t("saveCorrection"):t("saveMaterial")}</ArkButton>
-        <ArkButton className="rounded-lg border border-border px-4 py-2 text-sm" type="button" onClick={()=>{
-          setEditing(null);setFormOpen(false);setTitle("");setDescription("");setPgn("");setFen("");
-          setInstructions("");setSourceUrl("");setStudyId("");setChapterId("");
-          setThemes("");setSolution("");setStatus("");setError("");
-        }}>{editing?t("cancelCorrection"):common("cancel")}</ArkButton>
+      {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+      <div className="ccp-record-dialog-actions">
+        <Button variant="secondary" type="button" disabled={busy} onClick={closeEditor}>{editing?t("cancelCorrection"):common("cancel")}</Button>
+        <Button type="submit" disabled={busy}>{busy?t("saving"):editing?t("saveCorrection"):t("saveMaterial")}</Button>
       </div>
+    </form></RecordDialog>;
+  const detail=<div className="space-y-4 ccp-material-detail">
+    {archivePreview&&<div className="rounded-xl border border-border p-4 space-y-2" aria-label={t("archiveAria")}>
+      <h3 className="font-semibold">{t("archivePreview",{name:archivePreview.title})}</h3>
+      <p className="text-sm text-muted">{t("archiveImpact",{
+      assignments:archivePreview.assignmentCount,relations:archivePreview.relationshipCount})}</p>
+      {!archivePreview.canArchive&&<p role="alert" className="text-sm text-red-500">{t("archiveBlocked")}</p>}
+      <div className="flex gap-2">
+        <ArkButton type="button" className={button} disabled={busy||!archivePreview.canArchive} onClick={()=>{void changeMaterialLifecycle(archivePreview.materialId,archivePreview.revision,"archive");}}>{t("confirmArchive")}</ArkButton>
+        <ArkButton type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>setArchivePreview(null)}>{t("cancel")}</ArkButton>
+      </div>
+    </div>}
+    {relationSource&&<form onSubmit={changeRelation} className="rounded-xl border border-border p-4 space-y-3" aria-label={t("relationshipsAria")}>
+      <h3 className="font-semibold">{t("relationshipsTitle",{name:relationSource.title})}</h3>
+      <p className="text-xs text-muted">{t("relationshipsHint")}</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="text-sm">{t("operation")}
+          <ArkSelect className={field} value={relationAction} onChange={e=>setRelationAction(e.target.value as "link"|"unlink")}>
+            <option value="link">{t("link")}</option><option value="unlink">{t("unlink")}</option>
+          </ArkSelect>
+        </label>
+        <label className="text-sm">{t("relationship")}
+          <ArkSelect className={field} value={relationType} onChange={e=>setRelationType(e.target.value as typeof relationType)}>
+            <option value="derived_from">{t("derivedFrom")}</option>
+            <option value="extracted_from">{t("extractedFrom")}</option>
+            <option value="prerequisite">{t("prerequisite")}</option>
+          </ArkSelect>
+        </label>
+        <label className="text-sm">{t("targetMaterial")}
+          <ArkSelect className={field} required value={targetMaterialId} onChange={e=>setTargetMaterialId(e.target.value)}>
+            <option value="">{t("chooseMaterial")}</option>
+            {items.filter(m=>m.id!==relationSource.id).map(m=><option key={m.id} value={m.id}>{labels[m.kind]}: {m.title}</option>)}
+          </ArkSelect>
+        </label>
+      </div>
+      <div className="flex gap-2">
+        <ArkButton type="submit" className={button} disabled={busy||!targetMaterialId}>{relationAction==="link"?t("saveRelationship"):t("removeRelationship")}</ArkButton>
+        <ArkButton type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>{setRelationSource(null);setRelations([]);}}>{t("cancel")}</ArkButton>
+      </div>
+      <p className="text-xs text-muted">{t("existingRelations",{count:relations.length})}</p>
     </form>}
-    {!formOpen&&!relationSource&&!archivePreview&&selected&&<div className="space-y-4">
+    {!relationSource&&!archivePreview&&selected&&<div className="space-y-4">
       {(()=>{const material=selected;return <>
         <RecordTitle title={<bdi dir="auto">{material.title}</bdi>} subtitle={labels[material.kind]}/>
         <ContextActions>
@@ -379,11 +395,11 @@ export function LearningMaterialsCatalog(){
         {material.source_url&&<a className="text-sm underline" href={material.source_url} target="_blank" rel="noopener noreferrer">{t("originalSource")}</a>}
       </>;})()}
     </div>}
-    {!formOpen&&!relationSource&&!archivePreview&&!selected&&(detailLoading?<p role="status" className="text-muted">{common("loading")}</p>:<p className="text-muted">{t("selectMaterial")}</p>)}
+    {!relationSource&&!archivePreview&&!selected&&(detailLoading?<p role="status" className="text-muted">{common("loading")}</p>:<p className="text-muted">{t("selectMaterial")}</p>)}
   </div>;
-  const hasDetail=Boolean(formOpen||relationSource||archivePreview||selected||detailLoading||(selectedId&&loading));
+  const hasDetail=Boolean(relationSource||archivePreview||selected||detailLoading||(selectedId&&loading));
   const master=<><div className="space-y-3 ccp-library-catalog-list">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2><ArkButton type="button" className={button} disabled={busy} onClick={()=>{if(!relationSource&&!archivePreview)setFormOpen(true);reveal();}}>{formOpen||relationSource||archivePreview?t("resumeForm"):t("addMaterial")}</ArkButton></div>
+    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2>{!emptyCreate&&<Button type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>}</div>
       <div className="flex gap-2 flex-wrap">
         <ArkInput className={field+" sm:max-w-xs"} aria-label={t("searchAria")} value={search} maxLength={120} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setSearch(e.target.value);}} placeholder={t("searchHint")}/>
         <ArkSelect className={field+" sm:max-w-xs"} aria-label={t("filterAria")} value={filter} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setFilter(e.target.value as MaterialKind|"");}}>
@@ -396,14 +412,15 @@ export function LearningMaterialsCatalog(){
       <p className="text-sm text-muted">{scoped?libraryLabels("pageCount",{count:items.length}):t("showing",{shown:items.length,total})}</p>
     {loading&&<p role="status">{common("loading")}</p>}
     {!loading&&listUnavailable&&<p role="alert">{t("loadError")}</p>}
-    {!loading&&!listUnavailable&&!items.length&&<p>{common("noResults")}</p>}
+    {emptyCreate?<Button variant="secondary" type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>:!loading&&!listUnavailable&&!items.length&&<p>{common("noResults")}</p>}
     {!loading&&!listUnavailable&&items.map(material=><div key={material.id} data-material-id={material.id} className="min-w-0"><RecordRow title={<bdi dir="auto">{material.title}</bdi>} description={labels[material.kind]} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
     {scoped&&!listUnavailable&&!loading&&(cursor||nextCursor)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!cursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(null);}}>{libraryLabels("firstPage")}</ArkButton><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!nextCursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(nextCursor);}}>{common("next")}</ArkButton></nav>}
     {!scoped&&!listUnavailable&&!loading&&(offset>0||nextOffset!==null)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" disabled={reviewOpen||offset===0} onClick={()=>{setSelectedId(null);setOffset(Math.max(0,offset-100));}} className="ccp-quiet-action disabled:opacity-50">{common("previous")}</ArkButton><ArkButton type="button" disabled={reviewOpen||nextOffset===null||nextOffset>100000} onClick={()=>{if(nextOffset!==null){setSelectedId(null);setOffset(nextOffset);}}} className="ccp-quiet-action disabled:opacity-50">{common("next")}</ArkButton></nav>}
   </div><MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/></>;
   return <section className="space-y-4 ccp-material-workspace" aria-label={t("aria")} data-workspace-loading={loading||undefined}>
-    {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+    {error&&!formOpen&&<p role="alert" className="text-sm text-error">{error}</p>}
     {status&&<p role="status" className="text-sm text-success">{status}</p>}
+    {editor}
     <MasterDetail master={master} detail={hasDetail?detail:null} masterLabel={t("title")} detailLabel={t("materialDetails")} detailOpen={detailOpen} onDetailOpenChange={setDetailOpen} mobileDetail={mobileDetail} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
   </section>;
 }

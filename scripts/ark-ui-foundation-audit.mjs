@@ -14,13 +14,13 @@ for(const file of files){
    const name=node.tagName.getText(source);
    if(native.has(name))findings.push(file+":"+(source.getLineAndCharacterOfPosition(node.getStart(source)).line+1)+": "+name);
   }
-  if(ts.isCallExpression(node)&&/^(?:window\.)?(?:confirm|alert|prompt)$/.test(node.expression.getText(source)))legacy.push(file+":"+(source.getLineAndCharacterOfPosition(node.getStart(source)).line+1));
+  if(ts.isCallExpression(node)&&/^(?:window|globalThis)\.(?:confirm|alert|prompt)$/.test(node.expression.getText(source)))legacy.push(file+":"+(source.getLineAndCharacterOfPosition(node.getStart(source)).line+1));
   ts.forEachChild(node,visit);
  }
  visit(source);
 }
 console.log("Production JSX files scanned:",files.length);
-console.log("Legacy browser prompt calls (remaining composite audit):",legacy.length);
+console.log("Native browser prompt calls:",legacy.length);
 for(const item of legacy)console.log(item);
-if(findings.length){console.error(findings.join("\n"));process.exitCode=1;}
+if(findings.length||legacy.length){console.error([...findings,...legacy].join("\n"));process.exitCode=1;}
 else console.log("PASS: production JSX uses shared Ark controls or Ark primitives for basic interactive tags");

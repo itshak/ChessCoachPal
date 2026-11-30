@@ -1,5 +1,6 @@
 "use client";
 
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {useFormatter,useTranslations} from "next-intl";
@@ -26,6 +27,7 @@ const field="w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2
 export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
  studentId:string;workplaces:Workplace[];timeZone:string;
 }){
+ const confirmAction=useConfirm();
   const t=useTranslations("portalSharing");
   const format=useFormatter();
   const [contacts,setContacts]=useState<Contact[]>([]);
@@ -71,7 +73,7 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
   async function createGrant(event:FormEvent){
     event.preventDefault();
     if(busy||renewUncertain||!contactId||!workplaceId||permissions.length===0||finance&&!billingAccountId)return;
-    if(!window.confirm(t("confirmCreate")))return;
+    if(!(await confirmAction({message:t("confirmCreate")})))return;
     setBusy(true);setError("");setNotice("");setSecretUrl("");
     try{
       const response=await fetch("/api/portal-grants",{
@@ -117,7 +119,7 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
     }catch{setRenewUncertain(true);setError(t("renewUnconfirmed"));}finally{setBusy(false);}
   }
   async function issue(grant:Grant){
-    if(busy||renewUncertain||grant.revokedAt||!window.confirm(t("confirmIssue")))return;
+    if(busy||renewUncertain||grant.revokedAt||!(await confirmAction({message:t("confirmIssue")})))return;
     setBusy(true);setError("");setNotice("");setSecretUrl("");
     try{
       const response=await fetch(`/api/portal-grants/${grant.id}/issue`,{
@@ -130,7 +132,7 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
     }catch{setError(t("issueFailed"));}finally{setBusy(false);}
   }
   async function revoke(grant:Grant){
-    if(busy||renewUncertain||grant.revokedAt||!window.confirm(t("confirmRevoke")))return;
+    if(busy||renewUncertain||grant.revokedAt||!(await confirmAction({message:t("confirmRevoke")})))return;
     setBusy(true);setError("");setNotice("");setSecretUrl("");
     try{
       const response=await fetch(`/api/portal-grants/${grant.id}`,{

@@ -1,4 +1,5 @@
 "use client";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
@@ -14,6 +15,7 @@ async function get<T>(url:string,init?:RequestInit):Promise<T>{
  return body as T;
 }
 export function PrivateSeriesCompensationPanel({workplaceId}:{workplaceId:string}){
+ const confirmAction=useConfirm();
  const t=useTranslations("privateSeriesCompensation"),locale=useLocale();
  const [inventory,setInventory]=useState<Read|null>(null),[snapshot,setSnapshot]=useState<Read|null>(null);
  const [seriesId,setSeries]=useState(""),[agreementId,setAgreement]=useState(""),[sessionId,setSession]=useState("");
@@ -67,7 +69,7 @@ export function PrivateSeriesCompensationPanel({workplaceId}:{workplaceId:string
    }else{setPending(true);setError(t("uncertain"));}
   }finally{running.current=false;setBusy(false);}
  }
- function approve(action:"terms"|"archive"|"post"){
+ async function approve(action:"terms"|"archive"|"post"){
   if(held||running.current||!root||!current?.detail)return;
   const selectedPayer=current.detail.payers.find(x=>x.id===payer);
   const termPayer=current.detail.payers.find(x=>x.id===term?.billingAccountId);
@@ -93,7 +95,7 @@ export function PrivateSeriesCompensationPanel({workplaceId}:{workplaceId:string
    dialog=t("confirmPost",{root:rootLabel,lesson:occurrence.title+" · "+occurrence.id.slice(0,8),day:occurrence.taughtOn,
     payer:termPayer.name+" · "+termPayer.id.slice(0,8),amount:money(occurrence.expectedAmountCents,term.currency)});
   }else return;
-  if(!window.confirm(dialog))return;
+  if(!(await confirmAction({message:dialog})))return;
   attempt.current={body:JSON.stringify(data),query:query(root.id,action==="terms"?undefined:term?.id)};
   setPending(true);void send();
  }

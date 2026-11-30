@@ -1620,7 +1620,7 @@ const catalogue = [
   },
   {
     name:"ccp_students_create_full",
-    description:"Create an active or already archived teacher-owned learner with optional independent contact, birthdate, level and private notes in ONE atomic website/MCP transaction. A contact grants neither portal access nor billing authority. archived=true never consumes active quota. Requires an idempotency key and approval; output redacts private notes and contact details.",
+    description:"Create an active or already archived teacher-owned learner with optional independent contact, birthdate, level and private notes in ONE atomic website/MCP transaction. The name is the only required learner detail; omit optional fields to create a minimal record and enrich it later. Reuse the same idempotency key for an identical retry; never infer workplace enrollment from a directory filter. A contact grants neither portal access nor billing authority. archived=true never consumes active quota. Requires an idempotency key and approval; output redacts private notes and contact details.",
     schema:studentCreateSchema.extend({
       idempotencyKey:uuid,confirmed:z.literal(true),
     }).strict(),

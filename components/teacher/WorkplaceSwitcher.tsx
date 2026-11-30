@@ -1,5 +1,6 @@
 "use client";
 
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useEffect,useId,useRef,useState,useTransition} from "react";
 import {useRouter} from "next/navigation";
@@ -13,6 +14,7 @@ type Workplace={id:string;name:string};
 export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workplaces}:{
  selectedWorkplaceId:string|null;selectionWasStale:boolean;workplaces:Workplace[];
 }){
+ const confirmAction=useConfirm();
  const t=useTranslations("nav"),common=useTranslations("common"),views=useTranslations("workspaceViews"),dashboard=useTranslations("dashboard"),locale=useLocale();
  const router=useRouter(),hasDrafts=useHasLessonDrafts();
  const fallbackId=useId(),errorId=useId(),trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
@@ -37,7 +39,7 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
    if(busy)return;
    const desired=selected==="all"?null:selected;
    if(current===desired&&!fallback&&!error){setOpen(false);return;}
-   if(hasDrafts()&&!window.confirm(views("leaveDraft")))return;
+   if(hasDrafts()&&!(await confirmAction({message:views("leaveDraft")})))return;
    const previous=current;
    setPending(true);setError(false);
    try{

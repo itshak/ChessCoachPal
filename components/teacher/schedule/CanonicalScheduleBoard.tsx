@@ -1,5 +1,6 @@
 "use client";
 
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -53,6 +54,7 @@ export function CanonicalScheduleBoard({
  sessions:CanonicalCalendarRow[];events:Event[];
  students:Student[];workplaces:Workplace[];durationOptions:number[];
 }){
+ const confirmAction=useConfirm();
  const currentPage="page" as const;
  const router=useRouter(),{showToast}=useToast();
  const t=useTranslations("calendar");
@@ -302,7 +304,7 @@ export function CanonicalScheduleBoard({
  }
  async function cancelTeachingSession(){
   if(!open)return;
-  if(!window.confirm(t("cancelSessionConfirm")))return;
+  if(!(await confirmAction({message:t("cancelSessionConfirm")})))return;
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
@@ -318,7 +320,7 @@ export function CanonicalScheduleBoard({
  async function bulkAttendance(){
   if(!open||!register.length)return;
   if(bulkDecision==="teacher_cancelled"&&notifyFamily&&
-    !window.confirm(t("confirmFamilyCancellation")))return;
+    !(await confirmAction({message:t("confirmFamilyCancellation")})))return;
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{

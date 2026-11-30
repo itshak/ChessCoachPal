@@ -29,8 +29,10 @@ test("teacher website: observations and canonical typed material associations",a
  await page.getByRole("button",{name:"Refresh material catalog"}).click();
  const learningPanel=page.locator('section[aria-label="Chess learning"]');
  await learningPanel.getByLabel("Learning material",{exact:true}).selectOption(materialId);
- page.once("dialog",dialog=>dialog.accept());
  await learningPanel.getByRole("button",{name:"Attach learning material"}).click();
+ {const approval=page.getByRole("alertdialog");
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  await expect(learningPanel.getByRole("status")).toContainText("Material associated");
  const browser=await page.request.post("/api/agent/v1",{
    data:{action:"materials.links.list",studentId},

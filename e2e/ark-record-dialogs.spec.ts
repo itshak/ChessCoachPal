@@ -1,0 +1,33 @@
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
+
+test("student draft cancellation does not write and the Russian empty action remains direct",async({page,isolatedTeacher})=>{
+ await page.goto("/login");
+ await page.locator('form input[type="email"]').fill(isolatedTeacher.email);
+ await page.locator('form input[type="password"]').fill(isolatedTeacher.password);
+ await page.locator('form button[type="submit"]').click();
+ await page.waitForURL("**/dashboard");
+ await page.goto("/students");
+ const trigger=page.getByTestId("add-student-open");
+ await expect(trigger).toHaveClass(/ccp-empty-create/);
+ await trigger.click();
+ const dialog=page.getByRole("dialog",{name:"Add Student"});
+ await dialog.getByLabel("Student name").fill("Discarded draft");
+ await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+ const discard=page.getByRole("alertdialog");
+ await expect(discard).toContainText("Discard this unsaved student?");
+ await discard.getByRole("button",{name:"Cancel",exact:true}).click();
+ await expect(dialog.getByLabel("Student name")).toHaveValue("Discarded draft");
+ await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+ await discard.getByRole("button",{name:"Confirm",exact:true}).click();
+ await expect(dialog).toBeHidden();
+ const roster=await page.request.get("/api/students");
+ expect(roster.status()).toBe(200);
+ expect(await roster.json()).toEqual([]);
+ await page.setViewportSize({width:360,height:812});
+ expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"ru"}})).status()).toBe(200);
+ await page.goto("/students");
+ await expect(trigger).toHaveText(/Добавить ученика/);
+ await expect(page.getByText("Пока нет учеников",{exact:true})).toHaveCount(0);
+ await expect(page.getByText("Нажмите «Добавить ученика», чтобы создать первую запись.")).toHaveCount(0);
+});

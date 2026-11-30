@@ -116,11 +116,11 @@ export function ContactsManager(){
   useEffect(()=>{void reload();},[reload]);
 
   function resetMessages(){setError("");setNotice("");}
-  const contactBaseline=editingContact==="new"?emptyContact:contact?{
+  const contactBaseline:ContactForm=editingContact==="new"?emptyContact:contact?{
     displayName:contact.displayName,kind:contact.kind,email:contact.email??"",phone:contact.phone??"",
     preferredLocale:contact.preferredLocale??"",status:contact.status,
   }:emptyContact;
-  const payerBaseline=editingPayer==="new"?emptyPayer:payer?{
+  const payerBaseline:PayerForm=editingPayer==="new"?emptyPayer:payer?{
     displayName:payer.displayName,accountKind:payer.accountKind,contactId:payer.contactId??"",status:payer.status,
   }:emptyPayer;
   const contactDirty=JSON.stringify(contactForm)!==JSON.stringify(contactBaseline);

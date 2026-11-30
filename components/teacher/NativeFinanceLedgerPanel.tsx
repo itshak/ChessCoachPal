@@ -1,4 +1,5 @@
 "use client";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
@@ -21,6 +22,7 @@ async function getJson<T>(url:string,init?:RequestInit):Promise<T>{
  return value as T;
 }
 export function NativeFinanceLedgerPanel(){
+ const confirmAction=useConfirm();
  const t=useTranslations("nativeFinance"),apiError=useLocalizedApiError();
  const [ledger,setLedger]=useState<Ledger>({obligations:[],receivedPayments:[],allocations:[],reversals:[],limitPerCategory:100});
  const [agreements,setAgreements]=useState<Agreement[]>([]);
@@ -70,7 +72,7 @@ export function NativeFinanceLedgerPanel(){
    }:action==="allocate"?{
     receivedPaymentId:paymentId,obligationId,amountCents:amount,
    }:{kind,targetId,amountCents:amount,reason:reason.trim()};
-  if(!window.confirm(t("confirm")))return;
+  if(!(await confirmAction({message:t("confirm")})))return;
   setBusy(true);
   try{
    await getJson("/api/finance-ledger/"+endpoint,{

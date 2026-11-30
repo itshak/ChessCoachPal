@@ -1,4 +1,5 @@
 "use client";
+import {useConfirm,usePrompt} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
@@ -12,6 +13,7 @@ type Assignment={id:string;studentId:string;workplaceId:string;billingAccountId:
 const field="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 const firstDay=()=>new Date().toISOString().slice(0,10);
 export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId:string;workplaces:Workplace[]}){
+ const confirmAction=useConfirm(),promptAction=usePrompt();
  const t=useTranslations("payerAssignments");
  const [accounts,setAccounts]=useState<Payer[]>([]);
  const [assignments,setAssignments]=useState<Assignment[]>([]);
@@ -41,7 +43,7 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
  }
  async function create(event:FormEvent){
   event.preventDefault();
-  if(!window.confirm(t("confirmPayer")))return;
+  if(!(await confirmAction({message:t("confirmPayer")})))return;
   await act(endpoint,"POST",{
    studentId,workplaceId,billingAccountId:accountId,
    effectiveFrom:from,effectiveTo:until||null,
@@ -49,12 +51,12 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
   });
  }
  async function close(assignment:Assignment){
-  const end=window.prompt(t("endPrompt"),firstDay());
+  const end=await promptAction({message:t("endPrompt"),defaultValue:firstDay(),inputType:"date"});
   if(!end)return;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(end)){
    setError(t("invalidDate"));return;
   }
-  if(!window.confirm(t("confirmEnd")))return;
+  if(!(await confirmAction({message:t("confirmEnd")})))return;
   await act(`${endpoint}/${assignment.id}`,"PATCH",{
    studentId,assignmentId:assignment.id,expectedRevision:assignment.revision,
    effectiveTo:end,idempotencyKey:crypto.randomUUID(),confirmed:true,

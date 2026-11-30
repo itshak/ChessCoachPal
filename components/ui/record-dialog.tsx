@@ -8,12 +8,13 @@ import "./workspace-shell.css";
 import "./workspace-layout.css";
 
 /** Common record editor surface. Callers own persistence and draft state. */
-export function RecordDialog({open,title,description,busy=false,dirty=false,onClose,trigger,children,initialFocusEl,finalFocusEl}:{
+export function RecordDialog({open,title,description,busy=false,dirty=false,onClose,trigger,children,initialFocusEl,finalFocusEl,wide=false}:{
  open:boolean;title:string;description?:string;busy?:boolean;dirty?:boolean;
  onClose:()=>void;trigger?:ReactNode;children:ReactNode;
- initialFocusEl?:()=>HTMLElement|null;finalFocusEl?:()=>HTMLElement|null;
+ initialFocusEl?:()=>HTMLElement|null;finalFocusEl?:()=>HTMLElement|null;wide?:boolean;
 }){
  const locale=useLocale(),common=useTranslations("common");
+ const contentClass="ccp-dialog ccp-record-dialog"+(wide?" ccp-record-dialog-wide":"");
  return <LocaleProvider locale={locale}><Dialog.Root open={open}
   onOpenChange={e=>{if(!e.open&&!busy)onClose();}}
   closeOnEscape={!busy&&!dirty} closeOnInteractOutside={!busy&&!dirty}
@@ -21,7 +22,7 @@ export function RecordDialog({open,title,description,busy=false,dirty=false,onCl
   {trigger}
   <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/>
    <Dialog.Positioner className="ccp-dialog-positioner ccp-record-dialog-positioner">
-    <Dialog.Content className="ccp-dialog ccp-record-dialog" aria-busy={busy}>
+    <Dialog.Content className={contentClass} aria-busy={busy}>
      <header className="ccp-dialog-header">
       <Dialog.Title>{title}</Dialog.Title>
       <Dialog.CloseTrigger type="button" className="ccp-icon-button" disabled={busy} aria-label={common("close")}>

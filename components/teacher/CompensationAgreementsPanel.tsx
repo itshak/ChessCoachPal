@@ -1,4 +1,5 @@
 "use client";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
@@ -29,6 +30,7 @@ async function getJson<T>(url:string,init?:RequestInit):Promise<T>{
  return value as T;
 }
 export function CompensationAgreementsPanel({initialWorkplaceId}:{initialWorkplaceId?:string|null}){
+ const confirmAction=useConfirm();
  const t=useTranslations("compensation"),locale=useLocale(),errorText=useLocalizedApiError();
  const [workplaces,setWorkplaces]=useState<Workplace[]>([]);
  const [workplaceId,setWorkplaceId]=useState(initialWorkplaceId??"");
@@ -152,10 +154,10 @@ export function CompensationAgreementsPanel({initialWorkplaceId}:{initialWorkpla
     billingAccountId:payerId};
    if(scope!=="workplace"&&!scopedId)throw new Error(t("chooseScope"));
    if(!payerId)throw new Error(t("chooseCounterparty"));
-   if(scope==="exact"&&exactChoice&&!window.confirm(t("exactConfirm",{
+   if(scope==="exact"&&exactChoice&&!(await confirmAction({message:t("exactConfirm",{
     title:exactChoice.title,date:exactDay,reference:exactChoice.id.slice(0,8),
     time:new Intl.DateTimeFormat(locale,{timeStyle:"short",timeZone:exactChoice.timezone}).format(new Date(exactChoice.startsAt)),
-   })))return;
+   })})))return;
    const premise=JSON.stringify(approved);
    if(!writeKey.current||writeKey.current.premise!==premise)
     writeKey.current={premise,id:crypto.randomUUID()};
@@ -173,7 +175,7 @@ export function CompensationAgreementsPanel({initialWorkplaceId}:{initialWorkpla
   finally{setBusy(false);}
  }
  async function archive(agreement:Agreement){
-  if(!window.confirm(t("archiveConfirm")))return;
+  if(!(await confirmAction({message:t("archiveConfirm")})))return;
   setBusy(true);setError("");
   try{
    await getJson("/api/compensation-agreements/"+agreement.id,{

@@ -100,11 +100,12 @@ test("PARITY: exact participant sponsorship keeps review, posting and cash separ
  const sent=page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname===url);
  const warning="permanently puts automatic invoicing and prepaid credits";
  await expect(panel.getByText(warning,{exact:false})).toBeVisible();
- page.once("dialog",dialog=>{
-  expect(dialog.message()).toContain(payer);expect(dialog.message()).toContain(warning);
-  return dialog.accept();
- });
  await panel.getByRole("button",{name:"Approve exact sponsorship"}).press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await expect(approval).toContainText(payer);
+  await expect(approval).toContainText(warning);
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  const exact=(await sent).postDataJSON();
  expect(exact).toMatchObject({action:"create",...review,studentId,billingAccountId,rateCents:18000});
  const retry=panel.getByRole("button",{name:"Retry identical approval"});
@@ -175,8 +176,10 @@ test("PARITY: exact participant sponsorship keeps review, posting and cash separ
   archivedBeforeRetry=true;
   await route.abort();
  });
- page.once("dialog",dialog=>dialog.accept());
  await panel.getByRole("button",{name:"Approve exact sponsorship"}).press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  await expect(retry).toBeVisible();
  await expect(choices).toBeDisabled();
  await retry.press("Enter");

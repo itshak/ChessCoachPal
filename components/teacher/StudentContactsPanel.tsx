@@ -1,5 +1,6 @@
 "use client";
 
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import Link from "next/link";
@@ -13,6 +14,7 @@ type Relationship={id:string;contactId:string;studentId:string;relationshipLabel
 const inputClass="w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground";
 
 export function StudentContactsPanel({studentId}:{studentId:string}){
+ const confirmAction=useConfirm();
   const t=useTranslations("contacts");
   const [contacts,setContacts]=useState<Contact[]>([]);
   const [links,setLinks]=useState<Relationship[]>([]);
@@ -56,7 +58,7 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
     finally{setBusy(false);}
   }
   async function endLink(item:Relationship){
-    if(busy||!window.confirm(t("endLinkConfirm")))return;
+    if(busy||!(await confirmAction({message:t("endLinkConfirm")})))return;
     setBusy(true);setError("");setNotice("");
     try{
       const response=await fetch("/api/students/"+studentId+"/contacts/"+item.id,{

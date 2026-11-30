@@ -121,12 +121,12 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
   expect(committed.status()).toBe(201);
   await route.abort();
  });
- page.once("dialog",dialog=>{
-  expect(dialog.message()).toContain(first.slice(0,8));
-  return dialog.accept();
- });
  await add.focus();
  await page.keyboard.press("Enter");
+ {const approval=page.getByRole("alertdialog");
+  await expect(approval).toContainText(first.slice(0,8));
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  const body=(await requestBody).postDataJSON();
  expect(body).toMatchObject({workplaceId,exactSessionId:first,effectiveFrom:day,effectiveTo:day});
  const retry=panel.getByRole("button",{name:"Retry reviewed agreement"});
@@ -205,9 +205,11 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
   expect(accepted.status()).toBe(201);
   await route.abort();
  });
- page.once("dialog",dialog=>dialog.accept());
  const lost=page.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/api/compensation-agreements");
  await add.click();
+ {const approval=page.getByRole("alertdialog");
+  await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
+
  const acceptedRequest=(await lost).postDataJSON();
  await expect(retry).toBeVisible();
  await run("ccp_compensation_agreements_update",{

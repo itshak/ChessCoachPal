@@ -70,7 +70,7 @@ export function AddStudentDialog({empty=false,initialOpen=false,returnHref}:{
   <form onSubmit={handleSubmit} className="ccp-record-form">
    <Field.Root required disabled={loading}>
     <Field.Label>{t("name")} <Field.RequiredIndicator/></Field.Label>
-    <Field.Input ref={nameInput} type="text" placeholder={t("name")} value={name} onChange={e=>setName(e.target.value)} className="ccp-field-control" autoComplete="off" dir="auto"/>
+    <Field.Input ref={nameInput} type="text" maxLength={120} placeholder={t("name")} value={name} onChange={e=>setName(e.target.value)} className="ccp-field-control" autoComplete="off" dir="auto"/>
    </Field.Root>
    <Field.Root disabled={loading}>
     <Field.Label>{t("birthday")}</Field.Label>

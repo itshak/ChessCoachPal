@@ -1,5 +1,6 @@
 "use client";
 
+import {useConfirm,usePrompt} from "@/components/ui/confirm-dialog";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -37,6 +38,7 @@ async function json(url:string,init?:RequestInit){
  return result;
 }
 export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,initialWorkplaces}:{fixedStudentId?:string;initialWorkplaceId?:string|null;initialWorkplaces?:Workplace[]}){
+ const confirmAction=useConfirm(),promptAction=usePrompt();
  const t=useTranslations("materialHistory"),locale=useLocale();
   const toUserError=useLocalizedApiError();
  const stageLabel=(s:"assigned"|"taught"|"completed")=>
@@ -101,7 +103,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
   return ()=>{active=false;};},[loadDefaults]);
  async function addDefault(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!workplaceId)return;
-  if(!window.confirm(t("addDefaultConfirm")))return;
+  if(!(await confirmAction({message:t("addDefaultConfirm")})))return;
   setBusy(true);setError("");setSuccess("");
   try{
    await json("/api/coaching/materials",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -115,7 +117,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
   finally{setBusy(false);}
  }
  async function updateDefault(item:DefaultStudy){
-  if(!window.confirm(t("updateDefaultConfirm")))return;
+  if(!(await confirmAction({message:t("updateDefaultConfirm")})))return;
   setBusy(true);setError("");setSuccess("");
   try{
    await json("/api/coaching/materials",{method:"PATCH",headers:{"Content-Type":"application/json"},
@@ -128,7 +130,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
   finally{setBusy(false);}
  }
  async function archiveDefault(item:DefaultStudy){
-  if(!window.confirm(t("archiveDefaultConfirm")))return;
+  if(!(await confirmAction({message:t("archiveDefaultConfirm")})))return;
   setBusy(true);setError("");setSuccess("");
   try{
    await json("/api/coaching/materials",{method:"PATCH",headers:{"Content-Type":"application/json"},
@@ -166,7 +168,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
  },[studentId]);
  async function record(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!studentId||!materialId)return;
-  if(!window.confirm(t("recordConfirm",{stage:stageLabel(stage)})))return;
+  if(!(await confirmAction({message:t("recordConfirm",{stage:stageLabel(stage)})})))return;
   setBusy(true);setError("");setSuccess("");
   try{
    await json("/api/coaching/materials",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -178,7 +180,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
   finally{setBusy(false);}
  }
  async function retract(row:MaterialEntry){
-  const reason=window.prompt(t("retractReason"));
+  const reason=await promptAction({message:t("retractReason")});
   if(!reason)return;
   setBusy(true);setError("");setSuccess("");
   try{
