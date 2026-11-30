@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {formatLocalizedInstantDate} from "@/i18n/date-time";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -283,22 +284,22 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   {notice&&<p role="status" className="text-success">{notice}</p>}
   {draftNotice&&<p role="status" className="text-muted">{draftNotice}</p>}
   <p className="text-sm text-muted">{t("draftLocal")}</p>
-  {!pinned&&<button type="button" disabled={busy} className="text-sm underline"
+  {!pinned&&<ArkButton type="button" disabled={busy} className="text-sm underline"
    onClick={()=>void refreshSessions().catch(e=>setError(String(e)))}>
    {t("refresh")}
-  </button>}
-  <button type="button" disabled={!sessionId||busy} className="text-sm underline"
+  </ArkButton>}
+  <ArkButton type="button" disabled={!sessionId||busy} className="text-sm underline"
    onClick={()=>void refresh(sessionId)}>
    {t("reloadRoster")}
-  </button>
+  </ArkButton>
   {pinned? <p>{t("exactMode")}{roster&&<>{" "}<bdi dir="auto">{roster.title}</bdi></>}</p>: <label className="block">{t("lesson")}
-   <select className={select} aria-label={t("lessonToComplete")} value={sessionId}
+   <ArkSelect className={select} aria-label={t("lessonToComplete")} value={sessionId}
      disabled={busy} onChange={e=>switchLesson(e.target.value)}>
     {!sessions.length&&<option value="">{t("noSessions")}</option>}
     {sessions.map(s=><option value={s.id} key={s.id}>
      {s.title} · {formatLocalizedInstantDate(s.starts_at,locale,s.sessionTimeZone)} · {statusName(s.status)}
     </option>)}
-   </select>
+   </ArkSelect>
   </label>}
   {roster&&<form onSubmit={submit} data-session-id={roster.sessionId} className="space-y-3">
    <p className="text-sm font-medium">{t("frozenRoster",{count:roster.participants.length,status:statusName(roster.status)})}</p>
@@ -306,60 +307,60 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     const decision=decisions[person.studentId];
     return <div key={person.studentId} data-roster-student-id={person.studentId} className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-2">
      <label><bdi dir="auto">{person.name}</bdi>: {t("attendance")}
-      <select className={select} aria-label={t("attendanceFor",{name:person.name})} data-student-id={person.studentId}
+      <ArkSelect className={select} aria-label={t("attendanceFor",{name:person.name})} data-student-id={person.studentId}
        disabled={Boolean(pinned)&&busy} value={decision?.status??""} required onChange={e=>change(person.studentId,{
          status:e.target.value as Decision["status"],
        })}>
        <option value="">{t("chooseAttendance")}</option>
        {statuses.map(key=><option key={key} value={key}>{t(key)}</option>)}
-      </select>
+      </ArkSelect>
      </label>
      <label>{t("attendanceNote")}
-      <input className={select} maxLength={5000} disabled={Boolean(pinned)&&busy} value={decision?.note??""}
+      <ArkInput className={select} maxLength={5000} disabled={Boolean(pinned)&&busy} value={decision?.note??""}
        onChange={e=>change(person.studentId,{note:e.target.value})}/>
      </label>
     </div>;
    })}
    <label className="block">{t("sharedNote")}
-    <textarea className={select} maxLength={10000} rows={4} disabled={Boolean(pinned)&&busy} value={lessonNote}
+    <ArkTextarea className={select} maxLength={10000} rows={4} disabled={Boolean(pinned)&&busy} value={lessonNote}
      onChange={e=>{setLessonNote(e.target.value);setDirty(true);clearApproval();}}/>
    </label>
    {pinned&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
     <legend className="font-medium">{t("combinedHeading")}</legend>
     <label className="flex gap-2 items-center">
-     <input type="checkbox" checked={withMaterial} onChange={e=>{setDirty(true);setWithMaterial(e.target.checked);clearApproval();}}/>
+     <ArkInput type="checkbox" checked={withMaterial} onChange={e=>{setDirty(true);setWithMaterial(e.target.checked);clearApproval();}}/>
      {t("combinedUseMaterial")}
     </label>
     {withMaterial&&<>
      <label className="block">{t("combinedSearchLabel")}
-      <input className={select} maxLength={120} value={materialQuery}
+      <ArkInput className={select} maxLength={120} value={materialQuery}
        onChange={e=>{setDirty(true);setMaterialQuery(e.target.value);}}
        onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchMaterial();}}}/>
      </label>
-     <button type="button" className="underline" onClick={()=>void searchMaterial()}>{t("combinedSearch")}</button>
+     <ArkButton type="button" className="underline" onClick={()=>void searchMaterial()}>{t("combinedSearch")}</ArkButton>
      {materialChoices&&<>
       {!materialChoices.materials.length?<p role="status">{t("combinedNoMaterial")}</p>:
        <label className="block">{t("combinedMaterial")}
-        <select className={select} value={materialId} onChange={e=>{setDirty(true);setMaterialId(e.target.value);clearApproval();}}>
+        <ArkSelect className={select} value={materialId} onChange={e=>{setDirty(true);setMaterialId(e.target.value);clearApproval();}}>
          <option value="">{t("combinedChooseMaterial")}</option>
          {materialChoices.materials.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}
-        </select>
+        </ArkSelect>
        </label>}
       {materialChoices.total>materialChoices.materials.length&&<p>{t("combinedRefine")}</p>}
      </>}
      <fieldset className="space-y-2">
       <legend>{t("combinedTaughtLearners")}</legend>
       {roster.participants.map(p=><label className="flex gap-2 items-center" key={p.studentId}>
-       <input type="checkbox" checked={taught.includes(p.studentId)}
+       <ArkInput type="checkbox" checked={taught.includes(p.studentId)}
         disabled={!["present","late"].includes(decisions[p.studentId]?.status??"")}
         onChange={e=>{setDirty(true);setTaught(old=>e.target.checked?[...old,p.studentId]:old.filter(id=>id!==p.studentId));clearApproval();}}/>
        <bdi dir="auto">{p.name}</bdi>
       </label>)}
      </fieldset>
-     <button type="button" className="underline" disabled={!materialId||!taught.length||
+     <ArkButton type="button" className="underline" disabled={!materialId||!taught.length||
        roster.participants.some(p=>!decisions[p.studentId]?.status)} onClick={()=>void reviewCombined()}>
       {t("combinedReview")}
-     </button>
+     </ArkButton>
      {review&&<div role="status" className="rounded border border-border p-3">
       <p>{t("combinedReviewReady",{date:review.proposed.occurredOn,count:review.proposed.taughtStudentIds.length})}
        {" "}<bdi dir="auto">{review.material.title}</bdi></p>
@@ -367,21 +368,21 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     </>}
    </fieldset>}
    <label className="flex gap-2 items-center">
-    <input type="checkbox" disabled={Boolean(pinned)&&busy||(withMaterial&&!review)} checked={confirmed}
+    <ArkInput type="checkbox" disabled={Boolean(pinned)&&busy||(withMaterial&&!review)} checked={confirmed}
      onChange={e=>setConfirmed(e.target.checked)}/>
     {t(withMaterial?"combinedApproval":"approval")}
    </label>
-   <button type="submit" disabled={busy||!confirmed||withMaterial&&!review||roster.sessionId!==sessionId||!roster.participants.length||
+   <ArkButton type="submit" disabled={busy||!confirmed||withMaterial&&!review||roster.sessionId!==sessionId||!roster.participants.length||
       roster.participants.some(p=>!decisions[p.studentId]?.status)}
     className="rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50">
      {busy?t("recording"):t(withMaterial?"combinedComplete":"complete")}
-   </button>
-   {!pinned&&<button type="button" disabled={busy||!confirmed||roster.sessionId!==sessionId||
+   </ArkButton>
+   {!pinned&&<ArkButton type="button" disabled={busy||!confirmed||roster.sessionId!==sessionId||
       roster.participants.some(p=>!decisions[p.studentId]?.status)}
     onClick={()=>void commit(false)}
     className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-50">
      {t("saveAttendance")}
-   </button>}
+   </ArkButton>}
   </form>}
  </section>;
 }

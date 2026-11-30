@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
@@ -196,83 +198,82 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
   {success&&<p role="status" className="text-sm text-success">{success}</p>}
   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
    <label className="text-sm">{t("student")}
-    <select className={input} value={studentId} disabled={!!fixedStudentId} onChange={e=>setStudentId(e.target.value)}>
+    <ArkSelect className={input} value={studentId} disabled={!!fixedStudentId} onChange={e=>setStudentId(e.target.value)}>
      <option value="">{t("chooseStudent")}</option>
      {students.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}
      {fixedStudentId&&!students.some(s=>s.id===fixedStudentId)&&<option value={fixedStudentId}>{t("thisStudent")}</option>}
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-sm">{t("workplaceOptional")}
-    <select className={input} value={workplaceId}
+    <ArkSelect className={input} value={workplaceId}
       onChange={e=>{setWorkplaceId(e.target.value);setGroupId("");}}> 
      <option value="">{t("allWorkplaces")}</option>
      {workplaces.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>
   </div>
   {workplaceId&&<section aria-label={t("defaultAria")} className="border border-border rounded-lg p-3 space-y-3">
    <h3 className="font-semibold">{t("defaultsTitle")}</h3>
    <p className="text-xs text-muted">{t("defaultsHint")}</p>
    <label className="text-sm block">{t("groupOptional")}
-    <select className={input} aria-label={t("groupAria")} value={groupId}
+    <ArkSelect className={input} aria-label={t("groupAria")} value={groupId}
       onChange={e=>setGroupId(e.target.value)}>
      <option value="">{t("allDefaults")}</option>
      {groups.filter(g=>g.workplace_id===workplaceId)
        .map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <form onSubmit={addDefault} className="grid grid-cols-1 md:grid-cols-2 gap-2">
     <label className="text-xs">{t("studyLabel")}
-     <input className={input} aria-label={t("newDefaultLabelAria")} required maxLength={160}
+     <ArkInput className={input} aria-label={t("newDefaultLabelAria")} required maxLength={160}
        value={studyLabel} onChange={e=>setStudyLabel(e.target.value)}/>
     </label>
     <label className="text-xs">{t("studyUrl")}
-     <input type="url" className={input} aria-label={t("newDefaultUrlAria")}
+     <ArkInput type="url" className={input} aria-label={t("newDefaultUrlAria")}
        required maxLength={500} placeholder="https://lichess.org/study/AbCd1234"
        value={studyUrl} onChange={e=>setStudyUrl(e.target.value)}/>
     </label>
     <label className="text-xs md:col-span-2">{t("teachingNotes")}
-     <input className={input} maxLength={1000} value={studyNotes}
+     <ArkInput className={input} maxLength={1000} value={studyNotes}
        onChange={e=>setStudyNotes(e.target.value)}/>
     </label>
-    <button className={button} disabled={busy}>{t("addDefault")}</button>
+    <ArkButton className={button} disabled={busy}>{t("addDefault")}</ArkButton>
    </form>
    <ul className="space-y-2">
     {defaults.map(item=><li key={item.id} className="border-t border-border pt-2 space-y-1 text-sm">
       {editDefaultId===item.id?<div className="space-y-2">
-       <input aria-label={t("editDefaultLabelAria")} className={input} value={editDefaultLabel}
+       <ArkInput aria-label={t("editDefaultLabelAria")} className={input} value={editDefaultLabel}
          onChange={e=>setEditDefaultLabel(e.target.value)}/>
-       <input aria-label={t("editDefaultUrlAria")} className={input} value={editDefaultUrl}
+       <ArkInput aria-label={t("editDefaultUrlAria")} className={input} value={editDefaultUrl}
          onChange={e=>setEditDefaultUrl(e.target.value)}/>
-       <input aria-label={t("editDefaultNotesAria")} className={input} value={editDefaultNotes}
+       <ArkInput aria-label={t("editDefaultNotesAria")} className={input} value={editDefaultNotes}
          onChange={e=>setEditDefaultNotes(e.target.value)}/>
-       <button className={button} type="button" disabled={busy}
-         onClick={()=>void updateDefault(item)}>{t("saveDefault")}</button>
-       <button type="button" className="ms-2 underline" onClick={()=>setEditDefaultId("")}>{t("cancel")}</button>
+       <ArkButton className={button} type="button" disabled={busy}
+         onClick={()=>void updateDefault(item)}>{t("saveDefault")}</ArkButton>
+       <ArkButton type="button" className="ms-2 underline" onClick={()=>setEditDefaultId("")}>{t("cancel")}</ArkButton>
       </div>:<>
        <p><strong><bdi dir="auto">{item.label}</bdi></strong> · {item.group_id?t("group"):t("workplace")}</p>
        <a href={item.url} target="_blank" rel="noopener noreferrer"
          className="text-primary underline break-all">{item.url}</a>
        {item.notes&&<p className="text-xs text-muted">{item.notes}</p>}
        <div className="flex gap-3 text-xs">
-        <button type="button" className="underline" onClick={()=>{
+        <ArkButton type="button" className="underline" onClick={()=>{
           setEditDefaultId(item.id);setEditDefaultLabel(item.label);
           setEditDefaultUrl(item.url);setEditDefaultNotes(item.notes);
-        }}>{t("edit")}</button>
-        <button type="button" className="underline" disabled={busy}
-          onClick={()=>void archiveDefault(item)}>{t("archive")}</button>
+        }}>{t("edit")}</ArkButton>
+        <ArkButton type="button" className="underline" disabled={busy}
+          onClick={()=>void archiveDefault(item)}>{t("archive")}</ArkButton>
        </div>
       </>}
     </li>)}
    </ul>
-   <details>
-    <summary className="text-xs cursor-pointer">{t("defaultHistory",{count:defaultHistory.length})}</summary>
+   <Disclosure triggerClassName="text-xs cursor-pointer" label={<>{t("defaultHistory",{count:defaultHistory.length})}</>}>
     <ol className="text-xs space-y-1 mt-2">
       {defaultHistory.slice(0,50).map(item=><li key={item.id}>
         {new Date(item.created_at).toLocaleString(locale)} · {item.action} · {String(item.after_value.label??t("fallbackStudy"))}
       </li>)}
     </ol>
-   </details>
+   </Disclosure>
   </section>}
   <div className="space-y-2" aria-live="polite">
    <h3 className="font-medium">{t("recordedEvidence",{count:total})}</h3>
@@ -296,36 +297,36 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
       {row.note&&<p className="text-muted whitespace-pre-wrap" dir="auto">{row.note}</p>}
       {row.learning_materials?.source_url&&<a className="text-primary underline" target="_blank" rel="noopener noreferrer" href={row.learning_materials.source_url}>{t("sourceLink")}</a>}
      </div>
-     <button type="button" className="text-sm text-primary disabled:opacity-50" disabled={busy} onClick={()=>void retract(row)}>{t("correct")}</button>
+     <ArkButton type="button" className="text-sm text-primary disabled:opacity-50" disabled={busy} onClick={()=>void retract(row)}>{t("correct")}</ArkButton>
     </li>)}
    </ul>
-   {nextOffset!==null&&<button type="button" className={button} disabled={busy} onClick={()=>void load(nextOffset).catch(e=>setError(String(e)))}>{t("loadMore")}</button>}
+   {nextOffset!==null&&<ArkButton type="button" className={button} disabled={busy} onClick={()=>void load(nextOffset).catch(e=>setError(String(e)))}>{t("loadMore")}</ArkButton>}
   </div>
   <form onSubmit={record} className="space-y-3 border-t border-border pt-3">
    <h3 className="font-medium">{t("recordTitle")}</h3>
    <p className="text-xs text-muted">{t("recordHint")}</p>
    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
     <label className="text-sm">{t("studyReference")}
-     <select className={input} value={materialId} onChange={e=>setMaterialId(e.target.value)} required>
+     <ArkSelect className={input} value={materialId} onChange={e=>setMaterialId(e.target.value)} required>
       {!materials.length&&<option value="">{t("firstMaterial")}</option>}
       {materials.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="text-sm">{t("stage")}
-     <select className={input} value={stage} onChange={e=>setStage(e.target.value as typeof stage)}>
+     <ArkSelect className={input} value={stage} onChange={e=>setStage(e.target.value as typeof stage)}>
       <option value="assigned">{t("stageAssigned")}</option>
       <option value="taught">{t("stageTaught")}</option>
       <option value="completed">{t("stageCompleted")}</option>
-     </select>
+     </ArkSelect>
     </label>
     <label className="text-sm">{t("recordedDate")}
-     <input className={input} type="date" required value={occurredOn} onChange={e=>setOccurredOn(e.target.value)} />
+     <ArkInput className={input} type="date" required value={occurredOn} onChange={e=>setOccurredOn(e.target.value)} />
     </label>
     <label className="text-sm">{t("context")}
-     <input className={input} value={note} maxLength={2000} onChange={e=>setNote(e.target.value)} placeholder={t("contextHint")} />
+     <ArkInput className={input} value={note} maxLength={2000} onChange={e=>setNote(e.target.value)} placeholder={t("contextHint")} />
     </label>
    </div>
-   <button type="submit" className={button} disabled={busy||!studentId||!materialId}>{busy?t("saving"):t("confirmRecord")}</button>
+   <ArkButton type="submit" className={button} disabled={busy||!studentId||!materialId}>{busy?t("saving"):t("confirmRecord")}</ArkButton>
   </form>
  </section>;
 }

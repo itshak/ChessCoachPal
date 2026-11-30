@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -204,88 +205,88 @@ export function CompensationAgreementsPanel({initialWorkplaceId}:{initialWorkpla
   <form onSubmit={create}>
    <fieldset disabled={busy||uncertain} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
    <label className="text-xs">{t("workplace")}
-    <select aria-label={t("workplace")} className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);clearExact();}} required>
+    <ArkSelect aria-label={t("workplace")} className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);clearExact();}} required>
      <option value="">{t("selectWorkplace")}</option>
      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-xs">{t("role")}
-    <select className={field} value={role} onChange={e=>{setRole(e.target.value as Agreement["agreementRole"]);if(scope==="exact"&&e.target.value!=="coach_earning"){setScope("workplace");clearExact();}setPreview(null);}}>
+    <ArkSelect className={field} value={role} onChange={e=>{setRole(e.target.value as Agreement["agreementRole"]);if(scope==="exact"&&e.target.value!=="coach_earning"){setScope("workplace");clearExact();}setPreview(null);}}>
      <option value="coach_earning">{t("coachEarning")}</option>
      <option value="participant_charge">{t("participantCharge")}</option>
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-xs">{t("model")}
-    <select className={field} value={model} onChange={e=>setModel(e.target.value as Agreement["model"])}>
+    <ArkSelect className={field} value={model} onChange={e=>setModel(e.target.value as Agreement["model"])}>
      <option value="hourly">{t("hourly")}</option>
      <option value="per_session">{t("perSession")}</option>
      <option value="per_student">{t("perStudent")}</option>
      <option value="fixed_period">{t("fixedMonthly")}</option>
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-xs">{t("rateMinorUnits")}
-    <input className={field} type="number" min={0} max={1000000000} step={1}
+    <ArkInput className={field} type="number" min={0} max={1000000000} step={1}
       value={rate} onChange={e=>setRate(Number(e.target.value))} required/>
    </label>
    <label className="text-xs">{t("scope")}
-    <select aria-label={t("scope")} className={field} value={scope} onChange={e=>{setScope(e.target.value);clearExact();}}>
+    <ArkSelect aria-label={t("scope")} className={field} value={scope} onChange={e=>{setScope(e.target.value);clearExact();}}>
      <option value="workplace">{t("allInWorkplace")}</option>
      <option value="student">{t("oneStudent")}</option>
      <option value="group">{t("oneGroup")}</option>
      {role==="coach_earning"&&model!=="fixed_period"&&<option value="exact">{t("exactScope")}</option>}
-    </select>
+    </ArkSelect>
    </label>
    {(scope==="student"||scope==="group")&&<label className="text-xs">{t("specificScope")}
-    <select className={field} value={scopedId} onChange={e=>setScopedId(e.target.value)} required>
+    <ArkSelect className={field} value={scopedId} onChange={e=>setScopedId(e.target.value)} required>
      <option value="">{t("chooseScope")}</option>
      {(scope==="student"?students:groups.filter(g=>g.workplace_id===workplaceId))
        .map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>}
    {scope==="exact"&&<>
     <label className="text-xs">{t("exactDay")}
-     <input required className={field} type="date" value={exactDay} onChange={event=>{
+     <ArkInput required className={field} type="date" value={exactDay} onChange={event=>{
       const value=event.target.value;setExactDay(value);clearExact();setExactState(value?"loading":"idle");
      }}/>
     </label>
     <label className="text-xs">{t("exactScope")}
-     <select aria-label={t("exactScope")} required className={field} disabled={!readyExact} value={readyExact?scopedId:""} onChange={event=>setScopedId(event.target.value)}>
+     <ArkSelect aria-label={t("exactScope")} required className={field} disabled={!readyExact} value={readyExact?scopedId:""} onChange={event=>setScopedId(event.target.value)}>
       <option value="">{t("exactChoose")}</option>
       {visibleExactChoices.map(lesson=><option key={lesson.id} value={lesson.id}>
        {lesson.title} · {new Intl.DateTimeFormat(locale,{timeStyle:"short",timeZone:lesson.timezone}).format(new Date(lesson.startsAt))} · {lesson.id.slice(0,8)}
       </option>)}
-     </select>
+     </ArkSelect>
     </label>
     <p className="text-xs text-muted" role="status">{exactDay&&!readyExact&&exactState!=="error"?t("exactLoading"):
       readyExact&&!visibleExactChoices.length?t("exactEmpty"):""}</p>
     {exactState==="error"&&<p className="text-xs text-error" role="alert">{t("exactUnavailable")}</p>}
    </>}
    <label className="text-xs">{t("counterparty")}
-    <select aria-label={t("payer")} className={field} value={payerId} onChange={e=>setPayerId(e.target.value)} required>
+    <ArkSelect aria-label={t("payer")} className={field} value={payerId} onChange={e=>setPayerId(e.target.value)} required>
      <option value="">{t("chooseCounterparty")}</option>
      {payers.map(p=><option key={p.id} value={p.id}>{p.displayName}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    {scope!=="exact"&&<><label className="text-xs">{t("validFrom")}
-    <input className={field} type="date" value={start} onChange={e=>setStart(e.target.value)} required/>
+    <ArkInput className={field} type="date" value={start} onChange={e=>setStart(e.target.value)} required/>
    </label>
    <label className="text-xs">{t("validTo")}
-    <input className={field} type="date" min={start} value={end} onChange={e=>setEnd(e.target.value)}/>
+    <ArkInput className={field} type="date" min={start} value={end} onChange={e=>setEnd(e.target.value)}/>
    </label></>}
-   <button type="submit" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-    disabled={busy||!workplaceId||(scope==="exact"&&!exactChoice)}>{busy?t("saving"):t("addAgreement")}</button>
+   <ArkButton type="submit" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+    disabled={busy||!workplaceId||(scope==="exact"&&!exactChoice)}>{busy?t("saving"):t("addAgreement")}</ArkButton>
    </fieldset>
   </form>
   {uncertain&&<div role="status" className="text-sm">
    <p>{t(superseded?"supersededReview":"pendingReview")}</p>
-   <button type="button" className="text-primary underline" disabled={busy} onClick={()=>void sendExact()}>{t("retryExact")}</button>
+   <ArkButton type="button" className="text-primary underline" disabled={busy} onClick={()=>void sendExact()}>{t("retryExact")}</ArkButton>
   </div>}
   <div className="flex flex-wrap items-end gap-3 text-xs">
    <label>{t("previewFrom")}
-    <input className={field} type="date" value={previewFrom} onChange={e=>setPreviewFrom(e.target.value)}/>
+    <ArkInput className={field} type="date" value={previewFrom} onChange={e=>setPreviewFrom(e.target.value)}/>
    </label>
    <label>{t("previewTo")}
-    <input className={field} type="date" value={previewTo} min={previewFrom}
+    <ArkInput className={field} type="date" value={previewTo} min={previewFrom}
       onChange={e=>setPreviewTo(e.target.value)}/>
    </label>
   </div>
@@ -301,10 +302,10 @@ export function CompensationAgreementsPanel({initialWorkplaceId}:{initialWorkpla
        {a.exactSessionId?" · "+t("exactScope")+" · "+a.exactSessionId.slice(0,8):a.studentId?" · "+t("oneStudent"):a.groupId?" · "+t("oneGroup"):""}</p>
      </div>
      <div className="flex gap-3">
-      {a.status==="active"&&<><button className="text-primary underline" disabled={busy}
-       onClick={()=>void showPreview(a)}>{t("preview")}</button>
-       <button className="text-muted underline" disabled={busy||uncertain}
-       onClick={()=>void archive(a)}>{t("archive")}</button></>}
+      {a.status==="active"&&<><ArkButton className="text-primary underline" disabled={busy}
+       onClick={()=>void showPreview(a)}>{t("preview")}</ArkButton>
+       <ArkButton className="text-muted underline" disabled={busy||uncertain}
+       onClick={()=>void archive(a)}>{t("archive")}</ArkButton></>}
      </div>
     </li>)
    }</ul>}

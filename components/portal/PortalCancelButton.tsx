@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
@@ -47,13 +48,13 @@ export function PortalCancelButton({
 
   if (!open) {
     return (
-      <button
+      <ArkButton
         type="button"
         onClick={() => setOpen(true)}
         className="text-xs text-error hover:underline cursor-pointer shrink-0"
       >
         {t("cancelLesson")}
-      </button>
+      </ArkButton>
     );
   }
 
@@ -63,7 +64,7 @@ export function PortalCancelButton({
       <p className="text-xs text-muted mb-2">
         {t("cancelWarning",{hours:windowHours})}
       </p>
-      <textarea
+      <ArkTextarea
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder={t("optionalNote")}

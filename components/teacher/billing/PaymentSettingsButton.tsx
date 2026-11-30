@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import { useState } from "react";
 import {useTranslations} from "next-intl";
 import Link from "next/link";
@@ -63,14 +64,14 @@ export function PaymentSettingsButton({
                   </Link>
                 </p>
               </div>
-              <button
+              <ArkButton
                 type="button"
                 onClick={() => setOpen(false)}
                 className="text-muted hover:text-foreground text-sm cursor-pointer shrink-0 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-dim"
                 aria-label={t("close")}
               >
                 ✕
-              </button>
+              </ArkButton>
             </div>
             <PaymentsSettingsForm
               policy={policy}

@@ -1,3 +1,4 @@
+import {ArkButton} from "@/components/ui/ark-controls";
 import { ButtonHTMLAttributes, forwardRef } from "react";
 
 type Variant = "primary" | "secondary" | "ghost" | "success" | "successLight" | "warning" | "error";
@@ -35,7 +36,7 @@ const sizeClasses: Record<Size, string> = {
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ variant = "primary", size = "md", className = "", ...props }, ref) => {
     return (
-      <button
+      <ArkButton
         ref={ref}
         className={`
           inline-flex items-center justify-center self-start font-semibold

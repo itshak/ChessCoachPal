@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput} from "@/components/ui/ark-controls";
 import { useEffect, useState } from "react";
 import {useTranslations} from "next-intl";
 import Link from "next/link";
@@ -77,7 +78,7 @@ export default function ResetPasswordPage() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <input
+            <ArkInput
               type="password"
               placeholder={t("newPassword")} aria-label={t("newPassword")}
               value={password}
@@ -87,7 +88,7 @@ export default function ResetPasswordPage() {
               minLength={6}
               autoFocus
             />
-            <input
+            <ArkInput
               type="password"
               placeholder={t("confirmPassword")} aria-label={t("confirmPassword")}
               value={confirm}

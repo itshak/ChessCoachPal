@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import {useTranslations} from "next-intl";
@@ -99,47 +100,47 @@ export function CreditAdjustmentPanel({packageId}:{packageId:string}){
   }finally{setBusy(false);}
  };
  return <div className="mt-2 space-y-3 text-sm">
-  <button type="button" className="text-primary hover:underline" onClick={()=>{
+  <ArkButton type="button" className="text-primary hover:underline" onClick={()=>{
    setOpen(x=>!x);invalidate();
-  }}>{open?t("adjustmentClose"):t("adjustmentOpen")}</button>
+  }}>{open?t("adjustmentClose"):t("adjustmentOpen")}</ArkButton>
   {open&&<div className="rounded-lg border border-border p-3 space-y-3">
    <p className="text-xs text-muted">{t("adjustmentSeparateFinance")}</p>
    <label className="block">{t("adjustmentKind")}
-    <select className={field} value={kind} disabled={busy}
+    <ArkSelect className={field} value={kind} disabled={busy}
      onChange={e=>{setKind(e.target.value as Kind);invalidate();}}>
      {(["manual_grant","forfeiture","transfer","refund_entitlement","expiry_extension"] as Kind[])
        .map(value=><option key={value} value={value}>{kindLabel(value)}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    {kind!=="expiry_extension"&&<label className="block">{t("adjustmentCredits")}
-    <input className={field} type="number" min={1} max={200} step={1}
+    <ArkInput className={field} type="number" min={1} max={200} step={1}
      value={credits} disabled={busy} onChange={e=>{setCredits(e.target.value);invalidate();}}/>
    </label>}
    {kind==="transfer"&&<label className="block">{t("adjustmentDestination")}
-    <input className={field} value={destinationPackageId} disabled={busy}
+    <ArkInput className={field} value={destinationPackageId} disabled={busy}
      onChange={e=>{setDestinationPackageId(e.target.value);invalidate();}}/>
    </label>}
    {kind==="expiry_extension"&&<label className="block">{t("adjustmentExpires")}
-    <input className={field} type="date" value={newExpiresOn} disabled={busy}
+    <ArkInput className={field} type="date" value={newExpiresOn} disabled={busy}
      onChange={e=>{setNewExpiresOn(e.target.value);invalidate();}}/>
    </label>}
    {kind==="refund_entitlement"&&<>
     <label className="block">{t("adjustmentRefundPayment")}
-     <input className={field} value={sourcePaymentId} disabled={busy}
+     <ArkInput className={field} value={sourcePaymentId} disabled={busy}
       onChange={e=>{setSourcePaymentId(e.target.value);invalidate();}}/>
     </label>
     <label className="block">{t("adjustmentRefundReversal")}
-     <input className={field} value={refundReversalId} disabled={busy}
+     <ArkInput className={field} value={refundReversalId} disabled={busy}
       onChange={e=>{setRefundReversalId(e.target.value);invalidate();}}/>
     </label>
    </>}
    <label className="block">{t("adjustmentReason")}
-    <textarea className={field} rows={2} minLength={8} maxLength={1000}
+    <ArkTextarea className={field} rows={2} minLength={8} maxLength={1000}
      value={reason} disabled={busy} onChange={e=>{setReason(e.target.value);invalidate();}}/>
    </label>
-   <button type="button" className={button} onClick={review} disabled={busy}>
+   <ArkButton type="button" className={button} onClick={review} disabled={busy}>
     {t("adjustmentPreviewButton")}
-   </button>
+   </ArkButton>
    {preview&&<>
     <p>{t("adjustmentBalance",{remaining:preview.availableCredits,
      purchased:preview.purchasedCredits,redeemed:preview.redeemedCredits,
@@ -149,13 +150,13 @@ export function CreditAdjustmentPanel({packageId}:{packageId:string}){
      required:preview.invoiceAmountCents})}</p>
     {!preview.fullyFunded&&(kind==="transfer"||kind==="refund_entitlement")&&
      <p className="text-error">{t("adjustmentUnfunded")}</p>}
-    <button type="button" className={button}
+    <ArkButton type="button" className={button}
      disabled={busy||reason.trim().length<8||
       ((kind==="transfer"||kind==="refund_entitlement")&&!preview.fullyFunded)||
       (kind==="expiry_extension"&&!newExpiresOn)||
       (kind==="transfer"&&!destinationPackageId)||
       (kind==="refund_entitlement"&&(!sourcePaymentId||!refundReversalId))}
-     onClick={submit}>{t("adjustmentConfirmButton")}</button>
+     onClick={submit}>{t("adjustmentConfirmButton")}</ArkButton>
    </>}
   </div>}
   {error&&<p className="text-error">{error}</p>}

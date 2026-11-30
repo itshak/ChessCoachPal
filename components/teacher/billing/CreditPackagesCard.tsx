@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useRef, useState } from "react";
@@ -215,13 +216,13 @@ function PackageRow({
       </ul>
       <div className="flex flex-wrap items-center gap-3 mt-2 text-xs">
         {pkg.redemptions.length > 0 && (
-          <button
+          <ArkButton
             type="button"
             onClick={() => setShowUsed((v) => !v)}
             className="text-primary hover:underline cursor-pointer"
           >
             {showUsed?t("hideUsed",{count:pkg.redemptions.length}):t("showUsed",{count:pkg.redemptions.length})}
-          </button>
+          </ArkButton>
         )}
       </div>
 
@@ -235,14 +236,14 @@ function PackageRow({
               <span>
                 {r.lessonDate?date(r.lessonDate):t("lesson")}
               </span>
-              {!closed&&<button
+              {!closed&&<ArkButton
                 type="button"
                 onClick={() => returnCredit(r.id, r.lessonDate)}
                 disabled={busy}
                 className="text-error hover:underline cursor-pointer disabled:opacity-50"
               >
                 {t("returnCredit")}
-              </button>}
+              </ArkButton>}
             </li>
           ))}
         </ul>
@@ -349,17 +350,17 @@ function SellPackageForm({
     >
       <label className="block text-sm">
         <span className="block text-xs font-semibold text-muted mb-1">{t("workplace")}</span>
-        <select className={inputClass+" w-full"} required value={workplaceId}
+        <ArkSelect className={inputClass+" w-full"} required value={workplaceId}
           onChange={e=>{setWorkplaceId(e.target.value);requestId.current=null;}}>
           {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-        </select>
+        </ArkSelect>
       </label>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <label className="text-sm">
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("lessons")}
           </span>
-          <input
+          <ArkInput
             type="number"
             min={1}
             max={200}
@@ -375,7 +376,7 @@ function SellPackageForm({
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("length")}
           </span>
-          <input
+          <ArkInput
             type="number"
             min={5}
             max={480}
@@ -392,7 +393,7 @@ function SellPackageForm({
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("price",{currency})}
           </span>
-          <input
+          <ArkInput
             inputMode="decimal"
             value={price}
             onChange={(e) => {
@@ -407,7 +408,7 @@ function SellPackageForm({
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("expiresOptional")}
           </span>
-          <input
+          <ArkInput
             type="date"
             value={expiresOn}
             onChange={(e) => setExpiresOn(e.target.value)}

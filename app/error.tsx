@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { BRAND_ICON_SIZE } from "@/lib/ui-constants";
@@ -25,12 +26,12 @@ export default function Error({
           {t("errorIntro")}
         </p>
         <div className="flex flex-wrap gap-3 justify-center">
-          <button
+          <ArkButton
             onClick={() => reset()}
             className="ccp-public-primary"
           >
             {t("tryAgain")}
-          </button>
+          </ArkButton>
           <Link
             href="/"
             className="ccp-public-secondary"

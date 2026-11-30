@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {isPrivateSeriesTerminalDenial} from "@/lib/private-series-approval-errors";
@@ -99,49 +100,49 @@ export function PrivateSeriesCompensationPanel({workplaceId}:{workplaceId:string
  return <section className="space-y-3 rounded border border-border p-4" aria-label={t("heading")}>
   <h3 className="font-semibold">{t("heading")}</h3><p>{t("description")}</p>
   <fieldset className="space-y-2" disabled={held||!workplaceId}>
-   <button type="button" className="underline" onClick={()=>void read()}>{t("load")}</button>
-   {index&&<label className="block">{t("series")}<select className={field} value={seriesId} onChange={e=>{
+   <ArkButton type="button" className="underline" onClick={()=>void read()}>{t("load")}</ArkButton>
+   {index&&<label className="block">{t("series")}<ArkSelect className={field} value={seriesId} onChange={e=>{
     setSeries(e.target.value);setSnapshot(null);setAgreement("");setSession("");setPayer("");setNotice("");setError("");
    }}><option value="">{t("choose")}</option>
     {index.series.map(s=><option key={s.id} value={s.id}>{s.studentName} · {weekday(s.weekday)} {s.startTime.slice(0,5)} · {s.id.slice(0,8)}</option>)}
-   </select></label>}
-   {root&&<button type="button" className="underline" onClick={()=>void read(root.id)}>{t("reviewSeries")}</button>}
+   </ArkSelect></label>}
+   {root&&<ArkButton type="button" className="underline" onClick={()=>void read(root.id)}>{t("reviewSeries")}</ArkButton>}
    {current?.detail&&<>
     <p>{t("venueDay",{day:current.detail.currentVenueDay,zone:current.timezone})}</p>
     {!current.workplaceArchived&&current.detail.segments.some(x=>x.active)&&<>
-     <label className="block">{t("payer")}<select className={field} value={payer} onChange={e=>setPayer(e.target.value)}>
+     <label className="block">{t("payer")}<ArkSelect className={field} value={payer} onChange={e=>setPayer(e.target.value)}>
       <option value="">{t("choose")}</option>{current.detail.payers.map(p=><option key={p.id} value={p.id}>{p.name} · {p.id.slice(0,8)}</option>)}
-     </select></label>
-     <label className="block">{t("model")}<select className={field} value={model} onChange={e=>setModel(e.target.value)}>
+     </ArkSelect></label>
+     <label className="block">{t("model")}<ArkSelect className={field} value={model} onChange={e=>setModel(e.target.value)}>
       <option value="per_session">{t("per_session")}</option><option value="hourly">{t("hourly")}</option><option value="per_student">{t("per_student")}</option>
-     </select></label>
-     <label className="block">{t("rate",{currency:current.currency})}<input className={field} type="number" min="1" max="1000000000" step="1" value={rate} onChange={e=>setRate(e.target.value)}/></label>
-     <label className="block">{t("from")}<input className={field} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
-     <label className="block">{t("to")}<input className={field} type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></label>
+     </ArkSelect></label>
+     <label className="block">{t("rate",{currency:current.currency})}<ArkInput className={field} type="number" min="1" max="1000000000" step="1" value={rate} onChange={e=>setRate(e.target.value)}/></label>
+     <label className="block">{t("from")}<ArkInput className={field} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label>
+     <label className="block">{t("to")}<ArkInput className={field} type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></label>
      <p id="private-series-terms-overlap" aria-live="polite">{overlap?t("overlap"):""}</p>
-     <button type="button" className="underline" aria-describedby="private-series-terms-overlap" disabled={!payer||!rate||!from||!to||from<=current.detail.currentVenueDay||to<from||overlap||
-      !current.detail.segments.some(s=>s.active&&s.from<=to&&(s.to===null||s.to>=from))} onClick={()=>approve("terms")}>{t("approveTerms")}</button>
+     <ArkButton type="button" className="underline" aria-describedby="private-series-terms-overlap" disabled={!payer||!rate||!from||!to||from<=current.detail.currentVenueDay||to<from||overlap||
+      !current.detail.segments.some(s=>s.active&&s.from<=to&&(s.to===null||s.to>=from))} onClick={()=>approve("terms")}>{t("approveTerms")}</ArkButton>
     </>}
-    <label className="block">{t("agreement")}<select className={field} value={agreementId} onChange={e=>{setAgreement(e.target.value);setSession("");}}>
+    <label className="block">{t("agreement")}<ArkSelect className={field} value={agreementId} onChange={e=>{setAgreement(e.target.value);setSession("");}}>
      <option value="">{t("choose")}</option>{current.detail.terms.map(x=><option key={x.id} value={x.id}>{x.from} – {x.to} · {money(x.rateCents,x.currency)} · {t(x.model)} · {t(x.status)} · {x.id.slice(0,8)}</option>)}
-    </select></label>
+    </ArkSelect></label>
     {term&&<>
-     <button type="button" className="underline" onClick={()=>void read(root!.id,term.id)}>{t("reviewPost")}</button>
-     {term.status==="active"&&term.from>current.detail.currentVenueDay&&<button type="button" className="ms-3 underline" onClick={()=>approve("archive")}>{t("archive")}</button>}
+     <ArkButton type="button" className="underline" onClick={()=>void read(root!.id,term.id)}>{t("reviewPost")}</ArkButton>
+     {term.status==="active"&&term.from>current.detail.currentVenueDay&&<ArkButton type="button" className="ms-3 underline" onClick={()=>approve("archive")}>{t("archive")}</ArkButton>}
     </>}
    </>}
    {review&&<>
     <p>{review.state==="ready"?t("forecast",{amount:money(review.forecastCents,review.term.currency)}):t(review.state)}</p>
-    {review.occurrences.length>0&&<label className="block">{t("occurrence")}<select className={field} value={sessionId} onChange={e=>setSession(e.target.value)}>
+    {review.occurrences.length>0&&<label className="block">{t("occurrence")}<ArkSelect className={field} value={sessionId} onChange={e=>setSession(e.target.value)}>
      <option value="">{t("choose")}</option>{review.occurrences.map(o=><option disabled={o.state!=="ready"} value={o.id} key={o.id}>
       {o.taughtOn} · {o.title} · {readableTime(o.startsAt,o.timezone)} · {o.timezone} · {t(o.state)} · {o.id.slice(0,8)}
      </option>)}
-    </select></label>}
+    </ArkSelect></label>}
     {occurrence&&<p>{t("dateEvidence",{day:occurrence.taughtOn,original:occurrence.originalOn})}</p>}
-    <button type="button" className="underline" disabled={!occurrence} onClick={()=>approve("post")}>{t("approvePost")}</button>
+    <ArkButton type="button" className="underline" disabled={!occurrence} onClick={()=>approve("post")}>{t("approvePost")}</ArkButton>
    </>}
   </fieldset>
-  {pending&&!busy&&<button type="button" className="underline" onClick={()=>void send()}>{t("retry")}</button>}
+  {pending&&!busy&&<ArkButton type="button" className="underline" onClick={()=>void send()}>{t("retry")}</ArkButton>}
   {error&&<p role="alert">{error}</p>}
   <p tabIndex={-1} role="status" ref={statusRef}>{busy?t("working"):notice}</p>
  </section>;

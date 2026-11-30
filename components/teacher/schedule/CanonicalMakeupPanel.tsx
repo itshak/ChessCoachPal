@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState} from "react";
@@ -74,40 +75,40 @@ export function CanonicalMakeupPanel({
         c.status==="student_cancelled"?t("studentCancelled"):t("absence")}
       </div>
      </div>
-     <button className="text-primary hover:underline" onClick={()=>choose(c)}>{t("bookMakeup")}</button>
+     <ArkButton className="text-primary hover:underline" onClick={()=>choose(c)}>{t("bookMakeup")}</ArkButton>
     </div>)}</div>}
   {selected&&<div className="space-y-3 border-t border-border pt-3">
    <h3 className="font-medium text-sm">{t("makeupLessonFor",{name:selected.studentName})}</h3>
    <div className="grid sm:grid-cols-2 gap-3">
     <label className="text-sm">{t("date")}
-     <input type="date" className={field} value={date}
+     <ArkInput type="date" className={field} value={date}
       onChange={e=>{setDate(e.target.value);setDateEdited(true);setRequestId(null)}}/>
     </label>
     <label className="text-sm">{t("localTime")}
-     <input type="time" className={field} value={time}
+     <ArkInput type="time" className={field} value={time}
       onChange={e=>{setTime(e.target.value);setRequestId(null)}}/>
     </label>
     <label className="text-sm">{t("teachingWorkplace")}
-     <select className={field} value={workplaceId}
+     <ArkSelect className={field} value={workplaceId}
       onChange={e=>{const id=e.target.value;setWorkplaceId(id);setRequestId(null);
        if(!dateEdited)setDate(workplaces.find(w=>w.id===id)?.localToday??personalToday);}}>
       <option value="">{t("personal")}</option>
       {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="flex gap-2 items-center text-sm">
-     <input type="checkbox" checked={homeVisit}
+     <ArkInput type="checkbox" checked={homeVisit}
       onChange={e=>{setHomeVisit(e.target.checked);setRequestId(null)}}/>
      {t("homeVisit")}
     </label>
    </div>
    <div className="flex gap-3">
-    <button disabled={busy} onClick={save}
+    <ArkButton disabled={busy} onClick={save}
      className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
      {busy?t("booking"):t("confirmMakeup")}
-    </button>
-    <button className="rounded-lg border border-border px-4 py-2 text-sm"
-     onClick={()=>setSelected(null)}>{t("cancel")}</button>
+    </ArkButton>
+    <ArkButton className="rounded-lg border border-border px-4 py-2 text-sm"
+     onClick={()=>setSelected(null)}>{t("cancel")}</ArkButton>
    </div>
   </div>}
  </section>;

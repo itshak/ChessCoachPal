@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
@@ -109,40 +110,40 @@ export function StudyPreferencesPanel(){
   <p className="text-sm text-muted-foreground">{t("description")}</p>
   <form onSubmit={e=>void submit(e)} className="grid gap-3 md:grid-cols-2">
    <label className="text-sm">{t("purpose")}
-    <select className={field} value={purpose} onChange={e=>setPurpose(e.target.value as Purpose)}>
+    <ArkSelect className={field} value={purpose} onChange={e=>setPurpose(e.target.value as Purpose)}>
      <option value="lesson">{t("lessonStudy")}</option><option value="puzzle">{t("puzzleStudy")}</option>
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-sm">{t("scope")}
-    <select className={field} value={scope} onChange={e=>{const val=e.target.value as Scope;
+    <ArkSelect className={field} value={scope} onChange={e=>{const val=e.target.value as Scope;
      setScope(val);setScopeId(val==="teacher"?context?.teacherId??"":"");}}>
      <option value="teacher">{t("teacherDefault")}</option><option value="workplace">{t("workplaceDefault")}</option>
      <option value="student">{t("studentOverride")}</option>
-    </select>
+    </ArkSelect>
    </label>
    {scope==="workplace"&&<label className="text-sm">{t("workplace")}
-    <select className={field} required value={scopeId} onChange={e=>setScopeId(e.target.value)}>
+    <ArkSelect className={field} required value={scopeId} onChange={e=>setScopeId(e.target.value)}>
      <option value="">{t("selectWorkplace")}</option>
      {(context?.workplaces??[]).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>}
    {scope==="student"&&<label className="text-sm">{t("student")}
-    <select className={field} required value={scopeId} onChange={e=>setScopeId(e.target.value)}>
+    <ArkSelect className={field} required value={scopeId} onChange={e=>setScopeId(e.target.value)}>
      <option value="">{t("selectStudent")}</option>
      {students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>}
    <label className="text-sm">{t("studyId")}
-    <input className={field} value={studyId} maxLength={8} pattern="[A-Za-z0-9]{8}"
+    <ArkInput className={field} value={studyId} maxLength={8} pattern="[A-Za-z0-9]{8}"
      placeholder={t("studyExample")}
      onChange={e=>{setStudyId(e.target.value);requestRef.current=null;}} />
    </label>
    <div className="flex items-end flex-wrap gap-2">
-    <button className={button} disabled={busy||loading||!selectedId} type="submit">
+    <ArkButton className={button} disabled={busy||loading||!selectedId} type="submit">
      {studyId.trim()?t("savePreference"):t("clearOverride")}
-    </button>
-    <button className={button} type="button" disabled={busy||!selectedId}
-     onClick={()=>void resolve()}>{t("showEffective")}</button>
+    </ArkButton>
+    <ArkButton className={button} type="button" disabled={busy||!selectedId}
+     onClick={()=>void resolve()}>{t("showEffective")}</ArkButton>
    </div>
   </form>
   <p className="text-xs text-muted-foreground">{t("revisionNotice",{revision})}</p>

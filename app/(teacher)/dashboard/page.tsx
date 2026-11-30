@@ -1,3 +1,5 @@
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {RouteMasterDetail} from "@/components/ui/workspace-layout";
 import {getLocale,getTranslations} from "next-intl/server";
@@ -268,16 +270,16 @@ export default async function DashboardPage({ searchParams }: {
         <h2 id="daily-coaching" className={dailyHeadingClass}>{t("dailyHeading")}</h2>
         {home&&<AdaptiveAgenda model={home} locale={locale} selectedId={typeof prepareTarget==="string"?prepareTarget:undefined}/>}
 
-        <details className="ccp-disclosure" open={rawDate!==undefined}><summary>{t("dailyDate")}</summary>
+        <Disclosure className="ccp-disclosure" defaultOpen={rawDate!==undefined} label={<>{t("dailyDate")}</>}>
         <form action="/dashboard" method="get" className="flex flex-wrap items-end gap-3 my-3">
           <label className="grid gap-1">
             {t("dailyDate")}
-            <input name="date" type="date" min="1900-01-01" max="9998-12-31" required
+            <ArkInput name="date" type="date" min="1900-01-01" max="9998-12-31" required
               defaultValue={daily?.date} className="rounded border px-2 py-1" />
           </label>
-          <button type="submit" className="rounded border px-3 py-1">{t("dailyShow")}</button>
+          <ArkButton type="submit" className="rounded border px-3 py-1">{t("dailyShow")}</ArkButton>
           {rawDate !== undefined && <Link href="/dashboard" className="text-primary underline">{t("dailyReset")}</Link>}
-        </form></details>
+        </form></Disclosure>
         {home?null:!filters.success ? <p role="alert">{t("dailyInvalid")}</p>
           : !daily || !dailyTime ? <p role="alert">{t("dailyUnavailable")}</p>
           : <>
@@ -349,12 +351,11 @@ export default async function DashboardPage({ searchParams }: {
       <h2 className="text-xl font-semibold mb-3">{words.attention}</h2>
       {activeAttention.length>0?<div className="ccp-home-attention">{activeAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>:
         filters.success&&daily?<p className="text-sm text-muted mb-3">{v("noAttention")}</p>:null}
-      {quietAttention.length>0&&<details className="ccp-disclosure ccp-quiet-reviews mb-6" open={rawDate!==undefined}>
-        <summary>{v("review")}</summary>
+      {quietAttention.length>0&&<Disclosure className="ccp-disclosure ccp-quiet-reviews mb-6" defaultOpen={rawDate!==undefined} label={<>{v("review")}</>}>
         <div className="ccp-home-attention">{quietAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>
-      </details>}
+      </Disclosure>}
       {home&&home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
-      <details className="ccp-disclosure mt-6"><summary>{v("administration")}</summary>
+      <Disclosure className="ccp-disclosure mt-6" label={<>{v("administration")}</>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8 mb-6 min-w-0 border-t border-border pt-4">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="text-sm text-muted">{t("activeStudents")}</div>
@@ -399,7 +400,7 @@ export default async function DashboardPage({ searchParams }: {
           {t("reviewLearning")}
         </Link>
       </div>
-      </details>
+      </Disclosure>
     </div>
   );
 }

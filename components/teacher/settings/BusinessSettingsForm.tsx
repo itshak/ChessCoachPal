@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
@@ -93,7 +94,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("businessName")}
           </span>
-          <input
+          <ArkInput
             type="text"
             value={businessName}
             onChange={(e) => setBusinessName(e.target.value)}
@@ -110,7 +111,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("lessonLabel")}
           </span>
-          <input
+          <ArkInput
             type="text"
             value={lessonLabel}
             onChange={(e) => setLessonLabel(e.target.value)}
@@ -128,7 +129,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("website")}
             </span>
-            <input
+            <ArkInput
               type="url"
               value={businessWebsite}
               onChange={(e) => setBusinessWebsite(e.target.value)}
@@ -142,7 +143,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("contact")}
             </span>
-            <input
+            <ArkInput
               type="text"
               value={businessContact}
               onChange={(e) => setBusinessContact(e.target.value)}
@@ -157,7 +158,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("info")}
           </span>
-          <textarea
+          <ArkTextarea
             value={businessInfo}
             onChange={(e) => setBusinessInfo(e.target.value)}
             placeholder={
@@ -180,7 +181,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
             {chipChoices.map((minutes) => {
               const active = blocks.includes(minutes);
               return (
-                <button
+                <ArkButton
                   key={minutes}
                   type="button"
                   onClick={() => toggleBlock(minutes)}
@@ -191,12 +192,12 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
                   }`}
                 >
                   {t("minutes",{count:minutes})}
-                </button>
+                </ArkButton>
               );
             })}
           </div>
           <div className="flex items-center gap-2">
-            <input
+            <ArkInput
               type="number"
               min={5}
               max={240}

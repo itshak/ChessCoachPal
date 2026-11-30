@@ -1,4 +1,5 @@
 "use client";
+import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
 import {Card} from "@/components/ui/card";
@@ -76,24 +77,24 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
   {!assignments.length&&<p className="text-sm text-muted">{t("noPayer")}</p>}
   <form onSubmit={create} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
    <label className="text-xs">{t("workplace")}
-    <select data-testid="payer-workplace" className={field} required value={workplaceId}
+    <ArkSelect data-testid="payer-workplace" className={field} required value={workplaceId}
      onChange={e=>setWorkplaceId(e.target.value)}>
      <option value="">{t("selectWorkplace")}</option>
      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-xs">{t("billingAccount")}
-    <select data-testid="payer-account" className={field} required value={accountId}
+    <ArkSelect data-testid="payer-account" className={field} required value={accountId}
      onChange={e=>setAccountId(e.target.value)}>
      <option value="">{t("selectAccount")}</option>
      {accounts.filter(a=>a.status==="active").map(a=><option key={a.id} value={a.id}>{a.displayName}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-xs">{t("from")}
-    <input className={field} type="date" value={from} required onChange={e=>setFrom(e.target.value)}/>
+    <ArkInput className={field} type="date" value={from} required onChange={e=>setFrom(e.target.value)}/>
    </label>
    <label className="text-xs">{t("until")}
-    <input className={field} type="date" min={from} value={until} onChange={e=>setUntil(e.target.value)}/>
+    <ArkInput className={field} type="date" min={from} value={until} onChange={e=>setUntil(e.target.value)}/>
    </label>
    <div className="sm:col-span-2 lg:col-span-4"><Button type="submit" disabled={busy||!workplaceId||!accountId}>
     {busy?t("saving"):t("assign")}</Button></div>

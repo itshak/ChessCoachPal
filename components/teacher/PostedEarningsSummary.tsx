@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {currencyAmount} from "@/lib/finance-amount-format";
@@ -61,25 +62,25 @@ export function PostedEarningsSummary(){
   <form onSubmit={run} className="space-y-3">
    <div className="grid gap-3 sm:grid-cols-2">
     <label>{t("venue")}
-     <select required className={field} value={scope.workplaceId} disabled={choices!=="ready"}
+     <ArkSelect required className={field} value={scope.workplaceId} disabled={choices!=="ready"}
        onChange={event=>change("workplaceId",event.target.value)}>
       <option value="">{t("chooseVenue")}</option>
       {workplaces.map(venue=><option key={venue.id} value={venue.id}>{venue.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label>{t("payer")}
-     <select className={field} value={scope.billingAccountId} disabled={choices!=="ready"}
+     <ArkSelect className={field} value={scope.billingAccountId} disabled={choices!=="ready"}
        onChange={event=>change("billingAccountId",event.target.value)}>
       <option value="">{t("allPayers")}</option>
       {accounts.map(account=><option key={account.id} value={account.id}>{account.status==="archived"?t("archived",{name:account.displayName}):account.displayName}</option>)}
-     </select>
+     </ArkSelect>
     </label>
-    <label>{t("from")}<input required className={field} type="date" value={scope.from} onChange={event=>change("from",event.target.value)}/></label>
-    <label>{t("to")}<input required className={field} type="date" value={scope.to} onChange={event=>change("to",event.target.value)}/></label>
-    <label>{t("currency")}<input required className={field} pattern="[A-Z]{3}" maxLength={3} value={scope.currency}
+    <label>{t("from")}<ArkInput required className={field} type="date" value={scope.from} onChange={event=>change("from",event.target.value)}/></label>
+    <label>{t("to")}<ArkInput required className={field} type="date" value={scope.to} onChange={event=>change("to",event.target.value)}/></label>
+    <label>{t("currency")}<ArkInput required className={field} pattern="[A-Z]{3}" maxLength={3} value={scope.currency}
       onChange={event=>change("currency",event.target.value.toUpperCase())}/></label>
    </div>
-   <button type="submit" disabled={choices!=="ready"||state==="pending"} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">{t("run")}</button>
+   <ArkButton type="submit" disabled={choices!=="ready"||state==="pending"} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">{t("run")}</ArkButton>
   </form>
   {(choices==="failed"||state==="failed")&&<p role="alert" className="text-sm text-error">{t("unavailable")}</p>}
   <p role="status" className="text-sm">{choices==="loading"?t("loading"):state==="pending"?t("pending"):summary?t("postedCount",{count:summary.obligationCount}):""}</p>

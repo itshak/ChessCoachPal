@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useId, useMemo, useState } from "react";
@@ -128,7 +129,7 @@ export function EventForm({
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label htmlFor={formId+"-title"} className="block text-sm font-medium mb-1">{t("title")}</label>
-        <input id={formId+"-title"}
+        <ArkInput id={formId+"-title"}
           className={inputClass}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -140,7 +141,7 @@ export function EventForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor={formId+"-starts"} className="block text-sm font-medium mb-1">{t("starts")}</label>
-          <input id={formId+"-starts"}
+          <ArkInput id={formId+"-starts"}
             type="datetime-local"
             className={inputClass}
             value={startsAt}
@@ -152,7 +153,7 @@ export function EventForm({
           <label htmlFor={formId+"-ends"} className="block text-sm font-medium mb-1">
             {t("ends")} <span className="text-muted font-normal">{t("optional")}</span>
           </label>
-          <input id={formId+"-ends"}
+          <ArkInput id={formId+"-ends"}
             type="datetime-local"
             className={inputClass}
             value={endsAt}
@@ -166,18 +167,18 @@ export function EventForm({
         <label htmlFor="event-workplace-id" className="block text-sm font-medium mb-1">
           {t("workplace")}
         </label>
-        <select id="event-workplace-id" className={inputClass}
+        <ArkSelect id="event-workplace-id" className={inputClass}
           value={workplaceId} onChange={(e)=>setWorkplaceId(e.target.value)}>
           <option value="">{t("noWorkplace")}</option>
           {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-        </select>
+        </ArkSelect>
       </div>
 
       <div>
         <label htmlFor={formId+"-location"} className="block text-sm font-medium mb-1">
           {t("location")} <span className="text-muted font-normal">{t("optional")}</span>
         </label>
-        <input id={formId+"-location"}
+        <ArkInput id={formId+"-location"}
           className={inputClass}
           value={location}
           onChange={(e) => setLocation(e.target.value)}
@@ -189,7 +190,7 @@ export function EventForm({
         <label htmlFor={formId+"-description"} className="block text-sm font-medium mb-1">
           {t("description")} <span className="text-muted font-normal">{t("optional")}</span>
         </label>
-        <textarea id={formId+"-description"}
+        <ArkTextarea id={formId+"-description"}
           className={inputClass}
           rows={3}
           value={description}
@@ -200,7 +201,7 @@ export function EventForm({
 
       <div className="space-y-1">
         <label className="flex items-start gap-2 text-sm cursor-pointer">
-          <input
+          <ArkInput
             type="checkbox"
             className="mt-0.5"
             checked={sendReminder}
@@ -230,7 +231,7 @@ export function EventForm({
       <div>
         <div className="flex flex-wrap items-end justify-between gap-2 mb-2">
           <label className="block text-sm font-medium">{t("participants")}</label>
-          <input
+          <ArkInput
             className={`${inputClass} max-w-xs`}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -246,7 +247,7 @@ export function EventForm({
               return (
                 <div key={student.id} className="p-3 space-y-2">
                   <label className="flex items-center gap-2 text-sm cursor-pointer">
-                    <input
+                    <ArkInput
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleStudent(student.id)}
@@ -254,7 +255,7 @@ export function EventForm({
                     <span className="font-medium"><bdi dir="auto">{student.name}</bdi></span>
                   </label>
                   {checked && (
-                    <input
+                    <ArkInput
                       className={inputClass}
                       value={repertoire[student.id] ?? ""}
                       onChange={(e) =>

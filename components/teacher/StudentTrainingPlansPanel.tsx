@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useCallback,useEffect,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
@@ -93,12 +94,12 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
        <h2 className="text-lg font-semibold">{t("title")}</h2>
        <p className="text-sm text-muted">{t("intro")}</p>
      </div>
-     <button className={btn} type="button" onClick={()=>select(null)}>{t("newPlan")}</button>
+     <ArkButton className={btn} type="button" onClick={()=>select(null)}>{t("newPlan")}</ArkButton>
    </div>
    {error&&<p className="text-sm text-red-500" role="alert">{error}</p>}
    {notice&&<p className="text-sm text-emerald-600" role="status">{notice}</p>}
    <label className="flex items-center gap-2 text-sm">
-     <input type="checkbox" checked={includeArchived} onChange={e=>setIncludeArchived(e.target.checked)}/>
+     <ArkInput type="checkbox" checked={includeArchived} onChange={e=>setIncludeArchived(e.target.checked)}/>
      {t("includeArchived")}
    </label>
    {plans.length===0?<p className="text-sm text-muted">{t("none")}</p>:
@@ -110,59 +111,59 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
        {t("goalCount",{count:plan.goals.length})} · {t("revision",{number:plan.revision})}</p>
        <p className="text-xs text-muted" dir="auto">{plan.summary}</p>
      </div>
-     <button type="button" className={btn} disabled={busy}
-       onClick={()=>{void readAudit(plan);}}>{t("editInspect")}</button>
+     <ArkButton type="button" className={btn} disabled={busy}
+       onClick={()=>{void readAudit(plan);}}>{t("editInspect")}</ArkButton>
    </li>)}</ul>}
    <div className="space-y-3 rounded-lg bg-surface p-3">
      <h3 className="font-semibold">{editing?t("correctPlan"):t("draftPlan")}</h3>
      <label className="block text-sm">{t("planTitle")}
-       <input className={field+" mt-1"} maxLength={160} value={title}
+       <ArkInput className={field+" mt-1"} maxLength={160} value={title}
          onChange={e=>setTitle(e.target.value)} placeholder={t("titleExample")}/>
      </label>
      <label className="block text-sm">{t("coachNotes")}
-       <textarea className={field+" mt-1"} rows={2} maxLength={2500}
+       <ArkTextarea className={field+" mt-1"} rows={2} maxLength={2500}
          value={summary} onChange={e=>setSummary(e.target.value)} />
      </label>
      <label className="block text-sm">{t("planStatus")}
-       <select className={field+" mt-1"} value={status}
+       <ArkSelect className={field+" mt-1"} value={status}
          onChange={e=>setStatus(e.target.value as Plan["status"])}>
          {(["draft","active","paused","completed","archived"] as const).map(x=>
            <option key={x} value={x}>{planStatus(x)}</option>)}
-       </select>
+       </ArkSelect>
      </label>
      <div className="space-y-3">
        <p className="text-sm font-semibold">{t("goals")}</p>
        {goals.map((g,i)=><div key={g.id} className="rounded-md border border-border p-3 space-y-2">
          <label className="text-sm">{t("goal")}
-           <input className={field+" mt-1"} maxLength={160} value={g.title}
+           <ArkInput className={field+" mt-1"} maxLength={160} value={g.title}
              onChange={e=>setGoals(prev=>prev.map((v,j)=>j===i?{...v,title:e.target.value}:v))}/>
          </label>
          <label className="text-sm">{t("status")}
-           <select className={field+" mt-1"} value={g.status}
+           <ArkSelect className={field+" mt-1"} value={g.status}
              onChange={e=>setGoals(prev=>prev.map((v,j)=>j===i?
                {...v,status:e.target.value as Goal["status"]}:v))}>
              {(["planned","in_progress","achieved","abandoned"] as const).map(x=>
                <option key={x} value={x}>{goalStatus(x)}</option>)}
-           </select>
+           </ArkSelect>
          </label>
          <label className="text-sm">{t("targetDate")}
-           <input type="date" className={field+" mt-1"} value={g.targetDate??""}
+           <ArkInput type="date" className={field+" mt-1"} value={g.targetDate??""}
              onChange={e=>setGoals(prev=>prev.map((v,j)=>j===i?
                {...v,targetDate:e.target.value||null}:v))}/>
          </label>
          <label className="text-sm">{t("coachEvidence")} {g.status==="achieved"?t("required"):""}
-           <textarea className={field+" mt-1"} rows={2} maxLength={1500}
+           <ArkTextarea className={field+" mt-1"} rows={2} maxLength={1500}
              value={g.coachEvidence??""} onChange={e=>setGoals(prev=>prev.map((v,j)=>j===i?
                {...v,coachEvidence:e.target.value||null}:v))}/>
          </label>
-         <button className={btn} type="button"
-           onClick={()=>setGoals(prev=>prev.filter((_,j)=>j!==i))}>{t("removeGoal")}</button>
+         <ArkButton className={btn} type="button"
+           onClick={()=>setGoals(prev=>prev.filter((_,j)=>j!==i))}>{t("removeGoal")}</ArkButton>
        </div>)}
        <div className="flex gap-2 flex-wrap">
-         <input className={field+" flex-1"} maxLength={160} value={newGoal}
+         <ArkInput className={field+" flex-1"} maxLength={160} value={newGoal}
            onChange={e=>setNewGoal(e.target.value)} placeholder={t("newGoal")}/>
-         <button className={btn} disabled={!newGoal.trim()||goals.length>=20}
-           type="button" onClick={addGoal}>{t("addGoal")}</button>
+         <ArkButton className={btn} disabled={!newGoal.trim()||goals.length>=20}
+           type="button" onClick={addGoal}>{t("addGoal")}</ArkButton>
        </div>
      </div>
      {revisions&&<div>
@@ -172,9 +173,9 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
        </li>)}</ul>
      </div>}
      <div className="flex gap-3">
-       <button className={btn} type="button" disabled={busy||!title.trim()}
-         onClick={()=>{void save();}}>{busy?t("saving"):editing?t("saveCorrection"):t("savePlan")}</button>
-       {editing&&<button className={btn} type="button" onClick={()=>select(null)}>{t("cancelEditing")}</button>}
+       <ArkButton className={btn} type="button" disabled={busy||!title.trim()}
+         onClick={()=>{void save();}}>{busy?t("saving"):editing?t("saveCorrection"):t("savePlan")}</ArkButton>
+       {editing&&<ArkButton className={btn} type="button" onClick={()=>select(null)}>{t("cancelEditing")}</ArkButton>}
      </div>
    </div>
  </section>;

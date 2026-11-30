@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {notifyOnlineRatingContextChanged} from "@/lib/online-rating-context";
 import {useCallback,useEffect,useState} from "react";
 import {useTranslations,useLocale} from "next-intl";
@@ -84,37 +86,36 @@ export function StudentChessProfileEditor(props:Props){
      </div>
      <div><h3 className="font-medium">{t("teachingGoals")}</h3><p className="whitespace-pre-wrap break-words" dir="auto">{props.initialGoals||common("unknown")}</p></div>
    </div>
-   <details className="mt-4 rounded-lg border border-border p-3">
-     <summary className="cursor-pointer min-h-11 content-center font-semibold text-primary">{common("edit")}{" · "}{t("chessProfile")}</summary>
+   <Disclosure className="mt-4 rounded-lg border border-border p-3" triggerClassName="cursor-pointer min-h-11 content-center font-semibold text-primary" label={<>{common("edit")}{" · "}{t("chessProfile")}</>}>
      <form onSubmit={save} className="space-y-3 pt-3">
      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
        <label className="text-sm">{t("aliasesProfile")}
-         <input className={field} value={aliases} onChange={e=>setAliases(e.target.value)}
+         <ArkInput className={field} value={aliases} onChange={e=>setAliases(e.target.value)}
            maxLength={2400} placeholder={t("aliasesPlaceholder")}/>
        </label>
        <label className="text-sm">{t("teacherStrength")}
-         <select className={field} value={strength} onChange={e=>setStrength(e.target.value)}>
+         <ArkSelect className={field} value={strength} onChange={e=>setStrength(e.target.value)}>
            <option value="">{t("notAssessed")}</option>
            {Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}
-         </select>
+         </ArkSelect>
        </label>
        <label className="text-sm">{t("lichessUsername")}
-         <input className={field} value={lichess} onChange={e=>setLichess(e.target.value)} maxLength={30}/>
+         <ArkInput className={field} value={lichess} onChange={e=>setLichess(e.target.value)} maxLength={30}/>
        </label>
        <label className="text-sm">{t("chesscomUsername")}
-         <input className={field} value={chesscom} onChange={e=>setChesscom(e.target.value)} maxLength={30}/>
+         <ArkInput className={field} value={chesscom} onChange={e=>setChesscom(e.target.value)} maxLength={30}/>
        </label>
        <label className="text-sm">{t("lichessRating")}
-         <input type="number" className={field} value={lichessRating}
+         <ArkInput type="number" className={field} value={lichessRating}
            onChange={e=>setLichessRating(e.target.value)} min={100} max={4000}/>
        </label>
        <label className="text-sm">{t("chesscomRating")}
-         <input type="number" className={field} value={chesscomRating}
+         <ArkInput type="number" className={field} value={chesscomRating}
            onChange={e=>setChesscomRating(e.target.value)} min={100} max={4000}/>
        </label>
      </div>
      <label className="text-sm block">{t("teachingGoals")}
-       <textarea className={field} rows={3} maxLength={5000} value={goals}
+       <ArkTextarea className={field} rows={3} maxLength={5000} value={goals}
          onChange={e=>setGoals(e.target.value)}
          placeholder={t("goalsPlaceholder")}/>
      </label>
@@ -127,7 +128,7 @@ export function StudentChessProfileEditor(props:Props){
            <div className="grid grid-cols-2 gap-2">
              {controls.map(control=>
                <label key={control} className="text-xs capitalize">{t(control)}
-                 <input type="number" min={100} max={4000} className={field}
+                 <ArkInput type="number" min={100} max={4000} className={field}
                    aria-label={t("ratingAria",{provider,control:t(control)})}
                    value={ratings[provider]?.[control]??""}
                    onChange={e=>updateRating(provider,control,e.target.value)}/>
@@ -138,7 +139,7 @@ export function StudentChessProfileEditor(props:Props){
      {error&&<p role="alert" className="text-sm text-error">{error}</p>}
      <Button type="submit" disabled={busy}>{busy?t("adding"):t("saveProfile")}</Button>
    </form>
-   </details>
+   </Disclosure>
    <div className="mt-4 border-t border-border pt-3">
      <h3 className="text-sm font-semibold mb-2">{t("historyProfile")}</h3>
      {history.length===0?<p className="text-xs text-muted">{t("noHistoryProfile")}</p>:

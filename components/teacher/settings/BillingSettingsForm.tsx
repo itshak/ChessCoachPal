@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useMemo, useState } from "react";
@@ -140,7 +141,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
             </span>
             <div className="flex items-center gap-2">
               <span className="text-muted text-sm">$</span>
-              <input
+              <ArkInput
                 type="text"
                 inputMode="decimal"
                 value={defaultRate}
@@ -157,7 +158,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("currency")}
             </span>
-            <input
+            <ArkInput
               type="text"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
@@ -182,7 +183,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="text-muted text-sm">$</span>
-                  <input
+                  <ArkInput
                     type="text"
                     inputMode="decimal"
                     value={durationRates[String(minutes)] ?? ""}
@@ -207,7 +208,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
           </span>
           <div className="flex items-center gap-2 max-w-xs">
             <span className="text-muted text-sm">$</span>
-            <input
+            <ArkInput
               type="text"
               inputMode="decimal"
               value={travelFee}
@@ -225,7 +226,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("invoiceDates")}
           </span>
-          <select
+          <ArkSelect
             value={cadence}
             onChange={(e) => setCadence(e.target.value as InvoiceCadence)}
             className={`${inputClass} w-full`}
@@ -234,7 +235,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
               {t("previousMonth")}
             </option>
             <option value="manual">{t("monthToDate")}</option>
-          </select>
+          </ArkSelect>
           <span className="block text-xs text-muted mt-1">
             {t("dateHint")}
           </span>
@@ -246,7 +247,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
           </legend>
           <div className="space-y-1.5 text-sm">
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
+              <ArkInput
                 type="checkbox"
                 checked={billAttended}
                 onChange={(e) => setBillAttended(e.target.checked)}
@@ -254,7 +255,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
               {t("attended")}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
+              <ArkInput
                 type="checkbox"
                 checked={billNoShow}
                 onChange={(e) => setBillNoShow(e.target.checked)}
@@ -262,7 +263,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
               {t("noShows")}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
+              <ArkInput
                 type="checkbox"
                 checked={billLateCancel}
                 onChange={(e) => setBillLateCancel(e.target.checked)}
@@ -270,7 +271,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
               {t("lateCancel")}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
+              <ArkInput
                 type="checkbox"
                 checked={billTimelyCancel}
                 onChange={(e) => setBillTimelyCancel(e.target.checked)}
@@ -278,7 +279,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
               {t("timelyCancel")}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
+              <ArkInput
                 type="checkbox"
                 checked={billTeacherCancel}
                 onChange={(e) => setBillTeacherCancel(e.target.checked)}
@@ -286,7 +287,7 @@ export function BillingSettingsForm({ policy }: { policy: TeacherPolicy }) {
               {t("teacherCancel")}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
-              <input
+              <ArkInput
                 type="checkbox"
                 checked={billMakeup}
                 onChange={(e) => setBillMakeup(e.target.checked)}

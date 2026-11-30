@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState,type FormEvent} from "react";
@@ -66,24 +67,24 @@ export function LichessStudyExplorer(){
   </div>
   <form className="grid grid-cols-1 gap-3 sm:grid-cols-4" onSubmit={e=>void search(e)}>
    <label className="text-sm sm:col-span-2">{t("keywords")}
-    <input type="search" value={query} onChange={e=>setQuery(e.target.value)}
+    <ArkInput type="search" value={query} onChange={e=>setQuery(e.target.value)}
      maxLength={120} placeholder={t("keywordExample")}
      className="mt-1 w-full min-w-0 max-w-full rounded-md border border-border bg-background px-3 py-2"/>
    </label>
    <label className="text-sm">{t("studyId")}
-    <input value={studyId} onChange={e=>setStudyId(e.target.value)}
+    <ArkInput value={studyId} onChange={e=>setStudyId(e.target.value)}
      maxLength={8} pattern="[a-zA-Z0-9]{8}" placeholder={t("eightCharacters")}
      className="mt-1 w-full min-w-0 max-w-full rounded-md border border-border bg-background px-3 py-2"/>
    </label>
    <label className="text-sm">{t("chapterNumber")}
-    <input type="number" min={1} max={64} value={chapterNumber}
+    <ArkInput type="number" min={1} max={64} value={chapterNumber}
      onChange={e=>setChapterNumber(e.target.value)} placeholder="32"
      disabled={!studyId.trim()}
      className="mt-1 w-full min-w-0 max-w-full rounded-md border border-border bg-background px-3 py-2"/>
    </label>
-   <button type="submit" disabled={busy} className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+   <ArkButton type="submit" disabled={busy} className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
     {busy?t("searching"):t("search")}
-   </button>
+   </ArkButton>
   </form>
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {result&&<div className="space-y-2">
@@ -92,10 +93,10 @@ export function LichessStudyExplorer(){
    </p>
    {!!result.studies.length&&<ul className="space-y-1">
     {result.studies.map(study=><li key={study.id}>
-     <button type="button" onClick={()=>void openStudy(study.id)}
+     <ArkButton type="button" onClick={()=>void openStudy(study.id)}
       className="text-sm text-primary underline text-start">
       <bdi dir="auto">{study.name}</bdi> (<bdi dir="ltr">{study.id}</bdi>)
-     </button>
+     </ArkButton>
     </li>)}
    </ul>}
    {!!result.matches.length&&<ol className="space-y-2">

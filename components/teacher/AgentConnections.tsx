@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import { useCallback, useEffect, useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 type Grant = { id:string;client_id:string;scopes:string;created_at:string };
@@ -36,7 +37,7 @@ export function AgentConnections() {
       <p className="font-medium">{t("client")} <bdi dir="ltr">{row.client_id.slice(0,16)}…</bdi></p>
       <p>{t("permissions")} <bdi dir="ltr">{row.scopes}</bdi></p>
       <p>{t("connected",{date:new Date(row.created_at).toLocaleDateString(locale)})}</p>
-      <button className="underline mt-2" disabled={busy===row.id} onClick={()=>void revoke(row.id)}>{t("revoke")}</button>
+      <ArkButton className="underline mt-2" disabled={busy===row.id} onClick={()=>void revoke(row.id)}>{t("revoke")}</ArkButton>
     </div>)}
   </section>;
 }

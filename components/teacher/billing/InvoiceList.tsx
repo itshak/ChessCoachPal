@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useMemo, useState } from "react";
@@ -196,20 +197,20 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
           >
             {t("deleteSelected",{count:deletableSelected})}
           </Button>
-          <button
+          <ArkButton
             type="button"
             onClick={() => setSelected(new Set())}
             className="text-xs text-muted hover:text-foreground cursor-pointer ms-auto"
           >
             {t("clear")}
-          </button>
+          </ArkButton>
         </div>
       )}
 
       {message && <p className="text-sm text-muted mb-3">{message}</p>}
 
       <div className="flex items-center gap-3 py-2 px-1 border-b border-border text-xs text-muted">
-        <input
+        <ArkInput
           type="checkbox"
           checked={allSelected}
           onChange={toggleAll}
@@ -226,7 +227,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
             key={inv.id}
             className="flex items-center gap-3 py-3 px-1 border-b border-border last:border-0 hover:bg-surface-dim/50 transition-colors rounded"
           >
-            <input
+            <ArkInput
               type="checkbox"
               checked={checked}
               onChange={() => toggle(inv.id)}

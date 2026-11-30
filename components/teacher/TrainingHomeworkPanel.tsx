@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useCallback,useEffect,useState,type FormEvent} from "react";
@@ -123,25 +124,25 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
       <p className="text-sm text-muted">{t("intro")}</p>
     </div>
     {!fixedStudentId&&<label className="block text-sm max-w-md">{t("student")}
-      <select className={input} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelected("");}}>
+      <ArkSelect className={input} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelected("");}}>
         <option value="">{t("chooseStudent")}</option>{students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
+      </ArkSelect>
     </label>}
     <form onSubmit={assign} className="rounded-xl border border-border p-4 space-y-3">
       <h3 className="font-semibold">{t("assignMaterial")}</h3>
       <label className="block text-sm">{t("learningMaterial")}
-        <select className={input} value={materialId} onChange={e=>setMaterialId(e.target.value)} required>
+        <ArkSelect className={input} value={materialId} onChange={e=>setMaterialId(e.target.value)} required>
           <option value="">{t("selectMaterial")}</option>
           {materials.map(m=><option key={m.id} value={m.id}>{m.title} ({kindLabel(m.kind)})</option>)}
-        </select>
+        </ArkSelect>
       </label>
       <label className="block text-sm">{t("instructions")}
-        <textarea className={input} rows={2} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)}/>
+        <ArkTextarea className={input} rows={2} value={instructions} maxLength={5000} onChange={e=>setInstructions(e.target.value)}/>
       </label>
       <label className="block text-sm max-w-sm">{t("dueDate")}
-        <input className={input} type="date" value={dueOn} onChange={e=>setDueOn(e.target.value)}/>
+        <ArkInput className={input} type="date" value={dueOn} onChange={e=>setDueOn(e.target.value)}/>
       </label>
-      <button type="submit" className={button} disabled={busy||!studentId||!materialId}>{t("createAssignment")}</button>
+      <ArkButton type="submit" className={button} disabled={busy||!studentId||!materialId}>{t("createAssignment")}</ArkButton>
     </form>
     <div className="space-y-2">
       <h3 className="font-semibold">{t("assignments")} <span className="text-sm text-muted">({total})</span></h3>
@@ -151,7 +152,7 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
         const lastReview=[...(a.assignment_reviews||[])].sort((x,y)=>y.reviewed_at.localeCompare(x.reviewed_at))[0];
         return <div key={a.id} className="rounded-lg border border-border p-3 space-y-1">
           <label className="flex items-start gap-2 text-sm">
-            <input type="radio" name="activeAssignment" value={a.id} checked={selected===a.id} onChange={()=>setSelected(a.id)}/>
+            <ArkInput type="radio" name="activeAssignment" value={a.id} checked={selected===a.id} onChange={()=>setSelected(a.id)}/>
             <strong><bdi dir="auto">{a.learning_materials?.title||t("materialUnavailable")}</bdi></strong>
           </label>
           <p className="text-xs text-muted">{t("typeDue",{
@@ -171,19 +172,19 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
     {selected&&<div className="grid gap-4 md:grid-cols-2">
       <form onSubmit={attempt} className="rounded-xl border border-border p-3 space-y-2">
         <h3 className="font-semibold">{t("recordAttempt")}</h3>
-        <select className={input} aria-label={t("outcomeAria")} value={outcome} onChange={e=>setOutcome(e.target.value as Attempt["outcome"])}>
+        <ArkSelect className={input} aria-label={t("outcomeAria")} value={outcome} onChange={e=>setOutcome(e.target.value as Attempt["outcome"])}>
           <option value="in_progress">{t("inProgress")}</option><option value="submitted">{t("submitted")}</option><option value="completed">{t("completed")}</option>
-        </select>
-        <textarea className={input} aria-label={t("attemptNoteAria")} rows={2} maxLength={5000} value={attemptNote} onChange={e=>setAttemptNote(e.target.value)} placeholder={t("attemptPlaceholder")}/>
-        <button className={button} disabled={busy}>{t("recordProgress")}</button>
+        </ArkSelect>
+        <ArkTextarea className={input} aria-label={t("attemptNoteAria")} rows={2} maxLength={5000} value={attemptNote} onChange={e=>setAttemptNote(e.target.value)} placeholder={t("attemptPlaceholder")}/>
+        <ArkButton className={button} disabled={busy}>{t("recordProgress")}</ArkButton>
       </form>
       <form onSubmit={review} className="rounded-xl border border-border p-3 space-y-2">
         <h3 className="font-semibold">{t("coachReview")}</h3>
-        <select className={input} aria-label={t("verdictAria")} value={verdict} onChange={e=>setVerdict(e.target.value as Review["verdict"])}>
+        <ArkSelect className={input} aria-label={t("verdictAria")} value={verdict} onChange={e=>setVerdict(e.target.value as Review["verdict"])}>
           <option value="reviewed">{t("reviewed")}</option><option value="needs_work">{t("needsWork")}</option>
-        </select>
-        <textarea className={input} aria-label={t("feedbackAria")} rows={2} maxLength={5000} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder={t("feedbackPlaceholder")}/>
-        <button className={button} disabled={busy}>{t("saveReview")}</button>
+        </ArkSelect>
+        <ArkTextarea className={input} aria-label={t("feedbackAria")} rows={2} maxLength={5000} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder={t("feedbackPlaceholder")}/>
+        <ArkButton className={button} disabled={busy}>{t("saveReview")}</ArkButton>
       </form>
     </div>}
     {error&&<p role="alert" className="text-sm text-red-500">{error}</p>}

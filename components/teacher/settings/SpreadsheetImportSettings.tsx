@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -327,7 +328,7 @@ export function SpreadsheetImportSettings({
         >
           {t("downloadTemplate")}
         </Button>
-        <input
+        <ArkInput
           ref={fileRef}
           type="file"
           disabled={controlsLocked}
@@ -357,7 +358,7 @@ export function SpreadsheetImportSettings({
                   {t(`fields.${field}`)}
                   {field === "student_name" ? " *" : ""}
                 </span>
-                <select
+                <ArkSelect
                   className={selectClass}
                   disabled={controlsLocked}
                   value={mapping[field] ?? ""}
@@ -375,7 +376,7 @@ export function SpreadsheetImportSettings({
                       {h}
                     </option>
                   ))}
-                </select>
+                </ArkSelect>
               </label>
             ))}
           </div>
@@ -386,11 +387,11 @@ export function SpreadsheetImportSettings({
           })}</p>}
           {workplaceChoices.length>0&&<label className="block text-sm space-y-1">
             <span className="font-medium">{t("workplaceColumn")}</span>
-            <select className={selectClass} value={workplaceColumn} disabled={controlsLocked}
+            <ArkSelect className={selectClass} value={workplaceColumn} disabled={controlsLocked}
               onChange={e=>void chooseWorkplace("",e.target.value,{})}>
               <option value="">{t("batchWorkplace")}</option>
               {headers.map(h=><option key={h}>{h}</option>)}
-            </select>
+            </ArkSelect>
           </label>}
           {!workplaceId&&activeSuggestion&&<div className="space-y-1">
             <p className="text-sm">{t("activeContextBasis")}</p>
@@ -403,10 +404,10 @@ export function SpreadsheetImportSettings({
           </div>}
           {workplaceChoices.length>0 && <label className="block text-sm space-y-1">
             <span className="font-medium">{t(workplaceColumn?"blankWorkplaceFallback":"workplaceLabel")}</span>
-            <select className={selectClass} value={workplaceId} disabled={controlsLocked} onChange={e=>void chooseWorkplace(e.target.value)}>
+            <ArkSelect className={selectClass} value={workplaceId} disabled={controlsLocked} onChange={e=>void chooseWorkplace(e.target.value)}>
               <option value="">{t("workplacePlaceholder")}</option>
               {workplaceChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-            </select>
+            </ArkSelect>
           </label>}
           {workplaceColumn&&<p className="text-sm">{t("multiWorkplaceInstructions")}</p>}
           {workplaceIssues.map((issue,i)=><p role="alert" key={i} className="text-sm">
@@ -424,7 +425,7 @@ export function SpreadsheetImportSettings({
           </p>)}
           {Object.entries(candidateOptions).map(([row,options])=><div className="text-sm" key={row}>
             <label className="block" htmlFor={selectorBaseId+row}>{t("rowExistingStudent",{row:Number(row)})}</label>
-            <select id={selectorBaseId+row} className={selectClass} disabled={controlsLocked} value={studentChoices[row]??""}
+            <ArkSelect id={selectorBaseId+row} className={selectClass} disabled={controlsLocked} value={studentChoices[row]??""}
              ref={node=>{selectorRefs.current[row]=node;}}
              onChange={e=>{
               const next={...studentChoices};selectorFocus.current=row;
@@ -435,7 +436,7 @@ export function SpreadsheetImportSettings({
              {options.map(student=><option key={student.id} value={student.id} disabled={student.archived}>
               {student.name} ({student.id}{student.archived?" · "+t("archived"):""})
              </option>)}
-            </select>
+            </ArkSelect>
           </div>)}
           {reviewedEnvelope&&<p role="status" className="text-sm font-semibold">{t("reviewedCalendar",reviewedEnvelope.calendar)}</p>}
           <div className="flex flex-wrap gap-2">

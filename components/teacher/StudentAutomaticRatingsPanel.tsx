@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import {notifyOnlineRatingContextChanged} from "@/lib/online-rating-context";
 import {useEffect,useState} from "react";
 import {useTranslations} from "next-intl";
@@ -74,14 +75,14 @@ function ProviderPermission({studentId,provider}:{studentId:string;provider:Prov
   {error&&<p className="text-sm text-danger" role="alert">{t(error)}</p>}
   {saved&&!error&&<p className="text-sm" role="status">{t("saved")}</p>}
   <div className="flex gap-2 flex-wrap">
-   {!review&&state?.canChange&&<button type="button" className="rounded border border-border px-3 py-2 text-sm"
+   {!review&&state?.canChange&&<ArkButton type="button" className="rounded border border-border px-3 py-2 text-sm"
     disabled={loading||saving} onClick={()=>{setSaved(false);setError(null);setReview({permission:state,requestId:crypto.randomUUID()});}}>
     {t(state.enabled?"reviewDisable":"reviewEnable")}
-   </button>}
-   {!review&&<button type="button" className="rounded border border-border px-3 py-2 text-sm"
+   </ArkButton>}
+   {!review&&<ArkButton type="button" className="rounded border border-border px-3 py-2 text-sm"
     disabled={loading||saving} onClick={()=>{setError(null);setSaved(false);refresh();}}>
     {t("refresh")}
-   </button>}
+   </ArkButton>}
   </div>
   {review&&<fieldset className="rounded border border-border p-2 space-y-2">
    <legend className="text-sm font-medium">{t("confirmTitle")}</legend>
@@ -89,14 +90,14 @@ function ProviderPermission({studentId,provider}:{studentId:string;provider:Prov
     provider:providerName,username:review.permission.username??"",
    })}</p>
    <div className="flex gap-2 flex-wrap">
-    <button type="button" disabled={saving} onClick={()=>void confirm()}
+    <ArkButton type="button" disabled={saving} onClick={()=>void confirm()}
       className="rounded bg-primary text-white px-3 py-2 text-sm disabled:opacity-50">
       {t(review.permission.enabled?"disable":"enable")}
-    </button>
-    <button type="button" disabled={saving} onClick={()=>{setReview(null);setError(null);}}
+    </ArkButton>
+    <ArkButton type="button" disabled={saving} onClick={()=>{setReview(null);setError(null);}}
       className="rounded border border-border px-3 py-2 text-sm">
       {t("cancel")}
-    </button>
+    </ArkButton>
    </div>
   </fieldset>}
  </section>;

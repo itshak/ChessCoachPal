@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useId,useRef,useState} from "react";
 import {useTranslations} from "next-intl";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -105,7 +106,7 @@ export function CompletedArchivedRecoveryPanel({
      <legend className="text-sm font-semibold">{t("completedRecoveryAttendance")}</legend>
      {learners.map((learner,i)=><label className="block text-sm" key={learner.id}>
       <span>{t("completedRecoveryLearner",{name:learner.name,position:i+1})}</span>
-      <select className={field} value={outcomes[learner.id]??""} onChange={e=>{
+      <ArkSelect className={field} value={outcomes[learner.id]??""} onChange={e=>{
        const value=e.target.value as Outcome;
        setOutcomes(old=>({...old,[learner.id]:value}));setReview(null);setConfirmed(false);
       }}>
@@ -113,10 +114,10 @@ export function CompletedArchivedRecoveryPanel({
        <option value="present">{t("completedRecoveryPresent")}</option>
        <option value="late">{t("completedRecoveryLate")}</option>
        <option value="excused">{t("completedRecoveryExcused")}</option>
-      </select>
+      </ArkSelect>
      </label>)}
     </fieldset>
-    <button className={button} type="button" disabled={!allAttested||premiseLocked} onClick={()=>void preview()}>{t("completedRecoveryPreview")}</button>
+    <ArkButton className={button} type="button" disabled={!allAttested||premiseLocked} onClick={()=>void preview()}>{t("completedRecoveryPreview")}</ArkButton>
    </>}
    {busy&&<p role="status">{t("completedRecoveryPending")}</p>}
    {unconfirmed&&!busy&&<p role="alert">{t("completedRecoveryUnconfirmed")}</p>}
@@ -129,16 +130,16 @@ export function CompletedArchivedRecoveryPanel({
     {review.issues.map((i,n)=><p role="alert" key={n}>{issueMessage(i.code)}</p>)}
     {review.canCommit&&review.proposedCommit&&<>
      <label className="block text-sm">{t("completedRecoveryReason")}
-      <textarea className={field} value={reason} onChange={e=>{
+      <ArkTextarea className={field} value={reason} onChange={e=>{
        setReason(e.target.value);setConfirmed(false);
       }} maxLength={1000} disabled={premiseLocked} />
      </label>
      <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={premiseLocked}/>
+      <ArkInput type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} disabled={premiseLocked}/>
       {t("completedRecoveryApprove")}
      </label>
-     <button className={button} type="button" disabled={busy||(!unconfirmed&&(!confirmed||reason.trim().length<8))}
-      onClick={()=>void commit()}>{t(unconfirmed?"completedRecoveryRetry":"completedRecoveryCommit")}</button>
+     <ArkButton className={button} type="button" disabled={busy||(!unconfirmed&&(!confirmed||reason.trim().length<8))}
+      onClick={()=>void commit()}>{t(unconfirmed?"completedRecoveryRetry":"completedRecoveryCommit")}</ArkButton>
     </>}
    </div>}
  </section>;

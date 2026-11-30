@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useEffect,useId,useRef,useState,useTransition} from "react";
 import {useRouter} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
@@ -59,18 +60,18 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
  return <div className="ccp-workplace-switcher">
    <Dialog.Root open={open} onOpenChange={e=>{if(!busy){setOpen(e.open);if(e.open)setQuery("");}}}
     closeOnEscape={!busy} closeOnInteractOutside={!busy} initialFocusEl={()=>search.current} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
-    <button ref={trigger} id="global-workplace-switch" type="button" aria-haspopup="dialog" aria-expanded={open} aria-busy={busy}
+    <ArkButton ref={trigger} id="global-workplace-switch" type="button" aria-haspopup="dialog" aria-expanded={open} aria-busy={busy}
      aria-describedby={described} data-selected-workplace={current??"all"} disabled={busy} onClick={()=>{setQuery("");setOpen(true);}}
      className="ccp-workplace-select">
       <span className="ccp-workplace-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h16v11H4z M9 9V5h6v4 M4 13h16 M10 13v2h4v-2"/></svg></span>
       <span className="ccp-workplace-title"><span className="ccp-workplace-label">{t("workplaceFilter")}</span><bdi dir="auto" title={title}>{title}</bdi></span>
       <svg className="ccp-workplace-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 9 6 6 6-6"/></svg>
-    </button>
+    </ArkButton>
     <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog">
      <div className="ccp-dialog-header"><Dialog.Title>{t("workplaceFilter")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-icon-button" disabled={busy}>{common("close")}</Dialog.CloseTrigger></div>
-     {items.length>5&&<input ref={search} type="search" autoComplete="off" aria-label={common("search")} className="ccp-page-search" value={query} onChange={e=>setQuery(e.target.value)}/>}
-     <div className="ccp-dialog-links">{matches.map(w=><button key={w.id} type="button" className="ccp-record-row" data-workplace-option={w.id}
-      aria-pressed={w.id===(current??"all")} disabled={busy} onClick={()=>void change(w.id)}><bdi dir="auto">{w.name}</bdi>{w.id===(current??"all")&&<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6"/></svg>}</button>)}
+     {items.length>5&&<ArkInput ref={search} type="search" autoComplete="off" aria-label={common("search")} className="ccp-page-search" value={query} onChange={e=>setQuery(e.target.value)}/>}
+     <div className="ccp-dialog-links">{matches.map(w=><ArkButton key={w.id} type="button" className="ccp-record-row" data-workplace-option={w.id}
+      aria-pressed={w.id===(current??"all")} disabled={busy} onClick={()=>void change(w.id)}><bdi dir="auto">{w.name}</bdi>{w.id===(current??"all")&&<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6"/></svg>}</ArkButton>)}
       {!matches.length&&<p role="status">{common("noResults")}</p>}
      </div>
      {error&&<p role="alert" className="text-error">{t("workplaceFilterFailed")}</p>}

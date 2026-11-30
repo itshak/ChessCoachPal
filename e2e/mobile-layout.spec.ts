@@ -65,7 +65,9 @@ test.describe("mobile layout", () => {
       await page.goto("/students");
     await page.getByTestId("add-student-open").click();
       await page.getByPlaceholder("Student name").fill(longName);
-      await page.getByRole("button", { name: "Add Student" }).click();
+      await page.getByRole("dialog",{name:"Add Student"}).getByRole("button",{name:"Add Student",exact:true}).click();
+      await expect(page.getByRole("heading",{name:longName,exact:true})).toBeVisible();
+      await page.goto("/students");
       const studentLink = page.getByRole("link", {
         name: new RegExp(`^${longName}\\b`),
       });
@@ -179,7 +181,9 @@ test.describe("mobile layout", () => {
     await page.goto("/students");
     await page.getByTestId("add-student-open").click();
     await page.getByPlaceholder("Student name").fill(name);
-    await page.getByRole("button",{name:"Add Student"}).click();
+    await page.getByRole("dialog",{name:"Add Student"}).getByRole("button",{name:"Add Student",exact:true}).click();
+    await expect(page.getByRole("heading",{name,exact:true})).toBeVisible();
+    await page.goto("/students");
     const studentLink=page.getByRole("link",{name:new RegExp("^"+name)});
     await expect(studentLink).toBeVisible();
     const studentId=(await studentLink.getAttribute("href"))?.split("/").filter(Boolean).pop();

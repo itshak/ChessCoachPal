@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -237,8 +239,8 @@ export function LearningMaterialsCatalog(){
       assignments:archivePreview.assignmentCount,relations:archivePreview.relationshipCount})}</p>
       {!archivePreview.canArchive&&<p role="alert" className="text-sm text-red-500">{t("archiveBlocked")}</p>}
       <div className="flex gap-2">
-        <button type="button" className={button} disabled={busy||!archivePreview.canArchive} onClick={()=>{void changeMaterialLifecycle(archivePreview.materialId,archivePreview.revision,"archive");}}>{t("confirmArchive")}</button>
-        <button type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>setArchivePreview(null)}>{t("cancel")}</button>
+        <ArkButton type="button" className={button} disabled={busy||!archivePreview.canArchive} onClick={()=>{void changeMaterialLifecycle(archivePreview.materialId,archivePreview.revision,"archive");}}>{t("confirmArchive")}</ArkButton>
+        <ArkButton type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>setArchivePreview(null)}>{t("cancel")}</ArkButton>
       </div>
     </div>}
     {relationSource&&<form onSubmit={changeRelation} className="rounded-xl border border-border p-4 space-y-3" aria-label={t("relationshipsAria")}>
@@ -246,27 +248,27 @@ export function LearningMaterialsCatalog(){
       <p className="text-xs text-muted">{t("relationshipsHint")}</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm">{t("operation")}
-          <select className={field} value={relationAction} onChange={e=>setRelationAction(e.target.value as "link"|"unlink")}>
+          <ArkSelect className={field} value={relationAction} onChange={e=>setRelationAction(e.target.value as "link"|"unlink")}>
             <option value="link">{t("link")}</option><option value="unlink">{t("unlink")}</option>
-          </select>
+          </ArkSelect>
         </label>
         <label className="text-sm">{t("relationship")}
-          <select className={field} value={relationType} onChange={e=>setRelationType(e.target.value as typeof relationType)}>
+          <ArkSelect className={field} value={relationType} onChange={e=>setRelationType(e.target.value as typeof relationType)}>
             <option value="derived_from">{t("derivedFrom")}</option>
             <option value="extracted_from">{t("extractedFrom")}</option>
             <option value="prerequisite">{t("prerequisite")}</option>
-          </select>
+          </ArkSelect>
         </label>
         <label className="text-sm">{t("targetMaterial")}
-          <select className={field} required value={targetMaterialId} onChange={e=>setTargetMaterialId(e.target.value)}>
+          <ArkSelect className={field} required value={targetMaterialId} onChange={e=>setTargetMaterialId(e.target.value)}>
             <option value="">{t("chooseMaterial")}</option>
             {items.filter(m=>m.id!==relationSource.id).map(m=><option key={m.id} value={m.id}>{labels[m.kind]}: {m.title}</option>)}
-          </select>
+          </ArkSelect>
         </label>
       </div>
       <div className="flex gap-2">
-        <button type="submit" className={button} disabled={busy||!targetMaterialId}>{relationAction==="link"?t("saveRelationship"):t("removeRelationship")}</button>
-        <button type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>{setRelationSource(null);setRelations([]);}}>{t("cancel")}</button>
+        <ArkButton type="submit" className={button} disabled={busy||!targetMaterialId}>{relationAction==="link"?t("saveRelationship"):t("removeRelationship")}</ArkButton>
+        <ArkButton type="button" className="rounded-lg border border-border px-3 py-2 text-sm" onClick={()=>{setRelationSource(null);setRelations([]);}}>{t("cancel")}</ArkButton>
       </div>
       <p className="text-xs text-muted">{t("existingRelations",{count:relations.length})}</p>
     </form>}
@@ -274,103 +276,103 @@ export function LearningMaterialsCatalog(){
       <h3 className="text-lg font-semibold">{editing?t("correctMaterial"):t("addMaterial")}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm">{t("materialType")}
-          <select className={field} value={kind} disabled={!!editing} onChange={e=>setKind(e.target.value as MaterialKind)}>
+          <ArkSelect className={field} value={kind} disabled={!!editing} onChange={e=>setKind(e.target.value as MaterialKind)}>
             {kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}
-          </select>
+          </ArkSelect>
         </label>
         <label className="text-sm">{t("titleField")}
-          <input className={field} value={title} maxLength={160} required onChange={e=>setTitle(e.target.value)}/>
+          <ArkInput className={field} value={title} maxLength={160} required onChange={e=>setTitle(e.target.value)}/>
         </label>
       </div>
       <label className="block text-sm">{t("description")}
-        <textarea className={field} rows={2} maxLength={4000} value={description} onChange={e=>setDescription(e.target.value)}/>
+        <ArkTextarea className={field} rows={2} maxLength={4000} value={description} onChange={e=>setDescription(e.target.value)}/>
       </label>
       <label className="block text-sm">{t("sourceUrl")} {kind==="study_chapter"||kind==="external_link"?t("required"):t("optional")}
-        <input dir="ltr" className={field} type="url" value={sourceUrl} required={kind==="study_chapter"||kind==="external_link"} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://lichess.org/study/..."/>
+        <ArkInput dir="ltr" className={field} type="url" value={sourceUrl} required={kind==="study_chapter"||kind==="external_link"} onChange={e=>setSourceUrl(e.target.value)} placeholder="https://lichess.org/study/..."/>
       </label>
       {kind==="game"&&<div className="space-y-2">
         <label className="block text-sm">{t("gamePgn")}
-          <textarea dir="ltr" className={field} rows={5} value={pgn} required onChange={e=>setPgn(e.target.value)} placeholder={"1. e4 e5 2. Nf3 Nc6 *"}/>
+          <ArkTextarea dir="ltr" className={field} rows={5} value={pgn} required onChange={e=>setPgn(e.target.value)} placeholder={"1. e4 e5 2. Nf3 Nc6 *"}/>
         </label>
         <div className="grid grid-cols-3 gap-2">
-          <label className="text-sm">{t("white")}<input className={field} value={white} maxLength={120} onChange={e=>setWhite(e.target.value)}/></label>
-          <label className="text-sm">{t("black")}<input className={field} value={black} maxLength={120} onChange={e=>setBlack(e.target.value)}/></label>
+          <label className="text-sm">{t("white")}<ArkInput className={field} value={white} maxLength={120} onChange={e=>setWhite(e.target.value)}/></label>
+          <label className="text-sm">{t("black")}<ArkInput className={field} value={black} maxLength={120} onChange={e=>setBlack(e.target.value)}/></label>
           <label className="text-sm">{t("result")}
-            <select className={field} value={result} onChange={e=>setResult(e.target.value as typeof result)}>
+            <ArkSelect className={field} value={result} onChange={e=>setResult(e.target.value as typeof result)}>
               {["*","1-0","0-1","1/2-1/2"].map(v=><option key={v} value={v}>{v}</option>)}
-            </select>
+            </ArkSelect>
           </label>
         </div>
         <p className="text-xs text-muted">{t("pgnWarning")}</p>
       </div>}
       {kind==="puzzle"&&<div className="space-y-2">
         <label className="block text-sm">{t("puzzleFen")}
-          <input dir="ltr" className={field} value={fen} required onChange={e=>setFen(e.target.value)} placeholder="... w KQkq - 0 1"/>
+          <ArkInput dir="ltr" className={field} value={fen} required onChange={e=>setFen(e.target.value)} placeholder="... w KQkq - 0 1"/>
         </label>
         <label className="block text-sm">{t("solution")}
-          <textarea dir="ltr" className={field} rows={2} value={solution} onChange={e=>setSolution(e.target.value)}/>
+          <ArkTextarea dir="ltr" className={field} rows={2} value={solution} onChange={e=>setSolution(e.target.value)}/>
         </label>
         <label className="block text-sm">{t("themes")}
-          <input className={field} value={themes} onChange={e=>setThemes(e.target.value)} placeholder={t("themesExample")}/>
+          <ArkInput className={field} value={themes} onChange={e=>setThemes(e.target.value)} placeholder={t("themesExample")}/>
         </label>
       </div>}
       {kind==="drill"&&<div className="space-y-2">
         <label className="block text-sm">{t("drillInstructions")}
-          <textarea className={field} rows={3} required value={instructions} onChange={e=>setInstructions(e.target.value)}/>
+          <ArkTextarea className={field} rows={3} required value={instructions} onChange={e=>setInstructions(e.target.value)}/>
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="text-sm">{t("mode")}
-            <select className={field} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
+            <ArkSelect className={field} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
               {(["other","calculation","repetition","endgame","opening"] as const).map(v=>
                 <option key={v} value={v}>{t(v==="other"?"modeOther":v==="calculation"?"modeCalculation":
                   v==="repetition"?"modeRepetition":v==="endgame"?"modeEndgame":"modeOpening")}</option>)}
-            </select>
+            </ArkSelect>
           </label>
           <label className="text-sm">{t("repetitions")}
-            <input className={field} type="number" min={1} max={10000} value={repetitions} onChange={e=>setRepetitions(e.target.value)}/>
+            <ArkInput className={field} type="number" min={1} max={10000} value={repetitions} onChange={e=>setRepetitions(e.target.value)}/>
           </label>
         </div>
       </div>}
       {kind==="study_chapter"&&<div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="text-sm">{t("provider")}
-          <select className={field} value={provider} onChange={e=>setProvider(e.target.value as typeof provider)}>
+          <ArkSelect className={field} value={provider} onChange={e=>setProvider(e.target.value as typeof provider)}>
             <option value="lichess">Lichess</option><option value="other">{t("providerOther")}</option>
-          </select>
+          </ArkSelect>
         </label>
         <label className="text-sm">{t("studyId")}
-          <input dir="ltr" className={field} maxLength={128} value={studyId} required onChange={e=>setStudyId(e.target.value)}/>
+          <ArkInput dir="ltr" className={field} maxLength={128} value={studyId} required onChange={e=>setStudyId(e.target.value)}/>
         </label>
         <label className="text-sm">{t("chapterId")}
-          <input dir="ltr" className={field} maxLength={128} value={chapterId} onChange={e=>setChapterId(e.target.value)}/>
+          <ArkInput dir="ltr" className={field} maxLength={128} value={chapterId} onChange={e=>setChapterId(e.target.value)}/>
         </label>
       </div>}
       <div className="flex gap-2">
-        <button className={button} type="submit" disabled={busy}>{busy?t("saving"):editing?t("saveCorrection"):t("saveMaterial")}</button>
-        <button className="rounded-lg border border-border px-4 py-2 text-sm" type="button" onClick={()=>{
+        <ArkButton className={button} type="submit" disabled={busy}>{busy?t("saving"):editing?t("saveCorrection"):t("saveMaterial")}</ArkButton>
+        <ArkButton className="rounded-lg border border-border px-4 py-2 text-sm" type="button" onClick={()=>{
           setEditing(null);setFormOpen(false);setTitle("");setDescription("");setPgn("");setFen("");
           setInstructions("");setSourceUrl("");setStudyId("");setChapterId("");
           setThemes("");setSolution("");setStatus("");setError("");
-        }}>{editing?t("cancelCorrection"):common("cancel")}</button>
+        }}>{editing?t("cancelCorrection"):common("cancel")}</ArkButton>
       </div>
     </form>}
     {!formOpen&&!relationSource&&!archivePreview&&selected&&<div className="space-y-4">
       {(()=>{const material=selected;return <>
         <RecordTitle title={<bdi dir="auto">{material.title}</bdi>} subtitle={labels[material.kind]}/>
         <ContextActions>
-        <button className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>beginEdit(material)} aria-label={t("correctAria",{name:material.title})}>{t("correctButton")}</button>
-        <button className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>{void selectRelationshipSource(material);}} aria-label={t("linkAria",{name:material.title})}>{t("relationsButton")}</button>
+        <ArkButton className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>beginEdit(material)} aria-label={t("correctAria",{name:material.title})}>{t("correctButton")}</ArkButton>
+        <ArkButton className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>{void selectRelationshipSource(material);}} aria-label={t("linkAria",{name:material.title})}>{t("relationsButton")}</ArkButton>
         {material.archived_at
-          ?<button type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void changeMaterialLifecycle(material.id,material.revision,"restore");}} aria-label={t("restoreAria",{name:material.title})}>{t("restoreButton")}</button>
-          :<button type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void previewMaterialArchive(material);}} aria-label={t("archiveButtonAria",{name:material.title})}>{t("archiveButton")}</button>}
+          ?<ArkButton type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void changeMaterialLifecycle(material.id,material.revision,"restore");}} aria-label={t("restoreAria",{name:material.title})}>{t("restoreButton")}</ArkButton>
+          :<ArkButton type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void previewMaterialArchive(material);}} aria-label={t("archiveButtonAria",{name:material.title})}>{t("archiveButton")}</ArkButton>}
         </ContextActions>
         <MaterialLibraryPlacements key={material.id} materialId={material.id} archived={!!material.archived_at} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={busy}/>
         {material.description&&<RecordProse>{material.description}</RecordProse>}
         {material.chess_games&&<p className="text-xs text-muted"><bdi dir="auto">{material.chess_games.white_player}</bdi>
          {" – "}<bdi dir="auto">{material.chess_games.black_player}</bdi>
          {" ("}<bdi dir="ltr">{material.chess_games.result}</bdi>{")"}</p>}
-        {material.chess_puzzles&&<><StoredPosition fen={material.chess_puzzles.fen} label={t("puzzleFen")}/><p className="text-sm font-mono break-all" dir="ltr">FEN: {material.chess_puzzles.fen}</p>{material.chess_puzzles.solution&&<details><summary>{t("solution")}</summary><RecordProse>{material.chess_puzzles.solution}</RecordProse></details>}</>}
+        {material.chess_puzzles&&<><StoredPosition fen={material.chess_puzzles.fen} label={t("puzzleFen")}/><p className="text-sm font-mono break-all" dir="ltr">FEN: {material.chess_puzzles.fen}</p>{material.chess_puzzles.solution&&<Disclosure  label={<>{t("solution")}</>}><RecordProse>{material.chess_puzzles.solution}</RecordProse></Disclosure>}</>}
         {material.chess_drills&&<RecordProse>{material.chess_drills.instructions}</RecordProse>}
-        {material.chess_games&&<details><summary>{t("gamePgn")}</summary><pre dir="ltr" className="whitespace-pre-wrap break-all text-sm">{material.chess_games.pgn}</pre></details>}
+        {material.chess_games&&<Disclosure  label={<>{t("gamePgn")}</>}><pre dir="ltr" className="whitespace-pre-wrap break-all text-sm">{material.chess_games.pgn}</pre></Disclosure>}
         {material.chess_study_chapters&&<p className="text-xs text-muted">{t("studyChapterSummary",{
         study:material.chess_study_chapters.study_id,
         chapter:material.chess_study_chapters.chapter_id||t("notSpecified")})}</p>}
@@ -381,23 +383,23 @@ export function LearningMaterialsCatalog(){
   </div>;
   const hasDetail=Boolean(formOpen||relationSource||archivePreview||selected||detailLoading||(selectedId&&loading));
   const master=<><div className="space-y-3 ccp-library-catalog-list">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2><button type="button" className={button} disabled={busy} onClick={()=>{if(!relationSource&&!archivePreview)setFormOpen(true);reveal();}}>{formOpen||relationSource||archivePreview?t("resumeForm"):t("addMaterial")}</button></div>
+    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2><ArkButton type="button" className={button} disabled={busy} onClick={()=>{if(!relationSource&&!archivePreview)setFormOpen(true);reveal();}}>{formOpen||relationSource||archivePreview?t("resumeForm"):t("addMaterial")}</ArkButton></div>
       <div className="flex gap-2 flex-wrap">
-        <input className={field+" sm:max-w-xs"} aria-label={t("searchAria")} value={search} maxLength={120} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setSearch(e.target.value);}} placeholder={t("searchHint")}/>
-        <select className={field+" sm:max-w-xs"} aria-label={t("filterAria")} value={filter} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setFilter(e.target.value as MaterialKind|"");}}>
+        <ArkInput className={field+" sm:max-w-xs"} aria-label={t("searchAria")} value={search} maxLength={120} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setSearch(e.target.value);}} placeholder={t("searchHint")}/>
+        <ArkSelect className={field+" sm:max-w-xs"} aria-label={t("filterAria")} value={filter} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setFilter(e.target.value as MaterialKind|"");}}>
           <option value="">{t("allTypes")}</option>{kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}
-        </select>
+        </ArkSelect>
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={showArchived} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setShowArchived(e.target.checked);}}/>{t("includeArchived")}
+        <ArkInput type="checkbox" checked={showArchived} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setShowArchived(e.target.checked);}}/>{t("includeArchived")}
       </label>
       <p className="text-sm text-muted">{scoped?libraryLabels("pageCount",{count:items.length}):t("showing",{shown:items.length,total})}</p>
     {loading&&<p role="status">{common("loading")}</p>}
     {!loading&&listUnavailable&&<p role="alert">{t("loadError")}</p>}
     {!loading&&!listUnavailable&&!items.length&&<p>{common("noResults")}</p>}
     {!loading&&!listUnavailable&&items.map(material=><div key={material.id} data-material-id={material.id} className="min-w-0"><RecordRow title={<bdi dir="auto">{material.title}</bdi>} description={labels[material.kind]} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
-    {scoped&&!listUnavailable&&!loading&&(cursor||nextCursor)&&<nav aria-label={t("title")} className="flex gap-3"><button type="button" className="ccp-quiet-action" disabled={reviewOpen||!cursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(null);}}>{libraryLabels("firstPage")}</button><button type="button" className="ccp-quiet-action" disabled={reviewOpen||!nextCursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(nextCursor);}}>{common("next")}</button></nav>}
-    {!scoped&&!listUnavailable&&!loading&&(offset>0||nextOffset!==null)&&<nav aria-label={t("title")} className="flex gap-3"><button type="button" disabled={reviewOpen||offset===0} onClick={()=>{setSelectedId(null);setOffset(Math.max(0,offset-100));}} className="ccp-quiet-action disabled:opacity-50">{common("previous")}</button><button type="button" disabled={reviewOpen||nextOffset===null||nextOffset>100000} onClick={()=>{if(nextOffset!==null){setSelectedId(null);setOffset(nextOffset);}}} className="ccp-quiet-action disabled:opacity-50">{common("next")}</button></nav>}
+    {scoped&&!listUnavailable&&!loading&&(cursor||nextCursor)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!cursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(null);}}>{libraryLabels("firstPage")}</ArkButton><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!nextCursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(nextCursor);}}>{common("next")}</ArkButton></nav>}
+    {!scoped&&!listUnavailable&&!loading&&(offset>0||nextOffset!==null)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" disabled={reviewOpen||offset===0} onClick={()=>{setSelectedId(null);setOffset(Math.max(0,offset-100));}} className="ccp-quiet-action disabled:opacity-50">{common("previous")}</ArkButton><ArkButton type="button" disabled={reviewOpen||nextOffset===null||nextOffset>100000} onClick={()=>{if(nextOffset!==null){setSelectedId(null);setOffset(nextOffset);}}} className="ccp-quiet-action disabled:opacity-50">{common("next")}</ArkButton></nav>}
   </div><MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/></>;
   return <section className="space-y-4 ccp-material-workspace" aria-label={t("aria")} data-workspace-loading={loading||undefined}>
     {error&&<p role="alert" className="text-sm text-error">{error}</p>}

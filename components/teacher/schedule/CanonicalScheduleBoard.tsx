@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useMemo,useState,useRef,useEffect} from "react";
@@ -372,57 +373,57 @@ export function CanonicalScheduleBoard({
       href={calendarHref(anchorDate,mode)}>{words[mode]}</Link>)}
    </nav>
    <form method="get" action="/schedule" className="flex flex-wrap gap-2 items-center">
-    {view!=="auto"&&<input type="hidden" name="view" value={view}/>}
+    {view!=="auto"&&<ArkInput type="hidden" name="view" value={view}/>}
     <label className="flex flex-wrap gap-2 items-center">{words.date}
-     <input className="rounded border border-border px-2 py-1" name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={anchorDate} required/>
+     <ArkInput className="rounded border border-border px-2 py-1" name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={anchorDate} required/>
     </label>
-    <button className="text-primary underline" type="submit">{t("date")}</button>
+    <ArkButton className="text-primary underline" type="submit">{t("date")}</ArkButton>
    </form>
-   <button className="rounded-lg border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10"
+   <ArkButton className="rounded-lg border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10"
     onClick={()=>{
       if(!addOpen){
        setAddWorkplace(selectedWorkplaceId??"");setAddDate(today);setAddDateEdited(false);
       }
       setAddOpen(!addOpen);
-    }}>+ {t("privateSessionButton")}</button>
+    }}>+ {t("privateSessionButton")}</ArkButton>
   </div>
   {addOpen&&<div className="ccp-calendar-controls rounded-xl border border-border bg-surface p-4 space-y-3">
    <h3 className="font-medium">{t("individualLesson")}</h3>
    <div className="grid sm:grid-cols-3 gap-3">
     <label className="text-sm">{t("student")}
-     <select className={field} value={addStudent} onChange={e=>setAddStudent(e.target.value)}>
+     <ArkSelect className={field} value={addStudent} onChange={e=>setAddStudent(e.target.value)}>
       <option value="">{t("chooseStudent")}</option>
       {students.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="text-sm">{t("workplace")}
-     <select className={field} value={addWorkplace} onChange={e=>{
+     <ArkSelect className={field} value={addWorkplace} onChange={e=>{
       const id=e.target.value;setAddWorkplace(id);
       if(!addDateEdited)setAddDate(workplaces.find(w=>w.id===id)?.localToday??personalToday);
      }}>
       <option value="">{t("personalCoaching")}</option>
       {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="text-sm">{t("duration")}
-     <select className={field} value={addDuration} onChange={e=>setAddDuration(Number(e.target.value))}>
+     <ArkSelect className={field} value={addDuration} onChange={e=>setAddDuration(Number(e.target.value))}>
       {[...new Set([...durationOptions,30,45,60,90].filter(x=>x>=15&&x<=480))]
        .sort((a,b)=>a-b).map(d=><option key={d} value={d}>{t("minutes",{count:d})}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="text-sm">{t("date")}
-     <input className={field} type="date" value={addDate} onChange={e=>{setAddDate(e.target.value);setAddDateEdited(true)}}/>
+     <ArkInput className={field} type="date" value={addDate} onChange={e=>{setAddDate(e.target.value);setAddDateEdited(true)}}/>
     </label>
     <label className="text-sm">{t("localTime")}
-     <input className={field} type="time" value={addTime} onChange={e=>setAddTime(e.target.value)}/>
+     <ArkInput className={field} type="time" value={addTime} onChange={e=>setAddTime(e.target.value)}/>
     </label>
     <label className="text-sm flex gap-2 items-end pb-2">
-     <input type="checkbox" checked={addHomeVisit} onChange={e=>setAddHomeVisit(e.target.checked)}/>
+     <ArkInput type="checkbox" checked={addHomeVisit} onChange={e=>setAddHomeVisit(e.target.checked)}/>
      {t("homeVisit")}
     </label>
    </div>
-   <button className="rounded-lg bg-primary px-4 py-2 text-primary-foreground text-sm"
-    disabled={busy} onClick={addPrivateSession}>{t("createSession")}</button>
+   <ArkButton className="rounded-lg bg-primary px-4 py-2 text-primary-foreground text-sm"
+    disabled={busy} onClick={addPrivateSession}>{t("createSession")}</ArkButton>
   </div>}
   {detailMissing&&<p role="alert">{t("lessonLinkUnavailable")}</p>}
   {calendarStatus!=="ready"&&<p role="alert">{calendarStatus==="partial"?words.partial:words.unavailable}</p>}
@@ -442,19 +443,19 @@ export function CanonicalScheduleBoard({
     </Link>)}
     {(byDay.get(date)??[]).map(session=><div key={session.id}
       data-calendar-session={session.id} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
-      <button className="block text-start font-medium hover:underline w-full [overflow-wrap:anywhere]" disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
+      <ArkButton className="block text-start font-medium hover:underline w-full [overflow-wrap:anywhere]" disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
        <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>{" · "}<bdi dir="auto">{session.title}</bdi>
-      </button>
+      </ArkButton>
       <div className="text-foreground [overflow-wrap:anywhere]">{session.participants.map(p=>p.name).join(", ")}</div>
       <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
       <div className="ccp-calendar-row-actions flex flex-wrap gap-2 text-sm">
-       <button id={"lesson-attendance-"+session.id} disabled={busy} className="text-primary hover:underline"
-        onClick={()=>openSession(session,"attendance")}>{t("attendance")}</button>
-       <button id={"lesson-notes-"+session.id} disabled={busy} className="text-primary hover:underline"
-        onClick={()=>openSession(session,"notes")}>{t("notes")}</button>
-       {session.status==="scheduled"&&<button disabled={busy}
+       <ArkButton id={"lesson-attendance-"+session.id} disabled={busy} className="text-primary hover:underline"
+        onClick={()=>openSession(session,"attendance")}>{t("attendance")}</ArkButton>
+       <ArkButton id={"lesson-notes-"+session.id} disabled={busy} className="text-primary hover:underline"
+        onClick={()=>openSession(session,"notes")}>{t("notes")}</ArkButton>
+       {session.status==="scheduled"&&<ArkButton disabled={busy}
         className="text-primary hover:underline"
-        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</button>}
+        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</ArkButton>}
       </div>
      </div>)}
    </div>)}
@@ -467,23 +468,23 @@ export function CanonicalScheduleBoard({
      <h2 className="font-semibold [overflow-wrap:anywhere]"><bdi dir="auto">{open.title}</bdi></h2>
      <p className="text-sm text-muted">{new Intl.DateTimeFormat(uiLocale,{timeZone:open.local_timezone||workplaceTimezones[open.workplace_id]||timezone,dateStyle:"full"}).format(new Date(open.starts_at))} · {formatLessonTime(open.starts_at,open.local_timezone||workplaceTimezones[open.workplace_id]||timezone)}</p>
     </div>
-    <button className="text-primary hover:underline text-sm" disabled={busy} onClick={closeDetail}>{t("close")}</button>
+    <ArkButton className="text-primary hover:underline text-sm" disabled={busy} onClick={closeDetail}>{t("close")}</ArkButton>
    </div>
    <div className="flex flex-wrap gap-3 border-b border-border">
-    <button disabled={busy} aria-pressed={tab==="overview"} className={"pb-2 "+(tab==="overview"?"border-b-2 border-primary text-primary":"text-muted")}
-      onClick={()=>selectSession(sessions.find(row=>row.id===open.id)??open)}>{words.overview}</button>
-    {(["attendance","notes","schedule"] as const).map(x=><button key={x} disabled={busy} aria-pressed={tab===x}
+    <ArkButton disabled={busy} aria-pressed={tab==="overview"} className={"pb-2 "+(tab==="overview"?"border-b-2 border-primary text-primary":"text-muted")}
+      onClick={()=>selectSession(sessions.find(row=>row.id===open.id)??open)}>{words.overview}</ArkButton>
+    {(["attendance","notes","schedule"] as const).map(x=><ArkButton key={x} disabled={busy} aria-pressed={tab===x}
       className={"pb-2 "+(tab===x?"border-b-2 border-primary text-primary":"text-muted")}
-      onClick={()=>openSession(open,x)}>{t(x)}</button>)}
+      onClick={()=>openSession(open,x)}>{t(x)}</ArkButton>)}
    </div>
    {busy&&<p role="status">{words.loading}</p>}
    {tab!=="schedule"&&tab!=="overview"&&<label className="block text-sm">{t("frozenParticipant")}
-    <select className={field} value={selectedStudent} onChange={e=>{
+    <ArkSelect className={field} value={selectedStudent} onChange={e=>{
      if(tab==="notes")loadNote(e.target.value,notes);
      else loadDecision(e.target.value,register);
     }}>
      {open.participants.map(p=><option key={p.studentId} value={p.studentId}>{p.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>}
    {tab==="overview"?<div className="space-y-5">
     <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -508,107 +509,107 @@ export function CanonicalScheduleBoard({
     {open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="text-primary underline" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}>{words.prepare}</Link>}
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}
-     <select className={field} value={draftStatus??""}
+     <ArkSelect className={field} value={draftStatus??""}
       onChange={e=>{setDraftStatus((e.target.value||null) as Decision|null);setNotifyFamily(false)}}>
       <option value="">{t("unmarked")}</option>
       {Object.entries(DECISIONS).map(([v])=><option key={v} value={v}>{t(v as keyof typeof DECISIONS)}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="block text-sm">{t("teacherAttendanceNote")}
-     <textarea className={field} rows={2} maxLength={5000} value={attendanceNote}
+     <ArkTextarea className={field} rows={2} maxLength={5000} value={attendanceNote}
       onChange={e=>setAttendanceNote(e.target.value)}/>
     </label>
     {(draftStatus==="student_cancelled"||draftStatus==="teacher_cancelled")&&<label className="block text-sm">
      {t("cancellationReason")}
-     <textarea className={field} rows={2} maxLength={1000} value={cancelReason}
+     <ArkTextarea className={field} rows={2} maxLength={1000} value={cancelReason}
       onChange={e=>setCancelReason(e.target.value)}/>
     </label>}
     {draftStatus==="student_cancelled"&&<label className="block text-sm">
      {t("verifiedNoticeTime")}
-     <input type="datetime-local" className={field} value={noticeAt?
+     <ArkInput type="datetime-local" className={field} value={noticeAt?
       new Date(new Date(noticeAt).getTime()-
        new Date(noticeAt).getTimezoneOffset()*60_000).toISOString().slice(0,16):""}
       onChange={e=>setNoticeAt(e.target.value?new Date(e.target.value).toISOString():"")}/>
     </label>}
     {draftStatus==="teacher_cancelled"&&<div>
      <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={notifyFamily} aria-describedby="cancel-contact-email-hint"
+      <ArkInput type="checkbox" checked={notifyFamily} aria-describedby="cancel-contact-email-hint"
        onChange={e=>setNotifyFamily(e.target.checked)}/>
       {t("queueFamilyCancellation")}
      </label>
      <p id="cancel-contact-email-hint" className="mt-1 text-xs text-muted">{t("ambiguousContactEmailHint")}</p>
     </div>}
-    <button disabled={busy} onClick={saveAttendance}
+    <ArkButton disabled={busy} onClick={saveAttendance}
      className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
      {busy?t("saving"):t("saveAttendance")}
-    </button>
+    </ArkButton>
     {register.length>1&&<div className="mt-4 border-t border-border pt-3 flex flex-wrap items-end gap-3">
      <label className="text-sm">{t("entireRoster")}
-      <select className={field} value={bulkDecision} onChange={e=>
+      <ArkSelect className={field} value={bulkDecision} onChange={e=>
        setBulkDecision(e.target.value as typeof bulkDecision)}>
        <option value="present">{t("present")}</option><option value="absent">{t("absentShort")}</option>
        <option value="teacher_cancelled">{t("teacher_cancelled")}</option>
-      </select></label>
-     <button disabled={busy} onClick={bulkAttendance}
+      </ArkSelect></label>
+     <ArkButton disabled={busy} onClick={bulkAttendance}
       className="rounded-lg border border-primary px-3 py-2 text-primary text-sm">
       {t("applyToAll",{count:register.length})}
-     </button>
+     </ArkButton>
     </div>}
    </div>:tab==="notes"?<div className="space-y-3">
     <label className="block text-sm">{t("familyNote")}
-     <textarea className={field} rows={3} maxLength={10000} value={body}
+     <ArkTextarea className={field} rows={3} maxLength={10000} value={body}
       onChange={e=>setBody(e.target.value)}/>
     </label>
     <label className="block text-sm">{t("privateNote")}
-     <textarea className={field} rows={3} maxLength={10000} value={privateBody}
+     <ArkTextarea className={field} rows={3} maxLength={10000} value={privateBody}
       onChange={e=>setPrivateBody(e.target.value)}/>
     </label>
     <label className="flex gap-2 items-center text-sm">
-     <input type="checkbox" checked={shareWithContacts}
+     <ArkInput type="checkbox" checked={shareWithContacts}
       onChange={e=>{setShareWithContacts(e.target.checked);if(!e.target.checked)setEmailContacts(false)}}/>
      {t("shareFamilyNote")}
     </label>
     {shareWithContacts&&<div>
      <label className="flex gap-2 items-center text-sm">
-      <input type="checkbox" checked={emailContacts} aria-describedby="note-contact-email-hint"
+      <ArkInput type="checkbox" checked={emailContacts} aria-describedby="note-contact-email-hint"
        onChange={e=>setEmailContacts(e.target.checked)}/>
       {t("queueFamilyNoteEmail")}
      </label>
      <p id="note-contact-email-hint" className="mt-1 text-xs text-muted">{t("ambiguousContactEmailHint")}</p>
     </div>}
-    <button disabled={busy} onClick={saveNotes}
+    <ArkButton disabled={busy} onClick={saveNotes}
      className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
      {busy?t("saving"):t("saveNotes")}
-    </button>
+    </ArkButton>
    </div>:<div className="space-y-3">
     <p className="text-xs text-muted">
      {t("rescheduleHint")}
     </p>
     <div className="grid sm:grid-cols-3 gap-3">
      <label className="text-sm">{t("date")}
-      <input type="date" className={field} value={moveDate}
+      <ArkInput type="date" className={field} value={moveDate}
        onChange={e=>setMoveDate(e.target.value)}/></label>
      <label className="text-sm">{t("localTimeZone",{zone:open.local_timezone||workplaceTimezones[open.workplace_id]||timezone})}
-      <input type="time" className={field} value={moveTime}
+      <ArkInput type="time" className={field} value={moveTime}
        onChange={e=>setMoveTime(e.target.value)}/></label>
      <label className="text-sm">{t("duration")}
-      <input type="number" className={field} min={15} max={480}
+      <ArkInput type="number" className={field} min={15} max={480}
        value={moveDuration} onChange={e=>setMoveDuration(Number(e.target.value))}/></label>
     </div>
     <label className="flex items-center gap-2 text-sm">
-     <input type="checkbox" checked={moveHomeVisit}
+     <ArkInput type="checkbox" checked={moveHomeVisit}
       onChange={e=>setMoveHomeVisit(e.target.checked)}/>
      {t("homeVisit")}
     </label>
     <div className="flex flex-wrap gap-3">
-     <button disabled={busy||open.status!=="scheduled"} onClick={saveSchedule}
+     <ArkButton disabled={busy||open.status!=="scheduled"} onClick={saveSchedule}
       className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
       {t("saveSessionChanges")}
-     </button>
-     <button disabled={busy||open.status!=="scheduled"} onClick={cancelTeachingSession}
+     </ArkButton>
+     <ArkButton disabled={busy||open.status!=="scheduled"} onClick={cancelTeachingSession}
       className="rounded-lg border border-warning px-4 py-2 text-sm text-warning">
       {t("cancelTeachingSession")}
-     </button>
+     </ArkButton>
     </div>
    </div>}
   </div>}

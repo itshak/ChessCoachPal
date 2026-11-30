@@ -1,0 +1,26 @@
+/** Guard the production JSX boundary. Native HTML semantics remain in the Ark
+ * factory wrappers, not in per-screen JSX. This is a foundation check, not
+ * proof that all composite behavior or visual states have been migrated. */
+import ts from "typescript";
+import {readFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+const files=execFileSync("git",["ls-files","-z","app","components"],{encoding:"utf8"}).split("\0").filter(p=>p.endsWith(".tsx")&&!p.startsWith("app/design-lab/"));
+const native=new Set(["button","input","select","textarea","details","summary","dialog"]);
+const findings=[],legacy=[];
+for(const file of files){
+ const text=readFileSync(file,"utf8"),source=ts.createSourceFile(file,text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+ function visit(node){
+  if(ts.isJsxOpeningElement(node)||ts.isJsxSelfClosingElement(node)){
+   const name=node.tagName.getText(source);
+   if(native.has(name))findings.push(file+":"+(source.getLineAndCharacterOfPosition(node.getStart(source)).line+1)+": "+name);
+  }
+  if(ts.isCallExpression(node)&&/^(?:window\.)?(?:confirm|alert|prompt)$/.test(node.expression.getText(source)))legacy.push(file+":"+(source.getLineAndCharacterOfPosition(node.getStart(source)).line+1));
+  ts.forEachChild(node,visit);
+ }
+ visit(source);
+}
+console.log("Production JSX files scanned:",files.length);
+console.log("Legacy browser prompt calls (remaining composite audit):",legacy.length);
+for(const item of legacy)console.log(item);
+if(findings.length){console.error(findings.join("\n"));process.exitCode=1;}
+else console.log("PASS: production JSX uses shared Ark controls or Ark primitives for basic interactive tags");

@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 
 import {
@@ -76,14 +77,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               className={`flex items-center gap-3 max-w-sm px-4 py-2 rounded-lg shadow-lg text-sm animate-[fadeIn_0.2s] ${VARIANT_CLASSES[toast.variant]}`}
             >
               <span className="min-w-0 break-words">{toast.message}</span>
-              <button
+              <ArkButton
                 type="button"
                 aria-label={t("dismiss")}
                 className="shrink-0 opacity-70 hover:opacity-100 font-bold leading-none cursor-pointer"
                 onClick={() => dismiss(toast.id)}
               >
                 &times;
-              </button>
+              </ArkButton>
             </div>
           ))}
         </div>

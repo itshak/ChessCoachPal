@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import { useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
@@ -138,7 +139,7 @@ function PracticeSinceField({
       {editing ? (
         <div className="flex flex-col gap-1.5">
           <div className="flex gap-2 text-xs">
-            <button
+            <ArkButton
               type="button"
               onClick={() => setMode("year")}
               className={`cursor-pointer ${
@@ -146,9 +147,9 @@ function PracticeSinceField({
               }`}
             >
               {t("yearOnly")}
-            </button>
+            </ArkButton>
             <span className="text-muted">·</span>
-            <button
+            <ArkButton
               type="button"
               onClick={() => setMode("date")}
               className={`cursor-pointer ${
@@ -156,11 +157,11 @@ function PracticeSinceField({
               }`}
             >
               {t("exactDate")}
-            </button>
+            </ArkButton>
           </div>
           <span className="inline-flex flex-wrap items-center gap-1.5">
             {mode === "year" ? (
-              <input
+              <ArkInput
                 autoFocus
                 type="number"
                 min={1950}
@@ -180,7 +181,7 @@ function PracticeSinceField({
                 className="px-2 py-0.5 rounded border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm w-24"
               />
             ) : (
-              <input
+              <ArkInput
                 autoFocus
                 type="date"
                 value={date}
@@ -192,7 +193,7 @@ function PracticeSinceField({
                 className="px-2 py-0.5 rounded border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm w-44"
               />
             )}
-            <button
+            <ArkButton
               onClick={() => {
                 if (mode === "year") {
                   const y = Number(year);
@@ -207,17 +208,17 @@ function PracticeSinceField({
               className="text-xs text-primary hover:text-primary-dark font-semibold cursor-pointer"
             >
               {saving ? "…" : t("save")}
-            </button>
-            <button
+            </ArkButton>
+            <ArkButton
               type="button"
               onClick={() => saveValue(null)}
               disabled={saving}
               className="text-xs text-muted hover:text-foreground cursor-pointer"
             >
               {t("clear")}
-            </button>
+            </ArkButton>
           </span>
-          <button
+          <ArkButton
             type="button"
             onClick={() => {
               const addDate = createdAtToPracticeStartDate(createdAt);
@@ -227,10 +228,10 @@ function PracticeSinceField({
             className="text-xs text-muted hover:text-primary text-start cursor-pointer"
           >
             {t("useAddedDate")}
-          </button>
+          </ArkButton>
         </div>
       ) : (
-        <button
+        <ArkButton
           onClick={openEdit}
           className="text-sm hover:text-primary transition-colors cursor-pointer"
           title={t("editPractice")}
@@ -243,7 +244,7 @@ function PracticeSinceField({
           ) : (
             <span className="text-muted">{t("setStart")}</span>
           )}
-        </button>
+        </ArkButton>
       )}
     </div>
   );
@@ -299,7 +300,7 @@ function MoneyOverrideField({
       {editing ? (
         <span className="inline-flex items-center gap-1.5">
           <span className="text-sm text-muted">$</span>
-          <input
+          <ArkInput
             autoFocus
             type="text"
             inputMode="decimal"
@@ -312,25 +313,25 @@ function MoneyOverrideField({
             placeholder={t("useDefault")}
             className="px-2 py-0.5 rounded border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm w-24"
           />
-          <button
+          <ArkButton
             onClick={save}
             disabled={saving}
             className="text-xs text-primary hover:text-primary-dark font-semibold cursor-pointer"
           >
             {saving ? "…" : t("save")}
-          </button>
-          <button
+          </ArkButton>
+          <ArkButton
             type="button"
             onClick={() => saveCents(null)}
             disabled={saving}
             className="text-xs text-muted hover:text-foreground cursor-pointer"
           >
             {t("clear")}
-          </button>
+          </ArkButton>
           {error && <span className="text-xs text-error">{error}</span>}
         </span>
       ) : (
-        <button
+        <ArkButton
           onClick={() => {
             setValue(centsToDollarsInput(initialCents));
             setEditing(true);
@@ -346,7 +347,7 @@ function MoneyOverrideField({
           ) : (
             <span className="text-muted">{t("useDefault")}</span>
           )}
-        </button>
+        </ArkButton>
       )}
     </div>
   );
@@ -394,7 +395,7 @@ function InfoField({
       <div className="text-xs text-muted font-medium mb-0.5">{label}</div>
       {editing ? (
         <span className="inline-flex items-center gap-1.5">
-          <input
+          <ArkInput
             autoFocus
             type={type}
             value={value}
@@ -406,16 +407,16 @@ function InfoField({
             placeholder={placeholder}
             className="px-2 py-0.5 rounded border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm w-44"
           />
-          <button
+          <ArkButton
             onClick={save}
             disabled={saving}
             className="text-xs text-primary hover:text-primary-dark font-semibold cursor-pointer"
           >
             {saving ? "…" : t("save")}
-          </button>
+          </ArkButton>
         </span>
       ) : (
-        <button
+        <ArkButton
           onClick={() => setEditing(true)}
           className="text-sm hover:text-primary transition-colors cursor-pointer"
           title={t("editField",{field:label.toLowerCase()})}
@@ -425,7 +426,7 @@ function InfoField({
           ) : (
             <span className="text-muted">{emptyLabel}</span>
           )}
-        </button>
+        </ArkButton>
       )}
     </div>
   );

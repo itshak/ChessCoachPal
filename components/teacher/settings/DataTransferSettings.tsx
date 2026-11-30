@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useRef, useState } from "react";
@@ -133,7 +134,7 @@ export function DataTransferSettings() {
         >
           {importing?t("importing"):t("import")}
         </Button>
-        <input
+        <ArkInput
           ref={fileRef}
           type="file"
           accept="application/json,.json"

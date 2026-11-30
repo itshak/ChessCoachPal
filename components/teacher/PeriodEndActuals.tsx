@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {currencyAmount} from "@/lib/finance-amount-format";
@@ -75,27 +76,27 @@ function PeriodEndActualsForm({onReview}:{onReview:OnReview}){
   <form onSubmit={run} className="space-y-3">
    <div className="grid gap-3 sm:grid-cols-2">
     <label>{t("venue")}
-     <select required className={field} value={scope.workplaceId} disabled={choices!=="ready"}
+     <ArkSelect required className={field} value={scope.workplaceId} disabled={choices!=="ready"}
        onChange={event=>change("workplaceId",event.target.value)}>
       <option value="">{t("chooseVenue")}</option>
       {workplaces.map(venue=><option key={venue.id} value={venue.id}>{venue.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label>{t("payer")}
-     <select className={field} value={scope.billingAccountId} disabled={choices!=="ready"}
+     <ArkSelect className={field} value={scope.billingAccountId} disabled={choices!=="ready"}
        onChange={event=>change("billingAccountId",event.target.value)}>
       <option value="">{t("allPayers")}</option>
       {accounts.map(account=><option key={account.id} value={account.id}>{account.status==="archived"?t("archived",{name:account.displayName}):account.displayName}</option>)}
-     </select>
+     </ArkSelect>
     </label>
-    <label>{t("month")}<input required className={field} type="month" min="0001-01" max="9999-12"
+    <label>{t("month")}<ArkInput required className={field} type="month" min="0001-01" max="9999-12"
       value={scope.month} onChange={event=>change("month",event.target.value)}/></label>
-    <label>{t("currency")}<input required className={field} pattern="[A-Z]{3}" maxLength={3} value={scope.currency}
+    <label>{t("currency")}<ArkInput required className={field} pattern="[A-Z]{3}" maxLength={3} value={scope.currency}
       onChange={event=>change("currency",event.target.value.toUpperCase())}/></label>
    </div>
    <div className="flex flex-wrap gap-2">
-    <button type="submit" disabled={choices!=="ready"||state==="pending"} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">{t("run")}</button>
-    <button type="submit" value="review" disabled={choices!=="ready"||state==="pending"} className="rounded-lg border border-border px-4 py-2 disabled:opacity-50">{t("runReview")}</button>
+    <ArkButton type="submit" disabled={choices!=="ready"||state==="pending"} className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50">{t("run")}</ArkButton>
+    <ArkButton type="submit" value="review" disabled={choices!=="ready"||state==="pending"} className="rounded-lg border border-border px-4 py-2 disabled:opacity-50">{t("runReview")}</ArkButton>
    </div>
   </form>
   {(choices==="failed"||state==="failed")&&<p role="alert" className="text-sm text-error">{t("unavailable")}</p>}
@@ -109,9 +110,9 @@ function PeriodEndActualsForm({onReview}:{onReview:OnReview}){
      <p className="break-words">{accounts.find(account=>account.id===item.billingAccountId)?.displayName??item.billingAccountId.slice(0,8)}
       {" · "}<bdi>{item.agreementId.slice(0,8)}</bdi>{" · "}<bdi>{currencyAmount(item.proposedCents,review.currency,locale)}</bdi></p>
      {item.reviewStatus==="payer_archived"?<p>{t("reviewPayerArchived")}</p>:
-      <button type="button" className="rounded-lg border border-border px-3 py-1"
+      <ArkButton type="button" className="rounded-lg border border-border px-3 py-1"
        aria-label={t("reviewExact",{reference:item.agreementId.slice(0,8)})}
-       onClick={()=>setStale(!onReview(item,review.monthStart,review.monthEnd))}>{t("reviewOpen")}</button>}
+       onClick={()=>setStale(!onReview(item,review.monthStart,review.monthEnd))}>{t("reviewOpen")}</ArkButton>}
     </li>)}
    </ul>:<p className="text-sm">{t("reviewEmpty")}</p>}
   </section>}
@@ -132,8 +133,8 @@ export function PeriodEndActuals({onReview}:{onReview:OnReview}){
  const t=useTranslations("periodEndActuals");
  const [opened,setOpened]=useState(false);
  return <>
-  <button type="button" className="rounded-lg border border-border px-4 py-2" aria-expanded={opened}
-    onClick={()=>setOpened(value=>!value)}>{t("toggle")}</button>
+  <ArkButton type="button" className="rounded-lg border border-border px-4 py-2" aria-expanded={opened}
+    onClick={()=>setOpened(value=>!value)}>{t("toggle")}</ArkButton>
   {opened&&<PeriodEndActualsForm onReview={onReview} />}
  </>;
 }

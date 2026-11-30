@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
@@ -54,7 +55,7 @@ export function TimezoneSettingsForm({
         <span className="block text-xs font-semibold text-muted mb-1">
           {t("studioTimezone")}
         </span>
-        <select
+        <ArkSelect
           value={value}
           onChange={(e) => setValue(e.target.value)}
           className={`${inputClass} w-full min-w-0 max-w-full`}
@@ -64,7 +65,7 @@ export function TimezoneSettingsForm({
               {tz}
             </option>
           ))}
-        </select>
+        </ArkSelect>
       </label>
       {embedded && (
         <p className="text-xs text-muted -mt-1">

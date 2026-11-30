@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import { useMemo, useRef, useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
@@ -143,12 +144,12 @@ export function SkillsPanel({
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-semibold">{t("title")}</h3>
         <div className="flex items-center gap-2">
-          <button
+          <ArkButton
             className="text-xs text-muted hover:text-foreground transition-colors cursor-pointer"
             onClick={() => setManaging(!managing)}
           >
             {managing?t("done"):t("edit")}
-          </button>
+          </ArkButton>
           {!rating && (
             <Button size="sm" variant="secondary" onClick={startRating}>
               {t("rate")}
@@ -171,7 +172,7 @@ export function SkillsPanel({
               <span className="text-sm w-32 shrink-0">{d.name}</span>
               <div className="flex gap-1">
                 {[1, 2, 3, 4, 5].map((v) => (
-                  <button
+                  <ArkButton
                     key={v}
                     onClick={() =>
                       setDraft((prev) => {
@@ -188,7 +189,7 @@ export function SkillsPanel({
                     }`}
                   >
                     {v}
-                  </button>
+                  </ArkButton>
                 ))}
               </div>
             </div>
@@ -307,19 +308,19 @@ function ManageDimensions({
             className="inline-flex items-center gap-1 text-xs bg-surface border border-border rounded-full px-2.5 py-1"
           >
             {d.name}
-            <button
+            <ArkButton
               onClick={() => removeDimension(d)}
               disabled={busy}
               className="text-muted hover:text-error transition-colors cursor-pointer"
               aria-label={t("deleteNamed",{name:d.name})}
             >
               ×
-            </button>
+            </ArkButton>
           </span>
         ))}
       </div>
       <div className="flex gap-2">
-        <input
+        <ArkInput
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && addDimension()}

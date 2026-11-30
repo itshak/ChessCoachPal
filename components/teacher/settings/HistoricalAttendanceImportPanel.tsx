@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState,useEffect,useCallback} from "react";
@@ -93,39 +94,39 @@ function HistoricalDatesQuickImport({students,workplaces}:{students:Roster[];wor
   <p className="text-sm text-muted mb-3">{t("description")}</p>
   <div className="grid sm:grid-cols-2 gap-3 mb-3">
    <label className="text-xs">{t("workplace")}
-    <select className={cls} value={workplaceId}
+    <ArkSelect className={cls} value={workplaceId}
      onChange={e=>{setWorkplaceId(e.target.value);invalidate();}}>
      <option value="">{t("selectWorkplace")}</option>
      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-xs">{t("sourceLabel")}
-    <input className={cls} value={sourceLabel} placeholder={t("sourcePlaceholder")}
+    <ArkInput className={cls} value={sourceLabel} placeholder={t("sourcePlaceholder")}
      onChange={e=>{setSourceLabel(e.target.value);invalidate();}} />
    </label>
    <label className="text-xs">{t("dateStart")}
-    <input className={cls} type="date" value={start}
+    <ArkInput className={cls} type="date" value={start}
      onChange={e=>{setStart(e.target.value);invalidate();}}/>
    </label>
    <label className="text-xs">{t("dateEnd")}
-    <input className={cls} type="date" value={end}
+    <ArkInput className={cls} type="date" value={end}
      onChange={e=>{setEnd(e.target.value);invalidate();}}/>
    </label>
    <label className="text-xs">{t("timezone")}
-    <input className={cls} value={timezone}
+    <ArkInput className={cls} value={timezone}
      onChange={e=>{setTimezone(e.target.value);invalidate();}}/>
    </label>
   </div>
   {entries.map((entry,i)=><div key={i} className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] gap-2 items-end mb-2">
    <label className="text-xs">{t("studentIndex",{count:i+1})}
-    <select className={cls} value={entry.studentId}
+    <ArkSelect className={cls} value={entry.studentId}
      onChange={e=>setEntry(i,"studentId",e.target.value)}>
      <option value="">{t("selectStudent")}</option>
      {students.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-xs">{t("attendedDates")}
-    <textarea className={cls} rows={2} value={entry.datesText}
+    <ArkTextarea className={cls} rows={2} value={entry.datesText}
      placeholder="2026-09-07, 2026-09-14"
      onChange={e=>setEntry(i,"datesText",e.target.value)} />
    </label>
@@ -294,7 +295,7 @@ export function HistoricalAttendanceImportPanel(){
   </p>
   <label className="block text-sm mb-2">
    <span className="font-medium">{t("upload")}</span>
-   <input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls"
+   <ArkInput type="file" accept=".csv,.tsv,.txt,.xlsx,.xls"
     className={cls+" mt-1"} disabled={busy}
     onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);
      event.currentTarget.value="";}} />
@@ -305,15 +306,15 @@ export function HistoricalAttendanceImportPanel(){
    </p>
    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
     <label className="text-sm">{t("periodStart")}
-     <input type="date" value={start} className={cls}
+     <ArkInput type="date" value={start} className={cls}
       onChange={e=>{setStart(e.target.value);invalidate();}}/>
     </label>
     <label className="text-sm">{t("periodEnd")}
-     <input type="date" value={end} className={cls}
+     <ArkInput type="date" value={end} className={cls}
       onChange={e=>{setEnd(e.target.value);invalidate();}}/>
     </label>
     <label className="text-sm">{t("timezone")}
-     <input type="text" value={timezone} className={cls}
+     <ArkInput type="text" value={timezone} className={cls}
       onChange={e=>{setTimezone(e.target.value);invalidate();}}/>
     </label>
    </div>
@@ -323,11 +324,11 @@ export function HistoricalAttendanceImportPanel(){
    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mb-4">
     {mappingFields.map((field)=><label key={field} className="text-xs">
      <span>{t(`fields.${field}`)}</span>
-     <select className={cls} value={mapping[field]??""}
+     <ArkSelect className={cls} value={mapping[field]??""}
       onChange={e=>{setMapping(x=>({...x,[field]:e.target.value||null}));invalidate();}}>
       <option value="">{t("notMapped")}</option>
       {stage.headers.map(h=><option key={h} value={h}>{h}</option>)}
-     </select>
+     </ArkSelect>
     </label>)}
    </div>
    <div className="flex flex-wrap gap-2 mb-3">
@@ -346,18 +347,18 @@ export function HistoricalAttendanceImportPanel(){
     {preview.issues.map((issue,i)=><div key={i}
      className="border border-border rounded-lg p-2 text-xs">
      <span className="font-medium">{t("row",{row:issue.row})} </span>{issue.message}
-     {(issue.code.includes("STUDENT"))&&<select className={cls}
+     {(issue.code.includes("STUDENT"))&&<ArkSelect className={cls}
        value={resolutions[String(issue.row)]?.studentId??""}
        onChange={e=>setResolution(issue.row,"studentId",e.target.value)}>
         <option value="">{t("selectStudent")}</option>
         {students.map(s=><option key={s.id} value={s.id}>{s.name} ({s.id.slice(0,8)})</option>)}
-      </select>}
-     {(issue.code.includes("WORKPLACE"))&&<select className={cls}
+      </ArkSelect>}
+     {(issue.code.includes("WORKPLACE"))&&<ArkSelect className={cls}
        value={resolutions[String(issue.row)]?.workplaceId??""}
        onChange={e=>setResolution(issue.row,"workplaceId",e.target.value)}>
         <option value="">{t("selectWorkplace")}</option>
         {workplaces.map(w=><option key={w.id} value={w.id}>{w.name} ({w.id.slice(0,8)})</option>)}
-      </select>}
+      </ArkSelect>}
     </div>)}
     {preview.issueCount>preview.issues.length&&<p className="text-xs text-muted">
      {t("moreIssues")}

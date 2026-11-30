@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 
 import { useCallback, useSyncExternalStore } from "react";
@@ -73,14 +74,14 @@ export function IosInstallHint() {
         <span>
           {t("before")} <strong>{t("add")}</strong>.
         </span>
-        <button
+        <ArkButton
           type="button"
           onClick={dismiss}
           aria-label={t("dismiss")}
           className="shrink-0 p-2 -m-1 text-lg leading-none text-muted hover:text-foreground cursor-pointer"
         >
           ×
-        </button>
+        </ArkButton>
       </p>
     </div>
   );

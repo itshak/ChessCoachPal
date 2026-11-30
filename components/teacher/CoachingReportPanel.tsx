@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useLocale,useTranslations} from "next-intl";
 import {locales,localeDetails, type AppLocale} from "@/i18n/locales";
@@ -74,33 +75,33 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
       </p>
       <form onSubmit={generate} className="flex min-w-0 flex-wrap items-end gap-3">
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("workplace")}
-          <select data-testid="report-workplace-select" value={workplaceId} onChange={event => { setWorkplaceId(event.target.value); setReport(null); }}
+          <ArkSelect data-testid="report-workplace-select" value={workplaceId} onChange={event => { setWorkplaceId(event.target.value); setReport(null); }}
             required className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2">
             <option value="all">{nav("allWorkplaces")}</option>
             {workplaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-          </select>
+          </ArkSelect>
         </label>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("from")}
-          <input type="date" required value={from} onChange={event => setFrom(event.target.value)}
+          <ArkInput type="date" required value={from} onChange={event => setFrom(event.target.value)}
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2" />
         </label>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("to")}
-          <input type="date" required value={to} onChange={event => setTo(event.target.value)}
+          <ArkInput type="date" required value={to} onChange={event => setTo(event.target.value)}
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2" />
         </label>
-        <button type="submit" disabled={busy || !workplaceId}
+        <ArkButton type="submit" disabled={busy || !workplaceId}
           className="ccp-primary-action disabled:opacity-50">
           {busy ? t("generating") : t("generate")}
-        </button>
+        </ArkButton>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("outputLocale")}
-          <select value={reportOutputLocale} onChange={event=>{
+          <ArkSelect value={reportOutputLocale} onChange={event=>{
               setReportOutputLocale(event.target.value as ""|AppLocale);
               setReport(null);setPresentation(null);
             }}
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2">
             <option value="">{t("workplaceDefault")}</option>
             {locales.map(locale=><option key={locale} value={locale}>{localeDetails[locale].name}</option>)}
-          </select>
+          </ArkSelect>
         </label>
       </form>
       {error && <p role="alert" className="text-error">{error}</p>}
@@ -120,16 +121,16 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
           {presentation.timezoneLabel}: <bdi dir="ltr">{presentation.timezone}</bdi>
         </p>
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="rounded border border-border px-3 py-2"
+          <ArkButton type="button" className="rounded border border-border px-3 py-2"
             onClick={()=>saveReport("chesscoachpal-report.csv","text/csv;charset=utf-8",
               reportCsv(report,presentation.outputLocale))}>
             {t("exportCsv")}
-          </button>
-          <button type="button" className="rounded border border-border px-3 py-2"
+          </ArkButton>
+          <ArkButton type="button" className="rounded border border-border px-3 py-2"
             onClick={()=>saveReport("chesscoachpal-report.txt","text/plain;charset=utf-8",
               reportText(report,presentation.outputLocale))}>
             {t("exportText")}
-          </button>
+          </ArkButton>
         </div>
       </div>}
     </section>

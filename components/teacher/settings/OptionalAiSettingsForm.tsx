@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
@@ -82,7 +83,7 @@ export function OptionalAiSettingsForm({
                 key={value}
                 className="flex items-center gap-2 cursor-pointer"
               >
-                <input
+                <ArkInput
                   type="radio"
                   name="aiProvider"
                   checked={provider === value}
@@ -104,7 +105,7 @@ export function OptionalAiSettingsForm({
                 </span>
               )}
             </label>
-            <input
+            <ArkInput
               type="password"
               autoComplete="off"
               placeholder={
@@ -119,7 +120,7 @@ export function OptionalAiSettingsForm({
             />
             {aiStatus.configured && (
               <label className="flex items-center gap-2 text-xs cursor-pointer">
-                <input
+                <ArkInput
                   type="checkbox"
                   checked={clearKey}
                   onChange={(e) => {

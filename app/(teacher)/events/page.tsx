@@ -4,7 +4,6 @@ import {useTranslations} from "next-intl";
 import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
 import { formatEventWhen } from "@/lib/events";
-import { Card } from "@/components/ui/card";
 import type { RsvpStatus } from "@/lib/supabase/types";
 
 export async function generateMetadata() {const t=await getTranslations("events");return {title:t("title")};}
@@ -114,13 +113,11 @@ export default async function EventsPage() {
             {t("intro")}
           </p>
         </div>
-        <Link href="/events/new" className="ccp-primary-action">{t("create")}</Link>
+        {rows.length>0&&<Link href="/events/new" className="ccp-primary-action ccp-create-trigger"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</Link>}
       </div>
 
       {rows.length === 0 ? (
-        <Card className="ccp-empty-state text-muted">
-          {t("none")}
-        </Card>
+        <Link href="/events/new" className="ccp-empty-create ccp-empty-create-link"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</Link>
       ) : (
         <div className="space-y-8">
           <section>

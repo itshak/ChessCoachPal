@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 type Lesson={id:string;title:string;startsAt:string;timezone:string};
@@ -87,33 +88,33 @@ export function ExactSponsorPanel({workplaceId,onSaved}:{workplaceId:string;onSa
  return <section aria-label={t("heading")} className="space-y-3 rounded border border-border p-4">
   <h3 className="font-semibold">{t("heading")}</h3><p>{t("description")}</p>
   <fieldset disabled={locked||!workplaceId} className="space-y-2">
-   <label className="block">{t("day")}<input className={field} type="date" value={day} onChange={e=>{setDay(e.target.value);clear();}}/></label>
-   <button type="button" className="underline" onClick={()=>void lookup()} disabled={!day}>{t("find")}</button>
-   {lessons?.key===context&&<label className="block">{t("lesson")}<select className={field} value={lesson} onChange={e=>{clear();setLesson(e.target.value);}}>
+   <label className="block">{t("day")}<ArkInput className={field} type="date" value={day} onChange={e=>{setDay(e.target.value);clear();}}/></label>
+   <ArkButton type="button" className="underline" onClick={()=>void lookup()} disabled={!day}>{t("find")}</ArkButton>
+   {lessons?.key===context&&<label className="block">{t("lesson")}<ArkSelect className={field} value={lesson} onChange={e=>{clear();setLesson(e.target.value);}}>
     <option value="">{t("choose")}</option>
     {choices.map(l=><option key={l.id} value={l.id}>{l.title} · {new Intl.DateTimeFormat(locale,{timeStyle:"short",timeZone:l.timezone}).format(new Date(l.startsAt))} · {l.id.slice(0,8)}</option>)}
-   </select></label>}
-   <button type="button" className="underline" onClick={()=>void reviewLesson()} disabled={!lesson||!choices.some(x=>x.id===lesson)}>{t("review")}</button>
+   </ArkSelect></label>}
+   <ArkButton type="button" className="underline" onClick={()=>void reviewLesson()} disabled={!lesson||!choices.some(x=>x.id===lesson)}>{t("review")}</ArkButton>
    {ready&&<>
     <p>{t("exactDay",{day:ready.day,zone:ready.timezone})}</p>
-    <label className="block">{t("student")}<select className={field} value={student} onChange={e=>{setStudent(e.target.value);setPayer("");}}>
+    <label className="block">{t("student")}<ArkSelect className={field} value={student} onChange={e=>{setStudent(e.target.value);setPayer("");}}>
      <option value="">{t("choose")}</option>{ready.participants.map(x=><option value={x.id} key={x.id}>{x.name} · {x.id.slice(0,8)}</option>)}
-    </select></label>
+    </ArkSelect></label>
     {selected&&<p>{t(selected.automaticBillingReviewRequired?"witness":"willHold")}</p>}
-    {active?<button type="button" className="underline" onClick={()=>approve(true)}>{t("archive")}</button>:<>
-     <label className="block">{t("payer")}<select className={field} value={payer} onChange={e=>setPayer(e.target.value)}>
+    {active?<ArkButton type="button" className="underline" onClick={()=>approve(true)}>{t("archive")}</ArkButton>:<>
+     <label className="block">{t("payer")}<ArkSelect className={field} value={payer} onChange={e=>setPayer(e.target.value)}>
       <option value="">{t("choose")}</option>{ready.payers.map(x=><option value={x.id} key={x.id}>{x.name} · {x.id.slice(0,8)}</option>)}
-     </select></label>
-     <label className="block">{t("model")}<select className={field} value={model} onChange={e=>setModel(e.target.value)}>
+     </ArkSelect></label>
+     <label className="block">{t("model")}<ArkSelect className={field} value={model} onChange={e=>setModel(e.target.value)}>
       <option value="per_session">{t("per_session")}</option><option value="per_student">{t("per_student")}</option>
       <option value="hourly">{t("hourly")}</option>
-     </select></label>
-     <label className="block">{t("amount",{currency:ready.currency})}<input className={field} type="number" min="1" max="1000000000" step="1" value={rate} onChange={e=>setRate(e.target.value)}/></label>
-     <button type="button" className="underline" onClick={()=>approve()} disabled={!selected||!selectedPayer||!rate}>{t("approve")}</button>
+     </ArkSelect></label>
+     <label className="block">{t("amount",{currency:ready.currency})}<ArkInput className={field} type="number" min="1" max="1000000000" step="1" value={rate} onChange={e=>setRate(e.target.value)}/></label>
+     <ArkButton type="button" className="underline" onClick={()=>approve()} disabled={!selected||!selectedPayer||!rate}>{t("approve")}</ArkButton>
     </>}
    </>}
   </fieldset>
-  {pending&&!busy&&<button type="button" className="underline" onClick={()=>void send()}>{t("retry")}</button>}
+  {pending&&!busy&&<ArkButton type="button" className="underline" onClick={()=>void send()}>{t("retry")}</ArkButton>}
   {error&&<p role="alert">{error}</p>}
   <p role="status" tabIndex={-1} ref={status}>{busy?t("working"):message}</p>
  </section>;

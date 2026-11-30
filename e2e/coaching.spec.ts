@@ -16,11 +16,13 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   const group = `E2E Rooks ${suffix}`;
   const topic = `E2E Pawn Endgames ${suffix}`;
 
-  await page.getByLabel("New workplace name").fill(workplaceA);
-  await page.getByRole("button", { name: "Create workplace" }).click();
+  await page.getByTestId("admin-create-workplace").click();
+  await page.getByRole("dialog",{name:"Create workplace"}).getByLabel("New workplace name").fill(workplaceA);
+  await page.getByRole("dialog",{name:"Create workplace"}).getByRole("button",{name:"Create workplace"}).click();
   await expect(workspace.getByRole("status")).toContainText("Workplace created.");
-  await page.getByLabel("New workplace name").fill(workplaceB);
-  await page.getByRole("button", { name: "Create workplace" }).click();
+  await page.getByTestId("admin-create-workplace").click();
+  await page.getByRole("dialog",{name:"Create workplace"}).getByLabel("New workplace name").fill(workplaceB);
+  await page.getByRole("dialog",{name:"Create workplace"}).getByRole("button",{name:"Create workplace"}).click();
   await expect(page.getByTestId("coaching-workplace-select")).toContainText(workplaceB);
   await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceA });
   await page.getByLabel("Workplace policy (JSON)").fill('{"cancellationHours":24}');
@@ -28,9 +30,10 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await expect(workspace.getByRole("status")).toContainText("Workplace saved.");
 
   await page.goto("/coaching#admin-students");
-  await page.getByLabel("New student name").fill(student);
+  await page.getByTestId("admin-create-student").click();
+  await page.getByRole("dialog",{name:"Create student"}).getByLabel("New student name").fill(student);
   await page.getByLabel("New student skill level").fill("Pawn endings");
-  await page.getByRole("button", { name: "Create student" }).click();
+  await page.getByRole("dialog",{name:"Create student"}).getByRole("button",{name:"Create student"}).click();
   await expect(workspace.getByRole("status")).toContainText("Student created.");
   await page.getByLabel("Student to edit").selectOption({ label: student });
   await page.getByLabel("Edit student skill level").fill("Rook endings");
@@ -45,8 +48,9 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await expect(workspace.getByRole("status")).toContainText("Student enrolled in workplace.");
 
   await page.goto("/coaching#admin-groups");
-  await page.getByLabel("New group name").fill(group);
-  await page.getByRole("button", { name: "Create class group" }).click();
+  await page.getByTestId("admin-create-group").click();
+  await page.getByRole("dialog",{name:"Create class group"}).getByLabel("New group name").fill(group);
+  await page.getByRole("dialog",{name:"Create class group"}).getByRole("button",{name:"Create class group"}).click();
   await expect(workspace.getByRole("status")).toContainText("Class group created.");
   await page.getByLabel("Group to enroll").selectOption({ label: group });
   await page.getByLabel("Student to enroll").selectOption({ label: student });

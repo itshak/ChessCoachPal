@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useState} from "react";
 import {useTranslations} from "next-intl";
@@ -89,55 +90,55 @@ export function StudyChapterEvidencePanel(){
   </div>
   <div className="grid gap-3 md:grid-cols-3">
    <label className="text-sm">{t("studyId")}
-    <input className={field} value={studyId} maxLength={8} placeholder="abc123XY"
+    <ArkInput className={field} value={studyId} maxLength={8} placeholder="abc123XY"
      onChange={e=>{setStudyId(e.target.value);invalid();}} /></label>
    <label className="text-sm">{t("searchBy")}
-    <input className={field} value={query} onChange={e=>{setQuery(e.target.value);invalid();}} /></label>
+    <ArkInput className={field} value={query} onChange={e=>{setQuery(e.target.value);invalid();}} /></label>
    <label className="text-sm">{t("ordinal")}
-    <input className={field} type="number" min={1} max={64} value={ordinal}
+    <ArkInput className={field} type="number" min={1} max={64} value={ordinal}
      onChange={e=>{setOrdinal(e.target.value);invalid();}} /></label>
   </div>
   <div className="flex gap-2 flex-wrap">
-   <button type="button" className={button} disabled={busy||!/^[A-Za-z0-9]{8}$/.test(studyId)}
-    onClick={()=>void sync()}>{t("sync")}</button>
-   <button type="button" className={button} disabled={busy} onClick={()=>void search()}>
-    {t("search")}</button>
+   <ArkButton type="button" className={button} disabled={busy||!/^[A-Za-z0-9]{8}$/.test(studyId)}
+    onClick={()=>void sync()}>{t("sync")}</ArkButton>
+   <ArkButton type="button" className={button} disabled={busy} onClick={()=>void search()}>
+    {t("search")}</ArkButton>
   </div>
   {chapters.length>0&&<label className="block text-sm">{t("exactChapter")}
-   <select className={field} value={chapterId} onChange={e=>{setChapterId(e.target.value);invalid();}}>
+   <ArkSelect className={field} value={chapterId} onChange={e=>{setChapterId(e.target.value);invalid();}}>
     <option value="">{t("selectChapter")}</option>
     {chapters.map(x=><option key={x.study_id+":"+x.chapter_id} value={x.chapter_id}>
      #{x.chapter_number} {x.chapter_name} {x.white_player??""} – {x.black_player??""}
      {x.stale?t("stale"):" "}
     </option>)}
-   </select>
+   </ArkSelect>
   </label>}
   <div className="grid gap-3 md:grid-cols-3">
    <label className="text-sm">{t("sessionId")}
-    <input className={field} value={sessionId} placeholder={t("sessionPlaceholder")}
+    <ArkInput className={field} value={sessionId} placeholder={t("sessionPlaceholder")}
      onChange={e=>{setSessionId(e.target.value);invalid();}} /></label>
    <label className="text-sm">{t("stage")}
-    <select className={field} value={stage} onChange={e=>{setStage(e.target.value as "assigned"|"taught");invalid();}}>
+    <ArkSelect className={field} value={stage} onChange={e=>{setStage(e.target.value as "assigned"|"taught");invalid();}}>
      <option value="assigned">{t("assigned")}</option>
      <option value="taught">{t("taught")}</option>
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-sm">{t("note")}
-    <input className={field} value={note} maxLength={2000}
+    <ArkInput className={field} value={note} maxLength={2000}
      onChange={e=>{setNote(e.target.value);invalid();}} /></label>
   </div>
-  <button type="button" className={button} disabled={busy||!chapterId||!sessionId}
-   onClick={()=>void inspect()}>{t("preview")}</button>
+  <ArkButton type="button" className={button} disabled={busy||!chapterId||!sessionId}
+   onClick={()=>void inspect()}>{t("preview")}</ArkButton>
   {preview&&<div className="border-t border-border pt-3 text-sm space-y-3">
    <p>{t("lessonCounts",{lessons:preview.uniqueWorkplaceLessonCount,students:preview.studentCoverageCount})}</p>
    <p>{t("frozenIds")} <bdi dir="ltr">{preview.selectedStudentIds.join(", ")}</bdi></p>
    <p>{preview.warning}</p>
    {preview.issues.map(x=><p key={x} role="alert" className="text-error">{x}</p>)}
    {preview.canCommit&&<><label className="flex gap-2 items-start">
-     <input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} />
+     <ArkInput type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} />
      {t("approval")}
-    </label><button type="button" className={button} disabled={!approved||busy}
-      onClick={()=>void commit()}>{t("confirm")}</button></>}
+    </label><ArkButton type="button" className={button} disabled={!approved||busy}
+      onClick={()=>void commit()}>{t("confirm")}</ArkButton></>}
   </div>}
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {notice&&<p role="status" className="text-sm">{notice}</p>}

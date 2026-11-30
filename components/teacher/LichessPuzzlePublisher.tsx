@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useEffect,useState,type FormEvent} from "react";
@@ -138,7 +140,7 @@ export function LichessPuzzlePublisher(){
   <div className="space-y-3 rounded-lg border border-border p-3" aria-label={t("imageAria")}>
    <p className="text-sm font-semibold">{t("imageTitle")}</p>
    <p className="text-xs text-muted">{t("imageDescription")}</p>
-   <input type="file" accept="image/png,image/jpeg,image/webp"
+   <ArkInput type="file" accept="image/png,image/jpeg,image/webp"
     aria-label={t("imagePicker")}
     onChange={event=>{invalidate();setImageWarning("");
       setImageFile(event.target.files?.[0]??null);}}
@@ -149,47 +151,47 @@ export function LichessPuzzlePublisher(){
     <img src={localImageUrl} alt={t("imageAlt")}
      className="max-h-72 w-auto max-w-full rounded-md border border-border object-contain"/>
    </div>}
-   <button type="button" disabled={!imageFile||busy}
+   <ArkButton type="button" disabled={!imageFile||busy}
     onClick={()=>void proposeFenFromImage()}
     className="rounded-md border border-primary px-4 py-2 text-sm font-semibold text-primary disabled:opacity-50">
     {busy?t("analyzing"):t("propose")}
-   </button>
+   </ArkButton>
    {imageWarning&&<p role="status" className="text-xs text-muted">{imageWarning}</p>}
   </div>
   <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={e=>void review(e)}>
    <label className="text-sm">{t("studyId")}
-    <input value={studyId} onChange={e=>{invalidate();setStudyId(e.target.value);}}
+    <ArkInput value={studyId} onChange={e=>{invalidate();setStudyId(e.target.value);}}
      pattern="[a-zA-Z0-9]{8}" minLength={8} maxLength={8} required
      placeholder={t("studyPlaceholder")}
      className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2"/>
    </label>
    <label className="text-sm">{t("chapterName")}
-    <input value={chapterName} onChange={e=>{invalidate();setChapterName(e.target.value);}}
+    <ArkInput value={chapterName} onChange={e=>{invalidate();setChapterName(e.target.value);}}
      maxLength={100} required
      className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2"/>
    </label>
    <label className="text-sm sm:col-span-2">{t("fenLabel")}
-    <textarea value={fen} onChange={e=>{invalidate();setFen(e.target.value);}}
+    <ArkTextarea value={fen} onChange={e=>{invalidate();setFen(e.target.value);}}
      required rows={2} placeholder={t("fenPlaceholder")}
      className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs"/>
    </label>
    <label className="text-sm sm:col-span-2">{t("solutionLabel")}
-    <textarea value={moves} onChange={e=>{invalidate();setMoves(e.target.value);}}
+    <ArkTextarea value={moves} onChange={e=>{invalidate();setMoves(e.target.value);}}
      required rows={2} placeholder="1. e4 e5 2. Nf3 ..."
      className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs"/>
    </label>
    <label className="text-sm">{t("orientation")}
-    <select value={orientation} onChange={e=>{invalidate();setOrientation(e.target.value as "white"|"black");}}
+    <ArkSelect value={orientation} onChange={e=>{invalidate();setOrientation(e.target.value as "white"|"black");}}
      className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2">
      <option value="white">{t("whiteBottom")}</option>
      <option value="black">{t("blackBottom")}</option>
-    </select>
+    </ArkSelect>
    </label>
    <div className="flex items-end">
-    <button disabled={busy} type="submit"
+    <ArkButton disabled={busy} type="submit"
      className="rounded-md border border-primary px-4 py-2 text-sm font-semibold text-primary disabled:opacity-50">
      {busy?t("reviewing"):t("preview")}
-    </button>
+    </ArkButton>
    </div>
   </form>
   {preview&&<div className="space-y-3" aria-label={t("previewAria")}>
@@ -207,16 +209,15 @@ export function LichessPuzzlePublisher(){
    <p className="text-xs text-muted">{t("sideToMove",{side:preview.sideToMove==="white"?t("white"):t("black")})} {t("shaReview")}
     <code className="ms-1 break-all">{preview.sha256.slice(0,16)}…</code>
    </p>
-   <details className="text-xs">
-    <summary className="cursor-pointer">{t("inspectPgn")}</summary>
+   <Disclosure className="text-xs" triggerClassName="cursor-pointer" label={<>{t("inspectPgn")}</>}>
     <pre className="mt-2 overflow-x-auto rounded-md border border-border p-2 whitespace-pre-wrap break-all">
      {preview.pgn}
     </pre>
-   </details>
-   <button type="button" disabled={busy||ambiguous||!!published} onClick={()=>void publish()}
+   </Disclosure>
+   <ArkButton type="button" disabled={busy||ambiguous||!!published} onClick={()=>void publish()}
     className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
     {busy?t("publishing"):t("publish")}
-   </button>
+   </ArkButton>
   </div>}
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {ambiguous&&<p role="alert" className="text-sm text-error">

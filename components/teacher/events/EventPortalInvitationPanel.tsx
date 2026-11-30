@@ -1,4 +1,5 @@
 "use client";
+import {ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState} from "react";
 import {useTranslations} from "next-intl";
 import {Card} from "@/components/ui/card";
@@ -91,12 +92,12 @@ export function EventPortalInvitationPanel({eventId,workplaceId,studentIds}:{
           </li>)}</ul>}
       <div className="flex flex-col sm:flex-row items-start sm:items-end gap-2">
         <label className="text-sm flex-1 min-w-0 w-full">{t("contactGrant")}
-          <select className={selectClass} value={grantId} onChange={e=>setGrantId(e.target.value)}>
+          <ArkSelect className={selectClass} value={grantId} onChange={e=>setGrantId(e.target.value)}>
             <option value="">{t("chooseGrant")}</option>
             {eligible.map(g=><option key={g.id} value={g.id}>
               {contactName(g.id)}
             </option>)}
-          </select>
+          </ArkSelect>
         </label>
         <Button disabled={busy||!grantId} onClick={()=>void create()}>{t("invite")}</Button>
       </div>

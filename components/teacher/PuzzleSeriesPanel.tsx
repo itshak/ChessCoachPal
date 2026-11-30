@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useCallback,useEffect,useState} from "react";
 import {useTranslations} from "next-intl";
@@ -69,11 +70,11 @@ export function PuzzleSeriesPanel(){
   <p className="text-sm text-muted">{t("description")}</p>
   <div className="flex gap-2 flex-wrap items-end">
    <label className="text-sm">{t("studyId")}
-    <input className={field} value={studyId} maxLength={8}
+    <ArkInput className={field} value={studyId} maxLength={8}
       onChange={e=>{setStudyId(e.target.value);setCapacity(null);}} />
    </label>
-   <button type="button" className={button} disabled={!/^[A-Za-z0-9]{8}$/.test(studyId)||busy}
-    onClick={()=>void inspect()}>{t("checkCapacity")}</button>
+   <ArkButton type="button" className={button} disabled={!/^[A-Za-z0-9]{8}$/.test(studyId)||busy}
+    onClick={()=>void inspect()}>{t("checkCapacity")}</ArkButton>
   </div>
   {capacity&&<p className="text-sm">{capacity.chapterCount}/{capacity.maxChapters} {t("chapters")}.
     {capacity.canPublish?t("remaining",{count:capacity.availableChapters}):t("full")}
@@ -81,16 +82,16 @@ export function PuzzleSeriesPanel(){
   <div className="border-t border-border pt-3 space-y-3">
    <p className="text-sm">{t("nextName")} <strong dir="auto">{series?.nextName??t("connect")}</strong></p>
    <label className="flex gap-2 items-start text-sm">
-    <input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} />
+    <ArkInput type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} />
     {t("consent")}
    </label>
-   <button type="button" className={button} disabled={!series||busy||!approved}
-    onClick={()=>void create()}>{t("createPrivate",{name:series?.nextName??"Puzzles"})}</button>
+   <ArkButton type="button" className={button} disabled={!series||busy||!approved}
+    onClick={()=>void create()}>{t("createPrivate",{name:series?.nextName??"Puzzles"})}</ArkButton>
    {series?.localReceipts.filter(x=>x.state==="attempted").map(x=>
     <div key={x.request_id} className="text-xs flex gap-2 items-center">
      <span>{t("unconfirmed",{name:x.name,id:x.request_id})}</span>
-     <button type="button" disabled={busy} className={button}
-      onClick={()=>void reconcile(x.request_id)}>{t("reconcileOnly")}</button>
+     <ArkButton type="button" disabled={busy} className={button}
+      onClick={()=>void reconcile(x.request_id)}>{t("reconcileOnly")}</ArkButton>
     </div>)}
   </div>
   {error&&<p role="alert" className="text-error text-sm">{error}</p>}

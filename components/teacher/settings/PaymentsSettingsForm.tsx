@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useRef, useState } from "react";
@@ -159,7 +161,7 @@ export function PaymentsSettingsForm({
         </legend>
         <div className="space-y-1.5 text-sm">
           <label className="flex items-center gap-2 cursor-pointer">
-            <input
+            <ArkInput
               type="radio"
               name="paymentProvider"
               checked={provider === "manual"}
@@ -168,7 +170,7 @@ export function PaymentsSettingsForm({
             {t("manual")}
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
-            <input
+            <ArkInput
               type="radio"
               name="paymentProvider"
               checked={provider === "stripe"}
@@ -184,7 +186,7 @@ export function PaymentsSettingsForm({
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("instructions")}
           </span>
-          <textarea
+          <ArkTextarea
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
             placeholder={t("instructionsPlaceholder")}
@@ -226,7 +228,7 @@ export function PaymentsSettingsForm({
                 {qrCode?t("replaceImage"):t("uploadImage")}
               </Button>
               {qrCode && (
-                <button
+                <ArkButton
                   type="button"
                   onClick={() => {
                     setQrCode(null);
@@ -236,12 +238,12 @@ export function PaymentsSettingsForm({
                   className="text-xs text-muted hover:text-foreground cursor-pointer"
                 >
                   {t("removeImage")}
-                </button>
+                </ArkButton>
               )}
               {qrError && <span className="text-xs text-error">{qrError}</span>}
             </div>
           </div>
-          <input
+          <ArkInput
             ref={qrInputRef}
             type="file"
             accept={PAYMENT_QR_ACCEPT}
@@ -256,10 +258,9 @@ export function PaymentsSettingsForm({
 
       {provider === "stripe" && (
         <div className="space-y-3 border-t border-border pt-3">
-          <details className="rounded-lg border border-border bg-surface-dim/40 px-3 py-2 text-sm">
-            <summary className="cursor-pointer font-semibold text-foreground select-none">
+          <Disclosure className="rounded-lg border border-border bg-surface-dim/40 px-3 py-2 text-sm" triggerClassName="cursor-pointer font-semibold text-foreground select-none" label={<>
               {t("setupTitle")}
-            </summary>
+            </>}>
             <ol className="mt-2 list-decimal ps-5 space-y-2 text-xs text-muted leading-relaxed">
               <li>{t("stepKeysA")} <strong>Developers → API keys</strong>. {t("stepKeysB")} <strong>Standard keys</strong>:
                 <code className="text-[11px]">sk_live_…</code> {t("and")} <code className="text-[11px]">pk_live_…</code>.
@@ -275,7 +276,7 @@ export function PaymentsSettingsForm({
                 {t("billingHelp")}
               </Link>
             </p>
-          </details>
+          </Disclosure>
 
           <KeyField
             label={t("secretKey")}
@@ -386,7 +387,7 @@ function KeyField({
           <span className="ms-2 font-normal text-success">{t("configured")}</span>
         )}
       </span>
-      <input
+      <ArkInput
         type="password"
         autoComplete="off"
         value={clear ? "" : value}
@@ -400,7 +401,7 @@ function KeyField({
       />
       {configured && (
         <label className="flex items-center gap-2 mt-1 text-xs text-muted cursor-pointer">
-          <input
+          <ArkInput
             type="checkbox"
             checked={clear}
             onChange={(e) => {

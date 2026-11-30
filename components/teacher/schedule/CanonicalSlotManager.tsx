@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState} from "react";
@@ -135,8 +136,8 @@ export function CanonicalSlotManager({
     <h2 className="font-semibold">{t("recurringTitle")}</h2>
     <p className="text-xs text-muted">{t("recurringIntro")}</p>
    </div>
-   <button className="border border-primary rounded-lg px-3 py-2 text-sm text-primary hover:bg-primary/10"
-    disabled={Boolean(scoped||move||cancellation)} onClick={openCreate}>{t("addWeekly")}</button>
+   <ArkButton className="border border-primary rounded-lg px-3 py-2 text-sm text-primary hover:bg-primary/10"
+    disabled={Boolean(scoped||move||cancellation)} onClick={openCreate}>{t("addWeekly")}</ArkButton>
   </div>
   {slots.length===0?<p className="text-sm text-muted">{t("noneRecurring")}</p>:
    <div className="space-y-2">{slots.map(s=><div key={s.id} data-recurring-slot-id={s.id}
@@ -150,15 +151,15 @@ export function CanonicalSlotManager({
       </span>
      </div>
      <div className="flex w-full min-w-0 flex-wrap gap-x-3 gap-y-2 sm:w-auto">
-      <button className="max-w-full text-start text-primary hover:underline" disabled={Boolean(scoped||move||cancellation)} onClick={()=>openEdit(s)}>{t("edit")}</button>
-      {s.active&&<button className="max-w-full text-start text-primary hover:underline" disabled={busy||Boolean(scoped||move||cancellation)}
-       onClick={()=>{setExpanded(false);setScoped(s);}}>{scopedT("heading")}</button>}
-      {s.active&&<button className="max-w-full text-start text-primary hover:underline" disabled={busy||Boolean(scoped||move||cancellation)}
-       onClick={()=>{setExpanded(false);setMove(s);}}>{moveT("heading")}</button>}
-      {s.active&&<button className="max-w-full text-start text-primary hover:underline" disabled={busy||Boolean(scoped||move||cancellation)}
-       onClick={()=>{setExpanded(false);setCancellation(s);}}>{cancellationT("heading")}</button>}
-      <button disabled={busy||Boolean(scoped||move||cancellation)} className="text-error hover:underline"
-       onClick={()=>remove(s)}>{t("delete")}</button>
+      <ArkButton className="max-w-full text-start text-primary hover:underline" disabled={Boolean(scoped||move||cancellation)} onClick={()=>openEdit(s)}>{t("edit")}</ArkButton>
+      {s.active&&<ArkButton className="max-w-full text-start text-primary hover:underline" disabled={busy||Boolean(scoped||move||cancellation)}
+       onClick={()=>{setExpanded(false);setScoped(s);}}>{scopedT("heading")}</ArkButton>}
+      {s.active&&<ArkButton className="max-w-full text-start text-primary hover:underline" disabled={busy||Boolean(scoped||move||cancellation)}
+       onClick={()=>{setExpanded(false);setMove(s);}}>{moveT("heading")}</ArkButton>}
+      {s.active&&<ArkButton className="max-w-full text-start text-primary hover:underline" disabled={busy||Boolean(scoped||move||cancellation)}
+       onClick={()=>{setExpanded(false);setCancellation(s);}}>{cancellationT("heading")}</ArkButton>}
+      <ArkButton disabled={busy||Boolean(scoped||move||cancellation)} className="text-error hover:underline"
+       onClick={()=>remove(s)}>{t("delete")}</ArkButton>
      </div>
     </div>)}</div>}
   {cancellation&&<OriginalOccurrenceCancellation key={cancellation.id} slot={cancellation} onClose={()=>setCancellation(null)}
@@ -171,14 +172,14 @@ export function CanonicalSlotManager({
    <h3 className="font-medium text-sm">{editing?t("editWeekly"):t("newWeekly")}</h3>
    <div className="grid sm:grid-cols-2 gap-3">
     <label className="block text-sm">{t("student")}
-     <select className={inputClass} value={draft.studentId}
+     <ArkSelect className={inputClass} value={draft.studentId}
       disabled={Boolean(editing)} onChange={e=>edit({studentId:e.target.value})}>
       <option value="">{t("chooseStudent")}</option>
       {students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="block text-sm">{t("workplace")}
-     <select className={inputClass} value={draft.workplaceId}
+     <ArkSelect className={inputClass} value={draft.workplaceId}
       onChange={e=>{
        const workplaceId=e.target.value;
        if(editing||dateEdited){edit({workplaceId});return;}
@@ -187,53 +188,53 @@ export function CanonicalSlotManager({
       }}>
       <option value="">{t("personal")}</option>
       {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="block text-sm">{t("weekday")}
-     <select className={inputClass} value={draft.dayOfWeek}
+     <ArkSelect className={inputClass} value={draft.dayOfWeek}
       onChange={e=>{setWeekdayEdited(true);edit({dayOfWeek:Number(e.target.value)})}}>
       {days.map((day,i)=><option key={day} value={i}>{dayLabel(i)}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="block text-sm">{t("localStart")}
-     <input type="time" className={inputClass} value={draft.startTime}
+     <ArkInput type="time" className={inputClass} value={draft.startTime}
       onChange={e=>edit({startTime:e.target.value})}/>
     </label>
     <label className="block text-sm">{t("duration")}
-     <select className={inputClass} value={draft.durationMinutes}
+     <ArkSelect className={inputClass} value={draft.durationMinutes}
       onChange={e=>edit({durationMinutes:Number(e.target.value)})}>
       {[...new Set([...durationOptions,30,45,60,90].filter(x=>x>=15&&x<=480))]
        .sort((a,b)=>a-b).map(n=><option key={n} value={n}>{t("minutes",{count:n})}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="block text-sm">{t("rateCents")}
-     <input className={inputClass} inputMode="numeric" value={draft.rateCents}
+     <ArkInput className={inputClass} inputMode="numeric" value={draft.rateCents}
       onChange={e=>edit({rateCents:e.target.value})} placeholder={t("ratePlaceholder")}/>
     </label>
     <label className="block text-sm">{t("starts")}
-     <input type="date" className={inputClass} value={draft.startDate}
+     <ArkInput type="date" className={inputClass} value={draft.startDate}
       onChange={e=>{setDateEdited(true);edit({startDate:e.target.value})}}/>
     </label>
     <label className="block text-sm">{t("ends")}
-     <input type="date" className={inputClass} value={draft.endDate}
+     <ArkInput type="date" className={inputClass} value={draft.endDate}
       onChange={e=>edit({endDate:e.target.value})}/>
     </label>
     <label className="flex gap-2 items-center text-sm">
-     <input type="checkbox" checked={draft.isHomeVisit}
+     <ArkInput type="checkbox" checked={draft.isHomeVisit}
       onChange={e=>edit({isHomeVisit:e.target.checked})}/>
      {t("homeVisit")}
     </label>
     {editing&&<label className="flex gap-2 items-center text-sm">
-     <input type="checkbox" checked={draft.active}
+     <ArkInput type="checkbox" checked={draft.active}
       onChange={e=>edit({active:e.target.checked})}/>
      {t("active")}
     </label>}
    </div>
    <div className="flex gap-3">
-    <button disabled={busy} className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm"
-     onClick={save}>{busy?t("saving"):t("saveRecurring")}</button>
-    <button className="px-4 py-2 border border-border rounded-lg text-sm"
-     onClick={()=>setExpanded(false)}>{t("cancel")}</button>
+    <ArkButton disabled={busy} className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm"
+     onClick={save}>{busy?t("saving"):t("saveRecurring")}</ArkButton>
+    <ArkButton className="px-4 py-2 border border-border rounded-lg text-sm"
+     onClick={()=>setExpanded(false)}>{t("cancel")}</ArkButton>
    </div>
   </div>}
  </section>;

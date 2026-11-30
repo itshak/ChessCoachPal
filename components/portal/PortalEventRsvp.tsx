@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
@@ -90,7 +91,7 @@ export function PortalEventRsvp({
       <div className="flex flex-col sm:flex-row gap-2">
         <label className="flex flex-col gap-0.5 text-xs text-muted sm:w-28">
           {t("rsvpPartySize")}
-          <input
+          <ArkInput
             type="number"
             min={1}
             max={99}
@@ -103,7 +104,7 @@ export function PortalEventRsvp({
         </label>
         <label className="flex flex-col gap-0.5 text-xs text-muted flex-1 min-w-0">
           {t("rsvpNote")}
-          <input
+          <ArkInput
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}

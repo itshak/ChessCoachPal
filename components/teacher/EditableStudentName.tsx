@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import { useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
@@ -46,7 +47,7 @@ export function EditableStudentName({
   if (editing) {
     return (
       <span className="inline-flex items-center gap-2">
-        <input
+        <ArkInput
           autoFocus
           type="text"
           value={value}
@@ -60,14 +61,14 @@ export function EditableStudentName({
           }}
           className="text-2xl font-bold px-2 py-0.5 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 w-full max-w-md"
         />
-        <button
+        <ArkButton
           type="button"
           onClick={save}
           disabled={saving}
           className="text-xs text-primary hover:text-primary-dark font-semibold cursor-pointer shrink-0"
         >
           {saving?"…":t("save")}
-        </button>
+        </ArkButton>
       </span>
     );
   }
@@ -75,7 +76,7 @@ export function EditableStudentName({
   return (
     <h1 className="text-2xl font-bold inline-flex items-center gap-2">
       <bdi dir="auto">{initialName}</bdi>
-      <button
+      <ArkButton
         type="button"
         onClick={() => {
           setValue(initialName);
@@ -99,7 +100,7 @@ export function EditableStudentName({
           <path d="M12 20h9" />
           <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
         </svg>
-      </button>
+      </ArkButton>
     </h1>
   );
 }

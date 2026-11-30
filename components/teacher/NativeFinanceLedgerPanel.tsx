@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
 import type {FinancePeriodEndReview} from "@/lib/server/finance-period-end-review";
@@ -101,86 +102,86 @@ export function NativeFinanceLedgerPanel(){
   }} />
   <form onSubmit={submit} className="space-y-3">
    <label className="block text-sm">{t("action")}
-    <select className={field} value={action} onChange={e=>setAction(e.target.value as Action)}>
+    <ArkSelect className={field} value={action} onChange={e=>setAction(e.target.value as Action)}>
      <option value="approve">{t("approve")}</option>
      <option value="payment">{t("payment")}</option>
      <option value="allocate">{t("allocate")}</option>
      <option value="reverse">{t("reverse")}</option>
-    </select>
+    </ArkSelect>
    </label>
    {action==="approve"&&<>
     <label className="block text-sm">{t("agreement")}
-     <select ref={approvalSelector} required className={field} value={agreementId} onChange={e=>setAgreementId(e.target.value)}>
+     <ArkSelect ref={approvalSelector} required className={field} value={agreementId} onChange={e=>setAgreementId(e.target.value)}>
       <option value="">{t("select")}</option>
       {agreements.map(x=><option key={x.id} value={x.id}>{x.exactSessionId?t("exactAgreement"):x.agreementRole} · {x.model} · {x.id.slice(0,8)}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     {agreement?.exactSessionId?<p className="text-sm">{t("pinnedLesson",{
       reference:agreement.exactSessionId.slice(0,8),date:agreement.effectiveFrom,
     })}</p>:<>
     <div className="grid gap-3 sm:grid-cols-2">
-     <label className="text-sm">{t("from")}<input required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
-     <label className="text-sm">{t("to")}<input required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
+     <label className="text-sm">{t("from")}<ArkInput required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+     <label className="text-sm">{t("to")}<ArkInput required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
     </div>
-    <label className="block text-sm">{t("sessionId")}<input className={field} value={sessionId} onChange={e=>setSessionId(e.target.value)}/></label>
-    <label className="block text-sm">{t("studentId")}<input className={field} value={studentId} onChange={e=>setStudentId(e.target.value)}/></label>
+    <label className="block text-sm">{t("sessionId")}<ArkInput className={field} value={sessionId} onChange={e=>setSessionId(e.target.value)}/></label>
+    <label className="block text-sm">{t("studentId")}<ArkInput className={field} value={studentId} onChange={e=>setStudentId(e.target.value)}/></label>
     </>}
    </>}
    {action==="payment"&&<>
     <label className="block text-sm">{t("account")}
-     <select required className={field} value={accountId} onChange={e=>setAccountId(e.target.value)}>
+     <ArkSelect required className={field} value={accountId} onChange={e=>setAccountId(e.target.value)}>
       <option value="">{t("select")}</option>
       {accounts.map(x=><option key={x.id} value={x.id}>{x.displayName}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <div className="grid gap-3 sm:grid-cols-2">
-     <label className="text-sm">{t("currency")}<input required pattern="[A-Z]{3}" maxLength={3} className={field} value={currency} onChange={e=>setCurrency(e.target.value.toUpperCase())}/></label>
-     <label className="text-sm">{t("receivedAt")}<input required type="datetime-local" className={field} value={receivedAt} onChange={e=>setReceivedAt(e.target.value)}/></label>
+     <label className="text-sm">{t("currency")}<ArkInput required pattern="[A-Z]{3}" maxLength={3} className={field} value={currency} onChange={e=>setCurrency(e.target.value.toUpperCase())}/></label>
+     <label className="text-sm">{t("receivedAt")}<ArkInput required type="datetime-local" className={field} value={receivedAt} onChange={e=>setReceivedAt(e.target.value)}/></label>
     </div>
     <label className="block text-sm">{t("method")}
-     <select className={field} value={method} onChange={e=>setMethod(e.target.value)}>
+     <ArkSelect className={field} value={method} onChange={e=>setMethod(e.target.value)}>
       <option value="bank_transfer">{t("bank")}</option><option value="cash">{t("cash")}</option>
       <option value="card">{t("card")}</option><option value="other">{t("other")}</option>
-     </select>
+     </ArkSelect>
     </label>
-    <label className="block text-sm">{t("reference")}<input className={field} maxLength={240} value={reference} onChange={e=>setReference(e.target.value)}/></label>
+    <label className="block text-sm">{t("reference")}<ArkInput className={field} maxLength={240} value={reference} onChange={e=>setReference(e.target.value)}/></label>
    </>}
    {action==="allocate"&&<>
     <label className="block text-sm">{t("paymentId")}
-     <select required className={field} value={paymentId} onChange={e=>setPaymentId(e.target.value)}>
+     <ArkSelect required className={field} value={paymentId} onChange={e=>setPaymentId(e.target.value)}>
       <option value="">{t("select")}</option>
       {ledger.receivedPayments.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents} {x.currency}</option>)}
-     </select>
+     </ArkSelect>
     </label>
     <label className="block text-sm">{t("obligationId")}
-     <select required className={field} value={obligationId} onChange={e=>setObligationId(e.target.value)}>
+     <ArkSelect required className={field} value={obligationId} onChange={e=>setObligationId(e.target.value)}>
       <option value="">{t("select")}</option>
       {ledger.obligations.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents} {x.currency}</option>)}
-     </select>
+     </ArkSelect>
     </label>
    </>}
    {action==="reverse"&&<>
     <label className="block text-sm">{t("kind")}
-     <select className={field} value={kind} onChange={e=>{setKind(e.target.value);setTargetId("");}}>
+     <ArkSelect className={field} value={kind} onChange={e=>{setKind(e.target.value);setTargetId("");}}>
       <option value="allocation_reversal">{t("allocationReversal")}</option>
       <option value="payment_refund">{t("refund")}</option>
       <option value="obligation_correction">{t("correction")}</option>
-     </select>
+     </ArkSelect>
     </label>
     <label className="block text-sm">{t("target")}
-     <select required className={field} value={targetId} onChange={e=>setTargetId(e.target.value)}>
+     <ArkSelect required className={field} value={targetId} onChange={e=>setTargetId(e.target.value)}>
       <option value="">{t("select")}</option>
       {targets.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents}</option>)}
-     </select>
+     </ArkSelect>
     </label>
-    <label className="block text-sm">{t("reason")}<textarea required minLength={3} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+    <label className="block text-sm">{t("reason")}<ArkTextarea required minLength={3} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    </>}
    <label className="block text-sm">{t("cents")}
-    <input type="number" min="1" max="1000000000" step="1" required className={field} value={amount} onChange={e=>setAmount(Number(e.target.value))}/>
+    <ArkInput type="number" min="1" max="1000000000" step="1" required className={field} value={amount} onChange={e=>setAmount(Number(e.target.value))}/>
    </label>
-   <button disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">
+   <ArkButton disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">
     {t("confirmAction")}
-   </button>
+   </ArkButton>
   </form>
   <div className="grid gap-4 lg:grid-cols-2">
    <div><h3 className="font-semibold">{t("obligations")}</h3>

@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {onlineRatingContextChanged} from "@/lib/online-rating-context";
 import type {readOnlineRatingFreshness} from "@/lib/server/online-rating-freshness";
@@ -137,32 +138,32 @@ export function StudentRatingHistoryPanel({studentId}:{studentId:string}){
   </div>}
   <div className="grid gap-3 sm:grid-cols-3">
    <label className="text-sm">{t("platform")}
-    <select className={field} value={provider} onChange={e=>{const p=e.target.value as Provider;
+    <ArkSelect className={field} value={provider} onChange={e=>{const p=e.target.value as Provider;
       setProvider(p);setControl("rapid");setPreview(null);setCursor(null);}}>
      <option value="lichess">{providerLabel.lichess}</option><option value="chesscom">{providerLabel.chesscom}</option>
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-sm">{t("timeControl")}
-    <select className={field} value={control} onChange={e=>setControl(e.target.value as Control)}>
+    <ArkSelect className={field} value={control} onChange={e=>setControl(e.target.value as Control)}>
      {controls[provider].map(x=><option key={x} value={x}>{t(x)}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <label className="text-sm">{t("teacherRating")}
-    <input type="number" min={100} max={4000} className={field} value={manual}
+    <ArkInput type="number" min={100} max={4000} className={field} value={manual}
       onChange={e=>setManual(e.target.value)} />
    </label>
   </div>
-  <button type="button" className={button} onClick={()=>void manualRecord()} disabled={busy}>
+  <ArkButton type="button" className={button} onClick={()=>void manualRecord()} disabled={busy}>
    {t("recordManual")}
-  </button>
+  </ArkButton>
   <div className="border-t border-border pt-3 space-y-2">
    <label className="flex gap-2 items-start text-sm">
-    <input type="checkbox" checked={externalApproved}
+    <ArkInput type="checkbox" checked={externalApproved}
      onChange={e=>{setExternalApproved(e.target.checked);setPreview(null);setCursor(null);}} />
     {t("externalConsent")}
    </label>
-   <button type="button" className={button} disabled={!externalApproved||busy}
-    onClick={()=>void inspectProvider()}>{t("previewButton")}</button>
+   <ArkButton type="button" className={button} disabled={!externalApproved||busy}
+    onClick={()=>void inspectProvider()}>{t("previewButton")}</ArkButton>
   </div>
   {preview&&<div className="border border-border rounded-lg p-3 space-y-2 text-sm">
    <h3 className="font-semibold" dir="auto">{t("review",{
@@ -175,8 +176,8 @@ export function StudentRatingHistoryPanel({studentId}:{studentId:string}){
     </li>)}
    </ul>
    <p dir="auto">{preview.note}</p>
-   <button type="button" className={button} disabled={busy||!externalApproved}
-    onClick={()=>void acceptProvider()}>{t("importConfirm")}</button>
+   <ArkButton type="button" className={button} disabled={busy||!externalApproved}
+    onClick={()=>void acceptProvider()}>{t("importConfirm")}</ArkButton>
   </div>}
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {notice&&<p role="status" className="text-sm">{notice}</p>}

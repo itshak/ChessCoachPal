@@ -210,3 +210,31 @@ html[lang="he"] body { --font-nunito: var(--font-hebrew), var(--font-inter); }
 .ccp-portal-nav a{display:inline-flex;min-height:44px;align-items:center;color:var(--color-primary);text-decoration:underline;text-underline-offset:3px;}
 @media(min-width:800px){.ccp-public-hero{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);}.ccp-public-mark{min-height:280px;}}
 @media(max-width:559px){.ccp-public-header-inner{gap:8px;}.ccp-public-brand{font-size:16px;}.ccp-public-mark{min-height:0;padding:16px;}.ccp-public-mark .ccp-brand-mark{width:88px!important;height:88px!important;}}
+
+/* Shared Ark foundation defaults. Context-specific utility classes can
+ * intentionally override these low-priority component-layer defaults. */
+@layer components {
+  .ccp-ark-button:focus-visible,
+  .ccp-ark-field:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  .ccp-ark-button:disabled { cursor: not-allowed; }
+  .ccp-ark-field:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]) {
+    min-width: 0;
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    padding: 8px 12px;
+  }
+  .ccp-ark-field[type=checkbox], .ccp-ark-field[type=radio], .ccp-ark-field[type=range] {
+    accent-color: var(--color-primary);
+  }
+}
+
+/* The disclosure trigger and indicator share the Ark state machine. */
+.ccp-ark-disclosure-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;text-align:start;cursor:pointer;overflow-wrap:anywhere;}
+.ccp-ark-disclosure-trigger:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px;}
+.ccp-ark-disclosure-trigger .ccp-disclosure-indicator{flex-shrink:0;}
+.ccp-ark-disclosure-content[data-state=closed]{display:none;}

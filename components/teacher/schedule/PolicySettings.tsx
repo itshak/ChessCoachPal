@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
@@ -70,13 +71,13 @@ export function PolicySettings({
 
   return (
     <Card padding="sm">
-      <button
+      <ArkButton
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between cursor-pointer"
       >
         <h2 className="font-semibold">{t("policyTitle")}</h2>
         <span className="text-muted text-sm">{open ? "▴" : "▾"}</span>
-      </button>
+      </ArkButton>
       {!open && (
         <p className="text-xs text-muted mt-1">
           {t("policySummary",{hours:windowHours})}
@@ -105,7 +106,7 @@ export function PolicySettings({
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("cancelNotice")}
             </span>
-            <input
+            <ArkInput
               type="number"
               min={0}
               max={168}
@@ -124,7 +125,7 @@ export function PolicySettings({
             </legend>
             <div className="space-y-1.5 text-sm">
               <label className="flex items-center gap-2 cursor-pointer">
-                <input
+                <ArkInput
                   type="checkbox"
                   checked={timelyEarns}
                   onChange={(e) => setTimelyEarns(e.target.checked)}
@@ -132,7 +133,7 @@ export function PolicySettings({
                 {t("timely")}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
-                <input
+                <ArkInput
                   type="checkbox"
                   checked={lateEarns}
                   onChange={(e) => setLateEarns(e.target.checked)}
@@ -140,7 +141,7 @@ export function PolicySettings({
                 {t("late")}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
-                <input
+                <ArkInput
                   type="checkbox"
                   checked={noShowEarns}
                   onChange={(e) => setNoShowEarns(e.target.checked)}
@@ -148,7 +149,7 @@ export function PolicySettings({
                 {t("noShow")}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
-                <input
+                <ArkInput
                   type="checkbox"
                   checked={teacherEarns}
                   onChange={(e) => setTeacherEarns(e.target.checked)}
@@ -162,7 +163,7 @@ export function PolicySettings({
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("expiryDays")}
             </span>
-            <input
+            <ArkInput
               type="number"
               min={1}
               placeholder={t("never")}

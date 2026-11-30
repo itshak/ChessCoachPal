@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useState} from "react";
 import {useTranslations} from "next-intl";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -76,14 +77,14 @@ export function WorkplaceMembershipEndPanel({
   <h3 className="font-semibold">{t("membershipEndTitle")}</h3>
   <p className="text-sm text-muted">{t("membershipEndExplain")}</p>
   <label className="block text-sm">{t("membershipEndSelect")}
-   <select aria-label={t("membershipEndSelect")} className={field}
+   <ArkSelect aria-label={t("membershipEndSelect")} className={field}
     value={studentId} onChange={e=>choose(e.target.value)} disabled={busy}>
     <option value="">{t("chooseStudent")}</option>
     {selected.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}
-   </select>
+   </ArkSelect>
   </label>
-  <button type="button" className={button} disabled={!studentId||busy}
-   onClick={load}>{t("membershipEndPreviewButton")}</button>
+  <ArkButton type="button" className={button} disabled={!studentId||busy}
+   onClick={load}>{t("membershipEndPreviewButton")}</ArkButton>
   {preview&&<>
    <p className="text-sm">{t("membershipEndBlockers",{
     groups:preview.activeGroups,sessions:preview.futureSessions,slots:preview.activeSlots,
@@ -91,13 +92,13 @@ export function WorkplaceMembershipEndPanel({
    <p className="text-sm">{t("membershipEndCreditHold")}</p>
    {preview.canEnd?<>
     <label className="block text-sm">{t("membershipEndReason")}
-     <textarea className={field} value={reason} onChange={e=>setReason(e.target.value)}
+     <ArkTextarea className={field} value={reason} onChange={e=>setReason(e.target.value)}
       minLength={8} maxLength={1000} required rows={2}/>
     </label>
-    <button type="button" className={button}
+    <ArkButton type="button" className={button}
      disabled={busy||reason.trim().length<8} onClick={commit}>
       {t("membershipEndConfirmButton")}
-    </button>
+    </ArkButton>
    </>:<p className="text-sm text-muted">{t("membershipEndResolveBlockers")}</p>}
   </>}
   {message&&<p className="text-sm text-foreground">{message}</p>}

@@ -358,3 +358,39 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
   await capture(guest,testInfo,"portal-revoked");
  }finally{await guestContext.close();}
 });
+
+test("empty Students action opens an Ark dialog without replacing the directory",async({page,isolatedTeacher})=>{
+ await login(page,isolatedTeacher);
+ await page.goto("/students");
+ const trigger=page.getByTestId("add-student-open");
+ await expect(trigger).toHaveCount(1);
+ await expect(trigger).toHaveClass(/ccp-empty-create/);
+ await expect(page.getByText("No students yet",{exact:true})).toHaveCount(0);
+ await expect(page.getByText("Select Add Student to create your first student.")).toHaveCount(0);
+ await trigger.click();
+ const dialog=page.getByRole("dialog",{name:"Add Student"});
+ await expect(dialog).toBeVisible();
+ await expect(page).toHaveURL(/\/students$/);
+ await expect(dialog.getByLabel("Student name")).toBeFocused();
+ await expect(dialog.getByLabel("Email")).not.toBeVisible();
+ await page.keyboard.press("Escape");
+ await expect(dialog).toHaveCount(0);
+ await expect(trigger).toBeFocused();
+ await page.setViewportSize({width:360,height:812});
+ await trigger.click();
+ await expect(dialog).toBeVisible();
+ await dialog.getByLabel("Student name").fill("Overlay learner");
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+ await dialog.getByRole("button",{name:"Add Student",exact:true}).click();
+ await expect(page).toHaveURL(/\/students\/[^/?]+/);
+ await expect(page.getByRole("heading",{name:"Overlay learner",exact:true})).toBeVisible();
+ await page.goto("/students");
+ await expect(page.getByTestId("add-student-open")).not.toHaveClass(/ccp-empty-create/);
+ await expect(page.getByRole("link",{name:/^Overlay learner/})).toBeVisible();
+ await page.goto("/students?q=not-matching");
+ await expect(page.getByTestId("add-student-open")).not.toHaveClass(/ccp-empty-create/);
+ await page.getByTestId("add-student-open").click();
+ await expect(dialog).toBeVisible();
+ await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+ await expect(page).toHaveURL(/\/students\?q=not-matching$/);
+});

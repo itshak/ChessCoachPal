@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useState} from "react";
 import {useTranslations} from "next-intl";
@@ -50,35 +51,35 @@ export function FenReviewPanel(){
   <h2 className="text-lg font-semibold">{t("title")}</h2>
   <p className="text-sm text-muted">{t("description")}</p>
   <label className="text-sm block">{t("reviewedFen")}
-   <textarea rows={2} className="w-full min-w-0 max-w-full border rounded-lg bg-background p-2 font-mono" dir="ltr" maxLength={120}
+   <ArkTextarea rows={2} className="w-full min-w-0 max-w-full border rounded-lg bg-background p-2 font-mono" dir="ltr" maxLength={120}
     value={fen} onChange={e=>{setFen(e.target.value);setBoard(null);}} />
   </label>
   <label className="text-sm">{t("source")}
-   <select className="ms-2 border rounded-lg bg-background p-2" value={source}
+   <ArkSelect className="ms-2 border rounded-lg bg-background p-2" value={source}
     onChange={e=>{setSource(e.target.value as "manual"|"image");setBoard(null);}}>
     <option value="manual">{t("manual")}</option><option value="image">{t("image")}</option>
-   </select>
+   </ArkSelect>
   </label>
-  <button type="button" className="rounded-lg bg-primary px-3 py-2 text-white disabled:opacity-50"
+  <ArkButton type="button" className="rounded-lg bg-primary px-3 py-2 text-white disabled:opacity-50"
    disabled={busy||fen.trim().length<10} onClick={()=>void inspect()}>
-   {t("validate")}</button>
+   {t("validate")}</ArkButton>
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {board&&<div className="space-y-2 text-sm">
    <label className="block">{t("editor")}
-    <select aria-label={t("pieceToPlace")} className="ms-2 border rounded-lg bg-background p-2"
+    <ArkSelect aria-label={t("pieceToPlace")} className="ms-2 border rounded-lg bg-background p-2"
       value={pieceToPlace} onChange={e=>setPieceToPlace(e.target.value)}>
       <option value=".">{t("emptySquare")}</option>
       {["P","N","B","R","Q","K","p","n","b","r","q","k"].map(piece=>
        <option key={piece} value={piece}>{t(piece===piece.toUpperCase()?"white":"black")} {t(({p:"pawn",n:"knight",b:"bishop",r:"rook",q:"queen",k:"king"} as Record<string,"pawn"|"knight"|"bishop"|"rook"|"queen"|"king">)[piece.toLowerCase()])}</option>)}
-    </select>
+    </ArkSelect>
    </label>
    <div className="grid grid-cols-8 w-fit border border-border">
-    {board.board.flatMap((rank,i)=>rank.map((piece,j)=><button key={i+"-"+j} type="button"
+    {board.board.flatMap((rank,i)=>rank.map((piece,j)=><ArkButton key={i+"-"+j} type="button"
       aria-label={t("editSquare",{square:String.fromCharCode(97+j)+(8-i)})}
       title={t("editSquare",{square:String.fromCharCode(97+j)+(8-i)})}
       onClick={()=>replaceSquare(i,j)}
       className={"w-9 h-9 flex items-center justify-center "+((i+j)%2?"bg-surface-strong":"bg-background")}>
-      {piece||"·"}</button>))}
+      {piece||"·"}</ArkButton>))}
    </div>
    <p>{t("sideToMove",{side:board.sideToMove==="white"?t("white"):t("black")})} {board.warning}</p>
    {board.unknownGameState.length>0&&<p>{t("unknownPhoto")} <bdi dir="ltr">{board.unknownGameState.join(", ")}</bdi></p>}

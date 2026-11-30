@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import Link from "next/link";
 import {useTranslations} from "next-intl";
@@ -94,21 +95,21 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     <form onSubmit={link} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">{t("contactDetail")}
-        <select className={inputClass} value={contactId} onChange={e=>setContactId(e.target.value)} required>
+        <ArkSelect className={inputClass} value={contactId} onChange={e=>setContactId(e.target.value)} required>
           <option value="">{t("noContactSelected")}</option>
           {available.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}
-        </select>
+        </ArkSelect>
       </label>
       <label className="text-sm">{t("relationship")}
-        <input className={inputClass} value={relationship} onChange={e=>setRelationship(e.target.value)}
+        <ArkInput className={inputClass} value={relationship} onChange={e=>setRelationship(e.target.value)}
           maxLength={80} required/>
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={guardian} onChange={e=>setGuardian(e.target.checked)}/>
+        <ArkInput type="checkbox" checked={guardian} onChange={e=>setGuardian(e.target.checked)}/>
         {t("legalGuardian")}
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={messages} onChange={e=>setMessages(e.target.checked)}/>
+        <ArkInput type="checkbox" checked={messages} onChange={e=>setMessages(e.target.checked)}/>
         {t("mayMessage")}
       </label>
       <div className="sm:col-span-2"><Button type="submit" disabled={busy||!contactId||!relationship.trim()}>

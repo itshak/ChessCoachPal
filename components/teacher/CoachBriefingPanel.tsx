@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState} from "react";
@@ -53,10 +54,10 @@ export function CoachBriefingPanel({studentId}:{studentId:string}){
         <h2 className="text-lg font-semibold">{t("title")}</h2>
         <p className="text-sm text-muted">{t("description")}</p>
       </div>
-      <button type="button" disabled={busy} onClick={()=>{void load();}}
+      <ArkButton type="button" disabled={busy} onClick={()=>{void load();}}
         className="rounded-lg bg-primary px-3 py-2 text-white font-semibold disabled:opacity-50">
         {busy?t("preparing"):briefing?t("refresh"):t("prepare")}
-      </button>
+      </ArkButton>
     </div>
     {error&&<p role="alert" className="text-sm text-red-500">{error}</p>}
     {briefing&&<div className="space-y-4 text-sm">

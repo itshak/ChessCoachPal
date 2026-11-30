@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkSelect} from "@/components/ui/ark-controls";
 import {useId,useRef,useState} from "react";
 import {useFormatter,useTranslations} from "next-intl";
 import {localeDetails} from "@/i18n/locales";
@@ -85,15 +86,15 @@ export function LearnerReportLifecyclePanel({studentId,publicationId,blocked,onU
    <h3 id={id+"-title"} className="font-semibold">{t("title")}</h3>
    <p className="mt-1 text-sm text-muted">{t("intro")}</p>
    <div className="mt-2 flex flex-wrap gap-2">
-    <button type="button" className={action} disabled={disabled} onClick={()=>reviewExact(null)}>{t("reviewRevoke")}</button>
-    <button type="button" className={action} disabled={disabled} onClick={loadChoices}>{t("loadChoices")}</button>
+    <ArkButton type="button" className={action} disabled={disabled} onClick={()=>reviewExact(null)}>{t("reviewRevoke")}</ArkButton>
+    <ArkButton type="button" className={action} disabled={disabled} onClick={loadChoices}>{t("loadChoices")}</ArkButton>
    </div>
    {issue&&<p role="alert" className="mt-2 text-sm">{t(issue)}</p>}
    {choices&&(
     <div className="mt-2 grid min-w-0 gap-2 text-sm">
      {choices.choices.length?<>
       <label htmlFor={id+"-replacement"}>{t("replacement")}</label>
-      <select id={id+"-replacement"} className="w-full min-w-0 rounded border border-border bg-background px-2 py-2"
+      <ArkSelect id={id+"-replacement"} className="w-full min-w-0 rounded border border-border bg-background px-2 py-2"
        value={replacementId} disabled={disabled} onChange={event=>{
         setReplacementId(event.target.value);setReview(null);setIssue(null);
        }}>
@@ -102,10 +103,10 @@ export function LearnerReportLifecyclePanel({studentId,publicationId,blocked,onU
         {t("choice",{time:f.dateTime(new Date(choice.approvedAt),{dateStyle:"medium",timeStyle:"short"}),
          language:localeDetails[choice.outputLocale].name,code:choice.publicationId.slice(-8)})}
        </option>)}
-      </select>
-      <button type="button" className={action} disabled={disabled||!replacementId} onClick={()=>reviewExact(replacementId)}>
+      </ArkSelect>
+      <ArkButton type="button" className={action} disabled={disabled||!replacementId} onClick={()=>reviewExact(replacementId)}>
        {t("reviewReplacement")}
-      </button>
+      </ArkButton>
      </>:<p>{t("none")}</p>}
      {choices.truncated&&<p>{t("limited")}</p>}
     </div>
@@ -131,14 +132,14 @@ export function LearnerReportLifecyclePanel({studentId,publicationId,blocked,onU
       </div>;
      })}
      {!attempt&&<div className="flex flex-wrap gap-2">
-      <button type="button" className={action} disabled={disabled} onClick={()=>commit({
+      <ArkButton type="button" className={action} disabled={disabled} onClick={()=>commit({
        publicationId,replacementId:review.replacement?.publicationId??null,reviewDigest:review.reviewDigest,
        requestId:crypto.randomUUID(),confirmed:true,
-      })}>{t(review.action==="revoke"?"confirmRevoke":"confirmReplace")}</button>
-      <button type="button" className={action} disabled={disabled} onClick={()=>setReview(null)}>{t("cancel")}</button>
+      })}>{t(review.action==="revoke"?"confirmRevoke":"confirmReplace")}</ArkButton>
+      <ArkButton type="button" className={action} disabled={disabled} onClick={()=>setReview(null)}>{t("cancel")}</ArkButton>
      </div>}
-     {attempt&&issue==="uncertain"&&<button type="button" className={action} disabled={busy||blocked}
-      onClick={()=>commit(attempt)}>{t("retry")}</button>}
+     {attempt&&issue==="uncertain"&&<ArkButton type="button" className={action} disabled={busy||blocked}
+      onClick={()=>commit(attempt)}>{t("retry")}</ArkButton>}
     </section>
    )}
   </section>

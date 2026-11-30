@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkSelect} from "@/components/ui/ark-controls";
 import {useId,useRef,useState} from "react";
 import {useFormatter,useTranslations} from "next-intl";
 import type {ReportAudienceOverview,ReportAudienceReceipt,ReportAudienceReview} from "@/lib/server/private-learner-report-audience";
@@ -109,7 +110,7 @@ export function LearnerReportAudiencePanel({studentId,publicationId,blocked=fals
   <section aria-labelledby={id+"-title"} aria-busy={busy} className="mt-4 min-w-0 border-t border-border pt-3">
    <h3 id={id+"-title"} className="font-semibold">{t("title")}</h3>
    <p className="mt-1 text-sm text-muted">{t("intro")}</p>
-   <button type="button" className={action+" mt-2"} disabled={blocked||busy||!!attempt} onClick={()=>load()}>{t("load")}</button>
+   <ArkButton type="button" className={action+" mt-2"} disabled={blocked||busy||!!attempt} onClick={()=>load()}>{t("load")}</ArkButton>
    {issue&&<p role="alert" className="mt-2 text-sm">{t(issue)}</p>}
    {receipt&&<p role="status" className="mt-2 text-sm font-semibold">{t(receipt.revokedAt?"withdrawn":"approved")}</p>}
    {overview&&(
@@ -117,14 +118,14 @@ export function LearnerReportAudiencePanel({studentId,publicationId,blocked=fals
      {overview.choices.length>0?(
       <div className="grid min-w-0 gap-2">
        <label htmlFor={id+"-choice"}>{t("recipient")}</label>
-       <select id={id+"-choice"} className="w-full min-w-0 rounded border border-border bg-background px-2 py-2"
+       <ArkSelect id={id+"-choice"} className="w-full min-w-0 rounded border border-border bg-background px-2 py-2"
         value={choice} disabled={blocked||busy||!!attempt} onChange={e=>{
          setChoice(e.target.value);setReview(null);setWithdrawal(null);setIssue(null);setReceipt(null);
         }}>
         <option value="">{t("select")}</option>
         {overview.choices.map(option=><option key={option.portalGrantId} value={option.portalGrantId}>{name(option)}</option>)}
-       </select>
-       <button type="button" className={action} disabled={blocked||busy||!choice||!!attempt||!!review} onClick={reviewChoice}>{t("review")}</button>
+       </ArkSelect>
+       <ArkButton type="button" className={action} disabled={blocked||busy||!choice||!!attempt||!!review} onClick={reviewChoice}>{t("review")}</ArkButton>
       </div>
      ):<p>{t("none")}</p>}
      {overview.choicesTruncated&&<p>{t("choicesLimited")}</p>}
@@ -133,11 +134,11 @@ export function LearnerReportAudiencePanel({studentId,publicationId,blocked=fals
        <p className="break-words">{t("reviewExact",{name:review.recipientName,student:review.learnerName,
         workplace:review.workplaceName,time:date(review.expiresAt),code:review.portalGrantId.slice(-8)})}</p>
        {!attempt&&<div className="flex flex-wrap gap-2">
-        <button type="button" className={action} disabled={blocked||busy} onClick={()=>commit({
+        <ArkButton type="button" className={action} disabled={blocked||busy} onClick={()=>commit({
          mode:"approve",publicationId,portalGrantId:review.portalGrantId,reviewDigest:review.reviewDigest,
          requestId:crypto.randomUUID(),confirmed:true,
-        })}>{t("confirm")}</button>
-        <button type="button" className={action} disabled={blocked||busy} onClick={()=>setReview(null)}>{t("cancel")}</button>
+        })}>{t("confirm")}</ArkButton>
+        <ArkButton type="button" className={action} disabled={blocked||busy} onClick={()=>setReview(null)}>{t("cancel")}</ArkButton>
        </div>}
       </div>
      )}
@@ -150,27 +151,27 @@ export function LearnerReportAudiencePanel({studentId,publicationId,blocked=fals
           <span className="min-w-0 break-words">{t("previousEntry",{name:row.recipientName??t("unknown"),
            code:row.portalGrantId.slice(-8),time:date(row.revokedAt??row.approvedAt),
            state:t(row.revokedAt?"statusWithdrawn":"statusApproved")})}</span>
-          {!row.revokedAt&&<button type="button" className={action} disabled={blocked||busy||!!attempt} onClick={()=>{
+          {!row.revokedAt&&<ArkButton type="button" className={action} disabled={blocked||busy||!!attempt} onClick={()=>{
            setReview(null);setIssue(null);setReceipt(null);setWithdrawal(row);
-          }}>{t("withdraw")}</button>}
+          }}>{t("withdraw")}</ArkButton>}
          </li>
         ))}
        </ul>
       </div>
      )}
-     {overview.nextApprovalCursor&&<button type="button" className={action} disabled={blocked||busy||!!attempt} onClick={()=>load(true)}>{t("more")}</button>}
+     {overview.nextApprovalCursor&&<ArkButton type="button" className={action} disabled={blocked||busy||!!attempt} onClick={()=>load(true)}>{t("more")}</ArkButton>}
      {withdrawal&&(
       <div className="min-w-0 space-y-2 rounded border border-border p-3">
        <p className="break-words">{t("withdrawExact",{name:withdrawal.recipientName??t("unknown"),code:withdrawal.portalGrantId.slice(-8)})}</p>
        {!attempt&&<div className="flex flex-wrap gap-2">
-        <button type="button" className={action} disabled={blocked||busy} onClick={()=>commit({
+        <ArkButton type="button" className={action} disabled={blocked||busy} onClick={()=>commit({
          mode:"withdraw",publicationId,portalGrantId:withdrawal.portalGrantId,approvalId:withdrawal.approvalId,confirmed:true,
-        })}>{t("confirmWithdraw")}</button>
-        <button type="button" className={action} disabled={blocked||busy} onClick={()=>setWithdrawal(null)}>{t("cancel")}</button>
+        })}>{t("confirmWithdraw")}</ArkButton>
+        <ArkButton type="button" className={action} disabled={blocked||busy} onClick={()=>setWithdrawal(null)}>{t("cancel")}</ArkButton>
        </div>}
       </div>
      )}
-     {attempt&&issue==="uncertain"&&<button type="button" className={action} disabled={blocked||busy} onClick={()=>commit(attempt)}>{t("retry")}</button>}
+     {attempt&&issue==="uncertain"&&<ArkButton type="button" className={action} disabled={blocked||busy} onClick={()=>commit(attempt)}>{t("retry")}</ArkButton>}
     </div>
    )}
   </section>

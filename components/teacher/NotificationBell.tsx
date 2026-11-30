@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {useLocale,useTranslations} from "next-intl";
@@ -73,7 +74,7 @@ export function NotificationBell() {
 
   return (
     <div className="relative" ref={panelRef}>
-      <button
+      <ArkButton
         type="button"
         onClick={() => {
           setOpen((v) => !v);
@@ -101,7 +102,7 @@ export function NotificationBell() {
             {unread > 9 ? "9+" : unread}
           </span>
         )}
-      </button>
+      </ArkButton>
 
       {open && (
         // On a phone the bell sits well inside the right edge, because the
@@ -117,13 +118,13 @@ export function NotificationBell() {
           <div className="flex items-center justify-between px-3 py-2 border-b border-border">
             <span className="text-sm font-semibold">{t("title")}</span>
             {unread > 0 && (
-              <button
+              <ArkButton
                 type="button"
                 onClick={() => void markAllRead()}
                 className="text-xs text-primary hover:underline cursor-pointer"
               >
                 {t("markAll")}
-              </button>
+              </ArkButton>
             )}
           </div>
           <div className="max-h-80 overflow-y-auto">
@@ -133,7 +134,7 @@ export function NotificationBell() {
               </p>
             ) : (
               items.map((n) => (
-                <button
+                <ArkButton
                   key={n.id}
                   type="button"
                   className={`w-full text-start px-3 py-2.5 border-b border-border last:border-0 hover:bg-surface-dim cursor-pointer ${
@@ -156,7 +157,7 @@ export function NotificationBell() {
                   <div className="text-[10px] text-muted mt-1">
                     {new Date(n.created_at).toLocaleString(locale)}
                   </div>
-                </button>
+                </ArkButton>
               ))
             )}
           </div>

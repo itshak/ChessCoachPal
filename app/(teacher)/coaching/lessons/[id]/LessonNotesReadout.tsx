@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useState,useRef,useEffect} from "react";
 import {useTranslations} from "next-intl";
 
@@ -23,10 +24,10 @@ export function LessonNotesReadout({sessionId,initialNotes,participants}:{sessio
  return <section className="rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-3" aria-label={n("title")}>
   <div className="flex flex-wrap justify-between gap-3 items-center">
    <h2 className="text-lg font-semibold">{n("title")}</h2>
-   <button type="button" className="min-h-11 rounded-lg border border-border px-3 text-primary" disabled={busy}
+   <ArkButton type="button" className="min-h-11 rounded-lg border border-border px-3 text-primary" disabled={busy}
     aria-expanded={privateNotes!==null} onClick={()=>{if(privateNotes){generation.current++;setPrivateNotes(null);setError(false);}else void reveal();}}>
     {busy?common("loading"):privateNotes?t("hidePrivate"):t("showPrivate")}
-   </button>
+   </ArkButton>
   </div>
   {error&&<p role="alert">{t("notesUnavailable")}</p>}
   {notes===null?<p role="status">{t("notesUnavailable")}</p>:notes.length===0?<p className="text-muted">{n("empty")}</p>:<div className="space-y-3">

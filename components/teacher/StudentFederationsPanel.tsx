@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations,useLocale} from "next-intl";
 import {Card} from "@/components/ui/card";
@@ -173,22 +174,22 @@ function StudentFederationsScope({studentId}:{studentId:string}){
    {(error||readFailed)&&<p role="alert" className="mb-3 text-sm text-error">{error||t("readError")}</p>}
    <form onSubmit={updateIdentity} className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2">
     <label className="text-sm">{t("fideId")}
-     <input data-testid="fide-id-input" className={field} value={fideId} inputMode="numeric"
+     <ArkInput data-testid="fide-id-input" className={field} value={fideId} inputMode="numeric"
       pattern="[0-9]{5,12}" maxLength={12} onChange={e=>setFideId(e.target.value)}/>
     </label>
     <label className="text-sm">{t("fideFederation")}
-     <input className={field} value={fideCode} maxLength={3} placeholder={t("codeExample")}
+     <ArkInput className={field} value={fideCode} maxLength={3} placeholder={t("codeExample")}
       pattern="[a-zA-Z]{3}" onChange={e=>setFideCode(code(e.target.value))}/>
     </label>
     <div className="text-sm">
      <label>{t("nationalPreference")}
-      <input className={field} value={national==="NONE"?"":national}
+      <ArkInput className={field} value={national==="NONE"?"":national}
        disabled={national==="NONE"} maxLength={3} pattern="[A-Z]{3}"
        placeholder={t("codeExample")}
        onChange={e=>setNational(code(e.target.value))}/>
      </label>
      <label className="mt-1 flex gap-2 text-xs text-muted">
-      <input type="checkbox" checked={national==="NONE"}
+      <ArkInput type="checkbox" checked={national==="NONE"}
        onChange={e=>setNational(e.target.checked?"NONE":"")}/>
       {t("explicitNone")}
      </label>
@@ -198,7 +199,7 @@ function StudentFederationsScope({studentId}:{studentId:string}){
    </form>
    <form onSubmit={updateDefault} className="mb-5 flex flex-wrap items-end gap-3 border-t border-border pt-4">
     <label className="text-sm">{t("teacherDefault")}
-     <input data-testid="teacher-federation-default" className={field} value={defaultCode}
+     <ArkInput data-testid="teacher-federation-default" className={field} value={defaultCode}
       maxLength={3} pattern="[A-Z]{3}" placeholder={t("codeExample")}
       onChange={e=>setDefaultCode(code(e.target.value))}/>
     </label>
@@ -215,21 +216,21 @@ function StudentFederationsScope({studentId}:{studentId:string}){
      <span><strong>{member.federationCode}</strong> · {member.playerId} · {t(member.membershipStatus)}</span>
      {editingId===member.id?<form onSubmit={updateMembership} className="flex items-end gap-2">
       <label className="text-xs">{t("playerId")}
-       <input className={field} maxLength={64} required value={editingPlayerId}
+       <ArkInput className={field} maxLength={64} required value={editingPlayerId}
         onChange={e=>setEditingPlayerId(e.target.value)}/>
       </label>
       <Button type="submit" disabled={busy}>{t("save")}</Button>
-     </form>:<button type="button" className="text-primary underline" disabled={busy}
+     </form>:<ArkButton type="button" className="text-primary underline" disabled={busy}
        onClick={()=>{setEditingId(member.id);setEditingPlayerId(member.playerId);}}>
-       {t("edit")}</button>}
+       {t("edit")}</ArkButton>}
     </li>)}</ul>
     <form onSubmit={addMembership} className="flex flex-wrap items-end gap-2">
      <label className="text-xs">{t("federationCode")}
-      <input className={field} maxLength={3} pattern="[A-Z]{3}" required
+      <ArkInput className={field} maxLength={3} pattern="[A-Z]{3}" required
        value={membershipCode} onChange={e=>setMembershipCode(code(e.target.value))}/>
      </label>
      <label className="text-xs">{t("playerId")}
-      <input className={field} maxLength={64} required value={playerId}
+      <ArkInput className={field} maxLength={64} required value={playerId}
        onChange={e=>setPlayerId(e.target.value)}/>
      </label>
      <Button type="submit" disabled={busy}>{t("addUnverifiedMembership")}</Button>
@@ -239,33 +240,33 @@ function StudentFederationsScope({studentId}:{studentId:string}){
     <h3 className="mb-2 text-sm font-semibold">{t("manualRatings")}</h3>
     <form onSubmit={addRating} className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-3">
      <label className="text-xs">{t("provider")}
-      <select className={field} value={provider} onChange={e=>{
+      <ArkSelect className={field} value={provider} onChange={e=>{
        const value=e.target.value as "fide"|"icf";setProvider(value);
        setControl(value==="icf"?"national":"standard");}}>
        <option value="fide">{t("fide")}</option><option value="icf">{t("icf")}</option>
-      </select>
+      </ArkSelect>
      </label>
      <label className="text-xs">{t("category")}
-      <select className={field} value={selectedControl}
+      <ArkSelect className={field} value={selectedControl}
        onChange={e=>setControl(e.target.value)} disabled={provider==="icf"}>
        {(provider==="icf"?["national"]:["standard","rapid","blitz"]).map(c=>
         <option key={c} value={c}>{t(c as "standard"|"rapid"|"blitz"|"national")}</option>)}
-      </select>
+      </ArkSelect>
      </label>
      <label className="text-xs">{t("rating")}
-      <input className={field} type="number" min={100} max={4000} required value={rating}
+      <ArkInput className={field} type="number" min={100} max={4000} required value={rating}
        onChange={e=>setRating(e.target.value)}/>
      </label>
      <label className="text-xs">{t("observedOn")}
-      <input className={field} type="date" max={today()} required value={observedAt}
+      <ArkInput className={field} type="date" max={today()} required value={observedAt}
        onChange={e=>setObservedAt(e.target.value)}/>
      </label>
      <label className="text-xs">{t("effectiveOn")}
-      <input className={field} type="date" max={today()} value={effectiveAt}
+      <ArkInput className={field} type="date" max={today()} value={effectiveAt}
        onChange={e=>setEffectiveAt(e.target.value)}/>
      </label>
      <label className="text-xs">{t("referenceUrl")}
-      <input className={field} type="url" maxLength={600} placeholder={t("sourcePlaceholder")}
+      <ArkInput className={field} type="url" maxLength={600} placeholder={t("sourcePlaceholder")}
        value={sourceUrl} onChange={e=>setSourceUrl(e.target.value)}/>
      </label>
      <div className="md:col-span-3"><Button type="submit" disabled={busy}>{t("recordUnverified")}</Button></div>
@@ -288,7 +289,7 @@ function StudentFederationsScope({studentId}:{studentId:string}){
      <p>{t("effectiveReview.explanation")}</p>
      <form onSubmit={reviewEffective} className="flex flex-wrap items-end gap-2">
       <label className="grid gap-1 text-xs">{t("effectiveReview.date")}
-       <input className={field} type="date" min="1900-01-01" max={today()} required value={fideOn}
+       <ArkInput className={field} type="date" min="1900-01-01" max={today()} required value={fideOn}
         onChange={e=>{setFideOn(e.target.value);setHistorical(null);}} disabled={busy}/>
       </label>
       <Button type="submit" disabled={busy}>{t("effectiveReview.open")}</Button>

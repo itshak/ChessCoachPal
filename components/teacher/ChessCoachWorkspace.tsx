@@ -1,11 +1,16 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {LocalizedUiError} from "@/i18n/api-error";
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {useTranslations,useLocale} from "next-intl";
 import Link from "next/link";
+import {RecordDialog} from "@/components/ui/record-dialog";
+import {useConfirm} from "@/components/ui/confirm-dialog";
+import {Button} from "@/components/ui/button";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import { workplaceLocalToUtc, utcToWorkplaceLocal } from "@/lib/coaching-time";
 import {WorkplaceMembershipEndPanel} from "@/components/teacher/WorkplaceMembershipEndPanel";
@@ -36,6 +41,7 @@ type AttendanceStatus = Exclude<Attendance["status"], "unmarked">;
 const field = "w-full min-w-0 max-w-full rounded-lg border border-border bg-surface p-2 text-foreground";
 const button = "rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50";
 const panel = "min-w-0 max-w-full rounded-xl border border-border bg-surface p-5 space-y-3 [overflow-wrap:anywhere]";
+const createActionClass=(empty:boolean)=>empty?"ccp-empty-create":"ccp-create-trigger";
 const attendanceStatuses: AttendanceStatus[] = ["present", "absent", "late", "excused"];
 
 async function operation<T>(action: string, values: Record<string, unknown> = {}): Promise<T> {
@@ -60,6 +66,10 @@ function rosterName(row: Roster) {
 export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:string|null}) {
   const t=useTranslations("coaching");
   const lang=useLocale();
+  const common=useTranslations("common"),views=useTranslations("workspaceViews");
+  const confirm=useConfirm();
+  const [createKind,setCreateKind]=useState<"workplace"|"student"|"group"|null>(null);
+  const workplaceTrigger=useRef<HTMLButtonElement>(null),studentTrigger=useRef<HTMLButtonElement>(null),groupTrigger=useRef<HTMLButtonElement>(null);
   const toUserError=useLocalizedApiError();
   const [workplaces, setWorkplaces] = useState<Workplace[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
@@ -210,13 +220,25 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
     }
   }
 
+  const createDirty=createKind==="workplace"?Boolean(workplaceName||newCancellationWindow||timezone!=="Asia/Jerusalem"||currency!=="ILS"||locale!=="en"):createKind==="student"?Boolean(newStudentName||newStudentLevel):Boolean(groupName);
+  async function closeCreate(){
+    if(busy||createDirty&&!await confirm({message:views("leaveDraft")}))return;
+    setCreateKind(null);setError("");
+    if(createKind==="workplace"){setWorkplaceName("");setNewCancellationWindow("");setTimezone("Asia/Jerusalem");setCurrency("ILS");setLocale("en");}
+    if(createKind==="student"){setNewStudentName("");setNewStudentLevel("");}
+    if(createKind==="group")setGroupName("");
+  }
+  function beginCreate(kind:"workplace"|"student"|"group"){
+    setError("");setNotice("");setCreateKind(kind);
+  }
+
   async function addWorkplace(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     await perform(async () => {
       await operation("workplaces.create", { name: workplaceName.trim(), timezone, currency, locale,
         cancellationWindowHours:noticeHours(newCancellationWindow) });
       setWorkplaceName("");
-      setNewCancellationWindow("");
+      setNewCancellationWindow("");setCreateKind(null);
     }, t("workplaceCreated"));
   }
 
@@ -248,7 +270,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
     e.preventDefault();
     await perform(async () => {
       await operation("students.create", { name: newStudentName.trim(), level: newStudentLevel.trim() || null });
-      setNewStudentName(""); setNewStudentLevel("");
+      setNewStudentName(""); setNewStudentLevel("");setCreateKind(null);
     }, t("studentCreated"));
   }
 
@@ -309,7 +331,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
     e.preventDefault();
     await perform(async () => {
       await operation("groups.create", { name: groupName.trim(), workplaceId });
-      setGroupName("");
+      setGroupName("");setCreateKind(null);
     }, t("groupCreated"));
   }
 
@@ -470,14 +492,14 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <Link href="/students" className="text-primary underline">{t("fullRecords")}</Link>
         </p>
       </div>
-      {error && <div role="alert" className="rounded-lg border border-red-500 p-3 text-sm">{error}</div>}
+      {error && !createKind && <div role="alert" className="rounded-lg border border-red-500 p-3 text-sm">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-border p-3 text-sm">{notice}</div>}
       <label className="block text-sm max-w-lg">{t("activeWorkplace")}
-        <select data-testid="coaching-workplace-select" className={field} value={workplaceId} onChange={e => {
+        <ArkSelect data-testid="coaching-workplace-select" className={field} value={workplaceId} onChange={e => {
           setWorkplaceId(e.target.value); setGroupId(""); setSelectedSessionId("");
         }}>
           {workplaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-        </select>
+        </ArkSelect>
       </label>
       <p className="text-sm text-muted">{t("instructorTime",{count:teacherMinutes})}</p>
       <WorkspaceViews label={t("heading")} views={[
@@ -487,53 +509,58 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <ul className="text-sm space-y-1 [overflow-wrap:anywhere]">
             {workplaces.map(w => <li key={w.id}><bdi dir="auto">{w.name}</bdi> · <span dir="ltr">{w.timezone}</span> · <span dir="ltr">{w.currency}</span></li>)}
           </ul>
-          <form onSubmit={addWorkplace} className="space-y-2">
+          <RecordDialog open={createKind==="workplace"} title={t("createWorkplace")} dirty={createDirty} busy={busy} onClose={closeCreate}
+            finalFocusEl={()=>workplaceTrigger.current}
+            trigger={<Button type="button" ref={workplaceTrigger} data-testid="admin-create-workplace" aria-haspopup="dialog" className={createActionClass(workplaces.length===0)} disabled={busy} onClick={()=>beginCreate("workplace")}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("createWorkplace")}</Button>}>
+            <form onSubmit={addWorkplace} className="ccp-record-form">
             <label className="block text-sm">{t("newWorkplaceName")}
-              <input className={field} value={workplaceName} maxLength={120}
+              <ArkInput className={field} value={workplaceName} maxLength={120}
                 onChange={e => setWorkplaceName(e.target.value)} required />
             </label>
             <label className="block text-sm">{t("timezone")}
-              <input className={field} value={timezone} onChange={e => setTimezone(e.target.value)}
+              <ArkInput className={field} value={timezone} onChange={e => setTimezone(e.target.value)}
                 maxLength={80} required />
             </label>
             <label className="block text-sm">{t("currency")}
-              <input className={field} value={currency} maxLength={3}
+              <ArkInput className={field} value={currency} maxLength={3}
                 onChange={e => setCurrency(e.target.value.toUpperCase())} required pattern="[A-Z]{3}" />
             </label>
             <label className="block text-sm">{t("locale")}
-              <input className={field} value={locale} onChange={e => setLocale(e.target.value)} required />
+              <ArkInput className={field} value={locale} onChange={e => setLocale(e.target.value)} required />
             </label>
             <label className="block text-sm">{t("workplaceMakeupNoticeHours")}
-              <input className={field} type="number" min={0} max={8760} step={1} dir="ltr" aria-describedby={createNoticeHint}
+              <ArkInput className={field} type="number" min={0} max={8760} step={1} dir="ltr" aria-describedby={createNoticeHint}
                 value={newCancellationWindow} onChange={e=>setNewCancellationWindow(e.target.value)} />
             </label>
             <p id={createNoticeHint} className="text-xs text-muted">{t("workplaceMakeupNoticeHelp")}</p>
-            <button className={button} disabled={busy}>{t("createWorkplace")}</button>
+            {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+            <div className="ccp-record-dialog-actions"><Button type="button" variant="secondary" disabled={busy} onClick={closeCreate}>{common("cancel")}</Button><Button type="submit" disabled={busy}>{t("createWorkplace")}</Button></div>
           </form>
+          </RecordDialog>
           {activeWorkplace && <form onSubmit={updateWorkplace} className="space-y-2 border-t border-border pt-3">
             <h3 className="font-semibold">{t("editWorkplace")}</h3>
             <label className="block text-sm">{t("editWorkplaceName")}
-              <input className={field} value={editWorkplaceName} onChange={e => setEditWorkplaceName(e.target.value)} required maxLength={120} />
+              <ArkInput className={field} value={editWorkplaceName} onChange={e => setEditWorkplaceName(e.target.value)} required maxLength={120} />
             </label>
             <label className="block text-sm">{t("editWorkplaceTimezone")}
-              <input className={field} value={editTimezone} onChange={e => setEditTimezone(e.target.value)} required />
+              <ArkInput className={field} value={editTimezone} onChange={e => setEditTimezone(e.target.value)} required />
             </label>
             <label className="block text-sm">{t("editWorkplaceCurrency")}
-              <input className={field} value={editCurrency} onChange={e => setEditCurrency(e.target.value.toUpperCase())} maxLength={3} required pattern="[A-Z]{3}" />
+              <ArkInput className={field} value={editCurrency} onChange={e => setEditCurrency(e.target.value.toUpperCase())} maxLength={3} required pattern="[A-Z]{3}" />
             </label>
             <label className="block text-sm">{t("editWorkplaceLocale")}
-              <input className={field} value={editLocale} onChange={e => setEditLocale(e.target.value)} required />
+              <ArkInput className={field} value={editLocale} onChange={e => setEditLocale(e.target.value)} required />
             </label>
             <label className="block text-sm">{t("workplaceMakeupNoticeHours")}
-              <input className={field} type="number" min={0} max={8760} step={1} dir="ltr" aria-describedby={editNoticeHint}
+              <ArkInput className={field} type="number" min={0} max={8760} step={1} dir="ltr" aria-describedby={editNoticeHint}
                 value={editCancellationWindow} onChange={e=>setEditCancellationWindow(e.target.value)} />
             </label>
             <p id={editNoticeHint} className="text-xs text-muted">{t("workplaceMakeupNoticeHelp")}</p>
             <label className="block text-sm">{t("workplacePolicy")}
-              <textarea className={field} rows={4} value={editWorkplacePolicy}
+              <ArkTextarea className={field} rows={4} value={editWorkplacePolicy}
                 onChange={e => setEditWorkplacePolicy(e.target.value)} spellCheck={false} />
             </label>
-            <button className={button} disabled={busy}>{t("saveWorkplace")}</button>
+            <ArkButton className={button} disabled={busy}>{t("saveWorkplace")}</ArkButton>
           </form>}
         </section>},
         {id:"admin-students",label:t("students"),content:<section className={panel}>
@@ -543,49 +570,54 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             setActiveStudentSearch(studentSearch.trim());
           }}>
             <label className="block text-sm">{t("findStudent")}
-              <input className={field} value={studentSearch}
+              <ArkInput className={field} value={studentSearch}
                 onChange={e => setStudentSearch(e.target.value)} maxLength={80} />
             </label>
             <div className="flex flex-wrap gap-2">
-              <button className={button} type="submit">{t("searchStudents")}</button>
-              <button className="rounded-lg border border-border px-4 py-2" type="button"
-                onClick={() => { setStudentSearch(""); setActiveStudentSearch(""); }}>{t("clearSearch")}</button>
+              <ArkButton className={button} type="submit">{t("searchStudents")}</ArkButton>
+              <ArkButton className="rounded-lg border border-border px-4 py-2" type="button"
+                onClick={() => { setStudentSearch(""); setActiveStudentSearch(""); }}>{t("clearSearch")}</ArkButton>
             </div>
             {activeStudentSearch && <p className="text-xs text-muted">{t("filteringStudents",{query:activeStudentSearch})}</p>}
           </form>
-          <form onSubmit={addStudent} className="space-y-2">
+          <RecordDialog open={createKind==="student"} title={t("createStudent")} dirty={createDirty} busy={busy} onClose={closeCreate}
+            finalFocusEl={()=>studentTrigger.current}
+            trigger={<Button type="button" ref={studentTrigger} data-testid="admin-create-student" aria-haspopup="dialog" className={createActionClass(students.length===0&&!activeStudentSearch)} disabled={busy} onClick={()=>beginCreate("student")}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("createStudent")}</Button>}>
+            <form onSubmit={addStudent} className="ccp-record-form">
             <label className="block text-sm">{t("newStudentName")}
-              <input className={field} value={newStudentName} onChange={e => setNewStudentName(e.target.value)} required maxLength={120} />
+              <ArkInput className={field} value={newStudentName} onChange={e => setNewStudentName(e.target.value)} required maxLength={120} />
             </label>
             <label className="block text-sm">{t("newStudentLevel")}
-              <input className={field} value={newStudentLevel} onChange={e => setNewStudentLevel(e.target.value)} maxLength={120} placeholder={t("beginner")} />
+              <ArkInput className={field} value={newStudentLevel} onChange={e => setNewStudentLevel(e.target.value)} maxLength={120} placeholder={t("beginner")} />
             </label>
-            <button className={button} disabled={busy}>{t("createStudent")}</button>
+            {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+            <div className="ccp-record-dialog-actions"><Button type="button" variant="secondary" disabled={busy} onClick={closeCreate}>{common("cancel")}</Button><Button type="submit" disabled={busy}>{t("createStudent")}</Button></div>
           </form>
+          </RecordDialog>
           <form onSubmit={updateStudent} className="space-y-2 border-t border-border pt-3">
             <label className="block text-sm">{t("studentToEdit")}
-              <select className={field} value={editStudentId} onChange={e => setEditStudentId(e.target.value)} required>
+              <ArkSelect className={field} value={editStudentId} onChange={e => setEditStudentId(e.target.value)} required>
                 <option value="">{t("chooseStudent")}</option>
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              </ArkSelect>
             </label>
             <label className="block text-sm">{t("editStudentName")}
-              <input className={field} value={editStudentName} onChange={e => setEditStudentName(e.target.value)} required />
+              <ArkInput className={field} value={editStudentName} onChange={e => setEditStudentName(e.target.value)} required />
             </label>
             <label className="block text-sm">{t("editStudentLevel")}
-              <input className={field} value={editStudentLevel} onChange={e => setEditStudentLevel(e.target.value)} maxLength={120} />
+              <ArkInput className={field} value={editStudentLevel} onChange={e => setEditStudentLevel(e.target.value)} maxLength={120} />
             </label>
-            <button className={button} disabled={busy || !editStudentId}>{t("saveStudent")}</button>
+            <ArkButton className={button} disabled={busy || !editStudentId}>{t("saveStudent")}</ArkButton>
           </form>
           <form onSubmit={enrollWorkplace} className="space-y-2 border-t border-border pt-3">
             <h3 className="font-semibold">{t("enrollInWorkplace")}</h3>
             <label className="block text-sm">{t("studentForWorkplace")}
-              <select className={field} value={workplaceStudentId} onChange={e => setWorkplaceStudentId(e.target.value)} required>
+              <ArkSelect className={field} value={workplaceStudentId} onChange={e => setWorkplaceStudentId(e.target.value)} required>
                 <option value="">{t("chooseStudent")}</option>
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              </ArkSelect>
             </label>
-            <button className={button} disabled={busy || !workplaceId}>{t("enrollWorkplaceButton")}</button>
+            <ArkButton className={button} disabled={busy || !workplaceId}>{t("enrollWorkplaceButton")}</ArkButton>
           </form>
           <p className="text-sm text-muted">{t("enrolledWorkplace",{count:enrolledIds.length})}</p>
           {workplaceId&&<WorkplaceMembershipEndPanel
@@ -598,45 +630,50 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
            <ul className="text-sm space-y-1">
             {localGroups.map(g => <li key={g.id}>{g.name}</li>)}
           </ul>
-          <form onSubmit={addGroup} className="space-y-2">
+          <RecordDialog open={createKind==="group"} title={t("createClassGroup")} dirty={createDirty} busy={busy} onClose={closeCreate}
+            finalFocusEl={()=>groupTrigger.current}
+            trigger={<Button type="button" ref={groupTrigger} data-testid="admin-create-group" aria-haspopup="dialog" className={createActionClass(localGroups.length===0)} disabled={busy || !workplaceId} onClick={()=>beginCreate("group")}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("createClassGroup")}</Button>}>
+            <form onSubmit={addGroup} className="ccp-record-form">
             <label className="block text-sm">{t("newGroupName")}
-              <input className={field} maxLength={120} value={groupName}
+              <ArkInput className={field} maxLength={120} value={groupName}
                 onChange={e => setGroupName(e.target.value)} required />
             </label>
-            <button className={button} disabled={busy || !workplaceId}>{t("createClassGroup")}</button>
+            {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+            <div className="ccp-record-dialog-actions"><Button type="button" variant="secondary" disabled={busy} onClick={closeCreate}>{common("cancel")}</Button><Button type="submit" disabled={busy || !workplaceId}>{t("createClassGroup")}</Button></div>
           </form>
+          </RecordDialog>
           <form onSubmit={updateGroup} className="space-y-2 border-t border-border pt-3">
             <label className="block text-sm">{t("groupToEdit")}
-              <select className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
+              <ArkSelect className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
                 <option value="">{t("chooseGroup")}</option>
                 {localGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
+              </ArkSelect>
             </label>
             <label className="block text-sm">{t("editGroupName")}
-              <input className={field} value={editGroupName} onChange={e => setEditGroupName(e.target.value)} required />
+              <ArkInput className={field} value={editGroupName} onChange={e => setEditGroupName(e.target.value)} required />
             </label>
-            <button className={button} disabled={busy || !groupId}>{t("saveGroup")}</button>
+            <ArkButton className={button} disabled={busy || !groupId}>{t("saveGroup")}</ArkButton>
           </form>
           <form onSubmit={enroll} className="space-y-2 pt-3 border-t border-border">
             <h3 className="font-semibold">{t("enrollStudent")}</h3>
             <label className="block text-sm">{t("groupToEnroll")}
-              <select className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
+              <ArkSelect className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
                 <option value="">{t("selectGroup")}</option>
                 {localGroups.map(g => <option value={g.id} key={g.id}>{g.name}</option>)}
-              </select>
+              </ArkSelect>
             </label>
             <label className="block text-sm">{t("studentToEnroll")}
-              <select className={field} value={studentId} onChange={e => setStudentId(e.target.value)} required>
+              <ArkSelect className={field} value={studentId} onChange={e => setStudentId(e.target.value)} required>
                 <option value="">{t("selectStudent")}</option>
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              </ArkSelect>
             </label>
-            <button className={button} disabled={busy || !localGroups.length}>{t("enrollButton")}</button>
+            <ArkButton className={button} disabled={busy || !localGroups.length}>{t("enrollButton")}</ArkButton>
           </form>
           {groupId && <div className="border-t border-border pt-3 text-sm">
             <h3 className="font-semibold">{t("currentGroupRoster")}</h3>
             {groupMembersId !== groupId && <p>{t("loadingGroupRoster")}</p>}
-            <ul className="space-y-2">{(groupMembersId === groupId ? groupMembers : []).map(m => <li key={m.student_id} className="flex flex-wrap items-center justify-between gap-2"><span>{rosterName(m)}</span><button type="button" className="rounded border border-border px-2 py-1 text-sm" disabled={busy} onClick={() => void removeFromGroup(m.student_id)} aria-label={t("removeFromGroup",{name:rosterName(m)})}>{t("remove")}</button></li>)}</ul>
+            <ul className="space-y-2">{(groupMembersId === groupId ? groupMembers : []).map(m => <li key={m.student_id} className="flex flex-wrap items-center justify-between gap-2"><span>{rosterName(m)}</span><ArkButton type="button" className="rounded border border-border px-2 py-1 text-sm" disabled={busy} onClick={() => void removeFromGroup(m.student_id)} aria-label={t("removeFromGroup",{name:rosterName(m)})}>{t("remove")}</ArkButton></li>)}</ul>
             {groupMembersId === groupId && !groupMembers.length && <p>{t("noStudentsYet")}</p>}
           </div>}
         </section>},
@@ -644,22 +681,22 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <h2 className="text-lg font-semibold">{t("scheduleLesson")}</h2>
           <form className="space-y-2" onSubmit={schedule}>
             <label className="block text-sm">{t("lessonType")}
-              <select className={field} value={mode} onChange={e => setMode(e.target.value as "group" | "private" | "ad_hoc")}>
+              <ArkSelect className={field} value={mode} onChange={e => setMode(e.target.value as "group" | "private" | "ad_hoc")}>
                 <option value="group">{t("groupOption")}</option><option value="private">{t("privateStudent")}</option>
                 <option value="ad_hoc">{t("adhocOption")}</option>
-              </select>
+              </ArkSelect>
             </label>
             {mode === "group" ?
               <label className="block text-sm">{t("sessionGroup")}
-                <select className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
+                <ArkSelect className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
                   <option value="">{t("selectGroup")}</option>
                   {localGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                </select>
+                </ArkSelect>
               </label> : mode==="ad_hoc" ?
               <fieldset className="space-y-1 rounded-lg border border-border p-3">
                 <legend className="text-sm font-medium">{t("chooseMulti")}</legend>
                 {students.filter(st=>enrolledIds.includes(st.id)).map(st=><label key={st.id} className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={adHocIds.includes(st.id)}
+                  <ArkInput type="checkbox" checked={adHocIds.includes(st.id)}
                     onChange={e=>setAdHocIds(old=>e.target.checked ?
                       [...new Set([...old,st.id])].slice(0,50) : old.filter(id=>id!==st.id))} />
                   {st.name}
@@ -667,47 +704,47 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                 <p className="text-xs text-muted">{t("adhocSelected",{count:adHocIds.length})}</p>
               </fieldset> :
               <label className="block text-sm">{t("privateStudent")}
-                <select className={field} value={studentId} onChange={e => setStudentId(e.target.value)} required>
+                <ArkSelect className={field} value={studentId} onChange={e => setStudentId(e.target.value)} required>
                   <option value="">{t("selectStudent")}</option>
                   {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+                </ArkSelect>
               </label>}
             <label className="block text-sm">{t("topicTitle")}
-              <input className={field} maxLength={160} value={title}
+              <ArkInput className={field} maxLength={160} value={title}
                 onChange={e => setTitle(e.target.value)} required placeholder={t("topicPlaceholder")} />
             </label>
             <label className="block text-sm">{t("localDateTime")}
-              <input className={field} type="datetime-local" value={start} onChange={e => setStart(e.target.value)} required />
+              <ArkInput className={field} type="datetime-local" value={start} onChange={e => setStart(e.target.value)} required />
             </label>
             <label className="block text-sm">{t("duration")}
-              <input className={field} type="number" min={15} max={480} value={durationMinutes}
+              <ArkInput className={field} type="number" min={15} max={480} value={durationMinutes}
                 onChange={e => setDurationMinutes(Number(e.target.value))} required />
             </label>
             <label className="block text-sm">{t("teachingNote")}
-              <textarea className={field} value={lessonNote} maxLength={10000}
+              <ArkTextarea className={field} value={lessonNote} maxLength={10000}
                 onChange={e => setLessonNote(e.target.value)} rows={3}
                 placeholder={t("notePlaceholder")} />
             </label>
-            <button className={button} disabled={busy || !workplaceId}>{t("createLesson")}</button>
+            <ArkButton className={button} disabled={busy || !workplaceId}>{t("createLesson")}</ArkButton>
             <p className="text-xs text-muted">{t("localTimezoneWarning",{zone:activeWorkplace?.timezone ?? "UTC"})}</p>
           </form>
         </section>},
         {id:"admin-sessions",label:t("sessionAttendance"),aliases:["coaching-session-timeline"],content:<div className="space-y-4"><section className={panel} aria-labelledby="coaching-session-timeline">
         <h2 id="coaching-session-timeline" className="text-lg font-semibold">{t("sessionTimeline")}</h2>
         <label className="block text-sm">{historyText("loadedSearch")}
-          <input type="search" dir="auto" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)} className={field}/>
+          <ArkInput type="search" dir="auto" value={sessionQuery} onChange={e=>setSessionQuery(e.target.value)} className={field}/>
         </label>
         {displayedSessions.length ? (
           <ol className="space-y-2">
             {displayedSessions.map(item => (
               <li key={item.id}>
-                <button type="button" className="w-full min-h-11 rounded-lg border border-border p-3 text-start text-[15px]"
+                <ArkButton type="button" className="w-full min-h-11 rounded-lg border border-border p-3 text-start text-[15px]"
                   aria-current={selectedSessionId === item.id ? "true" : undefined}
                   onClick={() => setSelectedSessionId(item.id)}>
                   <time dateTime={item.starts_at}>{new Date(item.starts_at).toLocaleString(lang, {
                     timeZone: activeWorkplace?.timezone ?? "UTC",
                   })}</time> · <bdi dir="auto">{item.title}</bdi> · {t(item.status)} · {t("minuteCount",{count:item.duration_minutes})}
-                </button>
+                </ArkButton>
               </li>
             ))}
           </ol>
@@ -716,13 +753,13 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
 <section className={panel}>
           <h2 className="text-lg font-semibold">{t("sessionAttendance")}</h2>
           <label className="block text-sm">{t("lessonOption")}
-            <select className={field} value={selectedSessionId}
+            <ArkSelect className={field} value={selectedSessionId}
               onChange={e => setSelectedSessionId(e.target.value)}>
               <option value="">{t("chooseLesson")}</option>
               {localSessions.map(s => <option key={s.id} value={s.id}>
                 {new Date(s.starts_at).toLocaleString(lang, { timeZone: activeWorkplace?.timezone ?? "UTC" })} — {s.title} ({s.status})
               </option>)}
-            </select>
+            </ArkSelect>
           </label>
           {session && <p className="text-sm text-muted">
             <bdi dir="auto">{sessionWorkplace?.name}</bdi> · {t("minuteCount",{count:session.duration_minutes})}
@@ -731,43 +768,42 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           {!session && <p className="text-sm text-muted">{t("selectSessionHint")}</p>}
           {session&&historicalArchivedSession&&<div className="space-y-2 border-y border-border py-3">
             <p className="text-sm">{t("archivedHistoricalEdits")}</p>
-            {session.lesson_note&&<details>
-              <summary className="cursor-pointer text-sm">{t("archivedHistoricalSummary")}</summary>
+            {session.lesson_note&&<Disclosure triggerClassName="cursor-pointer text-sm" label={<>{t("archivedHistoricalSummary")}</>}>
               <p className="whitespace-pre-wrap break-words text-sm">{session.lesson_note}</p>
-            </details>}
+            </Disclosure>}
             <Link href={"/schedule?session="+encodeURIComponent(session.id)+"#lesson-notes-"+session.id}
               className="text-primary underline">{t("archivedHistoricalNotes")}</Link>
           </div>}
           {session && !historicalArchivedSession && <form onSubmit={updateSession} className="space-y-2 border-y border-border py-3">
             <h3 className="font-semibold">{t("editSession")}</h3>
             <label className="block text-sm">{t("editSessionTitle")}
-              <input className={field} value={editSessionTitle} onChange={e => setEditSessionTitle(e.target.value)} required maxLength={160} />
+              <ArkInput className={field} value={editSessionTitle} onChange={e => setEditSessionTitle(e.target.value)} required maxLength={160} />
             </label>
             <label className="block text-sm">{t("rescheduleLocal")}
-              <input className={field} type="datetime-local" value={editStart} onChange={e => setEditStart(e.target.value)} required />
+              <ArkInput className={field} type="datetime-local" value={editStart} onChange={e => setEditStart(e.target.value)} required />
             </label>
             <label className="block text-sm">{t("editDuration")}
-              <input className={field} type="number" min={15} max={480} value={editDuration} onChange={e => setEditDuration(Number(e.target.value))} required />
+              <ArkInput className={field} type="number" min={15} max={480} value={editDuration} onChange={e => setEditDuration(Number(e.target.value))} required />
             </label>
             <label className="block text-sm">{t("sharedNote")}
-              <textarea className={field} value={editSessionNote} onChange={e => setEditSessionNote(e.target.value)} maxLength={10000} rows={3} />
+              <ArkTextarea className={field} value={editSessionNote} onChange={e => setEditSessionNote(e.target.value)} maxLength={10000} rows={3} />
             </label>
             <label className="block text-sm">{t("sessionStatus")}
-              <select className={field} value={editStatus} onChange={e => setEditStatus(e.target.value as Session["status"])}>
+              <ArkSelect className={field} value={editStatus} onChange={e => setEditStatus(e.target.value as Session["status"])}>
                 <option value="scheduled">{t("scheduled")}</option>
                 {editStatus==="completed"&&<option value="completed" disabled>{t("completedRecorded")}</option>}
                 <option value="cancelled">{t("cancelled")}</option>
-              </select>
+              </ArkSelect>
             </label>
             <p className="text-xs text-muted">{t("finishHint")}</p>
-            <button className={button} disabled={busy}>{t("saveSession")}</button>
+            <ArkButton className={button} disabled={busy}>{t("saveSession")}</ArkButton>
           </form>}
           {session && rosterRevision && <form onSubmit={correctHistoricalRoster}
             className="space-y-3 border-y border-border py-4">
             <h3 className="font-semibold">{t("correctRoster")}</h3>
             <p className="text-xs text-muted">{t("correctionCaution")}</p>
             <label className="block text-sm">{t("findLearner")}
-              <input className={field} value={rosterSearch}
+              <ArkInput className={field} value={rosterSearch}
                 placeholder={t("searchByName")} onChange={e=>setRosterSearch(e.target.value)}/>
             </label>
             <div className="max-h-44 overflow-y-auto rounded-lg border border-border p-2 space-y-1"
@@ -776,7 +812,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                 s.name.toLocaleLowerCase().includes(rosterSearch.toLocaleLowerCase()))
                 .slice(0,80).map(s=><label key={s.id}
                 className="flex items-center gap-2 text-sm px-1 py-1">
-                <input type="checkbox" checked={rosterEditIds.includes(s.id)}
+                <ArkInput type="checkbox" checked={rosterEditIds.includes(s.id)}
                   onChange={e=>setRosterEditIds(current=>e.target.checked
                     ? [...current,s.id] : current.filter(id=>id!==s.id))}/>
                 <span>{s.name}</span>
@@ -784,23 +820,23 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             </div>
             <p className="text-xs text-muted">{t("rosterSelected",{count:rosterEditIds.length})}</p>
             <label className="block text-sm">{t("reasonCorrection")}
-              <textarea className={field} value={rosterReason}
+              <ArkTextarea className={field} value={rosterReason}
                 onChange={e=>setRosterReason(e.target.value)}
                 placeholder={t("correctionPlaceholder")}
                 minLength={8} maxLength={1000} required rows={2}/>
             </label>
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={rosterConfirmed}
+              <ArkInput type="checkbox" checked={rosterConfirmed}
                 onChange={e=>setRosterConfirmed(e.target.checked)}/>
               <span>{t("correctionConfirmation")}</span>
             </label>
-            <button className={button} disabled={busy||!rosterRevision||
+            <ArkButton className={button} disabled={busy||!rosterRevision||
               !rosterConfirmed||rosterReason.trim().length<8||rosterEditIds.length===0}>
               {t("confirmCorrection")}
-            </button>
+            </ArkButton>
             <div>
-              <button type="button" className="text-sm text-primary underline"
-                onClick={()=>void loadRosterAudit()}>{t("viewCorrectionHistory")}</button>
+              <ArkButton type="button" className="text-sm text-primary underline"
+                onClick={()=>void loadRosterAudit()}>{t("viewCorrectionHistory")}</ArkButton>
               {rosterAudit.map(entry=><p key={entry.id} className="text-xs text-muted mt-1">
                 {new Date(entry.createdAt).toLocaleString(lang,{timeZone:timezone})} — {entry.reason}
                 {" · "}{entry.previousStudentIds.length} → {entry.correctedStudentIds.length}
@@ -834,17 +870,17 @@ function AttendanceRow({ name, existing, busy, onSave }: {
   return <div className="rounded-lg border border-border p-3 space-y-2">
     <div className="font-medium">{name}</div>
     <label className="block text-sm">{t("attendance")}
-      <select className={field} value={status}
+      <ArkSelect className={field} value={status}
         onChange={e => setStatus(e.target.value as AttendanceStatus)}>
         {attendanceStatuses.map(s => <option key={s} value={s}>{t(s)}</option>)}
-      </select>
+      </ArkSelect>
     </label>
     <label className="block text-sm">{t("studentNote")}
-      <input className={field} value={note} maxLength={5000}
+      <ArkInput className={field} value={note} maxLength={5000}
         onChange={e => setNote(e.target.value)} />
     </label>
-    <button className={button} disabled={busy} onClick={() => onSave(status, note)}>
+    <ArkButton className={button} disabled={busy} onClick={() => onSave(status, note)}>
       {existing && existing.status !== "unmarked" ? t("updateAttendance") : t("recordAttendance")}
-    </button>
+    </ArkButton>
   </div>;
 }

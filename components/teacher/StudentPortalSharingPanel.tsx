@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
 import {useFormatter,useTranslations} from "next-intl";
 import {Card} from "@/components/ui/card";
@@ -169,7 +170,7 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
       <p>{contactName(renewGrant.contactId)} · {placeName(renewGrant.workplaceId)}</p>
       <p className="text-sm text-muted">{renewGrant.permissions.map(kind=>t(kind)).join(", ")}</p>
       {!renewal&&<label className="text-sm">{t("renewDays")}
-        <input className={field} type="number" min={1} max={366} step={1} disabled={busy}
+        <ArkInput className={field} type="number" min={1} max={366} step={1} disabled={busy}
           value={renewDays} onChange={e=>setRenewDays(Number(e.target.value))}/>
       </label>}
       {renewal?<p>{t("renewReview",{expiry:format.dateTime(new Date(renewal.expiresAt),{...expiryInstant,timeZone})})}</p>:
@@ -183,7 +184,7 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
     </div>}
     {secretUrl&&<div className="rounded-lg border border-primary/40 p-3 space-y-2">
       <p className="text-sm font-medium">{t("linkOnce")}</p>
-      <input readOnly value={secretUrl} className={field} aria-label={t("secureLink")}/>
+      <ArkInput readOnly value={secretUrl} className={field} aria-label={t("secureLink")}/>
       <Button size="sm" variant="secondary" onClick={()=>void navigator.clipboard.writeText(secretUrl)}>{t("copy")}</Button>
       <p className="text-xs text-muted">{t("notSaved")}</p>
     </div>}
@@ -191,35 +192,35 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     <form onSubmit={createGrant} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">{t("contact")}
-        <select className={field} value={contactId} onChange={e=>setContactId(e.target.value)} required>
+        <ArkSelect className={field} value={contactId} onChange={e=>setContactId(e.target.value)} required>
           <option value="">{t("chooseContact")}</option>
           {allowedContacts.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}
-        </select>
+        </ArkSelect>
       </label>
       <label className="text-sm">{t("workplace")}
-        <select className={field} value={workplaceId} onChange={e=>setWorkplaceId(e.target.value)} required>
+        <ArkSelect className={field} value={workplaceId} onChange={e=>setWorkplaceId(e.target.value)} required>
           <option value="">{t("chooseWorkplace")}</option>
           {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-        </select>
+        </ArkSelect>
       </label>
       <fieldset className="sm:col-span-2 space-y-2">
         <legend className="text-sm font-medium">{t("permissions")}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {kinds.map(kind=><label key={kind} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={permissions.includes(kind)} onChange={()=>toggle(kind)}/>
+            <ArkInput type="checkbox" checked={permissions.includes(kind)} onChange={()=>toggle(kind)}/>
             {t(kind)}
           </label>)}
         </div>
       </fieldset>
       {finance&&<label className="text-sm">{t("payer")}
-        <select className={field} value={billingAccountId}
+        <ArkSelect className={field} value={billingAccountId}
           onChange={e=>setBillingAccountId(e.target.value)} required>
           <option value="">{t("choosePayer")}</option>
           {availablePayers.map(p=><option key={p.id} value={p.id}>{p.displayName}</option>)}
-        </select>
+        </ArkSelect>
       </label>}
       <label className="text-sm">{t("duration")}
-        <input type="number" min={1} max={365} step={1} className={field}
+        <ArkInput type="number" min={1} max={365} step={1} className={field}
           value={days} onChange={e=>setDays(Math.min(365,Math.max(1,Number(e.target.value)||1)))}/>
       </label>
       <div className="sm:col-span-2">

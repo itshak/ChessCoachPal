@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 
 import {
@@ -277,13 +278,13 @@ export function OnboardingTour({ initialShow }: { initialShow: boolean }) {
         </h2>
         <p className="text-sm text-muted leading-relaxed">{t(`steps.${stepKey}.body`)}</p>
         <div className="flex items-center justify-between gap-2 pt-1">
-          <button
+          <ArkButton
             type="button"
             className="text-xs text-muted hover:text-foreground cursor-pointer"
             onClick={() => void finish()}
           >
             {t("skip")}
-          </button>
+          </ArkButton>
           <div className="flex gap-2">
             {stepIndex > 0 && (
               <Button

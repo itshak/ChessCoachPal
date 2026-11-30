@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState,useEffect,useCallback} from "react";
@@ -76,16 +77,16 @@ export function BulkStudentLifecyclePanel(){
    {t("description")}
   </p>
   <label className="block text-sm mb-3">{t("action")}
-   <select className="rounded-lg border border-border bg-background p-2 ms-2"
+   <ArkSelect className="rounded-lg border border-border bg-background p-2 ms-2"
     value={action} disabled={busy}
     onChange={e=>{setAction(e.target.value as "archive"|"reactivate");
      setChosen([]);reset();}}>
     <option value="archive">{t("archive")}</option><option value="reactivate">{t("reactivate")}</option>
-   </select>
+   </ArkSelect>
   </label>
   <div className="max-h-52 overflow-y-auto space-y-2 mb-3 text-sm">
    {available.map(s=><label key={s.id} className="flex items-center gap-2">
-    <input type="checkbox" checked={chosen.includes(s.id)}
+    <ArkInput type="checkbox" checked={chosen.includes(s.id)}
      disabled={busy||(!chosen.includes(s.id)&&chosen.length>=100)}
      onChange={e=>{setChosen(ids=>e.target.checked?[...ids,s.id]:ids.filter(id=>id!==s.id));reset();}}/>
     {s.name} <span className="text-muted text-xs">({s.id.slice(0,8)})</span>

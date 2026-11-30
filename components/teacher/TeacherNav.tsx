@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import { useEffect, useRef, useState } from "react";
 import {useTranslations} from "next-intl";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
@@ -66,7 +67,7 @@ function AccountMenu({
 
   return (
     <div className="relative" ref={rootRef}>
-      <button
+      <ArkButton
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={t("accountMenu")}
@@ -94,7 +95,7 @@ function AccountMenu({
         ) : (
           initialsFromName(teacherName)
         )}
-      </button>
+      </ArkButton>
 
       {open && (
         <div
@@ -122,7 +123,7 @@ function AccountMenu({
           <div className="px-3 py-2.5 border-b border-border"><LanguageSwitcher authenticated /></div>
           <div className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
             <span className="text-foreground">{t("darkMode")}</span>
-            <button
+            <ArkButton
               type="button"
               role="switch"
               aria-checked={isDark}
@@ -140,7 +141,7 @@ function AccountMenu({
                   isDark ? "ltr:translate-x-5 rtl:-translate-x-5" : "translate-x-0"
                 }`}
               />
-            </button>
+            </ArkButton>
           </div>
 
           <Link
@@ -160,14 +161,14 @@ function AccountMenu({
           <IosInstallHint />
 
           <div className="border-t border-border mt-1 pt-1">
-            <button
+            <ArkButton
               type="button"
               role="menuitem"
               onClick={handleSignOut}
               className="w-full text-start px-3 py-2.5 text-sm text-foreground hover:bg-surface-dim cursor-pointer"
             >
               {t("signOut")}
-            </button>
+            </ArkButton>
           </div>
         </div>
       )}

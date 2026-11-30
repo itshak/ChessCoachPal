@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState } from "react";
@@ -82,7 +83,7 @@ export function NotificationSettingsForm({
       </p>
       <form onSubmit={handleSave} className="space-y-3">
         <label className="flex items-start gap-2 text-sm cursor-pointer">
-          <input
+          <ArkInput
             type="checkbox"
             className="mt-0.5"
             checked={inApp}
@@ -97,7 +98,7 @@ export function NotificationSettingsForm({
           </span>
         </label>
         <label className="flex items-start gap-2 text-sm cursor-pointer">
-          <input
+          <ArkInput
             type="checkbox"
             className="mt-0.5"
             checked={emailCancel}
@@ -111,7 +112,7 @@ export function NotificationSettingsForm({
           </span>
         </label>
         <label className="flex items-start gap-2 text-sm cursor-pointer">
-          <input
+          <ArkInput
             type="checkbox"
             className="mt-0.5"
             checked={emailPaid}
@@ -125,7 +126,7 @@ export function NotificationSettingsForm({
           </span>
         </label>
         <label className="flex items-start gap-2 text-sm cursor-pointer">
-          <input
+          <ArkInput
             type="checkbox"
             className="mt-0.5"
             checked={bccEnabled}
@@ -146,7 +147,7 @@ export function NotificationSettingsForm({
             >
               {t("bccAddress")}
             </label>
-            <input
+            <ArkInput
               id="bcc-email"
               type="email"
               value={bccEmail}

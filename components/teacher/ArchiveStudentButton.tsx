@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
 import {useTranslations} from "next-intl";
 import {useRouter} from "next/navigation";
@@ -115,7 +116,7 @@ export function ArchiveStudentButton({
     {preview.previousWorkplaceIds.map(id=>{
      const title=workplaces.find(w=>w.id===id)?.name??id;
      return <label key={id} className="flex items-center gap-2">
-      <input type="checkbox" checked={selected.includes(id)} disabled={busy}
+      <ArkInput type="checkbox" checked={selected.includes(id)} disabled={busy}
        onChange={event=>setSelected(previous=>event.target.checked?
         [...previous,id]:previous.filter(value=>value!==id))}/>
       <span>{title}</span>
@@ -124,7 +125,7 @@ export function ArchiveStudentButton({
     <p className="text-muted">{t("reactivateNothingAutomatic")}</p>
    </>}
    <label className="block">{t("lifecycleReason")}
-    <textarea className="mt-1 w-full rounded-lg border border-border bg-background p-2"
+    <ArkTextarea className="mt-1 w-full rounded-lg border border-border bg-background p-2"
      rows={2} minLength={8} maxLength={1000} required
      value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/>
    </label>

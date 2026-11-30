@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -373,72 +374,72 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
     <form onSubmit={check}>
       <fieldset disabled={busy||recoveryLocked} className="grid grid-cols-1 gap-3 md:grid-cols-2">
       <label className="block min-w-0 text-sm">{t("names")}
-        <textarea ref={namesRef} className={field} rows={3} required value={names}
+        <ArkTextarea ref={namesRef} className={field} rows={3} required value={names}
           onChange={e=>{setNames(e.target.value);invalidate();}} />
       </label>
       <label className="block min-w-0 text-sm">{t("workplace")}
-        <select className={field} required value={workplaceId}
+        <ArkSelect className={field} required value={workplaceId}
           onChange={e=>{setWorkplaceId(e.target.value);invalidate();}}>
           <option value="">{t("selectWorkplace")}</option>
           {workplaces.map(w=><option key={w.id} value={w.id}>{w.name} ({w.timezone})</option>)}
-        </select>
+        </ArkSelect>
       </label>
       <label className="block min-w-0 text-sm">{t("lessonTitle")}
-        <input className={field} value={title} required maxLength={160}
+        <ArkInput className={field} value={title} required maxLength={160}
           onChange={e=>{setTitle(e.target.value);invalidate();}} />
       </label>
       <label className="block min-w-0 text-sm">{t("timeMode")}
-        <select className={field} value={timingMode} onChange={e=>{
+        <ArkSelect className={field} value={timingMode} onChange={e=>{
           setTimingMode(e.target.value as "explicit"|"weekly");invalidate();}}>
           <option value="explicit">{t("explicit")}</option>
           <option value="weekly">{t("weekly")}</option>
-        </select>
+        </ArkSelect>
       </label>
       {timingMode==="explicit"?<>
         <label className="block min-w-0 text-sm">{t("startTime")}
-          <input className={field} type="datetime-local" required value={localStart}
+          <ArkInput className={field} type="datetime-local" required value={localStart}
             onChange={e=>{setLocalStart(e.target.value);invalidate();}} />
         </label>
         <label className="block min-w-0 text-sm">{t("duration")}
-          <input className={field} type="number" min={15} max={480} required value={duration}
+          <ArkInput className={field} type="number" min={15} max={480} required value={duration}
             onChange={e=>{setDuration(Number(e.target.value));invalidate();}} />
         </label>
       </>:<label className="block min-w-0 text-sm">{t("lessonDate")}
-        <input className={field} type="date" required value={localDate}
+        <ArkInput className={field} type="date" required value={localDate}
           onChange={e=>{setLocalDate(e.target.value);invalidate();}} />
       </label>}
       <label className="block min-w-0 text-sm">{t("sharedNote")}
-        <input className={field} value={lessonNote} maxLength={10000}
+        <ArkInput className={field} value={lessonNote} maxLength={10000}
           onChange={e=>{setLessonNote(e.target.value);invalidate();}} />
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={useSavedStudy}
+        <ArkInput type="checkbox" checked={useSavedStudy}
           onChange={e=>{setUseSavedStudy(e.target.checked);setStudyId("");setStudyName("");invalidate();}} />
         {t("resolveSaved")}
       </label>
       <label className="block min-w-0 text-sm">{t("studyTitle")}
-        <input className={field} value={studyName} maxLength={160}
+        <ArkInput className={field} value={studyName} maxLength={160}
           disabled={useSavedStudy||Boolean(studyId.trim())}
           placeholder={t("studyTitleHint")}
           onChange={e=>{setStudyName(e.target.value);invalidate();}} />
       </label>
       <label className="block min-w-0 text-sm">{t("studyId")}
-        <input dir="ltr" className={field} value={studyId} minLength={8} maxLength={8}
+        <ArkInput dir="ltr" className={field} value={studyId} minLength={8} maxLength={8}
           disabled={useSavedStudy||Boolean(studyName.trim())}
           placeholder={t("studyIdHint")} pattern="[A-Za-z0-9]{8}"
           onChange={e=>{setStudyId(e.target.value);invalidate();}} />
       </label>
       {(useSavedStudy||studyId.trim()||studyName.trim())&&<>
         <label className="block min-w-0 text-sm">{t("chapterNumber")}
-          <input className={field} type="number" min={1} max={64} required
+          <ArkInput className={field} type="number" min={1} max={64} required
             value={chapterNumber} onChange={e=>{setChapterNumber(e.target.value);invalidate();}} />
         </label>
         <label className="block min-w-0 text-sm">{t("players")}
-          <input className={field} value={expectedPlayers} maxLength={120}
+          <ArkInput className={field} value={expectedPlayers} maxLength={120}
             onChange={e=>{setExpectedPlayers(e.target.value);invalidate();}} />
         </label>
       </>}
-      <div><button className={button} type="submit" disabled={busy||recoveryLocked}>{t("previewOnly")}</button></div>
+      <div><ArkButton className={button} type="submit" disabled={busy||recoveryLocked}>{t("previewOnly")}</ArkButton></div>
       </fieldset>
     </form>
     {error&&<p role="alert" className="text-red-500">{error}</p>}
@@ -450,19 +451,19 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
           session:pendingLink.sessionId,studyName:pendingLink.chapter.studyName,
           number:pendingLink.chapter.chapterNumber,chapterId:pendingLink.chapter.chapterId
         })}</p>
-      <button type="button" className={button} disabled={busy}
-        onClick={()=>void reviewChapterAssignment()}>{t("reviewChapter")}</button>
+      <ArkButton type="button" className={button} disabled={busy}
+        onClick={()=>void reviewChapterAssignment()}>{t("reviewChapter")}</ArkButton>
       {linkReview&&<>
         <p className="text-sm">{t("eligible",{count:linkReview.studentCoverageCount})}{" "}
           {linkReview.canCommit?t("ready"):t("cannotAssign",{issues:linkReview.issues.join(", ")})}</p>
         {linkReview.canCommit&&<>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={linkApproved}
+            <ArkInput type="checkbox" checked={linkApproved}
               onChange={e=>setLinkApproved(e.target.checked)} />
             {t("approveChapter")}
           </label>
-          <button type="button" className={button} disabled={busy||!linkApproved}
-            onClick={()=>void commitChapterAssignment()}>{t("assignChapter")}</button>
+          <ArkButton type="button" className={button} disabled={busy||!linkApproved}
+            onClick={()=>void commitChapterAssignment()}>{t("assignChapter")}</ArkButton>
         </>}
       </>}
     </div>}
@@ -474,12 +475,12 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
         <p className="text-sm">{t(preview.review.captureState,{count:preview.review.unresolvedInputs})}</p>
         {preview.review.duplicateReference&&<p className="text-sm">{t("captureDuplicateReference")}</p>}
         {preview.review.captureState==="learner_review_required"&&
-          <button type="button" className="underline text-sm" disabled={busy||recoveryLocked}
+          <ArkButton type="button" className="underline text-sm" disabled={busy||recoveryLocked}
             onClick={()=>{
               const unresolved=learnerChoicesRef.current?.querySelector<HTMLSelectElement>(
                 'li[data-unresolved="true"] select');
               if(unresolved)unresolved.focus();else namesRef.current?.focus();
-            }}>{t("resolveCaptureLearners")}</button>}
+            }}>{t("resolveCaptureLearners")}</ArkButton>}
       </section>
       <ul ref={learnerChoicesRef} className="list-disc ps-5 text-sm">
         {preview.resolutions.map((r,i)=><li key={i} data-unresolved={r.status==="ambiguous"}>
@@ -489,20 +490,20 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
              t(r.status==="ambiguous"?"ambiguous":"notFound")}
           {r.candidates.length>0&&<label className="block text-sm">
             {t("chooseExactLearner",{name:r.input,position:i+1})}
-            <select className={field} disabled={busy||recoveryLocked} value={r.candidates.some(c=>c.id===studentChoices[i])?studentChoices[i]:""}
+            <ArkSelect className={field} disabled={busy||recoveryLocked} value={r.candidates.some(c=>c.id===studentChoices[i])?studentChoices[i]:""}
               onChange={e=>{const studentId=e.target.value;setStudentChoices(old=>({...old,[i]:studentId}));}}>
               <option value="">{t("leaveLearnerUnselected")}</option>
               {r.candidates.map(c=><option value={c.id} key={c.id}>{t("learnerIdentityOption",{
                 name:c.name,status:c.archived?t("archivedStudent"):t("activeStudent"),id:c.id,
               })}</option>)}
-            </select>
+            </ArkSelect>
           </label>}
         </li>)}
       </ul>
-      {preview.resolutions.some(r=>r.candidates.length>0)&&<button type="button" className={button}
+      {preview.resolutions.some(r=>r.candidates.length>0)&&<ArkButton type="button" className={button}
         disabled={busy||recoveryLocked||preview.resolutions.some((r,i)=>r.candidates.length>0&&
           !r.candidates.some(c=>c.id===studentChoices[i]))}
-        onClick={()=>void requestPreview(studentChoices)}>{t("verifySelectedLearners")}</button>}
+        onClick={()=>void requestPreview(studentChoices)}>{t("verifySelectedLearners")}</ArkButton>}
       {preview.issues.map((issue,i)=><p key={i} role="alert" className="text-sm text-amber-500">
         {issue.code}: {issue.message}{issue.candidates?.length?
           " — "+issue.candidates.map(c=>c.name+" ["+c.id+"]").join(", "):""}
@@ -513,10 +514,10 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
           <h4 className="font-semibold">{t("recoveryTitle")}</h4>
           <p className="text-sm">{t("recoveryIntro")}</p>
           {preview.archivedRecovery&&<div className="flex flex-wrap items-center gap-3">
-            <button type="button" className="underline text-sm" disabled={busy||recoveryLocked}
-              onClick={()=>exitArchiveReview(false)}>{t("recoveryKeep")}</button>
-            <button type="button" className="underline text-sm" disabled={busy||recoveryLocked}
-              onClick={()=>exitArchiveReview(true)}>{t("recoveryChooseAnother")}</button>
+            <ArkButton type="button" className="underline text-sm" disabled={busy||recoveryLocked}
+              onClick={()=>exitArchiveReview(false)}>{t("recoveryKeep")}</ArkButton>
+            <ArkButton type="button" className="underline text-sm" disabled={busy||recoveryLocked}
+              onClick={()=>exitArchiveReview(true)}>{t("recoveryChooseAnother")}</ArkButton>
             {!busy&&!recoveryLocked&&preview.archivedRecovery.reviewHistory.learners.map(learner=>
               <a key={learner.studentId} href={learner.path} className="underline text-sm">
                 {t("recoveryReviewHistory",{name:learner.name})}
@@ -525,7 +526,7 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
           {canChooseCompleted&&<fieldset className="space-y-1">
             <legend className="text-sm font-semibold">{t("completedRecoveryMode")}</legend>
             {(["scheduled","completed"] as const).map(kind=><label key={kind} className="flex items-center gap-2 text-sm">
-              <input type="radio" name="archived-recovery-kind" checked={recoveryKind===kind} disabled={busy||recoveryLocked} onChange={()=>{
+              <ArkInput type="radio" name="archived-recovery-kind" checked={recoveryKind===kind} disabled={busy||recoveryLocked} onChange={()=>{
                 if(completedPhaseRef.current!=="idle"||recoveryUnconfirmed)return;
                 setRecoveryKind(kind);setRecoveryPreview(null);setRecoveryApproved(false);recoveryKeyRef.current=null;
               }}/>
@@ -547,9 +548,9 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
           {recoveryKind==="scheduled"&&<>
           {timingMode!=="explicit"?
             <p role="alert" className="text-sm text-amber-500">{t("recoveryExplicitTime")}</p>:
-            <button className={button} type="button"
+            <ArkButton className={button} type="button"
               disabled={busy||recoveryLocked||preview.resolutions.some(r=>!r.studentId)}
-              onClick={()=>void reviewArchivedRecovery()}>{t("reviewRecovery")}</button>}
+              onClick={()=>void reviewArchivedRecovery()}>{t("reviewRecovery")}</ArkButton>}
           {recoveryPreview&&<>
             {recoveryPreview.capacity&&<p className="text-sm">
               {recoveryPreview.capacity.remaining===null?t("recoveryCapacityUnlimited",{
@@ -588,20 +589,20 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
                 zone:workplaces.find(w=>w.id===workplaceId)?.timezone??"UTC",
               })}</p>
               <label className="block text-sm">{t("recoveryReason")}
-                <textarea className={field} rows={2} minLength={8} maxLength={1000}
+                <ArkTextarea className={field} rows={2} minLength={8} maxLength={1000}
                   value={recoveryReason} disabled={busy||recoveryUnconfirmed} onChange={e=>{
                     setRecoveryReason(e.target.value);setRecoveryApproved(false);
                     recoveryKeyRef.current=null;
                   }} />
               </label>
               <label className="flex gap-2 items-start text-sm">
-                <input type="checkbox" checked={recoveryApproved} disabled={busy||recoveryUnconfirmed}
+                <ArkInput type="checkbox" checked={recoveryApproved} disabled={busy||recoveryUnconfirmed}
                   onChange={e=>setRecoveryApproved(e.target.checked)} />
                 {t("recoveryApprove")}
               </label>
-              <button className={button} type="button"
+              <ArkButton className={button} type="button"
                 disabled={busy||!recoveryApproved||recoveryReason.trim().length<8}
-                onClick={()=>void confirmArchivedRecovery()}>{t(recoveryUnconfirmed?"recoveryRetry":"recoveryCommit")}</button>
+                onClick={()=>void confirmArchivedRecovery()}>{t(recoveryUnconfirmed?"recoveryRetry":"recoveryCommit")}</ArkButton>
             </>}
           </>}
           </>}
@@ -629,23 +630,23 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
         })}{" "}{preview.review.timeSource==="weekly_slot"?t("timeInferred"):t("timeExplicit")}{" "}
         {t("noWrites")}</p>
         <label className="flex gap-2 items-start text-sm">
-          <input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} />
+          <ArkInput type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)} />
           {t("approveSession")}
         </label>
-        <button className={button} type="button" disabled={!approved||busy} onClick={()=>void confirm()}>
+        <ArkButton className={button} type="button" disabled={!approved||busy} onClick={()=>void confirm()}>
           {t("confirmLesson")}
-        </button>
+        </ArkButton>
         {preview.proposedAtomicCommit&&<>
           <label className="flex gap-2 items-start text-sm">
-            <input type="checkbox" checked={atomicApproved}
+            <ArkInput type="checkbox" checked={atomicApproved}
               onChange={e=>setAtomicApproved(e.target.checked)} />
             {t("approveAtomic")}
           </label>
-          <button className={button} type="button"
+          <ArkButton className={button} type="button"
             disabled={!approved||!atomicApproved||busy}
             onClick={()=>void confirmAtomic()}>
           {t("confirmAtomic")}
-          </button>
+          </ArkButton>
         </>}
       </>}
     </div>}

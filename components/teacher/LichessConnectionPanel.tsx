@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useCallback,useEffect,useState} from "react";
@@ -79,10 +80,10 @@ export function LichessConnectionPanel({returnTo="learning"}:{returnTo?:"learnin
             <a className="text-primary underline text-sm" href={`/api/lichess/connect?mode=write${returnSuffix}`}>
               {t("enablePublishing")}
             </a>}
-          <button type="button" disabled={busy} onClick={()=>void disconnect()}
+          <ArkButton type="button" disabled={busy} onClick={()=>void disconnect()}
             className="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50">
             {t("disconnect")}
-          </button>
+          </ArkButton>
           <a className="text-primary underline text-sm" href="https://lichess.org/account/oauth/token"
             target="_blank" rel="noreferrer">{t("reviewPermissions")}</a>
         </div>

@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -152,7 +153,7 @@ export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false }: Pro
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
-      <button
+      <ArkButton
         type="button"
         className="absolute inset-0 bg-black/50 border-0 cursor-default"
         aria-label={t("cancelCrop")}
@@ -221,7 +222,7 @@ export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false }: Pro
 
         <label className="flex items-center gap-3 text-sm">
           <span className="text-muted shrink-0">{t("zoom")}</span>
-          <input
+          <ArkInput
             type="range"
             min={AVATAR_ZOOM_MIN}
             max={AVATAR_ZOOM_MAX}
@@ -238,22 +239,22 @@ export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false }: Pro
         </label>
 
         <div className="flex justify-end gap-2 pt-1">
-          <button
+          <ArkButton
             type="button"
             className="px-3 py-1.5 text-sm rounded-lg border border-border hover:bg-surface-dim disabled:opacity-40"
             disabled={busy || exporting}
             onClick={onCancel}
           >
             {t("cancel")}
-          </button>
-          <button
+          </ArkButton>
+          <ArkButton
             type="button"
             className="px-3 py-1.5 text-sm rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-40"
             disabled={disabled}
             onClick={() => void handleConfirm()}
           >
             {busy||exporting?t("saving"):t("use")}
-          </button>
+          </ArkButton>
         </div>
       </div>
     </div>

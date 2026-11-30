@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useTranslations} from "next-intl";
 
@@ -183,7 +184,7 @@ export function ProfilePhotoField({
 
   return (
     <div className="flex flex-col items-center gap-1.5 shrink-0">
-      <button
+      <ArkButton
         type="button"
         onClick={openPicker}
         disabled={busy}
@@ -205,18 +206,18 @@ export function ProfilePhotoField({
         <span className="absolute -bottom-0.5 -end-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-foreground shadow-sm">
           <PencilIcon className="scale-90" />
         </span>
-      </button>
+      </ArkButton>
       {url && (
-        <button
+        <ArkButton
           type="button"
           onClick={() => void removePhoto()}
           disabled={busy}
           className="text-[11px] text-muted hover:text-foreground cursor-pointer disabled:opacity-40"
         >
           {t("remove")}
-        </button>
+        </ArkButton>
       )}
-      <input
+      <ArkInput
         ref={fileInputRef}
         type="file"
         accept={AVATAR_ACCEPT}

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { SEED, signInAsTeacher, studentListLink } from "./helpers/auth";
+import { SEED, signInAsTeacher } from "./helpers/auth";
 
 /**
  * Disposable GitHub Supabase fixtures only. Tests cover chess coaching and
@@ -21,9 +21,8 @@ test.describe("ChessCoachPal core browser flows", () => {
     await page.getByTestId("add-student-open").click();
     const name=`E2E Chess Learner ${Date.now()}`;
     await page.getByPlaceholder("Student name").fill(name);
-    await page.getByRole("button", { name: "Add Student" }).click();
-    await expect(studentListLink(page,name)).toBeVisible();
-    await studentListLink(page,name).click();
+    await page.getByRole("dialog",{name:"Add Student"}).getByRole("button",{name:"Add Student",exact:true}).click();
+    await expect(page).toHaveURL(/\/students\/[^/?]+/);
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();
     await expect(page.getByLabel("Chess learning")).toBeVisible();

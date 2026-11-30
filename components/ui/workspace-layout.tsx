@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useId,useState,useEffect,useRef,type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {useTranslations} from "next-intl";
@@ -20,11 +21,11 @@ export function MasterDetail({master,detail,masterLabel,detailLabel,detailOpen,o
  const hasDetail=Boolean(detail);
  return <div className="ccp-master-detail" data-open={hasDetail&&detailOpen} data-mobile-detail={hasDetail&&mobileDetail}>
   <section className="ccp-master" aria-label={masterLabel}>
-   {hasDetail&&<div className="ccp-inspector-toggle"><button type="button" className="ccp-quiet-action" aria-controls={id} aria-expanded={detailOpen} onClick={()=>onDetailOpenChange(!detailOpen)}>{detailOpen?hideDetailLabel:showDetailLabel}</button></div>}
+   {hasDetail&&<div className="ccp-inspector-toggle"><ArkButton type="button" className="ccp-quiet-action" aria-controls={id} aria-expanded={detailOpen} onClick={()=>onDetailOpenChange(!detailOpen)}>{detailOpen?hideDetailLabel:showDetailLabel}</ArkButton></div>}
    {master}
   </section>
   {hasDetail&&<aside id={id} ref={detailRef} tabIndex={-1} className="ccp-inspector" aria-label={detailLabel}>
-   {showMobileBack&&<button type="button" className="ccp-mobile-back ccp-quiet-action" onClick={onBack}>{backLabel}</button>}
+   {showMobileBack&&<ArkButton type="button" className="ccp-mobile-back ccp-quiet-action" onClick={onBack}>{backLabel}</ArkButton>}
    {detail}
   </aside>}
  </div>;
@@ -65,7 +66,7 @@ export function StatusLabel({children,tone="neutral"}:{children:ReactNode;tone?:
 }
 export function ContextActions({children}:{children:ReactNode}){return <div className="ccp-context-actions">{children}</div>;}
 export function RecordRow({title,description,meta,selected,onSelect,disabled=false}:{title:ReactNode;description?:ReactNode;meta?:ReactNode;selected?:boolean;onSelect:()=>void;disabled?:boolean}){
- return <button type="button" className="ccp-record-row" aria-pressed={selected} disabled={disabled} onClick={onSelect}><span className="ccp-row-text"><strong>{title}</strong>{description&&<span className="ccp-record-meta">{description}</span>}</span>{meta&&<span className="ccp-row-meta">{meta}</span>}</button>;
+ return <ArkButton type="button" className="ccp-record-row" aria-pressed={selected} disabled={disabled} onClick={onSelect}><span className="ccp-row-text"><strong>{title}</strong>{description&&<span className="ccp-record-meta">{description}</span>}</span>{meta&&<span className="ccp-row-meta">{meta}</span>}</ArkButton>;
 }
 
 export function LinkedRecord({href,title,description}:{href:string;title:ReactNode;description?:ReactNode}){

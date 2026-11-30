@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 
 import { useEditor, EditorContent } from "@tiptap/react";
@@ -17,7 +18,7 @@ function ToolbarButton({
   title: string;
 }) {
   return (
-    <button
+    <ArkButton
       type="button"
       title={title}
       onClick={onClick}
@@ -28,7 +29,7 @@ function ToolbarButton({
       }`}
     >
       {children}
-    </button>
+    </ArkButton>
   );
 }
 

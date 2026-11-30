@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import { useCallback, useSyncExternalStore } from "react";
 import {useTranslations} from "next-intl";
 
@@ -71,14 +72,14 @@ export function PortalPolicyBanner({
         </a>
         .
       </p>
-      <button
+      <ArkButton
         type="button"
         onClick={dismiss}
         aria-label={t("dismiss")}
         className="shrink-0 text-muted hover:text-foreground text-lg leading-none cursor-pointer"
       >
         ×
-      </button>
+      </ArkButton>
     </div>
   );
 }

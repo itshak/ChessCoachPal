@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useRef, useState } from "react";
@@ -587,7 +588,7 @@ export function InvoiceDetailClient({
                 <span className="text-xs font-semibold text-muted">{t("amount")}</span>
                 <span className="flex items-center gap-1.5">
                   <bdi className="text-muted">{currency}</bdi>
-                  <input
+                  <ArkInput
                     value={paymentForm.amount}
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, amount: e.target.value })
@@ -603,7 +604,7 @@ export function InvoiceDetailClient({
                 <span className="text-xs font-semibold text-muted">
                   {t("optionalNote")}
                 </span>
-                <input
+                <ArkInput
                   value={paymentForm.note}
                   onChange={(e) =>
                     setPaymentForm({ ...paymentForm, note: e.target.value })
@@ -678,7 +679,7 @@ export function InvoiceDetailClient({
             >
               {itemsEditable ? (
                 <>
-                  <input
+                  <ArkInput
                     aria-label={t("lineDescription")}
                     value={item.description}
                     onChange={(e) =>
@@ -689,7 +690,7 @@ export function InvoiceDetailClient({
                   <div className="flex items-center gap-4 shrink-0 self-end sm:self-auto">
                     <label className="flex items-center gap-1.5">
                       <bdi className="text-sm text-muted">{currency}</bdi>
-                      <input
+                      <ArkInput
                         value={centsToDollarsInput(item.unitCents)}
                         onChange={(e) => {
                           const cents = dollarsToCents(e.target.value);
@@ -701,7 +702,7 @@ export function InvoiceDetailClient({
                         aria-label={t("lineAmount")}
                       />
                     </label>
-                    <button
+                    <ArkButton
                       type="button"
                       onClick={() =>
                         setItems((prev) => prev.filter((_, i) => i !== index))
@@ -709,7 +710,7 @@ export function InvoiceDetailClient({
                       className="text-sm text-error hover:underline cursor-pointer px-1"
                     >
                       {t("remove")}
-                    </button>
+                    </ArkButton>
                   </div>
                 </>
               ) : (
@@ -724,7 +725,7 @@ export function InvoiceDetailClient({
           ))}
         </div>
         {itemsEditable && (
-          <button
+          <ArkButton
             type="button"
             onClick={() =>
               setItems((prev) => [
@@ -740,7 +741,7 @@ export function InvoiceDetailClient({
             className="mt-3 text-sm text-primary hover:underline cursor-pointer"
           >
             {t("addLine")}
-          </button>
+          </ArkButton>
         )}
         <div className="mt-4 pt-3 border-t border-border flex justify-between font-semibold">
           <span>{t("total")}</span>
@@ -753,7 +754,7 @@ export function InvoiceDetailClient({
       <Card padding="sm" className="min-w-0">
         <h2 className="font-semibold mb-2">{t("notes")}</h2>
         {isDraft&&editing ? (
-          <textarea aria-label={t("notes")}
+          <ArkTextarea aria-label={t("notes")}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
@@ -787,14 +788,14 @@ export function InvoiceDetailClient({
                 </div>
                 <span className="flex items-baseline gap-3">
                   {p.method === "manual" && status !== "void" && (
-                    <button
+                    <ArkButton
                       type="button"
                       onClick={() => removePayment(p)}
                       disabled={busy}
                       className="text-xs text-error hover:underline cursor-pointer disabled:opacity-50"
                     >
                       {t("remove")}
-                    </button>
+                    </ArkButton>
                   )}
                   <span className="font-semibold tabular-nums">
                     {formatMoney(p.amountCents, currency)}

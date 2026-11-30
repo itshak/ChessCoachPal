@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useEffect,useState,type FormEvent} from "react";
@@ -80,34 +82,33 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
  }
  return <section aria-label={t("aria")} className="min-w-0 space-y-4" data-workspace-loading={busy||undefined}>
   <h2 className="text-lg font-semibold">{t("title")}</h2>
-  <details className="ccp-disclosure">
-   <summary>{t("dateRange")}</summary>
+  <Disclosure className="ccp-disclosure" label={<>{t("dateRange")}</>}>
    <form onSubmit={submit} className="flex flex-wrap gap-3 items-end py-3">
-    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <input type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
-    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("to")} <input type="date" value={to} disabled={busy} onChange={e=>{setTo(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
+    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <ArkInput type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
+    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("to")} <ArkInput type="date" value={to} disabled={busy} onChange={e=>{setTo(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("workplace")}
-     <select data-testid="history-workplace-select" value={workplaceId} disabled={busy} onChange={e=>{setWorkplaceId(e.target.value);clearHistory();}} className={"block "+classes}>
+     <ArkSelect data-testid="history-workplace-select" value={workplaceId} disabled={busy} onChange={e=>{setWorkplaceId(e.target.value);clearHistory();}} className={"block "+classes}>
       <option value="">{t("allWorkplaces")}</option>
       {workplaces.map(w=><option value={w.id} key={w.id}>{w.name}</option>)}
-     </select>
+     </ArkSelect>
     </label>
-    <button type="submit" disabled={busy} className="ccp-primary-action disabled:opacity-50">{t("showHistory")}</button>
+    <ArkButton type="submit" disabled={busy} className="ccp-primary-action disabled:opacity-50">{t("showHistory")}</ArkButton>
    </form>
-  </details>
+  </Disclosure>
   {workplaceError&&<p role="alert" className="text-sm text-error">{workplaceError}</p>}
-  {error&&<div role="alert" className="text-sm text-error">{error} {error!==t("invalidRange")&&<button type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");setBusy(true);setRequested({...requested});}}>{common("retry")}</button>}</div>}
+  {error&&<div role="alert" className="text-sm text-error">{error} {error!==t("invalidRange")&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");setBusy(true);setRequested({...requested});}}>{common("retry")}</ArkButton>}</div>}
   {busy&&<p role="status" className="text-muted">{common("loading")}</p>}
   {result&&<div aria-live="polite" className="space-y-3">
    <p className="text-sm text-muted"><bdi>{result.filter.from} — {result.filter.to}</bdi>{" · "}{t("records",{count:result.total,timezone:result.filter.timezone})}</p>
    {rows.length>0&&<div className="grid gap-3 sm:grid-cols-2">
     <label className="block text-sm min-w-0">{t("loadedSearch")}
-     <input type="search" dir="auto" className={"block "+classes} value={query} onChange={e=>setQuery(e.target.value)} />
+     <ArkInput type="search" dir="auto" className={"block "+classes} value={query} onChange={e=>setQuery(e.target.value)} />
     </label>
     <label className="block text-sm min-w-0">{common("status")}
-     <select className={"block "+classes} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+     <ArkSelect className={"block "+classes} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
       <option value="">{t("showAll")}</option>
       {["scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
-     </select>
+     </ArkSelect>
     </label>
    </div>}
    <ol className="divide-y divide-border-subtle">
@@ -124,9 +125,8 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     </li>)}
    </ol>
    {!visibleRows.length&&<p className="text-muted text-sm">{common("noResults")}</p>}
-   {result.nextOffset!==null&&<button type="button" disabled={busy} className="ccp-quiet-action" onClick={more}>{t("loadMore")}</button>}
-   <details className="ccp-disclosure">
-    <summary>{t("summary")}</summary>
+   {result.nextOffset!==null&&<ArkButton type="button" disabled={busy} className="ccp-quiet-action" onClick={more}>{t("loadMore")}</ArkButton>}
+   <Disclosure className="ccp-disclosure" label={<>{t("summary")}</>}>
     <p className="text-sm text-muted">{t("description")}</p>
     <dl className="ccp-metrics">
      <div><dt>{t("bookedMinutes")}</dt><dd>{result.summary.bookedInstructorMinutes}</dd></div>
@@ -135,7 +135,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     </dl>
     <p className="text-sm text-muted">{t("loadedFilter")}</p>
     {result.warnings.map((item,i)=><p className="text-sm text-muted" key={i}>{item===warning?t("evidenceWarning"):item}</p>)}
-   </details>
+   </Disclosure>
   </div>}
  </section>;
 }

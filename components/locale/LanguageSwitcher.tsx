@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkSelect} from "@/components/ui/ark-controls";
 import {useEffect,useState} from "react";
 import {useLocale, useTranslations} from "next-intl";
 import {isAppLocale,locales, localeDetails, type AppLocale} from "@/i18n/locales";
@@ -104,7 +105,7 @@ export function LanguageSwitcher({authenticated = false, compact = false}: {
       <label className={compact ? "text-xs text-muted" : "block text-sm font-medium"} htmlFor={compact ? "compact-language" : "account-language"}>
         {t("label")}
       </label>
-      <select
+      <ArkSelect
         id={compact ? "compact-language" : "account-language"}
         aria-label={t("label")} value={current}
         onChange={event => void select(event.target.value as AppLocale)}
@@ -112,7 +113,7 @@ export function LanguageSwitcher({authenticated = false, compact = false}: {
         className="rounded-lg border border-border bg-surface text-foreground px-2 py-1.5 text-sm"
       >
         {locales.map(locale => <option key={locale} value={locale} lang={locale}>{localeDetails[locale].name}</option>)}
-      </select>
+      </ArkSelect>
       {error && <p role="alert" className="text-xs text-error">{error}</p>}
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useRef, useState } from "react";
@@ -108,12 +109,12 @@ export function GenerateInvoicesModal({
       <Card className="w-full max-w-lg max-h-[90vh] overflow-y-auto" padding="lg">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">{t("title")}</h2>
-          <button
+          <ArkButton
             onClick={onClose}
             className="text-muted hover:text-foreground text-sm cursor-pointer"
           >
             {t("close")}
-          </button>
+          </ArkButton>
         </div>
 
         <div className="grid grid-cols-2 gap-3 mb-4">
@@ -121,7 +122,7 @@ export function GenerateInvoicesModal({
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("from")}
             </span>
-            <input
+            <ArkInput
               type="date"
               value={periodStart}
               onChange={(e) => {setPeriodStart(e.target.value);setPreview(null);generationKey.current=null;}}
@@ -132,7 +133,7 @@ export function GenerateInvoicesModal({
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("to")}
             </span>
-            <input
+            <ArkInput
               type="date"
               value={periodEnd}
               onChange={(e) => {setPeriodEnd(e.target.value);setPreview(null);generationKey.current=null;}}

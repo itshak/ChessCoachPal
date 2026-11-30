@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useEffect, useState } from "react";
@@ -184,7 +186,7 @@ export function LoginForm({
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {mode === "signup" && (
-            <input
+            <ArkInput
               type="text"
               placeholder={t("name")}
               value={displayName}
@@ -193,7 +195,7 @@ export function LoginForm({
               required
             />
           )}
-          <input
+          <ArkInput
             type="email"
             placeholder={t("email")}
             value={email}
@@ -202,7 +204,7 @@ export function LoginForm({
             required
           />
           {mode !== "waitlist" && mode !== "forgot" && (
-            <input
+            <ArkInput
               type="password"
               placeholder={t("password")}
               value={password}
@@ -214,13 +216,13 @@ export function LoginForm({
           )}
           {mode === "signin" && (
             <p className="text-xs text-end -mt-2">
-              <button
+              <ArkButton
                 type="button"
                 className="text-muted hover:text-primary transition-colors cursor-pointer"
                 onClick={() => switchMode("forgot")}
               >
                 {t("forgot")}
-              </button>
+              </ArkButton>
             </p>
           )}
           {mode === "forgot" && (
@@ -230,7 +232,7 @@ export function LoginForm({
           )}
           {mode === "signup" && betaRequired && (
             <div>
-              <input
+              <ArkInput
                 type="text"
                 placeholder={t("betaCode")}
                 value={accessCode}
@@ -240,13 +242,13 @@ export function LoginForm({
               />
               <p className="text-xs text-muted mt-1.5">
                 {t("noCode")}{" "}
-                <button
+                <ArkButton
                   type="button"
                   className="text-primary font-semibold hover:underline cursor-pointer"
                   onClick={() => switchMode("waitlist")}
                 >
                   {t("submitWaitlist")}
-                </button>
+                </ArkButton>
               </p>
             </div>
           )}
@@ -260,14 +262,13 @@ export function LoginForm({
             <div className="text-center">
               <p className="text-error text-sm">{error.headline}</p>
               {error.detail && (
-                <details className="mt-1">
-                  <summary className="text-xs text-muted cursor-pointer hover:text-foreground select-none">
+                <Disclosure className="mt-1" triggerClassName="text-xs text-muted cursor-pointer hover:text-foreground select-none" label={<>
                     {t("seeError")}
-                  </summary>
+                  </>}>
                   <p className="text-xs text-muted mt-1.5 leading-relaxed text-start">
                     {error.detail}
                   </p>
-                </details>
+                </Disclosure>
               )}
             </div>
           )}
@@ -290,24 +291,24 @@ export function LoginForm({
           {mode === "signin" ? (
             <>
               {t("noAccountQuestion")}{" "}
-              <button
+              <ArkButton
                 type="button"
                 className="text-primary font-semibold hover:underline cursor-pointer"
                 onClick={() => switchMode("signup")}
               >
                 {t("signUpLink")}
-              </button>
+              </ArkButton>
             </>
           ) : (
             <>
               {t("alreadyAccount")}{" "}
-              <button
+              <ArkButton
                 type="button"
                 className="text-primary font-semibold hover:underline cursor-pointer"
                 onClick={() => switchMode("signin")}
               >
                 {t("signIn")}
-              </button>
+              </ArkButton>
             </>
           )}
         </p>

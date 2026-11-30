@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useState, type ReactNode } from "react";
@@ -198,7 +199,7 @@ export function AccountSettings({
                 <label htmlFor="displayName" className="text-sm font-medium block mb-1">
                   {t("displayName")}
                 </label>
-                <input
+                <ArkInput
                   id="displayName"
                   type="text"
                   value={name}
@@ -257,7 +258,7 @@ export function AccountSettings({
                   <label htmlFor="newEmail" className="text-sm font-medium block mb-1">
                     {t("newEmail")}
                   </label>
-                  <input
+                  <ArkInput
                     id="newEmail"
                     type="email"
                     value={newEmail}
@@ -311,7 +312,7 @@ export function AccountSettings({
               <label htmlFor="currentPassword" className="text-sm font-medium block mb-1">
                 {t("currentPassword")}
               </label>
-              <input
+              <ArkInput
                 id="currentPassword"
                 type="password"
                 value={currentPassword}
@@ -325,7 +326,7 @@ export function AccountSettings({
               <label htmlFor="newPassword" className="text-sm font-medium block mb-1">
                 {t("newPassword")}
               </label>
-              <input
+              <ArkInput
                 id="newPassword"
                 type="password"
                 value={newPassword}
@@ -339,7 +340,7 @@ export function AccountSettings({
               <label htmlFor="confirmPassword" className="text-sm font-medium block mb-1">
                 {t("confirmPassword")}
               </label>
-              <input
+              <ArkInput
                 id="confirmPassword"
                 type="password"
                 value={confirmPassword}

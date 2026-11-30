@@ -1,4 +1,5 @@
 "use client";
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 
 import { useState } from "react";
@@ -81,13 +82,13 @@ export function StudentLessonNotes({
             );
           })}
           {hiddenCount > 0 && (
-            <button
+            <ArkButton
               type="button"
               onClick={() => setExpanded((v) => !v)}
               className="text-sm text-primary hover:underline cursor-pointer"
             >
               {expanded?t("showLess"):t("showMore",{count:hiddenCount})}
-            </button>
+            </ArkButton>
           )}
         </div>
       )}

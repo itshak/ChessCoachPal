@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
@@ -65,23 +66,23 @@ export function OriginalOccurrenceMove({slot,learner,onClose}:{slot:Slot;learner
   <p><bdi>{learner}</bdi></p>
   <p className="text-sm">{t("help")}</p>
   <fieldset disabled={busy||!!pending||saved} className="grid gap-2 sm:grid-cols-2">
-   <label>{t("original")}<input className={row} type="date" value={original} onChange={e=>{setOriginal(e.target.value);clear();}}/></label>
-   <label>{t("destination")}<input className={row} type="date" value={revised} onChange={e=>{setRevised(e.target.value);clear();}}/></label>
-   <label>{t("time")}<input className={row} type="time" value={time} onChange={e=>{setTime(e.target.value);clear();}}/></label>
-   <label>{t("reason")}<input className={row} maxLength={500} value={reason} onChange={e=>{setReason(e.target.value);clear();}}/></label>
-   <button type="button" className="text-primary underline" onClick={()=>void preview()}>{t("preview")}</button>
+   <label>{t("original")}<ArkInput className={row} type="date" value={original} onChange={e=>{setOriginal(e.target.value);clear();}}/></label>
+   <label>{t("destination")}<ArkInput className={row} type="date" value={revised} onChange={e=>{setRevised(e.target.value);clear();}}/></label>
+   <label>{t("time")}<ArkInput className={row} type="time" value={time} onChange={e=>{setTime(e.target.value);clear();}}/></label>
+   <label>{t("reason")}<ArkInput className={row} maxLength={500} value={reason} onChange={e=>{setReason(e.target.value);clear();}}/></label>
+   <ArkButton type="button" className="text-primary underline" onClick={()=>void preview()}>{t("preview")}</ArkButton>
   </fieldset>
   {proposal&&<div className="space-y-2">
    <p role="status">{t("review",{original:format(proposal.review.originalStartsAt,proposal.review.timezone),
     revised:format(proposal.review.revisedStartsAt,proposal.review.timezone),zone:proposal.review.timezone,
     minutes:proposal.review.durationMinutes})}</p>
-   <label className="flex gap-2"><input type="checkbox" checked={approved} disabled={busy||!!pending}
+   <label className="flex gap-2"><ArkInput type="checkbox" checked={approved} disabled={busy||!!pending}
     onChange={e=>setApproved(e.target.checked)}/>{t("approve")}</label>
-   <button type="button" disabled={busy||!approved} className="text-primary underline"
-    onClick={()=>void commit()}>{t(pending?"retry":"save")}</button>
+   <ArkButton type="button" disabled={busy||!approved} className="text-primary underline"
+    onClick={()=>void commit()}>{t(pending?"retry":"save")}</ArkButton>
   </div>}
   {error&&<p role="alert">{error}</p>}
   {saved&&<p role="status">{t("saved")}</p>}
-  <button type="button" disabled={busy||!!pending} className="text-primary underline" onClick={onClose}>{t("close")}</button>
+  <ArkButton type="button" disabled={busy||!!pending} className="text-primary underline" onClick={onClose}>{t("close")}</ArkButton>
  </section>;
 }

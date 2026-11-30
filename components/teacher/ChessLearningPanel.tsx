@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -204,22 +205,22 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
       {notice&&<p role="status" className="text-success">{notice}</p>}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <label>{t("learner")}
-          <select aria-label={t("learner")} className={inputClass} value={studentId}
+          <ArkSelect aria-label={t("learner")} className={inputClass} value={studentId}
             disabled={!!fixedStudentId} onChange={e=>{setStudentId(e.target.value);setSessionId("");}}>
             {!studentId&&<option value="">{t("chooseStudent")}</option>}
             {students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
             {fixedStudentId&&!students.some(s=>s.id===fixedStudentId)&&
               <option value={fixedStudentId}>{t("thisStudent")}</option>}
-          </select>
+          </ArkSelect>
         </label>
         <label>{t("relatedLesson")}
-          <select aria-label={t("relatedLessonAria")} className={inputClass} value={sessionId}
+          <ArkSelect aria-label={t("relatedLessonAria")} className={inputClass} value={sessionId}
             onChange={e=>setSessionId(e.target.value)}>
             <option value="">{t("allObservations")}</option>
             {sessions.map(s=><option value={s.id} key={s.id}>
               {s.title} · {new Date(s.starts_at).toLocaleDateString(locale)}
             </option>)}
-          </select>
+          </ArkSelect>
         </label>
       </div>
       {!studentId&&<p className="text-muted">{t("firstStudent")}</p>}
@@ -228,33 +229,33 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
           <h3 className="font-semibold">{t("categories")}</h3>
           <p className="text-sm text-muted">{t("categoriesHint")}</p>
           <label>{t("skillArea")}
-            <select aria-label={t("skillAreaAria")} className={inputClass} value={categoryId} onChange={e=>setCategoryId(e.target.value)}>
+            <ArkSelect aria-label={t("skillAreaAria")} className={inputClass} value={categoryId} onChange={e=>setCategoryId(e.target.value)}>
               {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            </ArkSelect>
           </label>
           <form className="flex gap-2" onSubmit={saveCategory}>
-            <input aria-label={t("renameSkill")} className={inputClass} value={editCategory}
+            <ArkInput aria-label={t("renameSkill")} className={inputClass} value={editCategory}
               maxLength={80} required onChange={e=>setEditCategory(e.target.value)}/>
-            <button className={actionClass} disabled={busy||!categoryId}>{t("rename")}</button>
+            <ArkButton className={actionClass} disabled={busy||!categoryId}>{t("rename")}</ArkButton>
           </form>
           <form className="flex gap-2" onSubmit={addCategory}>
-            <input aria-label={t("newSkill")} className={inputClass} placeholder={t("skillExample")}
+            <ArkInput aria-label={t("newSkill")} className={inputClass} placeholder={t("skillExample")}
               value={newCategory} maxLength={80} required onChange={e=>setNewCategory(e.target.value)}/>
-            <button className={actionClass} disabled={busy}>{t("addSkill")}</button>
+            <ArkButton className={actionClass} disabled={busy}>{t("addSkill")}</ArkButton>
           </form>
         </div>
         <div className={boxClass}>
           <h3 className="font-semibold">{t("observationTitle")}</h3>
           <form className="space-y-3" onSubmit={addObservation}>
             <label>{t("observation")}
-              <textarea aria-label={t("observation")} className={inputClass}
+              <ArkTextarea aria-label={t("observation")} className={inputClass}
                 placeholder={t("observationPlaceholder")}
                 value={observation} maxLength={5000} required rows={3}
                 onChange={e=>setObservation(e.target.value)}/>
             </label>
-            <button className={actionClass} disabled={busy||!studentId||!categoryId}>
+            <ArkButton className={actionClass} disabled={busy||!studentId||!categoryId}>
               {t("saveVerified")}
-            </button>
+            </ArkButton>
           </form>
         </div>
       </div>
@@ -268,45 +269,45 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
               {note.verified_at?t("verified"):t("unverified")}</p>
             <div className="flex gap-2 mt-2">
               {note.source==="agent"&&!note.verified_at&&
-                <button type="button" className={actionClass} disabled={busy} onClick={()=>void approve(note.id)}>{t("approve")}</button>}
-              <button type="button" className="underline text-sm" onClick={()=>{
+                <ArkButton type="button" className={actionClass} disabled={busy} onClick={()=>void approve(note.id)}>{t("approve")}</ArkButton>}
+              <ArkButton type="button" className="underline text-sm" onClick={()=>{
                 setEditObservationId(note.id);setEditObservationText(note.observation);
-              }}>{t("editObservation")}</button>
+              }}>{t("editObservation")}</ArkButton>
             </div>
             {editObservationId===note.id&&<form className="space-y-2 mt-2" onSubmit={saveObservation}>
-              <textarea aria-label={t("editObservationAria")} className={inputClass} maxLength={5000}
+              <ArkTextarea aria-label={t("editObservationAria")} className={inputClass} maxLength={5000}
                 value={editObservationText} required onChange={e=>setEditObservationText(e.target.value)}/>
-              <button className={actionClass} disabled={busy}>{t("saveCorrection")}</button>
-              <button type="button" className="px-3" onClick={()=>setEditObservationId("")}>{t("cancel")}</button>
+              <ArkButton className={actionClass} disabled={busy}>{t("saveCorrection")}</ArkButton>
+              <ArkButton type="button" className="px-3" onClick={()=>setEditObservationId("")}>{t("cancel")}</ArkButton>
             </form>}
           </li>)}</ul>}
       </div>
       <div className={boxClass}>
         <h3 className="font-semibold">{t("materials")}</h3>
         <p className="text-sm text-muted">{t("materialsHint")}</p>
-        <button type="button" className="underline text-sm" disabled={busy}
+        <ArkButton type="button" className="underline text-sm" disabled={busy}
           onClick={()=>void refreshMaterials().catch(e=>setError(String(e)))}>
           {t("refreshMaterials")}
-        </button>
+        </ArkButton>
         <form className="grid grid-cols-1 gap-2 md:grid-cols-2" onSubmit={addLink}>
           <label>{t("material")}
-            <select aria-label={t("material")} className={inputClass} value={materialId}
+            <ArkSelect aria-label={t("material")} className={inputClass} value={materialId}
               onChange={e=>setMaterialId(e.target.value)} required>
               {!materials.length&&<option value="">{t("materialEmpty")}</option>}
               {materials.map(m=><option key={m.id} value={m.id}>{m.title} · {m.kind}</option>)}
-            </select>
+            </ArkSelect>
           </label>
           <label>{t("attachTo")}
-            <select aria-label={t("attachTo")} className={inputClass} value={target}
+            <ArkSelect aria-label={t("attachTo")} className={inputClass} value={target}
               onChange={e=>setTarget(e.target.value as "student"|"session")}>
               <option value="student">{t("student")}</option>
               {sessionId&&<option value="session">{t("selectedLesson")}</option>}
-            </select>
+            </ArkSelect>
           </label>
-          <div><button className={actionClass}
+          <div><ArkButton className={actionClass}
             disabled={busy||!materialId||!studentId||(target==="session"&&!sessionId)}>
             {t("attachMaterial")}
-          </button></div>
+          </ArkButton></div>
         </form>
         {links.length===0?<p className="text-sm text-muted">{t("noLinks")}</p>:
           <ul className="space-y-3">{links.map(link=>{
@@ -319,19 +320,19 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
                {link.session_id?t("lesson"):t("student")} ·
                {t("revision",{number:link.revision})}</p>
               <div className="flex gap-3">
-                <button type="button" className="text-sm underline" onClick={()=>{
+                <ArkButton type="button" className="text-sm underline" onClick={()=>{
                   setEditLinkId(link.id);setEditMaterialId(link.material_id);
-                }}>{t("reassign")}</button>
-                <button type="button" className="text-sm underline" disabled={busy}
-                  onClick={()=>void unlink(link)}>{t("unlink")}</button>
+                }}>{t("reassign")}</ArkButton>
+                <ArkButton type="button" className="text-sm underline" disabled={busy}
+                  onClick={()=>void unlink(link)}>{t("unlink")}</ArkButton>
               </div>
               {editLinkId===link.id&&<form className="space-y-2 mt-2" onSubmit={saveLink}>
-                <select aria-label={t("replacement")} className={inputClass}
+                <ArkSelect aria-label={t("replacement")} className={inputClass}
                   value={editMaterialId} onChange={e=>setEditMaterialId(e.target.value)}>
                   {materials.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}
-                </select>
-                <button className={actionClass} disabled={busy||!editMaterialId}>{t("saveAssociation")}</button>
-                <button type="button" className="px-3" onClick={()=>setEditLinkId("")}>{t("cancel")}</button>
+                </ArkSelect>
+                <ArkButton className={actionClass} disabled={busy||!editMaterialId}>{t("saveAssociation")}</ArkButton>
+                <ArkButton type="button" className="px-3" onClick={()=>setEditLinkId("")}>{t("cancel")}</ArkButton>
               </form>}
             </li>;
           })}</ul>}

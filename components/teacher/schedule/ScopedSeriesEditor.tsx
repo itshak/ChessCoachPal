@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
@@ -87,25 +88,25 @@ export function ScopedSeriesEditor({slot,learner,onClose}:{slot:Slot;learner:str
   <p><bdi>{learner}</bdi></p>
   <p className="text-sm">{t("help")}</p>
   <fieldset disabled={busy||!!pending||stored} className="grid gap-2 sm:grid-cols-2">
-   <label className="min-w-0">{t("scope")}<select className={input} value={scope} onChange={e=>{setScope(e.target.value as Scope);clear();}}>
+   <label className="min-w-0">{t("scope")}<ArkSelect className={input} value={scope} onChange={e=>{setScope(e.target.value as Scope);clear();}}>
     <option value="this_and_future">{t("future")}</option><option value="entire_series">{t("entire")}</option>
-   </select></label>
-   {scope==="this_and_future"&&<label className="min-w-0">{t("original")}<input className={input} type="date" value={cutoff}
+   </ArkSelect></label>
+   {scope==="this_and_future"&&<label className="min-w-0">{t("original")}<ArkInput className={input} type="date" value={cutoff}
     onChange={e=>{setCutoff(e.target.value);clear();}}/></label>}
-   <label className="min-w-0">{t("through")}<input className={input} type="date" value={through}
+   <label className="min-w-0">{t("through")}<ArkInput className={input} type="date" value={through}
     onChange={e=>{setThrough(e.target.value);clear();}}/></label>
-   <label className="min-w-0">{t("newTime")}<input className={input} type="time" value={time} onChange={e=>{setTime(e.target.value);clear();}}/></label>
-   <label className="min-w-0">{t("newDuration")}<input className={input} type="number" min={15} max={480} value={duration}
+   <label className="min-w-0">{t("newTime")}<ArkInput className={input} type="time" value={time} onChange={e=>{setTime(e.target.value);clear();}}/></label>
+   <label className="min-w-0">{t("newDuration")}<ArkInput className={input} type="number" min={15} max={480} value={duration}
     onChange={e=>{setDuration(e.target.value);clear();}}/></label>
-   <label className="min-w-0">{t("newWeekday")}<select className={input} value={weekday}
+   <label className="min-w-0">{t("newWeekday")}<ArkSelect className={input} value={weekday}
     onChange={e=>{setWeekday(e.target.value);clear();}}>
     <option value="">{t("keepWeekday")}</option>
     {Array.from({length:7},(_,i)=><option key={i} value={i}>
      {weekdayFormat.format(new Date(Date.UTC(2023,0,1+i,12)))}
     </option>)}
-   </select></label>
+   </ArkSelect></label>
    {weekday&&<p className="text-sm">{t("weekdayHelp")}</p>}
-   <button type="button" className="text-primary underline" onClick={()=>void check()}>{t("review")}</button>
+   <ArkButton type="button" className="text-primary underline" onClick={()=>void check()}>{t("review")}</ArkButton>
   </fieldset>
   {review&&<div className="space-y-2">
    <p role="status">{t("reviewCounts",{from:review.receipt.cutoff,to:review.receipt.reviewThrough,
@@ -125,13 +126,13 @@ export function ScopedSeriesEditor({slot,learner,onClose}:{slot:Slot;learner:str
      </div>
     </section>)}
    </section>}
-   <label className="flex gap-2"><input type="checkbox" checked={approve} disabled={busy||!!pending}
+   <label className="flex gap-2"><ArkInput type="checkbox" checked={approve} disabled={busy||!!pending}
     onChange={e=>setApprove(e.target.checked)}/>{t("confirm")}</label>
-   <button type="button" className="text-primary underline" disabled={busy||!approve}
-    onClick={()=>void save()}>{t(pending?"retry":"save")}</button>
+   <ArkButton type="button" className="text-primary underline" disabled={busy||!approve}
+    onClick={()=>void save()}>{t(pending?"retry":"save")}</ArkButton>
   </div>}
   {stored&&<p role="status">{t("saved")}</p>}
   {issue&&<p role="alert">{issue}</p>}
-  <button type="button" className="text-primary underline" disabled={busy||!!pending} onClick={onClose}>{t("close")}</button>
+  <ArkButton type="button" className="text-primary underline" disabled={busy||!!pending} onClick={onClose}>{t("close")}</ArkButton>
  </section>;
 }

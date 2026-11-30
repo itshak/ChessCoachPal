@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton} from "@/components/ui/ark-controls";
 import {useSyncExternalStore} from "react";
 import {messagesFor} from "@/i18n/messages";
 import {
@@ -64,7 +65,7 @@ export default function GlobalError({
           <p style={{ color: "#BBC0D0", marginBottom: "1.5rem" }}>
             {t.errorIntro}
           </p>
-          <button
+          <ArkButton
             onClick={() => reset()}
             style={{
               background: "#58418F",
@@ -78,7 +79,7 @@ export default function GlobalError({
             }}
           >
             {t.tryAgain}
-          </button>
+          </ArkButton>
         </div>
       </body>
     </html>

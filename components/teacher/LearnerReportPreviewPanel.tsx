@@ -1,5 +1,7 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
+import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useId,useState,useSyncExternalStore,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {localeDetails,locales,supportedLocale} from "@/i18n/locales";
@@ -152,36 +154,35 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
   const action="w-fit max-w-full rounded border border-border px-3 py-2 text-sm";
   const control="min-w-0 w-full rounded border border-border bg-background px-2 py-1 text-foreground";
   return (
-    <details className="mb-6 rounded-lg border border-border p-4">
-      <summary className="cursor-pointer font-semibold">{t("title")}</summary>
+    <Disclosure className="mb-6 rounded-lg border border-border p-4" triggerClassName="cursor-pointer font-semibold" label={<>{t("title")}</>}>
       <p id={id+"-help"} className="mt-2 text-sm text-muted">{t("noSharing")}</p>
       {workplaces.length===0?<p className="mt-2 text-sm text-muted">{t("noWorkplaces")}</p>:(
         <form className="mt-3" onSubmit={preview} onChange={reset} aria-describedby={id+"-help"} aria-busy={pending}>
           <fieldset className="grid min-w-0 gap-3 sm:grid-cols-2" disabled={!ready||pending||saveUncertain||reportActionPending}>
             <label className="grid min-w-0 gap-1 text-sm">
               {t("workplace")}
-              <select name="workplaceId" defaultValue="" required className={control}>
+              <ArkSelect name="workplaceId" defaultValue="" required className={control}>
                 <option value="" disabled>{t("chooseWorkplace")}</option>
                 {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
+              </ArkSelect>
             </label>
             <label className="grid min-w-0 gap-1 text-sm">
               {t("outputLanguage")}
-              <select name="outputLocale" defaultValue={appLocale} className={control}>
+              <ArkSelect name="outputLocale" defaultValue={appLocale} className={control}>
                 {locales.map(locale=><option key={locale} value={locale}>{localeDetails[locale].name}</option>)}
-              </select>
+              </ArkSelect>
             </label>
             <label className="grid min-w-0 gap-1 text-sm">
               {t("from")}
-              <input type="date" name="from" required className={control}/>
+              <ArkInput type="date" name="from" required className={control}/>
             </label>
             <label className="grid min-w-0 gap-1 text-sm">
               {t("to")}
-              <input type="date" name="to" required className={control}/>
+              <ArkInput type="date" name="to" required className={control}/>
             </label>
-            <button type="submit" className="w-fit max-w-full rounded border border-border px-3 py-2 text-sm">
+            <ArkButton type="submit" className="w-fit max-w-full rounded border border-border px-3 py-2 text-sm">
               {pending?t("loading"):t("review")}
-            </button>
+            </ArkButton>
           </fieldset>
         </form>
       )}
@@ -208,25 +209,25 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {filters&&result?.candidate.records.length&&!receipt&&!approval&&!saved?(
-          <button type="button" className={action} disabled={!ready||pending} onClick={reviewForSave}>
+          <ArkButton type="button" className={action} disabled={!ready||pending} onClick={reviewForSave}>
            {t("reviewToSave")}
-          </button>
+          </ArkButton>
         ):null}
         {approval&&approval.bound.candidate.records.length>0&&(
-          <button type="button" className={action} disabled={!ready||pending} onClick={saveReviewed}>
+          <ArkButton type="button" className={action} disabled={!ready||pending} onClick={saveReviewed}>
            {error==="retrySave"?t("retrySaveAction"):t("approveSave")}
-          </button>
+          </ArkButton>
         )}
         {approval&&!saveUncertain&&(
-          <button type="button" className={action} disabled={!ready||pending}
-            onClick={()=>{setApproval(null);setError(null);}}>{t("cancelApproval")}</button>
+          <ArkButton type="button" className={action} disabled={!ready||pending}
+            onClick={()=>{setApproval(null);setError(null);}}>{t("cancelApproval")}</ArkButton>
         )}
         {receipt&&receipt.publicationId!==saved?.publicationId&&(
-          <button type="button" className={action} disabled={!ready||pending} onClick={()=>openSaved(receipt.publicationId)}>
+          <ArkButton type="button" className={action} disabled={!ready||pending} onClick={()=>openSaved(receipt.publicationId)}>
            {t("reopen")}
-          </button>
+          </ArkButton>
         )}
-        <button type="button" className={action} disabled={!ready||pending||saveUncertain||reportActionPending} onClick={loadSaved}>{t("loadSaved")}</button>
+        <ArkButton type="button" className={action} disabled={!ready||pending||saveUncertain||reportActionPending} onClick={loadSaved}>{t("loadSaved")}</ArkButton>
       </div>
       {lifecycleReceipt&&<p role="status" className="mt-3 text-sm font-semibold">
         {lifecycleText(lifecycleReceipt.status==="revoked"?"revoked":"superseded")}
@@ -247,12 +248,12 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
                 time:saveDate.format(new Date(row.approvedAt)),
                 language:localeDetails[row.outputLocale].name,state:t(`reportStates.${row.status}`),
               });
-              return <li key={row.publicationId}><button type="button" className={action}
-                disabled={!ready||pending||saveUncertain||reportActionPending} onClick={()=>openSaved(row.publicationId)}>{label}</button></li>;
+              return <li key={row.publicationId}><ArkButton type="button" className={action}
+                disabled={!ready||pending||saveUncertain||reportActionPending} onClick={()=>openSaved(row.publicationId)}>{label}</ArkButton></li>;
             })}
           </ul>
         </div>
       )}
-    </details>
+    </Disclosure>
   );
 }

@@ -1,9 +1,10 @@
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import {StudentDirectoryScroll} from "./StudentDirectoryScroll";
 import { Card } from "@/components/ui/card";
-import { AddStudentForm } from "@/components/teacher/AddStudentForm";
+import { AddStudentDialog } from "@/components/teacher/AddStudentForm";
 import { ageFromBirthdate } from "@/lib/students";
 import {teacherStudentsRoster} from "@/lib/server/student-profile-service";
 import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
@@ -47,7 +48,6 @@ export async function StudentDirectory({
     return "/students" + (q.size ? "?" + q.toString() : "");
   };
   const clearHref=showArchived ? "/students?show=archived" : "/students";
-  const addHref=filterHref(showArchived)+(filterHref(showArchived).includes("?")?"&":"?")+"add=1";
   const detailHref = (id: string) => filterHref(showArchived).replace("/students", `/students/${id}`);
   // The roster opts into selected workplace context; global identity
   // choosers keep their existing unscoped list.
@@ -86,15 +86,13 @@ export async function StudentDirectory({
   ]);
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;
 
-  if(!selectedId && params.add==="1")return <div className="ccp-focused-page space-y-5">
-    <header className="ccp-page-heading"><h1>{t("addButton")}</h1><Link href={filterHref(showArchived)} className="ccp-quiet-action">{common("back")}</Link></header>
-    <AddStudentForm returnHref={filterHref(showArchived)}/>
-  </div>;
+  const canAdd=!selectedId&&!showArchived;
+  const emptyCreate=canAdd&&!query&&!rosterError&&students.length===0;
   return (
     <div>
       <div className="ccp-page-heading mb-4">
         {selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold">{t("title")}</h1>}
-        {!selectedId && !showArchived && <Link href={addHref} data-testid="add-student-open" className="ccp-primary-action">{t("addButton")}</Link>}
+        {canAdd&&!emptyCreate&&<AddStudentDialog returnHref={filterHref(false)} initialOpen={params.add==="1"}/>}
         <p className="text-xs text-muted mt-2">
           {showArchived ? (
             <Link href={filterHref(false)} className="text-primary font-semibold">
@@ -112,12 +110,12 @@ export async function StudentDirectory({
       </div>
 
       <form action="/students" method="get" role="search" className="mb-4 flex flex-wrap items-end gap-2">
-        {showArchived && <input type="hidden" name="show" value="archived" />}
+        {showArchived && <ArkInput type="hidden" name="show" value="archived" />}
         <label className="min-w-0 flex-1 text-sm font-medium">
           {t("search")}
-          <input name="q" type="search" key={query} defaultValue={query} maxLength={80} dir="auto" className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-base" />
+          <ArkInput name="q" type="search" key={query} defaultValue={query} maxLength={80} dir="auto" className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-base" />
         </label>
-        <button type="submit" className="min-h-11 rounded-lg border border-border px-4 font-semibold text-primary">{common("search")}</button>
+        <ArkButton type="submit" className="min-h-11 rounded-lg border border-border px-4 font-semibold text-primary">{common("search")}</ArkButton>
         {query && <Link href={clearHref} className="min-h-11 content-center px-3 text-primary">{common("cancel")}</Link>}
       </form>
 
@@ -132,13 +130,8 @@ export async function StudentDirectory({
       <div className="min-w-0">
         <div className="min-w-0">
           {rosterError ? null : !students.length ? (
-            <Card className="ccp-empty-state text-muted py-5">
-              <p className="text-lg">
-                {query ? common("noResults") : showArchived ? t("noArchived") : t("noStudents")}
-              </p>
-              {!showArchived && !query && (
-                <p className="text-sm">{t("addFirst")}</p>
-              )}
+            emptyCreate?<AddStudentDialog empty returnHref={filterHref(false)} initialOpen={params.add==="1"}/>:<Card className="ccp-empty-state text-muted py-5">
+              <p className="text-lg">{query ? common("noResults") : showArchived ? t("noArchived") : t("noStudents")}</p>
             </Card>
           ) : (
             <StudentDirectoryScroll ownerId={user.id} scopeKey={JSON.stringify([workplaceId,showArchived,query])}>

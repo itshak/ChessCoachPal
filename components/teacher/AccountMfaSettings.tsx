@@ -1,5 +1,6 @@
 "use client";
 
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useCallback,useEffect,useMemo,useState} from "react";
@@ -122,31 +123,31 @@ export function AccountMfaSettings(){
   {ready&&!enrollment&&<div className="space-y-3">
    {verified.length===0?<div className="space-y-2">
     <p className="text-sm">{t("notEnabled")}</p>
-    <button type="button" onClick={()=>void enable()} disabled={busy}
+    <ArkButton type="button" onClick={()=>void enable()} disabled={busy}
      className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
      {t("enable")}
-    </button>
+    </ArkButton>
    </div>:<>
     <p className="text-sm">{t("enabled",{count:verified.length})}</p>
     <p className="text-xs text-muted">
      {t("removeGuidance")}
     </p>
     <label className="block text-sm">{t("removalCode")}
-     <input type="text" inputMode="numeric" autoComplete="one-time-code"
+     <ArkInput type="text" inputMode="numeric" autoComplete="one-time-code"
       pattern="[0-9]{6}" maxLength={6} value={code}
       onChange={e=>setCode(e.target.value.replace(/\D/g,""))}
       placeholder="000000"
       className="mt-1 w-full max-w-44 rounded-md border border-border bg-background px-3 py-2"/>
     </label>
-    {verified.map(factor=><button type="button" key={factor.id}
+    {verified.map(factor=><ArkButton type="button" key={factor.id}
      disabled={busy} onClick={()=>void disable(factor.id)}
      className="me-2 rounded-md border border-border px-3 py-2 text-sm disabled:opacity-50">
      {t("removeFactor",{name:factor.friendly_name||t("authenticator")})}
-    </button>)}
-    <button type="button" onClick={()=>void enable()} disabled={busy}
+    </ArkButton>)}
+    <ArkButton type="button" onClick={()=>void enable()} disabled={busy}
      className="rounded-md border border-primary px-4 py-2 text-sm text-primary disabled:opacity-50">
      {t("addBackup")}
-    </button>
+    </ArkButton>
    </>}
   </div>}
   {enrollment&&<div className="space-y-3">
@@ -160,22 +161,22 @@ export function AccountMfaSettings(){
    <code aria-label={t("setupSecret")}
     className="block break-all rounded-md border border-border p-3 text-sm">{enrollment.secret}</code>
    <label className="block text-sm">{t("sixDigit")}
-    <input type="text" inputMode="numeric" autoComplete="one-time-code"
+    <ArkInput type="text" inputMode="numeric" autoComplete="one-time-code"
      pattern="[0-9]{6}" maxLength={6} value={code}
      onChange={e=>setCode(e.target.value.replace(/\D/g,""))}
      placeholder="000000"
      className="mt-1 w-full max-w-44 rounded-md border border-border bg-background px-3 py-2"/>
    </label>
    <div className="flex gap-2">
-    <button type="button" onClick={()=>void verify()}
+    <ArkButton type="button" onClick={()=>void verify()}
      disabled={busy||code.length!==6}
      className="rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
      {t("verify")}
-    </button>
-    <button type="button" onClick={()=>void cancel()} disabled={busy}
+    </ArkButton>
+    <ArkButton type="button" onClick={()=>void cancel()} disabled={busy}
      className="rounded-md border border-border px-4 py-2 text-sm disabled:opacity-50">
      {t("cancel")}
-    </button>
+    </ArkButton>
    </div>
   </div>}
  </section>;
