@@ -207,7 +207,7 @@ def compile_source():
     if sha(text)!=BASE_HASH:
         raise RuntimeError("pinned predecessor digest changed")
     base=entries(BASE,"baseline")
-    found={p.name for p in HERE.glob("*.sql") if p.name not in ("assembled-draft.sql","assembled-successor.sql")}
+    found={p.name for p in HERE.glob("*.sql") if p.name not in ("assembled-draft.sql","assembled-successor.sql","synthetic-acceptance.sql")}
     if found!=set(FRAGMENTS):
         raise RuntimeError(f"fragment inventory mismatch: extra={sorted(found-set(FRAGMENTS))} missing={sorted(set(FRAGMENTS)-found)}")
     candidate=[e for name in FRAGMENTS for e in entries(HERE/name,name)]
