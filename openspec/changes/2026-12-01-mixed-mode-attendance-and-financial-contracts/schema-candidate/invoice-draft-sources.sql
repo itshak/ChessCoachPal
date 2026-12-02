@@ -31,6 +31,15 @@ GRANT SELECT ON public.invoice_draft_sources TO authenticated,service_role;
 CREATE FUNCTION public.ccp_coaching_invoice_draft_source_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $draft_source_guard$
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+  IF NEW.source_hash IS DISTINCT FROM public.ccp_coaching_command_hash(NEW.calculation)
+    OR (NEW.promoted_line_id IS NOT NULL AND NOT EXISTS(
+     SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=NEW.teacher_id AND i.invoice_id=NEW.invoice_id
+      AND i.id=NEW.promoted_line_id AND i.display_amount_minor=NEW.display_amount_minor)) THEN
+   RAISE EXCEPTION 'RESTORED_DRAFT_SOURCE_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+ END IF;
  IF TG_OP='DELETE' THEN
   IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id) OR
    public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;

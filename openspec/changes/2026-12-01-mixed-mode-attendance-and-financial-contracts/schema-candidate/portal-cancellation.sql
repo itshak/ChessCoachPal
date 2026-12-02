@@ -16,6 +16,16 @@ CREATE FUNCTION public.ccp_coaching_contact_report_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $contact_report_guard$
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+  IF NEW.status_origin='contact_reported' AND NOT EXISTS(
+   SELECT 1 FROM public.portal_access_grants g JOIN public.teaching_sessions s
+    ON s.teacher_id=g.teacher_id AND s.workplace_id=g.workplace_id
+   WHERE g.teacher_id=NEW.teacher_id AND g.id=NEW.reported_grant_id AND g.contact_id=NEW.reported_contact_id
+    AND g.student_id=NEW.student_id AND s.id=NEW.session_id AND 'cancel'=ANY(g.permissions)) THEN
+   RAISE EXCEPTION 'RESTORED_CONTACT_REPORT_SCOPE_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+ END IF;
  IF NEW.status_origin='contact_reported' THEN
   IF coalesce(auth.role(),'')<>'service_role' OR NOT EXISTS(
    SELECT 1 FROM public.portal_access_grants g JOIN public.teaching_sessions s

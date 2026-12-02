@@ -79,6 +79,7 @@ DECLARE v public.compensation_agreement_versions%ROWTYPE; a public.compensation_
  s public.teaching_sessions%ROWTYPE; original public.financial_obligations%ROWTYPE;
  v_day date; v_end date; v_closed date; v_key text;
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
  IF NEW.kind='adjustment' THEN
   SELECT * INTO original FROM public.financial_obligations WHERE id=NEW.adjusts_obligation_id AND teacher_id=NEW.teacher_id;

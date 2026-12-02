@@ -90,3 +90,5 @@ database are unchanged.
 ### 2026-12-03 construction checkpoint (not acceptance)
 
 The separate `construction/2026-12-03-coaching-schema-successor` ref contains direct source edits for isolated CI ports, a deterministic CSV fixture, a transaction-bound recovery context, closed erasure inventory, FK ordering, owner-bound replay, fresh-root restore and exact readback. A synthetic round-trip test covers populated-target rejection, owner scope, replay and forged GUC rejection. No tests have been run on this checkpoint. The generated draft and assembly-review JSON have deliberately not been regenerated. Do not run or merge this ref as if it were an accepted successor: retained recovery triggers, full inventory, provider/Auth/Storage reconciliation, shared API/UI/MCP callers and final evidence remain incomplete.
+
+Manual dispatch on the named construction branch compiles twice and checks exact hashes before disposable SQL installation; normal PRs still require byte-identical committed assembly. The generated draft is not release acceptance. Full runtime integration and independent recovery remain open.

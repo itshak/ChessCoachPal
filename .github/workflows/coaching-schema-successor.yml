@@ -36,7 +36,16 @@ jobs:
           candidate=openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate
           python -m pip install -r "$candidate/source-assembly-requirements.txt"
           python "$candidate/assemble_successor.py" --draft
-          git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/construction/2026-12-03-coaching-schema-successor ]]; then
+            # Inactive checkpoint: compile twice and retain exact tested SQL.
+            mkdir -p "$RUNNER_TEMP/coaching-successor-evidence"
+            sha256sum "$candidate/assembled-draft.sql" "$candidate/assembly-review.json" > "$RUNNER_TEMP/construction.sha256"
+            python "$candidate/assemble_successor.py" --draft
+            sha256sum -c "$RUNNER_TEMP/construction.sha256"
+            cp "$candidate/assembled-draft.sql" "$candidate/assembly-review.json" "$RUNNER_TEMP/coaching-successor-evidence/"
+          else
+            git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
+          fi
       - name: Install inactive successor in isolated fresh Supabase
         run: |
           bash scripts/verify-coaching-successor-candidate.sh

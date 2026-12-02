@@ -87,6 +87,22 @@ REVOKE ALL ON FUNCTION public.ccp_successor_erasure_tables() FROM PUBLIC,anon,au
 
 -- Only classified relations may be mutated. Order the explicit scope using
 -- actual immediate FK edges; deferrable NO ACTION edges remain checked.
+CREATE FUNCTION public.ccp_successor_assert_recovery_inventory()
+RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $inventory$
+DECLARE missing text[];
+BEGIN
+ SELECT array_agg(c.relname::text ORDER BY c.relname) INTO missing
+ FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+ JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='teacher_id' AND a.attnum>0 AND NOT a.attisdropped
+ WHERE n.nspname='public' AND c.relkind IN ('r','p')
+ AND c.relname::text<>ALL(public.ccp_successor_erasure_tables()||ARRAY[
+ 'teacher_entitlement_state','platform_billing_events','ccp_successor_backup_restore_receipts',
+ 'ccp_teacher_account_erasure_requests','ccp_successor_recovery_contexts']);
+ IF missing IS NOT NULL THEN RAISE EXCEPTION 'RECOVERY_UNCLASSIFIED_OWNER_RELATIONS:%',missing USING ERRCODE='55000'; END IF;
+END;
+$inventory$;
+REVOKE ALL ON FUNCTION public.ccp_successor_assert_recovery_inventory() FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION public.ccp_successor_recovery_order(p_tables text[],p_delete boolean)
 RETURNS text[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
 AS $recovery_order$
@@ -98,6 +114,7 @@ BEGIN
   EXISTS(SELECT 1 FROM unnest(p_tables) t WHERE NOT t=ANY(public.ccp_successor_erasure_tables())) THEN
   RAISE EXCEPTION 'RECOVERY_RELATION_SET_INVALID' USING ERRCODE='22023';
  END IF;
+ PERFORM public.ccp_successor_assert_recovery_inventory();
  FOREACH candidate IN ARRAY remaining LOOP
   IF to_regclass(format('public.%I',candidate)) IS NULL THEN
    RAISE EXCEPTION 'RECOVERY_RELATION_MISSING:%',candidate USING ERRCODE='55000';
@@ -253,8 +270,8 @@ DECLARE
  v_tables jsonb:='{}'::jsonb;
  v_result jsonb;
 BEGIN
- IF NOT ((coalesce(auth.role(),'')='authenticated' AND p_owner IS NOT NULL AND p_owner=auth.uid())
-  OR public.ccp_successor_recovery_active(p_owner,'restore')) THEN
+ IF NOT coalesce((auth.role()='authenticated' AND p_owner=auth.uid())
+  OR public.ccp_successor_recovery_active(p_owner,'restore'),false) THEN
   RAISE EXCEPTION 'BACKUP_OWNER_AUTH_REQUIRED' USING ERRCODE='42501';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=p_owner) THEN
@@ -294,6 +311,7 @@ BEGIN
     'SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY %s),''[]''::jsonb) FROM public.%I t WHERE t.teacher_id=$1',
     v_order,v_table) INTO v_rows USING p_owner;
   END IF;
+  IF jsonb_array_length(v_rows)>20000 THEN RAISE EXCEPTION 'BACKUP_ROW_LIMIT:%',v_table USING ERRCODE='54000'; END IF;
   v_tables:=jsonb_set(v_tables,ARRAY[v_table],coalesce(v_rows,'[]'::jsonb),true);
  END LOOP;
  SELECT jsonb_build_object('display_name',t.display_name)
@@ -528,24 +546,6 @@ ALTER TABLE public.ccp_teacher_account_erasure_receipts ENABLE ROW LEVEL SECURIT
 REVOKE ALL ON TABLE public.ccp_teacher_account_erasure_receipts
  FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE OR REPLACE FUNCTION public.ccp_coaching_immutable_guard()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,pg_temp AS $immutable_guard$
-BEGIN
- IF TG_OP='DELETE'
-  AND coalesce(auth.role(),'')='service_role'
-  AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN
-  RETURN OLD;
- END IF;
- IF TG_OP='DELETE' AND NOT EXISTS(
-  SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id
- ) THEN RETURN OLD; END IF;
- RAISE EXCEPTION 'COACHING_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
-END;
-$immutable_guard$;
-REVOKE ALL ON FUNCTION public.ccp_coaching_immutable_guard()
- FROM PUBLIC,anon,authenticated,service_role;
-
 CREATE FUNCTION public.ccp_teacher_account_erasure_request(
  p_request_id uuid,p_confirmed boolean,p_confirmation text
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -588,6 +588,7 @@ BEGIN
  IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR coalesce(auth.role(),'')<>'service_role' OR p_owner IS NULL OR p_request_id IS NULL THEN
   RAISE EXCEPTION 'TRUSTED_ERASURE_SERVICE_REQUIRED' USING ERRCODE='42501';
  END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(p_owner::text,0));
  SELECT result INTO v_result FROM public.ccp_teacher_account_erasure_receipts
  WHERE request_id=p_request_id AND owner_binding=public.ccp_coaching_command_hash(jsonb_build_array(p_owner,p_request_id));
  IF FOUND THEN RETURN v_result||jsonb_build_object('replayed',true); END IF;
@@ -651,146 +652,11 @@ ALTER TABLE public.ccp_teacher_account_erasure_receipts ENABLE ROW LEVEL SECURIT
 REVOKE ALL ON TABLE public.ccp_teacher_account_erasure_receipts
  FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE OR REPLACE FUNCTION public.ccp_coaching_immutable_guard()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,pg_temp AS $immutable_guard$
-BEGIN
- IF TG_OP='DELETE'
-  AND coalesce(auth.role(),'')='service_role'
-  AND current_setting('ccp.account_erasure_teacher',true)=OLD.teacher_id::text THEN
-  RETURN OLD;
- END IF;
- IF TG_OP='DELETE' AND NOT EXISTS(
-  SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id
- ) THEN RETURN OLD; END IF;
- RAISE EXCEPTION 'COACHING_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
-END;
-$immutable_guard$;
-REVOKE ALL ON FUNCTION public.ccp_coaching_immutable_guard()
- FROM PUBLIC,anon,authenticated,service_role;
-
-CREATE FUNCTION public.ccp_teacher_account_erasure_request(
- p_request_id uuid,p_confirmed boolean,p_confirmation text
-) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,pg_temp AS $erasure_request$
-DECLARE v_owner uuid:=auth.uid();
- v_prior public.ccp_teacher_account_erasure_requests%ROWTYPE;
-BEGIN
- IF coalesce(auth.role(),'')<>'authenticated' OR v_owner IS NULL THEN
-  RAISE EXCEPTION 'ERASURE_OWNER_AUTH_REQUIRED' USING ERRCODE='42501';
- END IF;
- IF p_request_id IS NULL OR p_confirmed IS DISTINCT FROM true
-  OR p_confirmation IS DISTINCT FROM 'DELETE MY ACCOUNT' THEN
-  RAISE EXCEPTION 'ERASURE_CONFIRMATION_REQUIRED' USING ERRCODE='22023';
- END IF;
- PERFORM public.ccp_coaching_lock_owner(v_owner);
- SELECT * INTO v_prior FROM public.ccp_teacher_account_erasure_requests
- WHERE teacher_id=v_owner AND request_id=p_request_id;
- IF FOUND THEN RETURN jsonb_build_object('requestId',p_request_id,'replayed',true); END IF;
- INSERT INTO public.ccp_teacher_account_erasure_requests(teacher_id,request_id)
- VALUES(v_owner,p_request_id);
- RETURN jsonb_build_object('requestId',p_request_id,'replayed',false);
-END;
-$erasure_request$;
-REVOKE ALL ON FUNCTION public.ccp_teacher_account_erasure_request(uuid,boolean,text)
- FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_teacher_account_erasure_request(uuid,boolean,text)
- TO authenticated;
-
-CREATE FUNCTION public.ccp_teacher_account_erase(
- p_owner uuid,p_request_id uuid
-) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,auth,pg_temp AS $erase_account$
-DECLARE
- v_table text;
- v_lot uuid;
- v_count integer;
- v_counts jsonb:='{}'::jsonb;
- v_result jsonb;
-BEGIN
- IF coalesce(auth.role(),'')<>'service_role' OR p_owner IS NULL OR p_request_id IS NULL THEN
-  RAISE EXCEPTION 'TRUSTED_ERASURE_SERVICE_REQUIRED' USING ERRCODE='42501';
- END IF;
- SELECT result INTO v_result FROM public.ccp_teacher_account_erasure_receipts
- WHERE request_id=p_request_id;
- IF FOUND THEN RETURN v_result||jsonb_build_object('replayed',true); END IF;
- PERFORM public.ccp_coaching_lock_owner(p_owner);
- IF NOT EXISTS(SELECT 1 FROM public.ccp_teacher_account_erasure_requests
-   WHERE teacher_id=p_owner AND request_id=p_request_id FOR UPDATE) THEN
-  RAISE EXCEPTION 'OWNER_ERASURE_REQUEST_REQUIRED' USING ERRCODE='42501';
- END IF;
- PERFORM set_config('ccp.account_erasure_teacher',p_owner::text,true);
- SET CONSTRAINTS ALL DEFERRED;
-
- -- Explicit reverse dependency order for successor rows. Do not replace this
- -- list with an unconstrained catalog loop: immutable source evidence,
- -- provider checkout attempts, invoice lines, package funding, returns,
- -- debits, and decision pointers have distinct FK semantics.
- FOREACH v_table IN ARRAY ARRAY[
-  'invoice_document_revisions','invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
-  'credit_entitlement_lot_debits','credit_redemption_returns',
-  'credit_redemptions','participant_financial_decision_reversals',
-  'invoice_items','compensation_revenue_evidence','credit_adjustment_events',
-  'financial_reversals','payment_allocations','participant_financial_decisions',
-  'session_financial_terms_snapshots','financial_obligations','received_payments',
-  'invoices','compensation_version_closures','compensation_agreement_components',
-  'compensation_agreement_versions','compensation_agreements',
-  'session_attendance','session_notes','session_participants','teaching_sessions',
-  'lesson_slots','material_teaching_evidence','material_links',
-  'learning_material_relations','chess_games','chess_puzzles','chess_drills',
-  'chess_study_chapters','material_library_memberships','material_library_collections',
-  'student_training_plan_revisions','student_training_plans','assignment_reviews',
-  'assignment_attempts','training_assignments','event_students','events',
-  'portal_event_invitations','portal_access_grants','skill_assessments',
-  'student_federation_memberships','chess_observations','chess_skill_categories',
-  'skill_dimensions','teacher_study_preferences','student_contacts',
-  'student_billing_assignments','group_enrollments','workplace_enrollments',
-  'ccp_historical_attendance_evidence','credit_packages','students','class_groups',
-  'workplaces','billing_accounts','contacts','teacher_settings'
- ] LOOP
-  EXECUTE format('DELETE FROM public.%I WHERE teacher_id=$1',v_table) USING p_owner;
-  GET DIAGNOSTICS v_count=ROW_COUNT;
-  v_counts:=jsonb_set(v_counts,ARRAY[v_table],to_jsonb(v_count),true);
- END LOOP;
-
- -- Lots have immediate self-FKs, so delete leaves before their source/origin
- -- rows. A cycle or unexpected provenance edge fails closed.
- LOOP
-  SELECT l.id INTO v_lot FROM public.credit_entitlement_lots l
-  WHERE l.teacher_id=p_owner
-    AND NOT EXISTS(SELECT 1 FROM public.credit_entitlement_lots child
-      WHERE child.teacher_id=p_owner AND
-       (child.origin_lot_id=l.id OR child.source_lot_id=l.id))
-  ORDER BY l.created_at DESC,l.id LIMIT 1;
-  EXIT WHEN NOT FOUND;
-  DELETE FROM public.credit_entitlement_lots WHERE teacher_id=p_owner AND id=v_lot;
-  GET DIAGNOSTICS v_count=ROW_COUNT;
-  v_counts:=jsonb_set(v_counts,'{credit_entitlement_lots}',
-    to_jsonb(coalesce((v_counts->>'credit_entitlement_lots')::integer,0)+v_count),true);
- END LOOP;
- IF EXISTS(SELECT 1 FROM public.credit_entitlement_lots WHERE teacher_id=p_owner) THEN
-  RAISE EXCEPTION 'ERASURE_CREDIT_LOT_GRAPH_INVALID' USING ERRCODE='23503';
- END IF;
- DELETE FROM public.teachers WHERE id=p_owner;
- IF NOT FOUND THEN RAISE EXCEPTION 'TEACHER_ACCOUNT_NOT_FOUND' USING ERRCODE='23503'; END IF;
- v_result:=jsonb_build_object(
-  'requestId',p_request_id,'ownerDataErased',true,
-  'authPrincipalDeletionRequired',true,'deletedRelations',v_counts
- );
- INSERT INTO public.ccp_teacher_account_erasure_receipts(request_id,result)
- VALUES(p_request_id,v_result);
- RETURN v_result||jsonb_build_object('replayed',false);
-END;
-$erase_account$;
-REVOKE ALL ON FUNCTION public.ccp_teacher_account_erase(uuid,uuid)
- FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.ccp_teacher_account_erase(uuid,uuid) TO service_role;
-
 -- Integration blockers, intentionally fail-closed:
 -- 1. This allowlist must be reconciled with the fully assembled successor's
 --    complete relation/view/trigger inventory. In particular, audit and
 --    protected material-library writers are not inferred from old imports.
--- 2. Restore assumes an existing, empty teacher root and SQL-level FKs. Auth
+-- 2. Restore requires a fresh Auth identity and SQL-level FKs. Auth
 --    metadata, Storage objects, platform subscriptions, and exact schema
 --    fingerprint/recovery-key handling belong to separately authorized
 --    operator procedures; this SQL neither exports nor mutates them.
