@@ -1,43 +1,21 @@
-# Proposed post-freeze schema change-control review
+# Post-freeze change-control request — not a permit
 
-**Status: PROPOSED — not a permit.** ADR-0019 and the repository's schema-freeze guard remain controlling. This document does not authorize candidate DDL, a successor checksum lock, deployment, or any database operation.
+**Status:** PROPOSED. See [pinned source review](source-review.md) and [target design](design.md). The owner requested a single clean schema redesign and no compatibility. This document specifies the requested scope; it does not replace the separate exact-successor ADR-0020 mechanism.
 
-## Source facts confirmed during proposal preparation
+## Required physical design sign-off
 
-- The repository already has a canonical frozen fresh-install baseline and a checked-in SHA-256 lock.
-- Existing canonical teaching truth is `teaching_sessions` + frozen `session_participants` + `session_attendance`; one group occurrence remains one instructor event.
-- Existing compensation source includes effective-dated `compensation_agreements`, roles `coach_earning` / `participant_charge`, models `hourly`, `per_session`, `per_student`, `fixed_period`, and workplace/group/student/exact-session scope.
-- Existing financial source includes obligations, received payments, allocations and reversals.
-- Existing credit source includes `credit_packages`, `credit_redemptions` and `credit_adjustment_events`.
-- Existing session records already have a `location` field; its actual semantics and any default hierarchy must be verified against the exact SQL, types and service callers before proposing a replacement.
+One schema authority must inventory every affected relation, view, trigger, function, ACL, RLS policy, index, generated type, backup/restore/erasure path and caller from the then-current base. Classify each object/field as keep, replace, drop or add; map every agreed persisted requirement to one authoritative relation. Review all remaining active proposals and in-flight schema successors for conflicts. Produce exact proposed types, nullability, defaults, checked enum/shape constraints, owner-leading indexes, FK/action semantics, effective dates, versioning, cancellation and financial source uniqueness, lock order, audit, replay/receipt and privacy rules. Include type-level and database-level field inventory. No speculative duplicate ledger, location catalog or generic expression engine.
 
-## Candidate schema decision requested
+Review decisions explicitly: no legacy compatibility; one native monetary authority and invoice projection; package redemption only from funded/free/explicit granted entitlement by default; one active package coverage decision per participant with exact monetary residual where explicitly approved; unknown attendance/duration/location allowed; canonical group recurrence; role-specific compensation precedence, bounded hybrid/revenue-share/period models; exact package funding provenance and append-only return. These are proposed concrete resolutions, not proof of owner approval for every implementation detail.
 
-Authorize one coordinated post-freeze amendment only if the inventory proves missing durable state for:
-1. Session default delivery mode and per-participant actual delivery mode/provider/attended duration.
-2. Effective location defaults and immutable lesson/participant location snapshots, if existing fields cannot represent the agreed hierarchy without ambiguity.
-3. Hybrid coach compensation as normalized agreement components, if it cannot be safely represented by current agreement models.
-4. Explicit student payment-arrangement type and package deduction units/rules, only where current typed fields and ledgers do not already represent them.
+## Mandatory order
 
-The exact physical diff must include, for every new field/relation: owner, tenant key, composite FK, nullability, allowed values, temporal rules, uniqueness, indexes, RLS, grants, RPC access, generated types, audit/replay, account-erasure and backup/restore semantics. No generic JSON formula engine.
+1. Authorize complete logical/physical design and nominate one schema owner. Pin base and keep prior accepted source ancestry. Do not edit canonical SQL before this design is resolved.
+2. Build ALL approved physical changes in the single fresh baseline `supabase/migrations/20261107000000_chesscoachpal_baseline.sql`, corresponding manifest, generated types, SQL RPC contracts, constraints and fixtures together. Remove obsolete physical objects and compatibility paths in target design. Do not run schema-dependent tests against partial candidate. Do not add per-feature migration.
+3. After entire candidate assembled, execute isolated schema/security/ACL/typed inventory, fresh independent catalog comparisons, SQL invariants/concurrency, synthetic backup and restore checks. Old lock remains active on main; candidate verification must be isolated and must not disable protected CI guard. Record genuine expected failures separately, do not weaken tests.
+4. Implement feature/service/API/MCP/UI/exports against that candidate. If a genuine missed schema requirement emerges, stop feature development, reopen the **same** coordinated design review, assemble complete corrected candidate and repeat schema tests. No separate downstream DDL.
+5. Run complete exact integrated CI, strict schema and parity, security, auth browser/delegated MCP, Compose and restore. Independently review exact candidate commit/tree/digests and evidence. Construct proposed successor lock with distinct verified accepted source commit and both file SHA-256 digests.
+6. Under ADR-0020, separately land `scripts/approved-schema-freeze-successor.json` and numbered reviewed ADR on protected base with old SQL and lock untouched, binding exact previous and successor lock file digests. Integrate that approved base into activation branch; preserve both accepted source ancestors. Base guard reads separate permit; never self-authorize, weaken guard, bypass required checks, or squash away ancestry. Exact post-integration checks must pass before activation merge. Once accepted, freeze schema and forbid unreviewed edits.
+7. Operational cutover remains separate ADR-0017: prefer fresh empty target and no legacy migration; identify exact target, separately authorize deletion/discard scope, verify encrypted off-host backup and independent restore, select retained Auth/Storage/financial/portal data only if explicitly approved, verify clean provision, access and rollback. No live target reset authorized here.
 
-## Non-negotiable constraints
-
-- One canonical baseline and manifest; no per-feature DDL or compatibility layer.
-- No duplicate lesson, attendance, compensation, payment, package or credit ledgers.
-- Do not weaken tenant isolation, least-privilege grants, immutable receipts or financial reversal rules.
-- All schema changes are applied together before schema-dependent test execution or feature implementation.
-- After complete schema and functionality acceptance, issue one reviewed successor schema lock.
-- No automatic production/beta reset. A clean rebuild/reimport is permitted only through separate target-specific ADR-0017 approval and verified off-host recovery.
-
-## Approval and execution sequence
-
-1. Schema authority reviews the gap matrix and approves the exact candidate design.
-2. Candidate branch changes the canonical SQL, manifest, generated types and synthetic fixtures together.
-3. Only after the candidate schema is complete, run full schema/security/tenant/restore/type tests.
-4. Implement shared services, website and MCP parity.
-5. Run full application and exact-head workflows; independently review results.
-6. Create the successor lock from the accepted exact source.
-7. Separately authorize any live cutover/reset after off-host restore and explicit data-retention decisions.
-
-This proposal intentionally leaves the current schema lock untouched. It must not be treated as a schema activation permit.
+Documentation validation and automatically triggered PR CI on unchanged schema are distinct from candidate schema acceptance. No implementation tasks complete from this review.

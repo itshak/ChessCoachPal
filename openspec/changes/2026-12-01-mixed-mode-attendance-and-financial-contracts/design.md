@@ -1,120 +1,72 @@
-# Design: mixed-mode attendance and financial contract reconciliation
+# Target domain and schema design — revised 2026-12-02
 
-**Status:** Candidate logical design for review. Exact physical DDL remains blocked on post-freeze approval and full inventory.
+This is a logical target, not executable DDL. Identifiers below are proposed; the schema owner must approve exact column names, types, constraints, indexes, grants and source dispositions before any edits. [Source review](source-review.md) is pinned to main. Use one relational authority per fact, with typed bounded values; no compatibility fields or arbitrary JSON business rules. JSON snapshots are acceptable only for versioned immutable evidence with a closed validated shape.
 
-## 1. Domain boundaries
+## 1. Teaching context and locations
 
-Keep these facts separate:
+Workplace is an operational context, not a tenant. Keep teacher UUID tenant, one Personal workplace, temporal enrollment and one student across multiple contexts.
 
-| Domain | Canonical fact | Must not be confused with |
-| --- | --- | --- |
-| Coach compensation | Expected/approved amount the workplace or payer owes the coach | Student attendance, invoice receipt, cash received |
-| Student payment arrangement | Agreed basis on which a student/payer is charged | Payment method |
-| Payment transaction | Money actually received and its source/method | Expected earnings or a credit balance |
-| Credit package | Purchased entitlement and its terms | Cash held or coach earnings already earned |
-| Credit redemption | Application of a specified amount of entitlement to one participant in one lesson | An ordinary unpaid invoice |
-| Lesson occurrence | One instructor teaching event and its total duration | Number of students or their separate attendance channels |
-| Participant attendance | One student's status, channel and attended duration | Session's overall venue or instructor duration |
+Proposed reusable location/delivery contract (typed columns or equivalent checked composite, not uncontrolled policy JSON):
+- location kind: physical venue, student home, coach home, online, telephone, other, unspecified;
+- optional bounded display label and physical address; optional remote platform and meeting URL (HTTPS only; never store join secrets as ordinary notes); no geocoding required;
+- default delivery: in_person, video, telephone, hybrid, other, unspecified;
+- nullable default lesson duration, 15–480 minutes, independent of default location.
+- explicit inherit / specified / explicitly unspecified discriminator so clearing an override cannot accidentally revive a lower default. A home-visit label must identify whose home; travel fee is independent, not implied.
+- workplace may also have optional contact reference, notes and operational type if needed, reusing existing Contacts; preserve existing timezone, currency, locale, kind/status and policy. Do not confuse operational type with personal/professional entitlement.
 
-## 2. Mixed delivery and attendance
+Store defaults on workplaces, class_groups, students and where necessary the student's workplace-specific enrollment/default context; avoid duplicating global student identity. Store optional recurrence override on canonical lesson_slots. Resolution: explicit occurrence > recurrence override > group default for group session OR workplace-specific student default then global student default for private session > workplace > unspecified. Group members' personal defaults never override the common group venue. Explicit clear stops fallback. Duration follows the same relevant precedence, with existing product default when no value is set. Resolve location and duration independently. Never require a place, provider, payment agreement or URL for ordinary capture.
 
-### Session-level fields
+Sessions hold planned start/duration and planned location/delivery snapshot with source scope/revision; optional actual start and actual instructor minutes, actual location/delivery snapshot and observed/unknown provenance at close. Do not label scheduled time as independently observed. Allow teacher explicitly to confirm scheduled duration as actual. Historical unknown is valid. A hybrid session can retain a physical location and a remote meeting option. Privacy: exact addresses/links visible to owner only unless an existing explicit resource grant permits that specific session and field. No other participants' locations or channels leak in group portal, published reports, calendar export or MCP summaries.
 
-The session may have a default `delivery_mode`:
-- `in_person`
-- `video`
-- `telephone`
-- `hybrid`
-- `other`
-- `unspecified`
+Replace `is_home_visit` with the typed location contract; inspect all travel fee and schedule consumers before dropping. If a travel charge is retained, model it as a deliberate typed fee component, not a boolean-derived automatic charge. Preserve non-location event fields; events are not lessons.
 
-The existing session `location` remains the occurrence's location/context snapshot. It must not be repurposed to encode each student's channel. A hybrid session can have a physical venue and a video/telephone option simultaneously.
+## 2. Recurrence and actual lessons
 
-### Participant-level fields
+Current lesson_slots are private-student-only; extend the same canonical recurrence relation to represent private or group roster scope (one of student/group; owned workplace; no second schedule table). Stable series root and original workplace civil-date occurrence key remain distinct from actual start. Materialize a group roster once for that occurrence, with existing safe roster correction; do not make one slot/session per learner. Preserve single/future/all edit and skip/cancel/reschedule/makeup semantics, DST ambiguity handling and private-series financial scope. Planned changes never rewrite a completed session, its original attribution or audit. Explicit reviewed reschedule can re-resolve future defaults; show affected occurrences and snapshots. Unknown actual duration is excluded from duration-based earnings until confirmed, never guessed from participant minutes.
 
-Each frozen participant attendance row records:
-- existing attendance `status` (present, late, absent, excused and any already-supported status);
-- nullable `delivery_mode` for actual attendance (`in_person`, `video`, `telephone`, `other`);
-- optional provider label for video/telephone only when explicitly supplied (e.g. Zoom, Teams, phone);
-- optional actual attended minutes, bounded by the lesson's verified elapsed duration;
-- optional participant-specific location note only where the actual location differs and is intentionally recorded.
+## 3. Participant attendance
 
-Rules:
-- An absent or excused participant has no actual delivery mode and zero attended minutes.
-- Present/late participants require a delivery mode when the lesson is closed; a draft may remain incomplete.
-- A session's default mode is a prefill, never proof of actual attendance channel.
-- Changing the participant channel does not change the student's permanent profile or future lesson defaults.
-- The frozen roster and actual attendance are distinct; scheduled participants are not automatically present.
-- A group of five may record two in person, one video, one telephone and one absent without creating five lesson occurrences.
-- Participant-specific attended minutes do not multiply coach duration. Coach hourly earnings use the one canonical session's verified instructor duration.
+Extend session_attendance, not a new attendance ledger. Preserve statuses present, late, absent, excused, student_cancelled, teacher_cancelled and derived unmarked, cancellation notice/initiator and existing observed/restored-unverified make-up evidence. Actual delivery mode: in_person, video, telephone, other, mixed (when one learner changes channel during a session), unknown. Nullable provider label, optional actual attended minutes and optional private location note; no requirement to store addresses for each remote learner. For present/late, allow explicit unknown and null minutes; never obstruct ordinary close when channel/duration genuinely unknown. Prefill a planned mode only as a suggestion; one explicit teacher attestation may apply it to selected participants. Non-attending/cancelled status has no actual mode and zero minutes (unmarked has no decision at all). Reject impossible combinations, negative minutes, or attended minutes above known instructor elapsed minutes. Late arrival/early departure can be captured by actual minutes; exact arrival/departure timestamps are optional if needed, not a second duration authority.
 
-## 3. Location defaults and historical snapshots
+Extend existing attendance and session amendment audit, roster-removal evidence, expected revision, receipts and finance guards to include every new field. Corrections impacting financial amount, eligibility or coverage require explicit reversal/reapproval in the same reviewed workflow; non-financial channel corrections need not change money. Direct RPC and batch/combined-material close must enforce the same rules as individual writes. Restored/unverified historical evidence cannot cause new financial posting by inference.
 
-Resolve a suggested lesson location using this precedence:
-1. explicit location on the lesson occurrence;
-2. group-specific default for a group session;
-3. student-specific default for an individual lesson;
-4. workplace default;
-5. unspecified.
+## 4. Agreement and payment-arrangement model
 
-Where a group includes participants with different actual channels or locations, preserve the session venue and each participant's actual attendance context separately. The effective location and delivery values used for a completed occurrence are snapshots. Later edits to workplace, group or student defaults must not rewrite completed lessons.
+Reuse effective-dated compensation_agreements as agreement header, with role, owned counterparty, workplace, disjoint optional student/group/private-series/exact session scope, valid civil dates, immutable approved version and status. Preserve exact participant sponsor and private-series boundaries. Keep native financial obligation snapshot of the exact approved version and evaluated components. Proposed typed child agreement components replace the single model/rate fields where multiple components are required; one component is the normal simple case, not extra UX complexity. Component fields: id, same-owner agreement/version FK, component role/kind, amount in integer currency minor units (or integer basis points for revenue share), currency from agreement, basis, eligibility, period cadence and effective bounds; reject incompatible combinations. A dated new rate is a new revision/effective version, not retroactive reinterpretation of prior work. A free/volunteer agreement explicitly says no coach compensation (zero); no agreement means unknown. Simple private lesson can exist without a payer until teacher explicitly chooses to bill.
 
-Candidate location kinds: named venue/address, online meeting, telephone, student's home, coach's home, other/custom, unspecified. Store only the minimum location/meeting data required for the teacher workflow; do not expose private meeting URLs or addresses to other participants by default. Exact normalized physical location structure and privacy classification must be finalized during the schema inventory.
+Coach components:
+- hourly: verified actual instructor minutes, one occurrence, rounded once per currency;
+- per_session / per_group: same occurrence basis, never multiplied by roster;
+- per_student: explicitly eligible attended participants; no implied learner debt;
+- fixed_period: one approved complete calendar month by default, explicitly bounded alternative salary period only if approved; no invented prorating;
+- hybrid: explicit fixed-period base plus a separately defined hourly/per-session/per-eligible-student extra, with clear eligibility or threshold. Default extras are not all sessions unless agreed. Aggregate same occurrence's applicable extras into one coach earning; immutable component evidence; salary posting is separate period entry. 
+- revenue_share: explicit percentage and independently verified eligible revenue basis, currency, period and counterparties. No circular inference from expected own earnings, no automatic receipt or external settlement. Missing/ambiguous basis blocks posting only, not teaching. Exact basis and supported cadence/threshold cases must be approved before schema finalization.
+- unpaid/volunteer: no financial obligation; retain reason/terms separately.
 
-## 4. Compensation and payment arrangements
+Coach occurrence precedence: approved exact coach override > qualifying private series for that private occurrence or group scope for a group > private-student terms for an individual session > workplace. Do not choose an individual student coach rate for a multi-student group by inference. Fixed salary period persists independently of occurrence overrides; variable extras only when explicit agreement says they coexist. Reject equal-priority overlaps, incompatible currencies or ambiguous scope, preview explicit terms and payer. Resolve local date from session timezone snapshot, not viewer filter.
 
-Reuse `compensation_agreements` and the canonical financial ledger. Verify current fields and code before proposing a physical change.
+Student arrangements are **independent** of coach compensation and of payer assignment. Extend the existing native participant-charge contract with effective-dated arrangement type and scoped terms (workplace/group/student/series, exact participant override as supported). Keep student_billing_assignments as independently dated payer identity; no implicit liability from contact, attendance or enrollment. Types: per lesson (rate basis and cancellation terms), prepaid entitlement (selected package/eligible terms), monthly recurring fee, fixed course/term fee with explicit start/end, waived/free/scholarship, and custom **bounded typed** fixed terms, not executable formulas. Recurring and term fees post once per approved payer/student/scope/period, even when no eligible per-session charges exist; never bill included sessions again. Explicit add-ons only; ambiguity blocks finance. A group-wide collective payer may cover the coach contract without generating participant debt. Exact participant sponsorship overrides only that participant and occurrence. Private payer pays coach for the same service: a participant charge is also a potential coach earning for reporting, **not a second debt**. Separate roles can coexist only for independently owed services/counterparties. Reporting must not double-count same receivable or receipt.
 
-Required behavior:
-- Agreement scopes can resolve from workplace default to group/student-specific agreement to exact-session override, with a deterministic documented precedence and effective dates.
-- Existing models remain `hourly`, `per_session`, `per_student` and `fixed_period` unless inventory demonstrates an approved missing requirement.
-- `fixed_period` salary is recorded once for the complete salary period (currently documented as a full calendar month); do not allocate or invent per-lesson salary amounts.
-- Hybrid base-plus-extra arrangements must be represented as explicitly itemized agreement components or another reviewed normalized design; do not encode executable formulas in arbitrary JSON. If not already supported, include this in the single schema amendment.
-- Payment arrangement (per lesson, prepaid package, monthly/term/course fee, free/scholarship/custom) is distinct from payment method (cash, bank transfer, card, Bit/PayBox or other).
-- Each agreement and posted obligation carries currency. Mixed-currency totals are never added without an explicit conversion source/rate and reporting policy.
-- No expected amount becomes received money without an explicit payment record.
+## 5. One financial source
 
-## 5. Credit packages and no-double-charge
+Native `financial_obligations`, `received_payments`, `payment_allocations`, `financial_reversals` become sole monetary authority. Extend obligation source kinds/scope checks for package purchase, student period/course charge and explicit adjustments/add-ons; existing unique occurrence/participant and period constraints must be redesigned to allow only one logical receivable for each source and a separately itemized breakdown. One approved obligation version snapshots payer, workplace, terms, local date/period, currency, billability, source session/participant or package/contract, exact calculation basis and immutable evidence. No agreement/model change rewrites posted obligations. Source uniqueness spans invoice generation, direct posting, credit coverage, manual receipts, provider receipts, and retries; define owner+source locking order shared by all. Cash receipt is separate from charge and earnings; receipts are recorded only from explicit teacher confirmation or verified provider evidence. Keep existing partial allocation/reversal/refund caps and authorization. Payment method cash, bank_transfer, card, wallet (optional provider label, e.g. Bit/PayBox), other; provider identifiers/provenance distinct from method. Use integer minor units and validated currency exponent; no implicit currency conversion or mixing; workplace currency defaults, explicit same-currency agreement/receipt/credit, reports by currency.
 
-Reuse `credit_packages`, `credit_redemptions` and `credit_adjustment_events`; no parallel balance table.
+Invoices remain document/revision and delivery state referencing canonical obligations and allocation-based balance; invoice line displays amount and source, does not independently create a new debt. Retire independent invoice `payments` writes and reads (replace with canonical receipt/allocations), including manual mark-paid/remove and verified provider callback paths; remove redundant amount/rate authorities, not user-visible invoice draft/edit/send/PDF/checkout/void/privacy behavior. Corrections are explicit reversals, not DELETE. Keep existing send/checkout race protections and paid-floor invariants. Invoice draft may remain private even when paid. Unsent/issued/delivered workflow not payment evidence. No external provider calls during development acceptance.
 
-The final package contract must represent:
-- credit quantity and unit semantics (lesson, group seat, duration block or monetary credit);
-- price, currency, funded/partially funded/unpaid state and explicit payment linkage;
-- eligible workplace/group/student and lesson types;
-- effective/expiry dates and cancellation/late-cancellation policy;
-- deduction amount/rule for the actual session type and participant;
-- append-only redemption, adjustment, refund/reversal and transfer evidence.
+Current `students.default_rate_cents`, `travel_fee_cents`, `lesson_slots.rate_cents`, `teaching_sessions.slot_rate_cents`, teacher-global duration/rate/billability fields and legacy invoice generation must be classified and replaced by the canonical agreements/terms and immutable session/charge decisions where they represent overlapping truth. Preserve independently needed fee policies through typed components, not compatibility columns or fallback readers. Separate SaaS subscription billing remains untouched. No formal tax/accounting assertions.
 
-A group session may consume one credit per eligible attending participant, while a collectively paid workplace agreement may create one coach earning instead. A lesson paid by a credit redemption must not also create a duplicate outstanding participant charge for the same service. A package purchase receipt is not automatically recognized as all coach earnings at purchase time.
+## 6. Prepaid packages
 
-Archived learners may retain unused credits on hold under the existing temporal lifecycle rules; they cannot redeem until explicitly reactivated and eligible. Refund, transfer, forfeiture and expiry are separate audited operations, never silent balance edits.
+Retain `credit_packages`, `credit_redemptions`, `credit_adjustment_events` as one entitlement domain but redesign current row-count and delete-return semantics. Package: stable owner/student/payer/workplace scope, optional group and permitted private/group lesson kind, explicit approved cross-workplace eligibility only if intended, unit_kind (lesson_count, group_seat, duration_block, monetary_minor_unit), positive integer original quantity, block minutes/exact lesson duration if applicable, currency/price, purchase obligation link, effective start/expiry inclusive and versioned deduction and cancellation terms. Duration quantities use whole configured blocks; explicit rounding policy (no silent truncation). Monetary units use the same currency's minor units; no conversion. Each consumed unit and cash value are distinct quantities. Package funding derives from allocated canonical receipts net of reversals/refunds, not invoice sent/paid label. Default: only fully funded or explicitly no-charge/authorized manual grant entitlement can be redeemed; unpaid/partial purchases display funding and remain unavailable to spend. A future pay-later entitlement policy requires explicit approval, not silent activation.
 
-## 6. Canonical schema amendment boundary
+Redemption: owner/package/session/student FK to frozen roster, positive quantity, unit/currency and applied rule snapshot, covered amount for monetary coverage, decision provenance/approved request. One active coverage decision per canonical participant service, not one credit row per unit. If several eligible packages exist, show actual eligible IDs and quantities and require explicit choice or a deliberately saved policy (e.g. earliest expiry then oldest); no hidden inference. With insufficient units fail without spend unless a monetary package explicitly covers a known partial amount and the remainder is approved as the one residual charge. Initially no combining multiple packages for one service; explicitly reviewed split coverage is a future decision. Full coverage means no additional unpaid session charge. Monetary partial coverage must create at most one exact residual, atomically linked. Separate coach earnings owed by a workplace are not suppressed merely because a learner redeemed credits.
 
-All new persisted fields/tables/constraints/indexes/RLS/grants/types/backup-manifest entries required by §§2–5 must be designed and applied together in the single canonical fresh-install baseline. No feature migration, compatibility view, shadow table or dual writer.
+Close can record a reviewed settlement selection and redeem immediately in one transaction, or leave finance pending for later review. Scheduling never spends credit; invoice generation is not the sole trigger for redemption. Return is append-only reversal referencing original redemption and original units, never deletion; replay returns exact receipt even after later activity. Preserve existing audited grants, forfeitures, expiry extensions and paired transfers, extending unit/currency compatibility. Cash refund references the **same package's actual funding allocation/receipt** and specific recorded external refund reversal, cannot exceed funded unredeemed amount; no cross-package reuse of refund evidence. No automatic money movement. All credit, allocation, refund, invoice, native posting and correction paths share locks/source uniqueness. Cancellation/no-show deduction allowed only from explicit snapshotted terms and teacher-confirmed billable outcome; teacher cancellation default no deduction; make-up rules separate. Eligibility date, archived status and effective workplace membership checked transactionally, no first redemption while archived; existing receipt replay/history unaffected. No automatic reactivation, refund, forfeiture, expiry extension, charge or transfer.
 
-Before any DDL:
-- inspect actual canonical SQL and lock from the exact base commit;
-- cross-reference existing fields, triggers, constraints, RPCs, service contracts and all active OpenSpec proposals;
-- classify each candidate requirement as already supported, missing-but-derivable, or truly requiring new persisted state;
-- prefer no new column when the required fact is already durably and unambiguously represented;
-- record every new field's owner, nullability, allowed values, temporal semantics, write path, RLS, indexes, backup behavior and deletion/erasure behavior.
+## 7. Security, history and operational boundaries
 
-## 7. Test ordering and schema freeze
+Use teacher-owned composite FKs and RLS, explicit grants, bounded typed RPCs with auth.uid(), fixed search_path, revision/idempotency and receipts. Serialize on existing owner row then stable source/package/obligation IDs in one documented global order; no direct DML bypass. Validate raw SQL callers and service role boundaries. Preserve read-only scope, downgrade/history access, explicit portal scopes, privacy and account erasure. Inventory backup/export/import/restore, protected historical evidence, generated types and manifests together; no old runtime import compatibility. A portable export is not permission to fabricate observed attendance, funding or consent. Do not include sensitive locations or remote links in logs or unauthorized exports. No private strategy or real data in public fixtures.
 
-Do not run the full test suite against an incomplete schema candidate. First construct the entire candidate baseline and types, then run:
-- fresh PostgreSQL bootstrap and schema inventory/manifest checks;
-- RLS, tenant FK, grants, SECURITY DEFINER, default ACL and direct-RPC bypass tests;
-- concurrent/idempotent attendance, compensation, payment and credit operations;
-- schema/type/unit/integration/browser/MCP parity;
-- clean Compose boot, backup/export/import and independent restore on synthetic data;
-- strict security, lint, typecheck and full project tests.
+## 8. Phase and freeze
 
-After schema tests pass, implement services/UI/MCP and run all relevant suites again. Freeze the exact accepted baseline with an independently reviewed checksum/lock. Schema freeze is a source control gate, not permission to wipe or migrate a live database.
-
-## 8. Compatibility and cutover
-
-No backward compatibility is required for unsupported pre-v1 contracts. Remove obsolete models/routes only when their replacements have passed parity/security acceptance. Do not remove unrelated supported functionality or third-party notices.
-
-A clean rebuild/reimport is an accepted pre-v1 cutover option under ADR-0017, but requires a separate target-specific approval, verified off-host backup, successful restore rehearsal, Auth/Storage/portal/finance reconciliation and explicit retain/discard manifest. The existing invite-only beta is a real deployed environment; "not GA" does not mean it contains no data. No database reset is authorized by this design document.
+One complete physical candidate before schema-dependent tests or new feature-service implementation. Test schema contracts in isolation first; refactor all affected consumers against the fixed candidate, then full integrated test gates. Source approval under ADR-0020 uses separate protected-base exact permit; the same PR cannot authorize itself. Freeze reviewed final baseline/manifest only after independent evidence and exact integrated checks. No live migration, no compatibility or legacy data mapping requirement in the new application. Prefer empty rebuild for development data after separate target-specific ADR-0017 authorization, backup and restore; deliberate retained data, if any, must be explicitly selected. Do not reset live beta during proposal or development.
