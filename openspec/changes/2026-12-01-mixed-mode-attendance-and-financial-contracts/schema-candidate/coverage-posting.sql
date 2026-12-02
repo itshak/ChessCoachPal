@@ -20,7 +20,7 @@ BEGIN
  account:=public.ccp_coaching_selected_payer(p_teacher,p_session,p_student,v.id);
  IF account IS NULL THEN RAISE EXCEPTION 'EXPLICIT_PAYER_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
  IF p_period_obligation IS NOT NULL THEN
-  IF v.model NOT IN ('monthly','term','custom_fixed') OR total<>0 OR p_allow_residual THEN
+  IF v.model NOT IN ('monthly','term','custom_fixed') OR p_allow_residual THEN
    RAISE EXCEPTION 'PERIOD_COVERAGE_REQUIRES_NO_ADDITIONAL_CHARGE' USING ERRCODE='23514'; END IF;
   SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=p_period_obligation;
   IF NOT FOUND OR f.kind<>'participant_period' OR f.agreement_version_id<>v.id OR f.billing_account_id IS DISTINCT FROM account
@@ -28,8 +28,8 @@ BEGIN
    OR NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id))
    OR public.ccp_coaching_net_obligation(p_teacher,f.id)<=0 THEN
    RAISE EXCEPTION 'PERIOD_COVERAGE_SOURCE_MISMATCH' USING ERRCODE='23514'; END IF;
-  RETURN calculation||jsonb_build_object('coverage','included_period','periodObligationId',f.id,
-   'periodSourceHash',f.source_hash,'periodNetDue',public.ccp_coaching_net_obligation(p_teacher,f.id),'accountId',account,'residualMinor',0);
+  RETURN calculation||jsonb_build_object('coverage',CASE WHEN total>0 THEN 'included_period_addon' ELSE 'included_period' END,'periodObligationId',f.id,
+   'periodSourceHash',f.source_hash,'periodNetDue',public.ccp_coaching_net_obligation(p_teacher,f.id),'accountId',account,'residualMinor',total);
  END IF;
  IF v.model<>'prepaid' OR (calculation->>'billable')::boolean IS DISTINCT FROM true THEN
   RAISE EXCEPTION 'PREPAID_BILLABLE_SERVICE_REQUIRED' USING ERRCODE='23514'; END IF;

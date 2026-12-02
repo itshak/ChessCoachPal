@@ -18,7 +18,7 @@ CREATE TYPE public.coaching_default_resolution AS ENUM
 CREATE TYPE public.coaching_context_source AS ENUM
  ('occurrence','series','group','student_workplace','student','workplace','unspecified');
 CREATE TYPE public.coaching_observation_origin AS ENUM
- ('unknown','teacher_observed','teacher_confirmed_planned','restored_unverified');
+ ('unknown','teacher_observed','teacher_confirmed_planned','restored_unverified','contact_reported');
 CREATE TYPE public.coaching_location AS (
  kind public.coaching_location_kind,
  delivery_mode public.coaching_delivery_mode,
@@ -70,7 +70,7 @@ ALTER TABLE public.workplaces
  ADD COLUMN coaching_contact_id uuid,
  ADD COLUMN coaching_notes text NOT NULL DEFAULT '' CHECK(length(coaching_notes)<=5000),
  ADD COLUMN operational_type text CHECK(operational_type IS NULL OR length(btrim(operational_type)) BETWEEN 1 AND 80),
- ADD CONSTRAINT workplaces_coaching_location CHECK(default_location IS NULL OR public.ccp_coaching_location_valid(default_location)),
+ ADD CONSTRAINT workplaces_coaching_location CHECK(default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)),
  ADD CONSTRAINT workplaces_coaching_duration CHECK(public.ccp_coaching_duration_default_valid(default_duration_resolution,default_duration_minutes)),
  ADD CONSTRAINT workplaces_coaching_contact_fk FOREIGN KEY(coaching_contact_id,teacher_id)
  REFERENCES public.contacts(id,teacher_id) ON DELETE RESTRICT;
@@ -79,21 +79,21 @@ ALTER TABLE public.class_groups
  ADD COLUMN coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK(coaching_defaults_revision>0),
  ADD COLUMN default_duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit',
  ADD COLUMN default_duration_minutes integer,
- ADD CONSTRAINT groups_coaching_location CHECK(default_location IS NULL OR public.ccp_coaching_location_valid(default_location)),
+ ADD CONSTRAINT groups_coaching_location CHECK(default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)),
  ADD CONSTRAINT groups_coaching_duration CHECK(public.ccp_coaching_duration_default_valid(default_duration_resolution,default_duration_minutes));
 ALTER TABLE public.students
  ADD COLUMN default_location public.coaching_location,
  ADD COLUMN coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK(coaching_defaults_revision>0),
  ADD COLUMN default_duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit',
  ADD COLUMN default_duration_minutes integer,
- ADD CONSTRAINT students_coaching_location CHECK(default_location IS NULL OR public.ccp_coaching_location_valid(default_location)),
+ ADD CONSTRAINT students_coaching_location CHECK(default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)),
  ADD CONSTRAINT students_coaching_duration CHECK(public.ccp_coaching_duration_default_valid(default_duration_resolution,default_duration_minutes));
 ALTER TABLE public.workplace_enrollments
  ADD COLUMN default_location public.coaching_location,
  ADD COLUMN coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK(coaching_defaults_revision>0),
  ADD COLUMN default_duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit',
  ADD COLUMN default_duration_minutes integer,
- ADD CONSTRAINT enrollment_coaching_location CHECK(default_location IS NULL OR public.ccp_coaching_location_valid(default_location)),
+ ADD CONSTRAINT enrollment_coaching_location CHECK(default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)),
  ADD CONSTRAINT enrollment_coaching_duration CHECK(public.ccp_coaching_duration_default_valid(default_duration_resolution,default_duration_minutes));
 
 -- Canonical recurring segment, for either a private learner or a group.
@@ -133,7 +133,7 @@ CREATE TABLE public.lesson_slots (
   DEFERRABLE INITIALLY DEFERRED,
  CHECK((student_id IS NULL)<>(group_id IS NULL)),
  CHECK(public.ccp_coaching_duration_default_valid(duration_resolution,duration_minutes)),
- CHECK(default_location IS NULL OR public.ccp_coaching_location_valid(default_location)),
+ CHECK(default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)),
  CHECK(end_date IS NULL OR end_date>=start_date),
  EXCLUDE USING gist(teacher_id WITH =,series_id WITH =,daterange(start_date,end_date,'[]') WITH &&)
   WHERE(active) DEFERRABLE INITIALLY DEFERRED
@@ -192,14 +192,15 @@ CREATE TABLE public.teaching_sessions (
     OR (planned_location_source NOT IN ('occurrence','unspecified') AND num_nonnulls(planned_location_source_id,planned_location_source_revision)=2)),
  CHECK((planned_duration_source IN ('occurrence','unspecified') AND num_nonnulls(planned_duration_source_id,planned_duration_source_revision)=0)
     OR (planned_duration_source NOT IN ('occurrence','unspecified') AND num_nonnulls(planned_duration_source_id,planned_duration_source_revision)=2)),
- CHECK(actual_location IS NULL OR public.ccp_coaching_location_valid(actual_location)),
+ CHECK(actual_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(actual_location)),
+ CHECK(actual_start_origin<>'contact_reported' AND actual_duration_origin<>'contact_reported' AND actual_location_origin<>'contact_reported'),
  CHECK((actual_starts_at IS NULL)=(actual_start_origin='unknown')),
  CHECK((actual_duration_minutes IS NULL)=(actual_duration_origin='unknown')),
- CHECK((actual_location IS NULL)=(actual_location_origin='unknown')),
+ CHECK((actual_location IS NOT DISTINCT FROM NULL)=(actual_location_origin='unknown')),
  CHECK(actual_start_origin<>'teacher_confirmed_planned' OR actual_starts_at=starts_at),
  CHECK(actual_duration_origin<>'teacher_confirmed_planned' OR actual_duration_minutes=duration_minutes),
  CHECK(actual_location_origin<>'teacher_confirmed_planned' OR actual_location IS NOT DISTINCT FROM planned_location),
- CHECK(status='completed' OR (actual_starts_at IS NULL AND actual_duration_minutes IS NULL AND actual_location IS NULL)),
+ CHECK(status='completed' OR (actual_starts_at IS NULL AND actual_duration_minutes IS NULL AND actual_location IS NOT DISTINCT FROM NULL)),
  CHECK(slot_id IS NULL OR source_series_id IS NOT NULL),
  CHECK((source_series_id IS NULL)=(slot_occurrence_date IS NULL)),
  CHECK(source_series_id IS NULL OR (roster_mode='standard' AND makeup_for_session_id IS NULL)),
@@ -236,7 +237,7 @@ CREATE TABLE public.session_attendance (
  session_id uuid NOT NULL,
  student_id uuid NOT NULL,
  status text NOT NULL CHECK(status IN ('present','late','absent','excused','student_cancelled','teacher_cancelled')),
- status_origin public.coaching_observation_origin NOT NULL CHECK(status_origin IN ('teacher_observed','restored_unverified')),
+ status_origin public.coaching_observation_origin NOT NULL CHECK(status_origin IN ('teacher_observed','restored_unverified','contact_reported')),
  note text NOT NULL DEFAULT '' CHECK(length(note)<=5000),
  actual_delivery_mode public.coaching_participation_mode,
  actual_attended_minutes integer CHECK(actual_attended_minutes BETWEEN 0 AND 480),
@@ -273,10 +274,12 @@ CREATE TABLE public.session_attendance (
     actual_attended_minutes IS NOT NULL AND actual_attended_minutes=0 AND
     delivery_provider IS NULL AND private_location_note IS NULL AND left_early IS NULL)
  ),
+ CHECK(delivery_origin<>'contact_reported' AND duration_origin<>'contact_reported'),
  CHECK((status IN ('present','late') AND
     ((actual_delivery_mode='unknown')=(delivery_origin='unknown')) AND
     ((actual_attended_minutes IS NULL)=(duration_origin='unknown')))
    OR (status NOT IN ('present','late') AND delivery_origin='unknown' AND duration_origin='unknown')),
+ CHECK(status_origin<>'contact_reported' OR status='student_cancelled'),
  CHECK((status='student_cancelled' AND cancelled_by='student' AND notice_at IS NOT NULL)
    OR (status='teacher_cancelled' AND cancelled_by='teacher')
    OR (status NOT IN ('student_cancelled','teacher_cancelled') AND cancelled_by IS NULL AND notice_at IS NULL AND cancel_reason='')),
@@ -300,6 +303,7 @@ CREATE TYPE public.coaching_agreement_role AS ENUM ('coach_earning','participant
 CREATE TYPE public.coaching_payer_mode AS ENUM ('assignment','coach_counterparty','exact','collective','none');
 CREATE TYPE public.coaching_agreement_model AS ENUM
  ('coach_compensation','per_lesson','prepaid','monthly','term','waived','custom_fixed','unpaid');
+CREATE TYPE public.coaching_hourly_basis AS ENUM ('instructor_actual','participant_actual','contracted_duration');
 CREATE TYPE public.coaching_component_kind AS ENUM
  ('hourly','per_session','per_student','fixed_period','fixed_course','revenue_share','travel_fee');
 CREATE TYPE public.coaching_component_role AS ENUM ('standalone','base','extra');
@@ -409,6 +413,7 @@ CREATE TABLE public.compensation_agreement_components (
  ordinal integer NOT NULL CHECK(ordinal BETWEEN 1 AND 12),
  kind public.coaching_component_kind NOT NULL,
  component_role public.coaching_component_role NOT NULL,
+ hourly_basis public.coaching_hourly_basis,
  eligibility public.coaching_component_eligibility NOT NULL DEFAULT 'all_qualifying',
  threshold_quantity integer CHECK(threshold_quantity BETWEEN 1 AND 1000000),
  extra_all_qualifying_confirmed boolean NOT NULL DEFAULT false,
@@ -425,6 +430,7 @@ CREATE TABLE public.compensation_agreement_components (
    OR (kind NOT IN ('fixed_period','fixed_course','revenue_share') AND period_cadence IS NULL)),
  CHECK((eligibility IN ('after_period_minutes','after_period_sessions') AND threshold_quantity IS NOT NULL AND component_role='extra')
    OR (eligibility NOT IN ('after_period_minutes','after_period_sessions') AND threshold_quantity IS NULL)),
+ CHECK((kind='hourly')=(hourly_basis IS NOT NULL)),
  CHECK(component_role<>'base' OR kind='fixed_period'),
  CHECK(extra_all_qualifying_confirmed=(component_role='extra' AND eligibility='all_qualifying'))
 );
@@ -644,7 +650,7 @@ CREATE INDEX invoice_items_owner_document_idx ON public.invoice_items(teacher_id
 
 -- Independent participant financial decision, with one current pointer on
 -- the frozen roster. An unreviewed lesson has a null pointer, not a debt.
-CREATE TYPE public.coaching_settlement_kind AS ENUM ('charge','prepaid','prepaid_residual','included_period','waived');
+CREATE TYPE public.coaching_settlement_kind AS ENUM ('charge','prepaid','prepaid_residual','included_period','included_period_addon','waived','not_billable');
 CREATE TABLE public.participant_financial_decisions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
@@ -669,7 +675,8 @@ CREATE TABLE public.participant_financial_decisions (
  FOREIGN KEY(included_period_obligation_id,teacher_id) REFERENCES public.financial_obligations(id,teacher_id) ON DELETE RESTRICT,
  CHECK((kind IN ('charge','prepaid_residual') AND obligation_id IS NOT NULL AND included_period_obligation_id IS NULL)
    OR (kind='included_period' AND obligation_id IS NULL AND included_period_obligation_id IS NOT NULL)
-   OR (kind IN ('prepaid','waived') AND num_nonnulls(obligation_id,included_period_obligation_id)=0))
+   OR (kind='included_period_addon' AND num_nonnulls(obligation_id,included_period_obligation_id)=2 AND service_amount_minor IS NOT NULL)
+   OR (kind IN ('prepaid','waived','not_billable') AND num_nonnulls(obligation_id,included_period_obligation_id)=0))
 );
 CREATE INDEX participant_financial_decisions_owner_roster_idx ON public.participant_financial_decisions(teacher_id,session_id,student_id,created_at);
 ALTER TABLE public.session_participants ADD CONSTRAINT session_participants_current_financial_decision_fk

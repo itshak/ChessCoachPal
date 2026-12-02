@@ -30,7 +30,7 @@ BEGIN
  END IF;
  FOR x IN SELECT value FROM jsonb_array_elements(p_components) LOOP
   IF jsonb_typeof(x)<>'object' OR (x-ARRAY['kind','role','eligibility','thresholdQuantity',
-   'extraAllQualifyingConfirmed','amountMinor','rateBasisPoints','revenueBasis','periodCadence'])<>'{}'::jsonb
+   'extraAllQualifyingConfirmed','amountMinor','rateBasisPoints','revenueBasis','periodCadence','hourlyBasis'])<>'{}'::jsonb
    OR jsonb_typeof(x->'kind') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'role') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'eligibility') IS DISTINCT FROM 'string'
@@ -38,6 +38,7 @@ BEGIN
    OR (x ? 'amountMinor' AND jsonb_typeof(x->'amountMinor') NOT IN ('null','number'))
    OR (x ? 'thresholdQuantity' AND jsonb_typeof(x->'thresholdQuantity') NOT IN ('null','number'))
    OR (x ? 'rateBasisPoints' AND jsonb_typeof(x->'rateBasisPoints') NOT IN ('null','number'))
+   OR (x ? 'hourlyBasis' AND jsonb_typeof(x->'hourlyBasis') NOT IN ('null','string'))
    OR (x ? 'periodCadence' AND jsonb_typeof(x->'periodCadence') NOT IN ('null','string'))
    OR (x ? 'revenueBasis' AND jsonb_typeof(x->'revenueBasis') NOT IN ('null','string')) THEN
    RAISE EXCEPTION 'INVALID_AGREEMENT_COMPONENT_SHAPE' USING ERRCODE='22023';
@@ -101,10 +102,10 @@ BEGIN
    p_late_cancel,p_teacher_cancel,p_makeup,p_request,h) RETURNING * INTO v;
  FOR x IN SELECT value FROM jsonb_array_elements(p_components) LOOP
   n:=n+1;
-  INSERT INTO public.compensation_agreement_components(teacher_id,version_id,ordinal,kind,component_role,eligibility,
+  INSERT INTO public.compensation_agreement_components(teacher_id,version_id,ordinal,kind,component_role,hourly_basis,eligibility,
    threshold_quantity,extra_all_qualifying_confirmed,amount_minor,rate_basis_points,revenue_basis,period_cadence)
   VALUES(t,v.id,n,(x->>'kind')::public.coaching_component_kind,(x->>'role')::public.coaching_component_role,
-   (x->>'eligibility')::public.coaching_component_eligibility,(x->>'thresholdQuantity')::integer,
+   (x->>'hourlyBasis')::public.coaching_hourly_basis,(x->>'eligibility')::public.coaching_component_eligibility,(x->>'thresholdQuantity')::integer,
    (x->>'extraAllQualifyingConfirmed')::boolean,(x->>'amountMinor')::bigint,(x->>'rateBasisPoints')::integer,
    (x->>'revenueBasis')::public.coaching_revenue_basis,(x->>'periodCadence')::public.coaching_period_cadence)
   RETURNING * INTO c;

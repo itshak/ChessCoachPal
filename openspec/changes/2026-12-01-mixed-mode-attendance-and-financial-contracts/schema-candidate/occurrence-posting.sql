@@ -86,7 +86,10 @@ BEGIN
    selected:=array_append(selected,c.id);
   END IF;
   IF qualifying=0 THEN CONTINUE; END IF;
-  remaining_minutes:=minutes; prior_minutes:=0; prior_sessions:=0; prior_evidence:='[]'::jsonb;
+  remaining_minutes:=CASE c.hourly_basis
+   WHEN 'participant_actual' THEN CASE WHEN att.duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN att.actual_attended_minutes END
+   WHEN 'contracted_duration' THEN s.duration_minutes
+   ELSE minutes END; prior_minutes:=0; prior_sessions:=0; prior_evidence:='[]'::jsonb;
   IF c.eligibility IN ('after_period_minutes','after_period_sessions') THEN
    -- Thresholds use qualifying earlier occurrences of this exact immutable
    -- version in the workplace civil month. No guessed time or later rates.
@@ -130,7 +133,7 @@ BEGIN
   END IF;
   amount:=amount+component_amount;
   breakdown:=breakdown||jsonb_build_array(jsonb_build_object('componentId',c.id,'kind',c.kind,'eligibility',c.eligibility,
-   'units',units,'rateMinor',c.amount_minor,'unroundedMinor',component_amount,'priorMinutes',prior_minutes,
+   'units',units,'hourlyBasis',c.hourly_basis,'rateMinor',c.amount_minor,'unroundedMinor',component_amount,'priorMinutes',prior_minutes,
    'priorSessions',prior_sessions,'thresholdEvidence',prior_evidence));
  END LOOP;
  IF cardinality(selected)<>cardinality(p_selected_extras) THEN RAISE EXCEPTION 'INVALID_EXPLICIT_EXTRA_SELECTION' USING ERRCODE='23514'; END IF;
@@ -173,7 +176,8 @@ BEGIN
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  calculation:=public.ccp_coaching_calculate_occurrence(t,p_session,p_student,p_role,p_selected_extras);
  IF public.ccp_coaching_command_hash(calculation)<>p_expected_hash THEN RAISE EXCEPTION 'STALE_FINANCIAL_PREVIEW' USING ERRCODE='23514'; END IF;
- IF p_role='participant_charge' AND calculation->>'model' NOT IN ('per_lesson','waived') THEN
+ IF p_role='participant_charge' AND calculation->>'model' NOT IN ('per_lesson','waived')
+  AND NOT (calculation->>'model'='prepaid' AND (calculation->>'billable')::boolean IS FALSE) THEN
   RAISE EXCEPTION 'ARRANGEMENT_REQUIRES_COVERAGE_COMMAND' USING ERRCODE='23514'; END IF;
  IF p_student IS NOT NULL AND EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=t AND session_id=p_session AND student_id=p_student AND current_financial_decision_id IS NOT NULL) THEN
   RAISE EXCEPTION 'PARTICIPANT_ALREADY_SETTLED' USING ERRCODE='23514'; END IF;
@@ -198,11 +202,13 @@ BEGIN
   VALUES(t,(calculation->>'workplaceId')::uuid,account_id,version_id,p_session,p_student,replaced_id,service_day,service_day,kind,
    amount,calculation->>'currency',key,p_expected_hash,calculation,p_request) RETURNING * INTO f;
  END IF;
- IF p_role='participant_charge' AND (amount>0 OR calculation->>'model'='waived') THEN
+ IF p_role='participant_charge' THEN
   INSERT INTO public.participant_financial_decisions(teacher_id,session_id,student_id,agreement_version_id,kind,service_amount_minor,
     obligation_id,request_id,request_hash,calculation_snapshot)
   VALUES(t,p_session,p_student,version_id,
-    CASE WHEN amount>0 THEN 'charge'::public.coaching_settlement_kind ELSE 'waived'::public.coaching_settlement_kind END,
+    CASE WHEN amount>0 THEN 'charge'::public.coaching_settlement_kind
+      WHEN calculation->>'model'='waived' THEN 'waived'::public.coaching_settlement_kind
+      ELSE 'not_billable'::public.coaching_settlement_kind END,
     CASE WHEN amount>0 THEN amount END,f.id,p_request,h,calculation) RETURNING * INTO d;
   UPDATE public.session_participants SET current_financial_decision_id=d.id
     WHERE teacher_id=t AND session_id=p_session AND student_id=p_student;

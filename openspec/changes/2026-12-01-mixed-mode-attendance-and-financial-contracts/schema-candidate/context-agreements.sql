@@ -232,6 +232,8 @@ BEGIN
   END IF;
   SELECT count(*) INTO v_bad FROM public.compensation_agreement_components c WHERE c.teacher_id=p_teacher AND c.version_id=v.id AND
    (c.kind IN ('fixed_course','travel_fee') OR
+    (c.kind='hourly' AND c.hourly_basis<>'instructor_actual') OR
+    (c.eligibility='after_period_minutes' AND c.kind<>'hourly') OR
     (c.component_role='extra' AND c.kind NOT IN ('hourly','per_session','per_student')) OR
     (a.exact_session_id IS NOT NULL AND c.kind IN ('fixed_period','revenue_share')));
  ELSIF v.model IN ('per_lesson','prepaid') THEN

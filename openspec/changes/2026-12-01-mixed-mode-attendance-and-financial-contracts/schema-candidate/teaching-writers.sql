@@ -290,7 +290,7 @@ BEGIN
    (x->>'leftEarly')::boolean,new_delivery_origin,new_duration_origin,new_notice,
    CASE WHEN target_status='student_cancelled' THEN 'student' WHEN target_status='teacher_cancelled' THEN 'teacher' END,
    coalesce(x->>'cancelReason',''),clock_timestamp(),t,clock_timestamp())
-  ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,status_origin=excluded.status_origin,note=excluded.note,
+  ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,status_origin=excluded.status_origin,note=excluded.note,reported_contact_id=NULL,reported_grant_id=NULL,
    actual_delivery_mode=excluded.actual_delivery_mode,actual_attended_minutes=excluded.actual_attended_minutes,
    delivery_provider=excluded.delivery_provider,private_location_note=excluded.private_location_note,left_early=excluded.left_early,
    delivery_origin=excluded.delivery_origin,duration_origin=excluded.duration_origin,notice_at=excluded.notice_at,

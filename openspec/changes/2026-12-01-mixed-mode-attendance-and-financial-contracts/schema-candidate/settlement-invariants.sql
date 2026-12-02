@@ -199,19 +199,22 @@ BEGIN
      (a.exact_session_id IS NOT NULL AND a.exact_session_id<>s.id) OR
      ((d.kind='waived')<>(v.model='waived')) OR
      (d.kind IN ('prepaid','prepaid_residual') AND v.model<>'prepaid') OR
-     (d.kind='included_period' AND v.model NOT IN ('monthly','term','custom_fixed')) THEN
+     (d.kind IN ('included_period','included_period_addon') AND v.model NOT IN ('monthly','term','custom_fixed')) OR
+     (d.kind='not_billable' AND v.model NOT IN ('per_lesson','prepaid')) THEN
     RAISE EXCEPTION 'PARTICIPANT_DECISION_TERMS_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
   IF d.obligation_id IS NOT NULL THEN
    SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=d.obligation_id;
-   IF f.session_id IS DISTINCT FROM p_session OR f.student_id IS DISTINCT FROM p_student OR f.kind NOT IN ('participant_charge','adjustment') OR f.agreement_version_id IS DISTINCT FROM d.agreement_version_id THEN
+   IF f.session_id IS DISTINCT FROM p_session OR f.student_id IS DISTINCT FROM p_student OR f.kind NOT IN ('participant_charge','adjustment') OR f.agreement_version_id IS DISTINCT FROM d.agreement_version_id OR
+     (d.kind IN ('charge','included_period_addon') AND d.service_amount_minor IS DISTINCT FROM f.amount_cents) THEN
     RAISE EXCEPTION 'PARTICIPANT_DECISION_CHARGE_MISMATCH' USING ERRCODE='23514';
    END IF;
    IF v_reversed AND public.ccp_coaching_net_obligation(p_teacher,f.id)<>0 THEN
     RAISE EXCEPTION 'PARTICIPANT_CHARGE_REVERSAL_REQUIRED' USING ERRCODE='23514';
    END IF;
-  ELSIF d.included_period_obligation_id IS NOT NULL AND NOT v_reversed THEN
+  END IF;
+  IF d.included_period_obligation_id IS NOT NULL AND NOT v_reversed THEN
    SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=d.included_period_obligation_id;
    IF f.kind<>'participant_period' OR f.workplace_id<>s.workplace_id OR v_day NOT BETWEEN f.period_start AND f.period_end OR
       NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id)) OR
