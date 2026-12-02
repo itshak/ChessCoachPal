@@ -67,7 +67,7 @@ BEGIN
   ON a.id=b.billing_account_id AND a.teacher_id=b.teacher_id
  WHERE b.teacher_id=p_teacher AND b.workplace_id=v.workplace_id AND b.student_id=p_student
   AND b.effective_from<=p_on AND (b.effective_to IS NULL OR b.effective_to>=p_on) AND a.status='active';
- IF v_count<>1 THEN RAISE EXCEPTION 'EXPLICIT_PAYER_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF v_count<>1 THEN RETURN NULL; END IF;
  RETURN v_payer;
 END;
 $participant_payer$;
@@ -106,7 +106,8 @@ BEGIN
    END IF;
   ELSE
    IF v.agreement_role<>'participant_charge' OR NEW.billing_account_id IS DISTINCT FROM
-    public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start) THEN
+    CASE WHEN NEW.session_id IS NULL THEN public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start)
+    ELSE public.ccp_coaching_selected_payer(NEW.teacher_id,NEW.session_id,NEW.student_id,v.id) END THEN
     RAISE EXCEPTION 'PARTICIPANT_PAYER_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
@@ -213,7 +214,9 @@ BEGIN
   ELSIF d.included_period_obligation_id IS NOT NULL AND NOT v_reversed THEN
    SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=d.included_period_obligation_id;
    IF f.kind<>'participant_period' OR f.workplace_id<>s.workplace_id OR v_day NOT BETWEEN f.period_start AND f.period_end OR
-      NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id)) THEN
+      NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id)) OR
+      f.agreement_version_id IS DISTINCT FROM d.agreement_version_id OR
+      f.billing_account_id IS DISTINCT FROM public.ccp_coaching_selected_payer(p_teacher,p_session,p_student,d.agreement_version_id) THEN
     RAISE EXCEPTION 'PARTICIPANT_PERIOD_COVERAGE_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
@@ -352,7 +355,7 @@ BEGIN
  v_group:=s.group_id IS NOT NULL OR s.roster_mode='ad_hoc';
  IF s.status NOT IN ('completed','cancelled') OR v.model<>'prepaid' OR p.workplace_id<>s.workplace_id OR
     p.student_id<>NEW.student_id OR p.currency<>v.currency OR p.billing_account_id IS DISTINCT FROM
-      public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,v_day) OR
+      public.ccp_coaching_selected_payer(NEW.teacher_id,s.id,NEW.student_id,v.id) OR
     (p.lesson_scope='private' AND v_group) OR (p.lesson_scope='group' AND NOT v_group) OR
     (p.group_id IS NOT NULL AND p.group_id IS DISTINCT FROM s.group_id) OR
     NOT EXISTS(SELECT 1 FROM public.students st WHERE st.id=NEW.student_id AND st.teacher_id=NEW.teacher_id AND st.archived_at IS NULL) OR

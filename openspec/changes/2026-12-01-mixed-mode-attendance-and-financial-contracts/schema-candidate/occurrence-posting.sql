@@ -65,7 +65,7 @@ BEGIN
     AND a.status_origin<>'teacher_observed') THEN
    RAISE EXCEPTION 'VERIFIED_COMPLETE_ROSTER_REQUIRED' USING ERRCODE='23514';
   END IF;
-  payer:=v.billing_account_id;
+  payer:=snap.billing_account_id;
  ELSE
   SELECT * INTO att FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=s.id AND student_id=p_student;
   IF NOT FOUND OR att.status_origin<>'teacher_observed' THEN
@@ -74,7 +74,7 @@ BEGIN
   attended:=CASE WHEN qualifying=1 AND att.status IN ('present','late') THEN 1 ELSE 0 END;
   evidence:=jsonb_build_array(jsonb_build_object('studentId',p_student,'attendanceId',att.id,'revision',att.updated_at,
     'status',att.status,'billable',qualifying=1));
-  IF v.model<>'waived' AND qualifying>0 THEN payer:=public.ccp_coaching_resolve_participant_payer(p_teacher,v.id,p_student,snap.service_on); END IF;
+  IF v.model<>'waived' AND qualifying>0 THEN payer:=snap.billing_account_id; END IF;
  END IF;
  minutes:=CASE WHEN s.actual_duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN s.actual_duration_minutes END;
  period_from:=date_trunc('month',snap.service_on::timestamp)::date;

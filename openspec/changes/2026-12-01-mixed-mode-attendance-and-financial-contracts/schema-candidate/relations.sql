@@ -609,8 +609,6 @@ CREATE TABLE public.invoices (
  revision bigint NOT NULL DEFAULT 1 CHECK(revision>=1),
  sent_at timestamptz,
  voided_at timestamptz,
- stripe_checkout_session_id text,
- stripe_checkout_url text,
  notes text NOT NULL DEFAULT '' CHECK(length(notes)<=5000),
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),
@@ -619,8 +617,7 @@ CREATE TABLE public.invoices (
  FOREIGN KEY(billing_account_id,teacher_id) REFERENCES public.billing_accounts(id,teacher_id) ON DELETE RESTRICT,
  CHECK((document_status='draft' AND sent_at IS NULL AND voided_at IS NULL)
    OR (document_status='sent' AND sent_at IS NOT NULL AND voided_at IS NULL)
-   OR (document_status='void' AND voided_at IS NOT NULL)),
- CHECK((stripe_checkout_session_id IS NULL)=(stripe_checkout_url IS NULL))
+   OR (document_status='void' AND voided_at IS NOT NULL))
 );
 CREATE INDEX invoices_owner_account_idx ON public.invoices(teacher_id,billing_account_id,period_start);
 CREATE TABLE public.invoice_items (

@@ -72,18 +72,18 @@ $schedule_clear$;
 -- For the bounded individual occurrence, consider neighbouring civil days
 -- to handle cross-midnight and differing workplace timezones.
 CREATE FUNCTION public.ccp_coaching_assert_schedule_clear(
- p_teacher uuid,p_ignore_session uuid,p_ignore_series uuid,p_start timestamptz,p_minutes integer
+ p_teacher uuid,p_ignore_session uuid,p_ignore_series uuid,p_ignore_on date,p_start timestamptz,p_minutes integer
 ) RETURNS void LANGUAGE plpgsql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp AS $all_schedule_clear$
 DECLARE rule public.lesson_slots%ROWTYPE; w public.workplaces%ROWTYPE; d date; target timestamptz;
  ex public.slot_occurrence_exceptions%ROWTYPE; ctx record;
 BEGIN
  PERFORM public.ccp_coaching_assert_materialized_schedule_clear(p_teacher,p_ignore_session,p_start,p_minutes);
- FOR rule IN SELECT * FROM public.lesson_slots WHERE teacher_id=p_teacher AND active AND series_id IS DISTINCT FROM p_ignore_series LOOP
+ FOR rule IN SELECT * FROM public.lesson_slots WHERE teacher_id=p_teacher AND active LOOP
   SELECT * INTO w FROM public.workplaces WHERE teacher_id=p_teacher AND id=rule.workplace_id AND archived_at IS NULL;
   IF NOT FOUND THEN CONTINUE; END IF;
   FOR d IN SELECT (p_start AT TIME ZONE w.timezone)::date+i FROM generate_series(-1,1) i LOOP
-   IF d<rule.start_date OR (rule.end_date IS NOT NULL AND d>rule.end_date) OR extract(dow FROM d)<>rule.day_of_week
+   IF (rule.series_id IS NOT DISTINCT FROM p_ignore_series AND (p_ignore_on IS NULL OR d=p_ignore_on)) OR d<rule.start_date OR (rule.end_date IS NOT NULL AND d>rule.end_date) OR extract(dow FROM d)<>rule.day_of_week
     OR EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=p_teacher AND s.source_series_id=rule.series_id AND s.slot_occurrence_date=d) THEN CONTINUE; END IF;
    SELECT * INTO ex FROM public.slot_occurrence_exceptions WHERE teacher_id=p_teacher AND series_id=rule.series_id AND original_occurrence_on=d AND revoked_at IS NULL;
    IF FOUND THEN CONTINUE; END IF; -- moved exceptions are materialized atomically; cancelled ones have no lesson.
@@ -152,7 +152,7 @@ BEGIN
   END LOOP;
  END IF;
  SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(p_teacher,p_workplace,p_student,p_group,p_slot,d,p_location,p_duration_resolution,p_duration,30);
- PERFORM public.ccp_coaching_assert_schedule_clear(p_teacher,NULL,rule.series_id,p_start,ctx.duration_minutes);
+ PERFORM public.ccp_coaching_assert_schedule_clear(p_teacher,NULL,rule.series_id,p_on,p_start,ctx.duration_minutes);
  INSERT INTO public.teaching_sessions(teacher_id,workplace_id,student_id,group_id,roster_mode,title,starts_at,duration_minutes,local_timezone,
   planned_location,planned_location_source,planned_location_source_id,planned_location_source_revision,
   planned_duration_source,planned_duration_source_id,planned_duration_source_revision,request_id,slot_id,source_series_id,slot_occurrence_date,rescheduled_from_date)
@@ -211,7 +211,7 @@ $materialize$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_validate_schedule_scope(uuid,uuid,uuid,uuid,date) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_rule_start(public.lesson_slots,date) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_assert_materialized_schedule_clear(uuid,uuid,timestamptz,integer) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_coaching_assert_schedule_clear(uuid,uuid,uuid,timestamptz,integer) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_assert_schedule_clear(uuid,uuid,uuid,date,timestamptz,integer) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_freeze_roster() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_create_schedule_session(uuid,uuid,uuid,uuid,uuid[],uuid,date,timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
@@ -257,7 +257,7 @@ BEGIN
   start_at:=public.ccp_coaching_rule_start(rule,d);
   IF start_at<=clock_timestamp() THEN RAISE EXCEPTION 'SERIES_OCCURRENCE_IN_PAST' USING ERRCODE='23514'; END IF;
   SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,p_workplace,p_student,p_group,rule.id,d,NULL,'inherit',NULL,30);
-  PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,root,start_at,ctx.duration_minutes);
+  PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,root,NULL,start_at,ctx.duration_minutes);
  END LOOP;
  RETURN public.ccp_coaching_finish_command('coaching.series.create',p_request,h,jsonb_build_object('series',to_jsonb(rule)));
 END;
@@ -321,7 +321,7 @@ BEGIN
  start_at:=public.ccp_coaching_rule_start(rule,ex.original_occurrence_on);
  IF start_at<=clock_timestamp() THEN RAISE EXCEPTION 'OCCURRENCE_NOT_FUTURE' USING ERRCODE='23514'; END IF;
  SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,rule.workplace_id,rule.student_id,rule.group_id,rule.id,ex.original_occurrence_on,NULL,'inherit',NULL,30);
- PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,rule.series_id,start_at,ctx.duration_minutes);
+ PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,rule.series_id,ex.original_occurrence_on,start_at,ctx.duration_minutes);
  UPDATE public.slot_occurrence_exceptions SET revoked_at=clock_timestamp(),revoked_by=t,revocation_request_id=p_request
  WHERE teacher_id=t AND id=ex.id RETURNING * INTO ex;
  RETURN public.ccp_coaching_finish_command('coaching.series.revokeCancel',p_request,h,jsonb_build_object('exception',to_jsonb(ex)));
@@ -368,7 +368,7 @@ BEGIN
    start_at:=public.ccp_coaching_rule_start(tail,d);
    IF start_at<=clock_timestamp() THEN RAISE EXCEPTION 'SERIES_OCCURRENCE_IN_PAST' USING ERRCODE='23514'; END IF;
    SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,tail.workplace_id,tail.student_id,tail.group_id,tail.id,d,NULL,'inherit',NULL,30);
-   PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,tail.series_id,start_at,ctx.duration_minutes);
+   PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,tail.series_id,NULL,start_at,ctx.duration_minutes);
   END LOOP;
  END IF;
  RETURN public.ccp_coaching_finish_command('coaching.series.split',p_request,h,jsonb_build_object('root',old.series_id,'cutoff',p_cutoff,'tail',CASE WHEN tail.id IS NOT NULL THEN to_jsonb(tail) END));

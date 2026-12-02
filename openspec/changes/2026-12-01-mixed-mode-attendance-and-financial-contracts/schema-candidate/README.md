@@ -43,3 +43,12 @@ The following source fragments have been added, not activated:
 Physical implementation choices: use the existing owner-scoped agent receipt relation for root idempotency; use explicit package selection and oldest eligible lot ordering inside that package; record provider-origin refunds only through a future verified event writer; use a separate immutable snapshot of selected terms at lesson close rather than re-resolve historical prices when posting.
 
 Still unimplemented: canonical baseline composition (including exact removal of every superseded table/column/function/constraint/grant), explicit terms re-review and replacement-obligation semantics after corrections, complete occurrence/period amount calculation and approval/credit redemption writer, group/private recurrence and session creation/rescheduling, provider and invoice send/revision integration, restored historical evidence and account erasure, typed contracts, API/MCP/UI, parity registry and verification. The new snapshot relation must be included in backup/restore and the dependency crosswalk. The unchanged baseline remains authoritative until the complete successor has been assembled and independently reviewed. No test execution against partial inputs, no schema-freeze change, no live reset.
+
+## 2026-12-02 — additional candidate commands (not installed)
+
+- Occurrence, coverage and period posting: shared preview/calculation and confirmed posting, single-package deduction with residual, fixed/period and explicit revenue evidence.
+- Scheduling writers: group/private/ad-hoc creation, root/date materialization, cancellation and rescheduling, future terminal segment changes. Materialized/history-bearing changes still require explicit reviewed correction support.
+- Terms review: close-time payer evidence (including unresolved assignment), explicit preview and append-only review when prior active financial decisions have been reversed.
+- Provider checkout: canonical receipt and allocation from a trusted verified payment-intent callback; attempt history replaces mutable checkout fields on invoice. An open checkout fences conflicting financial operations. Provider verification, draft revision/issue, delivery and webhook consumers are not yet integrated.
+
+This is construction source only, not a passing schema. Preserve unaffected features, exact-source and portal boundaries, account erasure, backup/restore, typed manifests and all acceptance gates in the integrated successor. No candidate tests or protected lock changes.

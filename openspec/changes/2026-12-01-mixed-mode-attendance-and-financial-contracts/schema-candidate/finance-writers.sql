@@ -242,7 +242,7 @@ BEGIN
  IF inv.revision<>p_expected_revision OR inv.document_status='void' THEN
   RAISE EXCEPTION 'STALE_INVOICE_REVISION' USING ERRCODE='23514';
  END IF;
- IF inv.stripe_checkout_session_id IS NOT NULL THEN
+ IF public.ccp_coaching_checkout_open(t,inv.id) THEN
   RAISE EXCEPTION 'CHECKOUT_CANCELLATION_REQUIRED' USING ERRCODE='23514';
  END IF;
  UPDATE public.invoice_items SET released_at=clock_timestamp()

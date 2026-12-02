@@ -82,7 +82,8 @@ BEGIN
    IF EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t AND f.agreement_version_id=old_v.id
     AND f.period_end>closure_day) OR EXISTS(SELECT 1 FROM public.participant_financial_decisions d JOIN public.teaching_sessions s
     ON s.teacher_id=d.teacher_id AND s.id=d.session_id WHERE d.teacher_id=t AND d.agreement_version_id=old_v.id
-    AND public.ccp_coaching_service_date(s)>closure_day) THEN
+    AND public.ccp_coaching_service_date(s)>closure_day) OR EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots snap
+     WHERE snap.teacher_id=t AND snap.version_id=old_v.id AND snap.service_on>closure_day) THEN
     RAISE EXCEPTION 'AGREEMENT_CLOSURE_CONFLICTS_WITH_HISTORY' USING ERRCODE='23514';
    END IF;
    INSERT INTO public.compensation_version_closures(version_id,teacher_id,ends_on,reason,request_id)

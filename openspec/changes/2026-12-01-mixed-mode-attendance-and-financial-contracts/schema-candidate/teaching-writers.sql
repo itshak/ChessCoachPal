@@ -14,6 +14,7 @@ CREATE TABLE public.session_financial_terms_snapshots (
  student_id uuid,
  role public.coaching_agreement_role NOT NULL,
  version_id uuid,
+ billing_account_id uuid,
  service_on date NOT NULL,
  review_revision bigint NOT NULL CHECK(review_revision>=1),
  request_id uuid NOT NULL,
@@ -25,6 +26,8 @@ CREATE TABLE public.session_financial_terms_snapshots (
  FOREIGN KEY(session_id,student_id,teacher_id)
   REFERENCES public.session_participants(session_id,student_id,teacher_id) ON DELETE RESTRICT,
  FOREIGN KEY(version_id,teacher_id) REFERENCES public.compensation_agreement_versions(id,teacher_id) ON DELETE RESTRICT,
+ FOREIGN KEY(billing_account_id,teacher_id) REFERENCES public.billing_accounts(id,teacher_id) ON DELETE RESTRICT,
+ CHECK(version_id IS NOT NULL OR billing_account_id IS NULL),
  CHECK((role='coach_earning')=(student_id IS NULL))
 );
 CREATE INDEX session_financial_terms_owner_session_idx
@@ -39,7 +42,7 @@ CREATE TRIGGER coaching_terms_immutable BEFORE UPDATE OR DELETE ON public.sessio
 CREATE FUNCTION public.ccp_coaching_snapshot_terms_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $snapshot_terms$
-DECLARE s public.teaching_sessions%ROWTYPE; next_revision bigint;
+DECLARE s public.teaching_sessions%ROWTYPE; next_revision bigint; terms public.compensation_agreement_versions%ROWTYPE;
 BEGIN
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
  SELECT * INTO s FROM public.teaching_sessions WHERE id=NEW.session_id AND teacher_id=NEW.teacher_id;
@@ -47,6 +50,15 @@ BEGIN
    NEW.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s) OR
    NEW.version_id IS DISTINCT FROM public.ccp_coaching_effective_occurrence_agreement(NEW.teacher_id,NEW.session_id,NEW.student_id,NEW.role) THEN
   RAISE EXCEPTION 'FINANCIAL_TERMS_SNAPSHOT_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ -- The payer is frozen with the selected immutable version, not resolved
+ -- again when a charge or redemption is posted. Missing assignment is
+ -- valid evidence and requires later explicit review.
+ NEW.billing_account_id:=NULL;
+ IF NEW.version_id IS NOT NULL THEN
+  SELECT * INTO terms FROM public.compensation_agreement_versions WHERE teacher_id=NEW.teacher_id AND id=NEW.version_id;
+  IF terms.agreement_role='coach_earning' THEN NEW.billing_account_id:=terms.billing_account_id;
+  ELSIF terms.model<>'waived' THEN NEW.billing_account_id:=public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,terms.id,NEW.student_id,NEW.service_on); END IF;
  END IF;
  SELECT coalesce(max(review_revision),0)+1 INTO next_revision
  FROM public.session_financial_terms_snapshots WHERE teacher_id=NEW.teacher_id AND session_id=NEW.session_id

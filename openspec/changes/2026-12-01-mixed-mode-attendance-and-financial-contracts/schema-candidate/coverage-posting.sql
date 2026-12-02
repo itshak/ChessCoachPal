@@ -17,7 +17,8 @@ BEGIN
  SELECT * INTO a FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=(calculation->>'versionId')::uuid;
  day_on:=(calculation->>'serviceOn')::date; total:=(calculation->>'amountMinor')::bigint;
- account:=public.ccp_coaching_resolve_participant_payer(p_teacher,v.id,p_student,day_on);
+ account:=public.ccp_coaching_selected_payer(p_teacher,p_session,p_student,v.id);
+ IF account IS NULL THEN RAISE EXCEPTION 'EXPLICIT_PAYER_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
  IF p_period_obligation IS NOT NULL THEN
   IF v.model NOT IN ('monthly','term','custom_fixed') OR total<>0 OR p_allow_residual THEN
    RAISE EXCEPTION 'PERIOD_COVERAGE_REQUIRES_NO_ADDITIONAL_CHARGE' USING ERRCODE='23514'; END IF;
