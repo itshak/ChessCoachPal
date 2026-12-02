@@ -1,0 +1,385 @@
+-- Canonical schedule construction input; assemble after teaching-writers.
+-- One root/local-date identity for both private and group recurrence.
+-- Retain the baseline's ccp_canonical_wall_instants helper and exception
+-- evidence relation, replacing its segment-keyed uniqueness with root keys.
+
+ALTER TABLE public.slot_occurrence_exceptions ADD COLUMN series_id uuid;
+ALTER TABLE public.slot_occurrence_exceptions ALTER COLUMN series_id SET NOT NULL;
+ALTER TABLE public.slot_occurrence_exceptions ADD CONSTRAINT coaching_exception_root_fk
+ FOREIGN KEY(series_id,teacher_id) REFERENCES public.lesson_slots(id,teacher_id) ON DELETE RESTRICT;
+DROP INDEX public.ccp_current_slot_occurrence_exception;
+CREATE UNIQUE INDEX coaching_exception_one_active_date ON public.slot_occurrence_exceptions(teacher_id,series_id,original_occurrence_on)
+ WHERE revoked_at IS NULL;
+ALTER TABLE public.slot_occurrence_exceptions ADD COLUMN revised_location public.coaching_location;
+ALTER TABLE public.slot_occurrence_exceptions ADD CONSTRAINT coaching_exception_location_valid
+ CHECK(revised_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(revised_location));
+-- The final integration replaces the old immutable exception trigger to
+-- include series_id and revised_location and disallow any direct DML.
+
+CREATE FUNCTION public.ccp_coaching_validate_schedule_scope(
+ p_teacher uuid,p_workplace uuid,p_student uuid,p_group uuid,p_on date
+) RETURNS void LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp AS $schedule_scope$
+BEGIN
+ IF p_on IS NULL OR NOT isfinite(p_on) OR num_nonnulls(p_student,p_group)<>1 THEN
+  RAISE EXCEPTION 'INVALID_SCHEDULE_SCOPE' USING ERRCODE='22023'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=p_teacher AND id=p_workplace AND archived_at IS NULL) THEN
+  RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_student IS NOT NULL THEN
+  IF NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=p_teacher AND id=p_student AND archived_at IS NULL) THEN
+   RAISE EXCEPTION 'STUDENT_REACTIVATION_OR_SELECTION_REQUIRED' USING ERRCODE='23514'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=p_teacher AND e.workplace_id=p_workplace
+   AND e.student_id=p_student AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=p_on)
+   AND (e.ends_on IS NULL OR e.ends_on>=p_on)) THEN
+   RAISE EXCEPTION 'STUDENT_NOT_ENROLLED_ON_DATE' USING ERRCODE='23514'; END IF;
+ ELSE
+  IF NOT EXISTS(SELECT 1 FROM public.class_groups WHERE teacher_id=p_teacher AND id=p_group AND workplace_id=p_workplace) THEN
+   RAISE EXCEPTION 'GROUP_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ END IF;
+END;
+$schedule_scope$;
+
+CREATE FUNCTION public.ccp_coaching_rule_start(p_slot public.lesson_slots,p_on date)
+RETURNS timestamptz LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp AS $rule_start$
+DECLARE zone text; instants timestamptz[];
+BEGIN
+ IF p_on IS NULL OR NOT isfinite(p_on) OR NOT (p_slot).active OR p_on<(p_slot).start_date
+  OR ((p_slot).end_date IS NOT NULL AND p_on>(p_slot).end_date)
+  OR extract(dow FROM p_on)<>(p_slot).day_of_week THEN
+  RAISE EXCEPTION 'NOT_A_SERIES_RULE_DATE' USING ERRCODE='22023'; END IF;
+ SELECT timezone INTO zone FROM public.workplaces WHERE teacher_id=(p_slot).teacher_id AND id=(p_slot).workplace_id AND archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+ instants:=public.ccp_canonical_wall_instants(p_on+(p_slot).start_time,zone);
+ IF cardinality(instants)=0 THEN RAISE EXCEPTION 'NONEXISTENT_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+ -- Existing calendar policy chooses earliest real instant for a fold.
+ RETURN instants[1];
+END;
+$rule_start$;
+
+CREATE FUNCTION public.ccp_coaching_assert_materialized_schedule_clear(p_teacher uuid,p_ignore uuid,p_start timestamptz,p_minutes integer)
+RETURNS void LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp AS $schedule_clear$
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=p_teacher AND s.id IS DISTINCT FROM p_ignore
+  AND s.status='scheduled' AND tstzrange(s.starts_at,s.starts_at+s.duration_minutes*interval '1 minute','[)')
+   && tstzrange(p_start,p_start+p_minutes*interval '1 minute','[)')) THEN
+  RAISE EXCEPTION 'SESSION_CONFLICT' USING ERRCODE='23P01'; END IF;
+END;
+$schedule_clear$;
+
+-- Compare against unresolved weekly intent as well as materialized rows.
+-- For the bounded individual occurrence, consider neighbouring civil days
+-- to handle cross-midnight and differing workplace timezones.
+CREATE FUNCTION public.ccp_coaching_assert_schedule_clear(
+ p_teacher uuid,p_ignore_session uuid,p_ignore_series uuid,p_start timestamptz,p_minutes integer
+) RETURNS void LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp AS $all_schedule_clear$
+DECLARE rule public.lesson_slots%ROWTYPE; w public.workplaces%ROWTYPE; d date; target timestamptz;
+ ex public.slot_occurrence_exceptions%ROWTYPE; ctx record;
+BEGIN
+ PERFORM public.ccp_coaching_assert_materialized_schedule_clear(p_teacher,p_ignore_session,p_start,p_minutes);
+ FOR rule IN SELECT * FROM public.lesson_slots WHERE teacher_id=p_teacher AND active AND series_id IS DISTINCT FROM p_ignore_series LOOP
+  SELECT * INTO w FROM public.workplaces WHERE teacher_id=p_teacher AND id=rule.workplace_id AND archived_at IS NULL;
+  IF NOT FOUND THEN CONTINUE; END IF;
+  FOR d IN SELECT (p_start AT TIME ZONE w.timezone)::date+i FROM generate_series(-1,1) i LOOP
+   IF d<rule.start_date OR (rule.end_date IS NOT NULL AND d>rule.end_date) OR extract(dow FROM d)<>rule.day_of_week
+    OR EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=p_teacher AND s.source_series_id=rule.series_id AND s.slot_occurrence_date=d) THEN CONTINUE; END IF;
+   SELECT * INTO ex FROM public.slot_occurrence_exceptions WHERE teacher_id=p_teacher AND series_id=rule.series_id AND original_occurrence_on=d AND revoked_at IS NULL;
+   IF FOUND THEN CONTINUE; END IF; -- moved exceptions are materialized atomically; cancelled ones have no lesson.
+   target:=(public.ccp_canonical_wall_instants(d+rule.start_time,w.timezone))[1];
+   IF target IS NULL THEN CONTINUE; END IF;
+   SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(p_teacher,rule.workplace_id,rule.student_id,rule.group_id,rule.id,d,NULL,'inherit',NULL,30);
+   IF tstzrange(target,target+ctx.duration_minutes*interval '1 minute','[)') && tstzrange(p_start,p_start+p_minutes*interval '1 minute','[)') THEN
+    RAISE EXCEPTION 'RECURRING_SESSION_CONFLICT' USING ERRCODE='23P01'; END IF;
+  END LOOP;
+ END LOOP;
+END;
+$all_schedule_clear$;
+
+CREATE FUNCTION public.ccp_coaching_freeze_roster()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $freeze_roster$
+DECLARE d date;
+BEGIN
+ IF NEW.roster_mode='ad_hoc' THEN RETURN NEW; END IF;
+ d:=(NEW.starts_at AT TIME ZONE NEW.local_timezone)::date;
+ PERFORM public.ccp_coaching_validate_schedule_scope(NEW.teacher_id,NEW.workplace_id,NEW.student_id,NEW.group_id,d);
+ IF NEW.student_id IS NOT NULL THEN
+  INSERT INTO public.session_participants(teacher_id,session_id,student_id) VALUES(NEW.teacher_id,NEW.id,NEW.student_id);
+ ELSE
+  INSERT INTO public.session_participants(teacher_id,session_id,student_id)
+   SELECT NEW.teacher_id,NEW.id,g.student_id FROM public.group_enrollments g
+   JOIN public.students st ON st.teacher_id=g.teacher_id AND st.id=g.student_id AND st.archived_at IS NULL
+   WHERE g.teacher_id=NEW.teacher_id AND g.workplace_id=NEW.workplace_id AND g.group_id=NEW.group_id
+    AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=g.teacher_id AND e.student_id=g.student_id
+     AND e.workplace_id=g.workplace_id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=d)
+     AND (e.ends_on IS NULL OR e.ends_on>=d));
+ END IF;
+ RETURN NEW;
+END;
+$freeze_roster$;
+CREATE TRIGGER coaching_freeze_roster AFTER INSERT ON public.teaching_sessions FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_freeze_roster();
+
+CREATE FUNCTION public.ccp_coaching_create_schedule_session(
+ p_teacher uuid,p_workplace uuid,p_student uuid,p_group uuid,p_ad_hoc uuid[],p_slot uuid,p_on date,
+ p_start timestamptz,p_title text,p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,
+ p_duration integer,p_request uuid
+) RETURNS public.teaching_sessions LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $create_session$
+DECLARE s public.teaching_sessions%ROWTYPE; w public.workplaces%ROWTYPE; rule public.lesson_slots%ROWTYPE; ctx record; d date; learner uuid;
+BEGIN
+ IF p_teacher IS DISTINCT FROM auth.uid() OR p_request IS NULL OR p_start IS NULL OR NOT isfinite(p_start)
+  OR p_title IS NULL OR length(btrim(p_title)) NOT BETWEEN 1 AND 160 THEN
+  RAISE EXCEPTION 'INVALID_SESSION_CREATION' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=p_teacher AND id=p_workplace AND archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+ d:=(p_start AT TIME ZONE w.timezone)::date;
+ IF p_slot IS NOT NULL THEN
+  SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=p_teacher AND id=p_slot;
+  IF NOT FOUND OR (rule.workplace_id,rule.student_id,rule.group_id) IS DISTINCT FROM (p_workplace,p_student,p_group)
+    OR p_ad_hoc IS NOT NULL OR p_on IS NULL THEN RAISE EXCEPTION 'SERIES_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+ ELSIF p_on IS NOT NULL THEN RAISE EXCEPTION 'SERIES_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_ad_hoc IS NULL THEN
+  PERFORM public.ccp_coaching_validate_schedule_scope(p_teacher,p_workplace,p_student,p_group,d);
+ ELSE
+  IF num_nonnulls(p_student,p_group,p_slot)<>0 OR cardinality(p_ad_hoc) NOT BETWEEN 1 AND 50
+   OR array_position(p_ad_hoc,NULL) IS NOT NULL OR cardinality(p_ad_hoc)<>(SELECT count(DISTINCT x) FROM unnest(p_ad_hoc) x) THEN
+   RAISE EXCEPTION 'INVALID_AD_HOC_ROSTER' USING ERRCODE='22023'; END IF;
+  FOREACH learner IN ARRAY p_ad_hoc LOOP
+   PERFORM public.ccp_coaching_validate_schedule_scope(p_teacher,p_workplace,learner,NULL,d);
+  END LOOP;
+ END IF;
+ SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(p_teacher,p_workplace,p_student,p_group,p_slot,d,p_location,p_duration_resolution,p_duration,30);
+ PERFORM public.ccp_coaching_assert_schedule_clear(p_teacher,NULL,rule.series_id,p_start,ctx.duration_minutes);
+ INSERT INTO public.teaching_sessions(teacher_id,workplace_id,student_id,group_id,roster_mode,title,starts_at,duration_minutes,local_timezone,
+  planned_location,planned_location_source,planned_location_source_id,planned_location_source_revision,
+  planned_duration_source,planned_duration_source_id,planned_duration_source_revision,request_id,slot_id,source_series_id,slot_occurrence_date,rescheduled_from_date)
+ VALUES(p_teacher,p_workplace,p_student,p_group,CASE WHEN p_ad_hoc IS NULL THEN 'standard' ELSE 'ad_hoc' END,btrim(p_title),p_start,ctx.duration_minutes,w.timezone,
+  ctx.location,ctx.location_source,ctx.location_source_id,ctx.location_source_revision,
+  ctx.duration_source,ctx.duration_source_id,ctx.duration_source_revision,p_request,p_slot,rule.series_id,p_on,
+  CASE WHEN p_on IS DISTINCT FROM d THEN p_on END) RETURNING * INTO s;
+ IF p_ad_hoc IS NOT NULL THEN
+  INSERT INTO public.session_participants(teacher_id,session_id,student_id) SELECT p_teacher,s.id,x FROM unnest(p_ad_hoc) x;
+ END IF;
+ RETURN s;
+END;
+$create_session$;
+
+CREATE FUNCTION public.ccp_coaching_create_session(
+ p_workplace uuid,p_student uuid,p_group uuid,p_ad_hoc uuid[],p_start timestamptz,p_title text,
+ p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $create_session_command$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'SESSION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'student',p_student,'group',p_group,'roster',p_ad_hoc,
+   'start',p_start,'title',p_title,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration));
+ prior:=public.ccp_coaching_begin_command('coaching.session.create',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ s:=public.ccp_coaching_create_schedule_session(t,p_workplace,p_student,p_group,p_ad_hoc,NULL,NULL,p_start,p_title,p_location,p_duration_resolution,p_duration,p_request);
+ RETURN public.ccp_coaching_finish_command('coaching.session.create',p_request,h,jsonb_build_object('session',to_jsonb(s)));
+END;
+$create_session_command$;
+
+CREATE FUNCTION public.ccp_coaching_materialize_occurrence(
+ p_series uuid,p_on date,p_expected_slot_revision timestamptz,p_request uuid
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $materialize$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; rule public.lesson_slots%ROWTYPE; s public.teaching_sessions%ROWTYPE; start_at timestamptz; title text;
+BEGIN
+ IF p_series IS NULL OR p_on IS NULL OR NOT isfinite(p_on) OR p_expected_slot_revision IS NULL THEN RAISE EXCEPTION 'INVALID_OCCURRENCE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('series',p_series,'on',p_on,'revision',p_expected_slot_revision));
+ prior:=public.ccp_coaching_begin_command('coaching.series.materialize',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=p_series AND slot_occurrence_date=p_on;
+ IF FOUND THEN RETURN public.ccp_coaching_finish_command('coaching.series.materialize',p_request,h,jsonb_build_object('session',to_jsonb(s),'existing',true)); END IF;
+ SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND series_id=p_series AND active
+  AND start_date<=p_on AND (end_date IS NULL OR end_date>=p_on);
+ IF NOT FOUND OR rule.updated_at IS DISTINCT FROM p_expected_slot_revision THEN RAISE EXCEPTION 'STALE_SERIES_REVISION' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=p_series AND original_occurrence_on=p_on AND revoked_at IS NULL) THEN
+  RAISE EXCEPTION 'OCCURRENCE_HAS_APPROVED_EXCEPTION' USING ERRCODE='23514'; END IF;
+ start_at:=public.ccp_coaching_rule_start(rule,p_on);
+ title:=CASE WHEN rule.group_id IS NULL THEN 'Private lesson' ELSE 'Group lesson' END;
+ s:=public.ccp_coaching_create_schedule_session(t,rule.workplace_id,rule.student_id,rule.group_id,NULL,rule.id,p_on,start_at,title,NULL,'inherit',NULL,p_request);
+ RETURN public.ccp_coaching_finish_command('coaching.series.materialize',p_request,h,jsonb_build_object('session',to_jsonb(s),'existing',false));
+END;
+$materialize$;
+
+REVOKE ALL ON FUNCTION public.ccp_coaching_validate_schedule_scope(uuid,uuid,uuid,uuid,date) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_rule_start(public.lesson_slots,date) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_assert_materialized_schedule_clear(uuid,uuid,timestamptz,integer) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_assert_schedule_clear(uuid,uuid,uuid,timestamptz,integer) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_freeze_roster() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_create_schedule_session(uuid,uuid,uuid,uuid,uuid[],uuid,date,timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_materialize_occurrence(uuid,date,timestamptz,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_materialize_occurrence(uuid,date,timestamptz,uuid) TO authenticated;
+
+-- Series lifecycle and exception commands. A future edit splits a retained
+-- root's terminal segment, never changes a historical occurrence key.
+CREATE FUNCTION public.ccp_coaching_create_series(
+ p_workplace uuid,p_student uuid,p_group uuid,p_weekday integer,p_time time,p_from date,p_to date,
+ p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,
+ p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $create_series$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; rule public.lesson_slots%ROWTYPE;
+ root uuid:=gen_random_uuid(); w public.workplaces%ROWTYPE; d date; until_on date; ctx record; start_at timestamptz;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_weekday IS NULL OR p_weekday NOT BETWEEN 0 AND 6
+  OR p_time IS NULL OR p_time>=time '24:00' OR p_from IS NULL OR NOT isfinite(p_from)
+  OR (p_to IS NOT NULL AND (NOT isfinite(p_to) OR p_to<p_from))
+  OR NOT public.ccp_coaching_duration_default_valid(p_duration_resolution,p_duration)
+  OR (p_location IS DISTINCT FROM NULL AND NOT public.ccp_coaching_location_valid(p_location)) THEN
+  RAISE EXCEPTION 'INVALID_SERIES_CONFIRMATION' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'student',p_student,'group',p_group,
+  'weekday',p_weekday,'time',p_time,'from',p_from,'to',p_to,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration));
+ prior:=public.ccp_coaching_begin_command('coaching.series.create',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ PERFORM public.ccp_coaching_validate_schedule_scope(t,p_workplace,p_student,p_group,p_from);
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=p_workplace;
+ IF p_from<(clock_timestamp() AT TIME ZONE w.timezone)::date THEN RAISE EXCEPTION 'SERIES_START_IN_PAST' USING ERRCODE='23514'; END IF;
+ IF p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=t AND e.workplace_id=p_workplace AND e.student_id=p_student
+  AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=p_from) AND (e.ends_on IS NULL OR (p_to IS NOT NULL AND e.ends_on>=p_to))) THEN
+  RAISE EXCEPTION 'SERIES_REQUIRES_ENROLLMENT_COVERAGE' USING ERRCODE='23514'; END IF;
+ INSERT INTO public.lesson_slots(id,teacher_id,workplace_id,student_id,group_id,series_id,day_of_week,start_time,
+  duration_resolution,duration_minutes,default_location,start_date,end_date)
+ VALUES(root,t,p_workplace,p_student,p_group,root,p_weekday,p_time,p_duration_resolution,p_duration,p_location,p_from,p_to)
+ RETURNING * INTO rule;
+ -- Verify a bounded year of concrete occurrences, including DST transitions.
+ -- Long-running series are checked again at each materialization.
+ until_on:=least(coalesce(p_to,p_from+366),p_from+366);
+ FOR d IN SELECT p_from+i FROM generate_series(0,until_on-p_from) i WHERE extract(dow FROM p_from+i)=p_weekday LOOP
+  start_at:=public.ccp_coaching_rule_start(rule,d);
+  IF start_at<=clock_timestamp() THEN RAISE EXCEPTION 'SERIES_OCCURRENCE_IN_PAST' USING ERRCODE='23514'; END IF;
+  SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,p_workplace,p_student,p_group,rule.id,d,NULL,'inherit',NULL,30);
+  PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,root,start_at,ctx.duration_minutes);
+ END LOOP;
+ RETURN public.ccp_coaching_finish_command('coaching.series.create',p_request,h,jsonb_build_object('series',to_jsonb(rule)));
+END;
+$create_series$;
+
+CREATE FUNCTION public.ccp_coaching_change_occurrence(
+ p_series uuid,p_on date,p_expected_revision timestamptz,p_action text,p_new_start timestamptz,
+ p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,
+ p_reason text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $change_occurrence$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; rule public.lesson_slots%ROWTYPE;
+ ex public.slot_occurrence_exceptions%ROWTYPE; s public.teaching_sessions%ROWTYPE; original timestamptz; w public.workplaces%ROWTYPE;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_series IS NULL OR p_on IS NULL OR NOT isfinite(p_on)
+  OR p_expected_revision IS NULL OR p_action IS NULL OR p_action NOT IN ('cancel','reschedule','override')
+  OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 4 AND 500
+  OR (p_action='cancel' AND (p_new_start IS NOT NULL OR p_location IS DISTINCT FROM NULL OR p_duration_resolution IS DISTINCT FROM 'inherit' OR p_duration IS NOT NULL))
+  OR (p_action<>'cancel' AND (p_new_start IS NULL OR NOT isfinite(p_new_start) OR p_new_start<=clock_timestamp())) THEN
+  RAISE EXCEPTION 'INVALID_OCCURRENCE_CHANGE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('series',p_series,'on',p_on,'revision',p_expected_revision,'action',p_action,
+  'newStart',p_new_start,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'reason',p_reason));
+ prior:=public.ccp_coaching_begin_command('coaching.series.changeOccurrence',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND series_id=p_series AND active AND start_date<=p_on AND (end_date IS NULL OR end_date>=p_on);
+ IF NOT FOUND OR rule.updated_at IS DISTINCT FROM p_expected_revision THEN RAISE EXCEPTION 'STALE_SERIES_REVISION' USING ERRCODE='23514'; END IF;
+ original:=public.ccp_coaching_rule_start(rule,p_on);
+ IF original<=clock_timestamp() THEN RAISE EXCEPTION 'OCCURRENCE_NOT_FUTURE' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=p_series AND slot_occurrence_date=p_on)
+  OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=p_series AND original_occurrence_on=p_on AND revoked_at IS NULL) THEN
+  RAISE EXCEPTION 'OCCURRENCE_ALREADY_HAS_RECORD' USING ERRCODE='23514'; END IF;
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=rule.workplace_id;
+ IF p_action<>'cancel' THEN
+  s:=public.ccp_coaching_create_schedule_session(t,rule.workplace_id,rule.student_id,rule.group_id,NULL,rule.id,p_on,p_new_start,
+    CASE WHEN rule.group_id IS NULL THEN 'Private lesson' ELSE 'Group lesson' END,p_location,p_duration_resolution,p_duration,p_request);
+ END IF;
+ INSERT INTO public.slot_occurrence_exceptions(teacher_id,series_id,slot_id,original_occurrence_on,action,revised_starts_at,revised_timezone,
+  revised_duration_minutes,revised_location,session_id,approved_by,reason,request_id)
+ VALUES(t,p_series,rule.id,p_on,p_action,p_new_start,CASE WHEN p_action<>'cancel' THEN w.timezone END,
+  CASE WHEN p_action<>'cancel' THEN s.duration_minutes END,p_location,s.id,t,btrim(p_reason),p_request) RETURNING * INTO ex;
+ RETURN public.ccp_coaching_finish_command('coaching.series.changeOccurrence',p_request,h,jsonb_build_object('exception',to_jsonb(ex),'session',CASE WHEN s.id IS NOT NULL THEN to_jsonb(s) END));
+END;
+$change_occurrence$;
+
+CREATE FUNCTION public.ccp_coaching_revoke_cancelled_occurrence(
+ p_exception uuid,p_expected_revision bigint,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $revoke_cancel$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; ex public.slot_occurrence_exceptions%ROWTYPE; rule public.lesson_slots%ROWTYPE;
+ ctx record; start_at timestamptz;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_exception IS NULL OR p_expected_revision IS NULL THEN RAISE EXCEPTION 'INVALID_EXCEPTION_REVOCATION' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('exception',p_exception,'revision',p_expected_revision));
+ prior:=public.ccp_coaching_begin_command('coaching.series.revokeCancel',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO ex FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND id=p_exception;
+ IF NOT FOUND OR ex.revoked_at IS NOT NULL OR ex.action<>'cancel' OR ex.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_OR_NONCANCEL_EXCEPTION' USING ERRCODE='23514'; END IF;
+ SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND series_id=ex.series_id AND active
+  AND start_date<=ex.original_occurrence_on AND (end_date IS NULL OR end_date>=ex.original_occurrence_on);
+ IF NOT FOUND THEN RAISE EXCEPTION 'NO_ACTIVE_RULE_FOR_OCCURRENCE' USING ERRCODE='23514'; END IF;
+ start_at:=public.ccp_coaching_rule_start(rule,ex.original_occurrence_on);
+ IF start_at<=clock_timestamp() THEN RAISE EXCEPTION 'OCCURRENCE_NOT_FUTURE' USING ERRCODE='23514'; END IF;
+ SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,rule.workplace_id,rule.student_id,rule.group_id,rule.id,ex.original_occurrence_on,NULL,'inherit',NULL,30);
+ PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,rule.series_id,start_at,ctx.duration_minutes);
+ UPDATE public.slot_occurrence_exceptions SET revoked_at=clock_timestamp(),revoked_by=t,revocation_request_id=p_request
+ WHERE teacher_id=t AND id=ex.id RETURNING * INTO ex;
+ RETURN public.ccp_coaching_finish_command('coaching.series.revokeCancel',p_request,h,jsonb_build_object('exception',to_jsonb(ex)));
+END;
+$revoke_cancel$;
+
+-- A terminal segment edit affects only unmaterialized future intent.
+-- Existing sessions and exceptions are deliberately fenced for explicit
+-- occurrence-by-occurrence review rather than silently deleted.
+CREATE FUNCTION public.ccp_coaching_split_series(
+ p_slot uuid,p_cutoff date,p_expected_revision timestamptz,p_time time,p_location public.coaching_location,
+ p_duration_resolution public.coaching_default_resolution,p_duration integer,p_retire boolean,
+ p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $split_series$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; old public.lesson_slots%ROWTYPE; tail public.lesson_slots%ROWTYPE;
+ d date; until_on date; start_at timestamptz; ctx record;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_slot IS NULL OR p_cutoff IS NULL OR NOT isfinite(p_cutoff)
+  OR p_expected_revision IS NULL OR p_retire IS NULL OR (NOT p_retire AND (p_time IS NULL OR p_time>=time '24:00'
+   OR NOT public.ccp_coaching_duration_default_valid(p_duration_resolution,p_duration)
+   OR (p_location IS DISTINCT FROM NULL AND NOT public.ccp_coaching_location_valid(p_location)))) THEN
+  RAISE EXCEPTION 'INVALID_SERIES_SPLIT' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('slot',p_slot,'cutoff',p_cutoff,'revision',p_expected_revision,'time',p_time,
+  'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'retire',p_retire));
+ prior:=public.ccp_coaching_begin_command('coaching.series.split',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO old FROM public.lesson_slots WHERE teacher_id=t AND id=p_slot AND active;
+ IF NOT FOUND OR old.updated_at IS DISTINCT FROM p_expected_revision OR p_cutoff<=old.start_date
+  OR EXISTS(SELECT 1 FROM public.lesson_slots WHERE teacher_id=t AND series_id=old.series_id AND start_date>old.start_date) THEN
+  RAISE EXCEPTION 'STALE_OR_NONTERMINAL_SERIES' USING ERRCODE='23514'; END IF;
+ IF public.ccp_coaching_rule_start(old,p_cutoff)<=clock_timestamp() THEN RAISE EXCEPTION 'SERIES_SPLIT_NOT_FUTURE' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=old.series_id AND slot_occurrence_date>=p_cutoff)
+  OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=old.series_id AND original_occurrence_on>=p_cutoff AND revoked_at IS NULL) THEN
+  RAISE EXCEPTION 'SERIES_SPLIT_REQUIRES_OCCURRENCE_REVIEW' USING ERRCODE='23514'; END IF;
+ UPDATE public.lesson_slots SET end_date=p_cutoff-1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=old.id;
+ IF NOT p_retire THEN
+  INSERT INTO public.lesson_slots(teacher_id,workplace_id,student_id,group_id,series_id,day_of_week,start_time,
+   duration_resolution,duration_minutes,default_location,start_date,end_date)
+  VALUES(t,old.workplace_id,old.student_id,old.group_id,old.series_id,old.day_of_week,p_time,
+   p_duration_resolution,p_duration,p_location,p_cutoff,old.end_date) RETURNING * INTO tail;
+  until_on:=least(coalesce(old.end_date,p_cutoff+366),p_cutoff+366);
+  FOR d IN SELECT p_cutoff+i FROM generate_series(0,until_on-p_cutoff) i WHERE extract(dow FROM p_cutoff+i)=old.day_of_week LOOP
+   start_at:=public.ccp_coaching_rule_start(tail,d);
+   IF start_at<=clock_timestamp() THEN RAISE EXCEPTION 'SERIES_OCCURRENCE_IN_PAST' USING ERRCODE='23514'; END IF;
+   SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,tail.workplace_id,tail.student_id,tail.group_id,tail.id,d,NULL,'inherit',NULL,30);
+   PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,tail.series_id,start_at,ctx.duration_minutes);
+  END LOOP;
+ END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.series.split',p_request,h,jsonb_build_object('root',old.series_id,'cutoff',p_cutoff,'tail',CASE WHEN tail.id IS NOT NULL THEN to_jsonb(tail) END));
+END;
+$split_series$;
+
+REVOKE ALL ON FUNCTION public.ccp_coaching_create_series(uuid,uuid,uuid,integer,time,date,date,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_series(uuid,uuid,uuid,integer,time,date,date,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_change_occurrence(uuid,date,timestamptz,text,timestamptz,public.coaching_location,public.coaching_default_resolution,integer,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_change_occurrence(uuid,date,timestamptz,text,timestamptz,public.coaching_location,public.coaching_default_resolution,integer,text,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_revoke_cancelled_occurrence(uuid,bigint,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_revoke_cancelled_occurrence(uuid,bigint,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_split_series(uuid,date,timestamptz,time,public.coaching_location,public.coaching_default_resolution,integer,boolean,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_split_series(uuid,date,timestamptz,time,public.coaching_location,public.coaching_default_resolution,integer,boolean,uuid,boolean) TO authenticated;
