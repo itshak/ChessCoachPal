@@ -34,7 +34,7 @@ SET search_path=pg_catalog AS $backup_tables$
   'participant_financial_decisions','participant_financial_decision_reversals',
   'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
   'credit_entitlement_lots','credit_entitlement_lot_debits',
-  'invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
  ]::text[]
 $backup_tables$;
 REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables() FROM PUBLIC,anon,authenticated,service_role;
@@ -316,7 +316,7 @@ BEGIN
   'participant_financial_decisions','participant_financial_decision_reversals',
   'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
   'credit_entitlement_lots','credit_entitlement_lot_debits',
-  'invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
  ] LOOP
   v_rows:=p_backup->'tables'->v_table;
   v_count:=public.ccp_successor_backup_insert_table(v_table,v_rows);
@@ -441,7 +441,7 @@ BEGIN
  -- provider checkout attempts, invoice lines, package funding, returns,
  -- debits, and decision pointers have distinct FK semantics.
  FOREACH v_table IN ARRAY ARRAY[
-  'invoice_document_revisions','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+  'invoice_document_revisions','invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
   'credit_entitlement_lot_debits','credit_redemption_returns',
   'credit_redemptions','participant_financial_decision_reversals',
   'invoice_items','compensation_revenue_evidence','credit_adjustment_events',

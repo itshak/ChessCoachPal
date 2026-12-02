@@ -7,7 +7,7 @@ BEGIN
  FOREACH name IN ARRAY ARRAY['lesson_slots','teaching_sessions','session_participants','session_attendance',
  'compensation_agreements','compensation_agreement_versions','financial_obligations','received_payments',
  'payment_allocations','financial_reversals','credit_packages','credit_entitlement_lots','credit_redemptions',
- 'invoices','invoice_items','invoice_draft_sources','session_financial_terms_snapshots'] LOOP
+ 'invoices','invoice_items','invoice_draft_sources','invoice_delivery_claims','session_financial_terms_snapshots'] LOOP
   IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=to_regclass('public.'||name) AND relrowsecurity)
    OR NOT has_table_privilege('authenticated','public.'||name,'SELECT')
    OR has_table_privilege('authenticated','public.'||name,'INSERT,UPDATE,DELETE,TRUNCATE')
@@ -27,8 +27,10 @@ INSERT INTO public.students(id,teacher_id,name)
  VALUES ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','Synthetic learner');
 INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
  VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',current_date-30,'manual');
-INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
- VALUES ('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','Synthetic payer','organization');
+INSERT INTO public.contacts(id,teacher_id,display_name,email,kind)
+ VALUES ('00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','Synthetic office','office@example.test','organization');
+INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind,contact_id)
+ VALUES ('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','Synthetic payer','organization','00000000-0000-4000-8000-000000000005');
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 SELECT set_config('request.jwt.claim.role','authenticated',true);
@@ -153,6 +155,17 @@ BEGIN
   'bank_transfer',NULL,NULL,'Synthetic final payment',jsonb_build_array(jsonb_build_object('lineId',v_line_id,'amountMinor',3500)),gen_random_uuid(),true);
  IF result->'invoice'->>'status'<>'draft' OR result->'invoice'->>'sentAt' IS NOT NULL
   OR (result->'invoice'->'balance'->>'settled')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'PAID_UNSENT_PRIVACY_FAILED'; END IF;
+ ctx:=public.ccp_coaching_preview_invoice(v_invoice_id);
+ result:=public.ccp_coaching_issue_invoice(v_invoice_id,ctx->>'previewHash',gen_random_uuid(),true);
+ IF result->>'deliveryState'<>'approved' OR result->'invoice'->>'status'<>'draft' OR result->'invoice'->>'sentAt' IS NOT NULL
+  THEN RAISE EXCEPTION 'APPROVAL_EXPOSED_UNSENT_DRAFT'; END IF;
+ PERFORM set_config('ccp.test_delivery_claim',result->>'deliveryClaimId',true);
+ PERFORM set_config('ccp.test_delivery_invoice',v_invoice_id::text,true);
+ BEGIN
+  PERFORM public.ccp_coaching_claim_invoice_delivery(t,(result->>'deliveryClaimId')::uuid,gen_random_uuid());
+  RAISE EXCEPTION 'UNTRUSTED_DELIVERY_CLAIM_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
  PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
  IF EXISTS(SELECT 1 FROM public.received_payments WHERE id=v_payment_id) THEN RAISE EXCEPTION 'CROSS_OWNER_READ'; END IF;
  BEGIN
@@ -163,6 +176,49 @@ BEGIN
  PERFORM set_config('request.jwt.claim.sub',t::text,true);
 END;
 $behavior$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $claim$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; attempt uuid:=gen_random_uuid(); result jsonb;
+BEGIN
+ result:=public.ccp_coaching_claim_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,attempt);
+ IF result->'recipient'->>'email'<>'office@example.test' OR (result->'balance'->>'outstanding')::bigint<>0 THEN
+  RAISE EXCEPTION 'DELIVERY_CLAIM_RECIPIENT_OR_BALANCE_WRONG'; END IF;
+ PERFORM set_config('ccp.test_delivery_attempt',attempt::text,true);
+ PERFORM public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,attempt,'uncertain',NULL);
+END;
+$claim$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $fence$
+DECLARE inv uuid:=current_setting('ccp.test_delivery_invoice')::uuid; snap jsonb; obs uuid[];
+BEGIN
+ snap:=public.ccp_coaching_preview_invoice(inv);
+ SELECT array_agg(i.obligation_id) INTO obs FROM public.invoice_items i WHERE i.invoice_id=inv AND i.released_at IS NULL;
+ BEGIN
+  PERFORM public.ccp_coaching_save_invoice_draft(inv,snap->>'previewHash',(snap->>'accountId')::uuid,snap->>'currency',
+   (snap->>'periodStart')::date,(snap->>'periodEnd')::date,obs,'[]'::jsonb,'Blocked while delivery uncertain',gen_random_uuid(),true);
+  RAISE EXCEPTION 'UNRESOLVED_DELIVERY_NOT_FENCED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%INVOICE_DELIVERY_RECONCILIATION_REQUIRED%' THEN RAISE; END IF;
+ END;
+END;
+$fence$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $resolve$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; result jsonb;
+BEGIN
+ result:=public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,
+  current_setting('ccp.test_delivery_attempt')::uuid,'delivered','synthetic-message-reference');
+ IF result->>'state'<>'delivered' OR NOT EXISTS(SELECT 1 FROM public.invoices i WHERE i.teacher_id=t
+  AND i.id=current_setting('ccp.test_delivery_invoice')::uuid AND i.document_status='sent' AND i.sent_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'VERIFIED_DELIVERY_NOT_RECORDED'; END IF;
+END;
+$resolve$;
 RESET ROLE;
 SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;

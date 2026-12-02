@@ -129,13 +129,14 @@ BEGIN
 END;
 $revise_invoice$;
 
--- Issue only the reviewed document and exact current balances. The trusted
--- delivery service still has to re-check explicit recipient grants before
--- sending. Issuance never itself records cash or confers a portal grant.
+-- Approve delivery of the reviewed document and exact current balances.
+-- The trusted transport claim rechecks the recipient and only verified
+-- completion sets sent_at. Approval itself remains private.
 CREATE FUNCTION public.ccp_coaching_issue_invoice(
  p_invoice uuid,p_expected_hash text,p_request uuid,p_confirmed boolean
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $issue_invoice$
 DECLARE t uuid:=auth.uid(); h text; replay jsonb; inv public.invoices%ROWTYPE; snap jsonb;
+ recipient jsonb; claim public.invoice_delivery_claims%ROWTYPE;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' THEN
   RAISE EXCEPTION 'INVALID_INVOICE_ISSUE' USING ERRCODE='22023'; END IF;
@@ -152,9 +153,17 @@ BEGIN
   WHERE item.teacher_id=t AND item.invoice_id=p_invoice AND item.released_at IS NULL
   AND item.display_amount_minor IS DISTINCT FROM public.ccp_coaching_net_obligation(t,item.obligation_id)) THEN
   RAISE EXCEPTION 'INVOICE_DOCUMENT_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
- UPDATE public.invoices SET document_status='sent',sent_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=p_invoice;
- PERFORM public.ccp_coaching_capture_invoice_revision(t,p_invoice,p_request);
- RETURN public.ccp_coaching_finish_command('coaching.invoice.issue',p_request,h,public.ccp_coaching_invoice_snapshot(t,p_invoice));
+ recipient:=public.ccp_coaching_invoice_recipient(t,inv.id);
+ IF public.ccp_coaching_delivery_fenced(t,inv.id) THEN RAISE EXCEPTION 'INVOICE_DELIVERY_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
+ UPDATE public.invoice_delivery_claims SET state='superseded',resolved_at=clock_timestamp()
+ WHERE teacher_id=t AND invoice_id=inv.id AND state='approved';
+ UPDATE public.invoices SET revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=inv.id RETURNING * INTO inv;
+ PERFORM public.ccp_coaching_capture_invoice_revision(t,inv.id,p_request);
+ snap:=public.ccp_coaching_invoice_snapshot(t,inv.id);
+ INSERT INTO public.invoice_delivery_claims(teacher_id,invoice_id,recipient_contact_id,recipient_revision,recipient_hash,document_revision,document_hash,request_id)
+ VALUES(t,inv.id,(recipient->>'contactId')::uuid,(recipient->>'revision')::bigint,public.ccp_coaching_command_hash(recipient),
+  inv.revision,public.ccp_coaching_command_hash(snap),p_request) RETURNING * INTO claim;
+ RETURN public.ccp_coaching_finish_command('coaching.invoice.issue',p_request,h,jsonb_build_object('invoice',snap,'deliveryClaimId',claim.id,'deliveryState',claim.state));
 END;
 $issue_invoice$;
 

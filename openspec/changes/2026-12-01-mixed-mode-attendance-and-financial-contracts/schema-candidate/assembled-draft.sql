@@ -311,6 +311,9 @@ CREATE TABLE public.ccp_teacher_account_erasure_receipts (request_id uuid PRIMAR
 -- source: invoice-draft-sources.sql:1
 CREATE TABLE public.invoice_draft_sources (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL, source_key text NOT NULL CHECK (length(source_key) BETWEEN 12 AND 240), sort_order integer NOT NULL CHECK (sort_order > 0), recipe jsonb NOT NULL CHECK (jsonb_typeof(recipe) = 'object'), calculation jsonb NOT NULL CHECK (jsonb_typeof(calculation) = 'object'), source_hash text NOT NULL CHECK (source_hash ~ '^[0-9a-f]{64}$'), display_amount_minor bigint NOT NULL CHECK (display_amount_minor BETWEEN 1 AND 1000000000), released_at timestamptz, promoted_line_id uuid, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), CHECK (promoted_line_id IS NULL OR released_at IS NOT NULL));
 
+-- source: invoice-delivery.sql:1
+CREATE TABLE public.invoice_delivery_claims (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, recipient_contact_id uuid NOT NULL, recipient_revision bigint NOT NULL CHECK (recipient_revision > 0), recipient_hash text NOT NULL CHECK (recipient_hash ~ '^[0-9a-f]{64}$'), document_revision bigint NOT NULL CHECK (document_revision > 0), document_hash text NOT NULL CHECK (document_hash ~ '^[0-9a-f]{64}$'), state text NOT NULL DEFAULT 'approved' CHECK (state IN ('approved', 'sending', 'delivered', 'failed', 'uncertain', 'superseded')), request_id uuid NOT NULL, attempt_id uuid, claimed_at timestamptz, resolved_at timestamptz, transport_reference text CHECK (length(transport_reference) <= 240), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, request_id), UNIQUE (attempt_id), CHECK ((state IN ('approved', 'superseded') AND attempt_id IS NULL AND claimed_at IS NULL) OR (state IN ('sending', 'delivered', 'failed', 'uncertain') AND attempt_id IS NOT NULL AND claimed_at IS NOT NULL)), CHECK ((state IN ('delivered', 'failed', 'superseded') AND resolved_at IS NOT NULL) OR (state IN ('approved', 'sending', 'uncertain') AND resolved_at IS NULL)), CHECK ((state = 'delivered') = (transport_reference IS NOT NULL)));
+
 -- === retained predecessor ===
 
 -- source: baseline:14
@@ -13096,6 +13099,10 @@ CREATE UNIQUE INDEX invoice_draft_source_once ON public.invoice_draft_sources(te
 -- source: invoice-draft-sources.sql:3
 CREATE INDEX invoice_draft_source_history ON public.invoice_draft_sources(teacher_id,invoice_id,sort_order,created_at);
 
+-- source: invoice-delivery.sql:2
+CREATE UNIQUE INDEX invoice_delivery_one_active ON public.invoice_delivery_claims(teacher_id,invoice_id)
+ WHERE state IN ('approved','sending','uncertain','delivered');
+
 -- === successor parent-key constraints ===
 
 -- source: relations.sql:10
@@ -13436,6 +13443,15 @@ ALTER TABLE public.invoice_draft_sources ADD FOREIGN KEY (invoice_id, teacher_id
 
 -- source: invoice-draft-sources.sql:1
 ALTER TABLE public.invoice_draft_sources ADD FOREIGN KEY (promoted_line_id, teacher_id) REFERENCES public.invoice_items (id, teacher_id) ON DELETE RESTRICT;
+
+-- source: invoice-delivery.sql:1
+ALTER TABLE public.invoice_delivery_claims ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
+
+-- source: invoice-delivery.sql:1
+ALTER TABLE public.invoice_delivery_claims ADD FOREIGN KEY (invoice_id, teacher_id) REFERENCES public.invoices (id, teacher_id) ON DELETE RESTRICT;
+
+-- source: invoice-delivery.sql:1
+ALTER TABLE public.invoice_delivery_claims ADD FOREIGN KEY (recipient_contact_id, teacher_id) REFERENCES public.contacts (id, teacher_id) ON DELETE RESTRICT;
 
 -- === canonical routines ===
 
@@ -16852,13 +16868,14 @@ END;
 $revise_invoice$;
 
 -- source: invoice-documents.sql:14
--- Issue only the reviewed document and exact current balances. The trusted
--- delivery service still has to re-check explicit recipient grants before
--- sending. Issuance never itself records cash or confers a portal grant.
+-- Approve delivery of the reviewed document and exact current balances.
+-- The trusted transport claim rechecks the recipient and only verified
+-- completion sets sent_at. Approval itself remains private.
 CREATE FUNCTION public.ccp_coaching_issue_invoice(
  p_invoice uuid,p_expected_hash text,p_request uuid,p_confirmed boolean
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $issue_invoice$
 DECLARE t uuid:=auth.uid(); h text; replay jsonb; inv public.invoices%ROWTYPE; snap jsonb;
+ recipient jsonb; claim public.invoice_delivery_claims%ROWTYPE;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' THEN
   RAISE EXCEPTION 'INVALID_INVOICE_ISSUE' USING ERRCODE='22023'; END IF;
@@ -16875,9 +16892,17 @@ BEGIN
   WHERE item.teacher_id=t AND item.invoice_id=p_invoice AND item.released_at IS NULL
   AND item.display_amount_minor IS DISTINCT FROM public.ccp_coaching_net_obligation(t,item.obligation_id)) THEN
   RAISE EXCEPTION 'INVOICE_DOCUMENT_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
- UPDATE public.invoices SET document_status='sent',sent_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=p_invoice;
- PERFORM public.ccp_coaching_capture_invoice_revision(t,p_invoice,p_request);
- RETURN public.ccp_coaching_finish_command('coaching.invoice.issue',p_request,h,public.ccp_coaching_invoice_snapshot(t,p_invoice));
+ recipient:=public.ccp_coaching_invoice_recipient(t,inv.id);
+ IF public.ccp_coaching_delivery_fenced(t,inv.id) THEN RAISE EXCEPTION 'INVOICE_DELIVERY_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
+ UPDATE public.invoice_delivery_claims SET state='superseded',resolved_at=clock_timestamp()
+ WHERE teacher_id=t AND invoice_id=inv.id AND state='approved';
+ UPDATE public.invoices SET revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=inv.id RETURNING * INTO inv;
+ PERFORM public.ccp_coaching_capture_invoice_revision(t,inv.id,p_request);
+ snap:=public.ccp_coaching_invoice_snapshot(t,inv.id);
+ INSERT INTO public.invoice_delivery_claims(teacher_id,invoice_id,recipient_contact_id,recipient_revision,recipient_hash,document_revision,document_hash,request_id)
+ VALUES(t,inv.id,(recipient->>'contactId')::uuid,(recipient->>'revision')::bigint,public.ccp_coaching_command_hash(recipient),
+  inv.revision,public.ccp_coaching_command_hash(snap),p_request) RETURNING * INTO claim;
+ RETURN public.ccp_coaching_finish_command('coaching.invoice.issue',p_request,h,jsonb_build_object('invoice',snap,'deliveryClaimId',claim.id,'deliveryState',claim.state));
 END;
 $issue_invoice$;
 
@@ -17632,7 +17657,7 @@ SET search_path=pg_catalog AS $backup_tables$
   'participant_financial_decisions','participant_financial_decision_reversals',
   'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
   'credit_entitlement_lots','credit_entitlement_lot_debits',
-  'invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
  ]::text[]
 $backup_tables$;
 
@@ -17899,7 +17924,7 @@ BEGIN
   'participant_financial_decisions','participant_financial_decision_reversals',
   'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
   'credit_entitlement_lots','credit_entitlement_lot_debits',
-  'invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
  ] LOOP
   v_rows:=p_backup->'tables'->v_table;
   v_count:=public.ccp_successor_backup_insert_table(v_table,v_rows);
@@ -17993,7 +18018,7 @@ BEGIN
  -- provider checkout attempts, invoice lines, package funding, returns,
  -- debits, and decision pointers have distinct FK semantics.
  FOREACH v_table IN ARRAY ARRAY[
-  'invoice_document_revisions','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+  'invoice_document_revisions','invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
   'credit_entitlement_lot_debits','credit_redemption_returns',
   'credit_redemptions','participant_financial_decision_reversals',
   'invoice_items','compensation_revenue_evidence','credit_adjustment_events',
@@ -19213,6 +19238,153 @@ BEGIN
   jsonb_build_object('invoice',public.ccp_coaching_invoice_snapshot(t,inv.id),'payment',paid->'payment','allocations',allocations));
 END;
 $invoice_payment$;
+
+-- source: invoice-delivery.sql:7
+CREATE FUNCTION public.ccp_coaching_delivery_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $delivery_guard$
+BEGIN
+ IF TG_OP='DELETE' THEN
+  IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id) OR
+   (auth.role()='service_role' AND current_setting('ccp.account_erasure_teacher',true)=OLD.teacher_id::text) THEN RETURN OLD; END IF;
+  RAISE EXCEPTION 'DELIVERY_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
+ END IF;
+ IF (to_jsonb(NEW)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference'])
+  IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference'])
+  OR NOT ((OLD.state='approved' AND NEW.state IN ('sending','superseded'))
+    OR (OLD.state='sending' AND NEW.state IN ('delivered','failed','uncertain'))
+    OR (OLD.state='uncertain' AND NEW.state IN ('delivered','failed')))
+  OR (OLD.attempt_id IS NOT NULL AND (NEW.attempt_id,NEW.claimed_at) IS DISTINCT FROM (OLD.attempt_id,OLD.claimed_at)) THEN
+  RAISE EXCEPTION 'INVALID_DELIVERY_TRANSITION' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END;
+$delivery_guard$;
+
+-- source: invoice-delivery.sql:9
+-- Contact authorization remains distinct from payer identity. Every
+-- student-specific line must have current explicit messaging permission.
+-- Aggregate institutional compensation/collective period lines contain no
+-- pupil identities or attendance details and require the explicit
+-- organization account contact, not an inferred guardian.
+CREATE FUNCTION public.ccp_coaching_invoice_recipient(p_teacher uuid,p_invoice uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,pg_temp AS $invoice_recipient$
+DECLARE a public.billing_accounts%ROWTYPE; c public.contacts%ROWTYPE; links jsonb; day_on date;
+BEGIN
+ SELECT b.* INTO a FROM public.invoices i JOIN public.billing_accounts b ON b.teacher_id=i.teacher_id AND b.id=i.billing_account_id
+ WHERE i.teacher_id=p_teacher AND i.id=p_invoice AND b.status='active';
+ IF NOT FOUND OR a.contact_id IS NULL THEN RAISE EXCEPTION 'EXPLICIT_INVOICE_CONTACT_REQUIRED' USING ERRCODE='23514'; END IF;
+ SELECT * INTO c FROM public.contacts WHERE teacher_id=p_teacher AND id=a.contact_id AND status='active';
+ IF NOT FOUND OR c.email IS NULL OR btrim(c.email) !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' THEN
+  RAISE EXCEPTION 'INVOICE_CONTACT_EMAIL_REQUIRED' USING ERRCODE='23514'; END IF;
+ SELECT (clock_timestamp() AT TIME ZONE coalesce((SELECT timezone FROM public.teacher_settings WHERE teacher_id=p_teacher),'UTC'))::date INTO day_on;
+ IF NOT EXISTS(SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL) THEN
+  RAISE EXCEPTION 'EMPTY_INVOICE' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
+   WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL AND
+    ((o.student_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.student_contacts sc
+       WHERE sc.teacher_id=p_teacher AND sc.student_id=o.student_id AND sc.contact_id=c.id AND sc.may_receive_messages
+        AND (sc.active_from IS NULL OR sc.active_from<=day_on) AND (sc.active_to IS NULL OR sc.active_to>=day_on)))
+     OR (o.student_id IS NULL AND a.account_kind<>'organization'))) THEN
+  RAISE EXCEPTION 'INVOICE_RECIPIENT_SCOPE_NOT_AUTHORIZED' USING ERRCODE='42501';
+ END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',sc.id,'revision',sc.revision,'studentId',sc.student_id)
+  ORDER BY sc.id),'[]'::jsonb) INTO links FROM public.student_contacts sc
+ WHERE sc.teacher_id=p_teacher AND sc.contact_id=c.id AND sc.may_receive_messages
+  AND (sc.active_from IS NULL OR sc.active_from<=day_on) AND (sc.active_to IS NULL OR sc.active_to>=day_on)
+  AND EXISTS(SELECT 1 FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
+    WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL AND o.student_id=sc.student_id);
+ RETURN jsonb_build_object('contactId',c.id,'revision',c.revision,'email',btrim(c.email),
+  'locale',coalesce(c.preferred_locale,'en'),'accountId',a.id,'accountRevision',a.revision,'permissions',links);
+END;
+$invoice_recipient$;
+
+-- source: invoice-delivery.sql:10
+CREATE FUNCTION public.ccp_coaching_delivery_fenced(p_teacher uuid,p_invoice uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $delivery_fence$
+ SELECT EXISTS(SELECT 1 FROM public.invoice_delivery_claims WHERE teacher_id=p_teacher AND invoice_id=p_invoice AND state IN ('sending','uncertain'))
+$delivery_fence$;
+
+-- source: invoice-delivery.sql:11
+CREATE FUNCTION public.ccp_coaching_invoice_delivery_fence()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $delivery_fence_trigger$
+DECLARE t uuid; v_invoice_id uuid; v_obligation_id uuid;
+BEGIN
+ IF TG_TABLE_NAME='invoices' THEN t:=OLD.teacher_id;v_invoice_id:=OLD.id;
+ ELSIF TG_TABLE_NAME='invoice_items' THEN
+  IF TG_OP='INSERT' THEN t:=NEW.teacher_id;v_invoice_id:=NEW.invoice_id; ELSE t:=OLD.teacher_id;v_invoice_id:=OLD.invoice_id; END IF;
+ ELSIF TG_TABLE_NAME='invoice_draft_sources' THEN
+  IF TG_OP='INSERT' THEN t:=NEW.teacher_id;v_invoice_id:=NEW.invoice_id; ELSE t:=OLD.teacher_id;v_invoice_id:=OLD.invoice_id; END IF;
+ ELSE
+  t:=NEW.teacher_id;
+  IF TG_TABLE_NAME='payment_allocations' THEN v_obligation_id:=NEW.obligation_id;
+  ELSIF NEW.kind='obligation_correction' THEN v_obligation_id:=NEW.obligation_id;
+  ELSIF NEW.kind='allocation_reversal' THEN SELECT a.obligation_id INTO v_obligation_id FROM public.payment_allocations a WHERE a.teacher_id=t AND a.id=NEW.allocation_id;
+  END IF;
+  IF v_obligation_id IS NOT NULL AND EXISTS(SELECT 1 FROM public.invoice_items i
+    WHERE i.teacher_id=t AND i.obligation_id=v_obligation_id AND i.released_at IS NULL
+      AND public.ccp_coaching_delivery_fenced(t,i.invoice_id)) THEN
+   RAISE EXCEPTION 'INVOICE_DELIVERY_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF v_invoice_id IS NOT NULL AND public.ccp_coaching_delivery_fenced(t,v_invoice_id) THEN
+  RAISE EXCEPTION 'INVOICE_DELIVERY_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END;
+$delivery_fence_trigger$;
+
+-- source: invoice-delivery.sql:17
+-- Approved revision, recipient and balance are rechecked under the owner
+-- lock before the trusted sender obtains the one-use transport attempt.
+CREATE FUNCTION public.ccp_coaching_claim_invoice_delivery(p_teacher uuid,p_claim uuid,p_attempt uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $claim_delivery$
+DECLARE claim public.invoice_delivery_claims%ROWTYPE; snap jsonb; recipient jsonb;
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'service_role' OR p_teacher IS NULL OR p_attempt IS NULL THEN
+  RAISE EXCEPTION 'TRUSTED_DELIVERY_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO claim FROM public.invoice_delivery_claims WHERE teacher_id=p_teacher AND id=p_claim;
+ IF NOT FOUND OR claim.state<>'approved' THEN RAISE EXCEPTION 'DELIVERY_ALREADY_CLAIMED_OR_UNAVAILABLE' USING ERRCODE='23514'; END IF;
+ snap:=public.ccp_coaching_invoice_snapshot(p_teacher,claim.invoice_id);
+ recipient:=public.ccp_coaching_invoice_recipient(p_teacher,claim.invoice_id);
+ IF snap->>'status'<>'draft' OR public.ccp_coaching_command_hash(snap) IS DISTINCT FROM claim.document_hash
+  OR public.ccp_coaching_command_hash(recipient) IS DISTINCT FROM claim.recipient_hash THEN
+  RAISE EXCEPTION 'STALE_INVOICE_DELIVERY_APPROVAL' USING ERRCODE='23514'; END IF;
+ UPDATE public.invoice_delivery_claims SET state='sending',attempt_id=p_attempt,claimed_at=clock_timestamp()
+ WHERE teacher_id=p_teacher AND id=p_claim RETURNING * INTO claim;
+ RETURN jsonb_build_object('claimId',claim.id,'attemptId',p_attempt,'invoiceId',claim.invoice_id,'revision',claim.document_revision,
+  'documentHash',claim.document_hash,'recipient',recipient,'balance',snap->'balance');
+END;
+$claim_delivery$;
+
+-- source: invoice-delivery.sql:18
+-- Only verified transport evidence changes the invoice's sent timestamp.
+-- An unknown transport outcome must remain fenced, never retry blindly.
+CREATE FUNCTION public.ccp_coaching_resolve_invoice_delivery(
+ p_teacher uuid,p_claim uuid,p_attempt uuid,p_outcome text,p_transport_reference text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $resolve_delivery$
+DECLARE claim public.invoice_delivery_claims%ROWTYPE; inv public.invoices%ROWTYPE; result jsonb;
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'service_role' OR p_teacher IS NULL OR p_attempt IS NULL THEN
+  RAISE EXCEPTION 'TRUSTED_DELIVERY_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
+ IF p_outcome IS NULL OR p_outcome NOT IN ('delivered','failed','uncertain')
+  OR (p_outcome='delivered' AND (p_transport_reference IS NULL OR length(btrim(p_transport_reference)) NOT BETWEEN 1 AND 240))
+  OR (p_outcome<>'delivered' AND p_transport_reference IS NOT NULL) THEN RAISE EXCEPTION 'INVALID_DELIVERY_EVIDENCE' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO claim FROM public.invoice_delivery_claims WHERE teacher_id=p_teacher AND id=p_claim AND attempt_id=p_attempt;
+ IF NOT FOUND THEN RAISE EXCEPTION 'DELIVERY_ATTEMPT_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF claim.state=p_outcome AND claim.transport_reference IS NOT DISTINCT FROM p_transport_reference THEN
+  RETURN jsonb_build_object('claimId',claim.id,'state',claim.state,'replayed',true); END IF;
+ IF claim.state NOT IN ('sending','uncertain') THEN RAISE EXCEPTION 'DELIVERY_ALREADY_RESOLVED' USING ERRCODE='23514'; END IF;
+ UPDATE public.invoice_delivery_claims SET state=p_outcome,transport_reference=p_transport_reference,
+  resolved_at=CASE WHEN p_outcome<>'uncertain' THEN clock_timestamp() END WHERE teacher_id=p_teacher AND id=p_claim;
+ IF p_outcome='delivered' THEN
+  UPDATE public.invoices SET document_status='sent',sent_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp()
+   WHERE teacher_id=p_teacher AND id=claim.invoice_id AND document_status='draft' AND revision=claim.document_revision RETURNING * INTO inv;
+  IF NOT FOUND THEN RAISE EXCEPTION 'DELIVERY_DOCUMENT_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
+  PERFORM public.ccp_coaching_capture_invoice_revision(p_teacher,inv.id,p_attempt);
+ END IF;
+ RETURN jsonb_build_object('claimId',claim.id,'state',p_outcome,'replayed',false);
+END;
+$resolve_delivery$;
 
 -- === retained revision triggers ===
 
@@ -20492,6 +20664,66 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_record_invoice_payment(uuid,text,bigi
 
 -- source: invoice-draft-sources.sql:23
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_record_invoice_payment(uuid,text,bigint,timestamptz,public.coaching_payment_method,text,text,text,jsonb,uuid,boolean) TO authenticated;
+
+-- source: invoice-delivery.sql:3
+ALTER TABLE public.invoice_delivery_claims ENABLE ROW LEVEL SECURITY;
+
+-- source: invoice-delivery.sql:4
+REVOKE ALL ON public.invoice_delivery_claims FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:5
+CREATE POLICY coaching_owner_read ON public.invoice_delivery_claims FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+
+-- source: invoice-delivery.sql:6
+GRANT SELECT ON public.invoice_delivery_claims TO authenticated,service_role;
+
+-- source: invoice-delivery.sql:8
+CREATE TRIGGER coaching_invoice_delivery_guard BEFORE UPDATE OR DELETE ON public.invoice_delivery_claims
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_delivery_guard();
+
+-- source: invoice-delivery.sql:12
+CREATE TRIGGER coaching_delivery_invoice_fence BEFORE UPDATE OR DELETE ON public.invoices
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_invoice_delivery_fence();
+
+-- source: invoice-delivery.sql:13
+CREATE TRIGGER coaching_delivery_line_fence BEFORE INSERT OR UPDATE OR DELETE ON public.invoice_items
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_invoice_delivery_fence();
+
+-- source: invoice-delivery.sql:14
+CREATE TRIGGER coaching_delivery_source_fence BEFORE INSERT OR UPDATE OR DELETE ON public.invoice_draft_sources
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_invoice_delivery_fence();
+
+-- source: invoice-delivery.sql:15
+CREATE TRIGGER coaching_delivery_allocation_fence BEFORE INSERT ON public.payment_allocations
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_invoice_delivery_fence();
+
+-- source: invoice-delivery.sql:16
+CREATE TRIGGER coaching_delivery_reversal_fence BEFORE INSERT ON public.financial_reversals
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_invoice_delivery_fence();
+
+-- source: invoice-delivery.sql:19
+REVOKE ALL ON FUNCTION public.ccp_coaching_delivery_guard() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:20
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_recipient(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:21
+REVOKE ALL ON FUNCTION public.ccp_coaching_delivery_fenced(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:22
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_delivery_fence() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:23
+REVOKE ALL ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:24
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid) TO service_role;
+
+-- source: invoice-delivery.sql:25
+REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:26
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) TO service_role;
 
 -- === privilege assertions ===
 
