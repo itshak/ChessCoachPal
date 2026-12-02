@@ -179,6 +179,7 @@ SET search_path=pg_catalog,public,pg_temp AS $cancel_snapshot$
 DECLARE s public.teaching_sessions%ROWTYPE; w public.workplaces%ROWTYPE;
  settings public.teacher_settings%ROWTYPE;
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  IF NEW.status<>'student_cancelled' THEN
   NEW.cancellation_window_hours_snapshot:=NULL;
   NEW.cancellation_session_starts_at_snapshot:=NULL;

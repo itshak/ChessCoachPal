@@ -44,6 +44,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $snapshot_terms$
 DECLARE s public.teaching_sessions%ROWTYPE; next_revision bigint; terms public.compensation_agreement_versions%ROWTYPE;
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
  SELECT * INTO s FROM public.teaching_sessions WHERE id=NEW.session_id AND teacher_id=NEW.teacher_id;
  IF NOT FOUND OR s.status NOT IN ('completed','cancelled') OR
@@ -115,6 +116,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $attendance_audit$
 DECLARE t uuid; sid uuid; learner uuid; before_row jsonb; after_row jsonb; actor_role text;
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
  IF TG_OP='DELETE' THEN
   t:=OLD.teacher_id;sid:=OLD.session_id;learner:=OLD.student_id;

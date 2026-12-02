@@ -34,7 +34,11 @@ SET search_path=pg_catalog AS $backup_tables$
   'participant_financial_decisions','participant_financial_decision_reversals',
   'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
   'credit_entitlement_lots','credit_entitlement_lot_debits',
-  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+ 'ccp_session_attendance_audit','ccp_session_note_audit','chess_material_defaults','chess_material_default_history',
+ 'material_library_state','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','slot_occurrence_exceptions','student_chess_profile_history',
+ 'student_rating_snapshots','rating_snapshot_request_claims','teacher_study_chapter_index'
  ]::text[]
 $backup_tables$;
 REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables() FROM PUBLIC,anon,authenticated,service_role;
@@ -238,7 +242,7 @@ REVOKE ALL ON FUNCTION public.ccp_successor_backup_row_check(text,jsonb,uuid,jso
 -- as a complete backup. Historical attendance origins and financial evidence
 -- are exported verbatim; nothing is upgraded to "observed" or inferred.
 CREATE FUNCTION public.ccp_successor_teacher_backup_export(p_owner uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,extensions,auth,pg_temp SET TimeZone='UTC'
 AS $backup_export$
 DECLARE
@@ -249,13 +253,14 @@ DECLARE
  v_tables jsonb:='{}'::jsonb;
  v_result jsonb;
 BEGIN
- IF coalesce(auth.role(),'')<>'authenticated' OR auth.uid() IS NULL
-  OR p_owner IS DISTINCT FROM auth.uid() THEN
+ IF NOT ((coalesce(auth.role(),'')='authenticated' AND p_owner IS NOT NULL AND p_owner=auth.uid())
+  OR public.ccp_successor_recovery_active(p_owner,'restore')) THEN
   RAISE EXCEPTION 'BACKUP_OWNER_AUTH_REQUIRED' USING ERRCODE='42501';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=p_owner) THEN
   RAISE EXCEPTION 'TEACHER_ACCOUNT_NOT_FOUND' USING ERRCODE='23503';
  END IF;
+ PERFORM public.ccp_successor_check_parent_scope(p_owner);
  FOREACH v_table IN ARRAY public.ccp_successor_backup_tables() LOOP
   v_rel:=to_regclass(format('public.%I',v_table));
   IF v_rel IS NULL THEN RAISE EXCEPTION 'BACKUP_SCHEMA_INCOMPLETE:%',v_table USING ERRCODE='55000'; END IF;
@@ -294,7 +299,7 @@ BEGIN
  SELECT jsonb_build_object('display_name',t.display_name)
  INTO v_result FROM public.teachers t WHERE t.id=p_owner;
  RETURN jsonb_build_object(
-  'contract','chesscoachpal-clean-successor-2026-12-01',
+  'contract','chesscoachpal-clean-successor-2026-12-03',
   'owner_id',p_owner,
   'exported_at',clock_timestamp(),
   'teacher_profile',v_result,
@@ -387,7 +392,7 @@ DECLARE
  v_counts jsonb:='{}'::jsonb;
  v_profile jsonb;
 BEGIN
- IF coalesce(auth.role(),'')<>'service_role' THEN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR coalesce(auth.role(),'')<>'service_role' THEN
   RAISE EXCEPTION 'TRUSTED_BACKUP_SERVICE_REQUIRED' USING ERRCODE='42501';
  END IF;
  IF p_owner IS NULL OR jsonb_typeof(p_backup) IS DISTINCT FROM 'object'
@@ -398,7 +403,7 @@ BEGIN
  END IF;
  SELECT array_agg(k ORDER BY k) INTO v_keys FROM jsonb_object_keys(p_backup) AS keys(k);
  IF v_keys IS DISTINCT FROM v_expected_keys
-  OR p_backup->>'contract'<>'chesscoachpal-clean-successor-2026-12-01'
+  OR p_backup->>'contract'<>'chesscoachpal-clean-successor-2026-12-03'
   OR p_backup->>'owner_id' IS DISTINCT FROM p_owner::text
   OR (p_backup->>'exported_at')::timestamptz IS NULL
   OR jsonb_typeof(p_backup->'tables') IS DISTINCT FROM 'object'
@@ -414,13 +419,21 @@ BEGIN
  IF v_table_keys IS DISTINCT FROM v_expected_tables THEN
   RAISE EXCEPTION 'BACKUP_RELATION_SET_MISMATCH' USING ERRCODE='22023';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=p_owner) THEN
-  RAISE EXCEPTION 'RESTORE_TARGET_OWNER_NOT_FOUND' USING ERRCODE='23503';
- END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(p_owner::text,0));
  SELECT result INTO v_result FROM public.ccp_successor_backup_restore_receipts
  WHERE teacher_id=p_owner AND digest=p_digest;
  IF FOUND THEN RETURN v_result||jsonb_build_object('replayed',true); END IF;
+ IF EXISTS(SELECT 1 FROM public.teachers WHERE id=p_owner) THEN
+  RAISE EXCEPTION 'RESTORE_TARGET_NOT_EMPTY' USING ERRCODE='23514';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM auth.users WHERE id=p_owner AND email IS NOT NULL) THEN
+  RAISE EXCEPTION 'RESTORE_AUTH_IDENTITY_REQUIRED' USING ERRCODE='23503';
+ END IF;
+ -- Do not replay external work from a portable export.
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_checkout_attempts') x WHERE x->>'state'='open')
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_delivery_claims') x WHERE x->>'state' IN ('approved','sending','uncertain')) THEN
+  RAISE EXCEPTION 'BACKUP_EXTERNAL_RECONCILIATION_REQUIRED' USING ERRCODE='23514';
+ END IF;
 
  -- Validate the complete source before inserting even one row. This rejects
  -- foreign-owner IDs, arbitrary keys, sparse/old-schema rows, and omitted or
@@ -447,37 +460,14 @@ BEGIN
   IF v_exists THEN RAISE EXCEPTION 'RESTORE_TARGET_NOT_EMPTY:%',v_table USING ERRCODE='23514'; END IF;
  END LOOP;
 
+ INSERT INTO public.ccp_successor_recovery_contexts VALUES(p_owner,pg_current_xact_id()::text,'restore');
+ INSERT INTO public.teachers(id,email,display_name)
+ SELECT id,email,coalesce(p_backup->'teacher_profile'->>'display_name','') FROM auth.users WHERE id=p_owner;
  INSERT INTO public.ccp_successor_backup_restore_receipts(teacher_id,digest,result)
  VALUES(p_owner,p_digest,'{}'::jsonb);
- PERFORM set_config('ccp.backup_import_teacher',p_owner::text,true);
  SET CONSTRAINTS ALL DEFERRED;
 
- -- This sequence follows the candidate FK graph. Legacy/core relations come
- -- first; packages precede the deferrable package-purchase cycle; agreement,
- -- session and participant evidence precedes obligations and decisions;
- -- provider receipts and package lot provenance are restored as saved facts.
- FOREACH v_table IN ARRAY ARRAY[
-  'teacher_settings','contacts','students','student_contacts','billing_accounts',
-  'workplaces','ccp_historical_attendance_evidence','class_groups',
-  'workplace_enrollments','group_enrollments','student_billing_assignments',
-  'teacher_study_preferences','chess_skill_categories','skill_dimensions',
-  'skill_assessments','student_federation_memberships',
-  'events','event_students','portal_access_grants','portal_event_invitations',
-  'learning_materials','chess_games','chess_puzzles','chess_drills',
-  'chess_study_chapters','learning_material_relations','training_assignments','assignment_attempts',
-  'assignment_reviews','student_training_plans','student_training_plan_revisions',
-  'material_library_collections','material_library_memberships',
-  'lesson_slots','teaching_sessions','session_participants','session_attendance',
-  'session_notes','material_links','material_teaching_evidence','chess_observations','compensation_agreements','compensation_agreement_versions',
-  'compensation_version_closures','compensation_agreement_components',
-  'session_financial_terms_snapshots','invoices','financial_obligations',
-  'credit_packages','received_payments','payment_allocations',
-  'financial_reversals','compensation_revenue_evidence','invoice_items',
-  'participant_financial_decisions','participant_financial_decision_reversals',
-  'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
-  'credit_entitlement_lots','credit_entitlement_lot_debits',
-  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries'
- ] LOOP
+ FOREACH v_table IN ARRAY public.ccp_successor_recovery_order(public.ccp_successor_backup_tables(),false) LOOP
   v_rows:=p_backup->'tables'->v_table;
   v_count:=public.ccp_successor_backup_insert_table(v_table,v_rows);
   v_counts:=jsonb_set(v_counts,ARRAY[v_table],to_jsonb(v_count),true);
@@ -490,6 +480,14 @@ BEGIN
   GET DIAGNOSTICS v_count=ROW_COUNT;
   v_counts:=jsonb_set(v_counts,'{teacher_profile}',to_jsonb(v_count),true);
  END IF;
+ -- Force every deferred validation before readback and successful receipt.
+ SET CONSTRAINTS ALL IMMEDIATE;
+ PERFORM public.ccp_successor_check_parent_scope(p_owner);
+ IF (public.ccp_successor_teacher_backup_export(p_owner)->'tables') IS DISTINCT FROM p_backup->'tables' THEN
+  RAISE EXCEPTION 'RESTORE_EXACT_READBACK_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ DELETE FROM public.ccp_successor_recovery_contexts
+ WHERE teacher_id=p_owner AND transaction_id=pg_current_xact_id()::text;
  v_result:=jsonb_build_object('counts',v_counts,'ownerId',p_owner);
  UPDATE public.ccp_successor_backup_restore_receipts SET result=v_result
  WHERE teacher_id=p_owner AND digest=p_digest;
@@ -582,7 +580,7 @@ DECLARE
  v_counts jsonb:='{}'::jsonb;
  v_result jsonb;
 BEGIN
- IF coalesce(auth.role(),'')<>'service_role' OR p_owner IS NULL OR p_request_id IS NULL THEN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR coalesce(auth.role(),'')<>'service_role' OR p_owner IS NULL OR p_request_id IS NULL THEN
   RAISE EXCEPTION 'TRUSTED_ERASURE_SERVICE_REQUIRED' USING ERRCODE='42501';
  END IF;
  SELECT result INTO v_result FROM public.ccp_teacher_account_erasure_receipts
@@ -630,7 +628,7 @@ GRANT EXECUTE ON FUNCTION public.ccp_teacher_account_erase(uuid,uuid) TO service
 -- 1. This allowlist must be reconciled with the fully assembled successor's
 --    complete relation/view/trigger inventory. In particular, audit and
 --    protected material-library writers are not inferred from old imports.
--- 2. Restore assumes an existing, empty teacher root and SQL-level FKs. Auth
+-- 2. Restore requires a fresh Auth identity without a teacher root and SQL-level FKs. Auth
 --    metadata, Storage objects, platform subscriptions, and exact schema
 --    fingerprint/recovery-key handling belong to separately authorized
 --    operator procedures; this SQL neither exports nor mutates them.

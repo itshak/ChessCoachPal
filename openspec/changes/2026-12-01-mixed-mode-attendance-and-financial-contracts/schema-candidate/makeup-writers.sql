@@ -66,6 +66,7 @@ $create_makeup$;
 CREATE FUNCTION public.ccp_coaching_makeup_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $makeup_guard$
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  IF TG_OP='UPDATE' AND OLD.makeup_for_session_id IS NOT NULL AND
   (NEW.makeup_for_session_id,NEW.makeup_for_student_id) IS DISTINCT FROM (OLD.makeup_for_session_id,OLD.makeup_for_student_id) THEN
   RAISE EXCEPTION 'MAKEUP_SOURCE_IMMUTABLE' USING ERRCODE='23514'; END IF;

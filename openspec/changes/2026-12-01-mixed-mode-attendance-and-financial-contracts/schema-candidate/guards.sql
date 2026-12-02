@@ -189,6 +189,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $allocation_guard$
 DECLARE v_payment bigint; v_obligation bigint;
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
  v_payment:=public.ccp_coaching_net_receipt(NEW.teacher_id,NEW.received_payment_id);
  v_obligation:=public.ccp_coaching_net_obligation(NEW.teacher_id,NEW.obligation_id);
@@ -208,6 +209,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $reversal_guard$
 DECLARE v_available bigint;
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
  CASE NEW.kind
   WHEN 'allocation_reversal' THEN

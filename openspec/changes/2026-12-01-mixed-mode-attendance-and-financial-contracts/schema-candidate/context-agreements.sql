@@ -5,6 +5,7 @@
 CREATE FUNCTION public.ccp_coaching_default_revision()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $defaults_revision$
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  IF current_user IN ('authenticated','anon','service_role') THEN
   IF TG_OP='INSERT' THEN
    IF NEW.default_location IS DISTINCT FROM NULL OR NEW.default_duration_resolution<>'inherit'
@@ -38,6 +39,7 @@ CREATE TRIGGER workplace_enrollments_coaching_default_revision BEFORE INSERT OR 
 CREATE FUNCTION public.ccp_coaching_slot_default_revision()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $slot_defaults_revision$
 BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  IF TG_OP='INSERT' THEN
   NEW.coaching_defaults_revision:=1;
  ELSIF (NEW.default_location,NEW.duration_resolution,NEW.duration_minutes)
