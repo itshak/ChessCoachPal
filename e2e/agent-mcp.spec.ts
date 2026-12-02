@@ -1335,7 +1335,7 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   }).select("id").single();
   expect(acctIError).toBeNull();
   const {error:acctPError}=await admin.from("payments").insert({
-    invoice_id:acctInvoice!.id,amount_cents:2500,method:"manual",note:"=2+2",
+    invoice_id:acctInvoice!.id,amount_cents:2500,method:"manual",note:"=2+2",recorded_at:"2026-11-15T12:00:00.000Z",
   });
   expect(acctPError).toBeNull();
   const websiteBill=await page.request.get("/api/billing/invoices/"+acctInvoice!.id);
