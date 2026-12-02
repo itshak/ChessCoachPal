@@ -1,0 +1,419 @@
+-- Construction-stage cross-source financial invariants. All public business
+-- commands must acquire the owner lock before reading/mutating evidence.
+-- These guards supplement, not replace, the eventual request/replay writers.
+
+CREATE FUNCTION public.ccp_coaching_validate_finance_totals()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $finance_totals$
+DECLARE v_payment uuid; v_obligation uuid; v_allocation uuid; v_net bigint; v_allocated bigint;
+BEGIN
+ IF TG_TABLE_NAME='payment_allocations' THEN
+  v_payment:=NEW.received_payment_id; v_obligation:=NEW.obligation_id;
+ ELSE
+  v_payment:=NEW.received_payment_id; v_obligation:=NEW.obligation_id; v_allocation:=NEW.allocation_id;
+  IF v_allocation IS NOT NULL THEN
+   SELECT a.received_payment_id,a.obligation_id INTO v_payment,v_obligation
+   FROM public.payment_allocations a WHERE a.id=v_allocation AND a.teacher_id=NEW.teacher_id;
+   IF public.ccp_coaching_net_allocation(NEW.teacher_id,v_allocation)<0 THEN
+    RAISE EXCEPTION 'FINANCIAL_ALLOCATION_REVERSAL_EXCEEDS_BALANCE' USING ERRCODE='23514';
+   END IF;
+  END IF;
+ END IF;
+ IF v_payment IS NOT NULL THEN
+  v_net:=public.ccp_coaching_net_receipt(NEW.teacher_id,v_payment);
+  v_allocated:=public.ccp_coaching_receipt_allocated(NEW.teacher_id,v_payment);
+  IF v_net IS NULL OR v_net<0 OR v_allocated<0 OR v_allocated>v_net THEN
+   RAISE EXCEPTION 'FINANCIAL_RECEIPT_BALANCE_INVALID' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ IF v_obligation IS NOT NULL THEN
+  v_net:=public.ccp_coaching_net_obligation(NEW.teacher_id,v_obligation);
+  v_allocated:=public.ccp_coaching_obligation_allocated(NEW.teacher_id,v_obligation);
+  IF v_net IS NULL OR v_net<0 OR v_allocated<0 OR v_allocated>v_net THEN
+   RAISE EXCEPTION 'FINANCIAL_OBLIGATION_BALANCE_INVALID' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END;
+$finance_totals$;
+CREATE CONSTRAINT TRIGGER coaching_allocation_totals_validate AFTER INSERT ON public.payment_allocations
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_validate_finance_totals();
+CREATE CONSTRAINT TRIGGER coaching_reversal_totals_validate AFTER INSERT ON public.financial_reversals
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_validate_finance_totals();
+
+CREATE FUNCTION public.ccp_coaching_service_date(p_session public.teaching_sessions)
+RETURNS date LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $service_date$
+ SELECT (CASE WHEN (p_session).actual_start_origin IN ('teacher_observed','teacher_confirmed_planned')
+  THEN (p_session).actual_starts_at ELSE (p_session).starts_at END AT TIME ZONE (p_session).local_timezone)::date
+$service_date$;
+
+-- Effective payer identity and terms are distinct. A shared group rate can
+-- resolve different learners' dated payers without duplicating agreements.
+CREATE FUNCTION public.ccp_coaching_resolve_participant_payer(
+ p_teacher uuid,p_version uuid,p_student uuid,p_on date
+) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp AS $participant_payer$
+DECLARE v public.compensation_agreement_versions%ROWTYPE; v_payer uuid; v_count integer;
+BEGIN
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE id=p_version AND teacher_id=p_teacher;
+ IF NOT FOUND OR v.agreement_role<>'participant_charge' THEN RAISE EXCEPTION 'PARTICIPANT_TERMS_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF v.payer_mode='none' THEN RETURN NULL; END IF;
+ IF v.payer_mode IN ('exact','collective') THEN RETURN v.billing_account_id; END IF;
+ IF v.payer_mode<>'assignment' OR p_student IS NULL THEN
+  RAISE EXCEPTION 'EXPLICIT_PAYER_REQUIRED' USING ERRCODE='23514';
+ END IF;
+ SELECT count(*)::int,(array_agg(b.billing_account_id ORDER BY b.id))[1] INTO v_count,v_payer
+ FROM public.student_billing_assignments b JOIN public.billing_accounts a
+  ON a.id=b.billing_account_id AND a.teacher_id=b.teacher_id
+ WHERE b.teacher_id=p_teacher AND b.workplace_id=v.workplace_id AND b.student_id=p_student
+  AND b.effective_from<=p_on AND (b.effective_to IS NULL OR b.effective_to>=p_on) AND a.status='active';
+ IF v_count<>1 THEN RAISE EXCEPTION 'EXPLICIT_PAYER_REQUIRED' USING ERRCODE='23514'; END IF;
+ RETURN v_payer;
+END;
+$participant_payer$;
+
+CREATE FUNCTION public.ccp_coaching_obligation_source_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $obligation_source$
+DECLARE v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
+ s public.teaching_sessions%ROWTYPE; original public.financial_obligations%ROWTYPE;
+ v_day date; v_end date; v_closed date; v_key text;
+BEGIN
+ PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
+ IF NEW.kind='adjustment' THEN
+  SELECT * INTO original FROM public.financial_obligations WHERE id=NEW.adjusts_obligation_id AND teacher_id=NEW.teacher_id;
+  IF NOT FOUND OR original.kind='adjustment' OR
+   (NEW.workplace_id,NEW.billing_account_id,NEW.currency,NEW.session_id,NEW.student_id,NEW.group_id,NEW.period_start,NEW.period_end)
+    IS DISTINCT FROM
+   (original.workplace_id,original.billing_account_id,original.currency,original.session_id,original.student_id,original.group_id,original.period_start,original.period_end) THEN
+   RAISE EXCEPTION 'ADJUSTMENT_SOURCE_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  v_key:='adjustment:'||NEW.approval_request_id::text;
+ ELSIF NEW.kind='package_purchase' THEN
+  v_key:='package:'||NEW.source_package_id::text;
+ ELSE
+  SELECT * INTO v FROM public.compensation_agreement_versions WHERE id=NEW.agreement_version_id AND teacher_id=NEW.teacher_id;
+  IF NOT FOUND OR v.model IN ('unpaid','waived') THEN RAISE EXCEPTION 'PAYABLE_TERMS_REQUIRED' USING ERRCODE='23514'; END IF;
+  SELECT * INTO a FROM public.compensation_agreements WHERE id=v.agreement_id AND teacher_id=NEW.teacher_id;
+  SELECT ends_on INTO v_closed FROM public.compensation_version_closures WHERE version_id=v.id AND teacher_id=v.teacher_id;
+  v_end:=least(coalesce(v.effective_to,'infinity'::date),coalesce(v_closed,'infinity'::date));
+  IF NEW.period_start<v.effective_from OR NEW.period_end>v_end OR NEW.workplace_id<>v.workplace_id OR NEW.currency<>v.currency THEN
+   RAISE EXCEPTION 'OBLIGATION_TERMS_SCOPE_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  IF NEW.kind IN ('coach_earning','period_compensation') THEN
+   IF v.agreement_role<>'coach_earning' OR v.payer_mode<>'coach_counterparty' OR NEW.billing_account_id<>v.billing_account_id THEN
+    RAISE EXCEPTION 'COACH_COUNTERPARTY_MISMATCH' USING ERRCODE='23514';
+   END IF;
+  ELSE
+   IF v.agreement_role<>'participant_charge' OR NEW.billing_account_id IS DISTINCT FROM
+    public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start) THEN
+    RAISE EXCEPTION 'PARTICIPANT_PAYER_MISMATCH' USING ERRCODE='23514';
+   END IF;
+  END IF;
+  IF NEW.session_id IS NOT NULL THEN
+   SELECT * INTO s FROM public.teaching_sessions WHERE id=NEW.session_id AND teacher_id=NEW.teacher_id;
+   IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
+   v_day:=public.ccp_coaching_service_date(s);
+   IF NEW.period_start<>v_day OR NEW.period_end<>v_day OR
+     (a.exact_session_id IS NOT NULL AND a.exact_session_id<>s.id) OR
+     (a.group_id IS NOT NULL AND a.group_id IS DISTINCT FROM s.group_id) OR
+     (a.series_id IS NOT NULL AND a.series_id IS DISTINCT FROM s.source_series_id) OR
+     (a.student_id IS NOT NULL AND a.student_id IS DISTINCT FROM
+       CASE WHEN NEW.kind='participant_charge' THEN NEW.student_id ELSE s.student_id END) THEN
+    RAISE EXCEPTION 'OCCURRENCE_TERMS_SCOPE_MISMATCH' USING ERRCODE='23514';
+   END IF;
+   -- Same private service and counterparty cannot be posted as two debts.
+   -- Collective and distinct separately approved workplace services are
+   -- evaluated by the final source-selection writer.
+   IF s.student_id IS NOT NULL AND s.group_id IS NULL AND EXISTS(
+    SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=NEW.teacher_id AND f.session_id=s.id
+      AND f.billing_account_id=NEW.billing_account_id AND f.currency=NEW.currency
+      AND f.kind IN ('coach_earning','participant_charge') AND f.kind<>NEW.kind
+      AND public.ccp_coaching_net_obligation(f.teacher_id,f.id)>0) THEN
+    RAISE EXCEPTION 'DUPLICATE_PRIVATE_SERVICE_RECEIVABLE' USING ERRCODE='23514';
+   END IF;
+   v_key:=CASE WHEN NEW.kind='coach_earning' THEN 'coach:'||s.id::text
+       ELSE 'participant:'||s.id::text||':'||NEW.student_id::text END;
+  ELSIF NEW.kind='period_compensation' THEN
+   IF a.exact_session_id IS NOT NULL THEN RAISE EXCEPTION 'EXACT_TERMS_NOT_PERIODIC' USING ERRCODE='23514'; END IF;
+   v_key:='coach-period:'||v.agreement_id::text||':'||NEW.period_start::text||':'||NEW.period_end::text;
+  ELSE
+   IF v.model NOT IN ('monthly','term','custom_fixed') OR
+    (a.student_id IS NOT NULL AND a.student_id IS DISTINCT FROM NEW.student_id) OR
+    (a.group_id IS NOT NULL AND a.group_id IS DISTINCT FROM NEW.group_id AND NEW.student_id IS NULL) OR
+    (v.payer_mode='collective' AND NEW.group_id IS DISTINCT FROM a.group_id) THEN
+    RAISE EXCEPTION 'INVALID_PARTICIPANT_PERIOD_SOURCE' USING ERRCODE='23514';
+   END IF;
+   v_key:='participant-period:'||v.agreement_id::text||':'||coalesce(NEW.student_id,NEW.group_id)::text||':'||NEW.period_start::text||':'||NEW.period_end::text;
+  END IF;
+ END IF;
+ IF NEW.source_key IS DISTINCT FROM v_key THEN RAISE EXCEPTION 'CANONICAL_FINANCIAL_SOURCE_KEY_REQUIRED' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END;
+$obligation_source$;
+CREATE TRIGGER coaching_obligation_source_guard BEFORE INSERT ON public.financial_obligations
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_obligation_source_guard();
+
+-- The frozen roster owns the current decision pointer. The decision,
+-- optional receipt/charge, credit movement and reversal must commit as one
+-- consistent transaction. Historical decisions remain readable forever.
+CREATE FUNCTION public.ccp_coaching_validate_participant_decisions(p_teacher uuid,p_session uuid,p_student uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $participant_validate$
+DECLARE sp public.session_participants%ROWTYPE; d public.participant_financial_decisions%ROWTYPE;
+ v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
+ s public.teaching_sessions%ROWTYPE; f public.financial_obligations%ROWTYPE; r public.credit_redemptions%ROWTYPE;
+ v_reversed boolean; v_returned boolean; v_redemption boolean; v_day date; v_closed date; v_active_count integer;
+BEGIN
+ SELECT * INTO sp FROM public.session_participants WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
+ IF NOT FOUND THEN RAISE EXCEPTION 'FROZEN_PARTICIPANT_REQUIRED' USING ERRCODE='23503'; END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
+ v_day:=public.ccp_coaching_service_date(s);
+ SELECT count(*)::int INTO v_active_count FROM public.participant_financial_decisions x
+  WHERE x.teacher_id=p_teacher AND x.session_id=p_session AND x.student_id=p_student
+  AND NOT EXISTS(SELECT 1 FROM public.participant_financial_decision_reversals rev WHERE rev.teacher_id=x.teacher_id AND rev.decision_id=x.id);
+ IF v_active_count>1 OR (v_active_count=0)<>(sp.current_financial_decision_id IS NULL) THEN
+  RAISE EXCEPTION 'PARTICIPANT_CURRENT_DECISION_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ FOR d IN SELECT * FROM public.participant_financial_decisions x
+   WHERE x.teacher_id=p_teacher AND x.session_id=p_session AND x.student_id=p_student LOOP
+  SELECT EXISTS(SELECT 1 FROM public.participant_financial_decision_reversals rev WHERE rev.teacher_id=p_teacher AND rev.decision_id=d.id) INTO v_reversed;
+  IF v_reversed=(sp.current_financial_decision_id IS NOT DISTINCT FROM d.id) THEN
+   RAISE EXCEPTION 'PARTICIPANT_DECISION_REVERSAL_POINTER_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  -- A prior decision is immutable historical evidence. Do not reinterpret
+  -- its scope/date after a properly reviewed teaching correction.
+  IF NOT v_reversed THEN
+   SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=d.agreement_version_id;
+   SELECT * INTO a FROM public.compensation_agreements WHERE teacher_id=p_teacher AND id=v.agreement_id;
+   SELECT ends_on INTO v_closed FROM public.compensation_version_closures WHERE teacher_id=p_teacher AND version_id=v.id;
+   IF v.agreement_role<>'participant_charge' OR v.workplace_id<>s.workplace_id OR
+     v_day<v.effective_from OR v_day>least(coalesce(v.effective_to,'infinity'::date),coalesce(v_closed,'infinity'::date)) OR
+     (a.student_id IS NOT NULL AND a.student_id<>p_student) OR
+     (a.group_id IS NOT NULL AND a.group_id IS DISTINCT FROM s.group_id) OR
+     (a.series_id IS NOT NULL AND a.series_id IS DISTINCT FROM s.source_series_id) OR
+     (a.exact_session_id IS NOT NULL AND a.exact_session_id<>s.id) OR
+     ((d.kind='waived')<>(v.model='waived')) OR
+     (d.kind IN ('prepaid','prepaid_residual') AND v.model<>'prepaid') OR
+     (d.kind='included_period' AND v.model NOT IN ('monthly','term','custom_fixed')) THEN
+    RAISE EXCEPTION 'PARTICIPANT_DECISION_TERMS_MISMATCH' USING ERRCODE='23514';
+   END IF;
+  END IF;
+  IF d.obligation_id IS NOT NULL THEN
+   SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=d.obligation_id;
+   IF f.session_id IS DISTINCT FROM p_session OR f.student_id IS DISTINCT FROM p_student OR f.kind NOT IN ('participant_charge','adjustment') OR f.agreement_version_id IS DISTINCT FROM d.agreement_version_id THEN
+    RAISE EXCEPTION 'PARTICIPANT_DECISION_CHARGE_MISMATCH' USING ERRCODE='23514';
+   END IF;
+   IF v_reversed AND public.ccp_coaching_net_obligation(p_teacher,f.id)<>0 THEN
+    RAISE EXCEPTION 'PARTICIPANT_CHARGE_REVERSAL_REQUIRED' USING ERRCODE='23514';
+   END IF;
+  ELSIF d.included_period_obligation_id IS NOT NULL AND NOT v_reversed THEN
+   SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=d.included_period_obligation_id;
+   IF f.kind<>'participant_period' OR f.workplace_id<>s.workplace_id OR v_day NOT BETWEEN f.period_start AND f.period_end OR
+      NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id)) THEN
+    RAISE EXCEPTION 'PARTICIPANT_PERIOD_COVERAGE_MISMATCH' USING ERRCODE='23514';
+   END IF;
+  END IF;
+  SELECT * INTO r FROM public.credit_redemptions WHERE teacher_id=p_teacher AND decision_id=d.id;
+  v_redemption:=FOUND;
+  IF v_redemption<>(d.kind IN ('prepaid','prepaid_residual')) THEN
+   RAISE EXCEPTION 'PARTICIPANT_CREDIT_COVERAGE_MISMATCH' USING ERRCODE='23514';
+  END IF;
+  IF v_redemption THEN
+   SELECT EXISTS(SELECT 1 FROM public.credit_redemption_returns ret WHERE ret.teacher_id=p_teacher AND ret.redemption_id=r.id) INTO v_returned;
+   IF v_returned<>v_reversed THEN RAISE EXCEPTION 'PARTICIPANT_CREDIT_RETURN_REQUIRED' USING ERRCODE='23514'; END IF;
+   IF r.unit_kind='monetary_minor_unit' THEN
+    IF d.service_amount_minor IS NULL OR
+      (d.kind='prepaid' AND r.covered_amount_minor<>d.service_amount_minor) OR
+      (d.kind='prepaid_residual' AND (r.covered_amount_minor+f.amount_cents<>d.service_amount_minor OR f.currency<>r.currency)) THEN
+     RAISE EXCEPTION 'MONETARY_CREDIT_RESIDUAL_MISMATCH' USING ERRCODE='23514';
+    END IF;
+   ELSIF d.kind='prepaid_residual' THEN RAISE EXCEPTION 'NONMONETARY_CREDIT_NO_RESIDUAL' USING ERRCODE='23514';
+   END IF;
+  END IF;
+ END LOOP;
+END;
+$participant_validate$;
+CREATE FUNCTION public.ccp_coaching_participant_validate_trigger()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $participant_validate_trigger$
+DECLARE v_session uuid; v_student uuid; v_decision uuid;
+BEGIN
+ IF TG_TABLE_NAME='participant_financial_decision_reversals' THEN
+  SELECT session_id,student_id INTO v_session,v_student FROM public.participant_financial_decisions WHERE teacher_id=NEW.teacher_id AND id=NEW.decision_id;
+ ELSIF TG_TABLE_NAME='credit_redemption_returns' THEN
+  SELECT session_id,student_id INTO v_session,v_student FROM public.credit_redemptions WHERE teacher_id=NEW.teacher_id AND id=NEW.redemption_id;
+ ELSE v_session:=NEW.session_id;v_student:=NEW.student_id; END IF;
+ PERFORM public.ccp_coaching_validate_participant_decisions(NEW.teacher_id,v_session,v_student);
+ RETURN NEW;
+END;
+$participant_validate_trigger$;
+CREATE CONSTRAINT TRIGGER coaching_participant_decision_validate AFTER INSERT ON public.participant_financial_decisions
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_participant_validate_trigger();
+CREATE CONSTRAINT TRIGGER coaching_participant_reversal_validate AFTER INSERT ON public.participant_financial_decision_reversals
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_participant_validate_trigger();
+CREATE CONSTRAINT TRIGGER coaching_participant_pointer_validate AFTER UPDATE OF current_financial_decision_id ON public.session_participants
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_participant_validate_trigger();
+CREATE CONSTRAINT TRIGGER coaching_participant_credit_validate AFTER INSERT ON public.credit_redemptions
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_participant_validate_trigger();
+CREATE CONSTRAINT TRIGGER coaching_participant_return_validate AFTER INSERT ON public.credit_redemption_returns
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_participant_validate_trigger();
+
+CREATE FUNCTION public.ccp_coaching_participant_obligation_validate()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $participant_obligation_validate$
+BEGIN
+ IF NEW.kind='participant_charge' OR (NEW.kind='adjustment' AND NEW.session_id IS NOT NULL AND NEW.student_id IS NOT NULL) THEN
+  IF NOT EXISTS(SELECT 1 FROM public.participant_financial_decisions d WHERE d.teacher_id=NEW.teacher_id AND d.obligation_id=NEW.id) THEN
+   RAISE EXCEPTION 'PARTICIPANT_CHARGE_DECISION_REQUIRED' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END;
+$participant_obligation_validate$;
+CREATE CONSTRAINT TRIGGER coaching_participant_obligation_validate AFTER INSERT ON public.financial_obligations
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_participant_obligation_validate();
+
+CREATE TRIGGER coaching_payment_owner_lock BEFORE INSERT ON public.received_payments
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_version_owner_lock();
+CREATE TRIGGER coaching_participant_decision_owner_lock BEFORE INSERT ON public.participant_financial_decisions
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_version_owner_lock();
+CREATE TRIGGER coaching_participant_reversal_owner_lock BEFORE INSERT ON public.participant_financial_decision_reversals
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_version_owner_lock();
+CREATE TRIGGER coaching_credit_package_owner_lock BEFORE INSERT ON public.credit_packages
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_version_owner_lock();
+CREATE TRIGGER coaching_credit_redemption_owner_lock BEFORE INSERT ON public.credit_redemptions
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_version_owner_lock();
+CREATE TRIGGER coaching_credit_return_owner_lock BEFORE INSERT ON public.credit_redemption_returns
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_version_owner_lock();
+CREATE TRIGGER coaching_credit_adjustment_owner_lock BEFORE INSERT ON public.credit_adjustment_events
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_version_owner_lock();
+
+REVOKE ALL ON FUNCTION public.ccp_coaching_validate_finance_totals() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_service_date(public.teaching_sessions) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_participant_payer(uuid,uuid,uuid,date) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_obligation_source_guard() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_validate_participant_decisions(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_participant_validate_trigger() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_participant_obligation_validate() FROM PUBLIC,anon,authenticated,service_role;
+-- Still required: exact effective source precedence and amount calculation
+-- (including revenue evidence, period cadence, hybrid thresholds); final
+-- invoice document
+-- state and provider receipt RPCs; typed snapshots, audit, confirmation,
+-- idempotent replay, backup/restore and all existing caller replacements.
+
+-- Exact package purchase identity and new redemption eligibility.
+CREATE FUNCTION public.ccp_coaching_validate_package_purchase()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $package_purchase_validate$
+DECLARE p public.credit_packages%ROWTYPE; f public.financial_obligations%ROWTYPE;
+BEGIN
+ IF TG_TABLE_NAME='financial_obligations' THEN
+  IF NEW.kind<>'package_purchase' THEN RETURN NEW; END IF;
+  SELECT * INTO p FROM public.credit_packages WHERE teacher_id=NEW.teacher_id AND id=NEW.source_package_id;
+  IF NOT FOUND OR p.funding_policy<>'fully_funded' OR p.purchase_obligation_id IS DISTINCT FROM NEW.id THEN
+   RAISE EXCEPTION 'EXACT_PACKAGE_PURCHASE_MISMATCH' USING ERRCODE='23514';
+  END IF;
+ ELSE p:=NEW; END IF;
+ IF p.id IS NULL THEN RAISE EXCEPTION 'EXACT_PACKAGE_PURCHASE_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF p.funding_policy='free_grant' THEN RETURN NEW; END IF;
+ SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p.teacher_id AND id=p.purchase_obligation_id;
+ IF NOT FOUND OR f.kind<>'package_purchase' OR f.source_package_id IS DISTINCT FROM p.id OR
+  (f.student_id,f.workplace_id,f.billing_account_id,f.currency)
+  IS DISTINCT FROM (p.student_id,p.workplace_id,p.billing_account_id,p.currency) THEN
+  RAISE EXCEPTION 'EXACT_PACKAGE_PURCHASE_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$package_purchase_validate$;
+CREATE CONSTRAINT TRIGGER coaching_package_purchase_validate AFTER INSERT ON public.credit_packages
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_validate_package_purchase();
+CREATE CONSTRAINT TRIGGER coaching_purchase_package_validate AFTER INSERT ON public.financial_obligations
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_validate_package_purchase();
+
+CREATE FUNCTION public.ccp_coaching_validate_new_redemption()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $redemption_validate$
+DECLARE p public.credit_packages%ROWTYPE; s public.teaching_sessions%ROWTYPE;
+ a public.session_attendance%ROWTYPE; d public.participant_financial_decisions%ROWTYPE;
+ v public.compensation_agreement_versions%ROWTYPE; v_day date; v_expiry date;
+ v_minutes integer; v_quantity bigint; v_attended boolean; v_group boolean; v_allowed boolean;
+BEGIN
+ SELECT * INTO p FROM public.credit_packages WHERE teacher_id=NEW.teacher_id AND id=NEW.package_id;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=NEW.teacher_id AND id=NEW.session_id;
+ SELECT * INTO a FROM public.session_attendance WHERE teacher_id=NEW.teacher_id AND session_id=s.id AND student_id=NEW.student_id;
+ IF NOT FOUND OR a.status_origin<>'teacher_observed' OR a.cancellation_policy_snapshot_origin='restored_unverified' THEN
+  RAISE EXCEPTION 'REDEMPTION_REQUIRES_VERIFIED_ATTENDANCE' USING ERRCODE='23514';
+ END IF;
+ SELECT * INTO d FROM public.participant_financial_decisions WHERE teacher_id=NEW.teacher_id AND id=NEW.decision_id;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=NEW.teacher_id AND id=d.agreement_version_id;
+ v_day:=public.ccp_coaching_service_date(s);
+ v_group:=s.group_id IS NOT NULL OR s.roster_mode='ad_hoc';
+ IF s.status NOT IN ('completed','cancelled') OR v.model<>'prepaid' OR p.workplace_id<>s.workplace_id OR
+    p.student_id<>NEW.student_id OR p.currency<>v.currency OR p.billing_account_id IS DISTINCT FROM
+      public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,v_day) OR
+    (p.lesson_scope='private' AND v_group) OR (p.lesson_scope='group' AND NOT v_group) OR
+    (p.group_id IS NOT NULL AND p.group_id IS DISTINCT FROM s.group_id) OR
+    NOT EXISTS(SELECT 1 FROM public.students st WHERE st.id=NEW.student_id AND st.teacher_id=NEW.teacher_id AND st.archived_at IS NULL) OR
+    NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=NEW.teacher_id
+      AND e.student_id=NEW.student_id AND e.workplace_id=s.workplace_id AND e.cancelled_at IS NULL
+      AND NOT e.start_date_unknown AND e.starts_on<=v_day AND (e.ends_on IS NULL OR e.ends_on>=v_day)) THEN
+  RAISE EXCEPTION 'CREDIT_PACKAGE_NOT_ELIGIBLE' USING ERRCODE='23514';
+ END IF;
+ SELECT CASE WHEN p.expires_on IS NULL THEN NULL ELSE greatest(p.expires_on,max(e.new_expires_on)) END
+ INTO v_expiry FROM public.credit_adjustment_events e WHERE e.teacher_id=p.teacher_id AND e.package_id=p.id AND e.kind='expiry_extension';
+ IF v_day<p.starts_on OR (v_expiry IS NOT NULL AND v_day>v_expiry) THEN
+  RAISE EXCEPTION 'CREDIT_PACKAGE_DATE_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ IF s.makeup_for_session_id IS NOT NULL AND NOT (p.consume_makeup AND v.bill_makeup) THEN
+  RAISE EXCEPTION 'MAKEUP_CREDIT_DEDUCTION_NOT_APPROVED' USING ERRCODE='23514';
+ END IF;
+ v_attended:=a.status IN ('present','late');
+ v_allowed:=CASE a.status
+  WHEN 'present' THEN v.bill_attended AND s.status='completed'
+  WHEN 'late' THEN v.bill_attended AND s.status='completed'
+  WHEN 'absent' THEN p.consume_no_show AND v.bill_no_show
+  WHEN 'student_cancelled' THEN CASE
+    WHEN a.cancellation_was_timely_snapshot IS TRUE THEN p.consume_timely_cancel AND v.bill_timely_student_cancel
+    WHEN a.cancellation_was_timely_snapshot IS FALSE THEN p.consume_late_cancel AND v.bill_late_student_cancel
+    ELSE false END
+  WHEN 'teacher_cancelled' THEN p.consume_teacher_cancel AND v.bill_teacher_cancel
+  ELSE false END;
+ IF NOT coalesce(v_allowed,false) THEN RAISE EXCEPTION 'CREDIT_DEDUCTION_NOT_APPROVED' USING ERRCODE='23514'; END IF;
+ IF p.duration_basis IS NOT NULL THEN
+  v_minutes:=CASE
+   WHEN NOT v_attended OR p.duration_basis='contracted_duration' THEN s.duration_minutes
+   WHEN p.duration_basis='instructor_actual' AND s.actual_duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN s.actual_duration_minutes
+   WHEN p.duration_basis='participant_actual' AND a.duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN a.actual_attended_minutes
+   ELSE NULL END;
+  IF v_minutes IS NULL OR v_minutes<=0 OR (p.required_duration_minutes IS NOT NULL AND p.required_duration_minutes<>v_minutes) THEN
+   RAISE EXCEPTION 'CREDIT_DURATION_BASIS_UNAVAILABLE' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ IF p.unit_kind='monetary_minor_unit' THEN
+  IF d.service_amount_minor IS NULL OR NEW.quantity>d.service_amount_minor THEN RAISE EXCEPTION 'MONETARY_CREDIT_AMOUNT_MISMATCH' USING ERRCODE='23514'; END IF;
+  v_quantity:=NEW.covered_amount_minor;
+ ELSIF NOT v_attended THEN v_quantity:=p.cancellation_deduction_quantity;
+ ELSIF p.unit_kind='duration_block' THEN
+  IF p.block_rounding='exact' AND mod(v_minutes,p.block_minutes)<>0 THEN RAISE EXCEPTION 'CREDIT_DURATION_BLOCK_MISMATCH' USING ERRCODE='23514'; END IF;
+  v_quantity:=CASE WHEN p.block_rounding='round_up' THEN (v_minutes+p.block_minutes-1)/p.block_minutes ELSE v_minutes/p.block_minutes END;
+ ELSE v_quantity:=p.deduction_quantity;
+ END IF;
+ IF NEW.quantity IS DISTINCT FROM v_quantity OR v_quantity IS NULL OR v_quantity<=0 THEN
+  RAISE EXCEPTION 'CREDIT_DEDUCTION_QUANTITY_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ -- Every consumed paid lot must have fully funded its original purchase.
+ -- An explicit free/manual grant has no purchase obligation. A sent
+ -- invoice, a transfer or an arbitrary receipt never grants funding.
+ IF EXISTS(SELECT 1 FROM public.credit_entitlement_lot_debits b
+   JOIN public.credit_entitlement_lots l ON l.id=b.lot_id AND l.teacher_id=b.teacher_id
+   WHERE b.teacher_id=NEW.teacher_id AND b.redemption_id=NEW.id AND l.origin_purchase_obligation_id IS NOT NULL
+     AND NOT coalesce(public.ccp_coaching_net_obligation(l.teacher_id,l.origin_purchase_obligation_id)>0
+      AND public.ccp_coaching_obligation_allocated(l.teacher_id,l.origin_purchase_obligation_id)>=
+          public.ccp_coaching_net_obligation(l.teacher_id,l.origin_purchase_obligation_id),false)) THEN
+  RAISE EXCEPTION 'CREDIT_ORIGINAL_PURCHASE_NOT_FUNDED' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$redemption_validate$;
+CREATE CONSTRAINT TRIGGER coaching_new_redemption_validate AFTER INSERT ON public.credit_redemptions
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_validate_new_redemption();
+REVOKE ALL ON FUNCTION public.ccp_coaching_validate_package_purchase() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_validate_new_redemption() FROM PUBLIC,anon,authenticated,service_role;
