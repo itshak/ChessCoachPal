@@ -8,7 +8,7 @@ Owner authorized the clean-slate implementation. This directory is an **intermed
 
 `source-dependencies.json` records the pinned lexical dependency inventory (216 paths, 89 application paths, 88 affected SQL routine definitions and 2,402 matched path-lines). The earlier substring inventory counted different matches; this file uses exact identifier tokens, including the independent payments table.
 
-`context-agreements.sql` adds the typed default resolver, source revisions and deferred effective-version/component guards. `credit-provenance.sql` adds original funding lots and exact quantity debits, retaining funding provenance through transfers. These fragments are intended to be assembled once in dependency order: relations, guards, context-agreements, credit-provenance, settlement-invariants, completed mutation and restore routines.
+`context-agreements.sql` adds the typed default resolver, source revisions and deferred effective-version/component guards. `credit-provenance.sql` adds original funding lots and exact quantity debits, retaining funding provenance through transfers. These fragments are intended to be assembled once in dependency order: relations, guards, context-agreements, credit-provenance, settlement-invariants, finance-writers, agreement-writers, credit-writers, teaching-writers, remaining posting/scheduling/provider and restore routines.
 
 `settlement-invariants.sql` adds deferred aggregate allocation/reversal caps, effective payer resolution, canonical financial source keys and participant decision/credit/charge consistency. It still needs the complete amount-selection, eligibility and mutation writers.
 
@@ -30,3 +30,16 @@ Owner authorized the clean-slate implementation. This directory is an **intermed
 - Do not mark the OpenSpec implemented or deploy/reset a real database.
 
 No schema tests have been run on these incomplete construction inputs.
+
+## 2026-12-02 — transactional writer construction
+
+The following source fragments have been added, not activated:
+
+- `finance-writers.sql`: owner-locked command receipt helpers, manual receipt, allocation, reviewed reversal, invoice-document create/void. The generic reversal path rejects package-linked and unverified provider refunds.
+- `agreement-writers.sql`: typed immutable agreement-version writes with effective-date closure and deterministic role-specific occurrence precedence.
+- `credit-writers.sql`: funded/free package creation, lot debit, grant/forfeit/expiry, transfer, manually recorded same-package refund, and reversal of current participant settlement.
+- `teaching-writers.sql`: revision-checked actual lesson and per-participant observations, audit hooks and deferred final duration consistency; new immutable close-time selection of financial terms, including unknown. Occurrence finance must reference those selected terms.
+
+Physical implementation choices: use the existing owner-scoped agent receipt relation for root idempotency; use explicit package selection and oldest eligible lot ordering inside that package; record provider-origin refunds only through a future verified event writer; use a separate immutable snapshot of selected terms at lesson close rather than re-resolve historical prices when posting.
+
+Still unimplemented: canonical baseline composition (including exact removal of every superseded table/column/function/constraint/grant), explicit terms re-review and replacement-obligation semantics after corrections, complete occurrence/period amount calculation and approval/credit redemption writer, group/private recurrence and session creation/rescheduling, provider and invoice send/revision integration, restored historical evidence and account erasure, typed contracts, API/MCP/UI, parity registry and verification. The new snapshot relation must be included in backup/restore and the dependency crosswalk. The unchanged baseline remains authoritative until the complete successor has been assembled and independently reviewed. No test execution against partial inputs, no schema-freeze change, no live reset.

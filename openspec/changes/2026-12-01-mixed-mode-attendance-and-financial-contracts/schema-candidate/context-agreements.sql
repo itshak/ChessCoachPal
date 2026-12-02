@@ -185,7 +185,6 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_VERSION_NOT_FOUND' USING ERRCODE='23503'; END IF;
  SELECT * INTO a FROM public.compensation_agreements WHERE id=v.agreement_id AND teacher_id=p_teacher;
  SELECT * INTO w FROM public.workplaces WHERE id=a.workplace_id AND teacher_id=p_teacher;
- IF v.currency<>w.currency THEN RAISE EXCEPTION 'AGREEMENT_CURRENCY_MISMATCH' USING ERRCODE='23514'; END IF;
  IF a.exact_session_id IS NOT NULL THEN
   SELECT * INTO s FROM public.teaching_sessions WHERE id=a.exact_session_id AND teacher_id=p_teacher;
   v_day:=(s.starts_at AT TIME ZONE s.local_timezone)::date;

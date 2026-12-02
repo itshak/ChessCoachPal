@@ -114,6 +114,9 @@ BEGIN
    SELECT * INTO s FROM public.teaching_sessions WHERE id=NEW.session_id AND teacher_id=NEW.teacher_id;
    IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
    v_day:=public.ccp_coaching_service_date(s);
+   IF v.id IS DISTINCT FROM public.ccp_coaching_selected_terms(NEW.teacher_id,s.id,NEW.student_id,v.agreement_role) THEN
+    RAISE EXCEPTION 'APPROVED_TERMS_SNAPSHOT_REQUIRED' USING ERRCODE='23514';
+   END IF;
    IF NEW.period_start<>v_day OR NEW.period_end<>v_day OR
      (a.exact_session_id IS NOT NULL AND a.exact_session_id<>s.id) OR
      (a.group_id IS NOT NULL AND a.group_id IS DISTINCT FROM s.group_id) OR
@@ -186,7 +189,8 @@ BEGIN
    SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=d.agreement_version_id;
    SELECT * INTO a FROM public.compensation_agreements WHERE teacher_id=p_teacher AND id=v.agreement_id;
    SELECT ends_on INTO v_closed FROM public.compensation_version_closures WHERE teacher_id=p_teacher AND version_id=v.id;
-   IF v.agreement_role<>'participant_charge' OR v.workplace_id<>s.workplace_id OR
+   IF v.id IS DISTINCT FROM public.ccp_coaching_selected_terms(p_teacher,p_session,p_student,'participant_charge') OR
+     v.agreement_role<>'participant_charge' OR v.workplace_id<>s.workplace_id OR
      v_day<v.effective_from OR v_day>least(coalesce(v.effective_to,'infinity'::date),coalesce(v_closed,'infinity'::date)) OR
      (a.student_id IS NOT NULL AND a.student_id<>p_student) OR
      (a.group_id IS NOT NULL AND a.group_id IS DISTINCT FROM s.group_id) OR

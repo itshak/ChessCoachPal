@@ -68,10 +68,6 @@ BEGIN
      IS DISTINCT FROM (OLD.teacher_id,OLD.source_series_id,OLD.slot_occurrence_date) THEN
    RAISE EXCEPTION 'OCCURRENCE_IDENTITY_IMMUTABLE' USING ERRCODE='23514';
   END IF;
-  IF NEW.actual_duration_minutes IS NOT NULL AND EXISTS(
-    SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=NEW.teacher_id
-     AND a.session_id=NEW.id AND a.actual_attended_minutes>NEW.actual_duration_minutes
-  ) THEN RAISE EXCEPTION 'ATTENDED_DURATION_EXCEEDS_INSTRUCTOR' USING ERRCODE='23514'; END IF;
   -- Financial corrections use the reviewed reversal/reapproval path. A
   -- subsequent mutation must not silently change a posted calculation.
   IF (NEW.starts_at,NEW.duration_minutes,NEW.actual_starts_at,NEW.actual_start_origin,
@@ -116,11 +112,6 @@ BEGIN
  IF NOT FOUND THEN
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RAISE EXCEPTION 'SESSION_NOT_FOUND' USING ERRCODE='23503';
- END IF;
- IF TG_OP<>'DELETE' AND NEW.actual_attended_minutes IS NOT NULL
-  AND v_session.actual_duration_minutes IS NOT NULL
-  AND NEW.actual_attended_minutes>v_session.actual_duration_minutes THEN
-  RAISE EXCEPTION 'ATTENDED_DURATION_EXCEEDS_INSTRUCTOR' USING ERRCODE='23514';
  END IF;
  IF TG_OP='UPDATE' AND (NEW.teacher_id,NEW.session_id,NEW.student_id)
     IS DISTINCT FROM (OLD.teacher_id,OLD.session_id,OLD.student_id) THEN
