@@ -539,7 +539,8 @@ REVOKE ALL ON TABLE public.ccp_teacher_account_erasure_requests
 
 CREATE TABLE public.ccp_teacher_account_erasure_receipts (
  request_id uuid PRIMARY KEY,
- owner_binding text NOT NULL CHECK(owner_binding ~ '^[0-9a-f]{64} CHECK(jsonb_typeof(result)='object'),
+ owner_binding text NOT NULL CHECK(owner_binding ~ '^[0-9a-f]{64}$'),
+ result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
  completed_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 ALTER TABLE public.ccp_teacher_account_erasure_receipts ENABLE ROW LEVEL SECURITY;
