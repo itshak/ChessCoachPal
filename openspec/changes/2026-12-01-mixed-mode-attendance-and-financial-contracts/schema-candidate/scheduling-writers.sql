@@ -13,8 +13,55 @@ CREATE UNIQUE INDEX coaching_exception_one_active_date ON public.slot_occurrence
 ALTER TABLE public.slot_occurrence_exceptions ADD COLUMN revised_location public.coaching_location;
 ALTER TABLE public.slot_occurrence_exceptions ADD CONSTRAINT coaching_exception_location_valid
  CHECK(revised_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(revised_location));
--- The final integration replaces the old immutable exception trigger to
--- include series_id and revised_location and disallow any direct DML.
+-- Exceptions preserve the exact occurrence identity and the approved
+-- replacement context. Only one explicit cancellation revocation is allowed.
+CREATE FUNCTION public.ccp_slot_exception_immutable_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $exception_immutable$
+DECLARE segment public.lesson_slots%ROWTYPE;
+BEGIN
+ IF TG_OP='DELETE' THEN
+  IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id)
+    OR NOT EXISTS(SELECT 1 FROM public.lesson_slots WHERE teacher_id=OLD.teacher_id AND id=OLD.slot_id)
+  THEN RETURN OLD; END IF;
+  RAISE EXCEPTION 'IMMUTABLE_OCCURRENCE' USING ERRCODE='23514';
+ END IF;
+ IF TG_OP='UPDATE' THEN
+  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL OR OLD.action<>'cancel'
+   OR NEW.revoked_by IS DISTINCT FROM OLD.teacher_id OR NEW.revocation_request_id IS NULL
+   OR (to_jsonb(NEW)-ARRAY['revoked_at','revoked_by','revocation_request_id','revision'])
+      IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['revoked_at','revoked_by','revocation_request_id','revision']) THEN
+   RAISE EXCEPTION 'IMMUTABLE_OCCURRENCE' USING ERRCODE='23514';
+  END IF;
+  NEW.revision:=OLD.revision+1;
+  RETURN NEW;
+ END IF;
+ SELECT * INTO segment FROM public.lesson_slots WHERE teacher_id=NEW.teacher_id AND id=NEW.slot_id;
+ IF NOT FOUND OR segment.series_id IS DISTINCT FROM NEW.series_id
+  OR NEW.original_occurrence_on<segment.start_date
+  OR (segment.end_date IS NOT NULL AND NEW.original_occurrence_on>segment.end_date)
+  OR NEW.approved_by IS DISTINCT FROM NEW.teacher_id
+  OR NEW.revoked_at IS NOT NULL THEN
+  RAISE EXCEPTION 'INVALID_OCCURRENCE_IDENTITY' USING ERRCODE='23514';
+ END IF;
+ IF NEW.action='cancel' THEN
+  IF NEW.session_id IS NOT NULL OR NEW.revised_location IS DISTINCT FROM NULL THEN
+   RAISE EXCEPTION 'INVALID_CANCELLED_OCCURRENCE' USING ERRCODE='23514';
+  END IF;
+ ELSE
+  IF NEW.session_id IS NULL OR NOT EXISTS(SELECT 1 FROM public.teaching_sessions s
+   WHERE s.teacher_id=NEW.teacher_id AND s.id=NEW.session_id AND s.source_series_id=NEW.series_id
+    AND s.slot_occurrence_date=NEW.original_occurrence_on AND s.starts_at=NEW.revised_starts_at
+    AND s.local_timezone=NEW.revised_timezone AND s.duration_minutes=NEW.revised_duration_minutes) THEN
+   RAISE EXCEPTION 'INVALID_REPLACEMENT_OCCURRENCE' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END;
+$exception_immutable$;
+CREATE TRIGGER ccp_slot_exception_immutable_guard BEFORE INSERT OR UPDATE OR DELETE
+ ON public.slot_occurrence_exceptions FOR EACH ROW EXECUTE FUNCTION public.ccp_slot_exception_immutable_guard();
+REVOKE ALL ON FUNCTION public.ccp_slot_exception_immutable_guard() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON public.slot_occurrence_exceptions FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_coaching_validate_schedule_scope(
  p_teacher uuid,p_workplace uuid,p_student uuid,p_group uuid,p_on date

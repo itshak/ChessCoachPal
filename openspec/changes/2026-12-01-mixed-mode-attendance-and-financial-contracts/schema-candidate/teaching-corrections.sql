@@ -154,7 +154,7 @@ BEGIN
     AND sp.current_financial_decision_id IS NOT NULL)
   OR EXISTS(SELECT 1 FROM public.financial_obligations f
    WHERE f.teacher_id=t AND f.session_id=p_session
-    AND (f.student_id=p_student OR f.kind='coach_earning')
+    AND (f.student_id=p_student OR (f.student_id IS NULL AND f.kind IN ('coach_earning','adjustment')))
     AND f.amount_cents>coalesce((SELECT sum(r.amount_cents) FROM public.financial_reversals r
       WHERE r.teacher_id=f.teacher_id AND r.kind='obligation_correction' AND r.obligation_id=f.id),0)) THEN
   RAISE EXCEPTION 'ATTENDANCE_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514';

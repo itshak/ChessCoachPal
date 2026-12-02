@@ -63,3 +63,25 @@ This is construction source only, not a passing schema. Preserve unaffected feat
 - `source-catalog-review.json` records the current review queue: 1,819 original statements and 580 candidate statements. Of the original statements, 268 concern replaced relation DDL, 193 concern routine/ACL replacements, nine require legacy-reference rewriting and 48 require dependency review; 1,301 are proposed for retention. These classifications are review inputs, not verified semantic equivalence. PL/pgSQL bodies are inventoried lexically, not validated by PostgreSQL execution. Dynamic references and application consumers still require review.
 
 The 19 construction SQL files contain 5,949 lines and have been parsed at the top-level statement layer. No complete ordered source plan exists yet. No complete fresh baseline has been produced, no database tests or CI have run on the successor, and no freeze lock, canonical migration or deployment has been changed. Do not treat these artifacts or the inventory as completion of any acceptance gate.
+
+
+## Consolidated construction draft
+
+The direct implementation now includes canonical balance readers, location and
+duration default commands, reviewed make-up scheduling, student/workplace
+lifecycle integration, and atomic chapter assignment using the canonical
+session creator. Defaults, occurrence exceptions, and already-used make-up
+sources have additional mutation guards.
+
+`assemble_successor.py --draft` constructs `assembled-draft.sql` from the
+pinned predecessor and candidate fragments, with one disposition per original
+or candidate statement recorded in `assembly-review.json`. The draft is an
+inactive construction artifact, not a migration, freeze authorization, or
+verified canonical database. The source scanner resolves explicit routine
+references (not PL/pgSQL semantics). The four remaining source-completion
+gates are preserved in the manifest.
+
+No local database or application tests were executed. Database and application
+verification must run in GitHub Actions after the corresponding source
+completion gate. The active migration, freeze lock, main branch, and deployed
+database are unchanged.

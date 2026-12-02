@@ -5,6 +5,17 @@
 CREATE FUNCTION public.ccp_coaching_default_revision()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $defaults_revision$
 BEGIN
+ IF current_user IN ('authenticated','anon','service_role') THEN
+  IF TG_OP='INSERT' THEN
+   IF NEW.default_location IS DISTINCT FROM NULL OR NEW.default_duration_resolution<>'inherit'
+      OR NEW.default_duration_minutes IS NOT NULL THEN
+    RAISE EXCEPTION 'DEFAULTS_COMMAND_REQUIRED' USING ERRCODE='42501';
+   END IF;
+  ELSIF (NEW.default_location,NEW.default_duration_resolution,NEW.default_duration_minutes)
+    IS DISTINCT FROM (OLD.default_location,OLD.default_duration_resolution,OLD.default_duration_minutes) THEN
+   RAISE EXCEPTION 'DEFAULTS_COMMAND_REQUIRED' USING ERRCODE='42501';
+  END IF;
+ END IF;
  IF TG_OP='INSERT' THEN
   NEW.coaching_defaults_revision:=1;
  ELSIF (NEW.default_location,NEW.default_duration_resolution,NEW.default_duration_minutes)

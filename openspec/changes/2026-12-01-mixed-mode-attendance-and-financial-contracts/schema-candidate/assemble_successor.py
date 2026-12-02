@@ -1,659 +1,369 @@
 #!/usr/bin/env python3
-"""Assemble the clean schema successor from the pinned baseline and SQL inputs.
+"""Construct an inactive fresh-install successor from the pinned predecessor.
 
-This is a source tool only. It never connects to a database and does not
-modify the canonical migration, schema lock, or permit. The generated SQL is
-an unactivated review artifact under this directory.
+The predecessor remains the only active migration. This builder performs
+actual relation replacement, not a drop/recreate migration or compatibility
+layer. It preserves predecessor order for unrelated objects, creates the
+new typed relations before dependent predecessor DDL, and installs new FKs
+only after all parent keys exist. A construction draft is deliberately
+distinct from an approved, testable canonical baseline.
 """
-
 from __future__ import annotations
-
 import argparse
 import hashlib
 import json
 import re
-import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
+from pglast import ast, enums, parse_sql
+from pglast.stream import RawStream
+from pglast.visitors import Visitor
+from catalog_source_plan import BASE, BASE_HASH, ROUTINE_REPLACEMENTS, tokens, routine_body
 
-
-ROOT = Path(__file__).resolve().parents[4]
-CANDIDATE_DIR = Path(__file__).resolve().parent
-BASELINE = ROOT / "supabase/migrations/20261107000000_chesscoachpal_baseline.sql"
-DEPENDENCIES = CANDIDATE_DIR / "source-dependencies.json"
-EXPECTED_BASE_SHA256 = "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509"
-
-# This order is the dependency order of the construction inputs. Additions
-# that depend on the complete native ledger follow its relation and guard
-# definitions; scheduling is after the new occurrence/attendance contract.
+HERE = Path(__file__).resolve().parent
 FRAGMENTS = (
-    "relations.sql",
-    "guards.sql",
-    "context-agreements.sql",
-    "credit-provenance.sql",
-    "settlement-invariants.sql",
-    "finance-writers.sql",
-    "agreement-writers.sql",
-    "credit-writers.sql",
-    "teaching-writers.sql",
-    "occurrence-posting.sql",
-    "coverage-posting.sql",
-    "period-posting.sql",
-    "scheduling-writers.sql",
-    "terms-review.sql",
-    "provider-checkout.sql",
-    "invoice-documents.sql",
-    "teaching-corrections.sql",
-    "portal-cancellation.sql",
-    "restore-erasure.sql",
+    "relations.sql", "guards.sql", "context-agreements.sql", "credit-provenance.sql",
+    "settlement-invariants.sql", "finance-writers.sql", "agreement-writers.sql",
+    "credit-writers.sql", "teaching-writers.sql", "occurrence-posting.sql",
+    "coverage-posting.sql", "period-posting.sql", "scheduling-writers.sql",
+    "terms-review.sql", "provider-checkout.sql", "invoice-documents.sql",
+    "teaching-corrections.sql", "portal-cancellation.sql", "restore-erasure.sql",
+    "read-models.sql", "default-writers.sql", "makeup-writers.sql",
+    "lifecycle-integration.sql", "chapter-integration.sql",
 )
+RETIRED_TABLES = {"payments"}
+# Retire only fields whose overlapping financial authority is replaced.
+REMOVED_COLUMNS = {
+    "students": {"default_rate_cents", "travel_fee_cents"},
+    "teacher_settings": {"default_rate_cents", "travel_fee_cents", "duration_rate_cents",
+        "rate_basis", "bill_attended", "bill_no_show", "bill_teacher_cancel",
+        "bill_timely_student_cancel", "bill_late_student_cancel", "bill_makeup"},
+}
+LEGACY_COLUMNS = {"is_home_visit", "slot_rate_cents", "rate_cents", "default_rate_cents",
+    "travel_fee_cents", "duration_rate_cents", "rate_basis", "subtotal_cents",
+    "stripe_payment_intent_id", "stripe_checkout_session_id", "stripe_checkout_url",
+    "source_private_series_id", "series_workplace_scope", "paid_at", "payment_method"}
+# These are obsolete operation/trigger identities; the new writer is the
+# sole authority. Retiring an operation is recorded as a source disposition
+# and does not assert that the browser/MCP consumer has been migrated.
+EXTRA_RETIRED = {
+    "ccp_teacher_ad_hoc_session_create", "ccp_canonical_attendance_bulk_mutate",
+    "ccp_session_attendance_write_guard", "ccp_completed_session_guard",
+    "ccp_direct_session_enrollment_guard", "ccp_financial_ledger_append_only",
+    "ccp_exact_sponsor_write_boundary", "ccp_sponsor_participant_review_guard",
+    "ccp_assert_no_automatic_sponsor_source", "ccp_compensation_exact_session_guard",
+    "ccp_private_series_compensation_boundary", "ccp_guard_private_series_provenance",
+    "ccp_finance_post_obligation", "ccp_finance_post_private_series_obligation",
+    "ccp_credit_package_expiry_event_guard", "ccp_credit_adjustment_preview",
+    "ccp_invoice_generation_receipt", "ccp_invoice_regeneration_receipt",
+    "ccp_finance_earning_summary", "ccp_finance_period_end_actuals",
+}
+EARLY_FUNCTIONS = {"ccp_coaching_location_valid", "ccp_coaching_duration_default_valid"}
 
-# These legacy authorities are intentionally absent from the target model.
-# The remaining legacy call sites must have an explicit replacement rather
-# than retaining an old writer or inventing a compatibility layer.
-RETIRED_TABLES = frozenset({"payments"})
-RETIRED_COLUMNS = frozenset(
-    {
-        "is_home_visit",
-        "default_rate_cents",
-        "travel_fee_cents",
-        "slot_rate_cents",
-        "rate_cents",
-    }
-)
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-DOLLAR_TAG = re.compile(r"\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$")
-CREATE_TABLE = re.compile(
-    r"^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"
-    r'(?:(?:"?public"?)\s*\.\s*)?"?([A-Za-z_][A-Za-z_0-9]*)"?',
-    re.IGNORECASE,
-)
-CREATE_FUNCTION = re.compile(
-    r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+"
-    r'(?:(?:"?public"?)\s*\.\s*)?"?([A-Za-z_][A-Za-z_0-9]*)"?',
-    re.IGNORECASE,
-)
-CREATE_TYPE = re.compile(
-    r'^\s*CREATE\s+TYPE\s+(?:(?:"?public"?)\s*\.\s*)?'
-    r'"?([A-Za-z_][A-Za-z_0-9]*)"?',
-    re.IGNORECASE,
-)
-PUBLIC_TABLE_REF = re.compile(
-    r"\b(?:FROM|JOIN|UPDATE|REFERENCES|INSERT\s+INTO)\s+"
-    r'(?:(?:"?public"?)\s*\.\s*)?"?([A-Za-z_][A-Za-z_0-9]*)"?',
-    re.IGNORECASE,
-)
-PUBLIC_FUNCTION_REF = re.compile(
-    r'(?:(?:"?public"?)\s*\.\s*)"?([A-Za-z_][A-Za-z_0-9]*)"?\s*\(',
-    re.IGNORECASE,
-)
-PUBLIC_TYPE_REF = re.compile(
-    r'(?:(?:"?public"?)\s*\.\s*)"?([A-Za-z_][A-Za-z_0-9]*)"?'
-    r"(?=\s*(?:\[\])?(?:[,)\s]|%ROWTYPE))",
-    re.IGNORECASE,
-)
-OLD_COLUMN_REF = re.compile(
-    r"\b(" + "|".join(re.escape(name) for name in sorted(RETIRED_COLUMNS)) + r")\b",
-    re.IGNORECASE,
-)
+def qname(n):
+    if isinstance(n, ast.RangeVar):
+        return (n.schemaname or "public", n.relname)
+    if isinstance(n, ast.ObjectWithArgs):
+        return qname(n.objname)
+    if isinstance(n, tuple):
+        return tuple(x.sval for x in n if isinstance(x, ast.String))
+    return ()
 
+def public_name(n):
+    path=qname(n)
+    return path[-1] if len(path)==2 and path[0]=="public" else None
 
-class AssemblyError(Exception):
-    """Raised when source cannot be assembled without guessing."""
+def function_name(n):
+    return public_name(n.funcname) if isinstance(n, ast.CreateFunctionStmt) else None
 
-
-@dataclass(frozen=True)
-class Statement:
-    source: str
-    index: int
-    first_line: int
-    last_line: int
-    sql: str
-
+def render(n):
+    return RawStream()(n).rstrip(";") + ";"
 
 @dataclass
-class Disposition:
+class Entry:
     source: str
     index: int
-    first_line: int
-    last_line: int
-    action: str
-    reason: str
-    sha256: str
+    line: int
+    sql: str
+    node: object
+    @property
+    def key(self):
+        return f"{self.source}:{self.index}"
 
-
-def _skip_quoted(text: str, offset: int) -> int:
-    """Return the index after a single-quoted SQL string."""
-    i = offset + 1
-    while i < len(text):
-        if text[i] == "'":
-            if i + 1 < len(text) and text[i + 1] == "'":
-                i += 2
-                continue
-            return i + 1
-        if text[i] == "\\" and i + 1 < len(text):
-            i += 2
-        else:
-            i += 1
-    raise AssemblyError("unterminated SQL string literal")
-
-
-def split_statements(text: str, source: str) -> list[Statement]:
-    """Split SQL at top-level semicolons, respecting comments and quotes."""
-    statements: list[Statement] = []
-    start = 0
-    start_line: int | None = None
-    line = 1
-    i = 0
-    block_depth = 0
-    dollar_tag: str | None = None
-
-    def add(end: int, end_line: int) -> None:
-        nonlocal start, start_line
-        sql = text[start:end]
-        if sql.strip():
-            statements.append(
-                Statement(
-                    source,
-                    len(statements) + 1,
-                    start_line if start_line is not None else end_line,
-                    end_line,
-                    sql,
-                )
-            )
-        start = end
-        start_line = None
-
-    while i < len(text):
-        ch = text[i]
-        if ch == "\n":
-            line += 1
-            i += 1
-            continue
-        if block_depth:
-            if text.startswith("/*", i):
-                block_depth += 1
-                i += 2
-            elif text.startswith("*/", i):
-                block_depth -= 1
-                i += 2
-            else:
-                i += 1
-            continue
-        if dollar_tag:
-            if text.startswith(dollar_tag, i):
-                i += len(dollar_tag)
-                dollar_tag = None
-            else:
-                i += 1
-            continue
-        if text.startswith("--", i):
-            newline = text.find("\n", i)
-            if newline < 0:
-                i = len(text)
-            else:
-                i = newline
-            continue
-        if text.startswith("/*", i):
-            block_depth = 1
-            i += 2
-            continue
-        if start_line is None and not ch.isspace():
-            start_line = line
-        if ch == "'":
-            i = _skip_quoted(text, i)
-            continue
-        if ch == '"':
-            i += 1
-            while i < len(text):
-                if text[i] == '"':
-                    if i + 1 < len(text) and text[i + 1] == '"':
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                i += 1
-            continue
-        if ch == "$":
-            match = DOLLAR_TAG.match(text, i)
-            if match:
-                dollar_tag = match.group(0)
-                i = match.end()
-                continue
-        if ch == ";":
-            add(i + 1, line)
-            i += 1
-            continue
-        i += 1
-
-    if block_depth:
-        raise AssemblyError(f"{source}: unterminated block comment")
-    if dollar_tag:
-        raise AssemblyError(f"{source}: unterminated dollar-quoted body")
-    trailing = text[start:]
-    if trailing.strip():
-        statements.append(
-            Statement(
-                source,
-                len(statements) + 1,
-                start_line if start_line is not None else line,
-                line,
-                trailing,
-            )
-        )
-    return statements
-
-
-def without_comments_and_literals(sql: str) -> str:
-    """Blank comments/literals while retaining token boundaries and newlines."""
-    out = list(sql)
-    i = 0
-    block_depth = 0
-    dollar_tag: str | None = None
-
-    def blank(begin: int, end: int) -> None:
-        for pos in range(begin, end):
-            if out[pos] not in "\r\n":
-                out[pos] = " "
-
-    while i < len(sql):
-        if block_depth:
-            if sql.startswith("/*", i):
-                block_depth += 1
-                blank(i, i + 2)
-                i += 2
-            elif sql.startswith("*/", i):
-                block_depth -= 1
-                blank(i, i + 2)
-                i += 2
-            else:
-                if sql[i] not in "\r\n":
-                    out[i] = " "
-                i += 1
-            continue
-        if dollar_tag and sql.startswith(dollar_tag, i):
-            blank(i, i + len(dollar_tag))
-            i += len(dollar_tag)
-            dollar_tag = None
-            continue
-        if sql.startswith("--", i):
-            end = sql.find("\n", i)
-            if end < 0:
-                blank(i, len(sql))
-                break
-            blank(i, end)
-            i = end
-            continue
-        if sql.startswith("/*", i):
-            block_depth = 1
-            blank(i, i + 2)
-            i += 2
-            continue
-        if sql[i] == "'":
-            end = _skip_quoted(sql, i)
-            blank(i, end)
-            i = end
-            continue
-        if not dollar_tag and sql[i] == "$":
-            match = DOLLAR_TAG.match(sql, i)
-            if match:
-                dollar_tag = match.group(0)
-                blank(i, match.end())
-                i = match.end()
-                continue
-        i += 1
-    return "".join(out)
-
-
-def _plain_statement(statement: Statement) -> str:
-    return without_comments_and_literals(statement.sql).strip()
-
-
-def _function_name(statement: Statement) -> str | None:
-    match = CREATE_FUNCTION.match(_plain_statement(statement))
-    return match.group(1).lower() if match else None
-
-
-def _table_name(statement: Statement) -> str | None:
-    match = CREATE_TABLE.match(_plain_statement(statement))
-    return match.group(1).lower() if match else None
-
-
-def _type_name(statement: Statement) -> str | None:
-    match = CREATE_TYPE.match(_plain_statement(statement))
-    return match.group(1).lower() if match else None
-
-
-def _target_table(statement: Statement) -> str | None:
-    sql = _plain_statement(statement)
-    patterns = (
-        r"^\s*ALTER\s+TABLE\s+(?:ONLY\s+)?(?:public\.)?([a-z_][a-z_0-9]*)",
-        r"^\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b.*?\bON\s+(?:public\.)?([a-z_][a-z_0-9]*)",
-        r"^\s*CREATE\s+(?:CONSTRAINT\s+)?TRIGGER\b.*?\bON\s+(?:public\.)?([a-z_][a-z_0-9]*)",
-        r"^\s*CREATE\s+POLICY\b.*?\bON\s+(?:public\.)?([a-z_][a-z_0-9]*)",
-        r"^\s*(?:GRANT|REVOKE)\b.*?\bON\s+(?:TABLE\s+)?(?:public\.)?([a-z_][a-z_0-9]*)",
-        r"^\s*COMMENT\s+ON\s+(?:TABLE|COLUMN)\s+(?:public\.)?([a-z_][a-z_0-9]*)",
-        r"^\s*DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z_0-9]*)",
-    )
-    for pattern in patterns:
-        match = re.search(pattern, sql, re.IGNORECASE | re.DOTALL)
-        if match:
-            return match.group(1).lower()
-    return None
-
-
-def _disp(statement: Statement, action: str, reason: str) -> Disposition:
-    return Disposition(
-        statement.source,
-        statement.index,
-        statement.first_line,
-        statement.last_line,
-        action,
-        reason,
-        hashlib.sha256(statement.sql.encode("utf-8")).hexdigest(),
-    )
-
-
-def _read_sql(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise AssemblyError(f"cannot read {path}: {exc}") from exc
-
-
-def _inside_candidate(path: Path) -> bool:
-    try:
-        path.resolve().relative_to(CANDIDATE_DIR.resolve())
-        return True
-    except ValueError:
-        return False
-
-
-def _ordered_fragments() -> list[Statement]:
-    result: list[Statement] = []
-    for name in FRAGMENTS:
-        path = CANDIDATE_DIR / name
-        if not path.is_file():
-            raise AssemblyError(f"required candidate source is missing: {name}")
-        result.extend(split_statements(_read_sql(path), name))
+def entries(path, label):
+    text=path.read_text(encoding="utf-8")
+    result=[]
+    for index, raw in enumerate(parse_sql(text),1):
+        begin=raw.stmt_location
+        end=begin+raw.stmt_len if raw.stmt_len else len(text)
+        sql=text[begin:end].strip().rstrip(";").rstrip()+";"
+        result.append(Entry(label,index,text.count("\n",0,begin)+1,sql,raw.stmt))
     return result
 
+def table_target(n):
+    if isinstance(n,(ast.CreateStmt,ast.AlterTableStmt,ast.IndexStmt,ast.CreateTrigStmt,ast.InsertStmt,ast.UpdateStmt)):
+        return public_name(n.relation)
+    if isinstance(n,ast.CreatePolicyStmt):
+        return public_name(n.table)
+    if isinstance(n,ast.CommentStmt) and n.objtype.name in ("OBJECT_TABLE","OBJECT_COLUMN","OBJECT_TRIGGER","OBJECT_POLICY"):
+        path=qname(n.object)
+        return path[1] if len(path)>=2 and path[0]=="public" else None
+    if isinstance(n,ast.DropStmt) and n.removeType.name in ("OBJECT_TRIGGER","OBJECT_POLICY","OBJECT_TABLE"):
+        paths=[qname(obj) for obj in n.objects or ()]
+        if len(paths)==1 and len(paths[0])>=2 and paths[0][0]=="public":
+            return paths[0][1]
+    return None
 
-def _validate_candidate_references(
-    statements: list[Statement],
-    known_tables: set[str],
-    known_functions: set[str],
-    known_types: set[str],
-    retired_tables: set[str],
-) -> list[str]:
-    problems: list[str] = []
-    for statement in statements:
-        plain = _plain_statement(statement)
-        if not plain:
+def add_constraint(table, constraint):
+    return ast.AlterTableStmt(
+        relation=table,
+        cmds=(ast.AlterTableCmd(subtype=enums.AlterTableType.AT_AddConstraint,def_=constraint),),
+        objtype=enums.ObjectType.OBJECT_TABLE,
+    )
+
+def defer_column_fk(table, column, fks):
+    keep=[]
+    for c in column.constraints or ():
+        if c.contype.name=="CONSTR_FOREIGN":
+            c.fk_attrs=(ast.String(sval=column.colname),)
+            fks.append(add_constraint(table,c))
+        else:
+            keep.append(c)
+    column.constraints=tuple(keep) or None
+    return column
+
+def create_without_fks(n):
+    fks=[]; keep=[]
+    for elt in n.tableElts or ():
+        if isinstance(elt,ast.Constraint) and elt.contype.name=="CONSTR_FOREIGN":
+            fks.append(add_constraint(n.relation,elt))
+        elif isinstance(elt,ast.ColumnDef):
+            keep.append(defer_column_fk(n.relation,elt,fks))
+        else:
+            keep.append(elt)
+    n.tableElts=tuple(keep)
+    return n,fks
+
+def alter_without_fks(n):
+    fks=[]; keep=[]
+    for c in n.cmds:
+        if c.subtype.name=="AT_AddConstraint" and isinstance(c.def_,ast.Constraint) and c.def_.contype.name=="CONSTR_FOREIGN":
+            fks.append(add_constraint(n.relation,c.def_))
+        else:
+            if c.subtype.name=="AT_AddColumn" and isinstance(c.def_,ast.ColumnDef):
+                defer_column_fk(n.relation,c.def_,fks)
+            keep.append(c)
+    n.cmds=tuple(keep)
+    return (n if keep else None),fks
+
+def strip_columns(n,removed):
+    keep=[]
+    for e in n.tableElts or ():
+        if isinstance(e,ast.ColumnDef) and e.colname in removed:
             continue
-        target = _target_table(statement)
-        if target and target not in known_tables and target not in retired_tables:
-            problems.append(
-                f"{statement.source}:{statement.first_line}: unresolved DDL target relation {target}"
-            )
-        for match in PUBLIC_TABLE_REF.finditer(plain):
-            name = match.group(1).lower()
-            if name == "lateral":
+        if isinstance(e,ast.Constraint) and e.contype.name=="CONSTR_CHECK" and tokens(render(e))&removed:
+            continue
+        keep.append(e)
+    n.tableElts=tuple(keep)
+    return n
+
+def retired_reference(n, retired, changed):
+    if isinstance(n,ast.GrantStmt):
+        return False
+    if isinstance(n,ast.CreateFunctionStmt):
+        return function_name(n) in retired
+    if isinstance(n,ast.CreateTrigStmt):
+        return public_name(n.funcname) in retired
+    if isinstance(n,(ast.CommentStmt,ast.AlterOwnerStmt)):
+        typ=n.objectType if isinstance(n,ast.AlterOwnerStmt) else n.objtype
+        if typ.name=="OBJECT_FUNCTION":
+            return public_name(n.object) in retired
+    return False
+
+def grant_filter(n, retired, changed):
+    # Explicit object ACLs are filtered element-by-element: a predecessor
+    # multi-table grant must not silently disappear for unrelated tables.
+    if n.targtype.name!="ACL_TARGET_OBJECT":
+        return n,False
+    drop=retired if n.objtype.name in ("OBJECT_FUNCTION","OBJECT_PROCEDURE","OBJECT_ROUTINE") else changed if n.objtype.name=="OBJECT_TABLE" else set()
+    keep=tuple(o for o in n.objects or () if public_name(o) not in drop)
+    if len(keep)==len(n.objects or ()):
+        return n,False
+    n.objects=keep
+    return (n if keep else None),True
+
+class TableReferences(Visitor):
+    def __init__(self):
+        self.names=set()
+    def visit_RangeVar(self,ancestors,node):
+        if node.schemaname=="public":
+            self.names.add(node.relname)
+
+def compile_source():
+    text=BASE.read_text(encoding="utf-8")
+    if sha(text)!=BASE_HASH:
+        raise RuntimeError("pinned predecessor digest changed")
+    base=entries(BASE,"baseline")
+    found={p.name for p in HERE.glob("*.sql") if p.name not in ("assembled-draft.sql","assembled-successor.sql")}
+    if found!=set(FRAGMENTS):
+        raise RuntimeError(f"fragment inventory mismatch: extra={sorted(found-set(FRAGMENTS))} missing={sorted(set(FRAGMENTS)-found)}")
+    candidate=[e for name in FRAGMENTS for e in entries(HERE/name,name)]
+    replaced={table_target(e.node) for e in candidate if isinstance(e.node,ast.CreateStmt)}
+    replaced&={table_target(e.node) for e in base if isinstance(e.node,ast.CreateStmt)}
+    changed=replaced|RETIRED_TABLES
+    replacements={function_name(e.node) for e in candidate if function_name(e.node)}
+    retired=set(ROUTINE_REPLACEMENTS)|EXTRA_RETIRED|replacements
+    # All source records are classified once; split FK emissions retain the
+    # originating statement identity and exact source digest.
+    dispositions={}
+    early=[]; pre=[]; body=[]; late=[]; physical=[]; deferred=[]; routines=[]; guards=[]; final_assertions=[]
+    blockers=[]
+    def record(e,action,reason,emitted):
+        if e.key in dispositions: raise RuntimeError(f"duplicate disposition {e.key}")
+        dispositions[e.key]={"source":e.source,"index":e.index,"line":e.line,"source_sha256":sha(e.sql),
+            "action":action,"reason":reason,"emitted":len(emitted)}
+    def place(e,target,action,reason,sqls=None):
+        parts=[e.sql] if sqls is None else sqls
+        target.extend((e.key,s) for s in parts)
+        record(e,action,reason,parts)
+    def omit(e,reason):
+        record(e,"omit",reason,[])
+    # Candidate type declarations and the two pure typed checks precede
+    # all new table definitions. Inline FKs must wait for parent key DDL.
+    for e in candidate:
+        n=e.node
+        if isinstance(n,(ast.CreateEnumStmt,ast.CompositeTypeStmt)):
+            place(e,early,"emit","typed contract before tables")
+        elif function_name(n) in EARLY_FUNCTIONS:
+            place(e,early,"emit","pure typed CHECK helper before table creation")
+        elif isinstance(n,ast.CreateStmt):
+            table,fks=create_without_fks(n)
+            early.append((e.key,render(table)))
+            deferred.extend((e.key,render(f)) for f in fks)
+            record(e,"split","new table and deferred parent-key constraints",[table,*fks])
+        elif isinstance(n,ast.AlterTableStmt):
+            if all(c.subtype.name=="AT_EnableRowSecurity" for c in n.cmds):
+                place(e,guards,"emit","new tenant RLS after physical DDL")
+            else:
+                stmt,fks=alter_without_fks(n)
+                if stmt is not None: physical.append((e.key,render(stmt)))
+                deferred.extend((e.key,render(f)) for f in fks)
+                record(e,"split" if fks else "emit","physical amendments before FK checks",([stmt] if stmt else [])+fks)
+        elif isinstance(n,(ast.IndexStmt,ast.DropStmt)):
+            place(e,physical,"emit","physical index or explicit replaced index disposition")
+        elif isinstance(n,ast.CreateFunctionStmt):
+            place(e,routines,"emit","canonical writer/read contract after all row types exist")
+        else:
+            place(e,guards,"emit","canonical triggers and ACLs after all routine declarations")
+    # Preserve predecessor's unrelated order. Its early schema/extension
+    # creation is moved only when a candidate physical type requires it.
+    for e in base:
+        n=e.node; target=table_target(n)
+        if isinstance(n,ast.CreateExtensionStmt) and n.extname=="btree_gist":
+            place(e,pre,"move","GiST exclusion operator classes required by new recurrence")
+            continue
+        if isinstance(n,ast.CreateSchemaStmt) and n.schemaname=="extensions":
+            place(e,pre,"move","extension schema before GiST extension")
+            continue
+        if isinstance(n,ast.GrantStmt):
+            filtered,modified=grant_filter(n,retired,changed)
+            if filtered is None:
+                omit(e,"ACL on replaced relation or retired routine")
+            elif modified:
+                place(e,body,"rewrite","retain unrelated ACL objects",[render(filtered)])
+            else:
+                place(e,body,"retain","unrelated exact ACL")
+            continue
+        if target in changed:
+            # Original generated schedule revision trigger is equivalent and
+            # needed for all ordinary segment writes. Its generic helper is
+            # retained; the candidate owns all other changed-relation guards.
+            if isinstance(n,ast.CreateTrigStmt) and n.trigname=="ccp_lesson_slots_updated_at":
+                place(e,late,"move","retain segment timestamp revision trigger")
+            else:
+                omit(e,"replaced relation definition, indexes, triggers or ACL: "+target)
+            continue
+        if retired_reference(n,retired,changed):
+            omit(e,"replaced or retired routine declaration/ACL")
+            continue
+        if isinstance(n,ast.CreateStmt) and target in REMOVED_COLUMNS:
+            place(e,body,"rewrite","remove superseded default rate/billability columns",[render(strip_columns(n,REMOVED_COLUMNS[target]))])
+            continue
+        if isinstance(n,ast.CommentStmt) and target in REMOVED_COLUMNS and n.objtype.name=="OBJECT_COLUMN":
+            if qname(n.object)[-1] in REMOVED_COLUMNS[target]:
+                omit(e,"comment on retired column")
                 continue
-            if plain[match.end() :].lstrip().startswith("(") and name not in known_tables:
-                continue
-            if name in retired_tables:
-                problems.append(
-                    f"{statement.source}:{statement.first_line}: candidate references retired table {name}"
-                )
-            elif name not in known_tables:
-                problems.append(
-                    f"{statement.source}:{statement.first_line}: unresolved relation reference {name}"
-                )
-        for match in PUBLIC_FUNCTION_REF.finditer(plain):
-            name = match.group(1).lower()
-            prefix = plain[max(0, match.start() - 12) : match.start()].lower()
-            if "public." in prefix and name not in known_functions:
-                problems.append(
-                    f"{statement.source}:{statement.first_line}: unresolved public function reference {name}"
-                )
-        for match in PUBLIC_TYPE_REF.finditer(plain):
-            name = match.group(1).lower()
-            # Only names explicitly qualified as public types are considered.
-            prefix = plain[max(0, match.start() - 12) : match.start()].lower()
-            if "public." in prefix and name not in known_types and name not in known_tables:
-                problems.append(
-                    f"{statement.source}:{statement.first_line}: unresolved public type reference {name}"
-                )
-    return problems
-
-
-def assemble(baseline_path: Path) -> tuple[str, dict[str, object]]:
-    baseline_text = _read_sql(baseline_path)
-    baseline_hash = hashlib.sha256(baseline_text.encode("utf-8")).hexdigest()
-    if baseline_hash != EXPECTED_BASE_SHA256:
-        raise AssemblyError(
-            "pinned baseline digest mismatch: "
-            f"expected {EXPECTED_BASE_SHA256}, got {baseline_hash}"
-        )
-    dependency_index = json.loads(_read_sql(DEPENDENCIES))
-    if dependency_index.get("baseline_sha256") != EXPECTED_BASE_SHA256:
-        raise AssemblyError("source dependency index does not pin the expected baseline")
-    if dependency_index.get("baseline_lines") != len(baseline_text.splitlines()):
-        raise AssemblyError("source dependency index line count does not match the baseline")
-
-    base = split_statements(baseline_text, baseline_path.relative_to(ROOT).as_posix())
-    candidate = _ordered_fragments()
-    candidate_tables = {
-        name for statement in candidate if (name := _table_name(statement))
-    }
-    candidate_functions = {
-        name for statement in candidate if (name := _function_name(statement))
-    }
-    candidate_types = {name for statement in candidate if (name := _type_name(statement))}
-    base_tables = {name for statement in base if (name := _table_name(statement))}
-    base_functions = {name for statement in base if (name := _function_name(statement))}
-    base_types = {name for statement in base if (name := _type_name(statement))}
-
-    replaced_tables = candidate_tables & base_tables
-    retired_tables = set(RETIRED_TABLES)
-    replaced_functions = candidate_functions & base_functions
-    replaced_types = candidate_types & base_types
-    removed_tables = replaced_tables | retired_tables
-    known_tables = (base_tables | candidate_tables) - retired_tables
-    known_functions = base_functions | candidate_functions
-    known_types = base_types | candidate_types
-
-    output: list[str] = []
-    dispositions: list[Disposition] = []
-    skipped_table_objects: set[str] = set()
-    unresolved: list[str] = []
-    routine_dependencies = dependency_index.get("routines")
-    if not isinstance(routine_dependencies, list):
-        raise AssemblyError("source dependency index has no routine inventory")
-    for item in routine_dependencies:
-        if not isinstance(item, dict) or not isinstance(item.get("routine"), str):
-            raise AssemblyError("source dependency index contains a malformed routine entry")
-        name = item["routine"].lower()
-        refs = item.get("references")
-        if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
-            raise AssemblyError(f"source dependency entry for {name} has malformed references")
-        affected = sorted({ref.lower() for ref in refs} & removed_tables)
-        if affected and name not in replaced_functions:
-            unresolved.append(
-                f"baseline routine {name} (source line {item.get('line', '?')}) "
-                f"references replaced relation(s) {', '.join(affected)} and has no exact replacement"
-            )
-
-    for statement in base:
-        plain = _plain_statement(statement)
-        table = _table_name(statement)
-        function = _function_name(statement)
-        type_name = _type_name(statement)
-        target = _target_table(statement)
-
-        if table in replaced_tables:
-            dispositions.append(_disp(statement, "replace-table-definition", table or ""))
-            skipped_table_objects.add(table or "")
+        if isinstance(n,ast.DoStmt) and "chesscoachpal_snapshot_participants" in e.sql:
+            place(e,final_assertions,"rewrite","preserve privilege assertions against successor roster trigger",
+                [e.sql.replace("chesscoachpal_snapshot_participants()","ccp_coaching_freeze_roster()")])
             continue
-        if table in retired_tables:
-            dispositions.append(_disp(statement, "retire-table-definition", table or ""))
-            skipped_table_objects.add(table or "")
-            continue
-        if target in removed_tables:
-            dispositions.append(
-                _disp(
-                    statement,
-                    "replace-table-dependent-ddl",
-                    f"DDL targets replaced/retired relation {target}",
-                )
-            )
-            continue
-        if function in replaced_functions:
-            dispositions.append(
-                _disp(statement, "replace-function-definition", function or "")
-            )
-            continue
-        if type_name in replaced_types:
-            dispositions.append(_disp(statement, "replace-type-definition", type_name or ""))
-            continue
+        place(e,body,"retain","unrelated predecessor statement; dependent bodies require review where reported")
+    # The extension schema must be created before its extension even when
+    # they appeared in the reverse order in a historical dump.
+    pre.sort(key=lambda item:0 if "CREATE SCHEMA" in item[1].upper() else 1)
+    # All new relation names must exist before original dependent FKs. Keep
+    # predecessor initial settings and public schema owner before injection.
+    split=next(i for i,(_,s) in enumerate(body) if re.search(r'CREATE\s+TYPE\s+"?public"?\."?rsvp_status"?',s,re.I))
+    sections=[("predecessor setup",body[:split]),("required extension",pre),
+      ("typed successor relations",early),("retained predecessor",body[split:]),
+      ("successor physical amendments",physical),("successor parent-key constraints",deferred),
+      ("canonical routines",routines),("retained revision triggers",late),
+      ("canonical tenant guards",guards),("privilege assertions",final_assertions)]
+    all_sql=[]
+    for title,items in sections:
+        all_sql.append("-- === "+title+" ===")
+        for key,s in items:
+            all_sql.append("-- source: "+key+"\n"+s)
+    # Source checks identify unresolved legacy bodies, not test results.
+    declarations=set()
+    tables=set()
+    for e in [*base,*candidate]:
+        if dispositions[e.key]["action"]=="omit": continue
+        n=e.node
+        if isinstance(n,ast.CreateFunctionStmt): declarations.add(".".join(qname(n.funcname)))
+        if isinstance(n,ast.CreateStmt): tables.add(".".join(qname(n.relation)))
+    for e in [*base,*candidate]:
+        if dispositions[e.key]["action"]=="omit": continue
+        n=e.node
+        if not isinstance(n,ast.CreateFunctionStmt): continue
+        f=".".join(qname(n.funcname)); content=routine_body(n)
+        identifiers=tokens(content)
+        missing=set(re.findall(r'\bpublic\.(ccp_[a-zA-Z0-9_]+|agent_coaching_mutate)\s*\(',content))-{
+            k.split(".")[-1] for k in declarations|tables if k.startswith("public.")}
+        if missing: blockers.append({"source":e.key,"routine":f,"reason":"unresolved canonical routine references","names":sorted(missing)})
+        old=identifiers & LEGACY_COLUMNS
+        if old: blockers.append({"source":e.key,"routine":f,"reason":"retired column identifier requires source review","names":sorted(old)})
+        if re.search(r'\bpublic\."?payments"?\b',content):
+            blockers.append({"source":e.key,"routine":f,"reason":"retired invoice payment authority"})
+    # Existing review gates are intentionally not self-authorized by a
+    # structural compiler. Incomplete runtime/security contracts are
+    # explicit blockers rather than ignored or converted to stubs.
+    blockers.extend([
+      {"reason":"restore/erasure requires exact FK and trusted restore provenance reconciliation"},
+      {"reason":"invoice unposted draft source promotion and trusted delivery require completion"},
+      {"reason":"all retained dependent routines and candidate PL/pgSQL bodies require semantic review"},
+      {"reason":"exact generated types, required-object manifests and all browser/MCP callers remain unreconciled"},
+    ])
+    if len(dispositions)!=len(base)+len(candidate):
+        raise RuntimeError("not every source statement has exactly one disposition")
+    out="-- INACTIVE CONSTRUCTION DRAFT. NOT AN APPROVED BASELINE.\n-- Do not install, test against live data, or activate from this file.\n\n"+"\n\n".join(all_sql)+"\n"
+    audit={"format":2,"baseline_sha256":BASE_HASH,"draft_sha256":sha(out),"baseline_statements":len(base),
+        "candidate_statements":len(candidate),"replacement_tables":sorted(replaced),"retired_tables":sorted(RETIRED_TABLES),
+        "dispositions":dispositions,"blockers":blockers}
+    return out,audit
 
-        if plain and OLD_COLUMN_REF.search(plain):
-            unresolved.append(
-                f"{statement.source}:{statement.first_line}: retained statement references retired column "
-                f"{OLD_COLUMN_REF.search(plain).group(1)}"
-            )
-        for match in PUBLIC_TABLE_REF.finditer(plain):
-            name = match.group(1).lower()
-            if name in removed_tables:
-                unresolved.append(
-                    f"{statement.source}:{statement.first_line}: retained statement references replaced/retired relation {name}"
-                )
-            elif name in replaced_tables and function is None:
-                unresolved.append(
-                    f"{statement.source}:{statement.first_line}: non-routine statement references replaced relation {name}; "
-                    "its exact foreign-key/view dependency needs a disposition"
-                )
-        dispositions.append(_disp(statement, "preserve", "unaffected baseline statement"))
-        output.append(statement.sql.rstrip() + "\n")
-
-    if skipped_table_objects != removed_tables:
-        missing = sorted(removed_tables - skipped_table_objects)
-        # A retired relation may not exist on a future predecessor, so it is
-        # allowed only when the exact table definition is absent.
-        missing = [name for name in missing if name in base_tables]
-        if missing:
-            unresolved.append("no baseline table declaration found for: " + ", ".join(missing))
-
-    # A same-name function is replaced as a complete bundle: function body,
-    # ownership, comments and grants. Anything else with an unhandled legacy
-    # column/table reference fails below rather than becoming an old writer.
-    for statement in candidate:
-        output.append(statement.sql.rstrip() + "\n")
-        dispositions.append(_disp(statement, "insert-candidate", statement.source))
-
-    all_output = "\n".join(output)
-    assembled_statements = split_statements(all_output, "assembled-successor.sql")
-    unresolved.extend(
-        _validate_candidate_references(
-            candidate,
-            known_tables,
-            known_functions,
-            known_types,
-            retired_tables,
-        )
-    )
-
-    # Do not mistake function body tokens for table declarations, but do
-    # reject unresolved legacy references in retained baseline source.
-    retained = [
-        statement
-        for statement, disposition in zip(base, dispositions)
-        if disposition.source == statement.source
-        and disposition.action == "preserve"
-    ]
-    for statement in retained:
-        plain = _plain_statement(statement)
-        for match in PUBLIC_FUNCTION_REF.finditer(plain):
-            name = match.group(1).lower()
-            if name in replaced_functions:
-                unresolved.append(
-                    f"{statement.source}:{statement.first_line}: preserved statement invokes replaced function {name}"
-                )
-
-    # Ensure every baseline statement has exactly one disposition and every
-    # candidate statement is represented in the audit manifest.
-    base_dispositions = [
-        item for item in dispositions if item.source == baseline_path.relative_to(ROOT).as_posix()
-    ]
-    candidate_dispositions = [item for item in dispositions if item.source not in {
-        baseline_path.relative_to(ROOT).as_posix()
-    }]
-    if len(base_dispositions) != len(base) or len(candidate_dispositions) != len(candidate):
-        unresolved.append("statement disposition count is incomplete")
-
-    audit: dict[str, object] = {
-        "format": 1,
-        "baseline": baseline_path.relative_to(ROOT).as_posix(),
-        "baseline_sha256": baseline_hash,
-        "baseline_statements": len(base),
-        "candidate_fragments": list(FRAGMENTS),
-        "candidate_statements": len(candidate),
-        "replacement_tables": sorted(replaced_tables),
-        "retired_tables": sorted(retired_tables),
-        "replacement_functions": sorted(replaced_functions),
-        "replacement_types": sorted(replaced_types),
-        "dispositions": [asdict(item) for item in dispositions],
-        "unresolved": sorted(set(unresolved)),
-    }
-    if unresolved:
-        return "", audit
-    if not assembled_statements:
-        raise AssemblyError("assembled successor is empty")
-    return all_output, audit
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", type=Path, default=BASELINE)
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=CANDIDATE_DIR / "assembled-successor.sql",
-        help="review artifact path (must remain inside schema-candidate)",
-    )
-    parser.add_argument(
-        "--dispositions",
-        type=Path,
-        default=CANDIDATE_DIR / "statement-dispositions.json",
-        help="statement-level source audit path (must remain inside schema-candidate)",
-    )
-    args = parser.parse_args()
-    if not _inside_candidate(args.output) or not _inside_candidate(args.dispositions):
-        print("output and disposition paths must remain inside schema-candidate", file=sys.stderr)
-        return 2
-    if args.baseline.resolve() != BASELINE.resolve():
-        print("baseline path is fixed to the canonical migration in this worktree", file=sys.stderr)
-        return 2
-    try:
-        assembled, audit = assemble(args.baseline.resolve())
-        args.dispositions.write_text(
-            json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
-        if audit["unresolved"]:
-            for problem in audit["unresolved"]:
-                print(f"UNRESOLVED: {problem}", file=sys.stderr)
-            print(
-                "No successor SQL emitted; resolve each source disposition and rerun the assembler.",
-                file=sys.stderr,
-            )
-            return 1
-        args.output.write_text(assembled, encoding="utf-8")
-    except (AssemblyError, OSError, json.JSONDecodeError, ValueError) as exc:
-        print(f"schema successor assembly failed: {exc}", file=sys.stderr)
-        return 1
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--draft",action="store_true",help="emit inactive construction SQL with explicit blockers")
+    args=parser.parse_args()
+    out,audit=compile_source()
+    (HERE/"assembly-review.json").write_text(json.dumps(audit,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps({k:v for k,v in audit.items() if k!="dispositions"},indent=2))
+    if not args.draft:
+        raise SystemExit("Assembly is not authorized: resolve source and verification blockers before emitting an accepted successor.")
+    (HERE/"assembled-draft.sql").write_text(out,encoding="utf-8")
+if __name__=="__main__":
+    main()

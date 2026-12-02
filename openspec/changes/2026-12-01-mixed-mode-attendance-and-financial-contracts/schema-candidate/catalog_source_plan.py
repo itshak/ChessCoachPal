@@ -206,7 +206,7 @@ def inventory():
         raise RuntimeError("canonical predecessor digest mismatch")
     source=[*source_statements(BASE,"baseline")]
     for path in sorted(HERE.glob("*.sql")):
-        if path.name=="assembled-successor.sql":
+        if path.name in ("assembled-successor.sql","assembled-draft.sql"):
             continue
         source.extend(source_statements(path,path.name))
     candidates=[x for x in source if x["source"]!="baseline"]

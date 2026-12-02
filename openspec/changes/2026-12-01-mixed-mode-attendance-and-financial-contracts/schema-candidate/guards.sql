@@ -127,11 +127,15 @@ BEGIN
     OLD.cancellation_policy_snapshot_origin,OLD.cancellation_window_hours_snapshot,
     OLD.cancellation_session_starts_at_snapshot,OLD.cancellation_timely_earns_makeup_snapshot,
     OLD.cancellation_late_earns_makeup_snapshot)) THEN
+  IF EXISTS(SELECT 1 FROM public.teaching_sessions m WHERE m.teacher_id=v_teacher
+    AND m.makeup_for_session_id=v_session_id AND m.makeup_for_student_id=v_student_id) THEN
+   RAISE EXCEPTION 'MAKEUP_SOURCE_ALREADY_USED' USING ERRCODE='23514';
+  END IF;
   IF EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=v_teacher
     AND sp.session_id=v_session_id AND sp.student_id=v_student_id AND sp.current_financial_decision_id IS NOT NULL)
    OR EXISTS(SELECT 1 FROM public.financial_obligations f
      WHERE f.teacher_id=v_teacher AND f.session_id=v_session_id
-       AND (f.student_id=v_student_id OR f.kind='coach_earning')
+       AND (f.student_id=v_student_id OR (f.student_id IS NULL AND f.kind IN ('coach_earning','adjustment')))
        AND f.amount_cents>coalesce((SELECT sum(r.amount_cents) FROM public.financial_reversals r
          WHERE r.teacher_id=f.teacher_id AND r.kind='obligation_correction' AND r.obligation_id=f.id),0)) THEN
    RAISE EXCEPTION 'ATTENDANCE_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514';
