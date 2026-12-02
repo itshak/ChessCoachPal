@@ -480,6 +480,11 @@ BEGIN
   GET DIAGNOSTICS v_count=ROW_COUNT;
   v_counts:=jsonb_set(v_counts,'{teacher_profile}',to_jsonb(v_count),true);
  END IF;
+ -- Preserve the monotone rating identity namespace after exact recovery.
+ PERFORM pg_advisory_xact_lock(hashtextextended('ccp.rating-binding-epoch',0));
+ PERFORM setval('public.ccp_online_rating_binding_epoch_seq',
+  greatest((SELECT last_value FROM public.ccp_online_rating_binding_epoch_seq),
+    coalesce((SELECT max(online_rating_binding_epoch) FROM public.students),1)),true);
  -- Force every deferred validation before readback and successful receipt.
  SET CONSTRAINTS ALL IMMEDIATE;
  PERFORM public.ccp_successor_check_parent_scope(p_owner);
