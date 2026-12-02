@@ -1,9 +1,9 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "ce3c498e294240b54cd013a03be222c5b2a3b33393205dc47a89ff46e658680a",
+  "draft_sha256": "d2362d2a9beefde90177b4dd4969f12ba280a6d6eb4aa60bd567bab03a87227b",
   "baseline_statements": 1819,
-  "candidate_statements": 626,
+  "candidate_statements": 649,
   "replacement_tables": [
     "compensation_agreements",
     "credit_adjustment_events",
@@ -3043,7 +3043,7 @@
       "source": "finance-writers.sql",
       "index": 9,
       "line": 225,
-      "source_sha256": "86cdbc61bad0b535342295dbafdd6616e19a298838b2f81f9df77a8275777a37",
+      "source_sha256": "076f11ddb021b3f009305de16fc38c4e8d19359646fb22da6ec18c03475f9801",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3051,7 +3051,7 @@
     "finance-writers.sql:10": {
       "source": "finance-writers.sql",
       "index": 10,
-      "line": 260,
+      "line": 262,
       "source_sha256": "09281d76bc2ddadd40aaf1172cb0ee1c0f6bdac25d4f2c0aca30e647fff142a5",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3060,7 +3060,7 @@
     "finance-writers.sql:11": {
       "source": "finance-writers.sql",
       "index": 11,
-      "line": 262,
+      "line": 264,
       "source_sha256": "49ec444cac5dda9c8ecbfcbb8ec16991f8d23fef24a5352881c27c79d9157a1e",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3069,7 +3069,7 @@
     "finance-writers.sql:12": {
       "source": "finance-writers.sql",
       "index": 12,
-      "line": 263,
+      "line": 265,
       "source_sha256": "baef0302532f0cdadb6d37650311399f78f489ffb9cff63297b6c3bad368f2e2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3078,7 +3078,7 @@
     "finance-writers.sql:13": {
       "source": "finance-writers.sql",
       "index": 13,
-      "line": 264,
+      "line": 266,
       "source_sha256": "f8dc448ac3496df6ab42c7cac0ea10221cbab547e5b74730a826163cc5d72c2c",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3087,7 +3087,7 @@
     "finance-writers.sql:14": {
       "source": "finance-writers.sql",
       "index": 14,
-      "line": 265,
+      "line": 267,
       "source_sha256": "96c22ae011188dd78b82c730158b44d839307d2b94e49690df450caf6c3ea4dd",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3096,7 +3096,7 @@
     "finance-writers.sql:15": {
       "source": "finance-writers.sql",
       "index": 15,
-      "line": 266,
+      "line": 268,
       "source_sha256": "235513e44dc61fa4a76812cf0c9a6abf3929dcbd1507abb691dd5a3a0dbac673",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3105,7 +3105,7 @@
     "finance-writers.sql:16": {
       "source": "finance-writers.sql",
       "index": 16,
-      "line": 267,
+      "line": 269,
       "source_sha256": "875c3875f9db912223f9fcd336266c67d4b2b3f521e99e0f85ff0a0498273805",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3114,7 +3114,7 @@
     "finance-writers.sql:17": {
       "source": "finance-writers.sql",
       "index": 17,
-      "line": 268,
+      "line": 270,
       "source_sha256": "4149e27583c1622cca550c3919c51c1bc65f6b58db4c67ae42ebcee8786b0e01",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3123,7 +3123,7 @@
     "finance-writers.sql:18": {
       "source": "finance-writers.sql",
       "index": 18,
-      "line": 269,
+      "line": 271,
       "source_sha256": "7d28fdebc9fcbfdd788d8c76ce3ce70903cf956f118d2f61b01229803c0d43cf",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3132,7 +3132,7 @@
     "finance-writers.sql:19": {
       "source": "finance-writers.sql",
       "index": 19,
-      "line": 270,
+      "line": 272,
       "source_sha256": "c6ee9d2d44699e88d11a9fb6d793aec3538ca971c38f6362303b7a9b042e7503",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3141,7 +3141,7 @@
     "finance-writers.sql:20": {
       "source": "finance-writers.sql",
       "index": 20,
-      "line": 271,
+      "line": 273,
       "source_sha256": "a9c0015e4748b27c9249056c4d583b217fed63fea34e48d960114937c3680009",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3150,7 +3150,7 @@
     "finance-writers.sql:21": {
       "source": "finance-writers.sql",
       "index": 21,
-      "line": 272,
+      "line": 274,
       "source_sha256": "7aca195061cbbdaf14480f17f0ca8ad2d02fe814a453578087160c7213066646",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3159,7 +3159,7 @@
     "finance-writers.sql:22": {
       "source": "finance-writers.sql",
       "index": 22,
-      "line": 273,
+      "line": 275,
       "source_sha256": "6d164c27eb4cf79c88a5d14e904b3962bcd91ad824f951d21bba8a65456a469d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3168,7 +3168,7 @@
     "finance-writers.sql:23": {
       "source": "finance-writers.sql",
       "index": 23,
-      "line": 274,
+      "line": 276,
       "source_sha256": "b25bb9d734ee796f5820de2624a14c7d9f9b808bc20edd164f15a44462a345a7",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4645,7 +4645,7 @@
       "source": "invoice-documents.sql",
       "index": 10,
       "line": 43,
-      "source_sha256": "646502c3edf51d44a06fa0cefec81054613485c929a4655ce93793bc6388221b",
+      "source_sha256": "3cafc29d45a60cd3a4a1e95062af60c74e2d0aeacda0bc1ced4b5e738714e185",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -4653,7 +4653,7 @@
     "invoice-documents.sql:11": {
       "source": "invoice-documents.sql",
       "index": 11,
-      "line": 58,
+      "line": 65,
       "source_sha256": "b65959edc82e0f108ad2bdeca45793d280ce27ad5010dd9cf4949ebe46a4016c",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4662,7 +4662,7 @@
     "invoice-documents.sql:12": {
       "source": "invoice-documents.sql",
       "index": 12,
-      "line": 72,
+      "line": 79,
       "source_sha256": "56d024d280286c321e45adc4d3f78b00df7953d29d45a7e8ce2cd0235daff0b0",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4671,8 +4671,8 @@
     "invoice-documents.sql:13": {
       "source": "invoice-documents.sql",
       "index": 13,
-      "line": 83,
-      "source_sha256": "08c269cd4540d80de76c6ab27e26c5929ccc1c3f974fdb76e576eadd63513f8b",
+      "line": 90,
+      "source_sha256": "a3bbb6852be58ba32d1595c5af3983ca137d605f8a96d21092a71694f581a307",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -4680,8 +4680,8 @@
     "invoice-documents.sql:14": {
       "source": "invoice-documents.sql",
       "index": 14,
-      "line": 122,
-      "source_sha256": "fb19af2f471c4fb4c00f25f8c0dc1c45cc84130e7ab1e3b5d27f38601145ea23",
+      "line": 130,
+      "source_sha256": "725038ba3c336ee07b7d2f9ace41d3f7e1919ff5a05956193c8fc75e69fa170f",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -4689,7 +4689,7 @@
     "invoice-documents.sql:15": {
       "source": "invoice-documents.sql",
       "index": 15,
-      "line": 149,
+      "line": 159,
       "source_sha256": "fb94f90cb0ec1c2cd8f22fc5907b2d5cf6e8c1a161fd12978b589e57a32dedfe",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4698,7 +4698,7 @@
     "invoice-documents.sql:16": {
       "source": "invoice-documents.sql",
       "index": 16,
-      "line": 151,
+      "line": 161,
       "source_sha256": "c68b336f1080c8c760b43ebd75d222ebfdbf5c9a9e0aa5ce4923a1f12bc30b93",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4707,7 +4707,7 @@
     "invoice-documents.sql:17": {
       "source": "invoice-documents.sql",
       "index": 17,
-      "line": 152,
+      "line": 162,
       "source_sha256": "842b2b60d30eb247e84f81d49044b4c9f51f7f661d8849719c3c1be102c85502",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4716,7 +4716,7 @@
     "invoice-documents.sql:18": {
       "source": "invoice-documents.sql",
       "index": 18,
-      "line": 153,
+      "line": 163,
       "source_sha256": "f87fcbf028e639b0bd2a66dbebfe950c8a9517c90363ee0b828fd46d57bd0f01",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4725,7 +4725,7 @@
     "invoice-documents.sql:19": {
       "source": "invoice-documents.sql",
       "index": 19,
-      "line": 154,
+      "line": 164,
       "source_sha256": "9588e411c1fc63e1aa27eafca710478d9b2ac3c1bf3086e816aa04d80f79bfe8",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4734,7 +4734,7 @@
     "invoice-documents.sql:20": {
       "source": "invoice-documents.sql",
       "index": 20,
-      "line": 155,
+      "line": 165,
       "source_sha256": "c3d9d000a0e1b9cb6bdec28267c60089403d2fe6f8a67399b831fc78df1747fb",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4743,7 +4743,7 @@
     "invoice-documents.sql:21": {
       "source": "invoice-documents.sql",
       "index": 21,
-      "line": 156,
+      "line": 166,
       "source_sha256": "645460dfa321a3335ca2bb063d4a2e142f27a5bf12e1601e947cf05b8332a4f2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4752,7 +4752,7 @@
     "invoice-documents.sql:22": {
       "source": "invoice-documents.sql",
       "index": 22,
-      "line": 157,
+      "line": 167,
       "source_sha256": "813df7ab046299c77d308f07d7c061d7eafeee6b6e85a524e4950ff0509542cd",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4761,7 +4761,7 @@
     "invoice-documents.sql:23": {
       "source": "invoice-documents.sql",
       "index": 23,
-      "line": 158,
+      "line": 168,
       "source_sha256": "f7ed27f804ef554ecee97d5ea5f43176264b4eaca56b31cbe4b6b0fccec34039",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5023,7 +5023,7 @@
       "source": "restore-erasure.sql",
       "index": 1,
       "line": 1,
-      "source_sha256": "7bb562ae45941191f7f504bf1ce059deb52b48efa1a3a15b2dd015b7490281ee",
+      "source_sha256": "6f9f1d941331fdcf65714671ec151559645c44e2cd330517d309e60ab4dfce0a",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5131,7 +5131,7 @@
       "source": "restore-erasure.sql",
       "index": 13,
       "line": 215,
-      "source_sha256": "305de58534d2f7b214b2bcab69e33efc06b39195c15e7871e4be8b7d319bc151",
+      "source_sha256": "0c9d9a5fc5bed2d47fc491f28174fa3e13dbab2894ee1af4d7618871a04e2cc8",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5257,7 +5257,7 @@
       "source": "restore-erasure.sql",
       "index": 27,
       "line": 412,
-      "source_sha256": "683bd43cc8ab5a8aa213efc5bbd3c6f4266560cd57a1fa6928f7486b33a46620",
+      "source_sha256": "6a0b61499db34088a084d85b42bea6cc93417f5d2976013d9a98fd90d2ce3cf9",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5654,6 +5654,213 @@
       "index": 6,
       "line": 151,
       "source_sha256": "ea5a9edbfb3f0702a5a9331a59419a041d7beac1b25dea25a66c50b999a9b4d2",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:1": {
+      "source": "invoice-draft-sources.sql",
+      "index": 1,
+      "line": 1,
+      "source_sha256": "0685d0a8a0d505968eec095fd88aa76aad541e4a69664eac3457cc9493ccdd5a",
+      "action": "split",
+      "reason": "new table and deferred parent-key constraints",
+      "emitted": 4
+    },
+    "invoice-draft-sources.sql:2": {
+      "source": "invoice-draft-sources.sql",
+      "index": 2,
+      "line": 23,
+      "source_sha256": "96033d4aa48a580c4560dafe52bb0992daf582498d542dba3cdf6ca0bf7fb246",
+      "action": "emit",
+      "reason": "physical index or explicit replaced index disposition",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:3": {
+      "source": "invoice-draft-sources.sql",
+      "index": 3,
+      "line": 24,
+      "source_sha256": "cf02a2a7477560c8db2101325630acdcdef65b38165d3cefb21cd3b27cd9f11c",
+      "action": "emit",
+      "reason": "physical index or explicit replaced index disposition",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:4": {
+      "source": "invoice-draft-sources.sql",
+      "index": 4,
+      "line": 25,
+      "source_sha256": "3e80d2bc504d60fac46a46a5c1a16c2e6d5d0ec66cf70d4b3ef1899a8d651f78",
+      "action": "emit",
+      "reason": "new tenant RLS after physical DDL",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:5": {
+      "source": "invoice-draft-sources.sql",
+      "index": 5,
+      "line": 26,
+      "source_sha256": "c2d0e4a57ccfb2ea7f374e1440dfaa354d82fa380f57339dc07c3fd7ddacd1da",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:6": {
+      "source": "invoice-draft-sources.sql",
+      "index": 6,
+      "line": 27,
+      "source_sha256": "80cd2ef96c30ff1721564b6ce992a39daeeee143d57e3f185e34f6cc793fda13",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:7": {
+      "source": "invoice-draft-sources.sql",
+      "index": 7,
+      "line": 28,
+      "source_sha256": "aa70d3668d9963ac70726225ae8164f37abfdd6c2ec1d15de15d64c29e6b66fa",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:8": {
+      "source": "invoice-draft-sources.sql",
+      "index": 8,
+      "line": 29,
+      "source_sha256": "116af394d713f48727447a73483ed4e23f9ea8ba7f51f39c1e79c4566d4ea139",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:9": {
+      "source": "invoice-draft-sources.sql",
+      "index": 9,
+      "line": 58,
+      "source_sha256": "293e74a9226f50e1393a5ca87b163a163f2998d4430efbbc717ff198137da879",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:10": {
+      "source": "invoice-draft-sources.sql",
+      "index": 10,
+      "line": 60,
+      "source_sha256": "8137b7d9adcfa7fad1db5c9367fab3a919049eb315c91bb2060e58e7f853799d",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:11": {
+      "source": "invoice-draft-sources.sql",
+      "index": 11,
+      "line": 114,
+      "source_sha256": "903e1c4056bbe821b462b9da1ea89d2b303132c9264512c4baf707e31976db9d",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:12": {
+      "source": "invoice-draft-sources.sql",
+      "index": 12,
+      "line": 122,
+      "source_sha256": "662184b6172fa47abbe5f482564d8ba33cd0cba0d9758a8a019f86732fdf7e27",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:13": {
+      "source": "invoice-draft-sources.sql",
+      "index": 13,
+      "line": 185,
+      "source_sha256": "cbbbb4a798014f9f19c1e24aaa1fdd187ba53a8af58b9cc2cf92892c9ac2059c",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:14": {
+      "source": "invoice-draft-sources.sql",
+      "index": 14,
+      "line": 227,
+      "source_sha256": "19c4d50fa1ebd395cafaec014a9bc764060d5f06cee4cf2629e1407ad12734b7",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:15": {
+      "source": "invoice-draft-sources.sql",
+      "index": 15,
+      "line": 279,
+      "source_sha256": "13ce013cc0e0822e02f43d29c978b9596539cb042aee007b3cc0efb63db77c91",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:16": {
+      "source": "invoice-draft-sources.sql",
+      "index": 16,
+      "line": 281,
+      "source_sha256": "fcbb225ac38a08ed37e1b6724ed5097ef008dcc0b5eb8638f70901f0dec2f768",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:17": {
+      "source": "invoice-draft-sources.sql",
+      "index": 17,
+      "line": 282,
+      "source_sha256": "82b339603632b24910cebbc77a77b621f84014da09de703179f91a5198ff7cce",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:18": {
+      "source": "invoice-draft-sources.sql",
+      "index": 18,
+      "line": 283,
+      "source_sha256": "e14a6bf418fc4f5950a2e217ad4251bc30badec497454293ad52b1890cc9c0e1",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:19": {
+      "source": "invoice-draft-sources.sql",
+      "index": 19,
+      "line": 284,
+      "source_sha256": "44acde2d4b13e438bd046e663c73b3f5556176469f2cac66c6d246b03d125799",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:20": {
+      "source": "invoice-draft-sources.sql",
+      "index": 20,
+      "line": 285,
+      "source_sha256": "8d2eeae0ddcb8235315036150adeebb17174345fe5b4903c06d8774b51ac3341",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:21": {
+      "source": "invoice-draft-sources.sql",
+      "index": 21,
+      "line": 286,
+      "source_sha256": "1f98326906a6995531f4eda8b67a6fa02b44f22609eae8337ccc449f939a32bb",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:22": {
+      "source": "invoice-draft-sources.sql",
+      "index": 22,
+      "line": 287,
+      "source_sha256": "a7c233e05c983da037477845469dd8b0b6c0ca9fb9a2e58fc760c4585eeadbbe",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-draft-sources.sql:23": {
+      "source": "invoice-draft-sources.sql",
+      "index": 23,
+      "line": 288,
+      "source_sha256": "86cb4df62168696a88b619e51b13952d98f0d5834d3cafd338cd077441c8aa32",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -22035,7 +22242,7 @@
       "reason": "restore/erasure requires exact FK and trusted restore provenance reconciliation"
     },
     {
-      "reason": "invoice unposted draft source promotion and trusted delivery require completion"
+      "reason": "invoice trusted delivery and full draft promotion regression require verification"
     },
     {
       "reason": "all retained dependent routines and candidate PL/pgSQL bodies require semantic review"

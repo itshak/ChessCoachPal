@@ -7,7 +7,7 @@ BEGIN
  FOREACH name IN ARRAY ARRAY['lesson_slots','teaching_sessions','session_participants','session_attendance',
  'compensation_agreements','compensation_agreement_versions','financial_obligations','received_payments',
  'payment_allocations','financial_reversals','credit_packages','credit_entitlement_lots','credit_redemptions',
- 'invoices','invoice_items','session_financial_terms_snapshots'] LOOP
+ 'invoices','invoice_items','invoice_draft_sources','session_financial_terms_snapshots'] LOOP
   IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=to_regclass('public.'||name) AND relrowsecurity)
    OR NOT has_table_privilege('authenticated','public.'||name,'SELECT')
    OR has_table_privilege('authenticated','public.'||name,'INSERT,UPDATE,DELETE,TRUNCATE')
@@ -40,7 +40,8 @@ DECLARE
  payer uuid:='00000000-0000-4000-8000-000000000004';
  req uuid:=gen_random_uuid();
  ctx jsonb; result jsonb; replay jsonb; v_session_id uuid; v_payment_id uuid;
- v_package_id uuid; v_obligation_id uuid;
+ v_package_id uuid; v_obligation_id uuid; v_invoice_id uuid; v_line_id uuid;
+ recipe jsonb; payment_selection jsonb;
  starts timestamptz:=clock_timestamp()-interval '2 days';
  observed timestamptz:=clock_timestamp()-interval '3 days';
 BEGIN
@@ -97,6 +98,61 @@ BEGIN
   RAISE EXCEPTION 'OVERALLOCATION_ACCEPTED';
  EXCEPTION WHEN check_violation THEN NULL;
  END;
+ -- An unposted source preview is not a debt. The first approved partial
+ -- payment must post and allocate in one transaction, leaving the draft private.
+ result:=public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,NULL,NULL,NULL,
+  'coach_earning','coach_counterparty',payer,'USD','coach_compensation',current_date-30,NULL,NULL,NULL,
+  '',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','per_session','role','standalone','eligibility','all_qualifying',
+   'amountMinor',6000,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ ctx:=public.ccp_coaching_preview_terms_review(v_session_id,NULL,'coach_earning');
+ PERFORM public.ccp_coaching_commit_terms_review(v_session_id,NULL,'coach_earning',ctx->>'previewHash',
+  'Synthetic explicit terms review',gen_random_uuid(),true);
+ recipe:=jsonb_build_object('kind','occurrence','sessionId',v_session_id,'studentId',NULL,'role','coach_earning','selectedExtras','[]'::jsonb);
+ ctx:=public.ccp_coaching_preview_invoice_source(recipe);
+ IF (ctx->>'amountMinor')::bigint<>6000 THEN RAISE EXCEPTION 'SOURCE_PREVIEW_AMOUNT_WRONG'; END IF;
+ result:=public.ccp_coaching_save_invoice_draft(NULL,NULL,payer,'USD',current_date-3,current_date,
+  ARRAY[]::uuid[],jsonb_build_array(jsonb_build_object('recipe',recipe,'previewHash',ctx->>'previewHash')),
+  'Synthetic pending draft',gen_random_uuid(),true);
+ v_invoice_id:=(result->>'invoiceId')::uuid;
+ v_line_id:=(result->'pendingSources'->0->>'lineId')::uuid;
+ IF result->>'status'<>'draft' OR (result->>'previewTotalMinor')::bigint<>6000
+  OR (result->'balance'->>'net_due')::bigint<>0
+  OR EXISTS(SELECT 1 FROM public.financial_obligations WHERE session_id=v_session_id) THEN RAISE EXCEPTION 'SAVED_DRAFT_CREATED_DEBT'; END IF;
+ ctx:=public.ccp_coaching_preview_invoice(v_invoice_id);
+ req:=gen_random_uuid();
+ payment_selection:=jsonb_build_array(jsonb_build_object('lineId',v_line_id,'amountMinor',2500));
+ result:=public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',2500,observed,
+  'bank_transfer',NULL,NULL,'Synthetic partial payment',payment_selection,req,true);
+ IF result->'invoice'->>'status'<>'draft' OR result->'invoice'->>'sentAt' IS NOT NULL
+  OR (result->'invoice'->'balance'->>'net_due')::bigint<>6000
+  OR (result->'invoice'->'balance'->>'net_allocated')::bigint<>2500
+  OR (result->'invoice'->'balance'->>'outstanding')::bigint<>3500
+  OR jsonb_array_length(result->'invoice'->'pendingSources')<>0
+  OR (SELECT count(*) FROM public.financial_obligations WHERE session_id=v_session_id)<>1 THEN
+  RAISE EXCEPTION 'INVOICE_PAYMENT_PROMOTION_FAILED: %',result; END IF;
+ replay:=public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',2500,observed,
+  'bank_transfer',NULL,NULL,'Synthetic partial payment',payment_selection,req,true);
+ IF (replay->>'replayed')::boolean IS DISTINCT FROM true OR replay->'payment'->>'id'<>result->'payment'->>'id' THEN
+  RAISE EXCEPTION 'INVOICE_PAYMENT_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',2500,observed,
+   'bank_transfer',NULL,NULL,'Synthetic stale preview',payment_selection,gen_random_uuid(),true);
+  RAISE EXCEPTION 'STALE_INVOICE_PAYMENT_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ ctx:=public.ccp_coaching_preview_invoice(v_invoice_id);
+ v_line_id:=(ctx->'items'->0->>'lineId')::uuid;
+ BEGIN
+  PERFORM public.ccp_coaching_save_invoice_draft(v_invoice_id,ctx->>'previewHash',payer,'USD',current_date-3,current_date,
+   ARRAY[v_obligation_id], '[]'::jsonb,'Would discard paid line',gen_random_uuid(),true);
+  RAISE EXCEPTION 'PAID_FLOOR_BYPASSED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ result:=public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',3500,observed,
+  'bank_transfer',NULL,NULL,'Synthetic final payment',jsonb_build_array(jsonb_build_object('lineId',v_line_id,'amountMinor',3500)),gen_random_uuid(),true);
+ IF result->'invoice'->>'status'<>'draft' OR result->'invoice'->>'sentAt' IS NOT NULL
+  OR (result->'invoice'->'balance'->>'settled')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'PAID_UNSENT_PRIVACY_FAILED'; END IF;
  PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
  IF EXISTS(SELECT 1 FROM public.received_payments WHERE id=v_payment_id) THEN RAISE EXCEPTION 'CROSS_OWNER_READ'; END IF;
  BEGIN

@@ -47,6 +47,13 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,pu
  SELECT jsonb_build_object('format',1,'invoiceId',i.id,'accountId',i.billing_account_id,'currency',i.currency,
   'periodStart',i.period_start,'periodEnd',i.period_end,'status',i.document_status,'revision',i.revision,'notes',i.notes,
   'sentAt',i.sent_at,'voidedAt',i.voided_at,'balance',to_jsonb(b),
+  'pendingSources',coalesce((SELECT jsonb_agg(jsonb_build_object('lineId',d.id,'sourceKey',d.source_key,
+   'recipe',d.recipe,'calculation',d.calculation,'previewHash',d.source_hash,'displayMinor',d.display_amount_minor)
+   ORDER BY d.sort_order,d.id) FROM public.invoice_draft_sources d WHERE d.teacher_id=i.teacher_id AND d.invoice_id=i.id AND d.released_at IS NULL),'[]'::jsonb),
+  'previewTotalMinor',b.net_due+coalesce((SELECT sum(d.display_amount_minor) FROM public.invoice_draft_sources d
+   WHERE d.teacher_id=i.teacher_id AND d.invoice_id=i.id AND d.released_at IS NULL),0),
+  'previewOutstandingMinor',b.outstanding+coalesce((SELECT sum(d.display_amount_minor) FROM public.invoice_draft_sources d
+   WHERE d.teacher_id=i.teacher_id AND d.invoice_id=i.id AND d.released_at IS NULL),0),
   'items',coalesce((SELECT jsonb_agg(jsonb_build_object('lineId',l.id,'obligationId',l.obligation_id,
    'description',l.description,'displayMinor',l.display_amount_minor,'sourceHash',f.source_hash,
    'netDue',public.ccp_coaching_net_obligation(l.teacher_id,l.obligation_id),
@@ -96,7 +103,8 @@ BEGIN
  replay:=public.ccp_coaching_begin_command('coaching.invoice.revise',p_request,h);
  IF replay IS NOT NULL THEN RETURN replay; END IF;
  SELECT * INTO inv FROM public.invoices WHERE teacher_id=t AND id=p_invoice;
- IF NOT FOUND OR inv.document_status<>'draft' OR public.ccp_coaching_checkout_open(t,p_invoice) THEN
+ IF NOT FOUND OR inv.document_status<>'draft' OR public.ccp_coaching_checkout_open(t,p_invoice)
+  OR EXISTS(SELECT 1 FROM public.invoice_draft_sources WHERE teacher_id=t AND invoice_id=p_invoice AND released_at IS NULL) THEN
   RAISE EXCEPTION 'INVOICE_NOT_EDITABLE' USING ERRCODE='23514'; END IF;
  snap:=public.ccp_coaching_invoice_snapshot(t,p_invoice);
  IF public.ccp_coaching_command_hash(snap) IS DISTINCT FROM p_expected_hash THEN RAISE EXCEPTION 'STALE_INVOICE_PREVIEW' USING ERRCODE='23514'; END IF;
@@ -138,6 +146,8 @@ BEGIN
  IF NOT FOUND OR inv.document_status<>'draft' THEN RAISE EXCEPTION 'INVOICE_NOT_ISSUABLE' USING ERRCODE='23514'; END IF;
  snap:=public.ccp_coaching_invoice_snapshot(t,p_invoice);
  IF public.ccp_coaching_command_hash(snap) IS DISTINCT FROM p_expected_hash THEN RAISE EXCEPTION 'STALE_INVOICE_PREVIEW' USING ERRCODE='23514'; END IF;
+ PERFORM public.ccp_coaching_promote_invoice_sources(t,inv.id);
+ snap:=public.ccp_coaching_invoice_snapshot(t,inv.id);
  IF jsonb_array_length(snap->'items')=0 OR EXISTS(SELECT 1 FROM public.invoice_items item
   WHERE item.teacher_id=t AND item.invoice_id=p_invoice AND item.released_at IS NULL
   AND item.display_amount_minor IS DISTINCT FROM public.ccp_coaching_net_obligation(t,item.obligation_id)) THEN

@@ -29,7 +29,7 @@ FRAGMENTS = (
     "terms-review.sql", "provider-checkout.sql", "invoice-documents.sql",
     "teaching-corrections.sql", "portal-cancellation.sql", "restore-erasure.sql",
     "read-models.sql", "default-writers.sql", "makeup-writers.sql",
-    "lifecycle-integration.sql", "chapter-integration.sql",
+    "lifecycle-integration.sql", "chapter-integration.sql", "invoice-draft-sources.sql",
 )
 RETIRED_TABLES = {"payments"}
 # Retire only fields whose overlapping financial authority is replaced.
@@ -343,7 +343,7 @@ def compile_source():
     # explicit blockers rather than ignored or converted to stubs.
     blockers.extend([
       {"reason":"restore/erasure requires exact FK and trusted restore provenance reconciliation"},
-      {"reason":"invoice unposted draft source promotion and trusted delivery require completion"},
+      {"reason":"invoice trusted delivery and full draft promotion regression require verification"},
       {"reason":"all retained dependent routines and candidate PL/pgSQL bodies require semantic review"},
       {"reason":"exact generated types, required-object manifests and all browser/MCP callers remain unreconciled"},
     ])

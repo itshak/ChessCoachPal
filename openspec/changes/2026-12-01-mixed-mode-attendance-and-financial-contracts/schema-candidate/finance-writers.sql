@@ -251,6 +251,8 @@ BEGIN
   RAISE EXCEPTION 'PAID_DOCUMENT_CANNOT_VOID' USING ERRCODE='23514'; END IF;
  UPDATE public.invoice_items SET released_at=clock_timestamp()
  WHERE teacher_id=t AND invoice_id=inv.id AND released_at IS NULL;
+ UPDATE public.invoice_draft_sources SET released_at=clock_timestamp()
+ WHERE teacher_id=t AND invoice_id=inv.id AND released_at IS NULL;
  UPDATE public.invoices SET document_status='void',voided_at=clock_timestamp(),
   revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=inv.id RETURNING * INTO inv;
  PERFORM public.ccp_coaching_capture_invoice_revision(t,inv.id,p_request);
