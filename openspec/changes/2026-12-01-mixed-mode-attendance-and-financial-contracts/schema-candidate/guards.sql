@@ -98,6 +98,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $attendance_observation$
 DECLARE v_session public.teaching_sessions%ROWTYPE; v_teacher uuid; v_session_id uuid; v_student_id uuid;
 BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
  IF TG_OP='DELETE' THEN
   v_teacher:=OLD.teacher_id; v_session_id:=OLD.session_id; v_student_id:=OLD.student_id;
   -- Account erasure cascades only after the explicitly authorized owner

@@ -34,6 +34,7 @@ GRANT SELECT ON public.invoice_checkout_attempts TO authenticated,service_role;
 CREATE FUNCTION public.ccp_coaching_checkout_attempt_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $attempt_guard$
 BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
  IF TG_OP='DELETE' THEN
   IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id) THEN RETURN OLD; END IF;
   RAISE EXCEPTION 'CHECKOUT_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';

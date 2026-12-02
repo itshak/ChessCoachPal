@@ -300,6 +300,90 @@ def compile_source():
             place(e,final_assertions,"rewrite","preserve privilege assertions against successor roster trigger",
                 [e.sql.replace("chesscoachpal_snapshot_participants()","ccp_coaching_freeze_roster()")])
             continue
+        # Retained immutable/history triggers must recognize only the private
+        # owner-scoped erasure context. Do not disable triggers or use a GUC.
+        if isinstance(n,ast.CreateFunctionStmt) and function_name(n) in {
+            "ccp_restrict_student_history_delete","ccp_restrict_workplace_unenroll",
+            "ccp_personal_workplace_guard","ccp_report_publication_immutable_guard",
+            "ccp_report_audience_immutable_guard","ccp_report_snapshot_immutable",
+            "ccp_session_amendment_immutable","ccp_grant_immutable_guard",
+            "ccp_audit_subscription_change","ccp_reject_immutable_event_change",
+        }:
+            guard="IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;"
+            if function_name(n)=="ccp_reject_immutable_event_change":
+                guard="IF TG_OP='DELETE' AND TG_TABLE_NAME IN ('account_usage_events','entitlement_audit_events') AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;"
+            patched,count=re.subn(r'(?im)^([ \t]*)BEGIN[ \t]*
+    # The extension schema must be created before its extension even when
+    # they appeared in the reverse order in a historical dump.
+    pre.sort(key=lambda item:0 if "CREATE SCHEMA" in item[1].upper() else 1)
+    # All new relation names must exist before original dependent FKs. Keep
+    # predecessor initial settings and public schema owner before injection.
+    split=next(i for i,(_,s) in enumerate(body) if re.search(r'CREATE\s+TYPE\s+"?public"?\."?rsvp_status"?',s,re.I))
+    sections=[("predecessor setup",body[:split]),("required extension",pre),
+      ("typed successor relations",early),("retained predecessor",body[split:]),
+      ("successor physical amendments",physical),("successor parent-key constraints",deferred),
+      ("canonical routines",routines),("retained revision triggers",late),
+      ("canonical tenant guards",guards),("privilege assertions",final_assertions)]
+    all_sql=[]
+    for title,items in sections:
+        all_sql.append("-- === "+title+" ===")
+        for key,s in items:
+            all_sql.append("-- source: "+key+"\n"+s)
+    # Source checks identify unresolved legacy bodies, not test results.
+    declarations=set()
+    tables=set()
+    for e in [*base,*candidate]:
+        if dispositions[e.key]["action"]=="omit": continue
+        n=e.node
+        if isinstance(n,ast.CreateFunctionStmt): declarations.add(".".join(qname(n.funcname)))
+        if isinstance(n,ast.CreateStmt): tables.add(".".join(qname(n.relation)))
+    for e in [*base,*candidate]:
+        if dispositions[e.key]["action"]=="omit": continue
+        n=e.node
+        if not isinstance(n,ast.CreateFunctionStmt): continue
+        f=".".join(qname(n.funcname)); content=routine_body(n)
+        identifiers=tokens(content)
+        missing=set(re.findall(r'\bpublic\.(ccp_[a-zA-Z0-9_]+|agent_coaching_mutate)\s*\(',content))-{
+            k.split(".")[-1] for k in declarations|tables if k.startswith("public.")}
+        if missing: blockers.append({"source":e.key,"routine":f,"reason":"unresolved canonical routine references","names":sorted(missing)})
+        old=identifiers & LEGACY_COLUMNS
+        if old: blockers.append({"source":e.key,"routine":f,"reason":"retired column identifier requires source review","names":sorted(old)})
+        if re.search(r'\bpublic\."?payments"?\b',content):
+            blockers.append({"source":e.key,"routine":f,"reason":"retired invoice payment authority"})
+    # Existing review gates are intentionally not self-authorized by a
+    # structural compiler. Incomplete runtime/security contracts are
+    # explicit blockers rather than ignored or converted to stubs.
+    blockers.extend([
+      {"reason":"restore/erasure requires exact FK and trusted restore provenance reconciliation"},
+      {"reason":"invoice draft promotion, trusted delivery and checkout integration require complete regression evidence"},
+      {"reason":"all retained dependent routines and candidate PL/pgSQL bodies require semantic review"},
+      {"reason":"exact generated types, required-object manifests and all browser/MCP callers remain unreconciled"},
+    ])
+    if len(dispositions)!=len(base)+len(candidate):
+        raise RuntimeError("not every source statement has exactly one disposition")
+    out="-- INACTIVE CONSTRUCTION DRAFT. NOT AN APPROVED BASELINE.\n-- Do not install, test against live data, or activate from this file.\n\n"+"\n\n".join(all_sql)+"\n"
+    audit={"format":2,"baseline_sha256":BASE_HASH,"draft_sha256":sha(out),"baseline_statements":len(base),
+        "candidate_statements":len(candidate),"replacement_tables":sorted(replaced),"retired_tables":sorted(RETIRED_TABLES),
+        "dispositions":dispositions,"blockers":blockers}
+    return out,audit
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--draft",action="store_true",help="emit inactive construction SQL with explicit blockers")
+    args=parser.parse_args()
+    out,audit=compile_source()
+    (HERE/"assembly-review.json").write_text(json.dumps(audit,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps({k:v for k,v in audit.items() if k!="dispositions"},indent=2))
+    if not args.draft:
+        raise SystemExit("Assembly is not authorized: resolve source and verification blockers before emitting an accepted successor.")
+    (HERE/"assembled-draft.sql").write_text(out,encoding="utf-8")
+if __name__=="__main__":
+    main()
+,lambda m:m.group(0)+"\n "+guard,e.sql,count=1)
+            if count!=1:
+                raise RuntimeError(f"Recovery guard anchor missing: {e.key}")
+            place(e,body,"rewrite","allow only authorized transaction-bound account erasure",[patched])
+            continue
         place(e,body,"retain","unrelated predecessor statement; dependent bodies require review where reported")
     # The extension schema must be created before its extension even when
     # they appeared in the reverse order in a historical dump.

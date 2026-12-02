@@ -19,6 +19,7 @@ CREATE FUNCTION public.ccp_slot_exception_immutable_guard()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $exception_immutable$
 DECLARE segment public.lesson_slots%ROWTYPE;
 BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
  IF TG_OP='DELETE' THEN
   IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id)
     OR NOT EXISTS(SELECT 1 FROM public.lesson_slots WHERE teacher_id=OLD.teacher_id AND id=OLD.slot_id)

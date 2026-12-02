@@ -115,6 +115,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $attendance_audit$
 DECLARE t uuid; sid uuid; learner uuid; before_row jsonb; after_row jsonb; actor_role text;
 BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
  IF TG_OP='DELETE' THEN
   t:=OLD.teacher_id;sid:=OLD.session_id;learner:=OLD.student_id;
   IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=t) THEN RETURN OLD; END IF;
