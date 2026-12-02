@@ -33,7 +33,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pub
 BEGIN
  IF TG_OP='DELETE' THEN
   IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id) OR
-   (auth.role()='service_role' AND current_setting('ccp.account_erasure_teacher',true)=OLD.teacher_id::text) THEN RETURN OLD; END IF;
+   public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
   RAISE EXCEPTION 'INVOICE_DRAFT_SOURCE_IMMUTABLE' USING ERRCODE='23514';
  END IF;
  IF TG_OP='UPDATE' THEN

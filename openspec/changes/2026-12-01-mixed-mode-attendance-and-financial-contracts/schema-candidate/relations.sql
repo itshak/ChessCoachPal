@@ -229,7 +229,7 @@ CREATE INDEX session_participants_owner_student_idx ON public.session_participan
 ALTER TABLE public.teaching_sessions
  ADD CONSTRAINT teaching_sessions_makeup_source_fk
  FOREIGN KEY(makeup_for_session_id,makeup_for_student_id,teacher_id)
- REFERENCES public.session_participants(session_id,student_id,teacher_id) ON DELETE RESTRICT;
+ REFERENCES public.session_participants(session_id,student_id,teacher_id) DEFERRABLE INITIALLY DEFERRED;
 
 CREATE TABLE public.session_attendance (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
