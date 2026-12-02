@@ -1,7 +1,7 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "33fbdf89df3bf206e8c7dd5b89c35b677e0d122c1a81f8c02a9092a2aee1371f",
+  "draft_sha256": "9f1162cb9641ad9a935dbe88ae0142a28d109f563b0f896cb4c8a6d77b0cee58",
   "baseline_statements": 1819,
   "candidate_statements": 675,
   "replacement_tables": [
@@ -5068,7 +5068,7 @@
       "source": "restore-erasure.sql",
       "index": 6,
       "line": 51,
-      "source_sha256": "54fa3c84056439688dbcbfc390a9da1d74ba5ca9a14f9d9f27dbbd493919457e",
+      "source_sha256": "ace04fa22c22fcd572f61f285c0c911b29d24262684a5a44bc05ccf329ae5a16",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5076,8 +5076,8 @@
     "restore-erasure.sql:7": {
       "source": "restore-erasure.sql",
       "index": 7,
-      "line": 93,
-      "source_sha256": "35927cd3f2668ef40d35f32d9f730e953a009c90b8a758998aae56bcabdf87b6",
+      "line": 110,
+      "source_sha256": "fb173003d429c2f8fcb1cb14668f5efd013cd3b7801307dc65d0238a2c744a5f",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -5085,8 +5085,8 @@
     "restore-erasure.sql:8": {
       "source": "restore-erasure.sql",
       "index": 8,
-      "line": 95,
-      "source_sha256": "6197f040c7dfd048e422978cc17d7bd2b5730f8d930f7525fdbff3438b24bf26",
+      "line": 112,
+      "source_sha256": "da35a144f02e8a57b9e9f085f75e453873ea4bbb21f4d59edd6cd65fa5815012",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5094,7 +5094,7 @@
     "restore-erasure.sql:9": {
       "source": "restore-erasure.sql",
       "index": 9,
-      "line": 155,
+      "line": 182,
       "source_sha256": "baab65f395ee791a504c4ec58caf14a19a8082ff74a7220bbe1c93487cad3ffd",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5103,7 +5103,7 @@
     "restore-erasure.sql:10": {
       "source": "restore-erasure.sql",
       "index": 10,
-      "line": 157,
+      "line": 184,
       "source_sha256": "0dea016e278362ce2ecb7f93ff8521219818ab23bbedf2bcb9a4566c628d9f11",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5112,7 +5112,7 @@
     "restore-erasure.sql:11": {
       "source": "restore-erasure.sql",
       "index": 11,
-      "line": 158,
+      "line": 185,
       "source_sha256": "50e2ec309fe77c359a12e60c3ad3a34211641f3338a7314089569616f2c8be26",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5121,7 +5121,7 @@
     "restore-erasure.sql:12": {
       "source": "restore-erasure.sql",
       "index": 12,
-      "line": 213,
+      "line": 240,
       "source_sha256": "1e5518d55a2e836ee320e49ab884d12ab9812d5210a4aaea9887519f83255524",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5130,8 +5130,8 @@
     "restore-erasure.sql:13": {
       "source": "restore-erasure.sql",
       "index": 13,
-      "line": 215,
-      "source_sha256": "76dbe69a5de24d540e49bf4f87b64038adcaf03aeb0fe48733280f31ba6b639f",
+      "line": 242,
+      "source_sha256": "56226cdf8633154df6069596fd9f8627dd26ffd2016241282724bca148365a19",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5139,7 +5139,7 @@
     "restore-erasure.sql:14": {
       "source": "restore-erasure.sql",
       "index": 14,
-      "line": 338,
+      "line": 376,
       "source_sha256": "d27349d4f74f742e1033d83afce1d55406716974baf6c818198a04c7798f359d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5148,7 +5148,7 @@
     "restore-erasure.sql:15": {
       "source": "restore-erasure.sql",
       "index": 15,
-      "line": 340,
+      "line": 378,
       "source_sha256": "2fc99c73f0d41d3a035ebbe11f89717e400190e651ad2b6b9e59acd772536097",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5157,7 +5157,7 @@
     "restore-erasure.sql:16": {
       "source": "restore-erasure.sql",
       "index": 16,
-      "line": 342,
+      "line": 380,
       "source_sha256": "d4bc92010d6866bed60b2d1a40fa3473d691001fc7cf9e854457bf36a6b32ba2",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -5166,7 +5166,7 @@
     "restore-erasure.sql:17": {
       "source": "restore-erasure.sql",
       "index": 17,
-      "line": 354,
+      "line": 392,
       "source_sha256": "31bbc42be39e996af3037b2c55cb7d5889bbfcb537bc06b85144b6f4b0c68e95",
       "action": "emit",
       "reason": "new tenant RLS after physical DDL",
@@ -5175,7 +5175,7 @@
     "restore-erasure.sql:18": {
       "source": "restore-erasure.sql",
       "index": 18,
-      "line": 355,
+      "line": 393,
       "source_sha256": "643299d701f9309d6c463c0b99656058b37bd16e9f703432214159be1f3d21d6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5184,7 +5184,7 @@
     "restore-erasure.sql:19": {
       "source": "restore-erasure.sql",
       "index": 19,
-      "line": 357,
+      "line": 395,
       "source_sha256": "3c48ebfce6dfadcf6b32284390288ea7e7b2408a9cbc8c56778e9f8402964658",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -5193,7 +5193,7 @@
     "restore-erasure.sql:20": {
       "source": "restore-erasure.sql",
       "index": 20,
-      "line": 363,
+      "line": 401,
       "source_sha256": "8d1d460978f4961c9eb03531c07d101b55610d446b8427e329dc463460e5fa02",
       "action": "emit",
       "reason": "new tenant RLS after physical DDL",
@@ -5202,7 +5202,7 @@
     "restore-erasure.sql:21": {
       "source": "restore-erasure.sql",
       "index": 21,
-      "line": 364,
+      "line": 402,
       "source_sha256": "750187b5dc96c80fad75f245ae2bc5144bc65e15f176b3489aadf8afd3a430e1",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5211,7 +5211,7 @@
     "restore-erasure.sql:22": {
       "source": "restore-erasure.sql",
       "index": 22,
-      "line": 366,
+      "line": 404,
       "source_sha256": "cc16b0371e4ea2bf9547bc3138942fe0f4030d8c49a3fcb54e2cdfa7fd9d056b",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5220,7 +5220,7 @@
     "restore-erasure.sql:23": {
       "source": "restore-erasure.sql",
       "index": 23,
-      "line": 382,
+      "line": 420,
       "source_sha256": "e209737166462163858f7361c8a552136c2f8d2afc0c0c4c27eeab6938e4a18d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5229,7 +5229,7 @@
     "restore-erasure.sql:24": {
       "source": "restore-erasure.sql",
       "index": 24,
-      "line": 384,
+      "line": 422,
       "source_sha256": "e23f89b8f7be235e84ea219ec9375c84ae701d16a2aaa60f57fff1a1b1528ac0",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5238,7 +5238,7 @@
     "restore-erasure.sql:25": {
       "source": "restore-erasure.sql",
       "index": 25,
-      "line": 408,
+      "line": 446,
       "source_sha256": "2d41650b65fb5d301ccb39318dbc768d8eabaed2e77ae0327e3e3db75d5a397f",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5247,7 +5247,7 @@
     "restore-erasure.sql:26": {
       "source": "restore-erasure.sql",
       "index": 26,
-      "line": 410,
+      "line": 448,
       "source_sha256": "e6d5dd632affa4e1c836a39277f7d13fddaa58bce212517671c9e2f31f5ca477",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5256,7 +5256,7 @@
     "restore-erasure.sql:27": {
       "source": "restore-erasure.sql",
       "index": 27,
-      "line": 412,
+      "line": 450,
       "source_sha256": "052417379cac7e9544e18738bdf4723bc820a30425a162e12f4422e3a09ea999",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5265,7 +5265,7 @@
     "restore-erasure.sql:28": {
       "source": "restore-erasure.sql",
       "index": 28,
-      "line": 498,
+      "line": 536,
       "source_sha256": "c14e4528d0262804b25047ceb8c5b3245475c073cc68f9418159f9b845243ba9",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5274,7 +5274,7 @@
     "restore-erasure.sql:29": {
       "source": "restore-erasure.sql",
       "index": 29,
-      "line": 500,
+      "line": 538,
       "source_sha256": "0d889c6b626c49f80925415dd415d2e06f8fd81748250daa76cd9a9b8c6f23f3",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",

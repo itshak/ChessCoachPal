@@ -31,6 +31,25 @@ INSERT INTO public.contacts(id,teacher_id,display_name,email,kind)
  VALUES ('00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','Synthetic office','office@example.test','organization');
 INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind,contact_id)
  VALUES ('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','Synthetic payer','organization','00000000-0000-4000-8000-000000000005');
+-- Two independent teachers, each with parent-owned child records.
+INSERT INTO auth.users(id,email,aud,role,raw_app_meta_data,raw_user_meta_data)
+ VALUES ('00000000-0000-4000-8000-000000000099','other-ci@example.test','authenticated','authenticated','{}','{}');
+INSERT INTO public.teachers(id,email,display_name)
+ VALUES ('00000000-0000-4000-8000-000000000099','other-ci@example.test','Other synthetic coach');
+INSERT INTO public.students(id,teacher_id,name)
+ VALUES ('00000000-0000-4000-8000-000000000098','00000000-0000-4000-8000-000000000099','Other learner');
+INSERT INTO public.events(id,teacher_id,title,starts_at)
+ VALUES ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001','Own event',now()),
+ ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000099','Other event',now());
+INSERT INTO public.event_students(id,event_id,student_id)
+ VALUES ('00000000-0000-4000-8000-000000000013','00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000003'),
+ ('00000000-0000-4000-8000-000000000014','00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000098');
+INSERT INTO public.skill_dimensions(id,teacher_id,name)
+ VALUES ('00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000001','Synthetic own dimension'),
+ ('00000000-0000-4000-8000-000000000016','00000000-0000-4000-8000-000000000099','Synthetic other dimension');
+INSERT INTO public.skill_assessments(id,dimension_id,student_id,rating,assessed_on)
+ VALUES ('00000000-0000-4000-8000-000000000017','00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000003',3,current_date),
+ ('00000000-0000-4000-8000-000000000018','00000000-0000-4000-8000-000000000016','00000000-0000-4000-8000-000000000098',4,current_date);
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 SELECT set_config('request.jwt.claim.role','authenticated',true);
@@ -219,6 +238,28 @@ BEGIN
  THEN RAISE EXCEPTION 'VERIFIED_DELIVERY_NOT_RECORDED'; END IF;
 END;
 $resolve$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $export$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
+BEGIN
+ b:=public.ccp_successor_teacher_backup_export(t);
+ IF jsonb_array_length(b->'tables'->'event_students')<>1
+  OR b->'tables'->'event_students'->0->>'id'<>'00000000-0000-4000-8000-000000000013'
+  OR jsonb_array_length(b->'tables'->'skill_assessments')<>1
+  OR b->'tables'->'skill_assessments'->0->>'id'<>'00000000-0000-4000-8000-000000000017'
+ THEN RAISE EXCEPTION 'PARENT_OWNED_BACKUP_SCOPE_FAILED'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(b->'tables'->'teacher_settings') r
+  WHERE r ?| ARRAY['stripe_secret_key','stripe_publishable_key','stripe_webhook_secret','ai_api_key'])
+ THEN RAISE EXCEPTION 'BACKUP_EXPOSED_SETTINGS_SECRETS'; END IF;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_export('00000000-0000-4000-8000-000000000099');
+  RAISE EXCEPTION 'FOREIGN_BACKUP_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END;
+$export$;
 RESET ROLE;
 SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;

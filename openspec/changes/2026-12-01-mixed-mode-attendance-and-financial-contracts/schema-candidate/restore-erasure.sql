@@ -51,7 +51,7 @@ REVOKE ALL ON TABLE public.ccp_successor_backup_restore_receipts
  FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_successor_backup_row_check(
- p_table text,p_rows jsonb,p_owner uuid
+ p_table text,p_rows jsonb,p_owner uuid,p_tables jsonb
 ) RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $backup_row_check$
 DECLARE
@@ -76,12 +76,29 @@ BEGIN
  INTO v_expected FROM pg_attribute a
  WHERE a.attrelid=v_rel AND a.attnum>0 AND NOT a.attisdropped
    AND NOT (a.attname::text=ANY(v_omitted));
- IF v_expected IS NULL OR NOT ('teacher_id'=ANY(v_expected)) THEN
+ IF v_expected IS NULL OR (p_table NOT IN ('event_students','skill_assessments')
+  AND NOT ('teacher_id'=ANY(v_expected))) THEN
   RAISE EXCEPTION 'BACKUP_RELATION_NOT_TENANT_SCOPED:%',p_table USING ERRCODE='55000';
  END IF;
  FOR v_row IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
-  IF jsonb_typeof(v_row) IS DISTINCT FROM 'object'
-   OR v_row->>'teacher_id' IS DISTINCT FROM p_owner::text THEN
+  IF jsonb_typeof(v_row) IS DISTINCT FROM 'object' THEN
+   RAISE EXCEPTION 'BACKUP_ROW_SCHEMA_MISMATCH:%',p_table USING ERRCODE='22023';
+  END IF;
+  -- Both parents must belong to this exact export. These two retained
+  -- relations do not have a teacher_id column. Never infer ownership from
+  -- one parent alone or from an existing row on the destination.
+  IF p_table IN ('event_students','skill_assessments') THEN
+   IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p_tables->'students') r
+     WHERE r->>'id'=v_row->>'student_id' AND r->>'teacher_id'=p_owner::text)
+    OR (p_table='event_students' AND NOT EXISTS(
+     SELECT 1 FROM jsonb_array_elements(p_tables->'events') r
+     WHERE r->>'id'=v_row->>'event_id' AND r->>'teacher_id'=p_owner::text))
+    OR (p_table='skill_assessments' AND NOT EXISTS(
+     SELECT 1 FROM jsonb_array_elements(p_tables->'skill_dimensions') r
+     WHERE r->>'id'=v_row->>'dimension_id' AND r->>'teacher_id'=p_owner::text)) THEN
+    RAISE EXCEPTION 'BACKUP_ROW_OWNER_MISMATCH:%',p_table USING ERRCODE='42501';
+   END IF;
+  ELSIF v_row->>'teacher_id' IS DISTINCT FROM p_owner::text THEN
    RAISE EXCEPTION 'BACKUP_ROW_OWNER_MISMATCH:%',p_table USING ERRCODE='42501';
   END IF;
   SELECT array_agg(k ORDER BY k) INTO v_actual FROM jsonb_object_keys(v_row) AS keys(k);
@@ -91,7 +108,7 @@ BEGIN
  END LOOP;
 END;
 $backup_row_check$;
-REVOKE ALL ON FUNCTION public.ccp_successor_backup_row_check(text,jsonb,uuid)
+REVOKE ALL ON FUNCTION public.ccp_successor_backup_row_check(text,jsonb,uuid,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
 
 -- Owner-authenticated export. Rows are serialized in primary-key order;
@@ -135,6 +152,16 @@ BEGIN
    EXECUTE format(
     'SELECT coalesce(jsonb_agg(to_jsonb(t)-ARRAY[''token_digest'',''issued_at'']::text[] ORDER BY %s),''[]''::jsonb) FROM public.%I t WHERE t.teacher_id=$1',
     v_order,v_table) INTO v_rows USING p_owner;
+  ELSIF v_table='event_students' THEN
+   SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id),'[]'::jsonb) INTO v_rows
+    FROM public.event_students t
+    JOIN public.events e ON e.id=t.event_id AND e.teacher_id=p_owner
+    JOIN public.students st ON st.id=t.student_id AND st.teacher_id=p_owner;
+  ELSIF v_table='skill_assessments' THEN
+   SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.id),'[]'::jsonb) INTO v_rows
+    FROM public.skill_assessments t
+    JOIN public.skill_dimensions d ON d.id=t.dimension_id AND d.teacher_id=p_owner
+    JOIN public.students st ON st.id=t.student_id AND st.teacher_id=p_owner;
   ELSE
    EXECUTE format(
     'SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY %s),''[]''::jsonb) FROM public.%I t WHERE t.teacher_id=$1',
@@ -278,11 +305,23 @@ BEGIN
  -- extra relations instead of accepting a plausible partial restore.
  FOREACH v_table IN ARRAY public.ccp_successor_backup_tables() LOOP
   v_rows:=p_backup->'tables'->v_table;
-  PERFORM public.ccp_successor_backup_row_check(v_table,v_rows,p_owner);
+  PERFORM public.ccp_successor_backup_row_check(v_table,v_rows,p_owner,p_backup->'tables');
  END LOOP;
  FOREACH v_table IN ARRAY public.ccp_successor_backup_tables() LOOP
-  EXECUTE format('SELECT EXISTS(SELECT 1 FROM public.%I WHERE teacher_id=$1)',v_table)
-   INTO v_exists USING p_owner;
+  IF v_table='event_students' THEN
+   SELECT EXISTS(SELECT 1 FROM public.event_students t
+    JOIN public.events e ON e.id=t.event_id
+    JOIN public.students st ON st.id=t.student_id
+    WHERE e.teacher_id=p_owner OR st.teacher_id=p_owner) INTO v_exists;
+  ELSIF v_table='skill_assessments' THEN
+   SELECT EXISTS(SELECT 1 FROM public.skill_assessments t
+    JOIN public.skill_dimensions d ON d.id=t.dimension_id
+    JOIN public.students st ON st.id=t.student_id
+    WHERE d.teacher_id=p_owner OR st.teacher_id=p_owner) INTO v_exists;
+  ELSE
+   EXECUTE format('SELECT EXISTS(SELECT 1 FROM public.%I WHERE teacher_id=$1)',v_table)
+    INTO v_exists USING p_owner;
+  END IF;
   IF v_exists THEN RAISE EXCEPTION 'RESTORE_TARGET_NOT_EMPTY:%',v_table USING ERRCODE='23514'; END IF;
  END LOOP;
 
@@ -300,18 +339,17 @@ BEGIN
   'workplaces','ccp_historical_attendance_evidence','class_groups',
   'workplace_enrollments','group_enrollments','student_billing_assignments',
   'teacher_study_preferences','chess_skill_categories','skill_dimensions',
-  'chess_observations','skill_assessments','student_federation_memberships',
+  'skill_assessments','student_federation_memberships',
   'events','event_students','portal_access_grants','portal_event_invitations',
   'learning_materials','chess_games','chess_puzzles','chess_drills',
-  'chess_study_chapters','learning_material_relations','material_links',
-  'material_teaching_evidence','training_assignments','assignment_attempts',
+  'chess_study_chapters','learning_material_relations','training_assignments','assignment_attempts',
   'assignment_reviews','student_training_plans','student_training_plan_revisions',
   'material_library_collections','material_library_memberships',
   'lesson_slots','teaching_sessions','session_participants','session_attendance',
-  'session_notes','compensation_agreements','compensation_agreement_versions',
+  'session_notes','material_links','material_teaching_evidence','chess_observations','compensation_agreements','compensation_agreement_versions',
   'compensation_version_closures','compensation_agreement_components',
-  'session_financial_terms_snapshots','invoices','credit_packages',
-  'financial_obligations','received_payments','payment_allocations',
+  'session_financial_terms_snapshots','invoices','financial_obligations',
+  'credit_packages','received_payments','payment_allocations',
   'financial_reversals','compensation_revenue_evidence','invoice_items',
   'participant_financial_decisions','participant_financial_decision_reversals',
   'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
