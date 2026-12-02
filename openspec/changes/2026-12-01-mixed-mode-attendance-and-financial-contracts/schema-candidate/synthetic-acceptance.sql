@@ -245,6 +245,7 @@ DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN
  b:=public.ccp_successor_teacher_backup_export(t);
+ PERFORM set_config('ccp.test_exact_backup',b::text,true);
  IF jsonb_array_length(b->'tables'->'event_students')<>1
   OR b->'tables'->'event_students'->0->>'id'<>'00000000-0000-4000-8000-000000000013'
   OR jsonb_array_length(b->'tables'->'skill_assessments')<>1
@@ -260,6 +261,72 @@ BEGIN
  END;
 END;
 $export$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+SELECT set_config('ccp.test_backup_digest',public.ccp_coaching_command_hash(current_setting('ccp.test_exact_backup')::jsonb),true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $erasure_request$
+DECLARE req uuid:=gen_random_uuid(); result jsonb;
+BEGIN
+ result:=public.ccp_teacher_account_erasure_request(req,true,'DELETE MY ACCOUNT');
+ IF (result->>'replayed')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'ERASURE_REQUEST_FAILED'; END IF;
+ PERFORM set_config('ccp.test_erase_request',req::text,true);
+ -- A client-controlled custom setting is not sufficient authorization.
+ PERFORM set_config('ccp.account_erasure_teacher',auth.uid()::text,true);
+ IF public.ccp_successor_recovery_active(auth.uid(),'erase') THEN RAISE EXCEPTION 'FORGED_ERASURE_CONTEXT'; END IF;
+END;
+$erasure_request$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $roundtrip$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001';
+ other uuid:='00000000-0000-4000-8000-000000000099';
+ b jsonb:=current_setting('ccp.test_exact_backup')::jsonb;
+ digest text:=current_setting('ccp.test_backup_digest');
+ req uuid:=current_setting('ccp.test_erase_request')::uuid;
+ result jsonb;
+BEGIN
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_restore(t,b,digest);
+  RAISE EXCEPTION 'POPULATED_RESTORE_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%RESTORE_TARGET_NOT_EMPTY%' THEN RAISE; END IF;
+ END;
+ result:=public.ccp_teacher_account_erase(t,req);
+ IF (result->>'ownerDataErased')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'ERASURE_FAILED'; END IF;
+ IF (public.ccp_teacher_account_erase(t,req)->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'ERASURE_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_teacher_account_erase(other,req);
+  RAISE EXCEPTION 'CROSS_OWNER_ERASURE_REPLAY';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ IF public.ccp_successor_recovery_active(t,'erase') THEN RAISE EXCEPTION 'ERASURE_CONTEXT_LEAK'; END IF;
+ result:=public.ccp_successor_teacher_backup_restore(t,b,digest);
+ IF (result->>'replayed')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'RESTORE_FAILED'; END IF;
+ IF (public.ccp_successor_teacher_backup_restore(t,b,digest)->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'RESTORE_REPLAY_FAILED'; END IF;
+ IF public.ccp_successor_recovery_active(t,'restore') THEN RAISE EXCEPTION 'RESTORE_CONTEXT_LEAK'; END IF;
+END;
+$roundtrip$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $readback$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001';
+ other uuid:='00000000-0000-4000-8000-000000000099';
+ b jsonb:=current_setting('ccp.test_exact_backup')::jsonb;
+ result jsonb;
+BEGIN
+ result:=public.ccp_successor_teacher_backup_export(t);
+ IF result->'tables' IS DISTINCT FROM b->'tables' THEN RAISE EXCEPTION 'ROUNDTRIP_READBACK_MISMATCH'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',other::text,true);
+ result:=public.ccp_successor_teacher_backup_export(other);
+ IF jsonb_array_length(result->'tables'->'event_students')<>1 OR jsonb_array_length(result->'tables'->'skill_assessments')<>1 THEN
+  RAISE EXCEPTION 'OTHER_OWNER_ERASURE_DAMAGE'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',t::text,true);
+END;
+$readback$;
 RESET ROLE;
 SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;
