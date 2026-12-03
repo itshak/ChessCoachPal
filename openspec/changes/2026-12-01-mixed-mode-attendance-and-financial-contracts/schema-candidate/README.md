@@ -483,3 +483,24 @@ contains predecessor-era expectations and fixtures; no test is declared
 passed solely because it is scheduled. The protected baseline and approved
 schema lock are intentionally unchanged pending complete release acceptance.
 Do not deploy or claim final functional parity while required gates are red.
+
+## Field-level source disposition inventory
+
+Run `python3 field_inventory.py` using the pinned pglast environment from
+`source-assembly-requirements.txt` after regenerating the inactive draft.
+`--check` detects stale inventory. `test_field_inventory.py` exercises
+the source parser and pinned predecessor/candidate delta without contacting a
+database. `field-inventory.json` records every public table and column in the
+two source trees, parsed declarations and explicit nullability/constraints,
+and mechanical keep/replace/drop/add classifications. It complements, not
+replaces, the statement dispositions in `assembly-review.json`.
+
+Mechanical equivalence is not semantic acceptance. Conventionally named
+constraints and database-generated nullability still require independent
+materialized catalog comparison. Every dropped/changed field still needs
+an authoritative destination or intentional retirement and a caller review.
+The December 3 handoff's dated group memberships, material revisions,
+instructor work, calendar projection, period and liability/coverage design,
+issued document payload and provenance remain open until implemented and
+verified. No freeze, activation or production permission follows from this
+inventory.
