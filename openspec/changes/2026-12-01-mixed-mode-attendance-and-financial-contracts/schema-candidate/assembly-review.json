@@ -1,9 +1,9 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "639de76f4fe34d4fae92b081fb7b49976d34d883b10e6aef58b7352a2af21cbd",
+  "draft_sha256": "340c23b9f45ad4d0bab4d257037dd0c08183d6247cf33f20ae0858513f7570a2",
   "baseline_statements": 1819,
-  "candidate_statements": 711,
+  "candidate_statements": 717,
   "replacement_tables": [
     "compensation_agreements",
     "credit_adjustment_events",
@@ -2188,7 +2188,7 @@
       "source": "context-agreements.sql",
       "index": 18,
       "line": 272,
-      "source_sha256": "33ba84da7767ecfa27ae1bd3c7337c5bb0a2b7c8a2386bb6c8c0ea14d481f259",
+      "source_sha256": "f1249359f15c27b2b7681aebd855583c626de32fbb0bbeef7af47c1dcd112524",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3178,7 +3178,7 @@
       "source": "agreement-writers.sql",
       "index": 1,
       "line": 1,
-      "source_sha256": "19f2b3bf78928d7044b95364d64a2b2051547692c98b20bf9406822dcc087a0a",
+      "source_sha256": "2562132cf81f05971fcea17bf980f3112308155d51ea62c9396f5724638856bb",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3186,7 +3186,7 @@
     "agreement-writers.sql:2": {
       "source": "agreement-writers.sql",
       "index": 2,
-      "line": 118,
+      "line": 120,
       "source_sha256": "4465a071c3020bd91a4ab308da46ea0785812414d7fc729dcb7b116b78b82a1e",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3195,7 +3195,7 @@
     "agreement-writers.sql:3": {
       "source": "agreement-writers.sql",
       "index": 3,
-      "line": 157,
+      "line": 159,
       "source_sha256": "1c05553363c04841dc09fa285fb155097390ed0b7a29efc7aa7b72aebfcdec28",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3204,7 +3204,7 @@
     "agreement-writers.sql:4": {
       "source": "agreement-writers.sql",
       "index": 4,
-      "line": 159,
+      "line": 161,
       "source_sha256": "fd2560a7fa3e62120197a3a2af61ecb7add9d0d08c3eab95d1b6842654790250",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3213,7 +3213,7 @@
     "agreement-writers.sql:5": {
       "source": "agreement-writers.sql",
       "index": 5,
-      "line": 160,
+      "line": 162,
       "source_sha256": "53ef697f60d88a533245941e06f1a3970cec20ff267934ceb7d892bcbe2a5332",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3222,8 +3222,8 @@
     "agreement-writers.sql:6": {
       "source": "agreement-writers.sql",
       "index": 6,
-      "line": 161,
-      "source_sha256": "31536c3c88d042209c41170d697253fb7b2fc9c03500c0452e745e064be9eb90",
+      "line": 163,
+      "source_sha256": "ed791ed0204bd82a2010f8c1495dc9d9ea81ba9be3e9883f6fc7c2e40b8ce999",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3231,7 +3231,7 @@
     "agreement-writers.sql:7": {
       "source": "agreement-writers.sql",
       "index": 7,
-      "line": 195,
+      "line": 199,
       "source_sha256": "b989c597e36bb5940e18a1b0c82fd421b778ad54d8b96ca10292686fe621d214",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3240,7 +3240,7 @@
     "agreement-writers.sql:8": {
       "source": "agreement-writers.sql",
       "index": 8,
-      "line": 196,
+      "line": 200,
       "source_sha256": "da2041017360d27ed7b285693f271c38497b86d49c58211e44ea893e0ca44f73",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5604,6 +5604,33 @@
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
     },
+    "read-models.sql:20": {
+      "source": "read-models.sql",
+      "index": 20,
+      "line": 311,
+      "source_sha256": "e5e966e644142d299c73d45fc74cd43d200d5a01adde1ed4fa5c4e6438546ee5",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "read-models.sql:21": {
+      "source": "read-models.sql",
+      "index": 21,
+      "line": 372,
+      "source_sha256": "5440fca70349b87f6f9f52feef977f11d2e4209f6a70e8da90f5ef80bf5c0618",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "read-models.sql:22": {
+      "source": "read-models.sql",
+      "index": 22,
+      "line": 373,
+      "source_sha256": "6a9544afa643609df00538461d335b2dfe402b92b2310d3f6fe05ca8c0b717e2",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
     "default-writers.sql:1": {
       "source": "default-writers.sql",
       "index": 1,
@@ -5654,6 +5681,33 @@
       "index": 6,
       "line": 73,
       "source_sha256": "b01b6c1e5091138bbd60e6fae1173d9a27acd918770710f797592cf0a6783b02",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "default-writers.sql:7": {
+      "source": "default-writers.sql",
+      "index": 7,
+      "line": 74,
+      "source_sha256": "688e953b20a5efcd939e4bc6bd60d8a8b7b3ec0062b69389bab61d3024a85f05",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "default-writers.sql:8": {
+      "source": "default-writers.sql",
+      "index": 8,
+      "line": 116,
+      "source_sha256": "ff728462a280114354c5d1243b09a6812a0d3a317503d538ebe36d8c63af8661",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "default-writers.sql:9": {
+      "source": "default-writers.sql",
+      "index": 9,
+      "line": 117,
+      "source_sha256": "6d88dea004bf44a0ce0625b724d3e30e3bf40f7c594fb3624df62d5be2bfa4d3",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1

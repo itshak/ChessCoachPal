@@ -309,3 +309,66 @@ END;
 $review_periods$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uuid,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uuid,integer,integer) TO authenticated;
+
+
+-- Guest finance uses a single MVCC snapshot of the live grant, exact invoice
+-- attribution, monetary balances and provider handoff. This RPC is private
+-- to the trusted portal server; a teacher JWT cannot invoke it.
+CREATE FUNCTION public.ccp_coaching_portal_invoices(p_secret text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $portal_invoices$
+DECLARE g public.portal_access_grants%ROWTYPE; today date; result jsonb;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR auth.role() IS DISTINCT FROM 'service_role'
+ OR p_secret IS NULL OR p_secret !~ '^[A-Za-z0-9_-]{43}$' THEN
+  RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
+  AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'finance'=ANY(permissions) AND billing_account_id IS NOT NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today FROM public.workplaces w
+ WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
+ OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')
+ OR NOT EXISTS(SELECT 1 FROM public.student_contacts c WHERE c.teacher_id=g.teacher_id AND c.student_id=g.student_id
+  AND c.contact_id=g.contact_id AND c.active_to IS NULL AND (c.active_from IS NULL OR c.active_from<=today))
+ OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=g.teacher_id AND e.student_id=g.student_id
+  AND e.workplace_id=g.workplace_id AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on<=today AND (e.ends_on IS NULL OR e.ends_on>=today))
+ OR NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=g.teacher_id AND b.id=g.billing_account_id AND b.status='active')
+ THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ WITH visible AS (
+  SELECT i.* FROM public.invoices i
+  WHERE i.teacher_id=g.teacher_id AND i.billing_account_id=g.billing_account_id AND i.document_status='sent' AND i.sent_at IS NOT NULL
+   AND NOT EXISTS(SELECT 1 FROM public.invoice_draft_sources d WHERE d.teacher_id=i.teacher_id AND d.invoice_id=i.id AND d.released_at IS NULL)
+   AND EXISTS(SELECT 1 FROM public.invoice_items l WHERE l.teacher_id=i.teacher_id AND l.invoice_id=i.id AND l.released_at IS NULL)
+   AND NOT EXISTS(
+    SELECT 1 FROM public.invoice_items l
+    LEFT JOIN public.financial_obligations f ON f.teacher_id=l.teacher_id AND f.id=l.obligation_id
+    LEFT JOIN public.financial_obligations root ON root.teacher_id=f.teacher_id AND root.id=f.adjusts_obligation_id
+    WHERE l.teacher_id=i.teacher_id AND l.invoice_id=i.id AND l.released_at IS NULL
+    AND (f.id IS NULL OR f.student_id IS DISTINCT FROM g.student_id OR f.workplace_id IS DISTINCT FROM g.workplace_id
+     OR f.billing_account_id IS DISTINCT FROM g.billing_account_id OR f.currency IS DISTINCT FROM i.currency
+     OR coalesce(root.kind,f.kind) NOT IN ('participant_charge','participant_period','package_purchase')
+     OR (f.adjusts_obligation_id IS NOT NULL AND (root.id IS NULL OR root.student_id IS DISTINCT FROM g.student_id
+      OR root.workplace_id IS DISTINCT FROM g.workplace_id OR root.billing_account_id IS DISTINCT FROM g.billing_account_id))
+    ))
+  ORDER BY i.period_end DESC,i.id LIMIT 12
+ ), balances AS (
+  SELECT v.*,b.net_due,b.net_allocated,b.outstanding,b.settled,
+   NOT EXISTS(SELECT 1 FROM public.invoice_items l JOIN public.financial_obligations f ON f.teacher_id=l.teacher_id AND f.id=l.obligation_id
+    WHERE l.teacher_id=v.teacher_id AND l.invoice_id=v.id AND l.released_at IS NULL AND f.kind<>'package_purchase') AS package_only
+  FROM visible v CROSS JOIN LATERAL public.ccp_coaching_invoice_balance(v.teacher_id,v.id) b
+ )
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'periodStart',b.period_start,'periodEnd',b.period_end,
+  'status',CASE WHEN b.settled THEN 'paid' ELSE 'sent' END,
+  'kind',CASE WHEN b.package_only THEN 'prepaid_purchase' ELSE 'lesson_invoice' END,
+  'subtotalCents',b.net_due,'paidCents',b.net_allocated,'currency',b.currency,
+  'checkoutUrl',CASE WHEN b.outstanding>0 THEN (SELECT a.checkout_url FROM public.invoice_checkout_attempts a
+    WHERE a.teacher_id=b.teacher_id AND a.invoice_id=b.id AND a.billing_account_id=b.billing_account_id
+    AND a.currency=b.currency AND a.state='open' AND a.invoice_revision=b.revision AND a.expected_amount_minor=b.outstanding) ELSE NULL END
+  ) ORDER BY b.period_end DESC,b.id),'[]'::jsonb) INTO result
+ FROM balances b WHERE b.net_due BETWEEN 0 AND 9007199254740991 AND b.net_allocated BETWEEN 0 AND b.net_due;
+ RETURN result;
+END;
+$portal_invoices$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_portal_invoices(text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_portal_invoices(text) TO service_role;

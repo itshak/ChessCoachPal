@@ -1,37 +1,35 @@
-import {describe,expect,it} from "vitest";
-import {completePortalFinanceRows,verifiedPortalPurchase,trustedPortalCheckoutUrl} from "./portal-finance-scope";
-
-describe("portal finance accounting completeness",()=>{
- it("accepts exact empty/full evidence",()=>{
-  expect(completePortalFinanceRows([],0)).toEqual([]);
-  const rows=[{id:"a"},{id:"b"}];
-  expect(completePortalFinanceRows(rows,2)).toBe(rows);
+import {describe,expect,it,vi} from "vitest";
+import type {SupabaseClient} from "@supabase/supabase-js";
+import type {PortalContext} from "./portal-scope-service";
+import {portalScopedInvoices,trustedPortalCheckoutUrl} from "./portal-finance-scope";
+const secret="A".repeat(43);
+const context={grant:{permissions:new Set(["finance"]),billingAccountId:"payer"}} as unknown as PortalContext;
+const row={id:"00000000-0000-4000-8000-000000000001",periodStart:"2026-11-01",periodEnd:"2026-11-30",status:"sent",kind:"prepaid_purchase",subtotalCents:3718,paidCents:1000,currency:"USD",checkoutUrl:"https://checkout.stripe.com/c/pay/cs_test_fixture"};
+describe("native guest finance",()=>{
+ it("rechecks the original grant secret via a single trusted read, without trusting IDs",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:[row],error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  expect(await portalScopedInvoices(db,context,secret)).toEqual([row]);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_portal_invoices",{p_secret:secret});
  });
- it("fails closed for rows or metadata missing at a gateway boundary",()=>{
-  expect(completePortalFinanceRows(null,0)).toBeNull();
-  expect(completePortalFinanceRows([{id:"a"}],null)).toBeNull();
-  expect(completePortalFinanceRows([{id:"a"}],2)).toBeNull();
-  expect(completePortalFinanceRows(Array.from({length:1001},()=>null),1001)).toBeNull();
+ it("denies missing, malformed and revoked grants",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:null,error:{code:"42501"}});
+  const db={rpc} as unknown as SupabaseClient;
+  expect(await portalScopedInvoices(db,{grant:{permissions:new Set()}} as unknown as PortalContext,secret)).toEqual([]);
+  expect(await portalScopedInvoices(db,context,"invalid")).toEqual([]);
+  expect(await portalScopedInvoices(db,context,secret)).toEqual([]);
+  expect(rpc).toHaveBeenCalledTimes(1);
  });
-});
-
-describe("portal prepaid purchase evidence",()=>{
- const line={invoice_id:"invoice",session_id:null,student_id:null,kind:"credit_package",
-  quantity:1,unit_cents:3718,amount_cents:3718};
- const packageEvidence={invoice_id:"invoice",student_id:"learner",workplace_id:"venue",price_cents:3718};
- it("accepts only a single amount-consistent canonical purchase line",()=>{
-  expect(verifiedPortalPurchase(3718,[line],packageEvidence)).toBe(true);
-  expect(verifiedPortalPurchase(3718,[line],undefined)).toBe(false);
-  expect(verifiedPortalPurchase(3718,[line,line],packageEvidence)).toBe(false);
-  expect(verifiedPortalPurchase(3719,[line],packageEvidence)).toBe(false);
-  expect(verifiedPortalPurchase(3718,[{...line,session_id:"lesson"}],packageEvidence)).toBe(false);
+ it("rejects inconsistent balances and unexpected fields rather than rendering partial evidence",async()=>{
+  const rpc=vi.fn();
+  const db={rpc} as unknown as SupabaseClient;
+  for(const bad of [{...row,paidCents:5000},{...row,status:"paid"},{...row,teacherId:"private"},{...row,status:"draft"}]){
+   rpc.mockResolvedValueOnce({data:[bad],error:null});
+   await expect(portalScopedInvoices(db,context,secret)).rejects.toThrow("Scoped invoices");
+  }
  });
-});
-
-describe("stored guest checkout handoff",()=>{
- it("retains only exact HTTPS Stripe Checkout origin",()=>{
-  const approved="https://checkout.stripe.com/c/pay/cs_test_fixture";
-  expect(trustedPortalCheckoutUrl(approved)).toBe(approved);
+ it("accepts only exact HTTPS Stripe checkout origin",()=>{
+  expect(trustedPortalCheckoutUrl(row.checkoutUrl)).toBe(row.checkoutUrl);
   for(const url of [null,"http://checkout.stripe.com/c/pay/test","https://checkout.stripe.com.example.invalid/path",
    "https://case@checkout.stripe.com/c/pay/test","https://checkout.stripe.com:444/c/pay/test","not a URL"])
    expect(trustedPortalCheckoutUrl(url)).toBeNull();

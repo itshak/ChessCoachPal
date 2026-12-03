@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
+import {NativeDefaultsEditor} from "@/components/teacher/NativeDefaultsEditor";
 import {NativeAgreementEditor} from "@/components/teacher/NativeTermsEditors";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
@@ -54,7 +55,7 @@ export default async function TeacherSettingsPage() {
 {id:"billing-policy",label:nav("billing"),content:<>
 <BillingSettingsForm policy={clientPolicy}/>
 </>},
-{id:"workplace-policy",label:coach("workplaces"),content:<Link className="ccp-primary-action" href="/coaching#manage-workplaces">{coach("workplaces")}</Link>},
+{id:"workplace-policy",label:coach("workplaces"),content:<><NativeDefaultsEditor initialWorkplaceId={context.selectedWorkplaceId}/><Link className="ccp-primary-action" href="/coaching#manage-workplaces">{coach("workplaces")}</Link></>},
 {id:"compensation",label:compensation("title"),content:<NativeAgreementEditor initialWorkplaceId={context.selectedWorkplaceId}/>}
 ]}/>
     </div>

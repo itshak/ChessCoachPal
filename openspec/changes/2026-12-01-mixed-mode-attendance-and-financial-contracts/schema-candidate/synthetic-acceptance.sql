@@ -26,7 +26,7 @@ INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
 INSERT INTO public.students(id,teacher_id,name)
  VALUES ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','Synthetic learner');
 INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
- VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',current_date-30,'manual');
+ VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',current_date-90,'manual');
 INSERT INTO public.contacts(id,teacher_id,display_name,email,kind)
  VALUES ('00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','Synthetic office','office@example.test','organization');
 INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind,contact_id)
@@ -340,12 +340,66 @@ BEGIN
   RAISE EXCEPTION 'HISTORY_ERASING_CLOSURE_ACCEPTED';
  EXCEPTION WHEN check_violation THEN NULL;
  END;
- r:=public.ccp_coaching_close_agreement_version(aid,vid,1,last_on,'Synthetic reviewed closure',req,true);
- IF (r->>'revision')::int IS DISTINCT FROM 2 OR r->>'endsOn' IS DISTINCT FROM last_on::text THEN RAISE EXCEPTION 'CLOSURE_FAILED'; END IF;
- IF (public.ccp_coaching_close_agreement_version(aid,vid,1,last_on,'Synthetic reviewed closure',req,true)->>'replayed')::boolean IS DISTINCT FROM true THEN
+ r:=public.ccp_coaching_close_agreement_version(aid,vid,1,current_date,'Synthetic reviewed closure',req,true);
+ IF (r->>'revision')::int IS DISTINCT FROM 2 OR r->>'endsOn' IS DISTINCT FROM current_date::text THEN RAISE EXCEPTION 'CLOSURE_FAILED'; END IF;
+ IF (public.ccp_coaching_close_agreement_version(aid,vid,1,current_date,'Synthetic reviewed closure',req,true)->>'replayed')::boolean IS DISTINCT FROM true THEN
   RAISE EXCEPTION 'CLOSURE_REPLAY_FAILED'; END IF;
 END;
 $native_period$;
+DO $portal_prepare$
+DECLARE t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000003';
+ payer uuid:='00000000-0000-4000-8000-000000000004'; contact uuid:='00000000-0000-4000-8000-000000000005';
+ grant_id uuid:=gen_random_uuid(); r jsonb; inv uuid; source_id uuid;
+BEGIN
+ INSERT INTO public.student_contacts(teacher_id,student_id,contact_id,relationship_label,may_receive_messages)
+ VALUES(t,st,contact,'Synthetic authorized contact',true);
+ INSERT INTO public.portal_access_grants(id,teacher_id,student_id,contact_id,workplace_id,billing_account_id,permissions,expires_at)
+ VALUES(grant_id,t,st,contact,w,payer,ARRAY['finance'],clock_timestamp()+interval '1 day');
+ PERFORM set_config('ccp.test_finance_grant',grant_id::text,true);
+ r:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',4,1,NULL,NULL,NULL,NULL,'USD',4800,current_date,current_date,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ source_id:=(r->'purchaseObligation'->>'id')::uuid;
+ r:=public.ccp_coaching_create_invoice_document(payer,'USD',current_date,current_date,ARRAY[source_id],'Private synthetic purchase',gen_random_uuid(),true);
+ inv:=(r->'invoice'->>'id')::uuid;
+ PERFORM set_config('ccp.test_portal_invoice',inv::text,true);
+ r:=public.ccp_coaching_preview_invoice(inv);
+ r:=public.ccp_coaching_issue_invoice(inv,r->>'previewHash',gen_random_uuid(),true);
+ PERFORM set_config('ccp.test_portal_delivery',r->>'deliveryClaimId',true);
+ BEGIN
+  PERFORM public.ccp_coaching_portal_invoices(repeat('A',43));
+  RAISE EXCEPTION 'AUTHENTICATED_PORTAL_SERVICE_RPC_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END;
+$portal_prepare$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $portal_read$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; attempt uuid:=gen_random_uuid(); result jsonb;
+ g uuid:=current_setting('ccp.test_finance_grant')::uuid; inv uuid:=current_setting('ccp.test_portal_invoice')::uuid;
+ claim uuid:=current_setting('ccp.test_portal_delivery')::uuid; secret text:=repeat('A',43);
+BEGIN
+ UPDATE public.portal_access_grants SET token_digest=encode(extensions.digest(secret,'sha256'),'hex'),issued_at=clock_timestamp()
+ WHERE teacher_id=t AND id=g;
+ IF public.ccp_coaching_portal_invoices(secret)<>'[]'::jsonb THEN RAISE EXCEPTION 'UNSENT_OR_COACH_ONLY_INVOICE_DISCLOSED'; END IF;
+ PERFORM public.ccp_coaching_claim_invoice_delivery(t,claim,attempt);
+ PERFORM public.ccp_coaching_resolve_invoice_delivery(t,claim,attempt,'delivered','synthetic-portal-message');
+ result:=public.ccp_coaching_portal_invoices(secret);
+ IF jsonb_array_length(result)<>1 OR result->0->>'id' IS DISTINCT FROM inv::text
+ OR result->0->>'kind'<>'prepaid_purchase' OR (result->0->>'subtotalCents')::bigint<>4800
+ OR (result->0->>'paidCents')::bigint<>0 OR result->0->>'checkoutUrl' IS NOT NULL THEN
+  RAISE EXCEPTION 'PORTAL_NATIVE_BALANCE_OR_SCOPE_FAILED'; END IF;
+ UPDATE public.portal_access_grants SET revoked_at=clock_timestamp(),token_digest=NULL WHERE teacher_id=t AND id=g;
+ BEGIN
+  PERFORM public.ccp_coaching_portal_invoices(secret);
+  RAISE EXCEPTION 'REVOKED_PORTAL_SECRET_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END;
+$portal_read$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

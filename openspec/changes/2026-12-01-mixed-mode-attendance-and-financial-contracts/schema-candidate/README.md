@@ -289,3 +289,33 @@ enabled. Portal finance, provider refunds, defaults, calendar expansion,
 complete forecast and recurrence scenarios, exact generated types/object
 inventory, full green CI and one independently accepted schema freeze
 remain outstanding. No main, active schema lock or deployment change.
+
+### Guest finance and planned context defaults
+
+The 47093259213 candidate run rejected an incorrectly retroactive closure
+fixture; the prospective closure rule is unchanged and enforced before
+the command receipt, with trusted historical restore retaining the original
+closure date. Student-specific compensation now locks and checks the full
+dated workplace enrollment at approval. The frozen-baseline source test
+retains its SQL assertion and checks the replacement writer rather than
+the deleted predecessor module. The prior Docker build passed.
+
+Guest invoice read is a single service-only, token-authorized snapshot.
+Only sent documents containing exclusively native participant or package
+obligations attributable to the exact grant learner, workplace and payer
+are visible. Posted balances come from obligations and net allocations,
+not a separate invoice payment table. Checkout URLs require an exact
+open provider claim matching the live revision and outstanding amount.
+Negative cases deny coach earnings, drafts, revoked grants and direct
+authenticated RPC access. Synthetic acceptance creates, approves and
+delivers an actual purchase document and checks the minimal guest DTO.
+Owner-scoped defaults inventory and rendered editor support workplace,
+group, learner and dated enrollment location/duration, with explicit
+inherit/unspecified semantics, revision checks and replay. Browser and
+MCP share the 51 native commands. Locale text added in en/he/ru.
+
+Provider refund reconciliation, non-location/duration default fields,
+calendar feed expansion, exact source selectors, complete predecessor
+test migration, generated DB contracts and full green release acceptance
+remain open. No compatibility routes, protected baseline change, main
+merge or deployment. All verification is dispatched through GitHub Actions.

@@ -285,7 +285,7 @@ BEGIN
   SELECT v.effective_from,w.timezone INTO v_from,v_zone FROM public.compensation_agreement_versions v
    JOIN public.workplaces w ON w.id=v.workplace_id AND w.teacher_id=v.teacher_id
    WHERE v.id=v_version AND v.teacher_id=NEW.teacher_id;
-  IF NEW.ends_on<(clock_timestamp() AT TIME ZONE v_zone)::date OR NEW.ends_on<v_from THEN
+  IF (NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') AND NEW.ends_on<(clock_timestamp() AT TIME ZONE v_zone)::date) OR NEW.ends_on<v_from THEN
    RAISE EXCEPTION 'RETROACTIVE_AGREEMENT_CLOSURE_FORBIDDEN' USING ERRCODE='23514';
   END IF;
  END IF;

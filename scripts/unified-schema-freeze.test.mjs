@@ -152,13 +152,14 @@ test("student-specific compensation agreements require teacher-owned dated enrol
   "STUDENT_COMPENSATION_OUTSIDE_ENROLLMENT",
   "public.ccp_finance_enrollment_period_lock",
  ])ok(clause.includes(marker),"Compensation guard missing "+marker);
- const source=read("lib/server/compensation-agreements-service.ts");
+ // The inactive successor replaces the old service; preserve the frozen
+ // baseline assertion above and verify the new owner-scoped dated guard.
+ const source=read("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/agreement-writers.sql");
  for(const marker of [
-  "COMPENSATION_ENROLLMENT_RANGE_REQUIRED",
-  '.is("cancelled_at",null)',
-  '.lte("starts_on",value.effectiveFrom)',
-  'membership=membership.is("ends_on",null)'
- ])ok(source.includes(marker),"Compensation service missing "+marker);
+  "public.ccp_finance_enrollment_period_lock(t,p_student,p_workplace,p_from,p_to)",
+  "STUDENT_COMPENSATION_OUTSIDE_ENROLLMENT",
+  "ccp_coaching_begin_command('coaching.agreement.saveVersion'",
+ ])ok(source.includes(marker),"Successor compensation guard missing "+marker);
 });
 
 test("portal grants and dated scheduling reject out-of-period membership",()=>{

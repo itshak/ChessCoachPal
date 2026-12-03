@@ -43,7 +43,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
   const today=toLocalDateString(new Date(),timezone);
   const [calendar,invoices,events,reports]=await Promise.all([
     portalCalendarForContext(db,ctx,addDays(today,-90),addDays(today,84)),
-    portalScopedInvoices(db,ctx),
+    portalScopedInvoices(db,ctx,token),
     portalEventsForContext(db,ctx),
     ctx.grant.permissions.has("shared_notes")?portalSealedLearnerReports(db,token):null,
   ]);

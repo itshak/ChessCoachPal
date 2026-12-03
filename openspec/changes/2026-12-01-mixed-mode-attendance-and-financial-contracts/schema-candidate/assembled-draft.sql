@@ -14025,7 +14025,7 @@ BEGIN
   SELECT v.effective_from,w.timezone INTO v_from,v_zone FROM public.compensation_agreement_versions v
    JOIN public.workplaces w ON w.id=v.workplace_id AND w.teacher_id=v.teacher_id
    WHERE v.id=v_version AND v.teacher_id=NEW.teacher_id;
-  IF NEW.ends_on<(clock_timestamp() AT TIME ZONE v_zone)::date OR NEW.ends_on<v_from THEN
+  IF (NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') AND NEW.ends_on<(clock_timestamp() AT TIME ZONE v_zone)::date) OR NEW.ends_on<v_from THEN
    RAISE EXCEPTION 'RETROACTIVE_AGREEMENT_CLOSURE_FORBIDDEN' USING ERRCODE='23514';
   END IF;
  END IF;
@@ -14930,6 +14930,8 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace AND currency=p_currency) THEN
   RAISE EXCEPTION 'AGREEMENT_CURRENCY_MISMATCH' USING ERRCODE='23514';
  END IF;
+ IF p_student IS NOT NULL AND NOT public.ccp_finance_enrollment_period_lock(t,p_student,p_workplace,p_from,p_to) THEN
+  RAISE EXCEPTION 'STUDENT_COMPENSATION_OUTSIDE_ENROLLMENT' USING ERRCODE='23503'; END IF;
  IF p_account IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.billing_accounts
   WHERE teacher_id=t AND id=p_account AND status='active') THEN
   RAISE EXCEPTION 'BILLING_ACCOUNT_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501';
@@ -15048,6 +15050,8 @@ BEGIN
  IF a.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_AGREEMENT_REVISION' USING ERRCODE='23514'; END IF;
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=t AND agreement_id=a.id AND id=p_version;
  IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_VERSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_ends_on<(SELECT (clock_timestamp() AT TIME ZONE w.timezone)::date FROM public.workplaces w WHERE w.teacher_id=t AND w.id=a.workplace_id) THEN
+  RAISE EXCEPTION 'RETROACTIVE_AGREEMENT_CLOSURE_FORBIDDEN' USING ERRCODE='23514'; END IF;
  IF p_ends_on<v.effective_from OR (v.effective_to IS NOT NULL AND p_ends_on>v.effective_to)
  OR EXISTS(SELECT 1 FROM public.compensation_version_closures WHERE teacher_id=t AND version_id=v.id) THEN
   RAISE EXCEPTION 'INVALID_AGREEMENT_CLOSURE' USING ERRCODE='23514'; END IF;
@@ -18647,6 +18651,67 @@ BEGIN
 END;
 $review_periods$;
 
+-- source: read-models.sql:20
+-- Guest finance uses a single MVCC snapshot of the live grant, exact invoice
+-- attribution, monetary balances and provider handoff. This RPC is private
+-- to the trusted portal server; a teacher JWT cannot invoke it.
+CREATE FUNCTION public.ccp_coaching_portal_invoices(p_secret text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $portal_invoices$
+DECLARE g public.portal_access_grants%ROWTYPE; today date; result jsonb;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR auth.role() IS DISTINCT FROM 'service_role'
+ OR p_secret IS NULL OR p_secret !~ '^[A-Za-z0-9_-]{43}$' THEN
+  RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
+  AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'finance'=ANY(permissions) AND billing_account_id IS NOT NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today FROM public.workplaces w
+ WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
+ OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')
+ OR NOT EXISTS(SELECT 1 FROM public.student_contacts c WHERE c.teacher_id=g.teacher_id AND c.student_id=g.student_id
+  AND c.contact_id=g.contact_id AND c.active_to IS NULL AND (c.active_from IS NULL OR c.active_from<=today))
+ OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=g.teacher_id AND e.student_id=g.student_id
+  AND e.workplace_id=g.workplace_id AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on<=today AND (e.ends_on IS NULL OR e.ends_on>=today))
+ OR NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=g.teacher_id AND b.id=g.billing_account_id AND b.status='active')
+ THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ WITH visible AS (
+  SELECT i.* FROM public.invoices i
+  WHERE i.teacher_id=g.teacher_id AND i.billing_account_id=g.billing_account_id AND i.document_status='sent' AND i.sent_at IS NOT NULL
+   AND NOT EXISTS(SELECT 1 FROM public.invoice_draft_sources d WHERE d.teacher_id=i.teacher_id AND d.invoice_id=i.id AND d.released_at IS NULL)
+   AND EXISTS(SELECT 1 FROM public.invoice_items l WHERE l.teacher_id=i.teacher_id AND l.invoice_id=i.id AND l.released_at IS NULL)
+   AND NOT EXISTS(
+    SELECT 1 FROM public.invoice_items l
+    LEFT JOIN public.financial_obligations f ON f.teacher_id=l.teacher_id AND f.id=l.obligation_id
+    LEFT JOIN public.financial_obligations root ON root.teacher_id=f.teacher_id AND root.id=f.adjusts_obligation_id
+    WHERE l.teacher_id=i.teacher_id AND l.invoice_id=i.id AND l.released_at IS NULL
+    AND (f.id IS NULL OR f.student_id IS DISTINCT FROM g.student_id OR f.workplace_id IS DISTINCT FROM g.workplace_id
+     OR f.billing_account_id IS DISTINCT FROM g.billing_account_id OR f.currency IS DISTINCT FROM i.currency
+     OR coalesce(root.kind,f.kind) NOT IN ('participant_charge','participant_period','package_purchase')
+     OR (f.adjusts_obligation_id IS NOT NULL AND (root.id IS NULL OR root.student_id IS DISTINCT FROM g.student_id
+      OR root.workplace_id IS DISTINCT FROM g.workplace_id OR root.billing_account_id IS DISTINCT FROM g.billing_account_id))
+    ))
+  ORDER BY i.period_end DESC,i.id LIMIT 12
+ ), balances AS (
+  SELECT v.*,b.net_due,b.net_allocated,b.outstanding,b.settled,
+   NOT EXISTS(SELECT 1 FROM public.invoice_items l JOIN public.financial_obligations f ON f.teacher_id=l.teacher_id AND f.id=l.obligation_id
+    WHERE l.teacher_id=v.teacher_id AND l.invoice_id=v.id AND l.released_at IS NULL AND f.kind<>'package_purchase') AS package_only
+  FROM visible v CROSS JOIN LATERAL public.ccp_coaching_invoice_balance(v.teacher_id,v.id) b
+ )
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'periodStart',b.period_start,'periodEnd',b.period_end,
+  'status',CASE WHEN b.settled THEN 'paid' ELSE 'sent' END,
+  'kind',CASE WHEN b.package_only THEN 'prepaid_purchase' ELSE 'lesson_invoice' END,
+  'subtotalCents',b.net_due,'paidCents',b.net_allocated,'currency',b.currency,
+  'checkoutUrl',CASE WHEN b.outstanding>0 THEN (SELECT a.checkout_url FROM public.invoice_checkout_attempts a
+    WHERE a.teacher_id=b.teacher_id AND a.invoice_id=b.id AND a.billing_account_id=b.billing_account_id
+    AND a.currency=b.currency AND a.state='open' AND a.invoice_revision=b.revision AND a.expected_amount_minor=b.outstanding) ELSE NULL END
+  ) ORDER BY b.period_end DESC,b.id),'[]'::jsonb) INTO result
+ FROM balances b WHERE b.net_due BETWEEN 0 AND 9007199254740991 AND b.net_allocated BETWEEN 0 AND b.net_due;
+ RETURN result;
+END;
+$portal_invoices$;
+
 -- source: default-writers.sql:1
 -- Default context changes are one reviewed command with owner/revision
 -- validation and one request receipt. The existing materialized snapshots
@@ -18718,6 +18783,48 @@ BEGIN
  RETURN to_jsonb(ctx)||jsonb_build_object('serviceOn',p_on,'workplaceId',p_workplace);
 END;
 $context_preview$;
+
+-- source: default-writers.sql:7
+-- Owner-scoped inventory of mutable defaults. Values remain typed; a
+-- null location is not the same as an explicit unspecified location.
+CREATE FUNCTION public.ccp_coaching_list_defaults(p_scope text,p_student uuid,p_workplace uuid,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $list_defaults$
+DECLARE t uuid:=auth.uid(); result jsonb; total bigint;
+BEGIN
+ IF t IS NULL OR (p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student))
+ OR (p_workplace IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace)) THEN
+  RAISE EXCEPTION 'DEFAULT_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_scope IS NULL OR p_scope NOT IN ('workplace','group','student','student_workplace')
+ OR p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+  RAISE EXCEPTION 'INVALID_DEFAULT_SCOPE' USING ERRCODE='22023'; END IF;
+ WITH choices AS (
+ SELECT w.id,w.name AS label,w.id AS workplace_id,NULL::uuid AS student_id,w.coaching_defaults_revision AS revision,
+  to_jsonb(w.default_location) AS location,w.default_duration_resolution AS resolution,w.default_duration_minutes AS minutes
+  FROM public.workplaces w WHERE p_scope='workplace' AND w.teacher_id=t AND w.archived_at IS NULL
+   AND (p_workplace IS NULL OR w.id=p_workplace) AND p_student IS NULL
+ UNION ALL
+ SELECT g.id,g.name,g.workplace_id,NULL::uuid,g.coaching_defaults_revision,to_jsonb(g.default_location),g.default_duration_resolution,g.default_duration_minutes
+  FROM public.class_groups g JOIN public.workplaces w ON w.teacher_id=g.teacher_id AND w.id=g.workplace_id
+  WHERE p_scope='group' AND g.teacher_id=t AND w.archived_at IS NULL AND (p_workplace IS NULL OR g.workplace_id=p_workplace) AND p_student IS NULL
+ UNION ALL
+ SELECT s.id,s.name,NULL::uuid,s.id,s.coaching_defaults_revision,to_jsonb(s.default_location),s.default_duration_resolution,s.default_duration_minutes
+  FROM public.students s WHERE p_scope='student' AND s.teacher_id=t AND s.archived_at IS NULL
+   AND (p_student IS NULL OR s.id=p_student) AND p_workplace IS NULL
+ UNION ALL
+ SELECT e.id,s.name||' · '||w.name||' · '||coalesce(e.starts_on::text,'?')||' – '||coalesce(e.ends_on::text,'∞'),
+  e.workplace_id,e.student_id,e.coaching_defaults_revision,to_jsonb(e.default_location),e.default_duration_resolution,e.default_duration_minutes
+  FROM public.workplace_enrollments e JOIN public.students s ON s.teacher_id=e.teacher_id AND s.id=e.student_id
+  JOIN public.workplaces w ON w.teacher_id=e.teacher_id AND w.id=e.workplace_id
+  WHERE p_scope='student_workplace' AND e.teacher_id=t AND e.cancelled_at IS NULL AND s.archived_at IS NULL AND w.archived_at IS NULL
+   AND (p_student IS NULL OR e.student_id=p_student) AND (p_workplace IS NULL OR e.workplace_id=p_workplace)
+ ), page AS (SELECT * FROM choices ORDER BY label,id OFFSET p_offset LIMIT p_limit)
+ SELECT (SELECT count(*) FROM choices),coalesce(jsonb_agg(jsonb_build_object('id',x.id,'label',x.label,
+  'workplaceId',x.workplace_id,'studentId',x.student_id,'revision',x.revision,'location',x.location,
+  'durationResolution',x.resolution,'durationMinutes',x.minutes) ORDER BY x.label,x.id),'[]'::jsonb)
+ INTO total,result FROM page x;
+ RETURN jsonb_build_object('scope',p_scope,'total',total,'offset',p_offset,'limit',p_limit,'items',result);
+END;
+$list_defaults$;
 
 -- source: makeup-writers.sql:2
 -- Runs after cancellation notice snapshots; an existing same-status
@@ -21149,6 +21256,12 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uu
 -- source: read-models.sql:19
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uuid,integer,integer) TO authenticated;
 
+-- source: read-models.sql:21
+REVOKE ALL ON FUNCTION public.ccp_coaching_portal_invoices(text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: read-models.sql:22
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_portal_invoices(text) TO service_role;
+
 -- source: default-writers.sql:3
 REVOKE ALL ON FUNCTION public.ccp_coaching_save_defaults(text,uuid,bigint,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 
@@ -21160,6 +21273,12 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_preview_context(uuid,uuid,uuid,uuid,d
 
 -- source: default-writers.sql:6
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_context(uuid,uuid,uuid,uuid,date,public.coaching_location,public.coaching_default_resolution,integer) TO authenticated;
+
+-- source: default-writers.sql:8
+REVOKE ALL ON FUNCTION public.ccp_coaching_list_defaults(text,uuid,uuid,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: default-writers.sql:9
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_list_defaults(text,uuid,uuid,integer,integer) TO authenticated;
 
 -- source: makeup-writers.sql:3
 CREATE TRIGGER coaching_freeze_makeup_policy BEFORE INSERT OR UPDATE ON public.session_attendance

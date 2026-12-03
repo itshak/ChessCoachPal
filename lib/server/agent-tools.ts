@@ -289,6 +289,7 @@ const currency = z.string().regex(/^[A-Z]{3}$/);
 
 const catalogue = [
   {name:"ccp_coaching_preview_context",description:"Resolve planned location and duration for an exact workplace, student or group and local date. Read only.",schema:successorCommands["context.preview"].schema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_list_defaults",description:"Read exact revisioned location/duration defaults for owned workplace, group, student or enrollment. Null means inherit, explicit unspecified stops fallback. Paginated.",schema:successorCommands["defaults.list"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_save_defaults",description:"Confirm a versioned location and duration default for an owned scope without rewriting existing lessons.",schema:successorCommands["defaults.save"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_create_session",description:"Confirm a planned lesson with exact scope, start and inherited or reviewed duration/location; never infer attendance.",schema:successorCommands["session.create"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_commit_lesson_observations",description:"Record reviewed observed lesson and participant facts, independent delivery and duration, with explicit provenance; closing freezes terms, not receipts.",schema:successorCommands["lesson.observe"].schema,scope:"coach:write",readOnly:false},
@@ -2392,6 +2393,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       }
       case "ccp_coaching_preview_context":
         return {data:await coachingSuccessorCall(db,"context.preview",args)};
+      case "ccp_coaching_list_defaults":
+        return {data:await coachingSuccessorCall(db,"defaults.list",args)};
       case "ccp_coaching_save_defaults":
         return {data:await coachingSuccessorCall(db,"defaults.save",args)};
       case "ccp_coaching_create_session":

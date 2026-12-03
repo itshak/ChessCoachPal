@@ -57,6 +57,8 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace AND currency=p_currency) THEN
   RAISE EXCEPTION 'AGREEMENT_CURRENCY_MISMATCH' USING ERRCODE='23514';
  END IF;
+ IF p_student IS NOT NULL AND NOT public.ccp_finance_enrollment_period_lock(t,p_student,p_workplace,p_from,p_to) THEN
+  RAISE EXCEPTION 'STUDENT_COMPENSATION_OUTSIDE_ENROLLMENT' USING ERRCODE='23503'; END IF;
  IF p_account IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.billing_accounts
   WHERE teacher_id=t AND id=p_account AND status='active') THEN
   RAISE EXCEPTION 'BILLING_ACCOUNT_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501';
@@ -178,6 +180,8 @@ BEGIN
  IF a.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_AGREEMENT_REVISION' USING ERRCODE='23514'; END IF;
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=t AND agreement_id=a.id AND id=p_version;
  IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_VERSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_ends_on<(SELECT (clock_timestamp() AT TIME ZONE w.timezone)::date FROM public.workplaces w WHERE w.teacher_id=t AND w.id=a.workplace_id) THEN
+  RAISE EXCEPTION 'RETROACTIVE_AGREEMENT_CLOSURE_FORBIDDEN' USING ERRCODE='23514'; END IF;
  IF p_ends_on<v.effective_from OR (v.effective_to IS NOT NULL AND p_ends_on>v.effective_to)
  OR EXISTS(SELECT 1 FROM public.compensation_version_closures WHERE teacher_id=t AND version_id=v.id) THEN
   RAISE EXCEPTION 'INVALID_AGREEMENT_CLOSURE' USING ERRCODE='23514'; END IF;

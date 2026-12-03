@@ -2257,9 +2257,10 @@
         "ccp_coaching_invoice_choices",
         "ccp_coaching_review_invoice_delivery",
         "ccp_coaching_close_agreement_version",
-        "ccp_coaching_review_periods"
+        "ccp_coaching_review_periods",
+        "ccp_coaching_list_defaults"
       ],
-      "explanation": "Native agreement, credit, settlement and invoice commands share owner authorization and root schemas. Superseded compensation routes and credit adjustment commands removed. Acceptance remains partial.",
+      "explanation": "51 native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Full acceptance remains incomplete.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],

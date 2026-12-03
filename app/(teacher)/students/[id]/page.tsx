@@ -26,6 +26,7 @@ import { UnifiedLessonHistoryPanel } from "@/components/teacher/UnifiedLessonHis
 import { CoachBriefingPanel } from "@/components/teacher/CoachBriefingPanel";
 import { EditableStudentName } from "@/components/teacher/EditableStudentName";
 import { SkillsPanel } from "@/components/teacher/skills/SkillsPanel";
+import {NativeDefaultsEditor} from "@/components/teacher/NativeDefaultsEditor";
 import {NativeCreditEditor} from "@/components/teacher/NativeTermsEditors";
 import { getOrSeedDimensions } from "@/lib/server/skills";
 import { getPolicy } from "@/lib/server/scheduling";
@@ -192,6 +193,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
 </>},
 {id:"student-finance",label:v("finance"),content:<>
+{!student.archived_at&&<NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>}
 <NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
 </>},
 {id:"student-progress",label:t("progress"),content:<>

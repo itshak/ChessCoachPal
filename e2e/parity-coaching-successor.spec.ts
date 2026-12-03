@@ -37,7 +37,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const registered=(await call.listTools()).map(t=>t.name);
   const map:Record<string,string>={
    "agreement.list":"ccp_coaching_list_agreements","package.list":"ccp_coaching_list_packages","finance.options":"ccp_coaching_finance_options",
-   "context.preview":"ccp_coaching_preview_context","defaults.save":"ccp_coaching_save_defaults",
+   "context.preview":"ccp_coaching_preview_context","defaults.list":"ccp_coaching_list_defaults","defaults.save":"ccp_coaching_save_defaults",
    "session.create":"ccp_coaching_create_session","lesson.observe":"ccp_coaching_commit_lesson_observations",
    "roster.correct":"ccp_coaching_correct_roster","attendance.clear":"ccp_coaching_clear_attendance",
    "session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
@@ -58,7 +58,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(50);
+  expect(Object.keys(map)).toHaveLength(51);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -85,6 +85,11 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await page.request.post("/api/coaching/defaults.save",{headers:{origin},data:invalid})).status()).toBe(400);
   expect((await call(map["defaults.save"],invalid)).error).toBeDefined();
 
+  const defaultsList={scope:"workplace",workplaceId,studentId:null,offset:0,limit:30};
+  const listedDefaults=await web("defaults.list",defaultsList);
+  expect(await mcp("defaults.list",defaultsList)).toEqual(listedDefaults);
+  expect(listedDefaults).toMatchObject({total:1,items:[{id:workplaceId,revision:2,durationResolution:"specified"}]});
+  expect((await foreign(map["defaults.list"],defaultsList)).error?.code).toBe("42501");
   const agreement={agreementId:null,expectedRevision:0,workplaceId,studentId:null,groupId:null,seriesId:null,sessionId:null,
    role:"coach_earning",payerMode:"coach_counterparty",billingAccountId,currency:"USD",model:"coach_compensation",
    from:day,to:null,periodStart:null,periodEnd:null,note:"Synthetic reviewed compensation",creditPolicy:null,
@@ -141,11 +146,11 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const correction={kind:"allocation_reversal",targetId:applied.allocation.id,amountMinor:500,reason:"Synthetic allocation correction",...key()};
   expect(await web("finance.reverse",correction,201,"/api/finance-ledger/reversals")).toMatchObject({replayed:false});
   expect(await mcp("finance.reverse",correction)).toMatchObject({replayed:true});
-  const close={agreementId:terms.agreement.id,versionId:terms.version.id,expectedRevision:1,endsOn:day,reason:"Synthetic reviewed closure",...key()};
-  expect(await web("agreement.closeVersion",close)).toMatchObject({revision:2,endsOn:day,replayed:false});
+  const close={agreementId:terms.agreement.id,versionId:terms.version.id,expectedRevision:1,endsOn:new Date().toISOString().slice(0,10),reason:"Synthetic reviewed closure",...key()};
+  expect(await web("agreement.closeVersion",close)).toMatchObject({revision:2,endsOn:close.endsOn,replayed:false});
   expect(await mcp("agreement.closeVersion",close)).toMatchObject({revision:2,replayed:true});
   expect((await foreign(map["agreement.closeVersion"],{...close,idempotencyKey:randomUUID()})).error?.code).toBe("42501");
-  expect(await web("agreement.list",{workplaceId,agreementId:terms.agreement.id,offset:0,limit:30})).toMatchObject({agreements:[{revision:2,versions:[{closedOn:day}]}]});
+  expect(await web("agreement.list",{workplaceId,agreementId:terms.agreement.id,offset:0,limit:30})).toMatchObject({agreements:[{revision:2,versions:[{closedOn:close.endsOn}]}]});
   const scope={workplaceId,from:day,to:new Date().toISOString().slice(0,10),currency:"USD",billingAccountId};
   const periodReview={workplaceId,periodStart:day,periodEnd:scope.to,currency:"USD",billingAccountId,offset:0,limit:30};
   const periods=await web("period.review",periodReview);
