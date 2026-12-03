@@ -246,3 +246,66 @@ END;
 $invoice_choices$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,date,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,date,integer,integer) TO authenticated;
+
+
+-- Native period discovery: enumerate exact immutable coach versions and
+-- run the same evaluator used by posting. Failed financial evidence is
+-- visible as a blocked item, never silently assumed zero or posted.
+CREATE FUNCTION public.ccp_coaching_review_periods(p_workplace uuid,p_start date,p_end date,p_currency text,p_account uuid,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $review_periods$
+DECLARE t uuid:=auth.uid(); row_v record; calc jsonb; items jsonb:='[]'::jsonb; total bigint; blocked text;
+BEGIN
+ IF t IS NULL OR NOT EXISTS(SELECT 1 FROM public.workplaces w WHERE w.teacher_id=t AND w.id=p_workplace)
+ OR (p_account IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=t AND b.id=p_account)) THEN
+  RAISE EXCEPTION 'PERIOD_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_start IS NULL OR p_end IS NULL OR NOT isfinite(p_start) OR NOT isfinite(p_end) OR p_end<p_start OR p_end-p_start>366
+ OR p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$' OR p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+  RAISE EXCEPTION 'INVALID_PERIOD_SCOPE' USING ERRCODE='22023'; END IF;
+ WITH candidates AS (
+  SELECT v.id,v.agreement_id,v.revision,v.billing_account_id,a.group_id FROM public.compensation_agreement_versions v
+  JOIN public.compensation_agreements a ON a.teacher_id=v.teacher_id AND a.id=v.agreement_id
+  LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=v.teacher_id AND cl.version_id=v.id
+  WHERE v.teacher_id=t AND v.workplace_id=p_workplace AND v.currency=p_currency AND v.agreement_role='coach_earning'
+   AND v.model='coach_compensation' AND a.exact_session_id IS NULL
+   AND v.effective_from<=p_start AND p_end<=least(coalesce(v.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))
+   AND (p_account IS NULL OR v.billing_account_id=p_account)
+   AND EXISTS(SELECT 1 FROM public.compensation_agreement_components c WHERE c.teacher_id=t AND c.version_id=v.id
+    AND c.kind IN ('fixed_period','fixed_course','revenue_share'))
+   AND NOT EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t
+    AND f.source_key='coach-period:'||a.id::text||':'||p_start::text||':'||p_end::text)
+ ) SELECT count(*) INTO total FROM candidates;
+ FOR row_v IN
+  SELECT v.id,v.agreement_id,v.revision,v.billing_account_id,a.group_id FROM public.compensation_agreement_versions v
+  JOIN public.compensation_agreements a ON a.teacher_id=v.teacher_id AND a.id=v.agreement_id
+  LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=v.teacher_id AND cl.version_id=v.id
+  WHERE v.teacher_id=t AND v.workplace_id=p_workplace AND v.currency=p_currency AND v.agreement_role='coach_earning'
+   AND v.model='coach_compensation' AND a.exact_session_id IS NULL
+   AND v.effective_from<=p_start AND p_end<=least(coalesce(v.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))
+   AND (p_account IS NULL OR v.billing_account_id=p_account)
+   AND EXISTS(SELECT 1 FROM public.compensation_agreement_components c WHERE c.teacher_id=t AND c.version_id=v.id
+    AND c.kind IN ('fixed_period','fixed_course','revenue_share'))
+   AND NOT EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t
+    AND f.source_key='coach-period:'||a.id::text||':'||p_start::text||':'||p_end::text)
+  ORDER BY v.id OFFSET p_offset LIMIT p_limit
+ LOOP
+  calc:=NULL;blocked:=NULL;
+  IF NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=t AND b.id=row_v.billing_account_id AND b.status='active') THEN
+   blocked:='PAYER_NOT_ACTIVE';
+  ELSE
+   BEGIN
+    calc:=public.ccp_coaching_calculate_period(t,row_v.id,NULL,row_v.group_id,p_start,p_end);
+   EXCEPTION WHEN check_violation THEN blocked:=SQLERRM;
+   END;
+  END IF;
+  items:=items||jsonb_build_array(jsonb_build_object('versionId',row_v.id,'agreementId',row_v.agreement_id,
+   'revision',row_v.revision,'billingAccountId',row_v.billing_account_id,'groupId',row_v.group_id,
+   'status',CASE WHEN blocked IS NULL THEN 'review_required' ELSE 'blocked' END,'blockedReason',blocked,
+   'amountMinor',CASE WHEN calc IS NOT NULL THEN (calc->>'amountMinor')::bigint ELSE NULL END,
+   'previewHash',CASE WHEN calc IS NOT NULL THEN public.ccp_coaching_command_hash(calc) ELSE NULL END));
+ END LOOP;
+ RETURN jsonb_build_object('workplaceId',p_workplace,'periodStart',p_start,'periodEnd',p_end,'currency',p_currency,
+  'billingAccountId',p_account,'total',total,'offset',p_offset,'limit',p_limit,'items',items);
+END;
+$review_periods$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uuid,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uuid,integer,integer) TO authenticated;

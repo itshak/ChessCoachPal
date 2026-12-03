@@ -3643,6 +3643,8 @@
     "confirmCheckout": "Create Stripe checkout for {amount}? No card is charged by this action."
   },
   "nativeTerms": {
+    "closeVersion": "End this terms version",
+    "confirmClosure": "End version {revision} on {date}? Existing financial and teaching evidence remains unchanged.",
     "agreements": "Compensation and billing terms",
     "agreementIntro": "Define coach earnings and participant charges independently. Changing terms adds a dated version; it never rewrites teaching history.",
     "packages": "Prepaid packages",
@@ -3725,6 +3727,11 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "reviewPeriods": "Find unposted period compensation",
+    "reviewPeriodCount": "{count} candidate terms versions",
+    "periodBlocked": "Evidence or scope requires review",
+    "previousPage": "Previous",
+    "nextPage": "Next",
     "approvePeriod": "Review period compensation",
     "report": "Read posted balances",
     "completedLesson": "Completed or cancelled lesson",

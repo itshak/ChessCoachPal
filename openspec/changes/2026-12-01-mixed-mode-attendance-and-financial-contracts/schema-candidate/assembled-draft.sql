@@ -15030,6 +15030,40 @@ BEGIN
 END;
 $effective_agreement$;
 
+-- source: agreement-writers.sql:6
+CREATE FUNCTION public.ccp_coaching_close_agreement_version(
+ p_agreement uuid,p_version uuid,p_expected_revision bigint,p_ends_on date,p_reason text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $close_version$
+DECLARE t uuid:=auth.uid(); a public.compensation_agreements%ROWTYPE; v public.compensation_agreement_versions%ROWTYPE;
+ h text; prior jsonb; closure public.compensation_version_closures%ROWTYPE;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_expected_revision IS NULL OR p_expected_revision<1
+ OR p_ends_on IS NULL OR NOT isfinite(p_ends_on) OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN
+  RAISE EXCEPTION 'INVALID_AGREEMENT_CLOSURE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_array(p_agreement,p_version,p_expected_revision,p_ends_on,p_reason));
+ prior:=public.ccp_coaching_begin_command('coaching.agreement.closeVersion',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO a FROM public.compensation_agreements WHERE teacher_id=t AND id=p_agreement FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF a.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_AGREEMENT_REVISION' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=t AND agreement_id=a.id AND id=p_version;
+ IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_VERSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_ends_on<v.effective_from OR (v.effective_to IS NOT NULL AND p_ends_on>v.effective_to)
+ OR EXISTS(SELECT 1 FROM public.compensation_version_closures WHERE teacher_id=t AND version_id=v.id) THEN
+  RAISE EXCEPTION 'INVALID_AGREEMENT_CLOSURE' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t AND f.agreement_version_id=v.id AND f.period_end>p_ends_on)
+ OR EXISTS(SELECT 1 FROM public.participant_financial_decisions d JOIN public.teaching_sessions s ON s.teacher_id=d.teacher_id AND s.id=d.session_id
+  WHERE d.teacher_id=t AND d.agreement_version_id=v.id AND public.ccp_coaching_service_date(s)>p_ends_on)
+ OR EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots snap WHERE snap.teacher_id=t AND snap.version_id=v.id AND snap.service_on>p_ends_on) THEN
+  RAISE EXCEPTION 'AGREEMENT_CLOSURE_CONFLICTS_WITH_HISTORY' USING ERRCODE='23514'; END IF;
+ INSERT INTO public.compensation_version_closures(version_id,teacher_id,ends_on,reason,request_id)
+ VALUES(v.id,t,p_ends_on,btrim(p_reason),p_request) RETURNING * INTO closure;
+ UPDATE public.compensation_agreements SET revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=a.id RETURNING * INTO a;
+ RETURN public.ccp_coaching_finish_command('coaching.agreement.closeVersion',p_request,h,
+  jsonb_build_object('agreementId',a.id,'revision',a.revision,'versionId',v.id,'endsOn',closure.ends_on,'reason',closure.reason));
+END;
+$close_version$;
+
 -- source: credit-writers.sql:1
 -- Fresh-schema credit commands. The source is part of the single future
 -- baseline; it must follow finance-writers.sql and the credit lot guards.
@@ -18552,6 +18586,67 @@ BEGIN
 END;
 $invoice_choices$;
 
+-- source: read-models.sql:17
+-- Native period discovery: enumerate exact immutable coach versions and
+-- run the same evaluator used by posting. Failed financial evidence is
+-- visible as a blocked item, never silently assumed zero or posted.
+CREATE FUNCTION public.ccp_coaching_review_periods(p_workplace uuid,p_start date,p_end date,p_currency text,p_account uuid,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $review_periods$
+DECLARE t uuid:=auth.uid(); row_v record; calc jsonb; items jsonb:='[]'::jsonb; total bigint; blocked text;
+BEGIN
+ IF t IS NULL OR NOT EXISTS(SELECT 1 FROM public.workplaces w WHERE w.teacher_id=t AND w.id=p_workplace)
+ OR (p_account IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=t AND b.id=p_account)) THEN
+  RAISE EXCEPTION 'PERIOD_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_start IS NULL OR p_end IS NULL OR NOT isfinite(p_start) OR NOT isfinite(p_end) OR p_end<p_start OR p_end-p_start>366
+ OR p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$' OR p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+  RAISE EXCEPTION 'INVALID_PERIOD_SCOPE' USING ERRCODE='22023'; END IF;
+ WITH candidates AS (
+  SELECT v.id,v.agreement_id,v.revision,v.billing_account_id,a.group_id FROM public.compensation_agreement_versions v
+  JOIN public.compensation_agreements a ON a.teacher_id=v.teacher_id AND a.id=v.agreement_id
+  LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=v.teacher_id AND cl.version_id=v.id
+  WHERE v.teacher_id=t AND v.workplace_id=p_workplace AND v.currency=p_currency AND v.agreement_role='coach_earning'
+   AND v.model='coach_compensation' AND a.exact_session_id IS NULL
+   AND v.effective_from<=p_start AND p_end<=least(coalesce(v.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))
+   AND (p_account IS NULL OR v.billing_account_id=p_account)
+   AND EXISTS(SELECT 1 FROM public.compensation_agreement_components c WHERE c.teacher_id=t AND c.version_id=v.id
+    AND c.kind IN ('fixed_period','fixed_course','revenue_share'))
+   AND NOT EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t
+    AND f.source_key='coach-period:'||a.id::text||':'||p_start::text||':'||p_end::text)
+ ) SELECT count(*) INTO total FROM candidates;
+ FOR row_v IN
+  SELECT v.id,v.agreement_id,v.revision,v.billing_account_id,a.group_id FROM public.compensation_agreement_versions v
+  JOIN public.compensation_agreements a ON a.teacher_id=v.teacher_id AND a.id=v.agreement_id
+  LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=v.teacher_id AND cl.version_id=v.id
+  WHERE v.teacher_id=t AND v.workplace_id=p_workplace AND v.currency=p_currency AND v.agreement_role='coach_earning'
+   AND v.model='coach_compensation' AND a.exact_session_id IS NULL
+   AND v.effective_from<=p_start AND p_end<=least(coalesce(v.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))
+   AND (p_account IS NULL OR v.billing_account_id=p_account)
+   AND EXISTS(SELECT 1 FROM public.compensation_agreement_components c WHERE c.teacher_id=t AND c.version_id=v.id
+    AND c.kind IN ('fixed_period','fixed_course','revenue_share'))
+   AND NOT EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t
+    AND f.source_key='coach-period:'||a.id::text||':'||p_start::text||':'||p_end::text)
+  ORDER BY v.id OFFSET p_offset LIMIT p_limit
+ LOOP
+  calc:=NULL;blocked:=NULL;
+  IF NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=t AND b.id=row_v.billing_account_id AND b.status='active') THEN
+   blocked:='PAYER_NOT_ACTIVE';
+  ELSE
+   BEGIN
+    calc:=public.ccp_coaching_calculate_period(t,row_v.id,NULL,row_v.group_id,p_start,p_end);
+   EXCEPTION WHEN check_violation THEN blocked:=SQLERRM;
+   END;
+  END IF;
+  items:=items||jsonb_build_array(jsonb_build_object('versionId',row_v.id,'agreementId',row_v.agreement_id,
+   'revision',row_v.revision,'billingAccountId',row_v.billing_account_id,'groupId',row_v.group_id,
+   'status',CASE WHEN blocked IS NULL THEN 'review_required' ELSE 'blocked' END,'blockedReason',blocked,
+   'amountMinor',CASE WHEN calc IS NOT NULL THEN (calc->>'amountMinor')::bigint ELSE NULL END,
+   'previewHash',CASE WHEN calc IS NOT NULL THEN public.ccp_coaching_command_hash(calc) ELSE NULL END));
+ END LOOP;
+ RETURN jsonb_build_object('workplaceId',p_workplace,'periodStart',p_start,'periodEnd',p_end,'currency',p_currency,
+  'billingAccountId',p_account,'total',total,'offset',p_offset,'limit',p_limit,'items',items);
+END;
+$review_periods$;
+
 -- source: default-writers.sql:1
 -- Default context changes are one reviewed command with owner/revision
 -- validation and one request receipt. The existing materialized snapshots
@@ -20507,6 +20602,12 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uu
 -- source: agreement-writers.sql:5
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean) TO authenticated;
 
+-- source: agreement-writers.sql:7
+REVOKE ALL ON FUNCTION public.ccp_coaching_close_agreement_version(uuid,uuid,bigint,date,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: agreement-writers.sql:8
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_close_agreement_version(uuid,uuid,bigint,date,text,uuid,boolean) TO authenticated;
+
 -- source: credit-writers.sql:7
 REVOKE ALL ON FUNCTION public.ccp_coaching_debit_credit_lots(uuid,uuid,bigint,uuid,uuid,boolean,boolean) FROM PUBLIC,anon,authenticated,service_role;
 
@@ -21041,6 +21142,12 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,d
 
 -- source: read-models.sql:16
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,date,integer,integer) TO authenticated;
+
+-- source: read-models.sql:18
+REVOKE ALL ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uuid,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: read-models.sql:19
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_periods(uuid,date,date,text,uuid,integer,integer) TO authenticated;
 
 -- source: default-writers.sql:3
 REVOKE ALL ON FUNCTION public.ccp_coaching_save_defaults(text,uuid,bigint,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;

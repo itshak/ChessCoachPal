@@ -37,9 +37,6 @@ import {materialInLessonPreviewSchema,materialInLessonCommitSchema,
  from "@/lib/server/teacher-material-in-lesson";
 
 import {spreadsheetSuggestMcpSchema} from "@/lib/spreadsheet-suggest";
-import {creditAdjustmentCommitSchema,creditAdjustmentPreviewSchema,
- teacherCreditAdjustmentPreview,teacherCreditAdjustmentCommit}
- from "@/lib/server/credit-adjustments";
 import {lifecyclePreviewSchema,lifecycleCommitSchema,
  studentLifecyclePreview,studentLifecycleCommit}
  from "@/lib/server/student-lifecycle-service";
@@ -158,20 +155,6 @@ import {teacherPortalGrantsList,teacherPortalGrantGet,
 import {portalEventInviteCreateSchema,portalEventInviteRevokeSchema,
   teacherPortalEventInvitesList,teacherPortalEventInviteCreate,
   teacherPortalEventInviteRevoke} from "@/lib/server/portal-event-invitations";
-import {
- compensationAgreementCreateSchema,compensationAgreementUpdateSchema,
- compensationCompletedLessons,compensationCompletedLessonsSchema,
- compensationPreviewSchema,compensationAgreementsList,compensationAgreementGet,
- compensationAgreementCreate,compensationAgreementUpdate,
- compensationAgreementPreview,CompensationAgreementError,
-} from "@/lib/server/compensation-agreements-service";
-import {privateSeriesRead,privateSeriesReadSchema,privateSeriesWrite,privateSeriesWriteSchema}
- from "@/lib/server/private-series-compensation";
-import {exactSponsorReviewSchema,exactSponsorCommitSchema,exactSponsorReview,exactSponsorCommit}
- from "@/lib/server/exact-sponsor-service";
-import {financeEarningSummary,financeEarningSummarySchema} from "@/lib/server/finance-earning-summary";
-import {financePeriodEndActuals,financePeriodEndActualsSchema} from "@/lib/server/finance-period-end-actuals";
-import {financePeriodEndReview,financePeriodEndReviewSchema} from "@/lib/server/finance-period-end-review";
 import {
  financialObligationApproveSchema,receivedPaymentRecordSchema,
  paymentAllocationSchema,financialReversalSchema,
@@ -321,12 +304,14 @@ const catalogue = [
   {name:"ccp_coaching_list_agreements",description:"Read paginated immutable agreement versions, components and explicit closures.",schema:successorCommands["agreement.list"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_list_packages",description:"Read paginated native credit quantities, funding, dates, rules and exact refund allocation choices.",schema:successorCommands["package.list"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_finance_options",description:"Read exact owned workplace, learner, group, payer, series and completed lesson choices.",schema:successorCommands["finance.options"].schema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_close_agreement_version",description:"Close an exact immutable terms version on a reviewed date without rewriting financial history. Requires header revision, reason and confirmation.",schema:successorCommands["agreement.closeVersion"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_save_agreement_version",description:"Confirm a new immutable effective agreement version with explicit payer, components, dates and cancellation terms.",schema:successorCommands["agreement.saveVersion"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_preview_terms_review",description:"Review frozen financial terms and possible replacement for one lesson and role. No write.",schema:successorCommands["terms.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_commit_terms_review",description:"Confirm exact reviewed terms correction by hash and reason after conflicting settlement is resolved.",schema:successorCommands["terms.commit"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_preview_occurrence",description:"Calculate a lesson obligation from frozen terms, verified attendance and selected extras; return preview hash without posting.",schema:successorCommands["occurrence.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_preview_coverage",description:"Review learner prepaid or period coverage with exact source, residual choice and extras; no credit consumed.",schema:successorCommands["coverage.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_commit_coverage",description:"Confirm exact reviewed coverage and residual; enforce funded availability and prevent double settlement.",schema:successorCommands["coverage.commit"].schema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_review_periods",description:"Find unposted coach period compensation from exact immutable terms, including fixed and revenue-share components. Show blocked evidence rather than invent a forecast. Paginated and read only.",schema:successorCommands["period.review"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_preview_period",description:"Calculate a read-only period obligation from exact terms version and dates; no debt or receipt is inferred.",schema:successorCommands["period.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_post_period",description:"Confirm posting one reviewed period obligation by exact preview hash; no invoice or receipt inferred.",schema:successorCommands["period.post"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_record_revenue_evidence",description:"Confirm independent revenue evidence from a native allocation or external total; never use forecasts as received money.",schema:successorCommands["revenue.record"].schema,scope:"coach:write",readOnly:false},
@@ -602,7 +587,7 @@ const catalogue = [
   },
   {
     name:"ccp_credits_package_expiry",
-    description:"Audited extension only: read package balance with ccp_credits_adjustment_preview, then supply expectedBalance, reason, durable requestId, confirmation. Cannot shorten or clear expiry.",
+    description:"Audited extension only: read package balance with ccp_coaching_credit_preview, then supply expectedBalance, reason, durable requestId, confirmation. Cannot shorten or clear expiry.",
     schema:z.object({packageId:uuid,expiresOn:z.string().date(),
       expectedBalance:z.number().int().min(0),requestId:uuid,
       reason:z.string().trim().min(8).max(1000),
@@ -810,72 +795,6 @@ const catalogue = [
     name:"ccp_student_federation_ratings_record",
     description:"Teacher-confirmed manual FIDE Standard/Rapid/Blitz or Israeli national rating observation with source URL/date. Stored immutably as UNVERIFIED teacher evidence; never claim official verification or change student strength/mastery.",
     schema:federationManualRatingSchema,scope:"coach:write",readOnly:false,
-  },
-  {
-    name:"ccp_compensation_agreements_list",
-    description:"Read owner-scoped effective-dated professional compensation terms. Coach expected earnings and participant charges are different policies; no payment, invoice or obligation is posted. Optional workplace filter and archived terms. This surface omits terms managed by a separate private-series workflow.",
-    schema:z.object({workplaceId:uuid.optional(),includeArchived:z.boolean().default(false)}).strict(),
-    scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_compensation_agreements_get",
-    description:"Read one teacher-owned professional compensation agreement by exact ID, revision, currency, scope and validity dates. Does not disclose finance credentials; a private-series agreement is not available through this operation.",
-    schema:z.object({agreementId:uuid}).strict(),scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_compensation_agreements_create",
-    description:"After explicit teacher approval, create one agreement for instructor earnings or one customer billing scope. Name the exact owned workplace, model, minor-unit rate, explicitly owned billing-account counterparty for both coach earnings and charges, effective dates; use exactSessionId only for one explicitly selected completed coach lesson and its exact day, not customer debt or fixed salary. Ambiguous overlapping agreements are rejected. No cash or invoice is created.",
-    schema:compensationAgreementCreateSchema,scope:"coach:write",readOnly:false,
-  },
-  {
-    name:"ccp_compensation_agreements_update",
-    description:"Confirm an effective-dated rate or status amendment with exact revision and idempotency; updates cannot retroactively rewrite issued invoices or verified financial history. Do not use this tool for a private-series agreement.",
-    schema:compensationAgreementUpdateSchema,scope:"coach:write",readOnly:false,
-  },
-  {
-    name:"ccp_compensation_completed_lessons",
-    description:"List only completed exact lesson choices for one explicitly owned workplace and one local date (title, time, duration, ID). Read only; choose an exact ID with the coach before configuring terms. No student, attendance or payer details.",
-    schema:compensationCompletedLessonsSchema,scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_compensation_exact_sponsor_review",
-    description:"Read one owned completed lesson on its exact lesson-local date, frozen participant choices and active owned billing identities. Review any existing automatic invoice and prepaid-credit block. No spending, obligation, invoice, or portal grant.",
-    schema:exactSponsorReviewSchema,scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_compensation_exact_sponsor_commit",
-    description:"After explicit coach confirmation only, set or archive an exact sponsor for one frozen participant of one completed lesson. Reuse the identical key and input on uncertain response. Creates terms only; archive does not remove the automatic invoice/credit block. Never infer a payer or approve a charge or payment.",
-    schema:exactSponsorCommitSchema,scope:"coach:write",readOnly:false,
-  },
-  {
-    name:"ccp_compensation_private_series_review",
-    description:"Read only: list one owned workplace's private schedule roots; specify one exact root to read its terms; specify agreementId as well to review verified completed occurrences, local taught dates, exact-lesson precedence, and unposted amounts. No inferred legacy provenance, group schedules, debts or payment.",
-    schema:privateSeriesReadSchema,scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_compensation_private_series_confirm",
-    description:"After explicit teacher approval only: terms creates prospective coach terms for one exact private recurrence root, archive removes only prospective terms, and post approves exactly one verified occurrence with reviewed root, revision, local taught day and amount. Review first, never infer legacy scope, reuse the exact payload and key on uncertain outcomes. No payment or participant charge.",
-    schema:privateSeriesWriteSchema,scope:"coach:write",readOnly:false,
-  },
-  {
-    name:"ccp_compensation_agreements_preview",
-    description:"Read-only deterministic expected coach compensation for verified completed canonical sessions, one group session counted once. Broad coach preview excludes lessons with their own active exact agreement or applicable frozen-group terms and refuses a potential private-series overlap until explicitly reviewed; previews do not alter posting authority. Never claim cash received or invoice issuance; fixed monthly agreements require full months.",
-    schema:compensationPreviewSchema,scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_finance_earning_summary",
-    description:"Read posted coaching earnings for one exact owned workplace, currency and inclusive frozen lesson dates, optionally one owned payer. Current applied receipts net of allocation reversals and outstanding amounts exclude unallocated receipts, forecasts, fixed-month salary, participant charges and invoices.",
-    schema:financeEarningSummarySchema,scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_finance_period_end_actuals",
-    description:"Read current settlement of posted obligations for one owned workplace and whole calendar month (monthStart is the first date), one currency and optional exact owned payer. Coaching earnings, fixed-period compensation and participant charges remain separate; neither unallocated receipts, forecast nor historic as-of settlement is included.",
-    schema:financePeriodEndActualsSchema,scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_finance_period_end_review",
-    description:"Find fixed monthly coach compensation that may need review for one owned workplace, whole calendar month, currency and optional exact owned payer. Read-only advisory discovery, not a posted amount or authorization to approve. Excludes already posted terms and flags archived payers. Occurrence earnings and participant charges are outside this review.",
-    schema:financePeriodEndReviewSchema,scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_finance_ledger_list",
@@ -1664,16 +1583,6 @@ const catalogue = [
     name:"ccp_workplaces_enrollments",
     description:"List nonarchived students’ current dated enrollments in one owned workplace, by its local day. Returns display name, stable IDs and period bounds only, sorted by name then student ID. Use the paged Students roster for very large rosters.",
     schema:z.object({workplaceId:uuid}).strict(),scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_credits_adjustment_preview",
-    description:"Inspect an exact teacher-owned purchased credit package, remaining entitlements, redemptions, adjustments, expiry, invoice payment status and funding. Never infer a cash refund or transfer from archival.",
-    schema:creditAdjustmentPreviewSchema,scope:"coach:read",readOnly:true,
-  },
-  {
-    name:"ccp_credits_adjustment_commit",
-    description:"Explicitly approve a credit grant, forfeiture, transfer between compatible owned paid packages, expiry extension, or refund entitlement backed by an independently recorded payment refund reversal. No cash is moved. Requires reason, exact package ID, expected credit balance, confirmed true and a durable unique retry ID. Call preview first; do not improvise finance evidence.",
-    schema:creditAdjustmentCommitSchema,scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_groups_create",
@@ -2481,44 +2390,6 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const a=args as Parameters<typeof federationManualRatingRecord>[2];
         return {data:await federationManualRatingRecord(db,teacherId,a)};
       }
-      case "ccp_compensation_agreements_list": {
-        const a=args as {workplaceId?:string;includeArchived?:boolean};
-        return {data:await compensationAgreementsList(db,teacherId,a)};
-      }
-      case "ccp_compensation_agreements_get": {
-        const a=args as {agreementId:string};
-        return {data:await compensationAgreementGet(db,teacherId,a.agreementId)};
-      }
-      case "ccp_compensation_agreements_create": {
-        const a=args as Parameters<typeof compensationAgreementCreate>[2];
-        return {data:await compensationAgreementCreate(db,teacherId,a)};
-      }
-      case "ccp_compensation_agreements_update": {
-        const a=args as Parameters<typeof compensationAgreementUpdate>[2];
-        return {data:await compensationAgreementUpdate(db,teacherId,a)};
-      }
-      case "ccp_compensation_completed_lessons":
-        return {data:await compensationCompletedLessons(db,teacherId,args as Parameters<typeof compensationCompletedLessons>[2])};
-      case "ccp_compensation_exact_sponsor_review":
-        return {data:await exactSponsorReview(db,teacherId,args as Parameters<typeof exactSponsorReview>[2])};
-      case "ccp_compensation_exact_sponsor_commit":
-        return {data:await exactSponsorCommit(db,args as Parameters<typeof exactSponsorCommit>[1])};
-      case "ccp_compensation_private_series_review":
-        return {data:await privateSeriesRead(db,teacherId,args as Parameters<typeof privateSeriesRead>[2])};
-      case "ccp_compensation_private_series_confirm":
-        return {data:await privateSeriesWrite(db,args as Parameters<typeof privateSeriesWrite>[1])};
-      case "ccp_compensation_agreements_preview": {
-        const a=args as Parameters<typeof compensationAgreementPreview>[2];
-        return {data:await compensationAgreementPreview(db,teacherId,a)};
-      }
-      case "ccp_finance_earning_summary": {
-        const input=args as Parameters<typeof financeEarningSummary>[1];
-        return {data:await financeEarningSummary(db,input)};
-      }
-      case "ccp_finance_period_end_actuals":
-        return {data:await financePeriodEndActuals(db,args as Parameters<typeof financePeriodEndActuals>[1])};
-      case "ccp_finance_period_end_review":
-        return {data:await financePeriodEndReview(db,teacherId,args as Parameters<typeof financePeriodEndReview>[2])};
       case "ccp_coaching_preview_context":
         return {data:await coachingSuccessorCall(db,"context.preview",args)};
       case "ccp_coaching_save_defaults":
@@ -2551,6 +2422,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await coachingSuccessorCall(db,"package.list",args)};
       case "ccp_coaching_finance_options":
         return {data:await coachingSuccessorCall(db,"finance.options",args)};
+      case "ccp_coaching_close_agreement_version":
+        return {data:await coachingSuccessorCall(db,"agreement.closeVersion",args)};
       case "ccp_coaching_save_agreement_version":
         return {data:await coachingSuccessorCall(db,"agreement.saveVersion",args)};
       case "ccp_coaching_preview_terms_review":
@@ -2563,6 +2436,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await coachingSuccessorCall(db,"coverage.preview",args)};
       case "ccp_coaching_commit_coverage":
         return {data:await coachingSuccessorCall(db,"coverage.commit",args)};
+      case "ccp_coaching_review_periods":
+        return {data:await coachingSuccessorCall(db,"period.review",args)};
       case "ccp_coaching_preview_period":
         return {data:await coachingSuccessorCall(db,"period.preview",args)};
       case "ccp_coaching_post_period":
@@ -3059,12 +2934,6 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       }
       case "ccp_workplaces_enrollments":
         return {data:await workplacesEnrollments(db,teacherId,(args as {workplaceId:string}).workplaceId)};
-      case "ccp_credits_adjustment_preview":
-        return {data:await teacherCreditAdjustmentPreview(db,teacherId,
-          args as Parameters<typeof teacherCreditAdjustmentPreview>[2])};
-      case "ccp_credits_adjustment_commit":
-        return {data:await teacherCreditAdjustmentCommit(db,teacherId,
-          args as Parameters<typeof teacherCreditAdjustmentCommit>[2])};
       case "ccp_workplaces_unenroll_preview": {
         const a=args as {workplaceId:string;studentId:string};
         return {data:await workplacesUnenrollPreview(db,teacherId,a.workplaceId,a.studentId)};
@@ -3288,8 +3157,6 @@ export async function runTool(db: SupabaseClient, teacherId: string,
     if (error instanceof PayerAssignmentError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof FederationError)
-      return {error:{code:error.code,message:error.message}};
-    if (error instanceof CompensationAgreementError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof SuccessorCommandError)
       return {error:{code:error.code,message:error.message}};

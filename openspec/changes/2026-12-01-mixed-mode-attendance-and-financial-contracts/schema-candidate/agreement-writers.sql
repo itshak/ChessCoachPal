@@ -159,3 +159,39 @@ $effective_agreement$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_effective_occurrence_agreement(uuid,uuid,uuid,public.coaching_agreement_role) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean) TO authenticated;
+
+
+CREATE FUNCTION public.ccp_coaching_close_agreement_version(
+ p_agreement uuid,p_version uuid,p_expected_revision bigint,p_ends_on date,p_reason text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $close_version$
+DECLARE t uuid:=auth.uid(); a public.compensation_agreements%ROWTYPE; v public.compensation_agreement_versions%ROWTYPE;
+ h text; prior jsonb; closure public.compensation_version_closures%ROWTYPE;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_expected_revision IS NULL OR p_expected_revision<1
+ OR p_ends_on IS NULL OR NOT isfinite(p_ends_on) OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN
+  RAISE EXCEPTION 'INVALID_AGREEMENT_CLOSURE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_array(p_agreement,p_version,p_expected_revision,p_ends_on,p_reason));
+ prior:=public.ccp_coaching_begin_command('coaching.agreement.closeVersion',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO a FROM public.compensation_agreements WHERE teacher_id=t AND id=p_agreement FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF a.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_AGREEMENT_REVISION' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=t AND agreement_id=a.id AND id=p_version;
+ IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_VERSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_ends_on<v.effective_from OR (v.effective_to IS NOT NULL AND p_ends_on>v.effective_to)
+ OR EXISTS(SELECT 1 FROM public.compensation_version_closures WHERE teacher_id=t AND version_id=v.id) THEN
+  RAISE EXCEPTION 'INVALID_AGREEMENT_CLOSURE' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t AND f.agreement_version_id=v.id AND f.period_end>p_ends_on)
+ OR EXISTS(SELECT 1 FROM public.participant_financial_decisions d JOIN public.teaching_sessions s ON s.teacher_id=d.teacher_id AND s.id=d.session_id
+  WHERE d.teacher_id=t AND d.agreement_version_id=v.id AND public.ccp_coaching_service_date(s)>p_ends_on)
+ OR EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots snap WHERE snap.teacher_id=t AND snap.version_id=v.id AND snap.service_on>p_ends_on) THEN
+  RAISE EXCEPTION 'AGREEMENT_CLOSURE_CONFLICTS_WITH_HISTORY' USING ERRCODE='23514'; END IF;
+ INSERT INTO public.compensation_version_closures(version_id,teacher_id,ends_on,reason,request_id)
+ VALUES(v.id,t,p_ends_on,btrim(p_reason),p_request) RETURNING * INTO closure;
+ UPDATE public.compensation_agreements SET revision=revision+1,updated_at=clock_timestamp() WHERE teacher_id=t AND id=a.id RETURNING * INTO a;
+ RETURN public.ccp_coaching_finish_command('coaching.agreement.closeVersion',p_request,h,
+  jsonb_build_object('agreementId',a.id,'revision',a.revision,'versionId',v.id,'endsOn',closure.ends_on,'reason',closure.reason));
+END;
+$close_version$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_close_agreement_version(uuid,uuid,bigint,date,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_close_agreement_version(uuid,uuid,bigint,date,text,uuid,boolean) TO authenticated;

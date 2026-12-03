@@ -75,8 +75,6 @@
         "ccp_material_links_update",
         "ccp_material_links_unlink_impact",
         "ccp_material_links_unlink",
-        "ccp_credits_adjustment_preview",
-        "ccp_credits_adjustment_commit",
         "ccp_students_lifecycle_preview",
         "ccp_students_lifecycle_commit",
         "ccp_lessons_archived_recovery_preview",
@@ -733,92 +731,6 @@
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
-      "path": "app/api/compensation-agreements/[id]/preview/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_agreements_preview"
-      ],
-      "explanation": "Approved and revisioned owner-scoped compensation terms and read-only expected earnings use the same domain schema and rules via website and named MCP operations. 8-student group time counts once; no external payment/invoice or inferred payer. Exact authenticated parity and negative tests in e2e/parity-compensation-agreements.spec.ts. Existing browser and MCP previews refuse possible coverage by separate private-series terms rather than counting those lessons at a broad rate. Frozen active group terms exclude otherwise applicable workplace projections; signed parity in e2e/parity-compensation-group-precedence.spec.ts.",
-      "evidenceTest": "e2e/parity-compensation-agreements.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/[id]/route.ts",
-      "methods": [
-        "GET",
-        "PATCH"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_agreements_get",
-        "ccp_compensation_agreements_update"
-      ],
-      "explanation": "Approved and revisioned owner-scoped compensation terms and read-only expected earnings use the same domain schema and rules via website and named MCP operations. 8-student group time counts once; no external payment/invoice or inferred payer. Exact authenticated parity and negative tests in e2e/parity-compensation-agreements.spec.ts. Existing browser/MCP reads and edits refuse protected private-series IDs.",
-      "evidenceTest": "e2e/parity-compensation-agreements.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/completed-lessons/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_completed_lessons"
-      ],
-      "explanation": "Owner-scoped completed lesson picker, one exact venue and local date, with no roster or notes. Exact scope approval and both live interfaces exercised by signed end-to-end evidence.",
-      "evidenceTest": "e2e/parity-compensation-exact-session.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/exact-sponsor/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_exact_sponsor_review",
-        "ccp_compensation_exact_sponsor_commit"
-      ],
-      "explanation": "Exact owned completed lesson, participant and active sponsor review, then guarded confirmed creation or archival with exact replay; separate from native posting and cash. Archival retains invoice and credit review.",
-      "evidenceTest": "e2e/parity-compensation-exact-sponsor.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/private-series/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_private_series_review",
-        "ccp_compensation_private_series_confirm"
-      ],
-      "explanation": "Owned private recurring roots, existing terms, earned occurrence review and explicit frozen-root approval. Browser and named MCP share exact DTOs, signed source and immutable retry; no invoices, credit or payments.",
-      "evidenceTest": "e2e/parity-compensation-private-series.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_agreements_list",
-        "ccp_compensation_agreements_create"
-      ],
-      "explanation": "Approved and revisioned owner-scoped compensation terms and read-only expected earnings use the same domain schema and rules via website and named MCP operations. 8-student group time counts once; no external payment/invoice or inferred payer. Exact authenticated parity and negative tests in e2e/parity-compensation-agreements.spec.ts. Existing browser/MCP list omits separately managed private-series rows while preserving explicit bounded pagination.",
-      "evidenceTest": "e2e/parity-compensation-agreements.spec.ts"
-    },
-    {
       "path": "app/api/contacts/[id]/links/route.ts",
       "methods": [
         "GET"
@@ -1022,19 +934,6 @@
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
     },
     {
-      "path": "app/api/finance-ledger/earnings-summary/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_finance_earning_summary"
-      ],
-      "explanation": "Authoritative posted coaching earnings, net applied receipts and outstanding balance for one owned venue, currency and frozen source-date range. Shared read only; no forecast or unallocated receipt inference.",
-      "evidenceTest": "e2e/parity-compensation-earnings-summary.spec.ts"
-    },
-    {
       "path": "app/api/finance-ledger/obligations/route.ts",
       "methods": [
         "POST"
@@ -1059,32 +958,6 @@
       ],
       "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
-    },
-    {
-      "path": "app/api/finance-ledger/period-end-actuals/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_finance_period_end_actuals"
-      ],
-      "explanation": "Read-only current settlement of exact posted obligations for one owned workplace, full source month and currency. Independent categories and no workplace cash claims.",
-      "evidenceTest": "e2e/parity-professional-period-end-actuals.spec.ts"
-    },
-    {
-      "path": "app/api/finance-ledger/period-end-review/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_finance_period_end_review"
-      ],
-      "explanation": "Bounded advisory fixed-period candidates for the exact workplace, month, currency and optional payer; no posting, authorization, forecast of lesson charges or complete accounting assertion. Same signed website and MCP contract.",
-      "evidenceTest": "e2e/parity-professional-period-end-review.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/reversals/route.ts",
@@ -2382,9 +2255,11 @@
         "ccp_coaching_list_packages",
         "ccp_coaching_finance_options",
         "ccp_coaching_invoice_choices",
-        "ccp_coaching_review_invoice_delivery"
+        "ccp_coaching_review_invoice_delivery",
+        "ccp_coaching_close_agreement_version",
+        "ccp_coaching_review_periods"
       ],
-      "explanation": "48 native commands share strict owner-JWT schemas and dispatch; full rendered UI and authenticated evidence remain required.",
+      "explanation": "Native agreement, credit, settlement and invoice commands share owner authorization and root schemas. Superseded compensation routes and credit adjustment commands removed. Acceptance remains partial.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],

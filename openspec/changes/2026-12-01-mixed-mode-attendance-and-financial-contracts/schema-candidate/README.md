@@ -258,3 +258,34 @@ portal financial reads, remaining legacy agreement/credit callers, defaults
 and calendar feed expansion, generated contracts and full regression tests
 remain outstanding. Existing predecessor tests are not disabled, and strict
 parity remains partial. No change to protected active baseline or freeze lock.
+
+### Removal of superseded compensation and credit application surfaces
+
+The 47088690838 candidate run reached COACHING_SUCCESSOR_TARGETED_ACCEPTANCE_OK,
+including synthetic redeemed-credit recovery and invoice delivery review.
+The application and Docker builds then failed two typed translation keys;
+both enum arrays now preserve literal types. Strict parity remained incomplete.
+
+Per ADR-0017, this batch deletes the previous compensation, sponsor and
+private-series services, six corresponding API routes, duplicate credit
+adjustment service and named/agent-v1 commands, and unused predecessor UI
+panels. The native agreement inventory, exact-session/series/group/learner
+scopes, saveVersion, terms review, occurrence/period posting, package and
+settlement commands are the sole replacement path for those operations.
+The prior earnings and monthly review endpoints and unused panels are also
+removed; native financial reads supply posted actuals, and a paginated
+native period discovery command uses the exact immutable evaluator used
+for posting. Blocked evidence is identified explicitly. Added reviewed
+version closure (without another version), guarded by history and revision,
+with a durable request receipt. The browser and MCP share its contract.
+
+The predecessor-only unit test requiring old-schema support is replaced
+with native scope/list/closure contract tests. SQL and delegated-browser/MCP
+regressions now include closure, stale/cross-owner rejection, fixed-period
+review, preview hash, posting and replay. Remaining predecessor E2E
+fixtures and pure-model tests still need replacement with equivalent
+successor acceptance (not compatibility support); existing gates remain
+enabled. Portal finance, provider refunds, defaults, calendar expansion,
+complete forecast and recurrence scenarios, exact generated types/object
+inventory, full green CI and one independently accepted schema freeze
+remain outstanding. No main, active schema lock or deployment change.

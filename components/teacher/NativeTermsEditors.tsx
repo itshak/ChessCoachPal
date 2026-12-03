@@ -74,6 +74,7 @@ export function NativeAgreementEditor({initialWorkplaceId}:{initialWorkplaceId?:
  const [catalog,setCatalog]=useState<Options>(empty),[page,setPage]=useState<Page<{agreements:Agreement[]}>>({agreements:[],total:0,offset:0,limit:pageSize});
  const [filter,setFilter]=useState(initialWorkplaceId??""),[offset,setOffset]=useState(0);
  const [editing,setEditing]=useState<Agreement|null>(null),[closePrevious,setClosePrevious]=useState("");
+ const [closing,setClosing]=useState<{agreement:Agreement;version:Version}|null>(null),[endsOn,setEndsOn]=useState(""),[closureReason,setClosureReason]=useState("");
  const [workplace,setWorkplace]=useState(initialWorkplaceId??""),[student,setStudent]=useState(""),[group,setGroup]=useState(""),[series,setSeries]=useState(""),[session,setSession]=useState("");
  const [role,setRole]=useState("coach_earning"),[model,setModel]=useState("coach_compensation"),[payer,setPayer]=useState("coach_counterparty"),[account,setAccount]=useState("");
  const [from,setFrom]=useState(""),[to,setTo]=useState(""),[periodStart,setPeriodStart]=useState(""),[periodEnd,setPeriodEnd]=useState("");
@@ -119,7 +120,14 @@ export function NativeAgreementEditor({initialWorkplaceId}:{initialWorkplaceId?:
  <Paging page={page} change={setOffset}/>
  {page.agreements.map(a=><article className="border border-border rounded-lg p-3 space-y-2" key={a.id}><div className="flex flex-wrap justify-between gap-2"><strong>{catalog.workplaces.find(w=>w.id===a.workplaceId)?.name??a.workplaceId} · {a.role.replaceAll("_"," ")} · v{a.revision}</strong><ArkButton disabled={cmd.busy||a.status!=="active"} onClick={()=>load(a)} className="text-primary underline">{t("newVersion")}</ArkButton></div>
  {a.studentId&&<p>{catalog.students.find(s=>s.id===a.studentId)?.name??a.studentId}</p>}{a.groupId&&<p>{catalog.groups.find(g=>g.id===a.groupId)?.name??a.groupId}</p>}{a.seriesId&&<p>{t("series")}: {a.seriesId}</p>}{a.sessionId&&<p>{t("session")}: {a.sessionId}</p>}
- {a.versions.map(v=><details key={v.id}><summary className="cursor-pointer text-sm">v{v.revision} · {v.model.replaceAll("_"," ")} · {v.effective_from} – {v.closedOn??v.effective_to??"∞"}</summary><div className="text-sm space-y-1 ps-3"><p>{t("payer")}: {catalog.accounts.find(x=>x.id===v.billing_account_id)?.display_name??v.payer_mode}</p>{v.components.map(c=><p key={c.id}>{c.kind.replaceAll("_"," ")} · {c.component_role} · {c.amount_minor===null?(c.rate_basis_points??0)/100+"%":formatMoney(c.amount_minor,v.currency)}</p>)}<p>{v.terms_note}</p></div></details>)}</article>)}
+ {a.versions.map(v=><details key={v.id}><summary className="cursor-pointer text-sm">v{v.revision} · {v.model.replaceAll("_"," ")} · {v.effective_from} – {v.closedOn??v.effective_to??"∞"}</summary><div className="text-sm space-y-1 ps-3"><p>{t("payer")}: {catalog.accounts.find(x=>x.id===v.billing_account_id)?.display_name??v.payer_mode}</p>{v.components.map(c=><p key={c.id}>{c.kind.replaceAll("_"," ")} · {c.component_role} · {c.amount_minor===null?(c.rate_basis_points??0)/100+"%":formatMoney(c.amount_minor,v.currency)}</p>)}<p>{v.terms_note}</p>{!v.closedOn&&<ArkButton type="button" disabled={cmd.busy||loading} onClick={()=>{setClosing({agreement:a,version:v});setEndsOn(v.effective_to??"");setClosureReason("");}}>{t("closeVersion")}</ArkButton>}</div></details>)}</article>)}
+ {closing&&<form className="space-y-3 border border-border rounded-lg p-3" onSubmit={async e=>{
+  e.preventDefault();
+  if(await cmd.submit("agreement.closeVersion",{agreementId:closing.agreement.id,versionId:closing.version.id,expectedRevision:closing.agreement.revision,endsOn,reason:closureReason},t("confirmClosure",{date:endsOn,revision:closing.version.revision}),refresh)){setClosing(null);setEditing(null);}
+ }}><h3 className="font-semibold">{t("closeVersion")} · v{closing.version.revision}</h3>
+ <Input label={t("to")} type="date" value={endsOn} onChange={setEndsOn} required/>
+ <label className="block text-sm">{t("reason")}<ArkTextarea className={field} value={closureReason} onChange={e=>setClosureReason(e.target.value)} minLength={8} maxLength={1000} required/></label>
+ <ArkButton className={primary} disabled={cmd.busy||loading||!endsOn||closureReason.trim().length<8}>{t("review")}</ArkButton> <ArkButton type="button" onClick={()=>setClosing(null)}>{t("cancel")}</ArkButton></form>}
  <form onSubmit={save} className="space-y-3 border-t border-border pt-4"><h3 className="font-semibold">{editing?t("newVersion"):t("newAgreement")}</h3>
  {editing&&<ArkButton type="button" onClick={()=>{setEditing(null);setClosePrevious("");setStudent("");setGroup("");setSeries("");setSession("");}}>{t("cancel")}</ArkButton>}
  <div className="grid sm:grid-cols-2 gap-3">

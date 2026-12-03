@@ -47,7 +47,7 @@ jobs:
           python "$candidate/assemble_successor.py" --draft
           git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
       - name: Verify successor shared command contracts
-        run: npm exec -- vitest run lib/server/coaching-successor-service.test.ts lib/server/teacher-billing-operations.test.ts lib/server/invoice-pdf-data.test.ts lib/server/invoice-contact-authorization.test.ts lib/server/canonical-calendar-service.test.ts lib/server/scheduling.test.ts lib/lesson-completion.test.ts
+        run: npm exec -- vitest run lib/server/coaching-successor-service.test.ts lib/server/compensation-series-bridge.test.ts lib/server/teacher-billing-operations.test.ts lib/server/invoice-pdf-data.test.ts lib/server/invoice-contact-authorization.test.ts lib/server/canonical-calendar-service.test.ts lib/server/scheduling.test.ts lib/lesson-completion.test.ts
       - name: Install browser for successor parity
         run: npm exec -- playwright install chromium
       - name: Install inactive successor in isolated fresh Supabase

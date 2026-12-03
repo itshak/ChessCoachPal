@@ -319,6 +319,33 @@ BEGIN
   RAISE EXCEPTION 'NATIVE_FINANCE_SELECTION_FAILED'; END IF;
 END;
 $native_credit$;
+DO $native_period$
+DECLARE w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000003';
+ payer uuid:='00000000-0000-4000-8000-000000000004'; first_on date:=(date_trunc('month',current_date::timestamp)-interval '1 month')::date;
+ last_on date:=(date_trunc('month',current_date::timestamp)-interval '1 day')::date; aid uuid; vid uuid; req uuid:=gen_random_uuid(); r jsonb; review jsonb; snap jsonb;
+BEGIN
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,st,NULL,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  first_on,NULL,NULL,NULL,'Synthetic fixed compensation',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','fixed_period','role','standalone','eligibility','all_qualifying','amountMinor',42000,'periodCadence','calendar_month','extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ aid:=(r->'agreement'->>'id')::uuid;vid:=(r->'version'->>'id')::uuid;
+ review:=public.ccp_coaching_review_periods(w,first_on,last_on,'USD',payer,0,30);
+ snap:=public.ccp_coaching_preview_period(vid,NULL,NULL,first_on,last_on);
+ IF (review->>'total')::int IS DISTINCT FROM 1 OR review->'items'->0->>'previewHash' IS DISTINCT FROM snap->>'previewHash'
+ OR (review->'items'->0->>'amountMinor')::bigint IS DISTINCT FROM 42000 THEN RAISE EXCEPTION 'PERIOD_REVIEW_MISMATCH: %',review; END IF;
+ PERFORM public.ccp_coaching_post_period(vid,NULL,NULL,first_on,last_on,snap->>'previewHash',gen_random_uuid(),true);
+ IF (public.ccp_coaching_review_periods(w,first_on,last_on,'USD',payer,0,30)->>'total')::int IS DISTINCT FROM 0 THEN
+  RAISE EXCEPTION 'POSTED_PERIOD_REVIEWED_TWICE'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_close_agreement_version(aid,vid,1,last_on-1,'Synthetic conflicting closure',gen_random_uuid(),true);
+  RAISE EXCEPTION 'HISTORY_ERASING_CLOSURE_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ r:=public.ccp_coaching_close_agreement_version(aid,vid,1,last_on,'Synthetic reviewed closure',req,true);
+ IF (r->>'revision')::int IS DISTINCT FROM 2 OR r->>'endsOn' IS DISTINCT FROM last_on::text THEN RAISE EXCEPTION 'CLOSURE_FAILED'; END IF;
+ IF (public.ccp_coaching_close_agreement_version(aid,vid,1,last_on,'Synthetic reviewed closure',req,true)->>'replayed')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'CLOSURE_REPLAY_FAILED'; END IF;
+END;
+$native_period$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

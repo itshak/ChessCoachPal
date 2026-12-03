@@ -43,11 +43,11 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
    "series.materialize":"ccp_coaching_materialize_occurrence","series.changeOccurrence":"ccp_coaching_change_occurrence",
    "series.revokeCancellation":"ccp_coaching_revoke_cancelled_occurrence","series.split":"ccp_coaching_split_series",
-   "makeup.create":"ccp_coaching_create_makeup","agreement.saveVersion":"ccp_coaching_save_agreement_version",
+   "makeup.create":"ccp_coaching_create_makeup","agreement.saveVersion":"ccp_coaching_save_agreement_version","agreement.closeVersion":"ccp_coaching_close_agreement_version",
    "terms.preview":"ccp_coaching_preview_terms_review","terms.commit":"ccp_coaching_commit_terms_review",
    "occurrence.preview":"ccp_coaching_preview_occurrence","occurrence.post":"ccp_finance_obligation_approve",
    "coverage.preview":"ccp_coaching_preview_coverage","coverage.commit":"ccp_coaching_commit_coverage",
-   "period.preview":"ccp_coaching_preview_period","period.post":"ccp_coaching_post_period","revenue.record":"ccp_coaching_record_revenue_evidence",
+   "period.review":"ccp_coaching_review_periods","period.preview":"ccp_coaching_preview_period","period.post":"ccp_coaching_post_period","revenue.record":"ccp_coaching_record_revenue_evidence",
    "receipt.record":"ccp_finance_payment_record","receipt.allocate":"ccp_finance_allocation_record","finance.reverse":"ccp_finance_reversal_record",
    "finance.read":"ccp_coaching_obligation_read","package.preview":"ccp_coaching_credit_preview","package.create":"ccp_coaching_create_credit_package",
    "package.adjust":"ccp_coaching_adjust_package","package.transfer":"ccp_coaching_transfer_package_units","package.refund":"ccp_coaching_record_package_refund",
@@ -58,7 +58,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(48);
+  expect(Object.keys(map)).toHaveLength(50);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -141,7 +141,17 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const correction={kind:"allocation_reversal",targetId:applied.allocation.id,amountMinor:500,reason:"Synthetic allocation correction",...key()};
   expect(await web("finance.reverse",correction,201,"/api/finance-ledger/reversals")).toMatchObject({replayed:false});
   expect(await mcp("finance.reverse",correction)).toMatchObject({replayed:true});
+  const close={agreementId:terms.agreement.id,versionId:terms.version.id,expectedRevision:1,endsOn:day,reason:"Synthetic reviewed closure",...key()};
+  expect(await web("agreement.closeVersion",close)).toMatchObject({revision:2,endsOn:day,replayed:false});
+  expect(await mcp("agreement.closeVersion",close)).toMatchObject({revision:2,replayed:true});
+  expect((await foreign(map["agreement.closeVersion"],{...close,idempotencyKey:randomUUID()})).error?.code).toBe("42501");
+  expect(await web("agreement.list",{workplaceId,agreementId:terms.agreement.id,offset:0,limit:30})).toMatchObject({agreements:[{revision:2,versions:[{closedOn:day}]}]});
   const scope={workplaceId,from:day,to:new Date().toISOString().slice(0,10),currency:"USD",billingAccountId};
+  const periodReview={workplaceId,periodStart:day,periodEnd:scope.to,currency:"USD",billingAccountId,offset:0,limit:30};
+  const periods=await web("period.review",periodReview);
+  expect(await mcp("period.review",periodReview)).toEqual(periods);
+  expect(periods).toMatchObject({total:0,items:[]});
+  expect((await foreign(map["period.review"],periodReview)).error?.code).toBe("42501");
   const totals=await web("finance.read",scope);
   expect(await mcp("finance.read",scope)).toEqual(totals);
   expect(totals.totals).toMatchObject({grossPostedMinor:6000,netAllocatedMinor:2000,outstandingMinor:4000});
@@ -183,7 +193,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const readOnly=await delegatedTool(await readonlyContext.newPage(),request,"coach:read",teacher);
   const visible=(await readOnly.listTools()).map(x=>x.name);
   for(const operation of Object.keys(map)){
-   const isRead=operation.endsWith(".preview")||operation.endsWith(".list")||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
+   const isRead=operation.endsWith(".preview")||operation.endsWith(".list")||operation==="period.review"||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
    expect(visible.includes(map[operation]),operation).toBe(isRead);
   }
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();

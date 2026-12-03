@@ -128,6 +128,7 @@ export const successorCommands={
  "agreement.list":command("ccp_coaching_list_agreements",true,{workplaceId:f("p_workplace",nullableId),agreementId:f("p_agreement",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "package.list":command("ccp_coaching_list_packages",true,{studentId:f("p_student",nullableId),workplaceId:f("p_workplace",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "finance.options":command("ccp_coaching_finance_options",true,{workplaceId:f("p_workplace",nullableId),studentId:f("p_student",nullableId)}),
+ "agreement.closeVersion":command("ccp_coaching_close_agreement_version",false,{agreementId:f("p_agreement",id),versionId:f("p_version",id),expectedRevision:f("p_expected_revision",rev),endsOn:f("p_ends_on",day),reason:f("p_reason",reason),...req}),
  "agreement.saveVersion":command("ccp_coaching_save_agreement_version",false,{
  agreementId:f("p_agreement",nullableId),expectedRevision:f("p_expected_revision",nonnegative),...who,seriesId:f("p_series",nullableId),sessionId:f("p_session",nullableId),
  role:f("p_role",role),payerMode:f("p_payer_mode",z.enum(["assignment","coach_counterparty","exact","collective","none"])),billingAccountId:f("p_account",nullableId),currency:account.currency,
@@ -141,6 +142,7 @@ export const successorCommands={
  "occurrence.post":command("ccp_coaching_post_occurrence",false,{...occurred,...expected}),
  "coverage.preview":command("ccp_coaching_preview_coverage",true,cover),
  "coverage.commit":command("ccp_coaching_commit_coverage",false,{...cover,...expected}),
+ "period.review":command("ccp_coaching_review_periods",true,{workplaceId:who.workplaceId,...range,currency:account.currency,billingAccountId:f("p_account",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "period.preview":command("ccp_coaching_preview_period",true,termPeriod),
  "period.post":command("ccp_coaching_post_period",false,{...termPeriod,...expected}),
  "revenue.record":command("ccp_coaching_record_revenue_evidence",false,{componentId:f("p_component",id),...range,allocationId:f("p_allocation",nullableId),externalReference:f("p_external_reference",z.string().max(240).nullable()),amountMinor:f("p_amount_minor",positive.nullable()),note:f("p_note",note),...req}),

@@ -19,7 +19,8 @@ type Ledger={obligations:Obligation[];receivedPayments:Payment[];allocations:All
  workplaces:(Choice&{currency:string})[];participants:{session_id:string;student_id:string}[];
  terms:Terms[];components:Component[];limitPerCategory:number};
 type Account={id:string;displayName:string;status:string};
-type Action="approve"|"period"|"payment"|"allocate"|"reverse"|"report";
+type Action="approve"|"period"|"periodReview"|"payment"|"allocate"|"reverse"|"report";
+type PeriodReview={total:number;offset:number;limit:number;items:{versionId:string;agreementId:string;revision:number;billingAccountId:string;groupId:string|null;status:string;blockedReason:string|null;amountMinor:number|null;previewHash:string|null}[]};
 type Preview={previewHash:string;amountMinor:number;currency:string;accountId:string|null;
  components:Array<{componentId:string;kind:string;unroundedMinor:number}>;
  actualMinutes?:number;serviceOn?:string;periodStart?:string;periodEnd?:string;billable?:boolean};
@@ -48,6 +49,7 @@ export function NativeFinanceLedgerPanel(){
  const [kind,setKind]=useState("allocation_reversal"),[targetId,setTargetId]=useState(""),[reason,setReason]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [review,setReview]=useState<{key:string;preview:Preview}|null>(null);
+ const [periodReview,setPeriodReview]=useState<{key:string;value:PeriodReview}|null>(null);
  const [reportResult,setReport]=useState<{key:string;value:Report}|null>(null);
  const retry=useRef<{payload:string;request:string}|null>(null);
  async function refresh(){
@@ -69,15 +71,23 @@ export function NativeFinanceLedgerPanel(){
  const reviewInput=action==="period"?period:occurrence;
  const reviewKey=JSON.stringify({action,input:reviewInput});
  const activeReview=review?.key===reviewKey?review.preview:null;
- function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);retry.current=null;}
+ function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setPeriodReview(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);retry.current=null;}
  function requestKey(payload:unknown){
   const encoded=JSON.stringify(payload);
   if(retry.current?.payload!==encoded)retry.current={payload:encoded,request:crypto.randomUUID()};
   return retry.current.request;
  }
+ const periodScope={workplaceId,periodStart:from,periodEnd:to,currency,billingAccountId:accountId||null};
+ const periodKey=JSON.stringify(periodScope),reviewPage=periodReview?.key===periodKey?periodReview.value:null;
+ async function loadPeriods(offset=0){
+  setBusy(true);setError("");
+  try{setPeriodReview({key:periodKey,value:await post<PeriodReview>("/api/coaching/period.review",{...periodScope,offset,limit:30})});}
+  catch(e){setError(apiError(e,t("loadFailed")));}finally{setBusy(false);}
+ }
  async function submit(event:FormEvent){
   event.preventDefault();setError("");setNotice("");setBusy(true);
   try{
+   if(action==="periodReview"){await loadPeriods();return;}
    if(action==="report"){
     const filters={workplaceId,from,to,currency,billingAccountId:accountId||null};
     setReport({key:JSON.stringify(filters),value:await post<Report>("/api/coaching/finance.read",filters)});
@@ -118,7 +128,7 @@ export function NativeFinanceLedgerPanel(){
   <form onSubmit={submit} className="space-y-3">
    <label className="block text-sm">{t("action")}
     <ArkSelect className={field} value={action} onChange={e=>changeAction(e.target.value as Action)}>
-     <option value="approve">{t("approve")}</option><option value="period">{t("approvePeriod")}</option>
+     <option value="approve">{t("approve")}</option><option value="period">{t("approvePeriod")}</option><option value="periodReview">{t("reviewPeriods")}</option>
      <option value="payment">{t("payment")}</option><option value="allocate">{t("allocate")}</option>
      <option value="reverse">{t("reverse")}</option><option value="report">{t("report")}</option>
     </ArkSelect>
@@ -157,12 +167,12 @@ export function NativeFinanceLedgerPanel(){
      <label className="block text-sm">{t("group")}<ArkSelect className={field} value={groupId} onChange={e=>{setGroupId(e.target.value);setStudentId("");}}><option value="">{t("select")}</option>{ledger.groups.filter(g=>g.workplace_id===version.workplace_id).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</ArkSelect></label>
     </>}
    </>}
-   {action==="report"&&<label className="block text-sm">{t("workplace")}<ArkSelect required className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);setCurrency(ledger.workplaces.find(w=>w.id===e.target.value)?.currency??currency);}}><option value="">{t("select")}</option>{ledger.workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</ArkSelect></label>}
-   {(action==="period"||action==="report")&&<div className="grid gap-3 sm:grid-cols-2">
+   {(action==="report"||action==="periodReview")&&<label className="block text-sm">{t("workplace")}<ArkSelect required className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);setCurrency(ledger.workplaces.find(w=>w.id===e.target.value)?.currency??currency);}}><option value="">{t("select")}</option>{ledger.workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</ArkSelect></label>}
+   {(action==="period"||action==="report"||action==="periodReview")&&<div className="grid gap-3 sm:grid-cols-2">
     <label className="text-sm">{t("from")}<ArkInput required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
     <label className="text-sm">{t("to")}<ArkInput required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
    </div>}
-   {(action==="payment"||action==="report")&&<>
+   {(action==="payment"||action==="report"||action==="periodReview")&&<>
     <label className="block text-sm">{t("account")}
      <ArkSelect required={action==="payment"} className={field} value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">{action==="report"?t("allAccounts"):t("select")}</option>{accounts.map(x=><option key={x.id} value={x.id}>{x.displayName}</option>)}</ArkSelect>
     </label>
@@ -195,9 +205,18 @@ export function NativeFinanceLedgerPanel(){
     {activeReview.components.map(c=><div key={c.componentId} className="flex justify-between gap-2 text-sm"><span>{c.kind}</span><span>{formatMoney(Math.round(c.unroundedMinor),activeReview.currency)}</span></div>)}
    </section>}
    <ArkButton disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">
-    {action==="report"?t("report"):(action==="approve"||action==="period")&&!activeReview?t("preview"):t("confirmAction")}
+    {action==="report"?t("report"):action==="periodReview"?t("reviewPeriods"):(action==="approve"||action==="period")&&!activeReview?t("preview"):t("confirmAction")}
    </ArkButton>
   </form>
+  {reviewPage&&action==="periodReview"&&<section aria-label={t("reviewPeriods")} className="rounded-lg border border-border p-3 space-y-3">
+   <p className="text-sm">{t("reviewPeriodCount",{count:reviewPage.total})}</p>
+   {reviewPage.items.map(item=><article key={item.versionId} className="border-b border-border py-2 space-y-1">
+    <p>{accounts.find(a=>a.id===item.billingAccountId)?.displayName??item.billingAccountId} · v{item.revision}</p>
+    <p className="text-sm">{item.amountMinor===null?t("periodBlocked")+": "+item.blockedReason:formatMoney(item.amountMinor,currency)}</p>
+    {item.previewHash&&<ArkButton type="button" disabled={busy} onClick={()=>{changeAction("period");setVersionId(item.versionId);setGroupId(item.groupId??"");}}>{t("preview")}</ArkButton>}
+   </article>)}
+   <div className="flex gap-2"><ArkButton type="button" disabled={busy||reviewPage.offset===0} onClick={()=>void loadPeriods(Math.max(0,reviewPage.offset-30))}>{t("previousPage")}</ArkButton><ArkButton type="button" disabled={busy||reviewPage.offset+reviewPage.limit>=reviewPage.total} onClick={()=>void loadPeriods(reviewPage.offset+30)}>{t("nextPage")}</ArkButton></div>
+  </section>}
   {report&&action==="report"&&<section aria-label={t("report")} className="space-y-2 rounded-lg border border-border p-3">
    {[...report.categories,{kind:"total" as const,...report.totals}].map(row=><div key={row.kind} className="border-b border-border py-2">
     <h3 className="font-medium">{t(`category.${row.kind}` as const)}</h3>

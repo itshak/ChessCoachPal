@@ -47,7 +47,7 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
  const signature=JSON.stringify([account,currency,from,to,recipe]),active=review?.key===signature?review.source:null;
  return <details className="border border-border rounded-lg p-3"><summary className="cursor-pointer font-medium">{t("source")}</summary><div className="space-y-2 pt-2">
  <p className="text-xs text-muted">{t("sourceIntro")}</p>
- <Select label={t("kind")} value={kind} onChange={v=>{setKind(v);setStudent("");setGroup("");setExtras("");setReview(null);}} items={["occurrence","coverage","period"].map(id=>({id,label:t(id)}))}/>
+ <Select label={t("kind")} value={kind} onChange={v=>{setKind(v);setStudent("");setGroup("");setExtras("");setReview(null);}} items={(["occurrence","coverage","period"] as const).map(id=>({id,label:t(id)}))}/>
  {kind!=="period"&&<Input label={t("sessionId")} value={session} onChange={setSession}/>}
  {kind==="occurrence"&&<Select label={t("role")} value={role} onChange={setRole} items={[{id:"coach_earning",label:t("coach")},{id:"participant_charge",label:t("learner")}]} />}
  {(kind!=="occurrence"||role==="participant_charge")&&<Input label={t("studentId")} value={student} onChange={setStudent}/>}
@@ -127,7 +127,7 @@ export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot
  {snap.status!=="void"&&snap.previewOutstandingMinor>0&&<form className={panel} onSubmit={payment}><h2 className="font-semibold">{t("payment")}</h2><p className="text-sm text-muted">{t("paymentIntro")}</p>
  {lines.filter(l=>l.available>0).map(l=><Input key={l.lineId} label={l.label+" · "+t("outstanding")+" "+formatMoney(l.available,snap.currency)} value={allocations[l.lineId]??""} onChange={v=>setAllocations(old=>({...old,[l.lineId]:v}))} type="number" min={0} max={l.available}/>)}
  <Input label={t("received")} value={received} onChange={setReceived} type="datetime-local" required/>
- <Select label={t("method")} value={method} onChange={v=>{setMethod(v);setMethodLabel("");}} items={["bank_transfer","cash","card","wallet","other"].map(id=>({id,label:t(id)}))}/>
+ <Select label={t("method")} value={method} onChange={v=>{setMethod(v);setMethodLabel("");}} items={(["bank_transfer","cash","card","wallet","other"] as const).map(id=>({id,label:t(id)}))}/>
  <Input label={t("methodLabel")} value={methodLabel} onChange={setMethodLabel} required={method==="wallet"||method==="other"}/>
  <Input label={t("reference")} value={reference} onChange={setReference}/><Input label={t("notes")} value={note} onChange={setNote}/>
  <p>{t("allocated")}: {formatMoney(amount,snap.currency)}</p><ArkButton className={primary} disabled={a.busy||!received||amount<=0||!Number.isSafeInteger(amount)}>{t("reviewPayment")}</ArkButton></form>}

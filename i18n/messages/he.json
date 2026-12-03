@@ -3643,6 +3643,8 @@
     "confirmCheckout": "ליצור קישור Stripe בסך {amount}? פעולה זו אינה מחייבת כרטיס."
   },
   "nativeTerms": {
+    "closeVersion": "סיום תוקף גרסת תנאים",
+    "confirmClosure": "לסיים גרסה {revision} בתאריך {date}? ראיות כספיות וראיות הוראה קיימות נשמרות ללא שינוי.",
     "agreements": "תנאי תגמול וחיוב",
     "agreementIntro": "הגדירו הכנסות מאמן וחיובים לתלמידים בנפרד. שינוי תנאים יוצר גרסה מתוארכת ואינו משנה היסטוריית שיעורים.",
     "packages": "חבילות ששולמו מראש",
@@ -3725,6 +3727,11 @@
     "preview": "תצוגה מקדימה"
   },
   "nativeFinance": {
+    "reviewPeriods": "איתור תגמול תקופתי שטרם נרשם",
+    "reviewPeriodCount": "{count} גרסאות תנאים מתאימות",
+    "periodBlocked": "נדרשת בדיקת ראיות או היקף",
+    "previousPage": "הקודם",
+    "nextPage": "הבא",
     "approvePeriod": "סקירת שכר לתקופה",
     "report": "יתרות כספיות רשומות",
     "completedLesson": "שיעור שהושלם או בוטל",
