@@ -130,19 +130,31 @@ export async function groupsMembers(db: Db, teacherId: string, groupId: string) 
 // The composite session-to-venue foreign key returns one related object.
 type SessionDiscoveryRow=Pick<Database["public"]["Tables"]["teaching_sessions"]["Row"],
   "id"|"title"|"starts_at"|"duration_minutes"|"lesson_note"|"status"|
-  "workplace_id"|"group_id"|"student_id"|"local_timezone"|"updated_at"> & {venue:{timezone:string}|null;actual_starts_at:string|null;actual_duration_minutes:number|null;planned_location:unknown;actual_location:unknown};
+  "workplace_id"|"group_id"|"student_id"|"local_timezone"|"updated_at"|
+  "actual_starts_at"|"actual_duration_minutes"|"planned_location"|"actual_location"|
+  "actual_start_origin"|"actual_duration_origin"|"actual_location_origin"|
+  "planned_location_source"|"planned_location_source_id"|"planned_location_source_revision"|
+  "planned_duration_source"|"planned_duration_source_id"|"planned_duration_source_revision"|
+  "source_series_id"|"slot_id"|"slot_occurrence_date"|"roster_mode"|"makeup_for_session_id"|"makeup_for_student_id"> & {venue:{timezone:string}|null};
+
+const sessionDiscoveryColumns="id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
+ "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,"+
+ "actual_start_origin,actual_duration_origin,actual_location_origin,"+
+ "planned_location_source,planned_location_source_id,planned_location_source_revision,"+
+ "planned_duration_source,planned_duration_source_id,planned_duration_source_revision,"+
+ "source_series_id,slot_id,slot_occurrence_date,roster_mode,makeup_for_session_id,makeup_for_student_id,"+
+ "venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)";
 
 /** Exact owned lesson record, shared by the browser inspector and MCP. */
 export async function sessionsDetails(db:Db,teacherId:string,sessionId:string){
  const {data,error}=await db.from("teaching_sessions")
-  .select("id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
-   "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)")
+  .select(sessionDiscoveryColumns)
   .eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle()
   .overrideTypes<(SessionDiscoveryRow & {updated_at:string})|null,{merge:false}>();
  if(error)throw new CoachError("DATABASE_ERROR",500,"Lesson lookup failed");
  if(!data)return null;
  const {local_timezone,venue,...session}=data;
- return {...session,sessionTimeZone:local_timezone||venue?.timezone||"UTC",
+ return {...session,revision:session.updated_at,sessionTimeZone:local_timezone||venue?.timezone||"UTC",
   participants:await sessionsParticipants(db,teacherId,sessionId)};
 }
 
@@ -153,8 +165,7 @@ export async function sessionsList(db: Db, teacherId: string, workplaceId?:strin
     if(!owned.data)throw notFound();
   }
   let query=db.from("teaching_sessions")
-    .select("id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
-     "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)")
+    .select(sessionDiscoveryColumns)
     .eq("teacher_id", teacherId)
     .order("starts_at", { ascending: false })
     .order("id", { ascending: true }).limit(100);
@@ -162,7 +173,7 @@ export async function sessionsList(db: Db, teacherId: string, workplaceId?:strin
   const {data,error}=await query.overrideTypes<SessionDiscoveryRow[],{merge:false}>();
   if (error) throw problem();
   const sessions=(data??[]).map(({local_timezone,venue,...session})=>({
-    ...session,sessionTimeZone:local_timezone||venue?.timezone||"UTC",
+    ...session,revision:session.updated_at,sessionTimeZone:local_timezone||venue?.timezone||"UTC",
   }));
   const studentIds=[...new Set(sessions.flatMap(session=>session.student_id?[session.student_id]:[]))];
   if(!studentIds.length)return sessions.map(session=>({...session,studentArchived:null}));
