@@ -11,6 +11,8 @@ on:
       - 'docker-compose.infrastructure.yml'
       - 'scripts/*component*.py'
       - 'scripts/rehearse-independent-runtime.sh'
+      - 'scripts/*runtime-test-schema.sh'
+      - 'openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/**'
       - 'package*.json'
       - '.github/workflows/independent-runtime.yml'
   workflow_dispatch:
@@ -24,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
+      CCP_RUNTIME_SCHEMA: ${{ (github.head_ref || github.ref_name) == 'construction/2026-12-03-coaching-schema-successor' && 'successor' || 'baseline' }}
+      CCP_SUCCESSOR_BROWSER_TEST: ${{ (github.head_ref || github.ref_name) == 'construction/2026-12-03-coaching-schema-successor' && '1' || '0' }}
       CCP_INDEPENDENT_RUNTIME_E2E: "1"
       MCP_PUBLIC_ORIGIN: http://localhost:3000
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
@@ -57,8 +61,7 @@ jobs:
       - name: Disposable Supabase
         run: |
           set -euo pipefail
-          supabase start
-          supabase db reset --yes
+          bash scripts/start-runtime-test-schema.sh
           eval "$(supabase status -o env)"
           token_key="$(openssl rand -hex 32)"
           session_key="$(openssl rand -hex 32)"
@@ -72,6 +75,8 @@ jobs:
             echo "TOKEN_ENCRYPTION_KEY=$token_key"
             echo "MCP_SESSION_ENCRYPTION_KEY=$session_key"
           } >> "$GITHUB_ENV"
+      - name: Verify exact runtime schema contract
+        run: bash scripts/check-runtime-test-schema.sh
       - name: Build isolated test images (no registry push)
         run: |
           docker build -f Dockerfile -t ccp-independent-ci-web --build-arg SOURCE_COMMIT="$GITHUB_SHA" \
@@ -128,6 +133,9 @@ jobs:
             e2e/parity-daily-lesson-close.spec.ts e2e/parity-material-library.spec.ts \
             e2e/canonical-finance-website-mcp.spec.ts e2e/parity-multilingual-oauth-consent.spec.ts \
             e2e/parity-professional-learner-report-preview.spec.ts
+      - name: Signed successor business contracts through independent runtimes
+        if: env.CCP_RUNTIME_SCHEMA == 'successor'
+        run: npx playwright test e2e/parity-coaching-successor.spec.ts e2e/parity-successor-capture.spec.ts
       - name: Actual application outage isolation
         run: npx playwright test --config services/mcp/e2e/playwright.config.ts outage.spec.ts
       - name: Stop only synthetic test containers

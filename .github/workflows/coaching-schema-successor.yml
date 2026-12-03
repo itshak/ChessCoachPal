@@ -50,6 +50,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: 3.0.0
+      - name: Verify disposable runtime provisioning guards
+        run: python3 scripts/test-runtime-test-schema.py
       - name: Verify deterministic source assembly
         run: |
           set -euo pipefail
