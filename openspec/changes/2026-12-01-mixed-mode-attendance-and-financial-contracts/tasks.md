@@ -6,6 +6,8 @@
 - [ ] Complete keep/replace/drop/add field-level inventory, exact physical schema and API/RPC caller crosswalk against [source-review.md](source-review.md). Inspect actual constraints, source locks, catalog/type gaps and all direct/indirect consumers.
 - [ ] Resolve all design review decisions in [design.md](design.md) and [schema-review.md](schema-review.md), including revenue-share basis, hybrid extras, location/default shape, group recurrence, periods, native invoice projection and package funding/units/refund/corrections. Obtain design approval.
 
+- [ ] Apply [implementation handoff](IMPLEMENTATION_HANDOFF.md) sections A–G: dated group membership, read-only future calendar, immutable material content and issued billing document revisions, independent coach work, contractual periods, bounded liability/coverage portions and currency/effective-date/provenance invariants. Record exact physical choices and regressions before continuing dependent feature work.
+
 ## 1. All schema changes together — no partial testing or feature implementation
 
 - [ ] Build complete one-baseline target: typed workplace/group/student/context/series defaults, planned and actual session timing/location/delivery, canonical group recurrence, per-participant delivery/duration, audit/receipt and cancellation snapshots.

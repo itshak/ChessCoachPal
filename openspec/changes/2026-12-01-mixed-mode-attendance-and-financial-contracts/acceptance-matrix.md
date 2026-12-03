@@ -29,3 +29,7 @@ Each row needs direct SQL/RPC invariants where relevant, shared-service tests an
 | Backup/export/import, erasure, restore | Exact final-format synthetic round trip including all new snapshots/receipts/units, no false funding/consent, fresh target only, independently verified catalog and object restoration. |
 | EN/HE/RU, responsive forms and MCP workflow | Same root schema, forwarding, readback, bounded errors and idempotency; keyboard and RTL; unknown values clear. |
 | Exact final schema freeze | One baseline and manifest, type/crosswalk completeness, protected-base permit binds old/new locks, required exact integrated workflows green; source approval distinct from live reset. |
+
+## December 3 accepted architecture continuation
+
+Additional binding cases are in [Implementation handoff](IMPLEMENTATION_HANDOFF.md) A–G and [Pre-freeze architecture review](pre-freeze-architecture-review.md). Test all of them, including real calendar view followed by next-week recurrence editing, group membership intervals and rejoin, exact material version, original issued document versus current balance, partial month and rate-version boundaries, zero-attendance verified instructor work, explicit subsidy split and reconciled package portions, currency exponents, effective dates and provenance. Previous regression scenarios remain in scope.

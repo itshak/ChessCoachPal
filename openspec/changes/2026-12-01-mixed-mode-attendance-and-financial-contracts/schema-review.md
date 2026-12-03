@@ -4,6 +4,8 @@
 
 **December 3 review checkpoint:** [Pre-freeze architecture review](pre-freeze-architecture-review.md) identifies concrete unresolved target-design issues. Resolve and record these in the single coordinated design before continuing schema-dependent implementation or authorizing an exact successor. This is not a permit.
 
+**Owner-accepted continuation:** [Implementation handoff](IMPLEMENTATION_HANDOFF.md) records the concrete target choices and implementation mandate, including bounded split liabilities and explicit package coverage. Apply it in this same coordinated successor. Exact-source approval is still separate.
+
 ## Required physical design sign-off
 
 One schema authority must inventory every affected relation, view, trigger, function, ACL, RLS policy, index, generated type, backup/restore/erasure path and caller from the then-current base. Classify each object/field as keep, replace, drop or add; map every agreed persisted requirement to one authoritative relation. Review all remaining active proposals and in-flight schema successors for conflicts. Produce exact proposed types, nullability, defaults, checked enum/shape constraints, owner-leading indexes, FK/action semantics, effective dates, versioning, cancellation and financial source uniqueness, lock order, audit, replay/receipt and privacy rules. Include type-level and database-level field inventory. No speculative duplicate ledger, location catalog or generic expression engine.
