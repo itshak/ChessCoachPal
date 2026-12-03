@@ -1,5 +1,13 @@
 # ChessCoachPal — mandatory coding-agent instructions
 
+## Mandatory development host — aiserver only
+
+**All ChessCoachPal development must run on `aiserver`.** This applies to every agent, subagent, session and development task, including repository checkouts, source editing, dependency installation, code generation, builds, tests, debugging and disposable databases. Use an isolated, non-production checkout and isolated development resources on aiserver. Verify the target hostname before executing any command. GitHub may be used for source control, review and hosted CI; GitHub Actions may execute the repository's configured verification workflows.
+
+**Never use the owner's Mac (including Aisbook-Pro.local) or any other personal computer for development.** Do not browse its filesystem, clone repositories, install dependencies, run commands or tests, or use Remote Desktop Commander against it. Do not fall back to another machine, local sandbox or personal device if aiserver access is unavailable or insufficient. Stop the affected work and report the specific blocker instead; only an explicit new instruction from the owner can authorize a one-off exception, and that exception does not change this standing rule.
+
+Keep development separate from live Coolify services, production volumes, credentials and databases. Do not change the running deployment until the required release and cutover checks pass.
+
 ChessCoachPal is **MCP/Plugin-first**; the website is a secondary viewer/editor and trusted sensitive-credential/approval surface. The current student, teaching, financial and material domain model MUST be shared by both interfaces. Follow [ADR-0003](docs/adr/0003-mcp-website-business-parity.md) and [ADR-0007](docs/adr/0007-mcp-supabase-contract-and-release-evidence.md).
 
 **Schema frozen (ADR-0019, 2026-11-22):** [consolidated final schema and Freemium OpenSpec](openspec/changes/archive/2026-11-21-consolidate-final-preproduction-saas-schema/proposal.md) completed the planned preproduction SQL, TypeScript, access and regression work. [The checked-in lock](scripts/schema-freeze-lock.json) protects the canonical baseline and manifest; unexpected schema needs must follow ADR-0019 change control. The older 2026-11-19 schema freeze was superseded *without being completed*. Downstream active proposals own functionality only; do not independently add DDL. See [the historical source crosswalk](docs/FINAL_SCHEMA_REQUIREMENTS_CROSSWALK_2026-11-21.md) and [planned acceptance matrix](docs/FINAL_SCHEMA_ACCEPTANCE_MATRIX_2026-11-21.md). No separate production cutover is authorized.
