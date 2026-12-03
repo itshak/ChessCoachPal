@@ -123,7 +123,7 @@ export const successorCommands={
  "context.preview":command("ccp_coaching_preview_context",true,{...who,slotId:f("p_slot",nullableId),on:f("p_on",day),...durDefault}),
  "defaults.list":command("ccp_coaching_list_defaults",true,{scope:f("p_scope",z.enum(["workplace","group","student","student_workplace"])),studentId:f("p_student",nullableId),workplaceId:f("p_workplace",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "defaults.save":command("ccp_coaching_save_defaults",false,{scope:f("p_scope",z.enum(["workplace","group","student","student_workplace"])),scopeId:f("p_scope_id",id),expectedRevision:f("p_expected_revision",rev),...durDefault,...req}),
- "session.create":command("ccp_coaching_create_session",false,{...who,adHocStudents:f("p_ad_hoc",roster.nullable()),startsAt:f("p_start",instant),title:f("p_title",z.string().trim().min(1).max(160)),lessonNote:f("p_lesson_note",z.string().max(10000).default("")),...dur,...req}),
+ "session.create":command("ccp_coaching_create_session",false,{...who,workplaceId:f("p_workplace",nullableId),adHocStudents:f("p_ad_hoc",roster.nullable()),startsAt:f("p_start",instant),title:f("p_title",z.string().trim().min(1).max(160)),lessonNote:f("p_lesson_note",z.string().max(10000).default("")),...dur,...req}),
  "session.captureCompletedGroup":command("ccp_coaching_capture_completed_group",false,{
   workplaceId:who.workplaceId,studentIds:f("p_student_ids",roster.refine(v=>v.length>=2,"At least two learners")),
   startsAt:f("p_start",instant),title:f("p_title",z.string().trim().min(1).max(160)),

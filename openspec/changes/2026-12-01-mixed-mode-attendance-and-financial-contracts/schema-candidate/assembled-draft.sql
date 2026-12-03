@@ -16458,14 +16458,35 @@ CREATE FUNCTION public.ccp_coaching_create_session(
  p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_request uuid,p_confirmed boolean,p_lesson_note text DEFAULT ''
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $create_session_command$
-DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE;
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE; venue uuid:=p_workplace; venue_timezone text;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_lesson_note IS NULL OR length(p_lesson_note)>10000 THEN RAISE EXCEPTION 'SESSION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'student',p_student,'group',p_group,'roster',p_ad_hoc,
    'start',p_start,'title',p_title,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'lessonNote',p_lesson_note));
  prior:=public.ccp_coaching_begin_command('coaching.session.create',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- s:=public.ccp_coaching_create_schedule_session(t,p_workplace,p_student,p_group,p_ad_hoc,NULL,NULL,p_start,p_title,p_location,p_duration_resolution,p_duration,p_request);
+ -- Only explicit implicit-personal intent may provision a membership.
+ -- The receipt check precedes every write. Named workplaces always require
+ -- existing dated membership. Do not resurrect ended/cancelled memberships.
+ IF p_workplace IS NULL THEN
+  IF p_student IS NULL OR p_group IS NOT NULL OR p_ad_hoc IS NOT NULL THEN
+   RAISE EXCEPTION 'IMPLICIT_PERSONAL_REQUIRES_PRIVATE_STUDENT' USING ERRCODE='22023'; END IF;
+  SELECT id,timezone INTO venue,venue_timezone FROM public.workplaces WHERE teacher_id=t AND kind='personal' AND archived_at IS NULL FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student) THEN
+   RAISE EXCEPTION 'STUDENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student AND archived_at IS NULL) THEN
+   RAISE EXCEPTION 'STUDENT_REACTIVATION_OR_SELECTION_REQUIRED' USING ERRCODE='23514'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND workplace_id=venue AND student_id=p_student) THEN
+   -- The selected lesson's workplace civil date is the reviewed service
+   -- date, not the server clock or an invented legacy enrollment start.
+   IF p_start IS NULL OR NOT isfinite(p_start) THEN
+    RAISE EXCEPTION 'INVALID_SESSION_CREATION' USING ERRCODE='22023'; END IF;
+   INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,start_date_unknown,source)
+    VALUES(t,venue,p_student,(p_start AT TIME ZONE venue_timezone)::date,false,'manual');
+  END IF;
+ END IF;
+ s:=public.ccp_coaching_create_schedule_session(t,venue,p_student,p_group,p_ad_hoc,NULL,NULL,p_start,p_title,p_location,p_duration_resolution,p_duration,p_request);
  IF p_lesson_note<>'' THEN
   UPDATE public.teaching_sessions SET lesson_note=p_lesson_note,updated_at=clock_timestamp()
    WHERE teacher_id=t AND id=s.id RETURNING * INTO s;

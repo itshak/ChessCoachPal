@@ -26,21 +26,22 @@ export async function canonicalPrivateSessionCreate(db:SupabaseClient,teacherId:
  const wp=await query.maybeSingle();
  if(wp.error)fail(503,"DATABASE_ERROR","Unable to verify the workplace");
  if(!wp.data)fail(404,"NOT_FOUND","Workplace unavailable");
- const student=await db.from("students").select("id,archived_at").eq("teacher_id",teacherId).eq("id",x.studentId).maybeSingle();
- if(student.error)fail(503,"DATABASE_ERROR","Unable to verify the student");
- if(!student.data)fail(404,"NOT_FOUND","Student unavailable");
- if(student.data!.archived_at!==null)fail(409,"ARCHIVED_STUDENT_CONFIRMATION_REQUIRED","Student is archived; review and approve reactivation and the requested lesson together");
  let startsAt:string;
  try{startsAt=zonedTimeToUtc(x.date,x.time,wp.data!.timezone,"reject").toISOString();}
  catch{fail(400,"VALIDATION_ERROR","Invalid local lesson time");}
  try{
   return await coachingSuccessorCall(db,"session.create",{
-   workplaceId:wp.data!.id,studentId:x.studentId,groupId:null,adHocStudents:null,
+   workplaceId:x.workplaceId,studentId:x.studentId,groupId:null,adHocStudents:null,
    startsAt:startsAt!,title:"Private chess lesson",location:x.location,durationResolution:x.durationResolution,
    durationMinutes:x.durationMinutes,idempotencyKey:x.idempotencyKey,confirmed:x.confirmed,
   });
  }catch(error){
-  if(error instanceof SuccessorCommandError)fail(error.status===403?404:error.status,error.code,error.message);
+  if(error instanceof SuccessorCommandError){
+   // Preserve the private-lesson endpoint's opaque missing/foreign identity
+   // response. The canonical writer is still responsible for authorization.
+   if(error.status===403)fail(404,"NOT_FOUND","Student or workplace unavailable");
+   fail(error.status,error.code,error.message);
+  }
   throw error;
  }
 }

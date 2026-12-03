@@ -1684,7 +1684,7 @@ const catalogue = [
   },
   {
     name:"ccp_sessions_create",
-    description:"Confirm one native lesson with exact scope, title, instant, typed location and duration resolution. Notes are saved atomically.",
+    description:"Confirm one native lesson with exact scope, title, instant, typed location and duration resolution. Null workplaceId means implicit personal private coaching only; an initial personal membership is atomic. Named workplaces require existing enrollment. Notes are saved atomically.",
     schema:successorCommands["session.create"].schema,scope:"coach:write",readOnly:false,
   },
   {
