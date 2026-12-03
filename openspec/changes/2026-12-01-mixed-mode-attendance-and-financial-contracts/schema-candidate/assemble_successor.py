@@ -29,7 +29,7 @@ FRAGMENTS = (
     "terms-review.sql", "provider-checkout.sql", "invoice-documents.sql",
     "teaching-corrections.sql", "portal-cancellation.sql", "restore-erasure.sql",
     "read-models.sql", "default-writers.sql", "makeup-writers.sql",
-    "lifecycle-integration.sql", "chapter-integration.sql", "invoice-draft-sources.sql", "invoice-delivery.sql",
+    "lifecycle-integration.sql", "group-memberships.sql", "material-revisions.sql", "chapter-integration.sql", "invoice-draft-sources.sql", "invoice-delivery.sql",
 )
 RETIRED_TABLES = {"payments"}
 # Retire only fields whose overlapping financial authority is replaced.
@@ -323,6 +323,80 @@ def compile_source():
                 "ccp_report_publish_entitlement_guard","ccp_online_rating_binding_epoch",
             }:
                 recovery_guards.append("IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;")
+            # Preserve the canonical material RPCs, extending the same
+            # transaction with a content revision and exact receipt reference.
+            def replace_exact(before,after):
+                nonlocal patched
+                if patched.count(before)!=1:
+                    raise RuntimeError("Material revision anchor changed: "+name+" "+before[:80])
+                patched=patched.replace(before,after)
+            if name=="ccp_material_evidence_validate":
+                replace_exact("IF NEW.learning_stage IS NOT NULL AND NEW.voided_at IS NOT NULL THEN",
+                              "IF NEW.learning_stage IS NOT NULL AND NEW.voided_at IS NOT NULL AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN")
+                replace_exact("AND archived_at IS NULL;",
+                              "AND (archived_at IS NULL OR public.ccp_successor_recovery_active(NEW.teacher_id,'restore'));")
+                replace_exact("  NEW.updated_at := clock_timestamp();\n  RETURN NEW;",
+                              "  IF NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN NEW.updated_at := clock_timestamp(); END IF;\n  RETURN NEW;")
+            if name=="ccp_material_links_validate":
+                # Locking a material with FOR SHARE requires UPDATE rights;
+                # do not restore direct table mutation grants to achieve that.
+                replace_exact("LANGUAGE plpgsql SET search_path=public,pg_temp",
+                              "LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp")
+                replace_exact("BEGIN\n  IF TG_OP='UPDATE' THEN",
+                              """BEGIN
+  IF NEW.teacher_id IS DISTINCT FROM auth.uid() AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+    RAISE EXCEPTION 'MATERIAL_LINK_NOT_OWNED' USING ERRCODE='42501'; END IF;
+  IF TG_OP='UPDATE' THEN""")
+                old="AND archived_at IS NULL"
+                if patched.count(old)!=2: raise RuntimeError("Material link archive anchors changed")
+                patched=patched.replace(old,"AND (archived_at IS NULL OR public.ccp_successor_recovery_active(NEW.teacher_id,'restore'))")
+                replace_exact("NEW.updated_at:=clock_timestamp();",
+                              "IF NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN NEW.updated_at:=clock_timestamp(); END IF;")
+            if name=="ccp_material_catalog_create":
+                replace_exact("v_material uuid;","v_material uuid; v_content_revision bigint;")
+                old="RETURN jsonb_build_object('id',v_previous.id,'kind',v_previous.kind,'title',v_previous.title,'replayed',true);"
+                if patched.count(old)!=2: raise RuntimeError("Material create replay anchors changed")
+                patched=patched.replace(old,"""RETURN (SELECT jsonb_build_object('id',v_previous.id,'kind',r.kind,'title',r.payload->>'title','contentRevision',r.revision,'replayed',true)
+    FROM public.material_content_revisions r WHERE r.teacher_id=v_teacher AND r.material_id=v_previous.id AND r.revision=1);""")
+
+                replace_exact("IF p_source_url IS NULL OR p_details <> '{}'::jsonb THEN",
+                              "IF p_source_url IS NULL OR (p_details-ARRAY['sourceVersion','sourceDigest']) <> '{}'::jsonb THEN")
+                replace_exact("RETURN jsonb_build_object('id',v_material,'kind',p_kind,'title',btrim(p_title),'replayed',false);",
+                              """IF p_kind IN ('study_chapter','external_link') THEN
+   UPDATE public.learning_materials SET external_content_version=p_details->>'sourceVersion',
+    external_content_digest=p_details->>'sourceDigest' WHERE teacher_id=v_teacher AND id=v_material;
+ END IF;
+ v_content_revision:=public.ccp_coaching_capture_material_revision(v_teacher,v_material,p_request_id);
+ RETURN jsonb_build_object('id',v_material,'kind',p_kind,'title',btrim(p_title),'contentRevision',v_content_revision,'replayed',false);""")
+            if name=="ccp_material_catalog_update":
+                replace_exact("v_rows integer;","v_rows integer; v_content_revision bigint;")
+                # There are two receipt-first replay branches.
+                old="'revision',v_receipt.resulting_revision,'replayed',true"
+                if patched.count(old)!=2: raise RuntimeError("Material edit replay anchors changed")
+                patched=patched.replace(old,"'revision',v_receipt.resulting_revision,'contentRevision',v_receipt.resulting_content_revision,'replayed',true")
+                replace_exact("IF p_kind='external_link' AND p_details <> '{}'::jsonb",
+                              "IF p_kind='external_link' AND (p_details-ARRAY['sourceVersion','sourceDigest']) <> '{}'::jsonb")
+                replace_exact("description=coalesce(p_description,''),source_url=p_source_url,",
+                              """description=coalesce(p_description,''),source_url=p_source_url,
+   external_content_version=CASE WHEN p_kind IN ('study_chapter','external_link') THEN p_details->>'sourceVersion' END,
+   external_content_digest=CASE WHEN p_kind IN ('study_chapter','external_link') THEN p_details->>'sourceDigest' END,""")
+                replace_exact("INSERT INTO public.learning_material_edit_receipts",
+                              "v_content_revision:=public.ccp_coaching_capture_material_revision(v_teacher,p_material_id,p_request_id);\n INSERT INTO public.learning_material_edit_receipts")
+                replace_exact("(teacher_id,request_id,material_id,request_hash,resulting_revision)",
+                              "(teacher_id,request_id,material_id,request_hash,resulting_revision,resulting_content_revision)")
+                replace_exact("VALUES(v_teacher,p_request_id,p_material_id,v_hash,v_root.revision+1);",
+                              "VALUES(v_teacher,p_request_id,p_material_id,v_hash,v_root.revision+1,v_content_revision);")
+                replace_exact("'revision',v_root.revision+1,'replayed',false",
+                              "'revision',v_root.revision+1,'contentRevision',v_content_revision,'replayed',false")
+            if name in {"ccp_student_bulk_lifecycle","ccp_student_capacity_guard"}:
+                needle=("WHERE teacher_id=v_teacher AND student_id=v_id)" if name=="ccp_student_bulk_lifecycle"
+                        else "WHERE teacher_id=v_teacher AND student_id=NEW.id)")
+                replacement=needle[:-1]+""" AND cancelled_at IS NULL
+        AND (ends_on IS NULL OR ends_on>=(clock_timestamp() AT TIME ZONE coalesce(
+            (SELECT timezone FROM public.teacher_settings WHERE teacher_id=v_teacher),'UTC'))::date))"""
+                if patched.count(needle)!=1:
+                    raise RuntimeError("Group lifecycle anchor changed: "+name)
+                patched=patched.replace(needle,replacement)
             if name in {"ccp_student_capacity_guard","ccp_professional_workplace_capacity_guard"}:
                 needle="IF v_delta>0 THEN"
                 if patched.count(needle)!=1:

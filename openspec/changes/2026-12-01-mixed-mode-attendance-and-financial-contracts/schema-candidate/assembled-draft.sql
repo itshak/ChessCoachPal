@@ -311,6 +311,12 @@ CREATE TABLE public.ccp_teacher_account_erasure_requests (teacher_id uuid NOT NU
 -- source: restore-erasure.sql:35
 CREATE TABLE public.ccp_teacher_account_erasure_receipts (request_id uuid PRIMARY KEY, owner_binding text NOT NULL CHECK (owner_binding ~ '^[0-9a-f]{64}$'), result jsonb NOT NULL CHECK (jsonb_typeof(result) = 'object'), completed_at timestamptz NOT NULL DEFAULT clock_timestamp());
 
+-- source: group-memberships.sql:4
+CREATE TABLE public.group_membership_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, membership_id uuid NOT NULL, revision bigint NOT NULL CHECK (revision >= 1), action text NOT NULL CHECK (action IN ('join', 'end', 'cancel')), before_state jsonb CHECK (before_state IS NULL OR jsonb_typeof(before_state) = 'object'), after_state jsonb NOT NULL CHECK (jsonb_typeof(after_state) = 'object'), actor_id uuid NOT NULL CHECK (actor_id = teacher_id), recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (teacher_id, membership_id, revision));
+
+-- source: material-revisions.sql:2
+CREATE TABLE public.material_content_revisions (teacher_id uuid NOT NULL, material_id uuid NOT NULL, revision bigint NOT NULL CHECK (revision >= 1), kind text NOT NULL CHECK (kind IN ('game', 'puzzle', 'drill', 'study_chapter', 'external_link')), representation text NOT NULL CHECK (representation IN ('stored_payload', 'external_reference')), payload jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object' AND octet_length(CAST(payload AS text)) <= 1048576), payload_hash text NOT NULL CHECK (payload_hash ~ '^[a-f0-9]{64}$'), source_version text CHECK (source_version IS NULL OR length(btrim(source_version)) BETWEEN 1 AND 240), source_digest text CHECK (source_digest IS NULL OR source_digest ~ '^[a-f0-9]{64}$'), source_provenance text NOT NULL CHECK (source_provenance IN ('stored', 'external_unknown', 'external_teacher_reported')), request_id uuid NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY (teacher_id, material_id, revision), UNIQUE (teacher_id, material_id, request_id), CHECK ((representation = 'external_reference') = (kind IN ('study_chapter', 'external_link'))), CHECK ((representation = 'stored_payload' AND source_provenance = 'stored' AND source_version IS NULL AND source_digest IS NULL) OR (representation = 'external_reference' AND ((source_provenance = 'external_unknown' AND source_version IS NULL AND source_digest IS NULL) OR (source_provenance = 'external_teacher_reported' AND num_nonnulls(source_version, source_digest) > 0)))));
+
 -- source: invoice-draft-sources.sql:1
 CREATE TABLE public.invoice_draft_sources (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL, source_key text NOT NULL CHECK (length(source_key) BETWEEN 12 AND 240), sort_order integer NOT NULL CHECK (sort_order > 0), recipe jsonb NOT NULL CHECK (jsonb_typeof(recipe) = 'object'), calculation jsonb NOT NULL CHECK (jsonb_typeof(calculation) = 'object'), source_hash text NOT NULL CHECK (source_hash ~ '^[0-9a-f]{64}$'), display_amount_minor bigint NOT NULL CHECK (display_amount_minor BETWEEN 1 AND 1000000000), released_at timestamptz, promoted_line_id uuid, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), CHECK (promoted_line_id IS NULL OR released_at IS NOT NULL));
 
@@ -1575,8 +1581,10 @@ GRANT ALL ON public.material_links TO service_role;
 
 -- source: baseline:477
 CREATE FUNCTION public.ccp_material_links_validate() RETURNS trigger
-LANGUAGE plpgsql SET search_path=public,pg_temp AS $links$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $links$
 BEGIN
+  IF NEW.teacher_id IS DISTINCT FROM auth.uid() AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+    RAISE EXCEPTION 'MATERIAL_LINK_NOT_OWNED' USING ERRCODE='42501'; END IF;
   IF TG_OP='UPDATE' THEN
     IF (NEW.id,NEW.teacher_id,NEW.student_id,NEW.session_id,NEW.request_id,NEW.created_at)
       IS DISTINCT FROM
@@ -1586,15 +1594,15 @@ BEGIN
   END IF;
   -- Lock the material row so concurrent archives cannot race a new link.
   PERFORM 1 FROM public.learning_materials
-    WHERE teacher_id=NEW.teacher_id AND id=NEW.material_id AND archived_at IS NULL
+    WHERE teacher_id=NEW.teacher_id AND id=NEW.material_id AND (archived_at IS NULL OR public.ccp_successor_recovery_active(NEW.teacher_id,'restore'))
     FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_NOT_ACTIVE' USING ERRCODE='23503'; END IF;
   IF NEW.student_id IS NOT NULL THEN
     PERFORM 1 FROM public.students WHERE id=NEW.student_id AND teacher_id=NEW.teacher_id
-      AND archived_at IS NULL;
+      AND (archived_at IS NULL OR public.ccp_successor_recovery_active(NEW.teacher_id,'restore'));
     IF NOT FOUND THEN RAISE EXCEPTION 'STUDENT_NOT_ACTIVE' USING ERRCODE='23503'; END IF;
   END IF;
-  NEW.updated_at:=clock_timestamp();
+  IF NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN NEW.updated_at:=clock_timestamp(); END IF;
   RETURN NEW;
 END;
 $links$;
@@ -1721,7 +1729,7 @@ CREATE FUNCTION public.ccp_material_catalog_create(
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $ccp$
 DECLARE
  v_teacher uuid := auth.uid();
- v_material uuid;
+ v_material uuid; v_content_revision bigint;
  v_hash text;
  v_previous public.learning_materials%ROWTYPE;
 BEGIN
@@ -1739,7 +1747,8 @@ BEGIN
    WHERE teacher_id=v_teacher AND request_id=p_request_id;
  IF FOUND THEN
    IF v_previous.request_hash <> v_hash THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT'; END IF;
-   RETURN jsonb_build_object('id',v_previous.id,'kind',v_previous.kind,'title',v_previous.title,'replayed',true);
+   RETURN (SELECT jsonb_build_object('id',v_previous.id,'kind',r.kind,'title',r.payload->>'title','contentRevision',r.revision,'replayed',true)
+    FROM public.material_content_revisions r WHERE r.teacher_id=v_teacher AND r.material_id=v_previous.id AND r.revision=1);
  END IF;
  INSERT INTO public.learning_materials(teacher_id,kind,title,description,source_url,request_id,request_hash)
  VALUES(v_teacher,p_kind,btrim(p_title),coalesce(p_description,''),p_source_url,p_request_id,v_hash)
@@ -1749,7 +1758,8 @@ BEGIN
      WHERE teacher_id=v_teacher AND request_id=p_request_id;
    IF v_previous.id IS NULL OR v_previous.request_hash <> v_hash
      THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT'; END IF;
-   RETURN jsonb_build_object('id',v_previous.id,'kind',v_previous.kind,'title',v_previous.title,'replayed',true);
+   RETURN (SELECT jsonb_build_object('id',v_previous.id,'kind',r.kind,'title',r.payload->>'title','contentRevision',r.revision,'replayed',true)
+    FROM public.material_content_revisions r WHERE r.teacher_id=v_teacher AND r.material_id=v_previous.id AND r.revision=1);
  END IF;
  IF p_kind='game' THEN
    IF char_length(btrim(coalesce(p_details->>'pgn',''))) NOT BETWEEN 1 AND 150000
@@ -1779,9 +1789,14 @@ BEGIN
     VALUES(v_material,v_teacher,coalesce(p_details->>'provider','lichess'),
       p_details->>'studyId',nullif(p_details->>'chapterId',''));
  ELSE
-   IF p_source_url IS NULL OR p_details <> '{}'::jsonb THEN RAISE EXCEPTION 'INVALID_LINK'; END IF;
+   IF p_source_url IS NULL OR (p_details-ARRAY['sourceVersion','sourceDigest']) <> '{}'::jsonb THEN RAISE EXCEPTION 'INVALID_LINK'; END IF;
  END IF;
- RETURN jsonb_build_object('id',v_material,'kind',p_kind,'title',btrim(p_title),'replayed',false);
+ IF p_kind IN ('study_chapter','external_link') THEN
+   UPDATE public.learning_materials SET external_content_version=p_details->>'sourceVersion',
+    external_content_digest=p_details->>'sourceDigest' WHERE teacher_id=v_teacher AND id=v_material;
+ END IF;
+ v_content_revision:=public.ccp_coaching_capture_material_revision(v_teacher,v_material,p_request_id);
+ RETURN jsonb_build_object('id',v_material,'kind',p_kind,'title',btrim(p_title),'contentRevision',v_content_revision,'replayed',false);
 END;
 $ccp$;
 
@@ -3703,7 +3718,7 @@ DECLARE
  v_root public.learning_materials%ROWTYPE;
  v_hash text;
  v_receipt public.learning_material_edit_receipts%ROWTYPE;
- v_rows integer;
+ v_rows integer; v_content_revision bigint;
 BEGIN
  IF v_teacher IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
  IF p_material_id IS NULL OR p_request_id IS NULL OR p_expected_revision IS NULL OR
@@ -3724,7 +3739,7 @@ BEGIN
    IF v_receipt.material_id<>p_material_id OR v_receipt.request_hash<>v_hash
      THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT'; END IF;
    RETURN jsonb_build_object('id',v_receipt.material_id,
-     'revision',v_receipt.resulting_revision,'replayed',true);
+     'revision',v_receipt.resulting_revision,'contentRevision',v_receipt.resulting_content_revision,'replayed',true);
  END IF;
 
  SELECT * INTO v_root FROM public.learning_materials
@@ -3738,14 +3753,14 @@ BEGIN
    IF v_receipt.material_id<>p_material_id OR v_receipt.request_hash<>v_hash
      THEN RAISE EXCEPTION 'IDEMPOTENCY_CONFLICT'; END IF;
    RETURN jsonb_build_object('id',v_receipt.material_id,
-     'revision',v_receipt.resulting_revision,'replayed',true);
+     'revision',v_receipt.resulting_revision,'contentRevision',v_receipt.resulting_content_revision,'replayed',true);
  END IF;
  IF v_root.kind<>p_kind THEN RAISE EXCEPTION 'KIND_MISMATCH'; END IF;
  IF v_root.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_REVISION'; END IF;
 
  IF p_kind IN ('study_chapter','external_link') AND p_source_url IS NULL
  THEN RAISE EXCEPTION 'VALIDATION_ERROR'; END IF;
- IF p_kind='external_link' AND p_details <> '{}'::jsonb
+ IF p_kind='external_link' AND (p_details-ARRAY['sourceVersion','sourceDigest']) <> '{}'::jsonb
  THEN RAISE EXCEPTION 'VALIDATION_ERROR'; END IF;
 
  IF p_kind='game' THEN
@@ -3795,14 +3810,17 @@ BEGIN
 
  UPDATE public.learning_materials SET title=btrim(p_title),
    description=coalesce(p_description,''),source_url=p_source_url,
+   external_content_version=CASE WHEN p_kind IN ('study_chapter','external_link') THEN p_details->>'sourceVersion' END,
+   external_content_digest=CASE WHEN p_kind IN ('study_chapter','external_link') THEN p_details->>'sourceDigest' END,
    revision=revision+1,updated_at=clock_timestamp()
    WHERE teacher_id=v_teacher AND id=p_material_id;
 
+ v_content_revision:=public.ccp_coaching_capture_material_revision(v_teacher,p_material_id,p_request_id);
  INSERT INTO public.learning_material_edit_receipts
-   (teacher_id,request_id,material_id,request_hash,resulting_revision)
- VALUES(v_teacher,p_request_id,p_material_id,v_hash,v_root.revision+1);
+   (teacher_id,request_id,material_id,request_hash,resulting_revision,resulting_content_revision)
+ VALUES(v_teacher,p_request_id,p_material_id,v_hash,v_root.revision+1,v_content_revision);
  RETURN jsonb_build_object('id',p_material_id,
-   'revision',v_root.revision+1,'replayed',false);
+   'revision',v_root.revision+1,'contentRevision',v_content_revision,'replayed',false);
 END;
 $update_material$;
 
@@ -4339,14 +4357,14 @@ BEGIN
     NEW.updated_at := clock_timestamp();
     RETURN NEW;
   END IF;
-  IF NEW.learning_stage IS NOT NULL AND NEW.voided_at IS NOT NULL THEN
+  IF NEW.learning_stage IS NOT NULL AND NEW.voided_at IS NOT NULL AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
     RAISE EXCEPTION 'IMMUTABLE_MATERIAL_STAGE_EVIDENCE' USING ERRCODE='23514';
   END IF;
   PERFORM 1 FROM public.students
    WHERE id=NEW.student_id AND teacher_id=NEW.teacher_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND_STUDENT'; END IF;
   PERFORM 1 FROM public.learning_materials
-    WHERE id=NEW.material_id AND teacher_id=NEW.teacher_id AND archived_at IS NULL;
+    WHERE id=NEW.material_id AND teacher_id=NEW.teacher_id AND (archived_at IS NULL OR public.ccp_successor_recovery_active(NEW.teacher_id,'restore'));
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND_ACTIVE_MATERIAL'; END IF;
   IF NEW.workplace_id IS NOT NULL THEN
     PERFORM 1 FROM public.workplaces WHERE id=NEW.workplace_id AND teacher_id=NEW.teacher_id;
@@ -4369,7 +4387,7 @@ BEGIN
         AND student_id=NEW.student_id;
     IF NOT FOUND THEN RAISE EXCEPTION 'NOT_WORKPLACE_ENROLLED'; END IF;
   END IF;
-  NEW.updated_at := clock_timestamp();
+  IF NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN NEW.updated_at := clock_timestamp(); END IF;
   RETURN NEW;
 END;
 $$;
@@ -5725,7 +5743,9 @@ BEGIN
     RAISE EXCEPTION 'ACTIVE_WORKPLACE' USING ERRCODE='23503';
    END IF;
    IF EXISTS(SELECT 1 FROM public.group_enrollments
-      WHERE teacher_id=v_teacher AND student_id=v_id)
+      WHERE teacher_id=v_teacher AND student_id=v_id AND cancelled_at IS NULL
+        AND (ends_on IS NULL OR ends_on>=(clock_timestamp() AT TIME ZONE coalesce(
+            (SELECT timezone FROM public.teacher_settings WHERE teacher_id=v_teacher),'UTC'))::date))
     OR EXISTS(SELECT 1 FROM public.lesson_slots
       WHERE teacher_id=v_teacher AND student_id=v_id AND active)
     OR EXISTS(SELECT 1 FROM public.teaching_sessions
@@ -7661,66 +7681,6 @@ CREATE TRIGGER ccp_workplace_enrollment_revision_guard
  BEFORE INSERT OR UPDATE ON public.workplace_enrollments
  FOR EACH ROW EXECUTE FUNCTION public.ccp_workplace_enrollment_revision_guard();
 
--- source: baseline:1274
--- Removing the composite FK is safe only with a replacement owner and
--- membership guard; the historical rows must never be silently deleted.
-CREATE OR REPLACE FUNCTION public.ccp_group_enrollment_period_guard()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $ccp_group_enrollment_period$
-DECLARE v_date date; v_timezone text;
-BEGIN
- IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
- SELECT timezone INTO v_timezone FROM public.teacher_settings
-  WHERE teacher_id=NEW.teacher_id;
- v_date:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
- IF NOT EXISTS(
-   SELECT 1 FROM public.workplace_enrollments e
-   WHERE e.teacher_id=NEW.teacher_id AND e.student_id=NEW.student_id
-     AND e.workplace_id=NEW.workplace_id AND e.cancelled_at IS NULL
-     AND (e.starts_on IS NULL OR e.starts_on<=v_date)
-     AND (e.ends_on IS NULL OR e.ends_on>=v_date)
- ) THEN
-   RAISE EXCEPTION 'STUDENT_NOT_CURRENTLY_ENROLLED' USING ERRCODE='23503';
- END IF;
- RETURN NEW;
-END;
-$ccp_group_enrollment_period$;
-
--- source: baseline:1275
-REVOKE ALL ON FUNCTION public.ccp_group_enrollment_period_guard()
- FROM PUBLIC,anon,authenticated;
-
--- source: baseline:1276
-CREATE TRIGGER ccp_group_enrollment_period_guard
- BEFORE INSERT OR UPDATE OF student_id,workplace_id ON public.group_enrollments
- FOR EACH ROW EXECUTE FUNCTION public.ccp_group_enrollment_period_guard();
-
--- source: baseline:1288
--- Temporal lifecycle acceptance: end a workplace relationship without deleting
--- historical periods, frozen session participants or financial entitlements.
--- The preview is advisory; the commit repeats every blocker under row locks.
--- Concurrent group/session insertion takes a SHARE lock on the membership.
-CREATE OR REPLACE FUNCTION public.ccp_group_enrollment_period_guard()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=public,pg_temp AS $ccp_group_period_locked$
-DECLARE v_date date; v_timezone text; v_membership uuid;
-BEGIN
- IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
- SELECT timezone INTO v_timezone FROM public.teacher_settings
-   WHERE teacher_id=NEW.teacher_id;
- v_date:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
- SELECT e.id INTO v_membership FROM public.workplace_enrollments e
- WHERE e.teacher_id=NEW.teacher_id AND e.student_id=NEW.student_id
-   AND e.workplace_id=NEW.workplace_id AND e.cancelled_at IS NULL
-   AND (e.starts_on IS NULL OR e.starts_on<=v_date)
-   AND (e.ends_on IS NULL OR e.ends_on>=v_date)
- FOR SHARE OF e;
- IF NOT FOUND THEN
-   RAISE EXCEPTION 'STUDENT_NOT_CURRENTLY_ENROLLED' USING ERRCODE='23503';
- END IF;
- RETURN NEW;
-END;
-$ccp_group_period_locked$;
-
 -- source: baseline:1291
 CREATE OR REPLACE FUNCTION public.ccp_restrict_workplace_unenroll()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp
@@ -9000,7 +8960,9 @@ BEGIN
        WHERE sp.teacher_id=v_teacher AND sp.student_id=NEW.id
         AND sess.status='scheduled' AND sess.starts_at>=clock_timestamp())
       OR EXISTS(SELECT 1 FROM public.group_enrollments
-       WHERE teacher_id=v_teacher AND student_id=NEW.id) THEN
+       WHERE teacher_id=v_teacher AND student_id=NEW.id AND cancelled_at IS NULL
+        AND (ends_on IS NULL OR ends_on>=(clock_timestamp() AT TIME ZONE coalesce(
+            (SELECT timezone FROM public.teacher_settings WHERE teacher_id=v_teacher),'UTC'))::date)) THEN
     RAISE EXCEPTION 'FUTURE_COMMITMENTS' USING ERRCODE='23503';
    END IF;
   END IF;
@@ -13141,6 +13103,55 @@ CREATE UNIQUE INDEX teaching_sessions_one_makeup_source
  ON public.teaching_sessions(teacher_id,makeup_for_session_id,makeup_for_student_id)
  WHERE makeup_for_session_id IS NOT NULL;
 
+-- source: group-memberships.sql:1
+ALTER TABLE public.group_enrollments DROP CONSTRAINT group_enrollments_group_id_student_id_key, ADD COLUMN workplace_enrollment_id uuid, ADD COLUMN starts_on date, ADD COLUMN ends_on date, ADD COLUMN start_date_unknown boolean NOT NULL DEFAULT FALSE, ADD COLUMN source text NOT NULL DEFAULT 'manual', ADD COLUMN cancelled_at timestamptz, ADD COLUMN end_reason text, ADD COLUMN cancel_reason text, ADD COLUMN revision bigint NOT NULL DEFAULT 1, ADD COLUMN updated_at timestamptz NOT NULL DEFAULT clock_timestamp(), ADD CONSTRAINT coaching_group_membership_owner UNIQUE (id, teacher_id), ADD CONSTRAINT coaching_group_membership_dates CHECK ((starts_on IS NULL OR isfinite(starts_on)) AND (ends_on IS NULL OR isfinite(ends_on)) AND (starts_on IS NULL OR ends_on IS NULL OR ends_on >= starts_on)), ADD CONSTRAINT coaching_group_membership_origin CHECK ((start_date_unknown AND starts_on IS NULL AND source = 'legacy_operator' AND workplace_enrollment_id IS NULL) OR (NOT start_date_unknown AND starts_on IS NOT NULL AND source IN ('manual', 'spreadsheet', 'reimport') AND workplace_enrollment_id IS NOT NULL)), ADD CONSTRAINT coaching_group_membership_cancellation CHECK ((cancelled_at IS NULL AND cancel_reason IS NULL) OR (cancelled_at IS NOT NULL AND length(btrim(COALESCE(cancel_reason, ''))) BETWEEN 8 AND 1000)), ADD CONSTRAINT coaching_group_membership_end_reason CHECK (end_reason IS NULL OR (ends_on IS NOT NULL AND length(btrim(end_reason)) BETWEEN 8 AND 1000)), ADD CONSTRAINT coaching_group_membership_revision CHECK (revision >= 1), ADD CONSTRAINT coaching_group_membership_no_overlap EXCLUDE USING gist (teacher_id WITH OPERATOR(=), group_id WITH OPERATOR(=), student_id WITH OPERATOR(=), (daterange(starts_on, CASE WHEN ends_on IS NULL THEN NULL ELSE ends_on + 1 END, '[)')) WITH OPERATOR(&&)) WHERE (cancelled_at IS NULL);
+
+-- source: group-memberships.sql:2
+CREATE INDEX coaching_group_membership_parent_idx
+ ON public.group_enrollments(teacher_id,workplace_enrollment_id);
+
+-- source: group-memberships.sql:3
+CREATE INDEX coaching_group_membership_asof_idx
+ ON public.group_enrollments(teacher_id,group_id,starts_on,ends_on,student_id)
+ WHERE cancelled_at IS NULL;
+
+-- source: group-memberships.sql:26
+ALTER TABLE public.group_enrollments ADD CONSTRAINT coaching_group_membership_student_key UNIQUE (id, teacher_id, student_id);
+
+-- source: group-memberships.sql:27
+ALTER TABLE public.session_participants ADD COLUMN group_membership_id uuid, ADD COLUMN group_membership_revision bigint, ADD CONSTRAINT coaching_participant_group_revision_shape CHECK (group_membership_revision IS NULL OR group_membership_id IS NOT NULL);
+
+-- source: group-memberships.sql:28
+CREATE INDEX coaching_participant_group_membership_idx ON public.session_participants(teacher_id,group_membership_id)
+ WHERE group_membership_id IS NOT NULL;
+
+-- source: material-revisions.sql:1
+ALTER TABLE public.learning_materials ADD COLUMN current_content_revision bigint NOT NULL DEFAULT 1 CHECK (current_content_revision >= 1), ADD COLUMN external_content_version text CHECK (external_content_version IS NULL OR length(btrim(external_content_version)) BETWEEN 1 AND 240), ADD COLUMN external_content_digest text CHECK (external_content_digest IS NULL OR external_content_digest ~ '^[a-f0-9]{64}$'), ADD CONSTRAINT coaching_material_external_metadata CHECK (kind IN ('study_chapter', 'external_link') OR (external_content_version IS NULL AND external_content_digest IS NULL));
+
+-- source: material-revisions.sql:9
+ALTER TABLE public.material_links ADD COLUMN material_content_revision bigint, ADD COLUMN content_revision_origin text NOT NULL DEFAULT 'pinned', ADD CONSTRAINT coaching_link_revision_origin CHECK ((content_revision_origin = 'pinned' AND material_content_revision IS NOT NULL) OR (content_revision_origin = 'historical_unknown' AND material_content_revision IS NULL));
+
+-- source: material-revisions.sql:10
+ALTER TABLE public.material_teaching_evidence ADD COLUMN material_content_revision bigint, ADD COLUMN content_revision_origin text NOT NULL DEFAULT 'pinned', ADD CONSTRAINT coaching_evidence_revision_origin CHECK ((content_revision_origin = 'pinned' AND material_content_revision IS NOT NULL) OR (content_revision_origin = 'historical_unknown' AND material_content_revision IS NULL));
+
+-- source: material-revisions.sql:11
+ALTER TABLE public.training_assignments ADD COLUMN material_content_revision bigint, ADD COLUMN content_revision_origin text NOT NULL DEFAULT 'pinned', ADD CONSTRAINT coaching_assignment_revision_origin CHECK ((content_revision_origin = 'pinned' AND material_content_revision IS NOT NULL) OR (content_revision_origin = 'historical_unknown' AND material_content_revision IS NULL));
+
+-- source: material-revisions.sql:12
+ALTER TABLE public.learning_material_edit_receipts ADD COLUMN resulting_content_revision bigint NOT NULL CHECK (resulting_content_revision >= 1);
+
+-- source: material-revisions.sql:13
+CREATE INDEX coaching_material_links_content_idx ON public.material_links(teacher_id,material_id,material_content_revision);
+
+-- source: material-revisions.sql:14
+CREATE INDEX coaching_material_evidence_content_idx ON public.material_teaching_evidence(teacher_id,material_id,material_content_revision);
+
+-- source: material-revisions.sql:15
+CREATE INDEX coaching_assignment_content_idx ON public.training_assignments(teacher_id,material_id,material_content_revision);
+
+-- source: material-revisions.sql:16
+CREATE INDEX coaching_material_edit_content_idx ON public.learning_material_edit_receipts(teacher_id,material_id,resulting_content_revision);
+
 -- source: invoice-draft-sources.sql:2
 CREATE UNIQUE INDEX invoice_draft_source_once ON public.invoice_draft_sources(teacher_id,invoice_id,source_key) WHERE released_at IS NULL;
 
@@ -13482,6 +13493,36 @@ ALTER TABLE public.ccp_successor_backup_restore_receipts ADD FOREIGN KEY (teache
 
 -- source: restore-erasure.sql:32
 ALTER TABLE public.ccp_teacher_account_erasure_requests ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
+
+-- source: group-memberships.sql:1
+ALTER TABLE public.group_enrollments ADD CONSTRAINT coaching_group_membership_parent_fk FOREIGN KEY (workplace_enrollment_id, teacher_id) REFERENCES public.workplace_enrollments (id, teacher_id) ON DELETE RESTRICT;
+
+-- source: group-memberships.sql:4
+ALTER TABLE public.group_membership_events ADD FOREIGN KEY (membership_id, teacher_id) REFERENCES public.group_enrollments (id, teacher_id) ON DELETE RESTRICT;
+
+-- source: group-memberships.sql:27
+ALTER TABLE public.session_participants ADD CONSTRAINT coaching_participant_group_event_fk FOREIGN KEY (teacher_id, group_membership_id, group_membership_revision) REFERENCES public.group_membership_events (teacher_id, membership_id, revision) ON DELETE RESTRICT;
+
+-- source: group-memberships.sql:27
+ALTER TABLE public.session_participants ADD CONSTRAINT coaching_participant_group_membership_fk FOREIGN KEY (group_membership_id, teacher_id, student_id) REFERENCES public.group_enrollments (id, teacher_id, student_id) ON DELETE RESTRICT;
+
+-- source: material-revisions.sql:2
+ALTER TABLE public.material_content_revisions ADD FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id) ON DELETE RESTRICT;
+
+-- source: material-revisions.sql:3
+ALTER TABLE public.learning_materials ADD CONSTRAINT coaching_material_current_content_fk FOREIGN KEY (teacher_id, id, current_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) DEFERRABLE INITIALLY DEFERRED;
+
+-- source: material-revisions.sql:9
+ALTER TABLE public.material_links ADD CONSTRAINT coaching_link_content_fk FOREIGN KEY (teacher_id, material_id, material_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT;
+
+-- source: material-revisions.sql:10
+ALTER TABLE public.material_teaching_evidence ADD CONSTRAINT coaching_evidence_content_fk FOREIGN KEY (teacher_id, material_id, material_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT;
+
+-- source: material-revisions.sql:11
+ALTER TABLE public.training_assignments ADD CONSTRAINT coaching_assignment_content_fk FOREIGN KEY (teacher_id, material_id, material_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT;
+
+-- source: material-revisions.sql:12
+ALTER TABLE public.learning_material_edit_receipts ADD CONSTRAINT coaching_edit_content_fk FOREIGN KEY (teacher_id, material_id, resulting_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT;
 
 -- source: invoice-draft-sources.sql:1
 ALTER TABLE public.invoice_draft_sources ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
@@ -15741,6 +15782,14 @@ BEGIN
  END IF;
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=snap.version_id;
  IF NOT FOUND OR v.agreement_role<>p_role THEN RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF s.group_id IS NOT NULL AND (
+  p_role='participant_charge' OR EXISTS(SELECT 1 FROM public.compensation_agreement_components component
+   WHERE component.teacher_id=p_teacher AND component.version_id=v.id AND component.kind='per_student'))
+  AND EXISTS(SELECT 1 FROM public.session_participants sp
+   LEFT JOIN public.group_enrollments g ON g.id=sp.group_membership_id AND g.teacher_id=sp.teacher_id
+   WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND (p_student IS NULL OR sp.student_id=p_student)
+    AND (g.id IS NULL OR g.start_date_unknown OR sp.group_membership_revision IS NULL)) THEN
+  RAISE EXCEPTION 'VERIFIED_GROUP_MEMBERSHIP_REQUIRED_FOR_FINANCE' USING ERRCODE='23514'; END IF;
  IF p_role='coach_earning' THEN
   SELECT count(*),count(a.id),count(*) FILTER(WHERE public.ccp_coaching_billable_attendance(v,a,s)),
    count(*) FILTER(WHERE a.status IN ('present','late') AND public.ccp_coaching_billable_attendance(v,a,s)),
@@ -16173,7 +16222,9 @@ BEGIN
     AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on<=p_end AND (e.ends_on IS NULL OR e.ends_on>=p_start)) THEN
    RAISE EXCEPTION 'PERIOD_REQUIRES_DATED_ENROLLMENT' USING ERRCODE='23514'; END IF;
   IF a.group_id IS NOT NULL AND p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.group_enrollments e
-   WHERE e.teacher_id=p_teacher AND e.group_id=a.group_id AND e.student_id=p_student) THEN
+   WHERE e.teacher_id=p_teacher AND e.group_id=a.group_id AND e.student_id=p_student
+    AND e.cancelled_at IS NULL AND NOT e.start_date_unknown
+    AND e.starts_on<=p_end AND (e.ends_on IS NULL OR e.ends_on>=p_start)) THEN
    RAISE EXCEPTION 'PERIOD_REQUIRES_GROUP_MEMBERSHIP' USING ERRCODE='23514'; END IF;
   payer:=public.ccp_coaching_resolve_participant_payer(p_teacher,v.id,p_student,p_start);
   IF v.payer_mode='assignment' AND NOT EXISTS(SELECT 1 FROM public.student_billing_assignments b
@@ -16388,7 +16439,7 @@ DECLARE d date;
 BEGIN
  IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  IF NEW.roster_mode='ad_hoc' THEN RETURN NEW; END IF;
- d:=(NEW.starts_at AT TIME ZONE NEW.local_timezone)::date;
+ d:=coalesce(NEW.slot_occurrence_date,(NEW.starts_at AT TIME ZONE NEW.local_timezone)::date);
  PERFORM public.ccp_coaching_validate_schedule_scope(NEW.teacher_id,NEW.workplace_id,NEW.student_id,NEW.group_id,d);
  IF NEW.student_id IS NOT NULL THEN
   INSERT INTO public.session_participants(teacher_id,session_id,student_id) VALUES(NEW.teacher_id,NEW.id,NEW.student_id);
@@ -16397,6 +16448,8 @@ BEGIN
    SELECT NEW.teacher_id,NEW.id,g.student_id FROM public.group_enrollments g
    JOIN public.students st ON st.teacher_id=g.teacher_id AND st.id=g.student_id AND st.archived_at IS NULL
    WHERE g.teacher_id=NEW.teacher_id AND g.workplace_id=NEW.workplace_id AND g.group_id=NEW.group_id
+    AND g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=d)
+    AND (g.ends_on IS NULL OR g.ends_on>=d)
     AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=g.teacher_id AND e.student_id=g.student_id
      AND e.workplace_id=g.workplace_id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=d)
      AND (e.ends_on IS NULL OR e.ends_on>=d));
@@ -17517,7 +17570,7 @@ BEGIN
  IF s.student_id IS NOT NULL AND NOT s.student_id=ANY(after_ids) THEN
   RAISE EXCEPTION 'PRIVATE_LESSON_STUDENT_REQUIRED' USING ERRCODE='23514';
  END IF;
- local_day:=(s.starts_at AT TIME ZONE s.local_timezone)::date;
+ local_day:=coalesce(s.slot_occurrence_date,(s.starts_at AT TIME ZONE s.local_timezone)::date);
  SELECT coalesce(array_agg(student_id ORDER BY student_id),'{}'::uuid[]) INTO before_ids
  FROM public.session_participants WHERE teacher_id=t AND session_id=s.id;
  removed_ids:=ARRAY(SELECT u.id FROM unnest(before_ids) AS u(id) WHERE NOT u.id=ANY(after_ids));
@@ -17535,7 +17588,9 @@ BEGIN
       AND (e.ends_on IS NULL OR e.ends_on>=local_day))
     OR (s.group_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.group_enrollments ge
       WHERE ge.teacher_id=t AND ge.workplace_id=s.workplace_id
-       AND ge.group_id=s.group_id AND ge.student_id=u.id))
+       AND ge.group_id=s.group_id AND ge.student_id=u.id
+       AND ge.cancelled_at IS NULL AND (ge.starts_on IS NULL OR ge.starts_on<=local_day)
+       AND (ge.ends_on IS NULL OR ge.ends_on>=local_day)))
  ) THEN
   RAISE EXCEPTION 'ROSTER_MEMBER_NOT_ELIGIBLE_ON_SESSION_DATE' USING ERRCODE='23514';
  END IF;
@@ -18327,11 +18382,11 @@ SET search_path=pg_catalog AS $backup_tables$
  SELECT ARRAY[
   'teacher_settings','contacts','students','student_contacts','billing_accounts',
   'workplaces','ccp_historical_attendance_evidence','class_groups',
-  'workplace_enrollments','group_enrollments','student_billing_assignments',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
   'teacher_study_preferences','chess_skill_categories','skill_dimensions',
   'chess_observations','skill_assessments','student_federation_memberships',
   'events','event_students','portal_access_grants','portal_event_invitations',
-  'learning_materials','chess_games','chess_puzzles','chess_drills',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
   'chess_study_chapters','learning_material_relations',
   'material_library_collections','material_library_memberships','material_links',
   'material_teaching_evidence','training_assignments','assignment_attempts',
@@ -19290,7 +19345,9 @@ BEGIN
   WHERE r.teacher_id=p_teacher AND r.active AND w.archived_at IS NULL AND (p_workplace IS NULL OR r.workplace_id=p_workplace)
   AND r.start_date<=p_to AND (r.end_date IS NULL OR r.end_date>=p_from)
   AND (p_student IS NULL OR r.student_id=p_student OR EXISTS(SELECT 1 FROM public.group_enrollments g
-   WHERE g.teacher_id=p_teacher AND g.group_id=r.group_id AND g.student_id=p_student))
+   WHERE g.teacher_id=p_teacher AND g.group_id=r.group_id AND g.student_id=p_student
+    AND g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=p_to)
+    AND (g.ends_on IS NULL OR g.ends_on>=p_from)))
   ORDER BY r.id
  LOOP
   SELECT w.timezone INTO zone FROM public.workplaces w WHERE w.teacher_id=p_teacher AND w.id=rule.workplace_id;
@@ -19312,7 +19369,9 @@ BEGIN
     SELECT coalesce(jsonb_agg(jsonb_build_object('studentId',st.id,'name',st.name) ORDER BY st.id),'[]'::jsonb) INTO learners
     FROM public.students st WHERE st.teacher_id=p_teacher AND st.archived_at IS NULL AND (p_student IS NULL OR st.id=p_student)
     AND (st.id=rule.student_id OR EXISTS(SELECT 1 FROM public.group_enrollments g WHERE g.teacher_id=p_teacher
-     AND g.workplace_id=rule.workplace_id AND g.group_id=rule.group_id AND g.student_id=st.id))
+     AND g.workplace_id=rule.workplace_id AND g.group_id=rule.group_id AND g.student_id=st.id
+     AND g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=on_date)
+     AND (g.ends_on IS NULL OR g.ends_on>=on_date)))
     AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=p_teacher AND e.workplace_id=rule.workplace_id
      AND e.student_id=st.id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=on_date) AND (e.ends_on IS NULL OR e.ends_on>=on_date));
     IF jsonb_array_length(learners)=0 THEN CONTINUE; END IF;
@@ -19634,6 +19693,7 @@ DECLARE
   v_duration integer;
   v_revision timestamptz;
   v_existing_status text;
+  v_membership public.group_enrollments%ROWTYPE;
 BEGIN
   IF v_teacher IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
   IF p_idempotency_key IS NULL OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object'
@@ -19752,34 +19812,26 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'CONFLICT_OR_NOT_FOUND'; END IF;
 
   ELSIF p_operation IN ('groups.enroll','groups.unenroll') THEN
-    v_group := (p_payload->>'groupId')::uuid;
-    v_student := (p_payload->>'studentId')::uuid;
-    SELECT workplace_id INTO v_workplace FROM public.class_groups
-    WHERE id=v_group AND teacher_id=v_teacher;
-    IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
-    PERFORM 1 FROM public.students WHERE id=v_student AND teacher_id=v_teacher AND archived_at IS NULL;
-    IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
-    IF p_operation = 'groups.enroll' THEN
-      INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
-      SELECT v_teacher,v_workplace,v_student,(clock_timestamp() AT TIME ZONE w.timezone)::date,'manual'
-      FROM public.workplaces w WHERE w.teacher_id=v_teacher AND w.id=v_workplace
-      AND NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=v_teacher AND e.workplace_id=v_workplace
-        AND e.student_id=v_student AND e.cancelled_at IS NULL AND (e.ends_on IS NULL OR e.ends_on>=(clock_timestamp() AT TIME ZONE w.timezone)::date));
-      INSERT INTO public.group_enrollments(teacher_id,group_id,workplace_id,student_id)
-      VALUES(v_teacher,v_group,v_workplace,v_student) ON CONFLICT DO NOTHING;
+    IF p_payload->'confirmed' IS DISTINCT FROM 'true'::jsonb THEN
+      RAISE EXCEPTION 'GROUP_MEMBERSHIP_REQUIRES_CONFIRMATION' USING ERRCODE='22023'; END IF;
+    IF p_operation='groups.enroll' THEN
+      v_membership:=public.ccp_coaching_join_group(v_teacher,(p_payload->>'groupId')::uuid,
+       (p_payload->>'studentId')::uuid,(p_payload->>'startsOn')::date,(p_payload->>'endsOn')::date);
     ELSE
-      DELETE FROM public.group_enrollments
-      WHERE teacher_id=v_teacher AND group_id=v_group AND student_id=v_student;
-      IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
+      v_membership:=public.ccp_coaching_close_group(v_teacher,(p_payload->>'membershipId')::uuid,
+       (p_payload->>'expectedRevision')::bigint,p_payload->>'mode',(p_payload->>'endsOn')::date,p_payload->>'reason');
     END IF;
-    v_id := v_group;
-
+    v_id:=v_membership.group_id;
+    v_revision:=v_membership.updated_at;
   END IF;
 
   -- Never persist notes, student names, OAuth credentials or arbitrary payloads in receipts.
   v_receipt := jsonb_build_object('operation',p_operation,'entityId',v_id,
     'revision',v_revision,'timestamp',clock_timestamp(),
     'actorId',v_teacher,'clientId',p_client_id,'idempotencyKey',p_idempotency_key);
+  IF v_membership.id IS NOT NULL THEN
+    v_receipt:=v_receipt||jsonb_build_object('membership',to_jsonb(v_membership));
+  END IF;
   UPDATE public.agent_tool_receipts SET receipt=v_receipt
   WHERE teacher_id=v_teacher AND idempotency_key=p_idempotency_key;
   RETURN v_receipt;
@@ -19832,7 +19884,8 @@ BEGIN
    -- this workplace; suggestions must be historical, not guessed.
    AND (e.starts_on IS NULL OR e.starts_on<=v_today);
  SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
- WHERE teacher_id=v_teacher AND student_id=p_student_id;
+ WHERE teacher_id=v_teacher AND student_id=p_student_id AND cancelled_at IS NULL
+   AND (ends_on IS NULL OR ends_on>=v_today);
  SELECT count(*)::integer INTO v_slots FROM public.lesson_slots
  WHERE teacher_id=v_teacher AND student_id=p_student_id AND active AND (end_date IS NULL OR end_date>=v_today);
  SELECT count(DISTINCT sess.id)::integer INTO v_future
@@ -19918,7 +19971,8 @@ BEGIN
    RAISE EXCEPTION 'STUDENT_ALREADY_ARCHIVED' USING ERRCODE='23505';
   END IF;
   SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
-   WHERE teacher_id=v_teacher AND student_id=p_student_id;
+   WHERE teacher_id=v_teacher AND student_id=p_student_id AND cancelled_at IS NULL
+    AND (ends_on IS NULL OR ends_on>=v_today);
   SELECT count(*)::integer INTO v_slots FROM public.lesson_slots
    WHERE teacher_id=v_teacher AND student_id=p_student_id AND active AND (end_date IS NULL OR end_date>=v_today);
   SELECT count(DISTINCT sess.id)::integer INTO v_future
@@ -20007,13 +20061,13 @@ SET search_path=public,pg_temp AS $ccp_enrollment_end_preview$
 DECLARE
  v_teacher uuid:=auth.uid();v_timezone text;v_today date;
  v_row public.workplace_enrollments%ROWTYPE;
- v_groups integer;v_future integer;v_slots integer;
+ v_groups integer;v_future integer;v_slots integer;v_group_reviews jsonb;
 BEGIN
  IF v_teacher IS NULL OR p_workplace_id IS NULL OR p_student_id IS NULL THEN
    RAISE EXCEPTION 'INVALID_ENROLLMENT_PREVIEW' USING ERRCODE='42501';
  END IF;
- SELECT timezone INTO v_timezone FROM public.teacher_settings
-   WHERE teacher_id=v_teacher;
+ SELECT timezone INTO v_timezone FROM public.workplaces
+   WHERE teacher_id=v_teacher AND id=p_workplace_id;
  v_today:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
  SELECT * INTO v_row FROM public.workplace_enrollments e
  WHERE e.teacher_id=v_teacher AND e.workplace_id=p_workplace_id
@@ -20023,9 +20077,8 @@ BEGIN
  ORDER BY e.starts_on DESC NULLS LAST LIMIT 1;
  IF NOT FOUND THEN RAISE EXCEPTION 'ACTIVE_ENROLLMENT_NOT_FOUND'
    USING ERRCODE='42501';END IF;
- SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
-  WHERE teacher_id=v_teacher AND student_id=p_student_id
-    AND workplace_id=p_workplace_id;
+ v_group_reviews:=public.ccp_coaching_group_closure_plan(v_teacher,v_row.id,v_today);
+ v_groups:=jsonb_array_length(v_group_reviews);
  SELECT count(*)::integer INTO v_future
  FROM public.teaching_sessions sess
  WHERE sess.teacher_id=v_teacher AND sess.workplace_id=p_workplace_id
@@ -20042,6 +20095,7 @@ BEGIN
   'startsOn',v_row.starts_on,'revision',v_row.revision,
   'activeGroups',v_groups,'futureSessions',v_future,'activeSlots',v_slots,
   'canEnd',(v_groups=0 AND v_future=0 AND v_slots=0),
+  'canEndAfterGroupReview',(v_future=0 AND v_slots=0),'affectedGroupMemberships',v_group_reviews,
   'creditPolicy','hold_without_refund_transfer_or_expiry_change',
   'endOn',CASE WHEN v_row.starts_on IS NULL OR v_row.starts_on<v_today
      THEN v_today-1 ELSE v_today END,
@@ -20052,26 +20106,27 @@ $ccp_enrollment_end_preview$;
 -- source: lifecycle-integration.sql:5
 CREATE OR REPLACE FUNCTION public.ccp_workplace_enrollment_end_commit(
  p_workplace_id uuid,p_student_id uuid,p_expected_revision bigint,
- p_request_id uuid,p_reason text,p_confirmed boolean
+ p_request_id uuid,p_reason text,p_confirmed boolean,p_group_reviews jsonb DEFAULT '[]'::jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=public,pg_temp AS $ccp_enrollment_end_commit$
 DECLARE
  v_teacher uuid:=auth.uid();v_timezone text;v_today date;
  v_row public.workplace_enrollments%ROWTYPE;
  v_saved public.agent_tool_receipts%ROWTYPE;
- v_hash text;v_result jsonb;
+ v_hash text;v_result jsonb;v_group_reviews jsonb;v_group_review jsonb;
 BEGIN
  IF v_teacher IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'
    USING ERRCODE='42501';END IF;
  IF p_workplace_id IS NULL OR p_student_id IS NULL OR p_expected_revision IS NULL
   OR p_expected_revision<1 OR p_request_id IS NULL
   OR p_confirmed IS DISTINCT FROM true OR p_reason IS NULL
-  OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN
+  OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000
+  OR jsonb_typeof(p_group_reviews) IS DISTINCT FROM 'array' THEN
    RAISE EXCEPTION 'ENROLLMENT_END_REQUIRES_REVIEW'
       USING ERRCODE='22023';
  END IF;
  v_hash:=md5(jsonb_build_array('membership.end',p_workplace_id,p_student_id,
-   p_expected_revision,p_reason,p_confirmed)::text);
+   p_expected_revision,p_reason,p_confirmed,p_group_reviews)::text);
  PERFORM public.ccp_coaching_lock_owner(v_teacher);
  SELECT * INTO v_saved FROM public.agent_tool_receipts
  WHERE teacher_id=v_teacher AND idempotency_key=p_request_id;
@@ -20081,8 +20136,8 @@ BEGIN
    END IF;
    RETURN v_saved.receipt||jsonb_build_object('replayed',true);
  END IF;
- SELECT timezone INTO v_timezone FROM public.teacher_settings
-   WHERE teacher_id=v_teacher;
+ SELECT timezone INTO v_timezone FROM public.workplaces
+   WHERE teacher_id=v_teacher AND id=p_workplace_id;
  v_today:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
  SELECT * INTO v_row FROM public.workplace_enrollments e
  WHERE e.teacher_id=v_teacher AND e.workplace_id=p_workplace_id
@@ -20095,10 +20150,10 @@ BEGIN
  IF v_row.revision<>p_expected_revision THEN
    RAISE EXCEPTION 'MEMBERSHIP_REVISION_CONFLICT' USING ERRCODE='23505';
  END IF;
- IF EXISTS(SELECT 1 FROM public.group_enrollments
-   WHERE teacher_id=v_teacher AND workplace_id=p_workplace_id
-     AND student_id=p_student_id)
- OR EXISTS(SELECT 1 FROM public.lesson_slots
+ v_group_reviews:=public.ccp_coaching_group_closure_plan(v_teacher,v_row.id,v_today);
+ IF p_group_reviews IS DISTINCT FROM v_group_reviews THEN
+  RAISE EXCEPTION 'REVIEW_AFFECTED_GROUP_MEMBERSHIPS' USING ERRCODE='23505'; END IF;
+ IF EXISTS(SELECT 1 FROM public.lesson_slots
    WHERE teacher_id=v_teacher AND student_id=p_student_id
      AND workplace_id=p_workplace_id AND active AND (end_date IS NULL OR end_date>=v_today))
  OR EXISTS(SELECT 1 FROM public.teaching_sessions sess
@@ -20110,6 +20165,11 @@ BEGIN
         AND sp.student_id=p_student_id))) THEN
    RAISE EXCEPTION 'FUTURE_COMMITMENTS' USING ERRCODE='23503';
  END IF;
+ FOR v_group_review IN SELECT value FROM jsonb_array_elements(v_group_reviews) LOOP
+  PERFORM public.ccp_coaching_close_group(v_teacher,(v_group_review->>'membershipId')::uuid,
+    (v_group_review->>'expectedRevision')::bigint,v_group_review->>'mode',
+    (v_group_review->>'endsOn')::date,p_reason);
+ END LOOP;
  IF v_row.starts_on IS NOT NULL AND v_row.starts_on>=v_today THEN
    UPDATE public.workplace_enrollments SET
      cancelled_at=clock_timestamp(),cancel_reason=p_reason
@@ -20122,7 +20182,7 @@ BEGIN
  v_result:=jsonb_build_object('membershipId',v_row.id,
   'workplaceId',v_row.workplace_id,'studentId',v_row.student_id,
   'revision',v_row.revision,'endsOn',v_row.ends_on,
-  'cancelledAt',v_row.cancelled_at,'removed',true,
+  'cancelledAt',v_row.cancelled_at,'removed',true,'closedGroupMemberships',v_group_reviews,
   'creditPolicy','hold_without_refund_transfer_or_expiry_change');
  INSERT INTO public.agent_tool_receipts
  (teacher_id,idempotency_key,operation,request_hash,receipt)
@@ -20130,6 +20190,422 @@ BEGIN
  RETURN v_result||jsonb_build_object('replayed',false);
 END;
 $ccp_enrollment_end_commit$;
+
+-- source: group-memberships.sql:10
+-- This replaces the predecessor's current-date-only trigger. A known group
+-- interval belongs to one verified parent interval; crossing a boundary
+-- requires explicitly joining a second interval, not ignoring a gap.
+CREATE FUNCTION public.ccp_group_enrollment_period_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $group_period$
+DECLARE parent public.workplace_enrollments%ROWTYPE;
+ restoring boolean;
+BEGIN
+ IF TG_OP='DELETE' THEN
+  IF public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
+  RAISE EXCEPTION 'GROUP_MEMBERSHIP_HISTORY_IMMUTABLE' USING ERRCODE='23514';
+ END IF;
+ restoring:=public.ccp_successor_recovery_active(NEW.teacher_id,'restore');
+ IF TG_OP='UPDATE' THEN
+  IF (NEW.id,NEW.teacher_id,NEW.group_id,NEW.workplace_id,NEW.student_id,NEW.workplace_enrollment_id,
+      NEW.starts_on,NEW.start_date_unknown,NEW.source,NEW.created_at)
+    IS DISTINCT FROM
+     (OLD.id,OLD.teacher_id,OLD.group_id,OLD.workplace_id,OLD.student_id,OLD.workplace_enrollment_id,
+      OLD.starts_on,OLD.start_date_unknown,OLD.source,OLD.created_at)
+   OR OLD.cancelled_at IS NOT NULL
+   OR (NEW.ends_on IS DISTINCT FROM OLD.ends_on AND OLD.ends_on IS NOT NULL
+       AND (NEW.ends_on IS NULL OR NEW.ends_on>OLD.ends_on)) THEN
+   RAISE EXCEPTION 'GROUP_MEMBERSHIP_IDENTITY_OR_HISTORY_IMMUTABLE' USING ERRCODE='23514';
+  END IF;
+  NEW.revision:=OLD.revision+1;
+  NEW.updated_at:=clock_timestamp();
+ ELSIF NOT restoring THEN
+  IF NEW.start_date_unknown OR NEW.cancelled_at IS NOT NULL OR NEW.revision<>1 OR NEW.source<>'manual' THEN
+   RAISE EXCEPTION 'GROUP_MEMBERSHIP_REQUIRES_VERIFIED_START' USING ERRCODE='23514'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=NEW.teacher_id
+   AND s.id=NEW.student_id AND s.archived_at IS NULL) THEN
+   RAISE EXCEPTION 'GROUP_STUDENT_NOT_ACTIVE' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF NOT NEW.start_date_unknown THEN
+  SELECT * INTO parent FROM public.workplace_enrollments e WHERE e.id=NEW.workplace_enrollment_id
+   AND e.teacher_id=NEW.teacher_id AND e.workplace_id=NEW.workplace_id AND e.student_id=NEW.student_id FOR SHARE;
+  IF NOT FOUND OR parent.start_date_unknown OR parent.starts_on>NEW.starts_on
+   OR (NEW.cancelled_at IS NULL AND (parent.cancelled_at IS NOT NULL OR
+      (parent.ends_on IS NOT NULL AND (NEW.ends_on IS NULL OR NEW.ends_on>parent.ends_on)))) THEN
+   RAISE EXCEPTION 'GROUP_MEMBERSHIP_OUTSIDE_VERIFIED_WORKPLACE_PERIOD' USING ERRCODE='23514'; END IF;
+ ELSIF TG_OP='INSERT' AND NOT restoring THEN
+  RAISE EXCEPTION 'GROUP_UNKNOWN_START_RESTORE_ONLY' USING ERRCODE='42501';
+ END IF;
+ RETURN NEW;
+END;
+$group_period$;
+
+-- source: group-memberships.sql:13
+-- A workplace close/cancellation may not orphan an active dated child. End
+-- or cancel the exact affected group intervals explicitly before closing
+-- the parent; never cascade a business deletion or invent a new interval.
+CREATE FUNCTION public.ccp_coaching_group_parent_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $group_parent$
+BEGIN
+ IF (NEW.ends_on,NEW.cancelled_at) IS DISTINCT FROM (OLD.ends_on,OLD.cancelled_at)
+ AND EXISTS(SELECT 1 FROM public.group_enrollments g
+  WHERE g.teacher_id=OLD.teacher_id AND g.workplace_enrollment_id=OLD.id
+  AND g.cancelled_at IS NULL AND (NEW.cancelled_at IS NOT NULL OR
+   (NEW.ends_on IS NOT NULL AND (g.ends_on IS NULL OR g.ends_on>NEW.ends_on)))) THEN
+  RAISE EXCEPTION 'REVIEW_AFFECTED_GROUP_MEMBERSHIPS' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$group_parent$;
+
+-- source: group-memberships.sql:16
+CREATE FUNCTION public.ccp_coaching_group_audit()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $group_audit$
+BEGIN
+ IF public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
+ INSERT INTO public.group_membership_events(teacher_id,membership_id,revision,action,before_state,after_state,actor_id)
+ VALUES(NEW.teacher_id,NEW.id,NEW.revision,
+  CASE WHEN TG_OP='INSERT' THEN 'join' WHEN NEW.cancelled_at IS NOT NULL THEN 'cancel' ELSE 'end' END,
+  CASE WHEN TG_OP='INSERT' THEN NULL ELSE to_jsonb(OLD) END,to_jsonb(NEW),auth.uid());
+ RETURN NEW;
+END;
+$group_audit$;
+
+-- source: group-memberships.sql:19
+CREATE FUNCTION public.ccp_coaching_group_event_immutable()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $group_event$
+BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'GROUP_MEMBERSHIP_EVENT_IMMUTABLE' USING ERRCODE='23514';
+END;
+$group_event$;
+
+-- source: group-memberships.sql:22
+-- Internal commands are called by the existing owner-locked receipt writer.
+-- The parent is selected from the exact interval, not from today's roster.
+CREATE FUNCTION public.ccp_coaching_join_group(p_teacher uuid,p_group uuid,p_student uuid,p_start date,p_end date)
+RETURNS public.group_enrollments LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $join_group$
+DECLARE venue uuid; parent uuid; member public.group_enrollments%ROWTYPE;
+BEGIN
+ IF p_teacher IS DISTINCT FROM auth.uid() OR p_start IS NULL OR NOT isfinite(p_start)
+  OR (p_end IS NOT NULL AND (NOT isfinite(p_end) OR p_end<p_start)) THEN
+  RAISE EXCEPTION 'INVALID_GROUP_MEMBERSHIP' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT g.workplace_id INTO venue FROM public.class_groups g JOIN public.workplaces w
+  ON w.id=g.workplace_id AND w.teacher_id=g.teacher_id
+ WHERE g.teacher_id=p_teacher AND g.id=p_group AND w.archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=p_teacher AND s.id=p_student AND s.archived_at IS NULL) THEN
+  RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT e.id INTO parent FROM public.workplace_enrollments e
+ WHERE e.teacher_id=p_teacher AND e.workplace_id=venue AND e.student_id=p_student
+  AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on<=p_start
+  AND (e.ends_on IS NULL OR (p_end IS NOT NULL AND p_end<=e.ends_on)) FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'GROUP_MEMBERSHIP_OUTSIDE_VERIFIED_WORKPLACE_PERIOD' USING ERRCODE='23514'; END IF;
+ INSERT INTO public.group_enrollments(teacher_id,group_id,student_id,workplace_id,workplace_enrollment_id,starts_on,ends_on)
+ VALUES(p_teacher,p_group,p_student,venue,parent,p_start,p_end) RETURNING * INTO member;
+ RETURN member;
+END;
+$join_group$;
+
+-- source: group-memberships.sql:24
+CREATE FUNCTION public.ccp_coaching_close_group(p_teacher uuid,p_member uuid,p_revision bigint,p_mode text,p_end date,p_reason text)
+RETURNS public.group_enrollments LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $close_group$
+DECLARE member public.group_enrollments%ROWTYPE; today date; affected_from date;
+BEGIN
+ IF p_teacher IS DISTINCT FROM auth.uid() OR p_revision IS NULL OR p_revision<1
+  OR p_mode IS NULL OR p_mode NOT IN ('end','cancel')
+  OR length(btrim(coalesce(p_reason,''))) NOT BETWEEN 8 AND 1000
+  OR (p_mode='end' AND (p_end IS NULL OR NOT isfinite(p_end)))
+  OR (p_mode='cancel' AND p_end IS NOT NULL) THEN
+  RAISE EXCEPTION 'INVALID_GROUP_MEMBERSHIP_CLOSURE' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO member FROM public.group_enrollments WHERE teacher_id=p_teacher AND id=p_member FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF member.revision<>p_revision OR member.cancelled_at IS NOT NULL THEN
+  RAISE EXCEPTION 'GROUP_MEMBERSHIP_REVISION_CONFLICT' USING ERRCODE='23505'; END IF;
+ SELECT (clock_timestamp() AT TIME ZONE w.timezone)::date INTO today
+ FROM public.workplaces w WHERE w.teacher_id=p_teacher AND w.id=member.workplace_id;
+ IF p_mode='cancel' THEN
+  IF member.start_date_unknown OR member.starts_on<today THEN
+   RAISE EXCEPTION 'GROUP_MEMBERSHIP_ALREADY_STARTED' USING ERRCODE='23514'; END IF;
+  affected_from:=member.starts_on;
+ ELSE
+  IF p_end<today-1 OR (member.starts_on IS NOT NULL AND p_end<member.starts_on)
+   OR (member.ends_on IS NOT NULL AND p_end>=member.ends_on) THEN
+   RAISE EXCEPTION 'GROUP_END_REQUIRES_REVIEWED_SHORTER_PERIOD' USING ERRCODE='23514'; END IF;
+  affected_from:=p_end+1;
+ END IF;
+ -- Existing materialized commitments retain the frozen roster. Require
+ -- an individual reviewed lesson correction before changing membership.
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions s JOIN public.session_participants sp
+  ON sp.session_id=s.id AND sp.teacher_id=s.teacher_id
+  WHERE s.teacher_id=p_teacher AND s.group_id=member.group_id AND sp.student_id=member.student_id
+   AND s.status<>'cancelled'
+   AND coalesce(s.slot_occurrence_date,(s.starts_at AT TIME ZONE s.local_timezone)::date)>=affected_from
+   AND (member.ends_on IS NULL OR coalesce(s.slot_occurrence_date,(s.starts_at AT TIME ZONE s.local_timezone)::date)<=member.ends_on)) THEN
+  RAISE EXCEPTION 'REVIEW_AFFECTED_GROUP_SESSIONS' USING ERRCODE='23514'; END IF;
+ IF p_mode='cancel' THEN
+  UPDATE public.group_enrollments SET cancelled_at=clock_timestamp(),cancel_reason=btrim(p_reason)
+   WHERE teacher_id=p_teacher AND id=p_member RETURNING * INTO member;
+ ELSE
+  UPDATE public.group_enrollments SET ends_on=p_end,end_reason=btrim(p_reason)
+   WHERE teacher_id=p_teacher AND id=p_member RETURNING * INTO member;
+ END IF;
+ RETURN member;
+END;
+$close_group$;
+
+-- source: group-memberships.sql:29
+CREATE FUNCTION public.ccp_coaching_participant_group_pin()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $participant_group$
+DECLARE s public.teaching_sessions%ROWTYPE; member public.group_enrollments%ROWTYPE; service_on date;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+  IF (NEW.teacher_id,NEW.session_id,NEW.student_id,NEW.group_membership_id,NEW.group_membership_revision)
+    IS DISTINCT FROM (OLD.teacher_id,OLD.session_id,OLD.student_id,OLD.group_membership_id,OLD.group_membership_revision) THEN
+   RAISE EXCEPTION 'FROZEN_GROUP_MEMBERSHIP_IMMUTABLE' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=NEW.teacher_id AND id=NEW.session_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.group_id IS NULL THEN
+  IF NEW.group_membership_id IS NOT NULL OR NEW.group_membership_revision IS NOT NULL THEN RAISE EXCEPTION 'GROUP_MEMBERSHIP_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ service_on:=coalesce(s.slot_occurrence_date,(s.starts_at AT TIME ZONE s.local_timezone)::date);
+ IF public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+  -- Preserve the frozen historical identity even if a later cancellation
+  -- ended the membership. Validate scope and the immutable event FK.
+  IF NEW.group_membership_id IS NOT NULL AND NOT EXISTS(
+   SELECT 1 FROM public.group_enrollments g WHERE g.teacher_id=NEW.teacher_id
+    AND g.id=NEW.group_membership_id AND g.group_id=s.group_id
+    AND g.workplace_id=s.workplace_id AND g.student_id=NEW.student_id) THEN
+   RAISE EXCEPTION 'RESTORED_GROUP_MEMBERSHIP_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ SELECT * INTO member FROM public.group_enrollments g
+ WHERE g.teacher_id=NEW.teacher_id AND g.group_id=s.group_id AND g.workplace_id=s.workplace_id
+  AND g.student_id=NEW.student_id AND g.cancelled_at IS NULL
+  AND (g.starts_on IS NULL OR g.starts_on<=service_on)
+  AND (g.ends_on IS NULL OR g.ends_on>=service_on);
+ IF NOT FOUND OR (NEW.group_membership_id IS NOT NULL AND NEW.group_membership_id<>member.id) THEN
+  RAISE EXCEPTION 'GROUP_MEMBERSHIP_NOT_ELIGIBLE_ON_ORIGINAL_DATE' USING ERRCODE='23514'; END IF;
+ NEW.group_membership_id:=member.id;
+ NEW.group_membership_revision:=CASE WHEN member.start_date_unknown THEN NULL ELSE member.revision END;
+ RETURN NEW;
+END;
+$participant_group$;
+
+-- source: group-memberships.sql:32
+CREATE FUNCTION public.ccp_coaching_list_group_memberships(p_group uuid,p_on date,p_include_history boolean)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $group_memberships$
+DECLARE t uuid:=auth.uid(); result jsonb; venue uuid;
+BEGIN
+ IF t IS NULL OR p_include_history IS NULL OR (p_on IS NOT NULL AND NOT isfinite(p_on)) THEN
+  RAISE EXCEPTION 'INVALID_GROUP_MEMBERSHIP_QUERY' USING ERRCODE='22023'; END IF;
+ SELECT g.workplace_id INTO venue FROM public.class_groups g WHERE g.teacher_id=t AND g.id=p_group;
+ IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF p_on IS NULL THEN
+  SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO p_on
+   FROM public.workplaces w WHERE w.teacher_id=t AND w.id=venue;
+ END IF;
+ SELECT coalesce(jsonb_agg(to_jsonb(g)||jsonb_build_object('studentName',s.name,
+  'effectiveOnDate',g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=p_on)
+    AND (g.ends_on IS NULL OR g.ends_on>=p_on))
+  ORDER BY g.starts_on NULLS FIRST,g.student_id,g.id),'[]'::jsonb) INTO result
+ FROM public.group_enrollments g JOIN public.students s ON s.teacher_id=g.teacher_id AND s.id=g.student_id
+ WHERE g.teacher_id=t AND g.group_id=p_group AND (p_include_history OR
+  (g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=p_on) AND (g.ends_on IS NULL OR g.ends_on>=p_on)));
+ RETURN jsonb_build_object('groupId',p_group,'on',p_on,'memberships',result);
+END;
+$group_memberships$;
+
+-- source: group-memberships.sql:35
+-- Preview the exact dependent intervals for a workplace-end decision.
+-- Unknown historical starts can be explicitly ended, never fabricated.
+CREATE FUNCTION public.ccp_coaching_group_closure_plan(p_teacher uuid,p_parent uuid,p_today date)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $group_closure_plan$
+ SELECT coalesce(jsonb_agg(jsonb_build_object('membershipId',g.id,'groupId',g.group_id,
+   'expectedRevision',g.revision,'mode',CASE WHEN g.starts_on>=p_today THEN 'cancel' ELSE 'end' END,
+   'endsOn',CASE WHEN g.starts_on IS NULL OR g.starts_on<p_today THEN p_today-1 END)
+   ORDER BY g.id),'[]'::jsonb)
+ FROM public.group_enrollments g JOIN public.workplace_enrollments e
+ ON e.teacher_id=g.teacher_id AND e.student_id=g.student_id AND e.workplace_id=g.workplace_id
+ WHERE e.teacher_id=p_teacher AND e.id=p_parent
+  AND (g.workplace_enrollment_id=e.id OR g.start_date_unknown)
+  AND g.cancelled_at IS NULL AND (g.ends_on IS NULL OR g.ends_on>=p_today)
+$group_closure_plan$;
+
+-- source: material-revisions.sql:17
+CREATE FUNCTION public.ccp_coaching_material_payload(p_teacher uuid,p_material uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $material_payload$
+DECLARE m public.learning_materials%ROWTYPE; details jsonb;
+BEGIN
+ SELECT * INTO m FROM public.learning_materials WHERE teacher_id=p_teacher AND id=p_material;
+ IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ CASE m.kind
+  WHEN 'game' THEN
+   SELECT jsonb_build_object('pgn',g.pgn,'whitePlayer',g.white_player,'blackPlayer',g.black_player,'result',g.result)
+    INTO details FROM public.chess_games g WHERE g.teacher_id=p_teacher AND g.material_id=p_material;
+  WHEN 'puzzle' THEN
+   SELECT jsonb_build_object('fen',p.fen,'solution',p.solution,'themes',p.themes)
+    INTO details FROM public.chess_puzzles p WHERE p.teacher_id=p_teacher AND p.material_id=p_material;
+  WHEN 'drill' THEN
+   SELECT jsonb_build_object('instructions',d.instructions,'mode',d.mode,'repetitions',d.repetitions)
+    INTO details FROM public.chess_drills d WHERE d.teacher_id=p_teacher AND d.material_id=p_material;
+  WHEN 'study_chapter' THEN
+   SELECT jsonb_build_object('provider',c.provider,'studyId',c.study_id,'chapterId',c.chapter_id)
+    INTO details FROM public.chess_study_chapters c WHERE c.teacher_id=p_teacher AND c.material_id=p_material;
+  WHEN 'external_link' THEN details:='{}'::jsonb;
+  ELSE RAISE EXCEPTION 'INVALID_MATERIAL_KIND' USING ERRCODE='23514';
+ END CASE;
+ IF details IS NULL THEN RAISE EXCEPTION 'MATERIAL_SUBTYPE_MISSING' USING ERRCODE='23514'; END IF;
+ RETURN jsonb_build_object('format',1,'kind',m.kind,'title',m.title,'description',m.description,
+  'sourceUrl',m.source_url,'details',details,'externalVersion',m.external_content_version,
+  'externalDigest',m.external_content_digest);
+END;
+$material_payload$;
+
+-- source: material-revisions.sql:19
+CREATE FUNCTION public.ccp_coaching_capture_material_revision(p_teacher uuid,p_material uuid,p_request uuid)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $capture_material$
+DECLARE m public.learning_materials%ROWTYPE; prior public.material_content_revisions%ROWTYPE;
+ payload jsonb; h text; next_revision bigint; external boolean;
+BEGIN
+ IF p_teacher IS DISTINCT FROM auth.uid() OR p_request IS NULL THEN
+  RAISE EXCEPTION 'MATERIAL_REVISION_UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO m FROM public.learning_materials WHERE teacher_id=p_teacher AND id=p_material FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ payload:=public.ccp_coaching_material_payload(p_teacher,p_material);
+ h:=public.ccp_coaching_command_hash(payload);
+ SELECT * INTO prior FROM public.material_content_revisions
+  WHERE teacher_id=p_teacher AND material_id=p_material AND revision=m.current_content_revision;
+ IF FOUND AND prior.payload_hash=h THEN RETURN prior.revision; END IF;
+ next_revision:=CASE WHEN prior.revision IS NULL THEN 1 ELSE prior.revision+1 END;
+ external:=m.kind IN ('study_chapter','external_link');
+ INSERT INTO public.material_content_revisions(teacher_id,material_id,revision,kind,representation,payload,payload_hash,
+  source_version,source_digest,source_provenance,request_id)
+ VALUES(p_teacher,p_material,next_revision,m.kind,
+  CASE WHEN external THEN 'external_reference' ELSE 'stored_payload' END,payload,h,
+  m.external_content_version,m.external_content_digest,
+  CASE WHEN NOT external THEN 'stored'
+   WHEN num_nonnulls(m.external_content_version,m.external_content_digest)=0 THEN 'external_unknown'
+   ELSE 'external_teacher_reported' END,p_request);
+ IF m.current_content_revision<>next_revision THEN
+  UPDATE public.learning_materials SET current_content_revision=next_revision
+   WHERE teacher_id=p_teacher AND id=p_material;
+ END IF;
+ RETURN next_revision;
+END;
+$capture_material$;
+
+-- source: material-revisions.sql:21
+CREATE FUNCTION public.ccp_coaching_material_revision_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $revision_guard$
+BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'MATERIAL_CONTENT_REVISION_IMMUTABLE' USING ERRCODE='23514'; END IF;
+ IF NEW.payload_hash IS DISTINCT FROM public.ccp_coaching_command_hash(NEW.payload)
+  OR NEW.payload->>'kind' IS DISTINCT FROM NEW.kind
+  OR NEW.payload->>'externalVersion' IS DISTINCT FROM NEW.source_version
+  OR NEW.payload->>'externalDigest' IS DISTINCT FROM NEW.source_digest
+  OR NEW.payload->'format' IS DISTINCT FROM '1'::jsonb
+  OR jsonb_typeof(NEW.payload->'details') IS DISTINCT FROM 'object' THEN
+  RAISE EXCEPTION 'INVALID_MATERIAL_CONTENT_REVISION' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END;
+$revision_guard$;
+
+-- source: material-revisions.sql:24
+-- Fail closed even if another trusted writer forgets to record a revision.
+-- Check final transaction state, since root and subtype writes are separate.
+CREATE FUNCTION public.ccp_coaching_material_current_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $material_current$
+DECLARE row_data jsonb; owner_id uuid; v_material uuid; current_rev bigint; saved text;
+BEGIN
+ row_data:=CASE WHEN TG_OP='DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END;
+ owner_id:=(row_data->>'teacher_id')::uuid;
+ v_material:=coalesce((row_data->>'material_id')::uuid,(row_data->>'id')::uuid);
+ IF public.ccp_successor_recovery_active(owner_id,'erase') THEN RETURN NULL; END IF;
+ SELECT m.current_content_revision INTO current_rev FROM public.learning_materials m WHERE m.teacher_id=owner_id AND m.id=v_material;
+ IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_IDENTITY_REMOVAL_REQUIRES_ERASURE' USING ERRCODE='23514'; END IF;
+ SELECT r.payload_hash INTO saved FROM public.material_content_revisions r WHERE r.teacher_id=owner_id
+  AND r.material_id=v_material AND r.revision=current_rev;
+ IF saved IS DISTINCT FROM public.ccp_coaching_command_hash(public.ccp_coaching_material_payload(owner_id,v_material)) THEN
+  RAISE EXCEPTION 'MATERIAL_CURRENT_CONTENT_REVISION_REQUIRED' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END;
+$material_current$;
+
+-- source: material-revisions.sql:31
+-- All ordinary link/assignment/evidence insertions pin a known revision.
+-- An explicit historical reference may pin an existing older version. A
+-- retrospective claim predating the selected current revision must not be
+-- silently asserted to have taught today's content.
+CREATE FUNCTION public.ccp_coaching_pin_material_reference()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $pin_material$
+DECLARE m public.learning_materials%ROWTYPE; recorded timestamptz; observed_on date; zone text;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+  IF NEW.material_id=OLD.material_id THEN
+   IF (NEW.material_content_revision,NEW.content_revision_origin) IS DISTINCT FROM
+      (OLD.material_content_revision,OLD.content_revision_origin) THEN
+    RAISE EXCEPTION 'MATERIAL_REFERENCE_REVISION_IMMUTABLE' USING ERRCODE='23514'; END IF;
+   RETURN NEW;
+  ELSIF TG_TABLE_NAME<>'material_links' THEN
+   RAISE EXCEPTION 'MATERIAL_REFERENCE_IDENTITY_IMMUTABLE' USING ERRCODE='23514';
+  ELSE
+   NEW.material_content_revision:=NULL;NEW.content_revision_origin:='pinned';
+  END IF;
+ END IF;
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
+ SELECT * INTO m FROM public.learning_materials WHERE teacher_id=NEW.teacher_id AND id=NEW.material_id
+  AND archived_at IS NULL FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_NOT_ACTIVE' USING ERRCODE='23503'; END IF;
+ IF TG_TABLE_NAME='material_teaching_evidence' THEN
+  observed_on:=(to_jsonb(NEW)->>'occurred_on')::date;
+  SELECT coalesce((SELECT w.timezone FROM public.workplaces w WHERE w.teacher_id=NEW.teacher_id
+    AND w.id=(to_jsonb(NEW)->>'workplace_id')::uuid),
+   (SELECT s.timezone FROM public.teacher_settings s WHERE s.teacher_id=NEW.teacher_id),'UTC') INTO zone;
+ END IF;
+ IF NEW.content_revision_origin='historical_unknown' THEN
+  IF observed_on IS NULL OR observed_on>(clock_timestamp() AT TIME ZONE zone)::date
+   OR NEW.material_content_revision IS NOT NULL THEN
+   RAISE EXCEPTION 'UNKNOWN_CONTENT_ONLY_FOR_HISTORICAL_EVIDENCE' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ IF NEW.content_revision_origin<>'pinned' THEN
+  RAISE EXCEPTION 'INVALID_MATERIAL_REFERENCE_ORIGIN' USING ERRCODE='22023'; END IF;
+ IF NEW.material_content_revision IS NULL THEN
+  SELECT r.recorded_at INTO recorded FROM public.material_content_revisions r WHERE r.teacher_id=NEW.teacher_id
+   AND r.material_id=NEW.material_id AND r.revision=m.current_content_revision;
+  IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_CURRENT_CONTENT_REVISION_REQUIRED' USING ERRCODE='23514'; END IF;
+  IF observed_on IS NOT NULL AND observed_on<(recorded AT TIME ZONE zone)::date THEN
+   NEW.content_revision_origin:='historical_unknown';RETURN NEW;
+  END IF;
+  NEW.material_content_revision:=m.current_content_revision;
+ ELSE
+  IF NOT EXISTS(SELECT 1 FROM public.material_content_revisions r WHERE r.teacher_id=NEW.teacher_id
+   AND r.material_id=NEW.material_id AND r.revision=NEW.material_content_revision) THEN
+   RAISE EXCEPTION 'MATERIAL_CONTENT_REVISION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ END IF;
+ RETURN NEW;
+END;
+$pin_material$;
 
 -- source: chapter-integration.sql:1
 CREATE OR REPLACE FUNCTION public.ccp_session_chapter_evidence_commit(
@@ -20210,6 +20686,7 @@ BEGIN
    INSERT INTO public.chess_study_chapters(
      material_id,teacher_id,provider,study_id,chapter_id
    ) VALUES(v_material_id,v_teacher,'lichess',p_study_id,p_chapter_id);
+   PERFORM public.ccp_coaching_capture_material_revision(v_teacher,v_material_id,p_request_id);
  END IF;
  SELECT id INTO v_link_id FROM public.material_links
   WHERE teacher_id=v_teacher AND session_id=p_session_id
@@ -22074,10 +22551,144 @@ REVOKE ALL ON FUNCTION public.ccp_workplace_enrollment_end_preview(uuid,uuid) FR
 GRANT EXECUTE ON FUNCTION public.ccp_workplace_enrollment_end_preview(uuid,uuid) TO authenticated;
 
 -- source: lifecycle-integration.sql:14
-REVOKE ALL ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: lifecycle-integration.sql:15
-GRANT EXECUTE ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean,jsonb) TO authenticated;
+
+-- source: group-memberships.sql:5
+ALTER TABLE public.group_membership_events ENABLE ROW LEVEL SECURITY;
+
+-- source: group-memberships.sql:6
+CREATE POLICY coaching_group_events_read ON public.group_membership_events
+ FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+
+-- source: group-memberships.sql:7
+REVOKE ALL ON public.group_membership_events FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:8
+GRANT SELECT ON public.group_membership_events TO authenticated;
+
+-- source: group-memberships.sql:9
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON public.group_enrollments FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:11
+CREATE TRIGGER coaching_group_membership_guard BEFORE INSERT OR UPDATE OR DELETE ON public.group_enrollments
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_group_enrollment_period_guard();
+
+-- source: group-memberships.sql:12
+REVOKE ALL ON FUNCTION public.ccp_group_enrollment_period_guard() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:14
+CREATE TRIGGER coaching_group_parent_guard BEFORE UPDATE OF ends_on,cancelled_at ON public.workplace_enrollments
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_group_parent_guard();
+
+-- source: group-memberships.sql:15
+REVOKE ALL ON FUNCTION public.ccp_coaching_group_parent_guard() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:17
+CREATE TRIGGER coaching_group_membership_audit AFTER INSERT OR UPDATE ON public.group_enrollments
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_group_audit();
+
+-- source: group-memberships.sql:18
+REVOKE ALL ON FUNCTION public.ccp_coaching_group_audit() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:20
+CREATE TRIGGER coaching_group_event_immutable BEFORE UPDATE OR DELETE ON public.group_membership_events
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_group_event_immutable();
+
+-- source: group-memberships.sql:21
+REVOKE ALL ON FUNCTION public.ccp_coaching_group_event_immutable() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:23
+REVOKE ALL ON FUNCTION public.ccp_coaching_join_group(uuid,uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:25
+REVOKE ALL ON FUNCTION public.ccp_coaching_close_group(uuid,uuid,bigint,text,date,text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:30
+CREATE TRIGGER coaching_participant_group_pin BEFORE INSERT OR UPDATE ON public.session_participants
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_participant_group_pin();
+
+-- source: group-memberships.sql:31
+REVOKE ALL ON FUNCTION public.ccp_coaching_participant_group_pin() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:33
+REVOKE ALL ON FUNCTION public.ccp_coaching_list_group_memberships(uuid,date,boolean) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: group-memberships.sql:34
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_list_group_memberships(uuid,date,boolean) TO authenticated;
+
+-- source: group-memberships.sql:36
+REVOKE ALL ON FUNCTION public.ccp_coaching_group_closure_plan(uuid,uuid,date) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: material-revisions.sql:4
+ALTER TABLE public.material_content_revisions ENABLE ROW LEVEL SECURITY;
+
+-- source: material-revisions.sql:5
+CREATE POLICY coaching_material_content_owner ON public.material_content_revisions
+ FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+
+-- source: material-revisions.sql:6
+REVOKE ALL ON public.material_content_revisions FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: material-revisions.sql:7
+GRANT SELECT ON public.material_content_revisions TO authenticated;
+
+-- source: material-revisions.sql:8
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON public.learning_materials,public.chess_games,public.chess_puzzles,
+ public.chess_drills,public.chess_study_chapters FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: material-revisions.sql:18
+REVOKE ALL ON FUNCTION public.ccp_coaching_material_payload(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: material-revisions.sql:20
+REVOKE ALL ON FUNCTION public.ccp_coaching_capture_material_revision(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: material-revisions.sql:22
+CREATE TRIGGER coaching_material_revision_immutable BEFORE INSERT OR UPDATE OR DELETE ON public.material_content_revisions
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_material_revision_guard();
+
+-- source: material-revisions.sql:23
+REVOKE ALL ON FUNCTION public.ccp_coaching_material_revision_guard() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: material-revisions.sql:25
+CREATE CONSTRAINT TRIGGER coaching_material_root_current AFTER INSERT OR UPDATE OR DELETE ON public.learning_materials
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_material_current_guard();
+
+-- source: material-revisions.sql:26
+CREATE CONSTRAINT TRIGGER coaching_game_current AFTER INSERT OR UPDATE OR DELETE ON public.chess_games
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_material_current_guard();
+
+-- source: material-revisions.sql:27
+CREATE CONSTRAINT TRIGGER coaching_puzzle_current AFTER INSERT OR UPDATE OR DELETE ON public.chess_puzzles
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_material_current_guard();
+
+-- source: material-revisions.sql:28
+CREATE CONSTRAINT TRIGGER coaching_drill_current AFTER INSERT OR UPDATE OR DELETE ON public.chess_drills
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_material_current_guard();
+
+-- source: material-revisions.sql:29
+CREATE CONSTRAINT TRIGGER coaching_chapter_current AFTER INSERT OR UPDATE OR DELETE ON public.chess_study_chapters
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_material_current_guard();
+
+-- source: material-revisions.sql:30
+REVOKE ALL ON FUNCTION public.ccp_coaching_material_current_guard() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: material-revisions.sql:32
+CREATE TRIGGER coaching_pin_material_link BEFORE INSERT OR UPDATE ON public.material_links
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_pin_material_reference();
+
+-- source: material-revisions.sql:33
+CREATE TRIGGER coaching_pin_material_evidence BEFORE INSERT OR UPDATE ON public.material_teaching_evidence
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_pin_material_reference();
+
+-- source: material-revisions.sql:34
+CREATE TRIGGER coaching_pin_training_assignment BEFORE INSERT OR UPDATE ON public.training_assignments
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_pin_material_reference();
+
+-- source: material-revisions.sql:35
+REVOKE ALL ON FUNCTION public.ccp_coaching_pin_material_reference() FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: chapter-integration.sql:2
 REVOKE ALL ON FUNCTION public.ccp_session_chapter_evidence_commit(

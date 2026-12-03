@@ -53,6 +53,14 @@ BEGIN
  END IF;
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=snap.version_id;
  IF NOT FOUND OR v.agreement_role<>p_role THEN RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF s.group_id IS NOT NULL AND (
+  p_role='participant_charge' OR EXISTS(SELECT 1 FROM public.compensation_agreement_components component
+   WHERE component.teacher_id=p_teacher AND component.version_id=v.id AND component.kind='per_student'))
+  AND EXISTS(SELECT 1 FROM public.session_participants sp
+   LEFT JOIN public.group_enrollments g ON g.id=sp.group_membership_id AND g.teacher_id=sp.teacher_id
+   WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND (p_student IS NULL OR sp.student_id=p_student)
+    AND (g.id IS NULL OR g.start_date_unknown OR sp.group_membership_revision IS NULL)) THEN
+  RAISE EXCEPTION 'VERIFIED_GROUP_MEMBERSHIP_REQUIRED_FOR_FINANCE' USING ERRCODE='23514'; END IF;
  IF p_role='coach_earning' THEN
   SELECT count(*),count(a.id),count(*) FILTER(WHERE public.ccp_coaching_billable_attendance(v,a,s)),
    count(*) FILTER(WHERE a.status IN ('present','late') AND public.ccp_coaching_billable_attendance(v,a,s)),

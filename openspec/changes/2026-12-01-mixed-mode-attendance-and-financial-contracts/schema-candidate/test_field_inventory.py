@@ -32,6 +32,22 @@ class FieldInventoryTest(unittest.TestCase):
               ALTER TABLE public.membership ALTER COLUMN id DROP NOT NULL;
             """)
 
+    def test_temporal_group_and_material_revision_shapes(self):
+        tables = physical_tables(DRAFT.read_text())
+        for table, fields in {
+            "group_enrollments": ("starts_on", "ends_on", "workplace_enrollment_id", "revision"),
+            "group_membership_events": ("membership_id", "revision", "after_state"),
+            "session_participants": ("group_membership_id", "group_membership_revision"),
+            "learning_materials": ("current_content_revision",),
+            "material_content_revisions": ("revision", "payload_hash", "source_provenance"),
+            "material_links": ("material_content_revision", "content_revision_origin"),
+            "material_teaching_evidence": ("material_content_revision", "content_revision_origin"),
+            "training_assignments": ("material_content_revision", "content_revision_origin"),
+        }.items():
+            self.assertTrue(tables[table]["row_security_enabled"], table)
+            for field in fields:
+                self.assertIn(field, tables[table]["columns"], table)
+
     def test_actual_source_delta_and_explicit_gaps(self):
         before, after = physical_tables(BASE.read_text()), physical_tables(DRAFT.read_text())
         report = compare(before, after)

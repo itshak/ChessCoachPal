@@ -76,6 +76,7 @@ BEGIN
    INSERT INTO public.chess_study_chapters(
      material_id,teacher_id,provider,study_id,chapter_id
    ) VALUES(v_material_id,v_teacher,'lichess',p_study_id,p_chapter_id);
+   PERFORM public.ccp_coaching_capture_material_revision(v_teacher,v_material_id,p_request_id);
  END IF;
  SELECT id INTO v_link_id FROM public.material_links
   WHERE teacher_id=v_teacher AND session_id=p_session_id

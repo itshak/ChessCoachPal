@@ -504,3 +504,45 @@ instructor work, calendar projection, period and liability/coverage design,
 issued document payload and provenance remain open until implemented and
 verified. No freeze, activation or production permission follows from this
 inventory.
+
+### Dated group membership and material content construction batch
+
+The inactive candidate now binds group membership to explicit workplace-local
+inclusive dates and a verified parent workplace interval. Join, end, and
+future cancellation use the existing owner-scoped command receipts; rejoining
+creates a new interval, and append-only membership events retain prior
+revisions. Materialized rosters pin the membership identity/revision effective
+on the original occurrence date. Unknown historical starts are not silently
+converted into finance evidence. Workplace closure must review its exact
+affected group intervals atomically; existing booked commitments require
+individual reviewed correction before an incompatible closure.
+
+The current typed material catalog remains the sole editable source.
+Immutable content snapshots preserve the payload, digest and external-source
+provenance; links, assignments and teaching evidence pin content revisions.
+An earlier unversioned teaching claim is explicitly historical_unknown rather
+than a claim about today's edited content. External source versions/digests
+reported by teachers are not treated as provider attestations. Trusted exact
+recovery preserves historic evidence/link timestamps and archived references
+without granting ordinary callers direct catalog-write authority.
+
+Local evidence: the entire assembled draft loaded into a fresh, socket-only
+PostgreSQL 17 cluster using minimal synthetic auth/storage schemas and roles.
+The complete synthetic-acceptance.sql returned
+COACHING_SUCCESSOR_TARGETED_ACCEPTANCE_OK, including dated roster and
+material revision tests, ACL assertions and the existing exact backup,
+erasure and restore round trip. The temporary cluster was removed after each
+run. Four field-inventory tests and deterministic inventory checking passed.
+This is database-level synthetic evidence, not real Supabase Auth/Storage,
+independent cross-instance restore, browser/MCP acceptance or release
+approval. The draft digest tested was
+6b354e0d8879ffe5fd1777bff55497e82659d63d53a885c7c32f615fcacf873c.
+
+The candidate's new group commands and reads, material history UI and external
+metadata inputs still require application porting; generated database types
+and object manifests must be regenerated against the finished candidate.
+Remaining structural handoff items (calendar projection, instructor work,
+contract periods, split coverage/liabilities, issued documents and broader
+provenance) are not accepted by this batch. Do not activate the draft or
+change the protected baseline/lock. All full-stack and strict parity gates
+remain required.

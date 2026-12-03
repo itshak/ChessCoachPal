@@ -155,7 +155,7 @@ DECLARE d date;
 BEGIN
  IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  IF NEW.roster_mode='ad_hoc' THEN RETURN NEW; END IF;
- d:=(NEW.starts_at AT TIME ZONE NEW.local_timezone)::date;
+ d:=coalesce(NEW.slot_occurrence_date,(NEW.starts_at AT TIME ZONE NEW.local_timezone)::date);
  PERFORM public.ccp_coaching_validate_schedule_scope(NEW.teacher_id,NEW.workplace_id,NEW.student_id,NEW.group_id,d);
  IF NEW.student_id IS NOT NULL THEN
   INSERT INTO public.session_participants(teacher_id,session_id,student_id) VALUES(NEW.teacher_id,NEW.id,NEW.student_id);
@@ -164,6 +164,8 @@ BEGIN
    SELECT NEW.teacher_id,NEW.id,g.student_id FROM public.group_enrollments g
    JOIN public.students st ON st.teacher_id=g.teacher_id AND st.id=g.student_id AND st.archived_at IS NULL
    WHERE g.teacher_id=NEW.teacher_id AND g.workplace_id=NEW.workplace_id AND g.group_id=NEW.group_id
+    AND g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=d)
+    AND (g.ends_on IS NULL OR g.ends_on>=d)
     AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=g.teacher_id AND e.student_id=g.student_id
      AND e.workplace_id=g.workplace_id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=d)
      AND (e.ends_on IS NULL OR e.ends_on>=d));

@@ -16,11 +16,11 @@ SET search_path=pg_catalog AS $backup_tables$
  SELECT ARRAY[
   'teacher_settings','contacts','students','student_contacts','billing_accounts',
   'workplaces','ccp_historical_attendance_evidence','class_groups',
-  'workplace_enrollments','group_enrollments','student_billing_assignments',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
   'teacher_study_preferences','chess_skill_categories','skill_dimensions',
   'chess_observations','skill_assessments','student_federation_memberships',
   'events','event_students','portal_access_grants','portal_event_invitations',
-  'learning_materials','chess_games','chess_puzzles','chess_drills',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
   'chess_study_chapters','learning_material_relations',
   'material_library_collections','material_library_memberships','material_links',
   'material_teaching_evidence','training_assignments','assignment_attempts',

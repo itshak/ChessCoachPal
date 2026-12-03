@@ -108,7 +108,9 @@ BEGIN
     AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on<=p_end AND (e.ends_on IS NULL OR e.ends_on>=p_start)) THEN
    RAISE EXCEPTION 'PERIOD_REQUIRES_DATED_ENROLLMENT' USING ERRCODE='23514'; END IF;
   IF a.group_id IS NOT NULL AND p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.group_enrollments e
-   WHERE e.teacher_id=p_teacher AND e.group_id=a.group_id AND e.student_id=p_student) THEN
+   WHERE e.teacher_id=p_teacher AND e.group_id=a.group_id AND e.student_id=p_student
+    AND e.cancelled_at IS NULL AND NOT e.start_date_unknown
+    AND e.starts_on<=p_end AND (e.ends_on IS NULL OR e.ends_on>=p_start)) THEN
    RAISE EXCEPTION 'PERIOD_REQUIRES_GROUP_MEMBERSHIP' USING ERRCODE='23514'; END IF;
   payer:=public.ccp_coaching_resolve_participant_payer(p_teacher,v.id,p_student,p_start);
   IF v.payer_mode='assignment' AND NOT EXISTS(SELECT 1 FROM public.student_billing_assignments b

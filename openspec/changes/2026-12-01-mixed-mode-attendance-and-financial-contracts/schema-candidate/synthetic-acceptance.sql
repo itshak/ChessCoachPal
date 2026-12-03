@@ -425,6 +425,93 @@ $portal_read$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $temporal_group$
+DECLARE
+ t uuid:=auth.uid();
+ w uuid:='00000000-0000-4000-8000-000000000002';
+ st uuid:='00000000-0000-4000-8000-000000000003';
+ g uuid; membership uuid; rejoined uuid; req uuid; p jsonb; r jsonb;
+BEGIN
+ r:=public.agent_coaching_mutate('groups.create',jsonb_build_object('workplaceId',w,'name','Synthetic dated group'),NULL,gen_random_uuid(),'test');
+ g:=(r->>'entityId')::uuid;
+ req:=gen_random_uuid();
+ p:=jsonb_build_object('groupId',g,'studentId',st,'startsOn',current_date+20,'endsOn',current_date+24,'confirmed',true);
+ r:=public.agent_coaching_mutate('groups.enroll',p,NULL,req,'test');
+ membership:=(r->'membership'->>'id')::uuid;
+ IF public.agent_coaching_mutate('groups.enroll',p,NULL,req,'test-replay') IS DISTINCT FROM r THEN
+  RAISE EXCEPTION 'GROUP_JOIN_REPLAY_FAILED'; END IF;
+ IF jsonb_array_length(public.ccp_coaching_list_group_memberships(g,current_date+19,false)->'memberships')<>0
+  OR jsonb_array_length(public.ccp_coaching_list_group_memberships(g,current_date+20,false)->'memberships')<>1
+  OR jsonb_array_length(public.ccp_coaching_list_group_memberships(g,current_date+25,false)->'memberships')<>0 THEN
+  RAISE EXCEPTION 'GROUP_ASOF_FAILED'; END IF;
+ BEGIN
+  PERFORM public.agent_coaching_mutate('groups.enroll',p||jsonb_build_object('startsOn',current_date+22),NULL,gen_random_uuid(),'test');
+  RAISE EXCEPTION 'GROUP_OVERLAP_ACCEPTED';
+ EXCEPTION WHEN exclusion_violation THEN NULL;
+ END;
+ r:=public.agent_coaching_mutate('groups.unenroll',jsonb_build_object('membershipId',membership,'expectedRevision',1,'mode','cancel','endsOn',NULL,'reason','Synthetic future cancellation','confirmed',true),NULL,gen_random_uuid(),'test');
+ IF r->'membership'->>'cancelled_at' IS NULL OR (r->'membership'->>'revision')::integer<>2 THEN RAISE EXCEPTION 'GROUP_CANCEL_FAILED'; END IF;
+ r:=public.agent_coaching_mutate('groups.enroll',jsonb_build_object('groupId',g,'studentId',st,'startsOn',current_date+22,'endsOn',current_date+30,'confirmed',true),NULL,gen_random_uuid(),'test');
+ rejoined:=(r->'membership'->>'id')::uuid;
+ IF rejoined=membership OR jsonb_array_length(public.ccp_coaching_list_group_memberships(g,NULL,true)->'memberships')<>2 THEN RAISE EXCEPTION 'GROUP_REJOIN_HISTORY_FAILED'; END IF;
+ r:=public.ccp_coaching_create_session(w,NULL,g,NULL,(current_date+23+time '10:00') AT TIME ZONE 'UTC','Synthetic group roster',NULL,'specified',45,gen_random_uuid(),true);
+ IF NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=(r->'session'->>'id')::uuid
+  AND sp.student_id=st AND sp.group_membership_id=rejoined AND sp.group_membership_revision=1) THEN
+  RAISE EXCEPTION 'FROZEN_GROUP_MEMBERSHIP_FAILED'; END IF;
+ BEGIN
+  PERFORM public.agent_coaching_mutate('groups.unenroll',jsonb_build_object('membershipId',rejoined,'expectedRevision',1,'mode','cancel','endsOn',NULL,'reason','Synthetic booked cancellation','confirmed',true),NULL,gen_random_uuid(),'test');
+  RAISE EXCEPTION 'GROUP_BOOKED_MEMBERSHIP_CANCELLED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ IF (SELECT count(*) FROM public.group_membership_events WHERE teacher_id=t AND membership_id IN (membership,rejoined))<>3 THEN
+  RAISE EXCEPTION 'GROUP_MEMBERSHIP_AUDIT_FAILED'; END IF;
+END;
+$temporal_group$;
+DO $material_history$
+DECLARE t uuid:=auth.uid(); st uuid:='00000000-0000-4000-8000-000000000003';
+ mid uuid; aid uuid; ev uuid; link uuid; req uuid; r jsonb; prior jsonb;
+ fen text:='8/8/8/8/8/8/4K3/7k w - - 0 1';
+BEGIN
+ r:=public.ccp_material_catalog_create('puzzle','Synthetic versioned puzzle','Original instructions',NULL,
+  jsonb_build_object('fen',fen,'solution','Ke3','themes','[]'::jsonb),gen_random_uuid());
+ mid:=(r->>'id')::uuid;
+ IF (r->>'contentRevision')::integer<>1 THEN RAISE EXCEPTION 'MATERIAL_INITIAL_REVISION_FAILED'; END IF;
+ r:=public.ccp_assign_material(ARRAY[st],mid,'Solve original',NULL,gen_random_uuid());
+ aid:=(r->'assignmentIds'->>0)::uuid;
+ INSERT INTO public.material_links(teacher_id,material_id,student_id,request_id)
+ VALUES(t,mid,st,gen_random_uuid()) RETURNING id INTO link;
+ INSERT INTO public.material_teaching_evidence(teacher_id,student_id,material_id,stage,occurred_on,request_id)
+ VALUES(t,st,mid,'taught',current_date,gen_random_uuid()) RETURNING id INTO ev;
+ req:=gen_random_uuid();
+ r:=public.ccp_material_catalog_update(mid,1,'puzzle','Synthetic versioned puzzle','Revised instructions',NULL,
+  jsonb_build_object('fen',fen,'solution','Kf3','themes','[]'::jsonb),req);
+ IF (r->>'contentRevision')::integer<>2 THEN RAISE EXCEPTION 'MATERIAL_REVISED_CONTENT_FAILED'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.training_assignments a WHERE a.id=aid AND a.material_content_revision=1)
+ OR NOT EXISTS(SELECT 1 FROM public.material_teaching_evidence e WHERE e.id=ev AND e.material_content_revision=1)
+ OR NOT EXISTS(SELECT 1 FROM public.material_links l WHERE l.id=link AND l.material_content_revision=1)
+ OR NOT EXISTS(SELECT 1 FROM public.material_content_revisions m WHERE m.teacher_id=t AND m.material_id=mid
+    AND m.revision=1 AND m.payload->'details'->>'solution'='Ke3')
+ OR NOT EXISTS(SELECT 1 FROM public.material_content_revisions m WHERE m.teacher_id=t AND m.material_id=mid
+    AND m.revision=2 AND m.payload->'details'->>'solution'='Kf3') THEN
+  RAISE EXCEPTION 'MATERIAL_HISTORICAL_CONTENT_CHANGED'; END IF;
+ BEGIN
+  UPDATE public.material_links SET material_content_revision=2 WHERE id=link;
+  RAISE EXCEPTION 'MATERIAL_LINK_REVISION_REWRITTEN';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ prior:=public.ccp_material_catalog_update(mid,1,'puzzle','Synthetic versioned puzzle','Revised instructions',NULL,
+  jsonb_build_object('fen',fen,'solution','Kf3','themes','[]'::jsonb),req);
+ IF (prior->>'replayed')::boolean IS DISTINCT FROM true OR (prior->>'contentRevision')::integer<>2 THEN
+  RAISE EXCEPTION 'MATERIAL_EDIT_REPLAY_FAILED'; END IF;
+ r:=public.ccp_assign_material(ARRAY[st],mid,'Solve revised',NULL,gen_random_uuid());
+ IF NOT EXISTS(SELECT 1 FROM public.training_assignments a WHERE a.id=(r->'assignmentIds'->>0)::uuid
+  AND a.material_content_revision=2) THEN RAISE EXCEPTION 'NEW_ASSIGNMENT_VERSION_FAILED'; END IF;
+ INSERT INTO public.material_teaching_evidence(teacher_id,student_id,material_id,stage,occurred_on,request_id)
+ VALUES(t,st,mid,'taught',current_date-1,gen_random_uuid()) RETURNING id INTO ev;
+ IF NOT EXISTS(SELECT 1 FROM public.material_teaching_evidence e WHERE e.id=ev AND e.material_content_revision IS NULL
+  AND e.content_revision_origin='historical_unknown') THEN RAISE EXCEPTION 'FABRICATED_HISTORICAL_CONTENT'; END IF;
+END;
+$material_history$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

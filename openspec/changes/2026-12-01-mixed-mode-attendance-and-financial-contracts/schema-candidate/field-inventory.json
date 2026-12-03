@@ -2,15 +2,15 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "aeb974f759feec7fd279443c03d1e46328bb5202abf283d848ce20d61642d2a7",
+  "draft_sha256": "6b354e0d8879ffe5fd1777bff55497e82659d63d53a885c7c32f615fcacf873c",
   "table_counts": {
-    "add": 18,
+    "add": 20,
     "drop": 1,
-    "keep": 90,
-    "replace": 21
+    "keep": 84,
+    "replace": 27
   },
   "field_counts": {
-    "add": 295,
+    "add": 338,
     "drop": 55,
     "keep": 1030,
     "replace": 55
@@ -10411,8 +10411,30 @@
       "row_security_after": true
     },
     "group_enrollments": {
-      "action": "keep",
+      "action": "replace",
       "fields": {
+        "cancel_reason": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "cancel_reason text",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "cancelled_at": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "timestamptz",
+            "original_declaration": "cancelled_at timestamptz",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "created_at": {
           "action": "keep",
           "before": {
@@ -10433,6 +10455,28 @@
               "NOT NULL"
             ],
             "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "end_reason": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "end_reason text",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "ends_on": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "date",
+            "original_declaration": "ends_on date",
+            "column_constraints": [],
+            "explicit_not_null": false,
             "altered_not_null": false
           }
         },
@@ -10482,6 +10526,59 @@
             "table_primary_key": true
           }
         },
+        "revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "revision bigint NOT NULL DEFAULT 1",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 1"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "source": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "source text NOT NULL DEFAULT 'manual'",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 'manual'"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "start_date_unknown": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "boolean",
+            "original_declaration": "start_date_unknown boolean NOT NULL DEFAULT FALSE",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT FALSE"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "starts_on": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "date",
+            "original_declaration": "starts_on date",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "student_id": {
           "action": "keep",
           "before": {
@@ -10524,6 +10621,31 @@
             "altered_not_null": false
           }
         },
+        "updated_at": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "timestamptz",
+            "original_declaration": "updated_at timestamptz NOT NULL DEFAULT clock_timestamp()",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT clock_timestamp()"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "workplace_enrollment_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "workplace_enrollment_id uuid",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "workplace_id": {
           "action": "keep",
           "before": {
@@ -10554,13 +10676,156 @@
         "group_enrollments_teacher_id_fkey": "CONSTRAINT group_enrollments_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE"
       },
       "constraints_after": {
-        "group_enrollments_group_id_student_id_key": "CONSTRAINT group_enrollments_group_id_student_id_key UNIQUE (group_id, student_id)",
         "group_enrollments_pkey": "CONSTRAINT group_enrollments_pkey PRIMARY KEY (id)",
         "group_enrollments_group_id_teacher_id_workplace_id_fkey": "CONSTRAINT group_enrollments_group_id_teacher_id_workplace_id_fkey FOREIGN KEY (group_id, teacher_id, workplace_id) REFERENCES public.class_groups (id, teacher_id, workplace_id) ON DELETE CASCADE",
         "group_enrollments_student_id_teacher_id_fkey": "CONSTRAINT group_enrollments_student_id_teacher_id_fkey FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE CASCADE",
-        "group_enrollments_teacher_id_fkey": "CONSTRAINT group_enrollments_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE"
+        "group_enrollments_teacher_id_fkey": "CONSTRAINT group_enrollments_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
+        "coaching_group_membership_owner": "CONSTRAINT coaching_group_membership_owner UNIQUE (id, teacher_id)",
+        "coaching_group_membership_dates": "CONSTRAINT coaching_group_membership_dates CHECK ((starts_on IS NULL OR isfinite(starts_on)) AND (ends_on IS NULL OR isfinite(ends_on)) AND (starts_on IS NULL OR ends_on IS NULL OR ends_on >= starts_on))",
+        "coaching_group_membership_origin": "CONSTRAINT coaching_group_membership_origin CHECK ((start_date_unknown AND starts_on IS NULL AND source = 'legacy_operator' AND workplace_enrollment_id IS NULL) OR (NOT start_date_unknown AND starts_on IS NOT NULL AND source IN ('manual', 'spreadsheet', 'reimport') AND workplace_enrollment_id IS NOT NULL))",
+        "coaching_group_membership_cancellation": "CONSTRAINT coaching_group_membership_cancellation CHECK ((cancelled_at IS NULL AND cancel_reason IS NULL) OR (cancelled_at IS NOT NULL AND length(btrim(COALESCE(cancel_reason, ''))) BETWEEN 8 AND 1000))",
+        "coaching_group_membership_end_reason": "CONSTRAINT coaching_group_membership_end_reason CHECK (end_reason IS NULL OR (ends_on IS NOT NULL AND length(btrim(end_reason)) BETWEEN 8 AND 1000))",
+        "coaching_group_membership_revision": "CONSTRAINT coaching_group_membership_revision CHECK (revision >= 1)",
+        "coaching_group_membership_no_overlap": "CONSTRAINT coaching_group_membership_no_overlap EXCLUDE USING gist (teacher_id WITH OPERATOR(=), group_id WITH OPERATOR(=), student_id WITH OPERATOR(=), (daterange(starts_on, CASE WHEN ends_on IS NULL THEN NULL ELSE ends_on + 1 END, '[)')) WITH OPERATOR(&&)) WHERE (cancelled_at IS NULL)",
+        "coaching_group_membership_student_key": "CONSTRAINT coaching_group_membership_student_key UNIQUE (id, teacher_id, student_id)",
+        "coaching_group_membership_parent_fk": "CONSTRAINT coaching_group_membership_parent_fk FOREIGN KEY (workplace_enrollment_id, teacher_id) REFERENCES public.workplace_enrollments (id, teacher_id) ON DELETE RESTRICT"
       },
       "row_security_before": true,
+      "row_security_after": true
+    },
+    "group_membership_events": {
+      "action": "add",
+      "fields": {
+        "action": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "action text NOT NULL CHECK (action IN ('join', 'end', 'cancel'))",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (action IN ('join', 'end', 'cancel'))"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "actor_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "actor_id uuid NOT NULL CHECK (actor_id = teacher_id)",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (actor_id = teacher_id)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "after_state": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "jsonb",
+            "original_declaration": "after_state jsonb NOT NULL CHECK (jsonb_typeof(after_state) = 'object')",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (jsonb_typeof(after_state) = 'object')"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "before_state": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "jsonb",
+            "original_declaration": "before_state jsonb CHECK (before_state IS NULL OR jsonb_typeof(before_state) = 'object')",
+            "column_constraints": [
+              "CHECK (before_state IS NULL OR jsonb_typeof(before_state) = 'object')"
+            ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()",
+            "column_constraints": [
+              "PRIMARY KEY",
+              "DEFAULT gen_random_uuid()"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "membership_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "membership_id uuid NOT NULL",
+            "column_constraints": [
+              "NOT NULL"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "recorded_at": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "timestamptz",
+            "original_declaration": "recorded_at timestamptz NOT NULL DEFAULT clock_timestamp()",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT clock_timestamp()"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "revision bigint NOT NULL CHECK (revision >= 1)",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (revision >= 1)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "teacher_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "teacher_id uuid NOT NULL",
+            "column_constraints": [
+              "NOT NULL"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        }
+      },
+      "constraints_before": null,
+      "constraints_after": {
+        "group_membership_events_teacher_id_membership_id_revision_key": "UNIQUE (teacher_id, membership_id, revision)",
+        "unnamed:e75bdc541e93b6a5d205b4478aa3bfef29c0209e3c8604d9cc0e31989d81082d": "FOREIGN KEY (membership_id, teacher_id) REFERENCES public.group_enrollments (id, teacher_id) ON DELETE RESTRICT"
+      },
+      "row_security_before": null,
       "row_security_after": true
     },
     "invoice_checkout_attempts": {
@@ -11970,7 +12235,7 @@
       "row_security_after": true
     },
     "learning_material_edit_receipts": {
-      "action": "keep",
+      "action": "replace",
       "fields": {
         "created_at": {
           "action": "keep",
@@ -12060,6 +12325,20 @@
             "table_primary_key": true
           }
         },
+        "resulting_content_revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "resulting_content_revision bigint NOT NULL CHECK (resulting_content_revision >= 1)",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (resulting_content_revision >= 1)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
         "resulting_revision": {
           "action": "keep",
           "before": {
@@ -12111,7 +12390,8 @@
       },
       "constraints_after": {
         "learning_material_edit_receipts_pkey": "PRIMARY KEY (teacher_id, request_id)",
-        "unnamed:d527ff4eb3533aab68ce84b9c49913994fe325e42911b81ff6beb1c5c8531744": "FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id) ON DELETE RESTRICT"
+        "unnamed:d527ff4eb3533aab68ce84b9c49913994fe325e42911b81ff6beb1c5c8531744": "FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id) ON DELETE RESTRICT",
+        "coaching_edit_content_fk": "CONSTRAINT coaching_edit_content_fk FOREIGN KEY (teacher_id, material_id, resulting_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT"
       },
       "row_security_before": true,
       "row_security_after": true
@@ -12637,7 +12917,7 @@
       "row_security_after": true
     },
     "learning_materials": {
-      "action": "keep",
+      "action": "replace",
       "fields": {
         "archived_at": {
           "action": "keep",
@@ -12679,6 +12959,21 @@
             "altered_not_null": false
           }
         },
+        "current_content_revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "current_content_revision bigint NOT NULL DEFAULT 1 CHECK (current_content_revision >= 1)",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 1",
+              "CHECK (current_content_revision >= 1)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
         "description": {
           "action": "keep",
           "before": {
@@ -12701,6 +12996,32 @@
               "CHECK (char_length(description) <= 4000)"
             ],
             "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "external_content_digest": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "external_content_digest text CHECK (external_content_digest IS NULL OR external_content_digest ~ '^[a-f0-9]{64}$')",
+            "column_constraints": [
+              "CHECK (external_content_digest IS NULL OR external_content_digest ~ '^[a-f0-9]{64}$')"
+            ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "external_content_version": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "external_content_version text CHECK (external_content_version IS NULL OR length(btrim(external_content_version)) BETWEEN 1 AND 240)",
+            "column_constraints": [
+              "CHECK (external_content_version IS NULL OR length(btrim(external_content_version)) BETWEEN 1 AND 240)"
+            ],
+            "explicit_not_null": false,
             "altered_not_null": false
           }
         },
@@ -12914,7 +13235,9 @@
       },
       "constraints_after": {
         "learning_materials_teacher_id_id_key": "UNIQUE (teacher_id, id)",
-        "learning_materials_teacher_id_request_id_key": "UNIQUE (teacher_id, request_id)"
+        "learning_materials_teacher_id_request_id_key": "UNIQUE (teacher_id, request_id)",
+        "coaching_material_external_metadata": "CONSTRAINT coaching_material_external_metadata CHECK (kind IN ('study_chapter', 'external_link') OR (external_content_version IS NULL AND external_content_digest IS NULL))",
+        "coaching_material_current_content_fk": "CONSTRAINT coaching_material_current_content_fk FOREIGN KEY (teacher_id, id, current_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) DEFERRABLE INITIALLY DEFERRED"
       },
       "row_security_before": true,
       "row_security_after": true
@@ -13776,6 +14099,187 @@
       "row_security_before": true,
       "row_security_after": true
     },
+    "material_content_revisions": {
+      "action": "add",
+      "fields": {
+        "kind": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "kind text NOT NULL CHECK (kind IN ('game', 'puzzle', 'drill', 'study_chapter', 'external_link'))",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (kind IN ('game', 'puzzle', 'drill', 'study_chapter', 'external_link'))"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "material_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "material_id uuid NOT NULL",
+            "column_constraints": [
+              "NOT NULL"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false,
+            "table_primary_key": true
+          }
+        },
+        "payload": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "jsonb",
+            "original_declaration": "payload jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object' AND octet_length(CAST(payload AS text)) <= 1048576)",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (jsonb_typeof(payload) = 'object' AND octet_length(CAST(payload AS text)) <= 1048576)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "payload_hash": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "payload_hash text NOT NULL CHECK (payload_hash ~ '^[a-f0-9]{64}$')",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (payload_hash ~ '^[a-f0-9]{64}$')"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "recorded_at": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "timestamptz",
+            "original_declaration": "recorded_at timestamptz NOT NULL DEFAULT clock_timestamp()",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT clock_timestamp()"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "representation": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "representation text NOT NULL CHECK (representation IN ('stored_payload', 'external_reference'))",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (representation IN ('stored_payload', 'external_reference'))"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "request_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "request_id uuid NOT NULL",
+            "column_constraints": [
+              "NOT NULL"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "revision bigint NOT NULL CHECK (revision >= 1)",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (revision >= 1)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false,
+            "table_primary_key": true
+          }
+        },
+        "source_digest": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "source_digest text CHECK (source_digest IS NULL OR source_digest ~ '^[a-f0-9]{64}$')",
+            "column_constraints": [
+              "CHECK (source_digest IS NULL OR source_digest ~ '^[a-f0-9]{64}$')"
+            ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "source_provenance": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "source_provenance text NOT NULL CHECK (source_provenance IN ('stored', 'external_unknown', 'external_teacher_reported'))",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (source_provenance IN ('stored', 'external_unknown', 'external_teacher_reported'))"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "source_version": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "source_version text CHECK (source_version IS NULL OR length(btrim(source_version)) BETWEEN 1 AND 240)",
+            "column_constraints": [
+              "CHECK (source_version IS NULL OR length(btrim(source_version)) BETWEEN 1 AND 240)"
+            ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "teacher_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "teacher_id uuid NOT NULL",
+            "column_constraints": [
+              "NOT NULL"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false,
+            "table_primary_key": true
+          }
+        }
+      },
+      "constraints_before": null,
+      "constraints_after": {
+        "material_content_revisions_pkey": "PRIMARY KEY (teacher_id, material_id, revision)",
+        "material_content_revisions_teacher_id_material_id_request_id_key": "UNIQUE (teacher_id, material_id, request_id)",
+        "unnamed:5b5e9aa4ae457dbad994d3401ad0ec02ca85e4f0c2e079f33a296bbef895f0d6": "CHECK ((representation = 'external_reference') = (kind IN ('study_chapter', 'external_link')))",
+        "unnamed:4ddd2998c636aef244dd3ba96b9d0e458efde597d569939a6a4bc2000d795343": "CHECK ((representation = 'stored_payload' AND source_provenance = 'stored' AND source_version IS NULL AND source_digest IS NULL) OR (representation = 'external_reference' AND ((source_provenance = 'external_unknown' AND source_version IS NULL AND source_digest IS NULL) OR (source_provenance = 'external_teacher_reported' AND num_nonnulls(source_version, source_digest) > 0))))",
+        "unnamed:d527ff4eb3533aab68ce84b9c49913994fe325e42911b81ff6beb1c5c8531744": "FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id) ON DELETE RESTRICT"
+      },
+      "row_security_before": null,
+      "row_security_after": true
+    },
     "material_library_collections": {
       "action": "keep",
       "fields": {
@@ -14404,8 +14908,22 @@
       "row_security_after": true
     },
     "material_links": {
-      "action": "keep",
+      "action": "replace",
       "fields": {
+        "content_revision_origin": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "content_revision_origin text NOT NULL DEFAULT 'pinned'",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 'pinned'"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
         "created_at": {
           "action": "keep",
           "before": {
@@ -14449,6 +14967,17 @@
               "DEFAULT gen_random_uuid()"
             ],
             "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "material_content_revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "material_content_revision bigint",
+            "column_constraints": [],
+            "explicit_not_null": false,
             "altered_not_null": false
           }
         },
@@ -14614,14 +15143,30 @@
         "material_links_material_owner": "CONSTRAINT material_links_material_owner FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id) ON DELETE RESTRICT",
         "material_links_student_owner": "CONSTRAINT material_links_student_owner FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT",
         "material_links_session_owner": "CONSTRAINT material_links_session_owner FOREIGN KEY (session_id, teacher_id) REFERENCES public.teaching_sessions (id, teacher_id) ON DELETE RESTRICT",
-        "material_links_session_student_member": "CONSTRAINT material_links_session_student_member FOREIGN KEY (session_id, student_id) REFERENCES public.session_participants (session_id, student_id) ON DELETE RESTRICT"
+        "material_links_session_student_member": "CONSTRAINT material_links_session_student_member FOREIGN KEY (session_id, student_id) REFERENCES public.session_participants (session_id, student_id) ON DELETE RESTRICT",
+        "coaching_link_revision_origin": "CONSTRAINT coaching_link_revision_origin CHECK ((content_revision_origin = 'pinned' AND material_content_revision IS NOT NULL) OR (content_revision_origin = 'historical_unknown' AND material_content_revision IS NULL))",
+        "coaching_link_content_fk": "CONSTRAINT coaching_link_content_fk FOREIGN KEY (teacher_id, material_id, material_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT"
       },
       "row_security_before": true,
       "row_security_after": true
     },
     "material_teaching_evidence": {
-      "action": "keep",
+      "action": "replace",
       "fields": {
+        "content_revision_origin": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "content_revision_origin text NOT NULL DEFAULT 'pinned'",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 'pinned'"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
         "created_at": {
           "action": "keep",
           "before": {
@@ -14685,6 +15230,17 @@
             "column_constraints": [
               "CHECK (learning_stage IS NULL OR learning_stage IN ('introduced', 'practiced', 'demonstrated', 'needs_review'))"
             ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "material_content_revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "material_content_revision bigint",
+            "column_constraints": [],
             "explicit_not_null": false,
             "altered_not_null": false
           }
@@ -14994,7 +15550,9 @@
         "material_evidence_material_owner_fk": "CONSTRAINT material_evidence_material_owner_fk FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id) ON DELETE RESTRICT",
         "material_teaching_evidence_request": "CONSTRAINT material_teaching_evidence_request UNIQUE (teacher_id, request_id)",
         "material_teaching_evidence_void_pair": "CONSTRAINT material_teaching_evidence_void_pair CHECK ((voided_at IS NULL) = (void_reason IS NULL))",
-        "ccp_material_stage_teacher_evidence": "CONSTRAINT ccp_material_stage_teacher_evidence CHECK ((learning_stage IS NULL AND stage_verified_at IS NULL AND stage_verified_by IS NULL) OR (learning_stage IS NOT NULL AND stage_verified_at IS NOT NULL AND stage_verified_by IS NOT DISTINCT FROM teacher_id))"
+        "ccp_material_stage_teacher_evidence": "CONSTRAINT ccp_material_stage_teacher_evidence CHECK ((learning_stage IS NULL AND stage_verified_at IS NULL AND stage_verified_by IS NULL) OR (learning_stage IS NOT NULL AND stage_verified_at IS NOT NULL AND stage_verified_by IS NOT DISTINCT FROM teacher_id))",
+        "coaching_evidence_revision_origin": "CONSTRAINT coaching_evidence_revision_origin CHECK ((content_revision_origin = 'pinned' AND material_content_revision IS NOT NULL) OR (content_revision_origin = 'historical_unknown' AND material_content_revision IS NULL))",
+        "coaching_evidence_content_fk": "CONSTRAINT coaching_evidence_content_fk FOREIGN KEY (teacher_id, material_id, material_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT"
       },
       "row_security_before": true,
       "row_security_after": true
@@ -20931,6 +21489,28 @@
             "altered_not_null": false
           }
         },
+        "group_membership_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "group_membership_id uuid",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "group_membership_revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "group_membership_revision bigint",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "session_id": {
           "action": "keep",
           "before": {
@@ -21032,10 +21612,13 @@
       "constraints_after": {
         "session_participants_pkey": "PRIMARY KEY (session_id, student_id)",
         "session_participants_session_id_student_id_teacher_id_key": "UNIQUE (session_id, student_id, teacher_id)",
+        "coaching_participant_group_revision_shape": "CONSTRAINT coaching_participant_group_revision_shape CHECK (group_membership_revision IS NULL OR group_membership_id IS NOT NULL)",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:4231b2dc4ce22bfb782ce680d6baffb14b11bdc254550f0e0b79e7a2528fd497": "FOREIGN KEY (session_id, teacher_id) REFERENCES public.teaching_sessions (id, teacher_id) ON DELETE CASCADE",
         "unnamed:83247fffe372dd5756ee5a2405667c9b9f91694234824b265705c134ff40c270": "FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT",
-        "session_participants_current_financial_decision_fk": "CONSTRAINT session_participants_current_financial_decision_fk FOREIGN KEY (current_financial_decision_id, teacher_id, session_id, student_id) REFERENCES public.participant_financial_decisions (id, teacher_id, session_id, student_id) DEFERRABLE INITIALLY DEFERRED"
+        "session_participants_current_financial_decision_fk": "CONSTRAINT session_participants_current_financial_decision_fk FOREIGN KEY (current_financial_decision_id, teacher_id, session_id, student_id) REFERENCES public.participant_financial_decisions (id, teacher_id, session_id, student_id) DEFERRABLE INITIALLY DEFERRED",
+        "coaching_participant_group_event_fk": "CONSTRAINT coaching_participant_group_event_fk FOREIGN KEY (teacher_id, group_membership_id, group_membership_revision) REFERENCES public.group_membership_events (teacher_id, membership_id, revision) ON DELETE RESTRICT",
+        "coaching_participant_group_membership_fk": "CONSTRAINT coaching_participant_group_membership_fk FOREIGN KEY (group_membership_id, teacher_id, student_id) REFERENCES public.group_enrollments (id, teacher_id, student_id) ON DELETE RESTRICT"
       },
       "row_security_before": true,
       "row_security_after": true
@@ -29382,7 +29965,7 @@
       "row_security_after": true
     },
     "training_assignments": {
-      "action": "keep",
+      "action": "replace",
       "fields": {
         "batch_request_id": {
           "action": "keep",
@@ -29400,6 +29983,20 @@
             "original_declaration": "batch_request_id uuid NOT NULL",
             "column_constraints": [
               "NOT NULL"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "content_revision_origin": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "content_revision_origin text NOT NULL DEFAULT 'pinned'",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 'pinned'"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -29490,6 +30087,17 @@
               "CHECK (char_length(instructions) <= 5000)"
             ],
             "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "material_content_revision": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "bigint",
+            "original_declaration": "material_content_revision bigint",
+            "column_constraints": [],
+            "explicit_not_null": false,
             "altered_not_null": false
           }
         },
@@ -29613,7 +30221,9 @@
         "training_assignments_teacher_id_id_key": "UNIQUE (teacher_id, id)",
         "training_assignments_teacher_id_batch_request_id_student_id_key": "UNIQUE (teacher_id, batch_request_id, student_id)",
         "unnamed:762d0a3f34fda84c54923c3968fc5ed0e189c46e692feb7db5c18d6f876f4cd0": "FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id)",
-        "unnamed:1e78837b8ee5229009a6080b4b8f5bac13f756e5b77b64608e92f7896bd5e61e": "FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id)"
+        "unnamed:1e78837b8ee5229009a6080b4b8f5bac13f756e5b77b64608e92f7896bd5e61e": "FOREIGN KEY (teacher_id, material_id) REFERENCES public.learning_materials (teacher_id, id)",
+        "coaching_assignment_revision_origin": "CONSTRAINT coaching_assignment_revision_origin CHECK ((content_revision_origin = 'pinned' AND material_content_revision IS NOT NULL) OR (content_revision_origin = 'historical_unknown' AND material_content_revision IS NULL))",
+        "coaching_assignment_content_fk": "CONSTRAINT coaching_assignment_content_fk FOREIGN KEY (teacher_id, material_id, material_content_revision) REFERENCES public.material_content_revisions (teacher_id, material_id, revision) ON DELETE RESTRICT"
       },
       "row_security_before": true,
       "row_security_after": true

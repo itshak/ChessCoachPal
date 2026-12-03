@@ -38,7 +38,7 @@ BEGIN
  IF s.student_id IS NOT NULL AND NOT s.student_id=ANY(after_ids) THEN
   RAISE EXCEPTION 'PRIVATE_LESSON_STUDENT_REQUIRED' USING ERRCODE='23514';
  END IF;
- local_day:=(s.starts_at AT TIME ZONE s.local_timezone)::date;
+ local_day:=coalesce(s.slot_occurrence_date,(s.starts_at AT TIME ZONE s.local_timezone)::date);
  SELECT coalesce(array_agg(student_id ORDER BY student_id),'{}'::uuid[]) INTO before_ids
  FROM public.session_participants WHERE teacher_id=t AND session_id=s.id;
  removed_ids:=ARRAY(SELECT u.id FROM unnest(before_ids) AS u(id) WHERE NOT u.id=ANY(after_ids));
@@ -56,7 +56,9 @@ BEGIN
       AND (e.ends_on IS NULL OR e.ends_on>=local_day))
     OR (s.group_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.group_enrollments ge
       WHERE ge.teacher_id=t AND ge.workplace_id=s.workplace_id
-       AND ge.group_id=s.group_id AND ge.student_id=u.id))
+       AND ge.group_id=s.group_id AND ge.student_id=u.id
+       AND ge.cancelled_at IS NULL AND (ge.starts_on IS NULL OR ge.starts_on<=local_day)
+       AND (ge.ends_on IS NULL OR ge.ends_on>=local_day)))
  ) THEN
   RAISE EXCEPTION 'ROSTER_MEMBER_NOT_ELIGIBLE_ON_SESSION_DATE' USING ERRCODE='23514';
  END IF;

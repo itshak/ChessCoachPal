@@ -20,6 +20,7 @@ DECLARE
   v_duration integer;
   v_revision timestamptz;
   v_existing_status text;
+  v_membership public.group_enrollments%ROWTYPE;
 BEGIN
   IF v_teacher IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
   IF p_idempotency_key IS NULL OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object'
@@ -138,34 +139,26 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'CONFLICT_OR_NOT_FOUND'; END IF;
 
   ELSIF p_operation IN ('groups.enroll','groups.unenroll') THEN
-    v_group := (p_payload->>'groupId')::uuid;
-    v_student := (p_payload->>'studentId')::uuid;
-    SELECT workplace_id INTO v_workplace FROM public.class_groups
-    WHERE id=v_group AND teacher_id=v_teacher;
-    IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
-    PERFORM 1 FROM public.students WHERE id=v_student AND teacher_id=v_teacher AND archived_at IS NULL;
-    IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
-    IF p_operation = 'groups.enroll' THEN
-      INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
-      SELECT v_teacher,v_workplace,v_student,(clock_timestamp() AT TIME ZONE w.timezone)::date,'manual'
-      FROM public.workplaces w WHERE w.teacher_id=v_teacher AND w.id=v_workplace
-      AND NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=v_teacher AND e.workplace_id=v_workplace
-        AND e.student_id=v_student AND e.cancelled_at IS NULL AND (e.ends_on IS NULL OR e.ends_on>=(clock_timestamp() AT TIME ZONE w.timezone)::date));
-      INSERT INTO public.group_enrollments(teacher_id,group_id,workplace_id,student_id)
-      VALUES(v_teacher,v_group,v_workplace,v_student) ON CONFLICT DO NOTHING;
+    IF p_payload->'confirmed' IS DISTINCT FROM 'true'::jsonb THEN
+      RAISE EXCEPTION 'GROUP_MEMBERSHIP_REQUIRES_CONFIRMATION' USING ERRCODE='22023'; END IF;
+    IF p_operation='groups.enroll' THEN
+      v_membership:=public.ccp_coaching_join_group(v_teacher,(p_payload->>'groupId')::uuid,
+       (p_payload->>'studentId')::uuid,(p_payload->>'startsOn')::date,(p_payload->>'endsOn')::date);
     ELSE
-      DELETE FROM public.group_enrollments
-      WHERE teacher_id=v_teacher AND group_id=v_group AND student_id=v_student;
-      IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
+      v_membership:=public.ccp_coaching_close_group(v_teacher,(p_payload->>'membershipId')::uuid,
+       (p_payload->>'expectedRevision')::bigint,p_payload->>'mode',(p_payload->>'endsOn')::date,p_payload->>'reason');
     END IF;
-    v_id := v_group;
-
+    v_id:=v_membership.group_id;
+    v_revision:=v_membership.updated_at;
   END IF;
 
   -- Never persist notes, student names, OAuth credentials or arbitrary payloads in receipts.
   v_receipt := jsonb_build_object('operation',p_operation,'entityId',v_id,
     'revision',v_revision,'timestamp',clock_timestamp(),
     'actorId',v_teacher,'clientId',p_client_id,'idempotencyKey',p_idempotency_key);
+  IF v_membership.id IS NOT NULL THEN
+    v_receipt:=v_receipt||jsonb_build_object('membership',to_jsonb(v_membership));
+  END IF;
   UPDATE public.agent_tool_receipts SET receipt=v_receipt
   WHERE teacher_id=v_teacher AND idempotency_key=p_idempotency_key;
   RETURN v_receipt;
@@ -216,7 +209,8 @@ BEGIN
    -- this workplace; suggestions must be historical, not guessed.
    AND (e.starts_on IS NULL OR e.starts_on<=v_today);
  SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
- WHERE teacher_id=v_teacher AND student_id=p_student_id;
+ WHERE teacher_id=v_teacher AND student_id=p_student_id AND cancelled_at IS NULL
+   AND (ends_on IS NULL OR ends_on>=v_today);
  SELECT count(*)::integer INTO v_slots FROM public.lesson_slots
  WHERE teacher_id=v_teacher AND student_id=p_student_id AND active AND (end_date IS NULL OR end_date>=v_today);
  SELECT count(DISTINCT sess.id)::integer INTO v_future
@@ -300,7 +294,8 @@ BEGIN
    RAISE EXCEPTION 'STUDENT_ALREADY_ARCHIVED' USING ERRCODE='23505';
   END IF;
   SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
-   WHERE teacher_id=v_teacher AND student_id=p_student_id;
+   WHERE teacher_id=v_teacher AND student_id=p_student_id AND cancelled_at IS NULL
+    AND (ends_on IS NULL OR ends_on>=v_today);
   SELECT count(*)::integer INTO v_slots FROM public.lesson_slots
    WHERE teacher_id=v_teacher AND student_id=p_student_id AND active AND (end_date IS NULL OR end_date>=v_today);
   SELECT count(DISTINCT sess.id)::integer INTO v_future
@@ -387,13 +382,13 @@ SET search_path=public,pg_temp AS $ccp_enrollment_end_preview$
 DECLARE
  v_teacher uuid:=auth.uid();v_timezone text;v_today date;
  v_row public.workplace_enrollments%ROWTYPE;
- v_groups integer;v_future integer;v_slots integer;
+ v_groups integer;v_future integer;v_slots integer;v_group_reviews jsonb;
 BEGIN
  IF v_teacher IS NULL OR p_workplace_id IS NULL OR p_student_id IS NULL THEN
    RAISE EXCEPTION 'INVALID_ENROLLMENT_PREVIEW' USING ERRCODE='42501';
  END IF;
- SELECT timezone INTO v_timezone FROM public.teacher_settings
-   WHERE teacher_id=v_teacher;
+ SELECT timezone INTO v_timezone FROM public.workplaces
+   WHERE teacher_id=v_teacher AND id=p_workplace_id;
  v_today:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
  SELECT * INTO v_row FROM public.workplace_enrollments e
  WHERE e.teacher_id=v_teacher AND e.workplace_id=p_workplace_id
@@ -403,9 +398,8 @@ BEGIN
  ORDER BY e.starts_on DESC NULLS LAST LIMIT 1;
  IF NOT FOUND THEN RAISE EXCEPTION 'ACTIVE_ENROLLMENT_NOT_FOUND'
    USING ERRCODE='42501';END IF;
- SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
-  WHERE teacher_id=v_teacher AND student_id=p_student_id
-    AND workplace_id=p_workplace_id;
+ v_group_reviews:=public.ccp_coaching_group_closure_plan(v_teacher,v_row.id,v_today);
+ v_groups:=jsonb_array_length(v_group_reviews);
  SELECT count(*)::integer INTO v_future
  FROM public.teaching_sessions sess
  WHERE sess.teacher_id=v_teacher AND sess.workplace_id=p_workplace_id
@@ -422,6 +416,7 @@ BEGIN
   'startsOn',v_row.starts_on,'revision',v_row.revision,
   'activeGroups',v_groups,'futureSessions',v_future,'activeSlots',v_slots,
   'canEnd',(v_groups=0 AND v_future=0 AND v_slots=0),
+  'canEndAfterGroupReview',(v_future=0 AND v_slots=0),'affectedGroupMemberships',v_group_reviews,
   'creditPolicy','hold_without_refund_transfer_or_expiry_change',
   'endOn',CASE WHEN v_row.starts_on IS NULL OR v_row.starts_on<v_today
      THEN v_today-1 ELSE v_today END,
@@ -430,26 +425,27 @@ END;
 $ccp_enrollment_end_preview$;
 CREATE OR REPLACE FUNCTION public.ccp_workplace_enrollment_end_commit(
  p_workplace_id uuid,p_student_id uuid,p_expected_revision bigint,
- p_request_id uuid,p_reason text,p_confirmed boolean
+ p_request_id uuid,p_reason text,p_confirmed boolean,p_group_reviews jsonb DEFAULT '[]'::jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=public,pg_temp AS $ccp_enrollment_end_commit$
 DECLARE
  v_teacher uuid:=auth.uid();v_timezone text;v_today date;
  v_row public.workplace_enrollments%ROWTYPE;
  v_saved public.agent_tool_receipts%ROWTYPE;
- v_hash text;v_result jsonb;
+ v_hash text;v_result jsonb;v_group_reviews jsonb;v_group_review jsonb;
 BEGIN
  IF v_teacher IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'
    USING ERRCODE='42501';END IF;
  IF p_workplace_id IS NULL OR p_student_id IS NULL OR p_expected_revision IS NULL
   OR p_expected_revision<1 OR p_request_id IS NULL
   OR p_confirmed IS DISTINCT FROM true OR p_reason IS NULL
-  OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN
+  OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000
+  OR jsonb_typeof(p_group_reviews) IS DISTINCT FROM 'array' THEN
    RAISE EXCEPTION 'ENROLLMENT_END_REQUIRES_REVIEW'
       USING ERRCODE='22023';
  END IF;
  v_hash:=md5(jsonb_build_array('membership.end',p_workplace_id,p_student_id,
-   p_expected_revision,p_reason,p_confirmed)::text);
+   p_expected_revision,p_reason,p_confirmed,p_group_reviews)::text);
  PERFORM public.ccp_coaching_lock_owner(v_teacher);
  SELECT * INTO v_saved FROM public.agent_tool_receipts
  WHERE teacher_id=v_teacher AND idempotency_key=p_request_id;
@@ -459,8 +455,8 @@ BEGIN
    END IF;
    RETURN v_saved.receipt||jsonb_build_object('replayed',true);
  END IF;
- SELECT timezone INTO v_timezone FROM public.teacher_settings
-   WHERE teacher_id=v_teacher;
+ SELECT timezone INTO v_timezone FROM public.workplaces
+   WHERE teacher_id=v_teacher AND id=p_workplace_id;
  v_today:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
  SELECT * INTO v_row FROM public.workplace_enrollments e
  WHERE e.teacher_id=v_teacher AND e.workplace_id=p_workplace_id
@@ -473,10 +469,10 @@ BEGIN
  IF v_row.revision<>p_expected_revision THEN
    RAISE EXCEPTION 'MEMBERSHIP_REVISION_CONFLICT' USING ERRCODE='23505';
  END IF;
- IF EXISTS(SELECT 1 FROM public.group_enrollments
-   WHERE teacher_id=v_teacher AND workplace_id=p_workplace_id
-     AND student_id=p_student_id)
- OR EXISTS(SELECT 1 FROM public.lesson_slots
+ v_group_reviews:=public.ccp_coaching_group_closure_plan(v_teacher,v_row.id,v_today);
+ IF p_group_reviews IS DISTINCT FROM v_group_reviews THEN
+  RAISE EXCEPTION 'REVIEW_AFFECTED_GROUP_MEMBERSHIPS' USING ERRCODE='23505'; END IF;
+ IF EXISTS(SELECT 1 FROM public.lesson_slots
    WHERE teacher_id=v_teacher AND student_id=p_student_id
      AND workplace_id=p_workplace_id AND active AND (end_date IS NULL OR end_date>=v_today))
  OR EXISTS(SELECT 1 FROM public.teaching_sessions sess
@@ -488,6 +484,11 @@ BEGIN
         AND sp.student_id=p_student_id))) THEN
    RAISE EXCEPTION 'FUTURE_COMMITMENTS' USING ERRCODE='23503';
  END IF;
+ FOR v_group_review IN SELECT value FROM jsonb_array_elements(v_group_reviews) LOOP
+  PERFORM public.ccp_coaching_close_group(v_teacher,(v_group_review->>'membershipId')::uuid,
+    (v_group_review->>'expectedRevision')::bigint,v_group_review->>'mode',
+    (v_group_review->>'endsOn')::date,p_reason);
+ END LOOP;
  IF v_row.starts_on IS NOT NULL AND v_row.starts_on>=v_today THEN
    UPDATE public.workplace_enrollments SET
      cancelled_at=clock_timestamp(),cancel_reason=p_reason
@@ -500,7 +501,7 @@ BEGIN
  v_result:=jsonb_build_object('membershipId',v_row.id,
   'workplaceId',v_row.workplace_id,'studentId',v_row.student_id,
   'revision',v_row.revision,'endsOn',v_row.ends_on,
-  'cancelledAt',v_row.cancelled_at,'removed',true,
+  'cancelledAt',v_row.cancelled_at,'removed',true,'closedGroupMemberships',v_group_reviews,
   'creditPolicy','hold_without_refund_transfer_or_expiry_change');
  INSERT INTO public.agent_tool_receipts
  (teacher_id,idempotency_key,operation,request_hash,receipt)
@@ -516,5 +517,5 @@ REVOKE ALL ON FUNCTION public.ccp_student_lifecycle_commit(uuid,text,timestamptz
 GRANT EXECUTE ON FUNCTION public.ccp_student_lifecycle_commit(uuid,text,timestamptz,uuid[],uuid,text,boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_workplace_enrollment_end_preview(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_workplace_enrollment_end_preview(uuid,uuid) TO authenticated;
-REVOKE ALL ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_workplace_enrollment_end_commit(uuid,uuid,bigint,uuid,text,boolean,jsonb) TO authenticated;

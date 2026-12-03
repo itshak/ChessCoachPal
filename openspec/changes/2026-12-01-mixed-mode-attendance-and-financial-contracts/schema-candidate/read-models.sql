@@ -388,7 +388,9 @@ BEGIN
   WHERE r.teacher_id=p_teacher AND r.active AND w.archived_at IS NULL AND (p_workplace IS NULL OR r.workplace_id=p_workplace)
   AND r.start_date<=p_to AND (r.end_date IS NULL OR r.end_date>=p_from)
   AND (p_student IS NULL OR r.student_id=p_student OR EXISTS(SELECT 1 FROM public.group_enrollments g
-   WHERE g.teacher_id=p_teacher AND g.group_id=r.group_id AND g.student_id=p_student))
+   WHERE g.teacher_id=p_teacher AND g.group_id=r.group_id AND g.student_id=p_student
+    AND g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=p_to)
+    AND (g.ends_on IS NULL OR g.ends_on>=p_from)))
   ORDER BY r.id
  LOOP
   SELECT w.timezone INTO zone FROM public.workplaces w WHERE w.teacher_id=p_teacher AND w.id=rule.workplace_id;
@@ -410,7 +412,9 @@ BEGIN
     SELECT coalesce(jsonb_agg(jsonb_build_object('studentId',st.id,'name',st.name) ORDER BY st.id),'[]'::jsonb) INTO learners
     FROM public.students st WHERE st.teacher_id=p_teacher AND st.archived_at IS NULL AND (p_student IS NULL OR st.id=p_student)
     AND (st.id=rule.student_id OR EXISTS(SELECT 1 FROM public.group_enrollments g WHERE g.teacher_id=p_teacher
-     AND g.workplace_id=rule.workplace_id AND g.group_id=rule.group_id AND g.student_id=st.id))
+     AND g.workplace_id=rule.workplace_id AND g.group_id=rule.group_id AND g.student_id=st.id
+     AND g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=on_date)
+     AND (g.ends_on IS NULL OR g.ends_on>=on_date)))
     AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=p_teacher AND e.workplace_id=rule.workplace_id
      AND e.student_id=st.id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=on_date) AND (e.ends_on IS NULL OR e.ends_on>=on_date));
     IF jsonb_array_length(learners)=0 THEN CONTINUE; END IF;
