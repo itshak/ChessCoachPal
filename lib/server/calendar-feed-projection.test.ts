@@ -5,7 +5,7 @@ import {feedProjection,mergeFeedLessons,occurrenceIdentity,type FeedProjection} 
 const id=(n:number)=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const day="2045-01-01",start=day+"T10:00:00Z";
 const projected:FeedProjection={occurrences:[{seriesId:id(1),slotId:id(2),on:day,startsAt:start,durationMinutes:60,workplaceId:id(3),timezone:"UTC",projected:true,participants:[{studentId:id(4),name:"Learner"}]}],blocked:[]};
-const actual:CanonicalCalendarRow={id:id(5),title:"Lesson",starts_at:day+"T12:00:00Z",duration_minutes:45,updated_at:start,status:"scheduled",workplace_id:id(3),local_timezone:"UTC",slot_id:id(2),source_series_id:id(1),slot_occurrence_date:day,is_home_visit:false,makeup_for_session_id:null,participants:[{studentId:id(4),name:"Learner",attendanceStatus:null,noticeAt:null,updatedAt:null,note:"",cancelReason:""}]};
+const actual:CanonicalCalendarRow={id:id(5),title:"Lesson",starts_at:day+"T12:00:00Z",duration_minutes:45,updated_at:start,status:"scheduled",workplace_id:id(3),local_timezone:"UTC",slot_id:id(2),source_series_id:id(1),slot_occurrence_date:day,makeup_for_session_id:null,participants:[{studentId:id(4),name:"Learner",attendanceStatus:null,noticeAt:null,updatedAt:null,note:"",cancelReason:""}]};
 describe("native calendar feed projection",()=>{
  it("keeps the same UID and uses persisted evidence on materialization or reschedule",()=>{
   const first=mergeFeedLessons(projected,[]),second=mergeFeedLessons(projected,[actual]);

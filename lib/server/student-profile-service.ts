@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {z} from "zod";
 import {studentUpdateSchema} from "@/lib/server/api-schemas";
-import type {Database} from "@/lib/supabase/types";
+import type {Database} from "@/lib/supabase/successor-database.generated";
 import {resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/teacher-workplace-context";
 import {workplaceRosterDate} from "@/lib/server/workplace-student-scope";
 import {getPolicy} from "@/lib/server/scheduling";

@@ -5,7 +5,8 @@ import {formatEventWhen} from "@/lib/events";
 import {communicationCopy} from "@/lib/server/communication-locales";
 import {isAppLocale,type AppLocale} from "@/i18n/locales";
 import {oneToOne,type TeacherPolicy} from "@/lib/schedule";
-import type {RsvpStatus} from "@/lib/supabase/types";
+import type {Enums} from "@/lib/supabase/successor-database.generated";
+type RsvpStatus=Enums<"rsvp_status">;
 
 /** Event announcements are opt-in per explicit, scoped invitation.
  * Neither contact relationship nor group/student membership constitutes an

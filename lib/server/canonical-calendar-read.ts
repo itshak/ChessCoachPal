@@ -1,23 +1,17 @@
+import type {Tables,CompositeTypes} from "@/lib/supabase/successor-database.generated";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {toLocalDateString,addDays} from "@/lib/schedule";
 
 type Db=SupabaseClient;
-type Location={kind:string;delivery_mode:string;label:string|null;address:string|null;remote_platform:string|null;meeting_url:string|null};
-
-export type CanonicalCalendarRow={
- id:string;title:string;starts_at:string;duration_minutes:number;updated_at:string;
- status:string;workplace_id:string;local_timezone:string|null;
- slot_id:string|null;source_series_id:string|null;slot_occurrence_date:string|null;
- is_home_visit:boolean;makeup_for_session_id:string|null;
- planned_location?:Location;actual_starts_at?:string|null;actual_duration_minutes?:number|null;
+type Location=CompositeTypes<"coaching_location">;
+type Session=Pick<Tables<"teaching_sessions">,"id"|"title"|"starts_at"|"duration_minutes"|"updated_at"|"status"|"workplace_id"|"local_timezone"|"slot_id"|"source_series_id"|"slot_occurrence_date"|"planned_location"|"actual_starts_at"|"actual_duration_minutes"|"actual_location"|"actual_start_origin"|"actual_duration_origin"|"actual_location_origin"|"planned_location_source"|"planned_duration_source"|"makeup_for_session_id">;
+export type CanonicalCalendarRow=Omit<Session,"planned_location"|"actual_location"|"actual_start_origin"|"actual_duration_origin"|"actual_location_origin"|"planned_location_source"|"planned_duration_source"|"actual_starts_at"|"actual_duration_minutes"> & {
+ planned_location?:Location;actual_location?:Location|null;
+ actual_starts_at?:string|null;actual_duration_minutes?:number|null;
+ actual_start_origin?:Session["actual_start_origin"];actual_duration_origin?:Session["actual_duration_origin"];actual_location_origin?:Session["actual_location_origin"];
+ planned_location_source?:Session["planned_location_source"];planned_duration_source?:Session["planned_duration_source"];
  participants:{studentId:string;name:string;attendanceStatus:string|null;
   noticeAt:string|null;updatedAt:string|null;note:string;cancelReason:string}[];
-};
-type Session={
- id:string;title:string;starts_at:string;duration_minutes:number;updated_at:string;status:string;
- workplace_id:string;local_timezone:string|null;slot_id:string|null;source_series_id:string|null;
- slot_occurrence_date:string|null;planned_location:Location;actual_starts_at:string|null;actual_duration_minutes:number|null;
- makeup_for_session_id:string|null;
 };
 type Person={session_id:string;student_id:string};
 type Mark={session_id:string;student_id:string;status:string;notice_at:string|null;updated_at:string;note:string;cancel_reason:string};
@@ -63,7 +57,7 @@ export async function canonicalCalendarWindow(
  const exact=options?{count:"exact" as const}:undefined;
  const sessions=await pages<Session>(offset=>{
   let q=db.from("teaching_sessions")
-   .select("id,title,starts_at,duration_minutes,updated_at,status,workplace_id,local_timezone,slot_id,source_series_id,slot_occurrence_date,planned_location,actual_starts_at,actual_duration_minutes,makeup_for_session_id",exact)
+   .select("id,title,starts_at,duration_minutes,updated_at,status,workplace_id,local_timezone,slot_id,source_series_id,slot_occurrence_date,planned_location,actual_starts_at,actual_duration_minutes,actual_location,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,makeup_for_session_id",exact)
    .eq("teacher_id",teacherId).gte("starts_at",earliest).lt("starts_at",latest);
   if(options)q=q.eq("workplace_id",options.strictWorkplaceId);
   return q.order("starts_at").order("id").range(offset,offset+PAGE-1);
@@ -113,9 +107,8 @@ export async function canonicalCalendarWindow(
   const localDate=toLocalDateString(new Date(s.starts_at),s.local_timezone||workplaceTimezones?.[s.workplace_id]||timezone);
   return from<=localDate&&localDate<=to&&peopleBySession.has(s.id);
  }).map(s=>{
-  const {planned_location,...row}=s;
+  const {planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,...row}=s;
   // Scoped calendar feeds never receive private location addresses or meeting URLs.
-  return {...row,is_home_visit:planned_location?.kind==="student_home",
-   ...(!studentIds?{planned_location}:{}),participants:peopleBySession.get(s.id)!};
+  return {...row,...(!studentIds?{planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source}:{}),participants:peopleBySession.get(s.id)!};
  });
 }

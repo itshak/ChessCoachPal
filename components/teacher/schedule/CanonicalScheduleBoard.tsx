@@ -59,7 +59,7 @@ export function CanonicalScheduleBoard({
  const confirmAction=useConfirm();
  const currentPage="page" as const;
  const router=useRouter(),{showToast}=useToast();
- const t=useTranslations("calendar");
+ const t=useTranslations("calendar"),locationText=useTranslations("nativeSeries.locationKind");
  const toUserError=useLocalizedApiError();
  const uiLocale=useLocale();
  const words=calendarCopy(uiLocale);
@@ -520,7 +520,12 @@ export function CanonicalScheduleBoard({
     <div>
      <p className="font-medium"><bdi dir="auto">{workplaceNames[open.workplace_id]??words.workplaceUnavailable}</bdi></p>
      <p className="text-muted"><bdi>{open.local_timezone||workplaceTimezones[open.workplace_id]||timezone}</bdi></p>
-     {open.is_home_visit&&<p>{t("homeVisit")}</p>}
+     <dl className="mt-2 space-y-1 text-sm">
+      <div><dt className="inline font-medium">{t("plannedContext")} </dt><dd className="inline"><bdi>{open.planned_location?.kind?locationText(open.planned_location.kind):t("unknownObservation")}{open.planned_location?.label?" · "+open.planned_location.label:""}</bdi></dd></div>
+      {open.status==="completed"&&<><div><dt className="inline font-medium">{t("observedContext")} </dt><dd className="inline"><bdi>{open.actual_location?.kind?locationText(open.actual_location.kind):t("unknownObservation")}{open.actual_location?.label?" · "+open.actual_location.label:""}</bdi>{open.actual_location_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div>
+       <div><dt className="inline font-medium">{t("observedDuration")} </dt><dd className="inline">{open.actual_duration_minutes==null?t("unknownObservation"):t("minutes",{count:open.actual_duration_minutes})}{open.actual_duration_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div>
+       <div><dt className="inline font-medium">{t("observedStart")} </dt><dd className="inline">{open.actual_starts_at?formatLessonTime(open.actual_starts_at,open.local_timezone):t("unknownObservation")}{open.actual_start_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div></>}
+     </dl>
     </div>
     <section className="space-y-2">
      <h3 className="font-semibold">{words.participants} <span className="text-muted">{open.participants.length}</span></h3>

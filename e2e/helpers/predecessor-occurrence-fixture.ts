@@ -1,5 +1,64 @@
 /* Predecessor-only seed fixture. Never imported by production. */
-import {computeOccurrences,isDateString,type SlotRow} from "../../lib/schedule";
+import {isDateString,nextWeekdayOnOrAfter,addDays,zonedTimeToUtc} from "../../lib/schedule";
+export interface SlotRow {
+  id: string;
+  teacher_id: string;
+  student_id: string;
+  day_of_week: number;
+  start_time: string;
+  duration_minutes: number;
+  start_date: string;
+  end_date: string | null;
+  active: boolean;
+  rate_cents?: number | null;
+  is_home_visit?: boolean;
+}
+
+export interface OccurrenceInsert {
+  teacher_id: string;
+  student_id: string;
+  slot_id: string;
+  lesson_date: string;
+  starts_at: string;
+  duration_minutes: number;
+  is_home_visit: boolean;
+}
+
+/**
+ * Compute the occurrences a slot produces in [from, to] (inclusive local
+ * dates). Pure function — the caller upserts with ON CONFLICT (slot_id,
+ * lesson_date) DO NOTHING so materialization stays idempotent.
+ */
+export function computeOccurrences(
+  slot: SlotRow,
+  from: string,
+  to: string,
+  timeZone: string
+): OccurrenceInsert[] {
+  if (!slot.active) return [];
+  const rangeStart = slot.start_date > from ? slot.start_date : from;
+  const rangeEnd = slot.end_date && slot.end_date < to ? slot.end_date : to;
+  if (rangeStart > rangeEnd) return [];
+
+  // First occurrence on/after rangeStart that falls on the slot's weekday
+  const first = nextWeekdayOnOrAfter(rangeStart, slot.day_of_week);
+
+  const occurrences: OccurrenceInsert[] = [];
+  for (let date = first; date <= rangeEnd; date = addDays(date, 7)) {
+    occurrences.push({
+      teacher_id: slot.teacher_id,
+      student_id: slot.student_id,
+      slot_id: slot.id,
+      lesson_date: date,
+      starts_at: zonedTimeToUtc(date, slot.start_time, timeZone).toISOString(),
+      duration_minutes: slot.duration_minutes,
+      is_home_visit: Boolean(slot.is_home_visit),
+    });
+  }
+  return occurrences;
+}
+
+
 export type CanonicalSlot = SlotRow & { workplace_id?: string | null };
 export type CalendarWorkplace = { id: string; timezone: string };
 export type PlannedCanonicalOccurrence = {

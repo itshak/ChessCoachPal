@@ -3,7 +3,8 @@ import { validateEventEndAfterStart } from "@/lib/events";
 import { oneToOne } from "@/lib/schedule";
 import { loadEventForEmail, previewEventEmails, sendEventEmails } from "@/lib/server/event-email";
 import { getPolicy } from "@/lib/server/scheduling";
-import type { RsvpStatus } from "@/lib/supabase/types";
+import type {Enums} from "@/lib/supabase/successor-database.generated";
+type RsvpStatus=Enums<"rsvp_status">;
 
 type Db=SupabaseClient;
 export class TeacherEventError extends Error {

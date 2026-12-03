@@ -618,6 +618,11 @@
     }
   },
   "calendar": {
+    "plannedContext": "Плановое место",
+    "observedContext": "Фактическое место",
+    "observedDuration": "Фактическая длительность преподавания",
+    "observedStart": "Фактическое начало",
+    "confirmedPlanned": "Подтверждено по плану",
     "rescheduleReason": "Причина переноса",
     "cancelRequiresRosterReview": "Проверьте существующие отметки посещаемости перед отменой урока.",
     "actualDelivery": "Фактический формат участия",

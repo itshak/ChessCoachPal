@@ -618,6 +618,11 @@
     }
   },
   "calendar": {
+    "plannedContext": "מקום מתוכנן",
+    "observedContext": "מקום בפועל",
+    "observedDuration": "משך הוראה בפועל",
+    "observedStart": "התחלה בפועל",
+    "confirmedPlanned": "אושר כמתוכנן",
     "rescheduleReason": "סיבת שינוי מועד",
     "cancelRequiresRosterReview": "יש לבדוק את הנוכחות הקיימת לפני ביטול השיעור.",
     "actualDelivery": "אופן ההשתתפות בפועל",

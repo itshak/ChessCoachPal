@@ -389,3 +389,36 @@ contracts, to be reviewed against the exact candidate before activation.
 Full E2E fixtures, inventory/typed contract promotion, other planned
 defaults, complete parity and protected schema approval remain open.
 No changes to active baseline, schema lock, main or deployment.
+
+### Generated native row contracts and calendar evidence
+
+Run 47111974272 for 0bcf0582c4524bc766c383dab566928ef0cc4d6f passed
+deterministic assembly, shared unit tests, fresh SQL, authenticated HTTP
+and generated the real successor database types. Build stopped on a
+duplicate test-local preview variable; corrected in this batch. Compose
+and predecessor backup smoke passed, full E2E build had the same variable
+error, strict parity remained red, Actions history audit got HTTP 403.
+
+The checked-in successor generated type file is byte-for-byte the CI
+artifact generated-database.ts (SHA256
+ae152569a819aff8744ca1bdf1a15ce6338bd7ec781160411635600c20e90792).
+Its actual database catalog has 129 public physical tables and 1380
+columns; the generated inventory contains all 129. No generated rows for
+retired lessons/payments. Production imports now use this successor file.
+Protected predecessor types remain only for the existing freeze audit,
+not production application compatibility. Fresh CI regenerates the
+exact file, compares bytes and independently checks physical table/row,
+enum, computed-field and nullability inventory against the catalog.
+Do not infer permission to write from generated Insert/Update types.
+
+The calendar DTO now carries typed planned and actual locations, actual
+start/duration and origins; guest projections omit owner-only context.
+Calendar detail displays planned versus observed facts (unknown remains
+unknown). Removed old production home-visit flag and unused attendance/
+credit calculation helpers. Predecessor recurrence test fixture logic
+is isolated to e2e/helpers until the full E2E migration, not production.
+New authenticated route tests cover named credit-package list/create/
+expiry and cross-owner, malformed-body, CSRF finance mutations.
+Remaining full E2E migration, rendered UI coverage, verified provider
+refund discovery/notifications, recovery UX, complete parity, independent
+acceptance and final protected schema promotion remain outstanding.

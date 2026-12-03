@@ -618,6 +618,11 @@
     }
   },
   "calendar": {
+    "plannedContext": "Planned location",
+    "observedContext": "Actual location",
+    "observedDuration": "Actual instructor duration",
+    "observedStart": "Actual start",
+    "confirmedPlanned": "Confirmed as planned",
     "rescheduleReason": "Reason for rescheduling",
     "cancelRequiresRosterReview": "Review the existing attendance before cancelling this lesson.",
     "actualDelivery": "Actual participation mode",

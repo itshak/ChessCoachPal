@@ -1,7 +1,7 @@
 import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {canonicalAttendanceList,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {Database} from "@/lib/supabase/types";
+import type {Database} from "@/lib/supabase/successor-database.generated";
 import {workplaceRosterDate} from "@/lib/server/workplace-student-scope";
 
 /**

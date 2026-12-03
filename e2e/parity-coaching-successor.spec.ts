@@ -121,7 +121,8 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(await mcp("finance.options",optionsInput)).toEqual(choices);
   expect(choices.students).toMatchObject([{id:studentId}]);
   const pkg={workplaceId,studentId,groupId:null,billingAccountId,currency:"USD",scope:"private",unit:"lesson_count",quantity:4,deduction:1,blockMinutes:null,requiredDuration:null,durationBasis:null,rounding:null,priceMinor:0,purchaseOn:null,startsOn:day,expiresOn:null,cancellationDeduction:null,noShow:false,timelyCancel:false,lateCancel:false,teacherCancel:false,makeup:false,...key()};
-  const made=await web("package.create",pkg);
+  const made=await web("package.create",pkg,200,"/api/billing/credit-packages");
+  expect((await call("ccp_credits_package_create",pkg)).data).toMatchObject({replayed:true,package:{id:made.package.id}});
   expect(await mcp("package.create",pkg)).toMatchObject({replayed:true,package:{id:made.package.id}});
   const packageList={studentId,workplaceId,offset:0,limit:30};
   const listedPackages=await web("package.list",packageList);
@@ -132,6 +133,22 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(await mcp("package.adjust",adjustment)).toMatchObject({replayed:false});
   expect(await web("package.adjust",adjustment)).toMatchObject({replayed:true});
   expect(await web("package.preview",{packageId:made.package.id})).toMatchObject({remainingQuantity:6,fundedQuantity:6});
+  const listedRoute=await page.request.get("/api/billing/credit-packages?"+new URLSearchParams({studentId,offset:"0",limit:"30"}));
+  expect(listedRoute.status()).toBe(200);
+  expect((await call("ccp_credits_packages_list",{studentId,offset:0,limit:30})).data).toEqual(await listedRoute.json());
+  expect((await otherPage.request.get("/api/billing/credit-packages?studentId="+studentId)).status()).toBe(404);
+  const expiresOn=new Date(Date.now()+60*86400000).toISOString().slice(0,10);
+  const extension={expiresOn,expectedBalance:6,requestId:randomUUID(),reason:"Synthetic reviewed expiry extension",confirmed:true};
+  // A non-expiring package must not silently be shortened to a finite date.
+  const extensionResponse=await page.request.patch("/api/billing/credit-packages/"+made.package.id,{headers:{origin},data:extension});
+  expect(extensionResponse.status()).toBe(409);
+  expect((await call("ccp_credits_package_expiry",{packageId:made.package.id,...extension})).error).toBeDefined();
+  const datedPackage=await mcp("package.create",{...pkg,expiresOn:new Date(Date.now()+30*86400000).toISOString().slice(0,10),...key()});
+  const reviewedExtension={...extension,expectedBalance:4,requestId:randomUUID()};
+  const changed=await page.request.patch("/api/billing/credit-packages/"+datedPackage.package.id,{headers:{origin},data:reviewedExtension});
+  expect(changed.status(),await changed.text()).toBe(200);
+  expect((await call("ccp_credits_package_expiry",{packageId:datedPackage.package.id,...reviewedExtension})).data).toMatchObject({replayed:true});
+
 
   expect(registered).toContain("ccp_coaching_preview_provider_refund");
   expect(registered).toContain("ccp_coaching_reconcile_provider_refund");
@@ -164,6 +181,18 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const correction={kind:"allocation_reversal",targetId:applied.allocation.id,amountMinor:500,reason:"Synthetic allocation correction",...key()};
   expect(await web("finance.reverse",correction,201,"/api/finance-ledger/reversals")).toMatchObject({replayed:false});
   expect(await mcp("finance.reverse",correction)).toMatchObject({replayed:true});
+  for(const [operation,path,input] of [
+   ["occurrence.post","obligations",approved],
+   ["receipt.record","payments",receipt],
+   ["receipt.allocate","allocations",allocation],
+   ["finance.reverse","reversals",correction],
+  ] as const){
+   const denied=await otherPage.request.post("/api/finance-ledger/"+path,{headers:{origin},data:{...input,idempotencyKey:randomUUID()}});
+   expect(denied.status(),path).toBe(403);
+   expect((await foreign(map[operation],{...input,idempotencyKey:randomUUID()})).error,operation).toBeDefined();
+   expect((await page.request.post("/api/finance-ledger/"+path,{headers:{origin},data:{...input,teacherId:neighbor.id}})).status()).toBe(400);
+   expect((await page.request.post("/api/finance-ledger/"+path,{headers:{origin:"https://example.invalid"},data:input})).status()).toBe(403);
+  }
   const close={agreementId:terms.agreement.id,versionId:terms.version.id,expectedRevision:1,endsOn:new Date().toISOString().slice(0,10),reason:"Synthetic reviewed closure",...key()};
   expect(await web("agreement.closeVersion",close)).toMatchObject({revision:2,endsOn:close.endsOn,replayed:false});
   expect(await mcp("agreement.closeVersion",close)).toMatchObject({revision:2,replayed:true});
@@ -244,15 +273,15 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(backupProjection.data.restorable).toBe(false);
   const review=await page.request.put("/api/settings/import",{headers:{origin},data:{payload:backup}});
   expect(review.status(),await review.text()).toBe(200);
-  const preview=await review.json();
-  expect(preview.operatorRestoreRequired).toBe(true);
+  const backupPreview=await review.json();
+  expect(backupPreview.operatorRestoreRequired).toBe(true);
   const reviewed=await call("ccp_settings_import_preview",{payload:backup});
   expect(reviewed.error).toBeUndefined();
-  expect(reviewed.data.sha256).toBe(preview.sha256);
-  const rejected=await page.request.post("/api/settings/import",{headers:{origin},data:{payload:backup,expectedSha256:preview.sha256,confirmed:true}});
+  expect(reviewed.data.sha256).toBe(backupPreview.sha256);
+  const rejected=await page.request.post("/api/settings/import",{headers:{origin},data:{payload:backup,expectedSha256:backupPreview.sha256,confirmed:true}});
   expect(rejected.status()).toBe(409);
   expect((await rejected.json()).code).toBe("OPERATOR_RESTORE_REQUIRED");
-  expect((await call("ccp_settings_import_apply",{payload:backup,expectedSha256:preview.sha256,confirmed:true})).error?.code).toBe("OPERATOR_RESTORE_REQUIRED");
+  expect((await call("ccp_settings_import_apply",{payload:backup,expectedSha256:backupPreview.sha256,confirmed:true})).error?.code).toBe("OPERATOR_RESTORE_REQUIRED");
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();
   await readonlyContext.close();
  }finally{await otherContext.close();}

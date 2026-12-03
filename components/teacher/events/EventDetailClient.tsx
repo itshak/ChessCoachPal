@@ -21,7 +21,8 @@ import {
   fromDatetimeLocalValue,
   toDatetimeLocalValue,
 } from "@/lib/events";
-import type { RsvpStatus } from "@/lib/supabase/types";
+import type {Enums} from "@/lib/supabase/successor-database.generated";
+type RsvpStatus=Enums<"rsvp_status">;
 
 
 
