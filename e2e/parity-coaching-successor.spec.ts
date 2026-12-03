@@ -186,9 +186,9 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const listWeb=await page.request.post("/api/agent/v1",{headers:{origin},data:listRequest});
   expect(listWeb.status(),await listWeb.text()).toBe(200);
   const webSessions=(await listWeb.json()).data;
-  const listed=await call("ccp_sessions_list",{workplaceId});
-  expect(listed.error).toBeUndefined();
-  expect(listed.data).toEqual(webSessions);
+  const listedSessions=await call("ccp_sessions_list",{workplaceId});
+  expect(listedSessions.error).toBeUndefined();
+  expect(listedSessions.data).toEqual(webSessions);
   const readback=webSessions.find((row:{id:string})=>row.id===sessionId);
   expect(readback).toMatchObject({id:sessionId,revision:observationReceipt.session.updated_at,
    actual_start_origin:"teacher_observed",actual_duration_origin:"teacher_observed",actual_location_origin:"teacher_observed",
