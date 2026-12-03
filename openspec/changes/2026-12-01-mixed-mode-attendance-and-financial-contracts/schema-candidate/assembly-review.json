@@ -1,7 +1,7 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "fddc872a6d4aa0cfadf2733a39be6faaa393312f097bfa5e96be4da1a9a92b42",
+  "draft_sha256": "5458401c5e9c6d6120a933a00060fb4a1c93113b1db8595b09d96c9d6802d753",
   "baseline_statements": 1819,
   "candidate_statements": 732,
   "replacement_tables": [
@@ -4969,7 +4969,7 @@
       "source": "teaching-corrections.sql",
       "index": 13,
       "line": 411,
-      "source_sha256": "084c34924f76e810781c313dcf03af1fdd0191f98cb3a2f7b89028e109961df2",
+      "source_sha256": "3e2509df71e65edc2c4b72ed637c622f180637e32d3b3833ba6cd048fcdb1452",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -4977,7 +4977,7 @@
     "teaching-corrections.sql:14": {
       "source": "teaching-corrections.sql",
       "index": 14,
-      "line": 518,
+      "line": 520,
       "source_sha256": "e32e4a9bf3333dc2faef7d9f41f53b15daf06e3c1b146a2cd053e10976924983",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4986,7 +4986,7 @@
     "teaching-corrections.sql:15": {
       "source": "teaching-corrections.sql",
       "index": 15,
-      "line": 521,
+      "line": 523,
       "source_sha256": "09b529af10f0ae1adf0837666c373b8175db121b29fefd0794ebce96182d2f24",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4995,7 +4995,7 @@
     "teaching-corrections.sql:16": {
       "source": "teaching-corrections.sql",
       "index": 16,
-      "line": 524,
+      "line": 526,
       "source_sha256": "3293bbd23fae7311e9fa8ba10c0bce9763acbc056ef5a4abd330dfbb5724a52d",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5004,7 +5004,7 @@
     "teaching-corrections.sql:17": {
       "source": "teaching-corrections.sql",
       "index": 17,
-      "line": 560,
+      "line": 562,
       "source_sha256": "7f8ec41ef48d2924241cf1c68c13bda04d980952cf3586192f90c1a57436a371",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5013,7 +5013,7 @@
     "teaching-corrections.sql:18": {
       "source": "teaching-corrections.sql",
       "index": 18,
-      "line": 562,
+      "line": 564,
       "source_sha256": "4da51894b2de3be009a9a2e53cc24f812cc4daf190b399c14d37fe453a0d88f6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5022,7 +5022,7 @@
     "teaching-corrections.sql:19": {
       "source": "teaching-corrections.sql",
       "index": 19,
-      "line": 568,
+      "line": 570,
       "source_sha256": "b17a1a6317785d0d98f30791bc9556a03cba780eeb22c4c9b7aeb19dd5313d25",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5031,7 +5031,7 @@
     "teaching-corrections.sql:20": {
       "source": "teaching-corrections.sql",
       "index": 20,
-      "line": 661,
+      "line": 663,
       "source_sha256": "47ec4de5860dd1316adcb1338120739ced06bb44cd3e97ccaae1f864ba6b1e7d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5040,7 +5040,7 @@
     "teaching-corrections.sql:21": {
       "source": "teaching-corrections.sql",
       "index": 21,
-      "line": 665,
+      "line": 667,
       "source_sha256": "e528cb1d5c8f6797f13fff20e5c78277a062b09529ad72bd3523ef539e41c81c",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",

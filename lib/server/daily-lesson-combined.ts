@@ -12,6 +12,13 @@ const decisionsSchema = z.array(z.object({
   status: z.enum(["present", "late", "absent", "excused"]),
   note: z.string().max(5000),
   expectedUpdatedAt: originalRevision.nullable(),
+  actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
+  attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
+  provider:z.string().max(120).nullable().optional(),
+  privateLocationNote:z.string().max(1000).nullable().optional(),
+  leftEarly:z.boolean().nullable().optional(),
+  deliveryOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
+  durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
 }).strict()).min(1).max(50);
 const taughtIds = z.array(uuid).min(1).max(50);
 

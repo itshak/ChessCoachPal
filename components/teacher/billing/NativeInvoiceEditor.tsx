@@ -101,9 +101,10 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
 
 export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot;stripeConfigured:boolean}){
  const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm();
+ const [checkoutReview,setCheckoutReview]=useState<{previewHash:string;checkout:{sessionId:string;amountMinor:number;currency:string;state:string}|null}|null>(null);
  const [snap,setSnap]=useState(initial),[edit,setEdit]=useState(false),[allocations,setAllocations]=useState<Record<string,string>>({}),[received,setReceived]=useState(""),[method,setMethod]=useState("bank_transfer"),[methodLabel,setMethodLabel]=useState(""),[reference,setReference]=useState(""),[note,setNote]=useState(""),[delivery,setDelivery]=useState<Delivery|null>(null),[link,setLink]=useState<string|null>(null),[notice,setNotice]=useState("");
  const id=snap.invoiceId,path="/api/billing/invoices/"+id,activeDelivery=delivery?.previewHash===snap.previewHash?delivery:null;
- async function refresh(){const next=await request<Snapshot>(path);setSnap(next);setEdit(false);setAllocations({});setDelivery(null);setLink(null);}
+ async function refresh(){const next=await request<Snapshot>(path);setSnap(next);setEdit(false);setAllocations({});setDelivery(null);setLink(null);setCheckoutReview(null);}
  const lines=[...snap.items.map(x=>({lineId:x.lineId,label:x.description,available:x.netDue-x.netAllocated})),...snap.pendingSources.map(x=>({lineId:x.lineId!,label:t("proposed")+" · "+x.recipe.kind,available:x.displayMinor}))];
  const amounts=lines.map(l=>({lineId:l.lineId,amountMinor:Number(allocations[l.lineId]??0)})).filter(l=>l.amountMinor>0);
  const amount=amounts.reduce((s,l)=>s+l.amountMinor,0);
@@ -139,7 +140,17 @@ export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot
   const payload={approvalDigest:activeDelivery.approvalDigest,confirmed:true,confirmedEmail:true};
   await request(path+"/send",{...payload,idempotencyKey:a.key("send",payload)});setNotice(t("sent"));await refresh();
  })}>{activeDelivery?t("confirmDelivery"):t("previewDelivery")}</ArkButton></section>}
- {stripeConfigured&&snap.status!=="void"&&!snap.pendingSources.length&&snap.balance.outstanding>0&&<section className={panel}><h2 className="font-semibold">{t("checkout")}</h2><p className="text-sm text-muted">{t("checkoutIntro")}</p>
- <ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{if(!await confirm({message:t("confirmCheckout",{amount:formatMoney(snap.balance.outstanding,snap.currency)})}))return;const r=await request<{url:string}>(path+"/checkout",{expectedHash:snap.previewHash,confirmed:true,confirmedExternal:true});const url=new URL(r.url);if(url.origin!=="https://checkout.stripe.com")throw Error(t("failed"));setLink(r.url);})}>{t("checkout")}</ArkButton>
+ {snap.status!=="void"&&!snap.pendingSources.length&&snap.balance.outstanding>0&&<section className={panel}><h2 className="font-semibold">{t("checkout")}</h2><p className="text-sm text-muted">{t("checkoutIntro")}</p>
+ {stripeConfigured&&<ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{if(!await confirm({message:t("confirmCheckout",{amount:formatMoney(snap.balance.outstanding,snap.currency)})}))return;const r=await request<{url:string}>(path+"/checkout",{expectedHash:snap.previewHash,confirmed:true,confirmedExternal:true});const url=new URL(r.url);if(url.origin!=="https://checkout.stripe.com")throw Error(t("failed"));setLink(r.url);})}>{t("checkout")}</ArkButton>}
+ <div className="flex flex-wrap gap-2">
+ <ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{setCheckoutReview(await request<typeof checkoutReview>(path+"/checkout"));})}>{t("reviewCheckout")}</ArkButton>
+ {checkoutReview?.checkout&&checkoutReview.previewHash===snap.previewHash&&<ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{
+  const reviewed=checkoutReview.checkout;
+  if(!reviewed||!await confirm({message:t("confirmExpiry",{amount:formatMoney(reviewed.amountMinor,reviewed.currency)}),variant:"danger"}))return;
+  const r=await fetch(path+"/checkout",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:reviewed.sessionId,expectedHash:checkoutReview.previewHash,confirmed:true,confirmedExternal:true})});
+  const data=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(Error(data?.error??t("failed")),{code:data?.code});
+  setNotice(t("checkoutExpired"));await refresh();
+ })}>{t("expireCheckout")}</ArkButton>}
+ </div>{checkoutReview&&!checkoutReview.checkout&&<p className="text-sm text-muted">{t("noOpenCheckout")}</p>}
  {link&&<a href={link} target="_blank" rel="noreferrer" className="block break-all underline text-primary">{link}</a>}</section>}</div>;
 }

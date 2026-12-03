@@ -228,14 +228,18 @@
     {
       "path": "app/api/billing/invoices/[id]/checkout/route.ts",
       "methods": [
-        "POST"
+        "GET",
+        "POST",
+        "DELETE"
       ],
       "kind": "teacher",
       "parity": "partial",
       "existingTools": [
-        "ccp_billing_invoice_checkout"
+        "ccp_billing_invoice_checkout",
+        "ccp_billing_invoice_checkout_review",
+        "ccp_billing_invoice_checkout_cancel"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
+      "explanation": "Native reviewed checkout creation, exact current-attempt review and explicitly confirmed verified provider expiry share owner services. Complete provider integration evidence remains required.",
       "evidenceTest": "e2e/parity-configured-stripe.spec.ts"
     },
     {
@@ -244,12 +248,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_manual_payment_record"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
-      "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: exact line allocation, native receipt and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/payments/[paymentId]/route.ts",
@@ -257,12 +261,12 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_manual_payment_delete"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
-      "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: append-only allocation correction and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/pdf/route.ts",
@@ -283,12 +287,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_invoice_regenerate"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
-      "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: reviewed draft revision and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/route.ts",
@@ -298,14 +302,14 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_invoice_detail",
         "ccp_billing_invoice_draft_update",
         "ccp_billing_invoice_delete"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
-      "evidenceTest": "e2e/parity-invoice-draft.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: exact detail, reviewed update, replay and immutable-delete refusal. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/send/route.ts",
@@ -381,12 +385,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_private_sessions_create"
       ],
-      "explanation": "Successor native command/read integration in construction; exact browser and delegated MCP acceptance evidence remains required before strict parity.",
-      "evidenceTest": "e2e/canonical-private-sessions-parity.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: workplace-local private lesson and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/coaching/calendar/slots/[id]/route.ts",
@@ -440,13 +444,13 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_recurring_slots_list",
         "ccp_recurring_slots_create"
       ],
-      "explanation": "Successor native command/read integration in construction; exact browser and delegated MCP acceptance evidence remains required before strict parity.",
-      "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: native recurrence list/create and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/coaching/calendar/slots/scoped/route.ts",
@@ -2309,6 +2313,7 @@
     "components/teacher/ChessCoachWorkspace.tsx",
     "components/teacher/ChessLearningPanel.tsx",
     "components/teacher/CoachBriefingPanel.tsx",
+    "components/teacher/CoachingLocationFields.tsx",
     "components/teacher/CoachingReportPanel.tsx",
     "components/teacher/CompletedArchivedRecoveryPanel.tsx",
     "components/teacher/ContactsManager.tsx",
@@ -2373,6 +2378,7 @@
     "components/teacher/schedule/OriginalOccurrenceMove.tsx",
     "components/teacher/schedule/PolicySettings.tsx",
     "components/teacher/schedule/ScopedSeriesEditor.tsx",
+    "components/teacher/schedule/SessionObservationsEditor.tsx",
     "components/teacher/settings/BillingSettingsForm.tsx",
     "components/teacher/settings/BulkStudentLifecyclePanel.tsx",
     "components/teacher/settings/BusinessSettingsForm.tsx",

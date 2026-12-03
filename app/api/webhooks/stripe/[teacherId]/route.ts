@@ -43,7 +43,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{teacherId:s
    session.metadata?.teacher_id!==teacherId||session.metadata?.invoice_id!==invoiceId||
    session.amount_total!==attempt.data.expected_amount_minor||session.currency?.toUpperCase()!==attempt.data.currency)return retry();
   if(event.type==="checkout.session.expired"){
-   if(session.status!=="expired")return retry();
+   if(session.status!=="expired"||session.payment_status!=="unpaid")return retry();
    const result=await db.rpc("ccp_coaching_expire_verified_checkout",{p_teacher:teacherId,p_provider_account:account,p_checkout_session:session.id});
    return result.error?retry():NextResponse.json({received:true});
   }

@@ -361,7 +361,7 @@
           "tools": [
             "ccp_credits_package_expiry"
           ],
-          "evidence": "e2e/parity-credits-lifecycle.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/billing/credit-packages/route.ts",
@@ -369,7 +369,7 @@
             "ccp_credits_packages_list",
             "ccp_credits_package_create"
           ],
-          "evidence": "e2e/parity-credits-lifecycle.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/billing/credit-redemptions/[id]/route.ts",
@@ -869,7 +869,7 @@
           "tools": [
             "ccp_private_sessions_create"
           ],
-          "evidence": "e2e/canonical-private-sessions-parity.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/coaching/sessions/[id]/attendance/route.ts",
@@ -883,7 +883,8 @@
         {
           "path": "app/api/coaching/sessions/[id]/lifecycle/route.ts",
           "tools": [
-            "ccp_sessions_edit"
+            "ccp_sessions_edit",
+            "ccp_sessions_reschedule"
           ],
           "evidence": "e2e/canonical-session-lifecycle-parity.spec.ts"
         },
@@ -939,7 +940,7 @@
             "ccp_recurring_slots_list",
             "ccp_recurring_slots_create"
           ],
-          "evidence": "e2e/canonical-recurring-slots-parity.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/coaching/calendar/slots/scoped/route.ts",
@@ -1061,7 +1062,7 @@
           "tools": [
             "ccp_billing_payments_export"
           ],
-          "evidence": "e2e/parity-accounting-export.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/billing/generate/route.ts",
@@ -1074,7 +1075,9 @@
         {
           "path": "app/api/billing/invoices/[id]/checkout/route.ts",
           "tools": [
-            "ccp_billing_invoice_checkout"
+            "ccp_billing_invoice_checkout",
+            "ccp_billing_invoice_checkout_review",
+            "ccp_billing_invoice_checkout_cancel"
           ],
           "evidence": "e2e/parity-configured-stripe.spec.ts"
         },
@@ -1083,14 +1086,14 @@
           "tools": [
             "ccp_billing_manual_payment_record"
           ],
-          "evidence": "e2e/parity-billing-lifecycle.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/billing/invoices/[id]/payments/[paymentId]/route.ts",
           "tools": [
             "ccp_billing_manual_payment_delete"
           ],
-          "evidence": "e2e/parity-billing-lifecycle.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/billing/invoices/[id]/pdf/route.ts",
@@ -1104,7 +1107,7 @@
           "tools": [
             "ccp_billing_invoice_regenerate"
           ],
-          "evidence": "e2e/parity-billing-finance-receipts.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/billing/invoices/[id]/route.ts",
@@ -1113,7 +1116,7 @@
             "ccp_billing_invoice_draft_update",
             "ccp_billing_invoice_delete"
           ],
-          "evidence": "e2e/parity-invoice-draft.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/billing/invoices/[id]/send/route.ts",
@@ -1336,8 +1339,6 @@
             "ccp_material_links_update",
             "ccp_material_links_unlink_impact",
             "ccp_material_links_unlink",
-            "ccp_credits_adjustment_preview",
-            "ccp_credits_adjustment_commit",
             "ccp_students_lifecycle_preview",
             "ccp_students_lifecycle_commit",
             "ccp_lessons_archived_recovery_preview",
@@ -1420,57 +1421,6 @@
       ]
     },
     {
-      "destination": "/settings#compensation",
-      "apiRoutes": [
-        {
-          "path": "app/api/compensation-agreements/[id]/preview/route.ts",
-          "tools": [
-            "ccp_compensation_agreements_preview"
-          ],
-          "evidence": "e2e/parity-compensation-agreements.spec.ts"
-        },
-        {
-          "path": "app/api/compensation-agreements/[id]/route.ts",
-          "tools": [
-            "ccp_compensation_agreements_get",
-            "ccp_compensation_agreements_update"
-          ],
-          "evidence": "e2e/parity-compensation-agreements.spec.ts"
-        },
-        {
-          "path": "app/api/compensation-agreements/completed-lessons/route.ts",
-          "tools": [
-            "ccp_compensation_completed_lessons"
-          ],
-          "evidence": "e2e/parity-compensation-exact-session.spec.ts"
-        },
-        {
-          "path": "app/api/compensation-agreements/exact-sponsor/route.ts",
-          "tools": [
-            "ccp_compensation_exact_sponsor_review",
-            "ccp_compensation_exact_sponsor_commit"
-          ],
-          "evidence": "e2e/parity-compensation-exact-sponsor.spec.ts"
-        },
-        {
-          "path": "app/api/compensation-agreements/private-series/route.ts",
-          "tools": [
-            "ccp_compensation_private_series_review",
-            "ccp_compensation_private_series_confirm"
-          ],
-          "evidence": "e2e/parity-compensation-private-series.spec.ts"
-        },
-        {
-          "path": "app/api/compensation-agreements/route.ts",
-          "tools": [
-            "ccp_compensation_agreements_list",
-            "ccp_compensation_agreements_create"
-          ],
-          "evidence": "e2e/parity-compensation-agreements.spec.ts"
-        }
-      ]
-    },
-    {
       "destination": "Scheduled system delivery (not a teacher operation)",
       "apiRoutes": [
         {
@@ -1493,7 +1443,7 @@
           "tools": [
             "ccp_professional_credit_expiry_get"
           ],
-          "evidence": "e2e/parity-professional-credit-expiry.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/dashboard/homework-focus/route.ts",
@@ -1537,56 +1487,44 @@
           "tools": [
             "ccp_finance_allocation_record"
           ],
-          "evidence": "e2e/parity-finance-ledger.spec.ts"
-        },
-        {
-          "path": "app/api/finance-ledger/earnings-summary/route.ts",
-          "tools": [
-            "ccp_finance_earning_summary"
-          ],
-          "evidence": "e2e/parity-compensation-earnings-summary.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/finance-ledger/obligations/route.ts",
           "tools": [
             "ccp_finance_obligation_approve"
           ],
-          "evidence": "e2e/parity-finance-ledger.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/finance-ledger/payments/route.ts",
           "tools": [
             "ccp_finance_payment_record"
           ],
-          "evidence": "e2e/parity-finance-ledger.spec.ts"
-        },
-        {
-          "path": "app/api/finance-ledger/period-end-actuals/route.ts",
-          "tools": [
-            "ccp_finance_period_end_actuals"
-          ],
-          "evidence": "e2e/parity-professional-period-end-actuals.spec.ts"
-        },
-        {
-          "path": "app/api/finance-ledger/period-end-review/route.ts",
-          "tools": [
-            "ccp_finance_period_end_review"
-          ],
-          "evidence": "e2e/parity-professional-period-end-review.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/finance-ledger/reversals/route.ts",
           "tools": [
             "ccp_finance_reversal_record"
           ],
-          "evidence": "e2e/parity-finance-ledger.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         },
         {
           "path": "app/api/finance-ledger/route.ts",
           "tools": [
             "ccp_finance_ledger_list"
           ],
-          "evidence": "e2e/parity-finance-ledger.spec.ts"
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
+        },
+        {
+          "path": "app/api/finance-ledger/provider-refunds/route.ts",
+          "tools": [
+            "ccp_coaching_preview_provider_refund",
+            "ccp_coaching_reconcile_provider_refund",
+            "ccp_coaching_list_provider_refunds"
+          ],
+          "evidence": null
         }
       ]
     },
@@ -1737,6 +1675,69 @@
             "ccp_teacher_federation_default_set"
           ],
           "evidence": "e2e/parity-federation-ratings.spec.ts"
+        }
+      ]
+    },
+    {
+      "destination": "/settings#compensation; /schedule; /coaching; /billing — native reviewed commands",
+      "apiRoutes": [
+        {
+          "path": "app/api/coaching/[operation]/route.ts",
+          "tools": [
+            "ccp_coaching_preview_context",
+            "ccp_coaching_save_defaults",
+            "ccp_coaching_create_session",
+            "ccp_coaching_commit_lesson_observations",
+            "ccp_coaching_correct_roster",
+            "ccp_coaching_clear_attendance",
+            "ccp_coaching_reschedule_scheduled_session",
+            "ccp_coaching_create_series",
+            "ccp_coaching_materialize_occurrence",
+            "ccp_coaching_change_occurrence",
+            "ccp_coaching_revoke_cancelled_occurrence",
+            "ccp_coaching_split_series",
+            "ccp_coaching_create_makeup",
+            "ccp_coaching_save_agreement_version",
+            "ccp_coaching_preview_terms_review",
+            "ccp_coaching_commit_terms_review",
+            "ccp_coaching_preview_occurrence",
+            "ccp_finance_obligation_approve",
+            "ccp_coaching_preview_coverage",
+            "ccp_coaching_commit_coverage",
+            "ccp_coaching_preview_period",
+            "ccp_coaching_post_period",
+            "ccp_coaching_record_revenue_evidence",
+            "ccp_finance_payment_record",
+            "ccp_finance_allocation_record",
+            "ccp_finance_reversal_record",
+            "ccp_coaching_obligation_read",
+            "ccp_coaching_credit_preview",
+            "ccp_coaching_create_credit_package",
+            "ccp_coaching_adjust_package",
+            "ccp_coaching_transfer_package_units",
+            "ccp_coaching_record_package_refund",
+            "ccp_coaching_reverse_participant_settlement",
+            "ccp_coaching_archived_student_recovery",
+            "ccp_coaching_daily_complete_with_material",
+            "ccp_coaching_create_invoice_document",
+            "ccp_coaching_revise_invoice",
+            "ccp_coaching_preview_invoice",
+            "ccp_coaching_preview_invoice_source",
+            "ccp_coaching_save_invoice_draft",
+            "ccp_coaching_record_invoice_payment",
+            "ccp_coaching_issue_invoice",
+            "ccp_coaching_void_invoice_document",
+            "ccp_coaching_list_agreements",
+            "ccp_coaching_list_packages",
+            "ccp_coaching_finance_options",
+            "ccp_coaching_invoice_choices",
+            "ccp_coaching_review_invoice_delivery",
+            "ccp_coaching_close_agreement_version",
+            "ccp_coaching_review_periods",
+            "ccp_coaching_list_defaults",
+            "ccp_coaching_preview_calendar"
+          ],
+          "evidence": "e2e/parity-coaching-successor.spec.ts"
         }
       ]
     }
@@ -1899,14 +1900,6 @@
     {
       "tool": "ccp_material_links_unlink",
       "destination": "/learning#learning-records — observations and taxonomy"
-    },
-    {
-      "tool": "ccp_credits_adjustment_preview",
-      "destination": "/students/[id]#student-finance — credit adjustments"
-    },
-    {
-      "tool": "ccp_credits_adjustment_commit",
-      "destination": "/students/[id]#student-finance — credit adjustments"
     },
     {
       "tool": "ccp_students_lifecycle_preview",

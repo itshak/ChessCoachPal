@@ -1,5 +1,8 @@
 "use client";
 
+import {SessionObservationsEditor} from "./SessionObservationsEditor";
+import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
+import type {CoachingLocation} from "@/lib/coaching-location";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -35,6 +38,7 @@ const DECISIONS:Record<Decision,string>={
  excused:"Excused",student_cancelled:"Student cancelled",
  teacher_cancelled:"Teacher cancelled",
 };
+const EARLY_OPTIONS=["unknown","yes","no"] as const;
 const field="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 async function jsonResponse(res:Response){
  const data=await res.json().catch(()=>null);
@@ -59,7 +63,7 @@ export function CanonicalScheduleBoard({
  const confirmAction=useConfirm();
  const currentPage="page" as const;
  const router=useRouter(),{showToast}=useToast();
- const t=useTranslations("calendar"),locationText=useTranslations("nativeSeries.locationKind");
+ const t=useTranslations("calendar"),locationText=useTranslations("nativeSeries.locationKind"),durationText=useTranslations("nativeSeries.duration");
  const toUserError=useLocalizedApiError();
  const uiLocale=useLocale();
  const words=calendarCopy(uiLocale);
@@ -100,7 +104,10 @@ export function CanonicalScheduleBoard({
  const [addDate,setAddDate]=useState(today);
  const [addTime,setAddTime]=useState("16:00");
  const [addDuration,setAddDuration]=useState(60);
- const [addHomeVisit,setAddHomeVisit]=useState(false);
+ const [addResolution,setAddResolution]=useState<"inherit"|"specified"|"unspecified">("inherit");
+ const [addLocation,setAddLocation]=useState<CoachingLocation|null>(null);
+ const [provider,setProvider]=useState("");
+ const [privateLocationNote,setPrivateLocationNote]=useState("");
  const days=useMemo(()=>calendarDates(weekStart,rangeEnd),[weekStart,rangeEnd]);
  const openId=open?.id;
  useEffect(()=>{
@@ -192,6 +199,7 @@ export function CanonicalScheduleBoard({
   setActualMode(item?.actualMode??"unknown");
   setAttendedMinutes(item?.attendedMinutes==null?"":String(item.attendedMinutes));
   setLeftEarly(item?.leftEarly??null);
+  setProvider(item?.provider??"");setPrivateLocationNote(item?.privateLocationNote??"");
  }
  function loadNote(studentId:string,rows:NoteRow[]){
   const item=rows.find(x=>x.student_id===studentId);
@@ -256,8 +264,8 @@ export function CanonicalScheduleBoard({
       idempotencyKey:crypto.randomUUID(),confirmed:true,
       actualMode:draftStatus==="present"||draftStatus==="late"?actualMode:null,
       attendedMinutes:draftStatus==="present"||draftStatus==="late"?(attendedMinutes===""?null:Number(attendedMinutes)):0,
-      provider:(draftStatus==="present"||draftStatus==="late")&&actualMode===chosen.actualMode?chosen.provider:null,
-      privateLocationNote:draftStatus==="present"||draftStatus==="late"?chosen.privateLocationNote:null,
+      provider:(draftStatus==="present"||draftStatus==="late")&&["video","telephone","mixed","other"].includes(actualMode)?provider.trim()||null:null,
+      privateLocationNote:draftStatus==="present"||draftStatus==="late"?privateLocationNote||null:null,
       leftEarly:draftStatus==="present"||draftStatus==="late"?leftEarly:null,
       deliveryOrigin:draftStatus==="present"||draftStatus==="late"?actualMode==="unknown"?"unknown":actualMode===chosen.actualMode&&chosen.deliveryOrigin!=="unknown"?chosen.deliveryOrigin:"teacher_observed":"unknown",
       durationOrigin:draftStatus==="present"||draftStatus==="late"?attendedMinutes===""?"unknown":Number(attendedMinutes)===chosen.attendedMinutes&&chosen.durationOrigin!=="unknown"?chosen.durationOrigin:"teacher_observed":"unknown",
@@ -375,8 +383,8 @@ export function CanonicalScheduleBoard({
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({
      studentId:addStudent,workplaceId:addWorkplace||null,
-     date:addDate,time:addTime,durationResolution:"specified",durationMinutes:addDuration,
-     location:addHomeVisit?{kind:"student_home",delivery_mode:"in_person",label:null,address:null,remote_platform:null,meeting_url:null}:null,
+     date:addDate,time:addTime,durationResolution:addResolution,durationMinutes:addResolution==="specified"?addDuration:null,
+     location:addLocation,
      confirmed:true,idempotencyKey:crypto.randomUUID(),
     }),
    }));
@@ -432,22 +440,24 @@ export function CanonicalScheduleBoard({
      </ArkSelect>
     </label>
     <label className="text-sm">{t("duration")}
+     <ArkSelect className={field} value={addResolution} onChange={e=>setAddResolution(e.target.value as typeof addResolution)}>
+       {(["inherit","specified","unspecified"] as const).map(x=><option key={x} value={x}>{durationText(x)}</option>)}
+     </ArkSelect>
+    </label>
+    {addResolution==="specified"&&<label className="text-sm">{t("duration")}
      <ArkSelect className={field} value={addDuration} onChange={e=>setAddDuration(Number(e.target.value))}>
       {[...new Set([...durationOptions,30,45,60,90].filter(x=>x>=15&&x<=480))]
        .sort((a,b)=>a-b).map(d=><option key={d} value={d}>{t("minutes",{count:d})}</option>)}
      </ArkSelect>
-    </label>
+    </label>}
     <label className="text-sm">{t("date")}
      <ArkInput className={field} type="date" value={addDate} onChange={e=>{setAddDate(e.target.value);setAddDateEdited(true)}}/>
     </label>
     <label className="text-sm">{t("localTime")}
      <ArkInput className={field} type="time" value={addTime} onChange={e=>setAddTime(e.target.value)}/>
     </label>
-    <label className="text-sm flex gap-2 items-end pb-2">
-     <ArkInput type="checkbox" checked={addHomeVisit} onChange={e=>setAddHomeVisit(e.target.checked)}/>
-     {t("homeVisit")}
-    </label>
    </div>
+   <CoachingLocationFields value={addLocation} onChange={setAddLocation} nullLabel="inherit"/>
    <ArkButton className="rounded-lg bg-primary px-4 py-2 text-primary-foreground text-sm"
     disabled={busy} onClick={addPrivateSession}>{t("createSession")}</ArkButton>
   </div>}
@@ -527,6 +537,7 @@ export function CanonicalScheduleBoard({
        <div><dt className="inline font-medium">{t("observedStart")} </dt><dd className="inline">{open.actual_starts_at?formatLessonTime(open.actual_starts_at,open.local_timezone):t("unknownObservation")}{open.actual_start_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div></>}
      </dl>
     </div>
+    {open.status==="completed"&&<SessionObservationsEditor key={open.id+":"+open.updated_at} session={open} onSaved={()=>{closeDetail();router.refresh();showToast(t("observationsSaved"));}}/>}
     <section className="space-y-2">
      <h3 className="font-semibold">{words.participants} <span className="text-muted">{open.participants.length}</span></h3>
      <ul className="divide-y divide-border">
@@ -563,12 +574,14 @@ export function CanonicalScheduleBoard({
       onChange={e=>setNoticeAt(e.target.value?new Date(e.target.value).toISOString():"")}/>
     </label>}
     {(draftStatus==="present"||draftStatus==="late")&&<div className="space-y-3">
-     <label className="block text-sm">{t("actualDelivery")}<ArkSelect className={field} value={actualMode} onChange={e=>setActualMode(e.target.value)}>
+     <label className="block text-sm">{t("actualDelivery")}<ArkSelect className={field} value={actualMode} onChange={e=>{setActualMode(e.target.value);setProvider("");}}>
       {(["unknown","in_person","video","telephone","mixed","other"] as const).map(mode=><option key={mode} value={mode}>{t(`deliveryMode.${mode}` as const)}</option>)}
      </ArkSelect></label>
      <label className="block text-sm">{t("actualMinutes")}<ArkInput className={field} type="number" min="1" max="480" step="1" value={attendedMinutes}
       placeholder={t("unknownObservation")} onChange={e=>setAttendedMinutes(e.target.value)}/></label>
-     <label className="block text-sm">{t("leftEarly")}<ArkSelect className={field} value={leftEarly===null?"unknown":leftEarly?"yes":"no"} onChange={e=>setLeftEarly(e.target.value==="unknown"?null:e.target.value==="yes")}><option value="unknown">{t("unknownObservation")}</option><option value="yes">{t("observedYes")}</option><option value="no">{t("observedNo")}</option></ArkSelect></label>
+     {["video","telephone","mixed","other"].includes(actualMode)&&<label className="block text-sm">{t("actualProvider")}<ArkInput className={field} maxLength={120} value={provider} onChange={e=>setProvider(e.target.value)}/></label>}
+     <label className="block text-sm">{t("privateLocationNote")}<ArkTextarea className={field} rows={2} maxLength={1000} value={privateLocationNote} onChange={e=>setPrivateLocationNote(e.target.value)}/></label>
+     <label className="block text-sm">{t("leftEarly")}<ArkSelect className={field} value={EARLY_OPTIONS[leftEarly===null?0:leftEarly?1:2]} onChange={e=>setLeftEarly(e.target.value==="unknown"?null:e.target.value==="yes")}>{EARLY_OPTIONS.map((v,i)=><option key={v} value={v}>{t(i===0?"unknownObservation":i===1?"observedYes":"observedNo")}</option>)}</ArkSelect></label>
     </div>}
     {draftStatus==="teacher_cancelled"&&<p className="text-xs text-muted">{t("attendanceNoEmail")}</p>}
     <ArkButton disabled={busy} onClick={saveAttendance}

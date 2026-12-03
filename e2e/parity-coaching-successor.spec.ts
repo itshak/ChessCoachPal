@@ -1,4 +1,5 @@
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHmac} from "node:crypto";
+import {createServer} from "node:http";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -7,7 +8,7 @@ import {delegatedTool} from "./helpers/delegated-mcp";
 // GitHub runner. The protected predecessor E2E suite is not suppressed.
 test.skip(process.env.CCP_SUCCESSOR_BROWSER_TEST!=="1","Requires isolated successor schema");
 test("successor: real browser and OAuth MCP share defaults, observed attendance, native ledger and private invoice drafts",async({page,request,browser,baseURL})=>{
- test.setTimeout(480000);
+ test.setTimeout(720000);
  const origin=new URL(baseURL!).origin;
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  if(process.env.CI!=="true"||process.env.GITHUB_ACTIONS!=="true"||!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
@@ -361,6 +362,148 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(retired.status(),await retired.text()).toBe(200);
   expect((await call("ccp_recurring_slots_delete",{slotId:nativeSlot.series.id,...retirement})).data).toMatchObject({replayed:true});
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();
+  // Reviewed generation uses only posted obligations or exact pending sources.
+  const generationChoices=await web("invoice.choices",{operation:"choices",...choicesInput},200,"/api/billing/generate");
+  expect((await call("ccp_billing_generation_preview",choicesInput)).data).toEqual(generationChoices);
+  const extraStart=new Date(Date.now()-86400000*3).toISOString();
+  const extra=await web("session.create",{...creation,startsAt:extraStart,title:"Synthetic pending invoice source",...key()});
+  await web("lesson.observe",{sessionId:extra.session.id,expectedUpdatedAt:extra.session.updated_at,changes:{status:"completed"},attendance:[{studentId,expectedUpdatedAt:null,status:"present",note:"Observed attendance"}],...key()});
+  const recipe={kind:"occurrence",sessionId:extra.session.id,studentId:null,role:"coach_earning",selectedExtras:[]};
+  const sourcePreview=await web("invoice.sourcePreview",{operation:"sourcePreview",recipe},200,"/api/billing/generate");
+  expect(await mcp("invoice.sourcePreview",{recipe})).toEqual(sourcePreview);
+  const draftRecipe={invoiceId:null,expectedHash:null,billingAccountId,currency:"USD",periodStart:day,periodEnd:scope.to,obligationIds:[],sources:[{recipe,previewHash:sourcePreview.previewHash}],notes:"Synthetic pending draft",...key()};
+  const generated=await web("invoice.saveDraft",{operation:"saveDraft",...draftRecipe},200,"/api/billing/generate");
+  expect((await call("ccp_billing_generation_commit",draftRecipe)).data).toMatchObject({invoiceId:generated.invoiceId,replayed:true});
+  expect(generated.pendingSources).toHaveLength(1);
+  expect(generated.balance.net_due).toBe(0);
+  const voidReview={expectedRevision:generated.revision,...key()};
+  const voidResult=await web("invoice.void",voidReview,200,"/api/billing/invoices/"+generated.invoiceId+"/void");
+  expect(voidResult).toBeTruthy();
+  expect((await call("ccp_billing_invoice_void",{invoiceId:generated.invoiceId,...voidReview})).data).toMatchObject({replayed:true});
+  expect(await web("invoice.preview",{invoiceId:generated.invoiceId})).toMatchObject({status:"void"});
+
+  // Dedicated lifecycle and attendance routes exercise reviewed writes.
+  const newStart=nextDate+"T13:00:00.000Z";
+  const move={expectedUpdatedAt:privateLesson.session.updated_at,newStart,reviewedLocalStart:nextDate+"T13:00:00",reviewedOffsetMinutes:0,location:null,durationResolution:"inherit",durationMinutes:null,reason:"Synthetic reviewed move",...key()};
+  const moved=await page.request.patch("/api/coaching/sessions/"+privateId+"/lifecycle",{headers:{origin},data:{operation:"session.reschedule",...move}});
+  expect(moved.status(),await moved.text()).toBe(200);
+  expect((await call("ccp_sessions_reschedule",{sessionId:privateId,...move})).data).toMatchObject({replayed:true});
+  const beforeRegister=await page.request.get("/api/coaching/sessions/"+extra.session.id+"/attendance");
+  expect(beforeRegister.status()).toBe(200);
+  const marked=(await beforeRegister.json())[0];
+  const row={studentId,status:"present",note:"Reviewed video attendance",noticeAt:null,cancelReason:"",expectedUpdatedAt:marked.updatedAt,actualMode:"video",attendedMinutes:35,provider:"Synthetic video",privateLocationNote:null,leftEarly:false,deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed"};
+  const mark={...row,expectedSessionUpdatedAt:marked.sessionUpdatedAt,...key()};
+  const markPath="/api/coaching/sessions/"+extra.session.id+"/attendance";
+  const markResponse=await page.request.put(markPath,{headers:{origin},data:mark});
+  expect(markResponse.status(),await markResponse.text()).toBe(200);
+  expect((await call("ccp_session_attendance_set",{sessionId:extra.session.id,...mark})).data).toMatchObject({replayed:true});
+  const afterMark=(await (await page.request.get(markPath)).json())[0];
+  const batch={expectedSessionUpdatedAt:afterMark.sessionUpdatedAt,attendance:[{...row,expectedUpdatedAt:afterMark.updatedAt,attendedMinutes:40}],...key()};
+  expect((await page.request.post(markPath,{headers:{origin},data:batch})).status()).toBe(200);
+  expect((await call("ccp_session_attendance_bulk_set",{sessionId:extra.session.id,...batch})).data).toMatchObject({replayed:true});
+  expect(await (await page.request.get(markPath)).json()).toMatchObject([{actualMode:"video",attendedMinutes:40,provider:"Synthetic video"}]);
+
+  // Verify actual hosted checkout/refund adapters using only the CI loopback
+  // provider. This is a real signed webhook, not a direct ledger fixture.
+  if(process.env.CCP_SYNTHETIC_STRIPE_ORIGIN!=="http://127.0.0.1:3997")throw Error("Synthetic provider required");
+  type Checkout={id:string;object:string;mode:string;status:string;payment_status:string;amount_total:number;currency:string;metadata:Record<string,string>;livemode:boolean;url:string;payment_intent:string|null};
+  const checkouts=new Map<string,Checkout>(),keys=new Map<string,string>();
+  const account="acct_successor_fixture",refundId="re_successor_fixture",intentId="pi_successor_fixture";
+  let paid:Checkout|undefined,expiredCount=0;
+  const refundCreated=Math.floor(Date.now()/1000);
+  const refund=()=>({id:refundId,object:"refund",status:"succeeded",amount:500,currency:"usd",payment_intent:intentId,created:refundCreated});
+  const provider=createServer(async(req,res)=>{
+   const respond=(body:unknown,status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(body));};
+   if(!req.headers.authorization?.startsWith("Bearer sk_live_chesscoachpal_ci_"))return respond({error:{message:"Synthetic authorization required"}},401);
+   const path=new URL(req.url??"/","http://127.0.0.1").pathname;
+   if(path==="/v1/account"&&req.method==="GET")return respond({id:account,object:"account"});
+   if(path==="/v1/checkout/sessions"&&req.method==="POST"){
+    let body="";for await(const chunk of req)body+=String(chunk);
+    const form=new URLSearchParams(body),idempotency=String(req.headers["idempotency-key"]??"");
+    if(!idempotency)return respond({error:{message:"Missing idempotency"}},400);
+    const prior=keys.get(idempotency);if(prior)return respond(checkouts.get(prior));
+    const id="cs_test_successor_"+String(checkouts.size+1);
+    const s:Checkout={id,object:"checkout.session",mode:"payment",status:"open",payment_status:"unpaid",amount_total:Number(form.get("line_items[0][price_data][unit_amount]")),currency:form.get("line_items[0][price_data][currency]")??"",metadata:{teacher_id:form.get("metadata[teacher_id]")??"",invoice_id:form.get("metadata[invoice_id]")??""},livemode:false,url:"https://checkout.stripe.com/c/pay/"+id,payment_intent:null};
+    checkouts.set(id,s);keys.set(idempotency,id);return respond(s);
+   }
+   const match=/^\/v1\/checkout\/sessions\/([^/]+)(\/expire)?$/.exec(path);
+   if(match){const s=checkouts.get(match[1]);if(!s)return respond({error:{message:"Unknown synthetic session"}},404);
+    if(match[2]&&req.method==="POST"){if(s.status!=="open"||s.payment_status!=="unpaid")return respond({error:{message:"Not expirable"}},400);s.status="expired";expiredCount++;}
+    return respond(s);
+   }
+   if(paid&&path==="/v1/payment_intents/"+intentId)return respond({id:intentId,object:"payment_intent",status:"succeeded",amount_received:paid.amount_total,currency:paid.currency,livemode:false,metadata:paid.metadata});
+   if(paid&&path==="/v1/refunds/"+refundId)return respond(refund());
+   if(paid&&path==="/v1/refunds")return respond({object:"list",data:[refund()],has_more:false,url:path});
+   return respond({error:{message:"Unexpected synthetic provider request"}},404);
+  });
+  await new Promise<void>((resolve,reject)=>{provider.once("error",reject);provider.listen(3997,"127.0.0.1",resolve);});
+  try{
+   const webhookSecret="whsec_"+randomUUID();
+   const config=await page.request.put("/api/settings/policy",{headers:{origin},data:{paymentProvider:"stripe",stripeSecretKey:"sk_"+"live_"+"chesscoachpal_ci_"+randomUUID().replaceAll("-",""),stripePublishableKey:"pk_"+"live_"+"chesscoachpal_ci_"+randomUUID().replaceAll("-",""),stripeWebhookSecret:webhookSecret}});
+   expect(config.status()).toBe(200);
+   const checkoutPath=invoicePath+"/checkout",finalInvoice=await web("invoice.preview",{invoiceId});
+   const approval={expectedHash:finalInvoice.previewHash,confirmed:true,confirmedExternal:true};
+   expect((await page.request.post(checkoutPath,{headers:{origin},data:{...approval,confirmedExternal:false}})).status()).toBe(400);
+   const first=await web("checkout",approval,200,checkoutPath);
+   expect((await call("ccp_billing_invoice_checkout",{invoiceId,...approval})).data).toEqual(first);
+   expect(checkouts.size).toBe(1);
+   const reviewResponse=await page.request.get(checkoutPath);
+   expect(reviewResponse.status()).toBe(200);
+   const checkoutReview=await reviewResponse.json();
+   expect((await call("ccp_billing_invoice_checkout_review",{invoiceId})).data).toEqual(checkoutReview);
+   expect(checkoutReview.checkout).toMatchObject({sessionId:first.sessionId,amountMinor:4000,currency:"USD",state:"open"});
+   expect(checkoutReview.checkout).not.toHaveProperty("url");
+   const fenced=await page.request.post(invoicePath+"/mark-paid",{headers:{origin},data:{...manual,expectedHash:finalInvoice.previewHash,...key()}});
+   expect(fenced.status()).toBe(409);
+   const expiry={sessionId:first.sessionId,...approval,expectedHash:checkoutReview.previewHash};
+   const cancellation=await page.request.delete(checkoutPath,{headers:{origin},data:expiry});
+   expect(cancellation.status(),await cancellation.text()).toBe(200);
+   expect((await call("ccp_billing_invoice_checkout_cancel",{invoiceId,...expiry})).data).toMatchObject({state:"expired",replayed:true});
+   expect(expiredCount).toBe(1);
+   expect((await (await page.request.get(checkoutPath)).json()).checkout).toBeNull();
+   const [secondResponse,parallel]=await Promise.all([page.request.post(checkoutPath,{headers:{origin},data:approval}),call("ccp_billing_invoice_checkout",{invoiceId,...approval})]);
+   expect(secondResponse.status(),await secondResponse.text()).toBe(200);
+   const second=await secondResponse.json();
+   expect(parallel.data).toEqual(second);
+   expect(second.sessionId).not.toBe(first.sessionId);expect(checkouts.size).toBe(2);
+   const session=checkouts.get(second.sessionId)!;
+   async function notify(type:string,object:unknown){
+    const timestamp=Math.floor(Date.now()/1000);
+    const body=JSON.stringify({id:"evt_"+randomUUID(),object:"event",type,created:timestamp,livemode:false,account,data:{object}});
+    const signature=createHmac("sha256",webhookSecret).update(timestamp+"."+body).digest("hex");
+    const response=await request.post("/api/webhooks/stripe/"+teacher.id,{headers:{"content-type":"application/json","stripe-signature":"t="+timestamp+",v1="+signature},data:body});
+    expect(response.status(),await response.text()).toBe(200);return response.json();
+   }
+   session.status="complete";
+   expect(await notify("checkout.session.completed",session)).toMatchObject({pending:true});
+   expect((await web("invoice.preview",{invoiceId})).balance.outstanding).toBe(4000);
+   session.payment_status="paid";session.payment_intent=intentId;paid=session;
+   await notify("checkout.session.async_payment_succeeded",session);
+   await notify("checkout.session.completed",session);
+   expect((await web("invoice.preview",{invoiceId})).balance).toMatchObject({outstanding:0,net_allocated:6000});
+   const receipts=await admin.from("received_payments").select("id,amount_cents").eq("teacher_id",teacher.id).eq("external_reference",intentId);
+   expect(receipts.error).toBeNull();expect(receipts.data).toHaveLength(1);expect(receipts.data![0].amount_cents).toBe(4000);
+   const verifiedId=receipts.data![0].id;
+   const pdf=await page.request.get(invoicePath+"/pdf");
+   expect(pdf.status()).toBe(200);expect((await pdf.body()).subarray(0,5).toString()).toBe("%PDF-");
+   const remotePdf=await call("ccp_billing_invoice_pdf",{invoiceId,confirmed:true});
+   expect(remotePdf.error).toBeUndefined();expect(Buffer.from(remotePdf.data.base64,"base64").subarray(0,5).toString()).toBe("%PDF-");
+   expect(await notify("refund.created",refund())).toMatchObject({reviewRequired:true});
+   const reviewInput={paymentId:verifiedId,refundId};
+   const refundPath="/api/finance-ledger/provider-refunds";
+   const refundReview=await web("refund",{operation:"preview",...reviewInput},200,refundPath);
+   expect((await call("ccp_coaching_preview_provider_refund",reviewInput)).data).toEqual(refundReview);
+   const refundList={paymentId:verifiedId,after:null,limit:30};
+   expect((await call("ccp_coaching_list_provider_refunds",refundList)).data).toEqual(await web("refund",{operation:"list",...refundList},200,refundPath));
+   const allocationRows=await admin.from("payment_allocations").select("id").eq("teacher_id",teacher.id).eq("received_payment_id",verifiedId);
+   expect(allocationRows.error).toBeNull();expect(allocationRows.data).toHaveLength(1);
+   await mcp("finance.reverse",{kind:"allocation_reversal",targetId:allocationRows.data![0].id,amountMinor:500,reason:"Reviewed provider refund unallocation",...key()});
+   const refundCommit={...reviewInput,amountMinor:500,currency:"USD",package:null,reason:"Reviewed provider refund",...key()};
+   expect(await web("refund",{operation:"commit",...refundCommit},200,refundPath)).toMatchObject({replayed:false});
+   expect((await call("ccp_coaching_reconcile_provider_refund",refundCommit)).data).toMatchObject({replayed:true});
+   expect(await web("refund",{operation:"list",...refundList},200,refundPath)).toMatchObject({items:[{refundId,reconciled:true}]});
+   expect((await web("invoice.preview",{invoiceId})).balance.outstanding).toBe(500);
+  }finally{await new Promise<void>(resolve=>{provider.close(()=>resolve());provider.closeAllConnections();});}
   await readonlyContext.close();
  }finally{await otherContext.close();}
  // The disposable stack is destroyed after this test, including test users.

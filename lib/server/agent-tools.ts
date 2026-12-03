@@ -1,3 +1,4 @@
+import {checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
 import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {libraryCollectionListSchema,libraryCollectionGetSchema,libraryCollectionResolveSchema,libraryMaterialsListSchema,libraryMembershipListSchema,libraryTemplatesListSchema,libraryClassificationSuggestSchema,libraryExportPageSchema} from "@/lib/material-library-read-contract";
 import {libraryCollectionCreateSchema,libraryCollectionRenameSchema,libraryMembershipAddSchema,libraryMembershipRemoveSchema,libraryMovePreviewSchema,libraryReviewCommitSchema,libraryArchivePreviewSchema,libraryRestorePreviewSchema,libraryRestructurePreviewSchema,libraryTemplatePreviewSchema,libraryImportPreviewSchema} from "@/lib/material-library-review-contract";
@@ -424,6 +425,16 @@ const catalogue = [
     description:"Generate an owned invoice PDF in base64 without sending it. Requires teacher confirmation because invoice PDFs can contain billing-account contact information. For large files use secure website download.",
     schema:z.object({invoiceId:uuid,confirmed:z.literal(true)}).strict(),
     scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_billing_invoice_checkout_review",
+    description:"Read the exact current owned open checkout, its amount/currency and document preview hash. No external call or payment link is returned.",
+    schema:z.object({invoiceId:uuid}).strict(),scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_billing_invoice_checkout_cancel",
+    description:"After explicit review and teacher confirmation, expire the one exact unpaid Stripe checkout. Never charge, refund or change a receipt. Re-read the current document before any payment edit.",
+    schema:checkoutExpiryInput.extend({invoiceId:uuid}).strict(),scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_billing_invoice_checkout",
@@ -1894,7 +1905,7 @@ const destructiveTool = (name:string,readOnly:boolean) => !readOnly &&
 const externalTool = (name:string) => [
   "ccp_student_ratings_refresh_preview","ccp_lichess_image_fen_propose",
   "ccp_lichess_puzzle_publish","ccp_events_email_invites",
-  "ccp_billing_invoice_checkout","ccp_billing_invoice_send",
+  "ccp_billing_invoice_checkout","ccp_billing_invoice_checkout_cancel","ccp_billing_invoice_send",
   "ccp_billing_invoices_bulk","ccp_materials_chapters_sync",
   "ccp_import_spreadsheet_suggest",
 ].includes(name);
@@ -2095,6 +2106,14 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const loaded=await loadInvoicePdf(db,{invoiceId:a.invoiceId,teacherId});
         if(!loaded.ok)return {error:{code:loaded.code.toUpperCase(),message:"Unable to generate invoice PDF"}};
         return invoicePdfMcpPayload(loaded.data.pdfBytes,loaded.data.filename);
+      }
+      case "ccp_billing_invoice_checkout_review": {
+        const a=args as {invoiceId:string};
+        return await billingActionResponse(await successorCheckoutReview(db,teacherId,a.invoiceId));
+      }
+      case "ccp_billing_invoice_checkout_cancel": {
+        const {invoiceId,...approval}=args as z.infer<typeof checkoutExpiryInput>&{invoiceId:string};
+        return await billingActionResponse(await successorCheckoutExpire(db,teacherId,invoiceId,approval));
       }
       case "ccp_billing_invoice_checkout": {
         const {invoiceId,...approval}=args as {invoiceId:string;expectedHash:string;confirmed:true;confirmedExternal:true};

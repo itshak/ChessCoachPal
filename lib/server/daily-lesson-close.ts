@@ -36,7 +36,7 @@ export async function teacherDailyClosePreview(db:SupabaseClient,teacherId:strin
     throw new DailyCloseError(409,"LESSON_NOT_ENDED","This lesson has not ended");
   const register=await canonicalAttendanceList(db,teacherId,sessionId);
   if(register.some(row=>row.sessionUpdatedAt!==data.updated_at))throw new DailyCloseError(409,"CONFLICT","Lesson changed during review");
-  const marks=register.map(row=>({student_id:row.studentId,status:row.status,note:row.note,updated_at:row.updatedAt}));
+  const marks=register.map(row=>({student_id:row.studentId,status:row.status,note:row.note,updated_at:row.updatedAt,actual_delivery_mode:row.actualMode,actual_attended_minutes:row.attendedMinutes,delivery_origin:row.deliveryOrigin,duration_origin:row.durationOrigin,left_early:row.leftEarly,delivery_provider:row.provider,private_location_note:row.privateLocationNote}));
   if(!data.roster.length||data.roster.length>50||register.length!==data.roster.length||register.some(row=>!data.roster.some(p=>p.student_id===row.studentId)))
     throw new DailyCloseError(409,"LESSON_ROSTER_UNAVAILABLE","This lesson has no supported frozen roster");
   if(marks.some(row=>row.status==="student_cancelled"||row.status==="teacher_cancelled"))

@@ -87,7 +87,7 @@ test("PARITY:PARITY-daily-combined-close commits four explicit group decisions a
     const commitTool="ccp_daily_lesson_complete_with_material_commit";
     const remote=await tool(previewTool,ready);
     expect(remote.error).toBeUndefined();
-    const http=await page.request.post(api,{data:{action:"preview",...ready}});
+    const http=await page.request.post(api,{headers:{origin:new URL(page.url()).origin},data:{action:"preview",...ready}});
     expect(http.status(),await http.text()).toBe(200);
     expect(await http.json()).toEqual(remote.data);
     expect(remote.data.proposed).toMatchObject({materialId,materialRevision:"1",occurredOn:day,taughtStudentIds:[...ready.taughtStudentIds].sort()});
@@ -98,7 +98,7 @@ test("PARITY:PARITY-daily-combined-close commits four explicit group decisions a
     expect((await tool(previewTool,{...ready,attendance:ready.attendance.slice(0,3)})).error?.code)
       .toBe("DAILY_LESSON_ROSTER_MISMATCH");
     expect((await tool(previewTool,{...ready,dailyWorkplaceId:other})).error?.code).toBe("STALE_WORKPLACE_CONTEXT");
-    expect((await page.request.post(api,{data:{
+    expect((await page.request.post(api,{headers:{origin:new URL(page.url()).origin},data:{
       action:"commit",...remote.data.proposed,requestId:randomUUID(),confirmed:false,
     }})).status()).toBe(400);
     const revised=await tool("ccp_learning_materials_update",{...origMaterial,title:"Exact revised taught chapter",

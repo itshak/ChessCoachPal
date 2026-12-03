@@ -59,11 +59,11 @@ export async function successorCheckout(db:SupabaseClient,teacherId:string,invoi
    if(latest.provider_account!==account)return failure(409,"Checkout provider account changed; reconcile before retrying");
    const s=await stripe.checkout.sessions.retrieve(latest.checkout_session_id);
    if(!sameCheckout(s,teacherId,invoiceId,latest.expected_amount_minor,latest.currency))return failure(409,"Checkout reconciliation required");
-   if(s.status==="expired"){
+   if(s.status==="expired"&&s.payment_status==="unpaid"){
     const expired=await service.rpc("ccp_coaching_expire_verified_checkout",{p_teacher:teacherId,p_provider_account:account,p_checkout_session:s.id});
     return failure(expired.error?503:409,"Checkout expired; refresh and review again");
    }
-   if(s.status!=="open"||latest.expected_amount_minor!==amount||latest.invoice_revision!==snap.revision||s.url!==latest.checkout_url||!providerUrl(s.url))return failure(409,"Checkout reconciliation required");
+   if(s.status!=="open"||s.payment_status!=="unpaid"||latest.expected_amount_minor!==amount||latest.invoice_revision!==snap.revision||s.url!==latest.checkout_url||!providerUrl(s.url))return failure(409,"Checkout reconciliation required");
    return Response.json({url:s.url,sessionId:s.id},{headers:{"Cache-Control":"no-store"}});
   }
   const params=buildCheckoutSessionParams({invoiceId,teacherId,amountCents:amount,currency:snap.currency,
@@ -71,7 +71,7 @@ export async function successorCheckout(db:SupabaseClient,teacherId:string,invoi
    successUrl:origin+"/?payment=completed",cancelUrl:origin+"/?payment=cancelled"});
   const key="ccp-checkout-v2-"+createHash("sha256").update(JSON.stringify([account,snap.previewHash,latest?.id??null,params])).digest("hex");
   const s=await stripe.checkout.sessions.create(params,{idempotencyKey:key});
-  if(s.status!=="open"||!providerUrl(s.url)||!sameCheckout(s,teacherId,invoiceId,amount,snap.currency))return failure(502,"Checkout provider returned inconsistent evidence");
+  if(s.status!=="open"||s.payment_status!=="unpaid"||!providerUrl(s.url)||!sameCheckout(s,teacherId,invoiceId,amount,snap.currency))return failure(502,"Checkout provider returned inconsistent evidence");
   const claim=await service.rpc("ccp_coaching_claim_verified_checkout",{
    p_teacher:teacherId,p_invoice:invoiceId,p_expected_revision:snap.revision,p_expected_amount:amount,
    p_provider_account:account,p_checkout_session:s.id,p_checkout_url:s.url,
@@ -87,6 +87,70 @@ export async function successorCheckout(db:SupabaseClient,teacherId:string,invoi
   // fail-closed rather than risking expiring another in-flight claim.
   return failure(503,"Checkout claim requires reconciliation; no new link was published");
  }catch{return failure(502,"Checkout provider unavailable; reconcile before retrying");}
+}
+
+export const checkoutExpiryInput=successorCheckoutInput.extend({
+ sessionId:z.string().regex(/^cs_[A-Za-z0-9_]+$/).max(240),
+}).strict();
+
+async function ownedCheckoutSnapshot(db:SupabaseClient,invoiceId:string){
+ const {data,error}=await db.rpc("ccp_coaching_preview_invoice",{p_invoice:invoiceId});
+ const snap=snapshotSchema.safeParse(data);
+ return {error,snapshot:snap.success&&snap.data.invoiceId===invoiceId?snap.data:null};
+}
+
+/** An owner-scoped read only: no external network and no link/capability
+ * returned. The exact reviewed document hash and provider session identify
+ * the one attempt that may be explicitly expired. */
+export async function successorCheckoutReview(db:SupabaseClient,teacherId:string,invoiceId:string):Promise<Response>{
+ const {snapshot,error}=await ownedCheckoutSnapshot(db,invoiceId);
+ if(!snapshot)return failure(error?.code==="42501"?404:503,"Invoice unavailable");
+ const read=await db.from("invoice_checkout_attempts").select("id,checkout_session_id,expected_amount_minor,currency,invoice_revision,state")
+  .eq("teacher_id",teacherId).eq("invoice_id",invoiceId).eq("state","open").maybeSingle();
+ if(read.error)return failure(503,"Checkout reconciliation required");
+ const a=read.data;
+ return Response.json({invoiceId,previewHash:snapshot.previewHash,checkout:a?{sessionId:a.checkout_session_id,amountMinor:a.expected_amount_minor,currency:a.currency,invoiceRevision:a.invoice_revision,state:a.state}:null},{headers:{"Cache-Control":"no-store"}});
+}
+
+/** Explicit external expiry of a previously reviewed attempt. The database
+ * continues to fence allocations until Stripe reports expiry. Never expire
+ * a new replacement session, charge a card, or infer a cash reversal. */
+export async function successorCheckoutExpire(db:SupabaseClient,teacherId:string,invoiceId:string,input:unknown):Promise<Response>{
+ const approved=checkoutExpiryInput.safeParse(input);
+ if(!approved.success)return failure(400,"Review the exact checkout before confirming expiry");
+ const {snapshot,error}=await ownedCheckoutSnapshot(db,invoiceId);
+ if(!snapshot)return failure(error?.code==="42501"?404:503,"Invoice unavailable");
+ if(snapshot.previewHash!==approved.data.expectedHash)return failure(409,"Invoice changed; review again");
+ const read=await db.from("invoice_checkout_attempts").select("id,provider_account,checkout_session_id,checkout_url,expected_amount_minor,invoice_revision,currency,state")
+  .eq("teacher_id",teacherId).eq("invoice_id",invoiceId).eq("checkout_session_id",approved.data.sessionId).maybeSingle();
+ if(read.error)return failure(503,"Checkout reconciliation required");
+ const parsed=attemptSchema.safeParse(read.data);
+ if(!parsed.success)return failure(404,"Checkout unavailable");
+ const a=parsed.data;
+ if(a.state==="expired")return Response.json({sessionId:a.checkout_session_id,state:"expired",replayed:true},{headers:{"Cache-Control":"no-store"}});
+ if(a.state!=="open"||a.invoice_revision!==snapshot.revision||a.expected_amount_minor!==snapshot.balance.outstanding||a.currency!==snapshot.currency)return failure(409,"Checkout changed; reconcile before expiry");
+ const policy=await getPolicy(db,teacherId);
+ if(!policy.stripe_secret_key)return failure(409,"Configure the original Stripe account before expiry");
+ try{
+  const stripe=createStripeClient(policy.stripe_secret_key);
+  const account=(await stripe.accounts.retrieveCurrent()).id;
+  if(account!==a.provider_account)return failure(409,"Original checkout provider account required");
+  let observed=await stripe.checkout.sessions.retrieve(a.checkout_session_id);
+  const matches=(x:Stripe.Checkout.Session)=>x.id===a.checkout_session_id&&sameCheckout(x,teacherId,invoiceId,a.expected_amount_minor,a.currency)&&x.payment_status==="unpaid";
+  if(!matches(observed))return failure(409,"Checkout evidence changed; reconcile before expiry");
+  if(observed.status==="open"){
+   try{await stripe.checkout.sessions.expire(a.checkout_session_id);}
+   catch{/* A lost reply or concurrent expiry is resolved only by a verified read. */}
+   observed=await stripe.checkout.sessions.retrieve(a.checkout_session_id);
+  }
+  if(!matches(observed)||observed.status!=="expired")return failure(409,"Provider has not confirmed an unpaid expired checkout");
+  const resolved=await createServiceClient().rpc("ccp_coaching_expire_verified_checkout",{
+   p_teacher:teacherId,p_provider_account:account,p_checkout_session:a.checkout_session_id,
+  });
+  if(resolved.error||resolved.data?.checkout?.state!=="expired"||resolved.data?.checkout?.checkout_session_id!==a.checkout_session_id)
+   return failure(503,"Provider expired checkout; native reconciliation required");
+  return Response.json({sessionId:a.checkout_session_id,state:"expired",replayed:false},{headers:{"Cache-Control":"no-store"}});
+ }catch{return failure(502,"Unable to verify checkout expiry; review again");}
 }
 
 export function verifiedCheckoutReceipt(s:Stripe.Checkout.Session,intent:Stripe.PaymentIntent,attempt:Pick<Attempt,"checkout_session_id"|"expected_amount_minor"|"currency">,teacher:string,invoice:string){

@@ -2,7 +2,7 @@ import {z} from "zod";
 import {coachingLocationSchema} from "@/lib/coaching-location";
 
 const uuid=z.string().uuid();
-const attendance=z.object({
+export const lessonAttendanceSchema=z.object({
  studentId:uuid,
  status:z.enum(["present","absent","late","excused","student_cancelled","teacher_cancelled"]),
  note:z.string().max(5000).default(""),
@@ -32,7 +32,7 @@ export const lessonCompletionSchema=z.object({
  sessionId:uuid,
  expectedUpdatedAt:z.string().datetime({offset:true}),
  idempotencyKey:uuid,
- attendance:z.array(attendance).min(1).max(50),
+ attendance:z.array(lessonAttendanceSchema).min(1).max(50),
  lessonNote:z.string().max(10000).optional(),
  observations:z.object({
   actualStart:z.iso.datetime({offset:true}).nullable().optional(),
@@ -55,7 +55,7 @@ export const attendanceBulkRecordSchema=z.object({
  sessionId:uuid,
  expectedUpdatedAt:z.iso.datetime({offset:true}),confirmed:z.literal(true),
  idempotencyKey:uuid,
- attendance:z.array(attendance).min(1).max(50),
+ attendance:z.array(lessonAttendanceSchema).min(1).max(50),
 }).strict().refine(v=>new Set(v.attendance.map(row=>row.studentId)).size===v.attendance.length,{
  message:"A student can only appear once in the attendance batch",
 });

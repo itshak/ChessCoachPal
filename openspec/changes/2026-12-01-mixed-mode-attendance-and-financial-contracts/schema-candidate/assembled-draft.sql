@@ -17540,11 +17540,13 @@ BEGIN
   student:=(item->>'studentId')::uuid;
   IF student=ANY(seen) THEN RAISE EXCEPTION 'DUPLICATE_DAILY_ATTENDANCE' USING ERRCODE='22023'; END IF;
   seen:=array_append(seen,student);
-  IF NOT (item ? 'expectedUpdatedAt') OR item->'expectedUpdatedAt'<>'null'::jsonb THEN
-   RAISE EXCEPTION 'DAILY_CLOSE_REQUIRES_UNMARKED_ATTENDANCE' USING ERRCODE='23514';
+  IF NOT (item ? 'expectedUpdatedAt') THEN
+   RAISE EXCEPTION 'DAILY_CLOSE_REQUIRES_ATTENDANCE_REVISION' USING ERRCODE='23514';
   END IF;
+  -- The shared lesson writer checks each exact reviewed revision, including
+  -- null for a genuinely unmarked participant. Do not erase prior observations.
   normalized:=normalized||jsonb_build_array(item||jsonb_build_object(
-   'note',coalesce(item->>'note',''),'expectedUpdatedAt',NULL));
+   'note',coalesce(item->>'note','')));
  END LOOP;
  IF EXISTS(SELECT 1 FROM unnest(p_taught_students) AS u(id) WHERE NOT u.id=ANY(seen)
    OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(normalized) AS a(value)

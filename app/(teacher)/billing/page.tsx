@@ -15,6 +15,8 @@ import { InvoiceList } from "@/components/teacher/billing/InvoiceList";
 import { NativeFinanceLedgerPanel } from "@/components/teacher/NativeFinanceLedgerPanel";
 import { PaymentSettingsButton } from "@/components/teacher/billing/PaymentSettingsButton";
 
+const LEDGER_VIEW="ledger";
+
 export async function generateMetadata(){const t=await getTranslations("billingPage");return {title:t("title")};}
 
 export default async function BillingPage({
@@ -75,7 +77,7 @@ export default async function BillingPage({
         </div>
       </div>
 
-<WorkspaceViews label={t("title")} initialView={refundReview?"ledger":undefined} views={[
+<WorkspaceViews label={t("title")} initialView={refundReview?LEDGER_VIEW:undefined} views={[
 {id:"invoices",label:v("invoice"),content:<>
 <NativeInvoiceDraftEditor defaultStart={period.start} defaultEnd={period.end} defaultCurrency={policy.currency}/>
 <Card padding="sm">
