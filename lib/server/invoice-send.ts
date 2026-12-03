@@ -1,5 +1,5 @@
 import "server-only";
-import {randomUUID} from "node:crypto";
+import {randomUUID,createHash} from "node:crypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {sendEmail} from "@/lib/email";
@@ -47,8 +47,8 @@ export async function sendInvoice(db:SupabaseClient,opts:{
  const claim=claimSchema.safeParse(data);
  if(error||!claim.success||claim.data.claimId!==claimId||claim.data.attemptId!==attempt||claim.data.invoiceId!==invoiceId)
   return fail("Delivery claim unavailable; reconcile before retrying");
- const resolve=async(outcome:"delivered"|"failed"|"uncertain",reference:string|null)=>{
-  const response=await service.rpc("ccp_coaching_resolve_invoice_delivery",{p_teacher:teacherId,p_claim:claimId,p_attempt:attempt,p_outcome:outcome,p_transport_reference:reference});
+ const resolve=async(outcome:"delivered"|"failed"|"uncertain",reference:string|null,pdfHash:string|null=null)=>{
+  const response=await service.rpc("ccp_coaching_resolve_invoice_delivery",{p_teacher:teacherId,p_claim:claimId,p_attempt:attempt,p_outcome:outcome,p_transport_reference:reference,p_pdf_sha256:pdfHash});
   return !response.error&&response.data?.state===outcome;
  };
  let invoked=false;
@@ -76,7 +76,7 @@ export async function sendInvoice(db:SupabaseClient,opts:{
    attachments:[{filename,content:pdfBytes,contentType:"application/pdf"}]});
   if(!result.sent){await resolve("uncertain",null);return fail("Email outcome uncertain; reconcile before retrying");}
   // This records successful transport acceptance, not proof of inbox delivery.
-  if(!await resolve("delivered",config+"-accepted:"+attempt))return fail("Email accepted; recording delivery requires reconciliation");
+  if(!await resolve("delivered",config+"-accepted:"+attempt,createHash("sha256").update(pdfBytes).digest("hex")))return fail("Email accepted; recording delivery requires reconciliation");
   return {ok:true,emailed:true,checkoutUrl:null};
  }catch{
   try{await resolve(invoked?"uncertain":"failed",null);}catch{/* leave fence intact */}

@@ -1,4 +1,5 @@
 import {localeDetails,type AppLocale} from "@/i18n/locales";
+import {currencyExponent} from "@/lib/currency-contract";
 
 /** "2026-06-15" → "Jun 15, 2026" (a calendar date, no timezone shift). */
 export function formatCalendarDate(dateStr: string): string {
@@ -11,12 +12,14 @@ export function formatCalendarDate(dateStr: string): string {
 }
 
 /** e.g. formatMoney(4500, "USD") → "$45.00" */
-export function formatMoney(minor: number, currency = "USD",locale:AppLocale="en"): string {
+export function formatMoney(minor: number, currency = "USD",locale:AppLocale="en",pinnedExponent?:0|2|3): string {
+  const exponent=pinnedExponent??currencyExponent(currency);
+  if(exponent===null)throw new RangeError("Unsupported currency");
   const formatter = new Intl.NumberFormat(localeDetails[locale].intl, {
     style: "currency",
-    currency,
+    currency,minimumFractionDigits:exponent,maximumFractionDigits:exponent,
   });
-  return formatter.format(minor / 10 ** (formatter.resolvedOptions().maximumFractionDigits ?? 2));
+  return formatter.format(minor / 10 ** exponent);
 }
 
 /** Parse a dollars string like "45" or "45.00" into cents. */

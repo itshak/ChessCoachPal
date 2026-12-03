@@ -1,3 +1,4 @@
+import {isSupportedCurrency} from "@/lib/currency-contract";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPolicy } from "@/lib/server/scheduling";
 import { maskSecret, validateLiveStripeKeys } from "@/lib/billing";
@@ -129,7 +130,7 @@ export async function teacherPolicyUpdate(
     body.makeupCreditExpiryDays<0||body.makeupCreditExpiryDays>3650))
     return Response.json({error:"Invalid makeup credit expiry days"},{status:400});
   if(body.currency!==undefined&&(
-    typeof body.currency!=="string"||!/^[a-zA-Z]{3}$/.test(body.currency.trim())))
+    typeof body.currency!=="string"||!isSupportedCurrency(body.currency.trim().toUpperCase())))
     return Response.json({error:"Currency must be a three-letter code"},{status:400});
 
   if (body.timezone !== undefined) {

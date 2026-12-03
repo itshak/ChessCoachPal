@@ -260,7 +260,7 @@ CREATE FUNCTION public.ccp_coaching_reverse_participant_settlement(
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $participant_return$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; d public.participant_financial_decisions%ROWTYPE;
- r public.credit_redemptions%ROWTYPE; f public.financial_reversals%ROWTYPE; net bigint;
+ r public.credit_redemptions%ROWTYPE; f public.financial_reversals%ROWTYPE; net bigint; returned uuid[]:='{}';
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_student IS NULL OR p_expected_decision IS NULL
   OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 3 AND 1000 THEN
@@ -281,17 +281,17 @@ BEGIN
   net:=public.ccp_coaching_net_obligation(t,d.obligation_id);
   IF net>0 THEN f:=public.ccp_coaching_append_reversal(t,'obligation_correction',d.obligation_id,net,p_reason,gen_random_uuid(),h); END IF;
  END IF;
- SELECT * INTO r FROM public.credit_redemptions WHERE teacher_id=t AND decision_id=d.id;
- IF FOUND THEN
+ FOR r IN SELECT * FROM public.credit_redemptions WHERE teacher_id=t AND decision_id=d.id ORDER BY package_id LOOP
   INSERT INTO public.credit_redemption_returns(redemption_id,teacher_id,request_id,request_hash,reason)
    VALUES(r.id,t,gen_random_uuid(),h,p_reason);
- END IF;
+  returned:=array_append(returned,r.id);
+ END LOOP;
  INSERT INTO public.participant_financial_decision_reversals(decision_id,teacher_id,reason,request_id)
   VALUES(d.id,t,p_reason,p_request);
  UPDATE public.session_participants SET current_financial_decision_id=NULL
   WHERE teacher_id=t AND session_id=p_session AND student_id=p_student AND current_financial_decision_id=d.id;
  RETURN public.ccp_coaching_finish_command('coaching.participant.reverse',p_request,h,
-  jsonb_build_object('decisionId',d.id,'returnedRedemptionId',r.id,'obligationReversalId',f.id));
+  jsonb_build_object('decisionId',d.id,'returnedRedemptionId',CASE WHEN cardinality(returned)=1 THEN returned[1] END,'returnedRedemptionIds',returned,'obligationReversalId',f.id));
 END;
 $participant_return$;
 

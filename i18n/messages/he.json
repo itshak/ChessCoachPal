@@ -3710,6 +3710,13 @@
     "failed": "לא ניתן לטעון או לשמור ברירות מחדל"
   },
   "nativeTerms": {
+    "continueComponent": "המשך רכיב קיים",
+    "newComponentStream": "רכיב חדש",
+    "instructorWork": "תשלום עבור עבודת מדריך מאומתת",
+    "instructorAvailability": "תשלום עבור זמינות מאומתת",
+    "multiplePackages": "מספר חבילות ששולמו מראש",
+    "packagePortion": "חלק מחבילה",
+    "addPackagePortion": "הוספת חלק מחבילה",
     "closeVersion": "סיום תוקף גרסת תנאים",
     "confirmClosure": "לסיים גרסה {revision} בתאריך {date}? ראיות כספיות וראיות הוראה קיימות נשמרות ללא שינוי.",
     "agreements": "תנאי תגמול וחיוב",

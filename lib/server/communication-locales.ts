@@ -13,7 +13,7 @@ export const communicationCopy: Record<AppLocale,{
     introInvite:(title:string)=>string;introReminder:(title:string)=>string;
     inviteCta:string;reminderCta:string;when:string;where:string;performing:string;
     greeting:(name:string)=>string; signature:(studio:string)=>string};
-  invoice:{heading:string;continued:string;family:string;period:string;studioFallback:string;description:string;
+  invoice:{heading:string;continued:string;family:string;period:string;issueDate:string;studioFallback:string;description:string;
     amount:string;total:string;paid:string;balance:string;paymentInstructions:string;
     notes:string;scanToPay:string;subject:(period:string,studio:string)=>string;
     greeting:(name:string)=>string;attached:(period:string)=>string;
@@ -39,7 +39,7 @@ export const communicationCopy: Record<AppLocale,{
       greeting:name=>`Hi ${name},`,
       signature:studio=>studio?`— ${studio} (sent via ChessCoachPal)`:
         "— Sent via ChessCoachPal"},
-    invoice:{heading:"Invoice",continued:"Invoice (continued)",family:"Billing account",period:"Period",studioFallback:"your studio",
+    invoice:{heading:"Invoice",continued:"Invoice (continued)",family:"Billing account",period:"Period",issueDate:"Issue date",studioFallback:"your studio",
       description:"Description",amount:"Amount",total:"Total",paid:"Paid",balance:"Balance due",
       paymentInstructions:"Payment instructions",notes:"Notes",scanToPay:"Scan to pay",
       subject:(period,studio)=>`Invoice for ${period} - ${studio}`,
@@ -69,7 +69,7 @@ export const communicationCopy: Record<AppLocale,{
       greeting:name=>`שלום ${name},`,
       signature:studio=>studio?`— ${studio} (נשלח באמצעות ChessCoachPal)`:
         "— נשלח באמצעות ChessCoachPal"},
-    invoice:{heading:"חשבונית",continued:"חשבונית (המשך)",family:"חשבון חיוב",period:"תקופה",studioFallback:"הסטודיו שלכם",
+    invoice:{heading:"חשבונית",continued:"חשבונית (המשך)",family:"חשבון חיוב",period:"תקופה",issueDate:"תאריך הנפקה",studioFallback:"הסטודיו שלכם",
       description:"תיאור",amount:"סכום",total:"סך הכול",paid:"שולם",balance:"יתרה לתשלום",
       paymentInstructions:"הוראות תשלום",notes:"הערות",scanToPay:"סריקה לתשלום",
       subject:(period,studio)=>`חשבונית לתקופה ${period} — ${studio}`,
@@ -99,7 +99,7 @@ export const communicationCopy: Record<AppLocale,{
       greeting:name=>`Здравствуйте, ${name}!`,
       signature:studio=>studio?`— ${studio} (отправлено через ChessCoachPal)`:
         "— Отправлено через ChessCoachPal"},
-    invoice:{heading:"Счёт",continued:"Счёт (продолжение)",family:"Плательщик",period:"Период",studioFallback:"ваша школа",
+    invoice:{heading:"Счёт",continued:"Счёт (продолжение)",family:"Плательщик",period:"Период",issueDate:"Дата выставления",studioFallback:"ваша школа",
       description:"Описание",amount:"Сумма",total:"Итого",paid:"Оплачено",balance:"Остаток к оплате",
       paymentInstructions:"Инструкции по оплате",notes:"Примечания",scanToPay:"Сканируйте для оплаты",
       subject:(period,studio)=>`Счёт за ${period} — ${studio}`,

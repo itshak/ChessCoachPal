@@ -15,7 +15,7 @@ SET search_path=pg_catalog,public,pg_temp AS $save_agreement$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; a public.compensation_agreements%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; c public.compensation_agreement_components%ROWTYPE;
  old_v public.compensation_agreement_versions%ROWTYPE; x jsonb; n integer:=0; parts jsonb:='[]'::jsonb;
- snapshot jsonb; closure_day date;
+ snapshot jsonb; closure_day date; previous public.compensation_agreement_components%ROWTYPE;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_revision IS NULL OR p_expected_revision<0 OR
   (p_agreement IS NULL)<>(p_expected_revision=0) OR p_workplace IS NULL OR p_role IS NULL OR p_payer_mode IS NULL
@@ -35,11 +35,12 @@ BEGIN
  END IF;
  FOR x IN SELECT value FROM jsonb_array_elements(p_components) LOOP
   IF jsonb_typeof(x)<>'object' OR (x-ARRAY['kind','role','eligibility','thresholdQuantity',
-   'extraAllQualifyingConfirmed','amountMinor','rateBasisPoints','revenueBasis','periodCadence','hourlyBasis'])<>'{}'::jsonb
+   'extraAllQualifyingConfirmed','amountMinor','rateBasisPoints','revenueBasis','periodCadence','hourlyBasis','previousComponentId'])<>'{}'::jsonb
    OR jsonb_typeof(x->'kind') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'role') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'eligibility') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'extraAllQualifyingConfirmed') IS DISTINCT FROM 'boolean'
+   OR (x ? 'previousComponentId' AND jsonb_typeof(x->'previousComponentId') NOT IN ('null','string'))
    OR (x ? 'amountMinor' AND jsonb_typeof(x->'amountMinor') NOT IN ('null','number'))
    OR (x ? 'thresholdQuantity' AND jsonb_typeof(x->'thresholdQuantity') NOT IN ('null','number'))
    OR (x ? 'rateBasisPoints' AND jsonb_typeof(x->'rateBasisPoints') NOT IN ('null','number'))
@@ -109,9 +110,17 @@ BEGIN
    p_late_cancel,p_teacher_cancel,p_makeup,p_request,h) RETURNING * INTO v;
  FOR x IN SELECT value FROM jsonb_array_elements(p_components) LOOP
   n:=n+1;
-  INSERT INTO public.compensation_agreement_components(teacher_id,version_id,ordinal,kind,component_role,hourly_basis,eligibility,
+  previous:=NULL;
+  IF x->>'previousComponentId' IS NOT NULL THEN
+   SELECT cp.* INTO previous FROM public.compensation_agreement_components cp
+   JOIN public.compensation_agreement_versions pv ON pv.teacher_id=cp.teacher_id AND pv.id=cp.version_id
+   WHERE cp.teacher_id=t AND cp.id=(x->>'previousComponentId')::uuid AND pv.agreement_id=a.id
+    AND pv.effective_from<v.effective_from;
+   IF NOT FOUND THEN RAISE EXCEPTION 'COMPONENT_PREDECESSOR_NOT_OWNED_OR_EARLIER' USING ERRCODE='23514'; END IF;
+  END IF;
+  INSERT INTO public.compensation_agreement_components(teacher_id,version_id,component_key,previous_component_id,ordinal,kind,component_role,hourly_basis,eligibility,
    threshold_quantity,extra_all_qualifying_confirmed,amount_minor,rate_basis_points,revenue_basis,period_cadence)
-  VALUES(t,v.id,n,(x->>'kind')::public.coaching_component_kind,(x->>'role')::public.coaching_component_role,
+  VALUES(t,v.id,coalesce(previous.component_key,gen_random_uuid()),previous.id,n,(x->>'kind')::public.coaching_component_kind,(x->>'role')::public.coaching_component_role,
    (x->>'hourlyBasis')::public.coaching_hourly_basis,(x->>'eligibility')::public.coaching_component_eligibility,(x->>'thresholdQuantity')::integer,
    (x->>'extraAllQualifyingConfirmed')::boolean,(x->>'amountMinor')::bigint,(x->>'rateBasisPoints')::integer,
    (x->>'revenueBasis')::public.coaching_revenue_basis,(x->>'periodCadence')::public.coaching_period_cadence)

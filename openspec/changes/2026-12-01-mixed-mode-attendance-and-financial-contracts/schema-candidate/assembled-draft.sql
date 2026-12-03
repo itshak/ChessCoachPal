@@ -72,6 +72,17 @@ CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
 -- === typed successor relations ===
 
 -- source: relations.sql:1
+-- Pinned supported currency exponent contract (minor units, no FX).
+CREATE FUNCTION public.ccp_currency_exponent(p_currency text)
+RETURNS integer LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $currency_exponent$
+ SELECT CASE
+  WHEN p_currency IN ('BIF','CLP','DJF','GNF','ISK','JPY','KMF','KRW','PYG','RWF','UGX','VND','VUV','XAF','XOF','XPF') THEN 0
+  WHEN p_currency IN ('AED','AFN','ALL','AMD','ANG','AOA','ARS','AUD','AWG','AZN','BAM','BBD','BDT','BGN','BMD','BND','BOB','BRL','BSD','BTN','BWP','BYN','BZD','CAD','CDF','CHF','CNY','COP','CRC','CUP','CVE','CZK','DKK','DOP','DZD','EGP','ERN','ETB','EUR','FJD','FKP','GBP','GEL','GHS','GIP','GMD','GTQ','GYD','HKD','HNL','HTG','HUF','IDR','ILS','INR','IRR','JMD','KES','KGS','KHR','KPW','KYD','KZT','LAK','LBP','LKR','LRD','LSL','MAD','MDL','MGA','MKD','MMK','MNT','MOP','MRU','MUR','MVR','MWK','MXN','MYR','MZN','NAD','NGN','NIO','NOK','NPR','NZD','PAB','PEN','PGK','PHP','PKR','PLN','QAR','RON','RSD','RUB','SAR','SBD','SCR','SDG','SEK','SGD','SHP','SLE','SOS','SRD','SSP','STN','SVC','SYP','SZL','THB','TJS','TMT','TOP','TRY','TTD','TWD','TZS','UAH','USD','UYU','UZS','VES','WST','XCD','XCG','XSU','YER','ZAR','ZMW','ZWG') THEN 2
+  WHEN p_currency IN ('BHD','IQD','JOD','KWD','LYD','OMR','TND') THEN 3
+  ELSE NULL END
+$currency_exponent$;
+
+-- source: relations.sql:4
 -- Physical schema construction input, NOT a migration and NOT an installed
 -- database schema. These definitions replace the affected CREATE TABLE /
 -- ALTER TABLE / FK / ACL sections of the single canonical fresh baseline.
@@ -84,27 +95,27 @@ CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
 CREATE TYPE public.coaching_location_kind AS ENUM
  ('physical_venue','student_home','coach_home','online','telephone','other','unspecified');
 
--- source: relations.sql:2
+-- source: relations.sql:5
 CREATE TYPE public.coaching_delivery_mode AS ENUM
  ('in_person','video','telephone','hybrid','other','unspecified');
 
--- source: relations.sql:3
+-- source: relations.sql:6
 CREATE TYPE public.coaching_participation_mode AS ENUM
  ('in_person','video','telephone','other','mixed','unknown');
 
--- source: relations.sql:4
+-- source: relations.sql:7
 CREATE TYPE public.coaching_default_resolution AS ENUM
  ('inherit','specified','unspecified');
 
--- source: relations.sql:5
+-- source: relations.sql:8
 CREATE TYPE public.coaching_context_source AS ENUM
  ('occurrence','series','group','student_workplace','student','workplace','unspecified');
 
--- source: relations.sql:6
+-- source: relations.sql:9
 CREATE TYPE public.coaching_observation_origin AS ENUM
  ('unknown','teacher_observed','teacher_confirmed_planned','restored_unverified','contact_reported');
 
--- source: relations.sql:7
+-- source: relations.sql:10
 CREATE TYPE public.coaching_location AS (
  kind public.coaching_location_kind,
  delivery_mode public.coaching_delivery_mode,
@@ -114,7 +125,7 @@ CREATE TYPE public.coaching_location AS (
  meeting_url text
 );
 
--- source: relations.sql:8
+-- source: relations.sql:11
 -- The composite is a typed value, not a separately mutable venue catalogue.
 -- Null on a default means inherit; an explicit unspecified value stops fallback.
 CREATE FUNCTION public.ccp_coaching_location_valid(p public.coaching_location)
@@ -137,7 +148,7 @@ SET search_path=pg_catalog,public AS $location$
  ,false)
 $location$;
 
--- source: relations.sql:9
+-- source: relations.sql:12
 CREATE FUNCTION public.ccp_coaching_duration_default_valid(
  p_resolution public.coaching_default_resolution,p_minutes integer
 ) RETURNS boolean LANGUAGE sql IMMUTABLE
@@ -148,64 +159,64 @@ SET search_path=pg_catalog,public AS $duration$
         ELSE false END,false)
 $duration$;
 
--- source: relations.sql:14
+-- source: relations.sql:17
 CREATE TABLE public.lesson_slots (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, workplace_id uuid NOT NULL, student_id uuid, group_id uuid, scope_kind text GENERATED ALWAYS AS (CASE WHEN student_id IS NOT NULL THEN 'private' ELSE 'group' END) STORED, scope_id uuid GENERATED ALWAYS AS (COALESCE(student_id, group_id)) STORED, series_id uuid NOT NULL, day_of_week integer NOT NULL CHECK (day_of_week BETWEEN 0 AND 6), start_time time NOT NULL, duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit', duration_minutes integer, default_location public.coaching_location, coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK (coaching_defaults_revision > 0), start_date date NOT NULL, end_date date, active boolean NOT NULL DEFAULT TRUE, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, workplace_id), UNIQUE (id, teacher_id, workplace_id, scope_kind, scope_id), CHECK ((student_id IS NULL) <> (group_id IS NULL)), CHECK (public.ccp_coaching_duration_default_valid(duration_resolution, duration_minutes)), CHECK (default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)), CHECK (end_date IS NULL OR end_date >= start_date), EXCLUDE USING gist (teacher_id WITH OPERATOR(=), series_id WITH OPERATOR(=), (daterange(start_date, end_date, '[]')) WITH OPERATOR(&&)) WHERE (active) DEFERRABLE INITIALLY DEFERRED);
 
--- source: relations.sql:18
+-- source: relations.sql:21
 CREATE TABLE public.teaching_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, workplace_id uuid NOT NULL, student_id uuid, group_id uuid, roster_mode text NOT NULL DEFAULT 'standard' CHECK (roster_mode IN ('standard', 'ad_hoc')), title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 160), starts_at timestamptz NOT NULL CHECK (isfinite(starts_at)), duration_minutes integer NOT NULL CHECK (duration_minutes BETWEEN 15 AND 480), local_timezone text NOT NULL CHECK (length(local_timezone) BETWEEN 1 AND 80), planned_location public.coaching_location NOT NULL, planned_location_source public.coaching_context_source NOT NULL, planned_location_source_id uuid, planned_location_source_revision bigint CHECK (planned_location_source_revision > 0), planned_duration_source public.coaching_context_source NOT NULL, planned_duration_source_id uuid, planned_duration_source_revision bigint CHECK (planned_duration_source_revision > 0), instructor_outcome text NOT NULL DEFAULT 'unknown' CHECK (instructor_outcome IN ('unknown', 'worked', 'available', 'not_performed')), instructor_outcome_origin text NOT NULL DEFAULT 'unknown' CHECK (instructor_outcome_origin IN ('unknown', 'teacher_observed', 'restored_unverified')), instructor_outcome_note text NOT NULL DEFAULT '' CHECK (length(instructor_outcome_note) <= 1000), instructor_outcome_recorded_at timestamptz, instructor_outcome_recorded_by uuid, financial_service_date_basis text CHECK (financial_service_date_basis IN ('planned', 'actual')), actual_starts_at timestamptz CHECK (actual_starts_at IS NULL OR isfinite(actual_starts_at)), actual_start_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', actual_duration_minutes integer CHECK (actual_duration_minutes BETWEEN 1 AND 480), actual_duration_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', actual_location public.coaching_location, actual_location_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', status text NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'completed', 'cancelled')), lesson_note text NOT NULL DEFAULT '' CHECK (length(lesson_note) <= 10000), request_id uuid, slot_id uuid, source_series_id uuid, slot_occurrence_date date, rescheduled_from_date date, makeup_for_session_id uuid, makeup_for_student_id uuid, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, workplace_id), UNIQUE (teacher_id, request_id), CHECK ((roster_mode = 'standard' AND (group_id IS NULL) <> (student_id IS NULL)) OR (roster_mode = 'ad_hoc' AND group_id IS NULL AND student_id IS NULL)), CHECK (public.ccp_coaching_location_valid(planned_location)), CHECK ((planned_location_source IN ('occurrence', 'unspecified') AND num_nonnulls(planned_location_source_id, planned_location_source_revision) = 0) OR (planned_location_source NOT IN ('occurrence', 'unspecified') AND num_nonnulls(planned_location_source_id, planned_location_source_revision) = 2)), CHECK ((planned_duration_source IN ('occurrence', 'unspecified') AND num_nonnulls(planned_duration_source_id, planned_duration_source_revision) = 0) OR (planned_duration_source NOT IN ('occurrence', 'unspecified') AND num_nonnulls(planned_duration_source_id, planned_duration_source_revision) = 2)), CHECK (actual_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(actual_location)), CHECK (actual_start_origin <> 'contact_reported' AND actual_duration_origin <> 'contact_reported' AND actual_location_origin <> 'contact_reported'), CHECK ((actual_starts_at IS NULL) = (actual_start_origin = 'unknown')), CHECK ((actual_duration_minutes IS NULL) = (actual_duration_origin = 'unknown')), CHECK ((actual_location IS NOT DISTINCT FROM NULL) = (actual_location_origin = 'unknown')), CHECK ((instructor_outcome = 'unknown') = (instructor_outcome_origin = 'unknown')), CHECK ((instructor_outcome = 'unknown' AND instructor_outcome_recorded_at IS NULL AND instructor_outcome_recorded_by IS NULL AND instructor_outcome_note = '') OR (instructor_outcome <> 'unknown' AND instructor_outcome_recorded_at IS NOT NULL AND instructor_outcome_recorded_by IS NOT NULL AND instructor_outcome_recorded_by = teacher_id)), CHECK (instructor_outcome = 'unknown' OR status IN ('completed', 'cancelled')), CHECK (instructor_outcome <> 'worked' OR status = 'completed'), CHECK (instructor_outcome <> 'not_performed' OR actual_duration_minutes IS NULL), CHECK (financial_service_date_basis <> 'actual' OR actual_start_origin IN ('teacher_observed', 'teacher_confirmed_planned')), CHECK (actual_start_origin <> 'teacher_confirmed_planned' OR actual_starts_at = starts_at), CHECK (actual_duration_origin <> 'teacher_confirmed_planned' OR actual_duration_minutes = duration_minutes), CHECK (actual_location_origin <> 'teacher_confirmed_planned' OR actual_location IS NOT DISTINCT FROM planned_location), CHECK (status = 'completed' OR (status = 'cancelled' AND instructor_outcome = 'available') OR (actual_starts_at IS NULL AND actual_duration_minutes IS NULL AND actual_location IS NOT DISTINCT FROM NULL)), CHECK (slot_id IS NULL OR source_series_id IS NOT NULL), CHECK ((source_series_id IS NULL) = (slot_occurrence_date IS NULL)), CHECK (source_series_id IS NULL OR (roster_mode = 'standard' AND makeup_for_session_id IS NULL)), CHECK ((makeup_for_session_id IS NULL) = (makeup_for_student_id IS NULL)), CHECK (makeup_for_session_id IS NULL OR makeup_for_session_id <> id));
 
--- source: relations.sql:24
+-- source: relations.sql:27
 CREATE TABLE public.session_participants (teacher_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, sponsor_billing_review_required boolean NOT NULL DEFAULT FALSE, current_financial_decision_id uuid, PRIMARY KEY (session_id, student_id), UNIQUE (session_id, student_id, teacher_id));
 
--- source: relations.sql:27
+-- source: relations.sql:30
 CREATE TABLE public.session_attendance (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, status text NOT NULL CHECK (status IN ('present', 'late', 'absent', 'excused', 'student_cancelled', 'teacher_cancelled')), status_origin public.coaching_observation_origin NOT NULL CHECK (status_origin IN ('teacher_observed', 'restored_unverified', 'contact_reported')), note text NOT NULL DEFAULT '' CHECK (length(note) <= 5000), actual_delivery_mode public.coaching_participation_mode, actual_attended_minutes integer CHECK (actual_attended_minutes BETWEEN 0 AND 480), delivery_provider text CHECK (delivery_provider IS NULL OR length(btrim(delivery_provider)) BETWEEN 1 AND 120), private_location_note text CHECK (private_location_note IS NULL OR length(private_location_note) <= 1000), left_early boolean, delivery_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', duration_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', notice_at timestamptz, cancelled_by text, cancel_reason text NOT NULL DEFAULT '' CHECK (length(cancel_reason) <= 1000), marked_at timestamptz, marked_by uuid, updated_at timestamptz NOT NULL DEFAULT now(), cancellation_window_hours_snapshot integer, cancellation_session_starts_at_snapshot timestamptz, cancellation_timely_earns_makeup_snapshot boolean, cancellation_late_earns_makeup_snapshot boolean, cancellation_policy_snapshot_origin text, makeup_eligible_snapshot boolean, makeup_expires_at_snapshot timestamptz, makeup_policy_snapshot_origin text CHECK (makeup_policy_snapshot_origin IN ('observed', 'restored_unverified')), CHECK ((makeup_policy_snapshot_origin IS NULL AND makeup_eligible_snapshot IS NULL AND makeup_expires_at_snapshot IS NULL) OR (makeup_policy_snapshot_origin IS NOT NULL AND makeup_eligible_snapshot IS NOT NULL)), CHECK (makeup_expires_at_snapshot IS NULL OR isfinite(makeup_expires_at_snapshot)), cancellation_was_timely_snapshot boolean GENERATED ALWAYS AS (CASE WHEN cancellation_policy_snapshot_origin IS NOT NULL THEN (cancellation_session_starts_at_snapshot - notice_at) >= (cancellation_window_hours_snapshot * CAST('1 hour' AS interval)) END) STORED, UNIQUE (id, teacher_id), UNIQUE (session_id, student_id), CHECK ((status IN ('present', 'late') AND actual_delivery_mode IS NOT NULL AND (actual_attended_minutes IS NULL OR actual_attended_minutes > 0) AND (delivery_provider IS NULL OR actual_delivery_mode IN ('video', 'telephone', 'mixed', 'other'))) OR (status NOT IN ('present', 'late') AND actual_delivery_mode IS NULL AND actual_attended_minutes IS NOT NULL AND actual_attended_minutes = 0 AND delivery_provider IS NULL AND private_location_note IS NULL AND left_early IS NULL)), CHECK (delivery_origin <> 'contact_reported' AND duration_origin <> 'contact_reported'), CHECK ((status IN ('present', 'late') AND (actual_delivery_mode = 'unknown') = (delivery_origin = 'unknown') AND (actual_attended_minutes IS NULL) = (duration_origin = 'unknown')) OR (status NOT IN ('present', 'late') AND delivery_origin = 'unknown' AND duration_origin = 'unknown')), CHECK (status_origin <> 'contact_reported' OR status = 'student_cancelled'), CHECK ((status = 'student_cancelled' AND cancelled_by = 'student' AND notice_at IS NOT NULL) OR (status = 'teacher_cancelled' AND cancelled_by = 'teacher') OR (status NOT IN ('student_cancelled', 'teacher_cancelled') AND cancelled_by IS NULL AND notice_at IS NULL AND cancel_reason = '')), CHECK ((cancellation_policy_snapshot_origin IS NULL AND num_nonnulls(cancellation_window_hours_snapshot, cancellation_session_starts_at_snapshot, cancellation_timely_earns_makeup_snapshot, cancellation_late_earns_makeup_snapshot) = 0) OR (cancellation_policy_snapshot_origin IN ('observed', 'restored_unverified') AND status = 'student_cancelled' AND notice_at IS NOT NULL AND isfinite(notice_at) AND num_nonnulls(cancellation_window_hours_snapshot, cancellation_session_starts_at_snapshot, cancellation_timely_earns_makeup_snapshot, cancellation_late_earns_makeup_snapshot) = 4 AND cancellation_window_hours_snapshot >= 0 AND isfinite(cancellation_session_starts_at_snapshot))));
 
--- source: relations.sql:30
+-- source: relations.sql:33
 -- Scope identity and independently dated immutable terms. No model/rate on
 -- the agreement header. Payment arrangement kind is independent of payer
 -- assignment; the latter remains in student_billing_assignments.
 CREATE TYPE public.coaching_agreement_role AS ENUM ('coach_earning','participant_charge');
 
--- source: relations.sql:31
+-- source: relations.sql:34
 CREATE TYPE public.coaching_payer_mode AS ENUM ('assignment','coach_counterparty','exact','collective','none');
 
--- source: relations.sql:32
+-- source: relations.sql:35
 CREATE TYPE public.coaching_agreement_model AS ENUM
  ('coach_compensation','per_lesson','prepaid','monthly','term','waived','custom_fixed','unpaid');
 
--- source: relations.sql:33
+-- source: relations.sql:36
 CREATE TYPE public.coaching_hourly_basis AS ENUM ('instructor_actual','participant_actual','contracted_duration');
 
--- source: relations.sql:34
+-- source: relations.sql:37
 CREATE TYPE public.coaching_component_kind AS ENUM
  ('hourly','per_session','per_student','fixed_period','fixed_course','revenue_share','travel_fee');
 
--- source: relations.sql:35
+-- source: relations.sql:38
 CREATE TYPE public.coaching_component_role AS ENUM ('standalone','base','extra');
 
--- source: relations.sql:36
+-- source: relations.sql:39
 CREATE TYPE public.coaching_component_eligibility AS ENUM
  ('all_qualifying','teacher_selected','after_period_minutes','after_period_sessions');
 
--- source: relations.sql:37
+-- source: relations.sql:40
 CREATE TYPE public.coaching_period_cadence AS ENUM ('calendar_month','contract_period');
 
--- source: relations.sql:38
+-- source: relations.sql:41
 CREATE TYPE public.coaching_revenue_basis AS ENUM ('allocated_native_receipts','verified_external_total');
 
--- source: relations.sql:39
+-- source: relations.sql:42
 CREATE TABLE public.compensation_agreements (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, workplace_id uuid NOT NULL, student_id uuid, group_id uuid, series_id uuid, exact_session_id uuid, agreement_role public.coaching_agreement_role NOT NULL, status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')), revision bigint NOT NULL DEFAULT 1 CHECK (revision >= 1), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, workplace_id, agreement_role), CHECK ((exact_session_id IS NULL AND num_nonnulls(student_id, group_id, series_id) <= 1) OR (exact_session_id IS NOT NULL AND group_id IS NULL AND series_id IS NULL AND ((agreement_role = 'coach_earning' AND student_id IS NULL) OR (agreement_role = 'participant_charge' AND student_id IS NOT NULL)))));
 
--- source: relations.sql:41
-CREATE TABLE public.compensation_agreement_versions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, agreement_id uuid NOT NULL, workplace_id uuid NOT NULL, agreement_role public.coaching_agreement_role NOT NULL, revision bigint NOT NULL CHECK (revision >= 1), billing_account_id uuid, payer_mode public.coaching_payer_mode NOT NULL, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), model public.coaching_agreement_model NOT NULL, effective_from date NOT NULL, effective_to date, period_start date, period_end date, terms_note text NOT NULL DEFAULT '' CHECK (length(terms_note) <= 5000), credit_selection_policy text CHECK (credit_selection_policy IN ('explicit', 'earliest_expiry_then_oldest')), bill_instructor_work boolean NOT NULL DEFAULT TRUE, bill_instructor_availability boolean NOT NULL DEFAULT FALSE, bill_attended boolean NOT NULL DEFAULT TRUE, bill_no_show boolean NOT NULL DEFAULT FALSE, bill_timely_student_cancel boolean NOT NULL DEFAULT FALSE, bill_late_student_cancel boolean NOT NULL DEFAULT FALSE, bill_teacher_cancel boolean NOT NULL DEFAULT FALSE, bill_makeup boolean NOT NULL DEFAULT FALSE, approval_request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, agreement_id), UNIQUE (id, teacher_id, workplace_id, currency), UNIQUE (teacher_id, agreement_id, revision), UNIQUE (teacher_id, approval_request_id), CHECK (effective_to IS NULL OR effective_to >= effective_from), CHECK ((agreement_role = 'coach_earning' AND model IN ('coach_compensation', 'unpaid')) OR (agreement_role = 'participant_charge' AND model IN ('per_lesson', 'prepaid', 'monthly', 'term', 'waived', 'custom_fixed'))), CHECK ((payer_mode IN ('coach_counterparty', 'exact', 'collective')) = (billing_account_id IS NOT NULL)), CHECK ((model IN ('unpaid', 'waived')) = (payer_mode = 'none')), CHECK ((agreement_role = 'coach_earning' AND payer_mode IN ('coach_counterparty', 'none')) OR (agreement_role = 'participant_charge' AND payer_mode IN ('assignment', 'exact', 'collective', 'none'))), CHECK ((model = 'prepaid') = (credit_selection_policy IS NOT NULL)), CHECK ((period_start IS NULL) = (period_end IS NULL)), CHECK (period_start IS NULL OR (period_end >= period_start AND isfinite(period_start) AND isfinite(period_end))), CHECK (model NOT IN ('term', 'custom_fixed') OR period_start IS NOT NULL), CHECK (model IN ('term', 'custom_fixed', 'coach_compensation') OR period_start IS NULL));
+-- source: relations.sql:44
+CREATE TABLE public.compensation_agreement_versions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, agreement_id uuid NOT NULL, workplace_id uuid NOT NULL, agreement_role public.coaching_agreement_role NOT NULL, revision bigint NOT NULL CHECK (revision >= 1), billing_account_id uuid, payer_mode public.coaching_payer_mode NOT NULL, currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL), currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL, model public.coaching_agreement_model NOT NULL, effective_from date NOT NULL, effective_to date, period_start date, period_end date, terms_note text NOT NULL DEFAULT '' CHECK (length(terms_note) <= 5000), credit_selection_policy text CHECK (credit_selection_policy IN ('explicit', 'earliest_expiry_then_oldest')), bill_instructor_work boolean NOT NULL DEFAULT TRUE, bill_instructor_availability boolean NOT NULL DEFAULT FALSE, bill_attended boolean NOT NULL DEFAULT TRUE, bill_no_show boolean NOT NULL DEFAULT FALSE, bill_timely_student_cancel boolean NOT NULL DEFAULT FALSE, bill_late_student_cancel boolean NOT NULL DEFAULT FALSE, bill_teacher_cancel boolean NOT NULL DEFAULT FALSE, bill_makeup boolean NOT NULL DEFAULT FALSE, approval_request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, agreement_id), UNIQUE (id, teacher_id, workplace_id, currency), UNIQUE (teacher_id, agreement_id, revision), UNIQUE (teacher_id, approval_request_id), CHECK (effective_to IS NULL OR effective_to >= effective_from), CHECK ((agreement_role = 'coach_earning' AND model IN ('coach_compensation', 'unpaid')) OR (agreement_role = 'participant_charge' AND model IN ('per_lesson', 'prepaid', 'monthly', 'term', 'waived', 'custom_fixed'))), CHECK ((payer_mode IN ('coach_counterparty', 'exact', 'collective')) = (billing_account_id IS NOT NULL)), CHECK ((model IN ('unpaid', 'waived')) = (payer_mode = 'none')), CHECK ((agreement_role = 'coach_earning' AND payer_mode IN ('coach_counterparty', 'none')) OR (agreement_role = 'participant_charge' AND payer_mode IN ('assignment', 'exact', 'collective', 'none'))), CHECK ((model = 'prepaid') = (credit_selection_policy IS NOT NULL)), CHECK ((period_start IS NULL) = (period_end IS NULL)), CHECK (period_start IS NULL OR (period_end >= period_start AND isfinite(period_start) AND isfinite(period_end))), CHECK (model NOT IN ('term', 'custom_fixed') OR period_start IS NOT NULL), CHECK (model IN ('term', 'custom_fixed', 'coach_compensation') OR period_start IS NULL));
 
--- source: relations.sql:43
+-- source: relations.sql:46
 CREATE TABLE public.compensation_version_closures (version_id uuid PRIMARY KEY, teacher_id uuid NOT NULL, ends_on date NOT NULL, reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 1000), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (teacher_id, request_id));
 
--- source: relations.sql:45
-CREATE TABLE public.compensation_agreement_components (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, version_id uuid NOT NULL, ordinal integer NOT NULL CHECK (ordinal BETWEEN 1 AND 12), kind public.coaching_component_kind NOT NULL, component_role public.coaching_component_role NOT NULL, hourly_basis public.coaching_hourly_basis, eligibility public.coaching_component_eligibility NOT NULL DEFAULT 'all_qualifying', threshold_quantity integer CHECK (threshold_quantity BETWEEN 1 AND 1000000), extra_all_qualifying_confirmed boolean NOT NULL DEFAULT FALSE, amount_minor bigint CHECK (amount_minor BETWEEN 1 AND 1000000000), rate_basis_points integer CHECK (rate_basis_points BETWEEN 1 AND 10000), revenue_basis public.coaching_revenue_basis, period_cadence public.coaching_period_cadence, UNIQUE (id, teacher_id), UNIQUE (teacher_id, version_id, ordinal), CHECK ((kind = 'revenue_share' AND amount_minor IS NULL AND rate_basis_points IS NOT NULL AND revenue_basis IS NOT NULL) OR (kind <> 'revenue_share' AND amount_minor IS NOT NULL AND rate_basis_points IS NULL AND revenue_basis IS NULL)), CHECK ((kind IN ('fixed_period', 'fixed_course', 'revenue_share') AND period_cadence IS NOT NULL) OR (kind NOT IN ('fixed_period', 'fixed_course', 'revenue_share') AND period_cadence IS NULL)), CHECK ((eligibility IN ('after_period_minutes', 'after_period_sessions') AND threshold_quantity IS NOT NULL AND component_role = 'extra') OR (eligibility NOT IN ('after_period_minutes', 'after_period_sessions') AND threshold_quantity IS NULL)), CHECK ((kind = 'hourly') = (hourly_basis IS NOT NULL)), CHECK (component_role <> 'base' OR kind = 'fixed_period'), CHECK (extra_all_qualifying_confirmed = (component_role = 'extra' AND eligibility = 'all_qualifying')));
+-- source: relations.sql:48
+CREATE TABLE public.compensation_agreement_components (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, version_id uuid NOT NULL, component_key uuid NOT NULL DEFAULT gen_random_uuid(), previous_component_id uuid, ordinal integer NOT NULL CHECK (ordinal BETWEEN 1 AND 12), kind public.coaching_component_kind NOT NULL, component_role public.coaching_component_role NOT NULL, hourly_basis public.coaching_hourly_basis, eligibility public.coaching_component_eligibility NOT NULL DEFAULT 'all_qualifying', threshold_quantity integer CHECK (threshold_quantity BETWEEN 1 AND 1000000), extra_all_qualifying_confirmed boolean NOT NULL DEFAULT FALSE, amount_minor bigint CHECK (amount_minor BETWEEN 1 AND 1000000000), rate_basis_points integer CHECK (rate_basis_points BETWEEN 1 AND 10000), revenue_basis public.coaching_revenue_basis, period_cadence public.coaching_period_cadence, UNIQUE (id, teacher_id), UNIQUE (teacher_id, version_id, ordinal), UNIQUE (teacher_id, version_id, component_key), UNIQUE (teacher_id, previous_component_id), CHECK ((kind = 'revenue_share' AND amount_minor IS NULL AND rate_basis_points IS NOT NULL AND revenue_basis IS NOT NULL) OR (kind <> 'revenue_share' AND amount_minor IS NOT NULL AND rate_basis_points IS NULL AND revenue_basis IS NULL)), CHECK ((kind IN ('fixed_period', 'fixed_course', 'revenue_share') AND period_cadence IS NOT NULL) OR (kind NOT IN ('fixed_period', 'fixed_course', 'revenue_share') AND period_cadence IS NULL)), CHECK ((eligibility IN ('after_period_minutes', 'after_period_sessions') AND threshold_quantity IS NOT NULL AND component_role = 'extra') OR (eligibility NOT IN ('after_period_minutes', 'after_period_sessions') AND threshold_quantity IS NULL)), CHECK ((kind = 'hourly') = (hourly_basis IS NOT NULL)), CHECK (component_role <> 'base' OR kind = 'fixed_period'), CHECK (extra_all_qualifying_confirmed = (component_role = 'extra' AND eligibility = 'all_qualifying')));
 
--- source: relations.sql:47
+-- source: relations.sql:50
 -- One canonical monetary authority. A participant charge is also an earning
 -- for the same private service; that is a reporting classification, not a
 -- second receivable. Corrections use the existing reversal model and a
@@ -213,65 +224,65 @@ CREATE TABLE public.compensation_agreement_components (id uuid PRIMARY KEY DEFAU
 CREATE TYPE public.coaching_obligation_kind AS ENUM
  ('coach_earning','participant_charge','period_compensation','participant_period','package_purchase','adjustment');
 
--- source: relations.sql:48
-CREATE TABLE public.financial_obligations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, workplace_id uuid NOT NULL, billing_account_id uuid NOT NULL, agreement_version_id uuid, session_id uuid, student_id uuid, group_id uuid, adjusts_obligation_id uuid, source_package_id uuid, period_start date NOT NULL, period_end date NOT NULL, kind public.coaching_obligation_kind NOT NULL, amount_cents bigint NOT NULL CHECK (amount_cents BETWEEN 1 AND 1000000000), currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), source_key text NOT NULL CHECK (length(source_key) BETWEEN 12 AND 240), source_hash text NOT NULL CHECK (source_hash ~ '^[0-9a-f]{64}$'), calculation_snapshot jsonb NOT NULL CHECK (jsonb_typeof(calculation_snapshot) = 'object'), approval_request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, billing_account_id, currency), UNIQUE (id, teacher_id, source_package_id), UNIQUE (teacher_id, source_key), UNIQUE (teacher_id, approval_request_id), CHECK (period_end >= period_start), CHECK ((kind = 'package_purchase') = (source_package_id IS NOT NULL)), CHECK ((kind = 'coach_earning' AND session_id IS NOT NULL AND student_id IS NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'participant_charge' AND session_id IS NOT NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'period_compensation' AND session_id IS NULL AND student_id IS NULL AND agreement_version_id IS NOT NULL AND adjusts_obligation_id IS NULL) OR (kind = 'participant_period' AND session_id IS NULL AND num_nonnulls(student_id, group_id) = 1 AND agreement_version_id IS NOT NULL AND adjusts_obligation_id IS NULL) OR (kind = 'package_purchase' AND session_id IS NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'adjustment' AND adjusts_obligation_id IS NOT NULL AND adjusts_obligation_id <> id)));
+-- source: relations.sql:51
+CREATE TABLE public.financial_obligations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, workplace_id uuid NOT NULL, billing_account_id uuid NOT NULL, agreement_version_id uuid, session_id uuid, student_id uuid, group_id uuid, adjusts_obligation_id uuid, source_package_id uuid, period_start date NOT NULL, period_end date NOT NULL, kind public.coaching_obligation_kind NOT NULL, amount_cents bigint NOT NULL CHECK (amount_cents BETWEEN 1 AND 1000000000), currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL), currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL, source_key text NOT NULL CHECK (length(source_key) BETWEEN 12 AND 240), source_hash text NOT NULL CHECK (source_hash ~ '^[0-9a-f]{64}$'), calculation_snapshot jsonb NOT NULL CHECK (jsonb_typeof(calculation_snapshot) = 'object'), approval_request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, billing_account_id, currency), UNIQUE (id, teacher_id, source_package_id), UNIQUE (teacher_id, source_key), UNIQUE (teacher_id, approval_request_id), CHECK (period_end >= period_start), CHECK ((kind = 'package_purchase') = (source_package_id IS NOT NULL)), CHECK ((kind = 'coach_earning' AND session_id IS NOT NULL AND student_id IS NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'participant_charge' AND session_id IS NOT NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'period_compensation' AND session_id IS NULL AND student_id IS NULL AND agreement_version_id IS NOT NULL AND adjusts_obligation_id IS NULL) OR (kind = 'participant_period' AND session_id IS NULL AND num_nonnulls(student_id, group_id) = 1 AND agreement_version_id IS NOT NULL AND adjusts_obligation_id IS NULL) OR (kind = 'package_purchase' AND session_id IS NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'adjustment' AND adjusts_obligation_id IS NOT NULL AND adjusts_obligation_id <> id)));
 
--- source: relations.sql:56
+-- source: relations.sql:59
 CREATE TYPE public.coaching_payment_method AS ENUM ('cash','bank_transfer','card','wallet','other');
 
--- source: relations.sql:57
-CREATE TABLE public.received_payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), amount_cents bigint NOT NULL CHECK (amount_cents BETWEEN 1 AND 1000000000), received_at timestamptz NOT NULL CHECK (isfinite(received_at)), method public.coaching_payment_method NOT NULL, method_label text CHECK (method_label IS NULL OR length(btrim(method_label)) BETWEEN 1 AND 120), provenance text NOT NULL CHECK (provenance IN ('teacher_confirmed', 'provider_verified')), provider text, provider_account text, external_reference text CHECK (external_reference IS NULL OR length(external_reference) <= 240), note text NOT NULL DEFAULT '' CHECK (length(note) <= 1000), request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, billing_account_id, currency), UNIQUE (teacher_id, request_id), CHECK ((provenance = 'teacher_confirmed' AND provider IS NULL AND provider_account IS NULL) OR (provenance = 'provider_verified' AND num_nonnulls(provider, provider_account, external_reference) = 3 AND length(btrim(provider)) BETWEEN 1 AND 80 AND length(btrim(provider_account)) BETWEEN 1 AND 240 AND length(btrim(external_reference)) BETWEEN 1 AND 240)));
-
 -- source: relations.sql:60
-CREATE TABLE public.payment_allocations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL, received_payment_id uuid NOT NULL, obligation_id uuid NOT NULL, amount_cents bigint NOT NULL CHECK (amount_cents BETWEEN 1 AND 1000000000), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, received_payment_id, obligation_id), UNIQUE (teacher_id, request_id));
+CREATE TABLE public.received_payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL), currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL, amount_cents bigint NOT NULL CHECK (amount_cents BETWEEN 1 AND 1000000000), received_at timestamptz NOT NULL CHECK (isfinite(received_at)), method public.coaching_payment_method NOT NULL, method_label text CHECK (method_label IS NULL OR length(btrim(method_label)) BETWEEN 1 AND 120), provenance text NOT NULL CHECK (provenance IN ('teacher_confirmed', 'provider_verified')), provider text, provider_account text, external_reference text CHECK (external_reference IS NULL OR length(external_reference) <= 240), note text NOT NULL DEFAULT '' CHECK (length(note) <= 1000), request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, billing_account_id, currency), UNIQUE (teacher_id, request_id), CHECK ((provenance = 'teacher_confirmed' AND provider IS NULL AND provider_account IS NULL) OR (provenance = 'provider_verified' AND num_nonnulls(provider, provider_account, external_reference) = 3 AND length(btrim(provider)) BETWEEN 1 AND 80 AND length(btrim(provider_account)) BETWEEN 1 AND 240 AND length(btrim(external_reference)) BETWEEN 1 AND 240)));
 
 -- source: relations.sql:63
+CREATE TABLE public.payment_allocations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL, received_payment_id uuid NOT NULL, obligation_id uuid NOT NULL, amount_cents bigint NOT NULL CHECK (amount_cents BETWEEN 1 AND 1000000000), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, received_payment_id, obligation_id), UNIQUE (teacher_id, request_id));
+
+-- source: relations.sql:66
 CREATE TABLE public.financial_reversals (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, kind text NOT NULL CHECK (kind IN ('allocation_reversal', 'payment_refund', 'obligation_correction')), allocation_id uuid, received_payment_id uuid, obligation_id uuid, amount_cents bigint NOT NULL CHECK (amount_cents BETWEEN 1 AND 1000000000), request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 1000), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, received_payment_id, kind), UNIQUE (teacher_id, request_id), CHECK ((kind = 'allocation_reversal' AND allocation_id IS NOT NULL AND num_nonnulls(received_payment_id, obligation_id) = 0) OR (kind = 'payment_refund' AND received_payment_id IS NOT NULL AND num_nonnulls(allocation_id, obligation_id) = 0) OR (kind = 'obligation_correction' AND obligation_id IS NOT NULL AND num_nonnulls(allocation_id, received_payment_id) = 0)));
 
--- source: relations.sql:67
-CREATE TABLE public.compensation_revenue_evidence (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, component_id uuid NOT NULL, period_start date NOT NULL, period_end date NOT NULL, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), basis public.coaching_revenue_basis NOT NULL, allocation_id uuid, external_reference text, verified_amount_minor bigint NOT NULL CHECK (verified_amount_minor BETWEEN 0 AND 1000000000), verification_note text NOT NULL CHECK (length(btrim(verification_note)) BETWEEN 3 AND 1000), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, request_id), CHECK (period_end >= period_start), CHECK ((basis = 'allocated_native_receipts' AND allocation_id IS NOT NULL AND external_reference IS NULL) OR (basis = 'verified_external_total' AND allocation_id IS NULL AND external_reference IS NOT NULL AND length(btrim(external_reference)) BETWEEN 1 AND 240)));
-
 -- source: relations.sql:70
-CREATE TABLE public.invoices (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), period_start date NOT NULL, period_end date NOT NULL CHECK (period_end >= period_start), document_status text NOT NULL DEFAULT 'draft' CHECK (document_status IN ('draft', 'sent', 'void')), revision bigint NOT NULL DEFAULT 1 CHECK (revision >= 1), sent_at timestamptz, voided_at timestamptz, notes text NOT NULL DEFAULT '' CHECK (length(notes) <= 5000), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, billing_account_id, currency), CHECK ((document_status = 'draft' AND sent_at IS NULL AND voided_at IS NULL) OR (document_status = 'sent' AND sent_at IS NOT NULL AND voided_at IS NULL) OR (document_status = 'void' AND voided_at IS NOT NULL)));
+CREATE TABLE public.compensation_revenue_evidence (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, component_id uuid NOT NULL, period_start date NOT NULL, period_end date NOT NULL, currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL), basis public.coaching_revenue_basis NOT NULL, allocation_id uuid, external_reference text, verified_amount_minor bigint NOT NULL CHECK (verified_amount_minor BETWEEN 0 AND 1000000000), verification_note text NOT NULL CHECK (length(btrim(verification_note)) BETWEEN 3 AND 1000), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, request_id), CHECK (period_end >= period_start), CHECK ((basis = 'allocated_native_receipts' AND allocation_id IS NOT NULL AND external_reference IS NULL) OR (basis = 'verified_external_total' AND allocation_id IS NULL AND external_reference IS NOT NULL AND length(btrim(external_reference)) BETWEEN 1 AND 240)));
 
--- source: relations.sql:72
-CREATE TABLE public.invoice_items (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, obligation_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL, description text NOT NULL CHECK (length(btrim(description)) BETWEEN 1 AND 1000), display_amount_minor bigint NOT NULL CHECK (display_amount_minor BETWEEN 1 AND 1000000000), sort_order integer NOT NULL DEFAULT 0 CHECK (sort_order >= 0), released_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (invoice_id, obligation_id));
+-- source: relations.sql:73
+CREATE TABLE public.invoices (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL), currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL, period_start date NOT NULL, period_end date NOT NULL CHECK (period_end >= period_start), document_status text NOT NULL DEFAULT 'draft' CHECK (document_status IN ('draft', 'sent', 'void')), revision bigint NOT NULL DEFAULT 1 CHECK (revision >= 1), sent_at timestamptz, voided_at timestamptz, notes text NOT NULL DEFAULT '' CHECK (length(notes) <= 5000), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, billing_account_id, currency), CHECK ((document_status = 'draft' AND sent_at IS NULL AND voided_at IS NULL) OR (document_status = 'sent' AND sent_at IS NOT NULL AND voided_at IS NULL) OR (document_status = 'void' AND voided_at IS NOT NULL)));
 
 -- source: relations.sql:75
+CREATE TABLE public.invoice_items (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, obligation_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL, description text NOT NULL CHECK (length(btrim(description)) BETWEEN 1 AND 1000), display_amount_minor bigint NOT NULL CHECK (display_amount_minor BETWEEN 1 AND 1000000000), sort_order integer NOT NULL DEFAULT 0 CHECK (sort_order >= 0), released_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (invoice_id, obligation_id));
+
+-- source: relations.sql:78
 -- Independent participant financial decision, with one current pointer on
 -- the frozen roster. An unreviewed lesson has a null pointer, not a debt.
 CREATE TYPE public.coaching_settlement_kind AS ENUM ('charge','prepaid','prepaid_residual','included_period','included_period_addon','waived','not_billable');
 
--- source: relations.sql:76
+-- source: relations.sql:79
 CREATE TABLE public.participant_financial_decisions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, agreement_version_id uuid NOT NULL, kind public.coaching_settlement_kind NOT NULL, service_amount_minor bigint CHECK (service_amount_minor BETWEEN 1 AND 1000000000), obligation_id uuid, included_period_obligation_id uuid, request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), calculation_snapshot jsonb NOT NULL CHECK (jsonb_typeof(calculation_snapshot) = 'object'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, session_id, student_id), UNIQUE (teacher_id, request_id), UNIQUE (obligation_id), CHECK ((kind IN ('charge', 'prepaid_residual') AND obligation_id IS NOT NULL AND included_period_obligation_id IS NULL) OR (kind = 'included_period' AND obligation_id IS NULL AND included_period_obligation_id IS NOT NULL) OR (kind = 'included_period_addon' AND num_nonnulls(obligation_id, included_period_obligation_id) = 2 AND service_amount_minor IS NOT NULL) OR (kind IN ('prepaid', 'waived', 'not_billable') AND num_nonnulls(obligation_id, included_period_obligation_id) = 0)));
 
--- source: relations.sql:79
+-- source: relations.sql:82
 CREATE TABLE public.participant_financial_decision_reversals (decision_id uuid PRIMARY KEY, teacher_id uuid NOT NULL, reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 1000), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (teacher_id, request_id));
 
--- source: relations.sql:80
+-- source: relations.sql:83
 -- Entitlement balance is independent of invoice delivery. Paid packages
 -- refer to their one package-purchase obligation. Free grant has no debt.
 CREATE TYPE public.coaching_credit_unit AS ENUM ('lesson_count','group_seat','duration_block','monetary_minor_unit');
 
--- source: relations.sql:81
+-- source: relations.sql:84
 CREATE TYPE public.coaching_credit_scope AS ENUM ('any','private','group');
 
--- source: relations.sql:82
+-- source: relations.sql:85
 CREATE TYPE public.coaching_credit_rounding AS ENUM ('exact','round_up');
 
--- source: relations.sql:83
+-- source: relations.sql:86
 CREATE TYPE public.coaching_credit_duration_basis AS ENUM ('instructor_actual','participant_actual','contracted_duration');
 
--- source: relations.sql:84
-CREATE TABLE public.credit_packages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, student_id uuid NOT NULL, workplace_id uuid NOT NULL, billing_account_id uuid NOT NULL, group_id uuid, lesson_scope public.coaching_credit_scope NOT NULL DEFAULT 'any', unit_kind public.coaching_credit_unit NOT NULL, quantity bigint NOT NULL CHECK (quantity BETWEEN 1 AND 1000000000), deduction_quantity bigint CHECK (deduction_quantity BETWEEN 1 AND quantity), block_minutes integer CHECK (block_minutes BETWEEN 1 AND 480), required_duration_minutes integer CHECK (required_duration_minutes BETWEEN 15 AND 480), duration_basis public.coaching_credit_duration_basis, block_rounding public.coaching_credit_rounding, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), funding_policy text NOT NULL CHECK (funding_policy IN ('fully_funded', 'free_grant')), purchase_obligation_id uuid, starts_on date NOT NULL, expires_on date CHECK (expires_on IS NULL OR expires_on >= starts_on), cancellation_deduction_quantity bigint CHECK (cancellation_deduction_quantity BETWEEN 1 AND 1000000000), consume_no_show boolean NOT NULL DEFAULT FALSE, consume_timely_cancel boolean NOT NULL DEFAULT FALSE, consume_late_cancel boolean NOT NULL DEFAULT FALSE, consume_teacher_cancel boolean NOT NULL DEFAULT FALSE, consume_makeup boolean NOT NULL DEFAULT FALSE, request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, student_id, unit_kind, currency), UNIQUE (id, teacher_id, purchase_obligation_id), UNIQUE (teacher_id, request_id), UNIQUE (purchase_obligation_id), CHECK ((unit_kind = 'duration_block' OR required_duration_minutes IS NOT NULL) = (duration_basis IS NOT NULL)), CHECK ((cancellation_deduction_quantity IS NOT NULL) = (unit_kind <> 'monetary_minor_unit' AND (consume_no_show OR consume_timely_cancel OR consume_late_cancel OR consume_teacher_cancel))), CHECK (group_id IS NULL OR lesson_scope = 'group'), CHECK (unit_kind <> 'group_seat' OR lesson_scope = 'group'), CHECK ((funding_policy = 'fully_funded' AND purchase_obligation_id IS NOT NULL) OR (funding_policy = 'free_grant' AND purchase_obligation_id IS NULL)), CHECK ((unit_kind IN ('lesson_count', 'group_seat') AND deduction_quantity IS NOT NULL AND block_minutes IS NULL AND block_rounding IS NULL) OR (unit_kind = 'duration_block' AND deduction_quantity IS NULL AND block_minutes IS NOT NULL AND block_rounding IS NOT NULL) OR (unit_kind = 'monetary_minor_unit' AND deduction_quantity IS NULL AND block_minutes IS NULL AND block_rounding IS NULL)));
-
 -- source: relations.sql:87
-CREATE TABLE public.credit_redemptions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, package_id uuid NOT NULL, decision_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, unit_kind public.coaching_credit_unit NOT NULL, currency text NOT NULL, quantity bigint NOT NULL CHECK (quantity BETWEEN 1 AND 1000000000), covered_amount_minor bigint CHECK (covered_amount_minor BETWEEN 1 AND 1000000000), applied_rule_snapshot jsonb NOT NULL CHECK (jsonb_typeof(applied_rule_snapshot) = 'object'), request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (decision_id), UNIQUE (id, teacher_id, package_id), UNIQUE (teacher_id, request_id), CHECK ((unit_kind = 'monetary_minor_unit' AND covered_amount_minor IS NOT NULL AND covered_amount_minor = quantity) OR (unit_kind <> 'monetary_minor_unit' AND covered_amount_minor IS NULL)));
+CREATE TABLE public.credit_packages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, student_id uuid NOT NULL, workplace_id uuid NOT NULL, billing_account_id uuid NOT NULL, group_id uuid, lesson_scope public.coaching_credit_scope NOT NULL DEFAULT 'any', unit_kind public.coaching_credit_unit NOT NULL, quantity bigint NOT NULL CHECK (quantity BETWEEN 1 AND 1000000000), deduction_quantity bigint CHECK (deduction_quantity BETWEEN 1 AND quantity), block_minutes integer CHECK (block_minutes BETWEEN 1 AND 480), required_duration_minutes integer CHECK (required_duration_minutes BETWEEN 15 AND 480), duration_basis public.coaching_credit_duration_basis, block_rounding public.coaching_credit_rounding, currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL), currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL, funding_policy text NOT NULL CHECK (funding_policy IN ('fully_funded', 'free_grant')), purchase_obligation_id uuid, starts_on date NOT NULL, expires_on date CHECK (expires_on IS NULL OR expires_on >= starts_on), cancellation_deduction_quantity bigint CHECK (cancellation_deduction_quantity BETWEEN 1 AND 1000000000), consume_no_show boolean NOT NULL DEFAULT FALSE, consume_timely_cancel boolean NOT NULL DEFAULT FALSE, consume_late_cancel boolean NOT NULL DEFAULT FALSE, consume_teacher_cancel boolean NOT NULL DEFAULT FALSE, consume_makeup boolean NOT NULL DEFAULT FALSE, request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (id, teacher_id, student_id, unit_kind, currency), UNIQUE (id, teacher_id, purchase_obligation_id), UNIQUE (teacher_id, request_id), UNIQUE (purchase_obligation_id), CHECK ((unit_kind = 'duration_block' OR required_duration_minutes IS NOT NULL) = (duration_basis IS NOT NULL)), CHECK ((cancellation_deduction_quantity IS NOT NULL) = (unit_kind <> 'monetary_minor_unit' AND (consume_no_show OR consume_timely_cancel OR consume_late_cancel OR consume_teacher_cancel))), CHECK (group_id IS NULL OR lesson_scope = 'group'), CHECK (unit_kind <> 'group_seat' OR lesson_scope = 'group'), CHECK ((funding_policy = 'fully_funded' AND purchase_obligation_id IS NOT NULL) OR (funding_policy = 'free_grant' AND purchase_obligation_id IS NULL)), CHECK ((unit_kind IN ('lesson_count', 'group_seat') AND deduction_quantity IS NOT NULL AND block_minutes IS NULL AND block_rounding IS NULL) OR (unit_kind = 'duration_block' AND deduction_quantity IS NULL AND block_minutes IS NOT NULL AND block_rounding IS NOT NULL) OR (unit_kind = 'monetary_minor_unit' AND deduction_quantity IS NULL AND block_minutes IS NULL AND block_rounding IS NULL)));
 
--- source: relations.sql:89
+-- source: relations.sql:90
+CREATE TABLE public.credit_redemptions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, package_id uuid NOT NULL, decision_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, unit_kind public.coaching_credit_unit NOT NULL, currency text NOT NULL, quantity bigint NOT NULL CHECK (quantity BETWEEN 1 AND 1000000000), covered_amount_minor bigint CHECK (covered_amount_minor BETWEEN 1 AND 1000000000), applied_rule_snapshot jsonb NOT NULL CHECK (jsonb_typeof(applied_rule_snapshot) = 'object'), request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (id, teacher_id), UNIQUE (decision_id, package_id), UNIQUE (id, teacher_id, package_id), UNIQUE (teacher_id, request_id), CHECK ((unit_kind = 'monetary_minor_unit' AND covered_amount_minor IS NOT NULL AND covered_amount_minor = quantity) OR (unit_kind <> 'monetary_minor_unit' AND covered_amount_minor IS NULL)));
+
+-- source: relations.sql:92
 CREATE TABLE public.credit_redemption_returns (redemption_id uuid PRIMARY KEY, teacher_id uuid NOT NULL, request_id uuid NOT NULL, request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'), reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 1000), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (teacher_id, request_id));
 
--- source: relations.sql:91
+-- source: relations.sql:94
 CREATE TABLE public.credit_adjustment_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, student_id uuid NOT NULL, package_id uuid NOT NULL, unit_kind public.coaching_credit_unit NOT NULL, currency text NOT NULL, kind text NOT NULL CHECK (kind IN ('manual_grant', 'forfeiture', 'refund_entitlement', 'transfer_out', 'transfer_in', 'expiry_extension')), quantity_delta bigint NOT NULL CHECK (quantity_delta BETWEEN -1000000000 AND 1000000000), transfer_id uuid, new_expires_on date, purchase_obligation_id uuid, funding_allocation_id uuid, source_payment_id uuid, refund_reversal_id uuid, refund_reversal_kind text GENERATED ALWAYS AS (CASE WHEN refund_reversal_id IS NOT NULL THEN 'payment_refund' END) STORED, approved_request_id uuid NOT NULL, approval_reason text NOT NULL CHECK (length(btrim(approval_reason)) BETWEEN 8 AND 1000), evidence jsonb NOT NULL CHECK (jsonb_typeof(evidence) = 'object'), recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, approved_request_id), UNIQUE (id, teacher_id, package_id), CHECK ((kind = 'refund_entitlement' AND num_nonnulls(purchase_obligation_id, funding_allocation_id, source_payment_id, refund_reversal_id) = 4) OR (kind <> 'refund_entitlement' AND num_nonnulls(purchase_obligation_id, funding_allocation_id, source_payment_id, refund_reversal_id) = 0)), CHECK ((kind = 'expiry_extension' AND quantity_delta = 0 AND new_expires_on IS NOT NULL AND transfer_id IS NULL) OR (kind = 'manual_grant' AND quantity_delta > 0 AND new_expires_on IS NULL AND transfer_id IS NULL) OR (kind IN ('forfeiture', 'refund_entitlement') AND quantity_delta < 0 AND new_expires_on IS NULL AND transfer_id IS NULL) OR (kind = 'transfer_out' AND quantity_delta < 0 AND new_expires_on IS NULL AND transfer_id IS NOT NULL) OR (kind = 'transfer_in' AND quantity_delta > 0 AND new_expires_on IS NULL AND transfer_id IS NOT NULL)));
 
 -- source: context-agreements.sql:8
@@ -297,7 +308,7 @@ CREATE TABLE public.session_financial_terms_snapshots (id uuid PRIMARY KEY DEFAU
 CREATE TABLE public.invoice_checkout_attempts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), provider_account text NOT NULL CHECK (length(btrim(provider_account)) BETWEEN 1 AND 240), checkout_session_id text NOT NULL CHECK (checkout_session_id ~ '^cs_[A-Za-z0-9_]+$' AND length(checkout_session_id) <= 255), checkout_url text NOT NULL CHECK (checkout_url ~ '^https://checkout[.]stripe[.]com/[^[:space:]]+$' AND length(checkout_url) <= 2048), expected_amount_minor bigint NOT NULL CHECK (expected_amount_minor BETWEEN 1 AND 1000000000), invoice_revision bigint NOT NULL CHECK (invoice_revision >= 1), state text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'expired', 'completed')), received_payment_id uuid, resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, provider_account, checkout_session_id), UNIQUE (received_payment_id), CHECK ((state = 'open' AND received_payment_id IS NULL AND resolved_at IS NULL) OR (state = 'expired' AND received_payment_id IS NULL AND resolved_at IS NOT NULL) OR (state = 'completed' AND received_payment_id IS NOT NULL AND resolved_at IS NOT NULL)));
 
 -- source: invoice-documents.sql:2
-CREATE TABLE public.invoice_document_revisions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, revision bigint NOT NULL CHECK (revision >= 1), document_status text NOT NULL CHECK (document_status IN ('draft', 'sent', 'void')), snapshot jsonb NOT NULL CHECK (jsonb_typeof(snapshot) = 'object'), snapshot_hash text NOT NULL CHECK (snapshot_hash ~ '^[0-9a-f]{64}$'), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (invoice_id, revision), UNIQUE (teacher_id, request_id));
+CREATE TABLE public.invoice_document_revisions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, revision bigint NOT NULL CHECK (revision >= 1), document_status text NOT NULL CHECK (document_status IN ('draft', 'sent', 'void')), snapshot jsonb NOT NULL CHECK (jsonb_typeof(snapshot) = 'object'), snapshot_hash text NOT NULL CHECK (snapshot_hash ~ '^[0-9a-f]{64}$'), render_payload jsonb NOT NULL CHECK (jsonb_typeof(render_payload) = 'object'), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (invoice_id, revision), UNIQUE (invoice_id, revision, teacher_id, snapshot_hash), UNIQUE (teacher_id, request_id));
 
 -- source: restore-erasure.sql:3
 CREATE TABLE public.ccp_successor_recovery_contexts (teacher_id uuid NOT NULL, transaction_id text NOT NULL, operation text NOT NULL CHECK (operation IN ('restore', 'erase')), PRIMARY KEY (teacher_id, transaction_id));
@@ -321,7 +332,7 @@ CREATE TABLE public.material_content_revisions (teacher_id uuid NOT NULL, materi
 CREATE TABLE public.invoice_draft_sources (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL, source_key text NOT NULL CHECK (length(source_key) BETWEEN 12 AND 240), sort_order integer NOT NULL CHECK (sort_order > 0), recipe jsonb NOT NULL CHECK (jsonb_typeof(recipe) = 'object'), calculation jsonb NOT NULL CHECK (jsonb_typeof(calculation) = 'object'), source_hash text NOT NULL CHECK (source_hash ~ '^[0-9a-f]{64}$'), display_amount_minor bigint NOT NULL CHECK (display_amount_minor BETWEEN 1 AND 1000000000), released_at timestamptz, promoted_line_id uuid, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), CHECK (promoted_line_id IS NULL OR released_at IS NOT NULL));
 
 -- source: invoice-delivery.sql:1
-CREATE TABLE public.invoice_delivery_claims (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, recipient_contact_id uuid NOT NULL, recipient_revision bigint NOT NULL CHECK (recipient_revision > 0), recipient_hash text NOT NULL CHECK (recipient_hash ~ '^[0-9a-f]{64}$'), document_revision bigint NOT NULL CHECK (document_revision > 0), document_hash text NOT NULL CHECK (document_hash ~ '^[0-9a-f]{64}$'), state text NOT NULL DEFAULT 'approved' CHECK (state IN ('approved', 'sending', 'delivered', 'failed', 'uncertain', 'superseded')), request_id uuid NOT NULL, attempt_id uuid, claimed_at timestamptz, resolved_at timestamptz, transport_reference text CHECK (length(transport_reference) <= 240), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, request_id), UNIQUE (attempt_id), CHECK ((state IN ('approved', 'superseded') AND attempt_id IS NULL AND claimed_at IS NULL) OR (state IN ('sending', 'delivered', 'failed', 'uncertain') AND attempt_id IS NOT NULL AND claimed_at IS NOT NULL)), CHECK ((state IN ('delivered', 'failed', 'superseded') AND resolved_at IS NOT NULL) OR (state IN ('approved', 'sending', 'uncertain') AND resolved_at IS NULL)), CHECK ((state = 'delivered') = (transport_reference IS NOT NULL)));
+CREATE TABLE public.invoice_delivery_claims (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, recipient_contact_id uuid NOT NULL, recipient_revision bigint NOT NULL CHECK (recipient_revision > 0), recipient_hash text NOT NULL CHECK (recipient_hash ~ '^[0-9a-f]{64}$'), document_revision bigint NOT NULL CHECK (document_revision > 0), document_hash text NOT NULL CHECK (document_hash ~ '^[0-9a-f]{64}$'), state text NOT NULL DEFAULT 'approved' CHECK (state IN ('approved', 'sending', 'delivered', 'failed', 'uncertain', 'superseded')), request_id uuid NOT NULL, attempt_id uuid, claimed_at timestamptz, resolved_at timestamptz, transport_reference text CHECK (length(transport_reference) <= 240), pdf_sha256 text CHECK (pdf_sha256 ~ '^[0-9a-f]{64}$'), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, request_id), UNIQUE (attempt_id), CHECK ((state IN ('approved', 'superseded') AND attempt_id IS NULL AND claimed_at IS NULL) OR (state IN ('sending', 'delivered', 'failed', 'uncertain') AND attempt_id IS NOT NULL AND claimed_at IS NOT NULL)), CHECK ((state IN ('delivered', 'failed', 'superseded') AND resolved_at IS NOT NULL) OR (state IN ('approved', 'sending', 'uncertain') AND resolved_at IS NULL)), CHECK ((state = 'delivered') = (transport_reference IS NOT NULL)), CHECK ((state = 'delivered') = (pdf_sha256 IS NOT NULL)));
 
 -- === retained predecessor ===
 
@@ -12879,144 +12890,150 @@ GRANT EXECUTE ON FUNCTION public.ccp_material_library_classification_suggest(uui
 
 -- === successor physical amendments ===
 
--- source: relations.sql:10
+-- source: relations.sql:13
 ALTER TABLE public.workplaces ADD COLUMN default_location public.coaching_location, ADD COLUMN coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK (coaching_defaults_revision > 0), ADD COLUMN default_duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit', ADD COLUMN default_duration_minutes integer, ADD COLUMN coaching_contact_id uuid, ADD COLUMN coaching_notes text NOT NULL DEFAULT '' CHECK (length(coaching_notes) <= 5000), ADD COLUMN operational_type text CHECK (operational_type IS NULL OR length(btrim(operational_type)) BETWEEN 1 AND 80), ADD CONSTRAINT workplaces_coaching_location CHECK (default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)), ADD CONSTRAINT workplaces_coaching_duration CHECK (public.ccp_coaching_duration_default_valid(default_duration_resolution, default_duration_minutes));
 
--- source: relations.sql:11
+-- source: relations.sql:14
 ALTER TABLE public.class_groups ADD COLUMN default_location public.coaching_location, ADD COLUMN coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK (coaching_defaults_revision > 0), ADD COLUMN default_duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit', ADD COLUMN default_duration_minutes integer, ADD CONSTRAINT groups_coaching_location CHECK (default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)), ADD CONSTRAINT groups_coaching_duration CHECK (public.ccp_coaching_duration_default_valid(default_duration_resolution, default_duration_minutes));
 
--- source: relations.sql:12
+-- source: relations.sql:15
 ALTER TABLE public.students ADD COLUMN default_location public.coaching_location, ADD COLUMN coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK (coaching_defaults_revision > 0), ADD COLUMN default_duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit', ADD COLUMN default_duration_minutes integer, ADD CONSTRAINT students_coaching_location CHECK (default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)), ADD CONSTRAINT students_coaching_duration CHECK (public.ccp_coaching_duration_default_valid(default_duration_resolution, default_duration_minutes));
 
--- source: relations.sql:13
+-- source: relations.sql:16
 ALTER TABLE public.workplace_enrollments ADD COLUMN default_location public.coaching_location, ADD COLUMN coaching_defaults_revision bigint NOT NULL DEFAULT 1 CHECK (coaching_defaults_revision > 0), ADD COLUMN default_duration_resolution public.coaching_default_resolution NOT NULL DEFAULT 'inherit', ADD COLUMN default_duration_minutes integer, ADD CONSTRAINT enrollment_coaching_location CHECK (default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location)), ADD CONSTRAINT enrollment_coaching_duration CHECK (public.ccp_coaching_duration_default_valid(default_duration_resolution, default_duration_minutes));
 
--- source: relations.sql:15
+-- source: relations.sql:18
 CREATE INDEX lesson_slots_owner_series_idx ON public.lesson_slots(teacher_id,series_id,start_date,id);
 
--- source: relations.sql:16
+-- source: relations.sql:19
 CREATE INDEX lesson_slots_owner_group_idx ON public.lesson_slots(teacher_id,group_id) WHERE group_id IS NOT NULL;
 
--- source: relations.sql:17
+-- source: relations.sql:20
 CREATE INDEX lesson_slots_owner_student_idx ON public.lesson_slots(teacher_id,student_id) WHERE student_id IS NOT NULL;
 
--- source: relations.sql:19
+-- source: relations.sql:22
 CREATE UNIQUE INDEX teaching_sessions_one_series_occurrence
  ON public.teaching_sessions(teacher_id,source_series_id,slot_occurrence_date) WHERE source_series_id IS NOT NULL;
 
--- source: relations.sql:20
+-- source: relations.sql:23
 CREATE INDEX teaching_sessions_owner_start_idx ON public.teaching_sessions(teacher_id,starts_at DESC);
 
--- source: relations.sql:21
+-- source: relations.sql:24
 CREATE INDEX teaching_sessions_owner_workplace_start_idx ON public.teaching_sessions(teacher_id,workplace_id,starts_at);
 
--- source: relations.sql:22
+-- source: relations.sql:25
 CREATE INDEX teaching_sessions_owner_group_idx ON public.teaching_sessions(teacher_id,group_id) WHERE group_id IS NOT NULL;
 
--- source: relations.sql:23
+-- source: relations.sql:26
 CREATE INDEX teaching_sessions_owner_student_idx ON public.teaching_sessions(teacher_id,student_id) WHERE student_id IS NOT NULL;
 
--- source: relations.sql:25
+-- source: relations.sql:28
 CREATE INDEX session_participants_owner_student_idx ON public.session_participants(teacher_id,student_id,session_id);
 
--- source: relations.sql:28
+-- source: relations.sql:31
 CREATE INDEX session_attendance_owner_session_idx ON public.session_attendance(teacher_id,session_id);
 
--- source: relations.sql:29
+-- source: relations.sql:32
 CREATE INDEX session_attendance_owner_student_idx ON public.session_attendance(teacher_id,student_id);
 
--- source: relations.sql:40
+-- source: relations.sql:43
 CREATE INDEX compensation_agreements_owner_scope_idx
  ON public.compensation_agreements(teacher_id,workplace_id,agreement_role,status,group_id,student_id,series_id,exact_session_id);
 
--- source: relations.sql:42
+-- source: relations.sql:45
 CREATE INDEX compensation_versions_owner_agreement_idx
  ON public.compensation_agreement_versions(teacher_id,agreement_id,effective_from,effective_to);
 
--- source: relations.sql:44
+-- source: relations.sql:47
 CREATE INDEX compensation_closures_owner_idx ON public.compensation_version_closures(teacher_id,version_id);
 
--- source: relations.sql:46
+-- source: relations.sql:49
 CREATE INDEX compensation_components_owner_version_idx ON public.compensation_agreement_components(teacher_id,version_id);
 
--- source: relations.sql:49
+-- source: relations.sql:52
 CREATE UNIQUE INDEX financial_obligations_one_package_purchase ON public.financial_obligations(teacher_id,source_package_id) WHERE source_package_id IS NOT NULL;
 
--- source: relations.sql:50
+-- source: relations.sql:53
 CREATE UNIQUE INDEX financial_obligations_one_coach_occurrence ON public.financial_obligations(teacher_id,session_id) WHERE kind='coach_earning';
 
--- source: relations.sql:51
+-- source: relations.sql:54
 CREATE UNIQUE INDEX financial_obligations_one_participant_occurrence ON public.financial_obligations(teacher_id,session_id,student_id) WHERE kind='participant_charge';
 
--- source: relations.sql:52
+-- source: relations.sql:55
 CREATE UNIQUE INDEX financial_obligations_one_coach_period ON public.financial_obligations(teacher_id,agreement_version_id,period_start,period_end) WHERE kind='period_compensation';
 
--- source: relations.sql:53
+-- source: relations.sql:56
 CREATE UNIQUE INDEX financial_obligations_one_participant_period ON public.financial_obligations(teacher_id,agreement_version_id,coalesce(student_id,group_id),period_start,period_end) WHERE kind='participant_period';
 
--- source: relations.sql:54
+-- source: relations.sql:57
 CREATE INDEX financial_obligations_owner_account_idx ON public.financial_obligations(teacher_id,billing_account_id,currency,created_at);
 
--- source: relations.sql:55
+-- source: relations.sql:58
 CREATE INDEX financial_obligations_owner_session_idx ON public.financial_obligations(teacher_id,session_id) WHERE session_id IS NOT NULL;
 
--- source: relations.sql:58
+-- source: relations.sql:61
 CREATE UNIQUE INDEX received_payments_provider_event_once ON public.received_payments(teacher_id,provider,provider_account,external_reference)
  WHERE provenance='provider_verified';
 
--- source: relations.sql:59
+-- source: relations.sql:62
 CREATE INDEX received_payments_owner_account_idx ON public.received_payments(teacher_id,billing_account_id,currency,received_at);
 
--- source: relations.sql:61
+-- source: relations.sql:64
 CREATE INDEX payment_allocations_owner_payment_idx ON public.payment_allocations(teacher_id,received_payment_id);
 
--- source: relations.sql:62
+-- source: relations.sql:65
 CREATE INDEX payment_allocations_owner_obligation_idx ON public.payment_allocations(teacher_id,obligation_id);
 
--- source: relations.sql:64
+-- source: relations.sql:67
 CREATE INDEX financial_reversals_owner_allocation_idx ON public.financial_reversals(teacher_id,allocation_id) WHERE allocation_id IS NOT NULL;
 
--- source: relations.sql:65
+-- source: relations.sql:68
 CREATE INDEX financial_reversals_owner_payment_idx ON public.financial_reversals(teacher_id,received_payment_id) WHERE received_payment_id IS NOT NULL;
 
--- source: relations.sql:66
+-- source: relations.sql:69
 CREATE INDEX financial_reversals_owner_obligation_idx ON public.financial_reversals(teacher_id,obligation_id) WHERE obligation_id IS NOT NULL;
 
--- source: relations.sql:68
+-- source: relations.sql:71
 CREATE UNIQUE INDEX compensation_revenue_allocation_once ON public.compensation_revenue_evidence(teacher_id,component_id,allocation_id) WHERE allocation_id IS NOT NULL;
 
--- source: relations.sql:69
+-- source: relations.sql:72
 CREATE UNIQUE INDEX compensation_revenue_external_once ON public.compensation_revenue_evidence(teacher_id,component_id,external_reference,period_start,period_end) WHERE external_reference IS NOT NULL;
 
--- source: relations.sql:71
+-- source: relations.sql:74
 CREATE INDEX invoices_owner_account_idx ON public.invoices(teacher_id,billing_account_id,period_start);
 
--- source: relations.sql:73
+-- source: relations.sql:76
 CREATE UNIQUE INDEX invoice_items_one_active_document ON public.invoice_items(teacher_id,obligation_id) WHERE released_at IS NULL;
 
--- source: relations.sql:74
+-- source: relations.sql:77
 CREATE INDEX invoice_items_owner_document_idx ON public.invoice_items(teacher_id,invoice_id,sort_order);
 
--- source: relations.sql:77
+-- source: relations.sql:80
 CREATE INDEX participant_financial_decisions_owner_roster_idx ON public.participant_financial_decisions(teacher_id,session_id,student_id,created_at);
 
--- source: relations.sql:86
+-- source: relations.sql:89
 CREATE INDEX credit_packages_owner_student_idx ON public.credit_packages(teacher_id,student_id,workplace_id,starts_on,expires_on);
 
--- source: relations.sql:88
+-- source: relations.sql:91
 CREATE INDEX credit_redemptions_owner_package_idx ON public.credit_redemptions(teacher_id,package_id,created_at);
 
--- source: relations.sql:90
+-- source: relations.sql:93
 CREATE INDEX credit_redemption_returns_owner_idx ON public.credit_redemption_returns(teacher_id,redemption_id);
 
--- source: relations.sql:92
+-- source: relations.sql:95
 CREATE UNIQUE INDEX credit_refund_evidence_once ON public.credit_adjustment_events(teacher_id,refund_reversal_id) WHERE refund_reversal_id IS NOT NULL;
 
--- source: relations.sql:93
+-- source: relations.sql:96
 CREATE UNIQUE INDEX credit_transfer_leg_once ON public.credit_adjustment_events(teacher_id,transfer_id,kind) WHERE transfer_id IS NOT NULL;
 
--- source: relations.sql:94
+-- source: relations.sql:97
 CREATE INDEX credit_adjustments_owner_package_idx ON public.credit_adjustment_events(teacher_id,package_id,recorded_at);
+
+-- source: relations.sql:98
+ALTER TABLE public.workplaces ADD CONSTRAINT coaching_workplace_supported_currency CHECK (public.ccp_currency_exponent(currency) IS NOT NULL);
+
+-- source: relations.sql:99
+ALTER TABLE public.teacher_settings ADD CONSTRAINT coaching_settings_supported_currency CHECK (public.ccp_currency_exponent(currency) IS NOT NULL);
 
 -- source: credit-provenance.sql:1
 ALTER TABLE public.credit_packages ADD CONSTRAINT credit_packages_owner_unit_key UNIQUE (id, teacher_id, unit_kind, currency);
@@ -13164,256 +13181,259 @@ CREATE UNIQUE INDEX invoice_delivery_one_active ON public.invoice_delivery_claim
 
 -- === successor parent-key constraints ===
 
--- source: relations.sql:10
+-- source: relations.sql:13
 ALTER TABLE public.workplaces ADD CONSTRAINT workplaces_coaching_contact_fk FOREIGN KEY (coaching_contact_id, teacher_id) REFERENCES public.contacts (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:14
+-- source: relations.sql:17
 ALTER TABLE public.lesson_slots ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:14
+-- source: relations.sql:17
 ALTER TABLE public.lesson_slots ADD FOREIGN KEY (workplace_id, teacher_id) REFERENCES public.workplaces (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:14
+-- source: relations.sql:17
 ALTER TABLE public.lesson_slots ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:14
+-- source: relations.sql:17
 ALTER TABLE public.lesson_slots ADD FOREIGN KEY (group_id, teacher_id, workplace_id) REFERENCES public.class_groups (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:14
+-- source: relations.sql:17
 ALTER TABLE public.lesson_slots ADD FOREIGN KEY (series_id, teacher_id, workplace_id, scope_kind, scope_id) REFERENCES public.lesson_slots (id, teacher_id, workplace_id, scope_kind, scope_id) DEFERRABLE INITIALLY DEFERRED;
 
--- source: relations.sql:18
+-- source: relations.sql:21
 ALTER TABLE public.teaching_sessions ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:18
+-- source: relations.sql:21
 ALTER TABLE public.teaching_sessions ADD FOREIGN KEY (workplace_id, teacher_id) REFERENCES public.workplaces (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:18
+-- source: relations.sql:21
 ALTER TABLE public.teaching_sessions ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:18
+-- source: relations.sql:21
 ALTER TABLE public.teaching_sessions ADD FOREIGN KEY (group_id, teacher_id, workplace_id) REFERENCES public.class_groups (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:18
+-- source: relations.sql:21
 ALTER TABLE public.teaching_sessions ADD FOREIGN KEY (slot_id, teacher_id, workplace_id) REFERENCES public.lesson_slots (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:18
+-- source: relations.sql:21
 ALTER TABLE public.teaching_sessions ADD FOREIGN KEY (source_series_id, teacher_id, workplace_id) REFERENCES public.lesson_slots (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:24
+-- source: relations.sql:27
 ALTER TABLE public.session_participants ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:24
+-- source: relations.sql:27
 ALTER TABLE public.session_participants ADD FOREIGN KEY (session_id, teacher_id) REFERENCES public.teaching_sessions (id, teacher_id) ON DELETE CASCADE;
 
--- source: relations.sql:24
+-- source: relations.sql:27
 ALTER TABLE public.session_participants ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:26
+-- source: relations.sql:29
 ALTER TABLE public.teaching_sessions ADD CONSTRAINT teaching_sessions_makeup_source_fk FOREIGN KEY (makeup_for_session_id, makeup_for_student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) DEFERRABLE INITIALLY DEFERRED;
 
--- source: relations.sql:27
+-- source: relations.sql:30
 ALTER TABLE public.session_attendance ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:27
+-- source: relations.sql:30
 ALTER TABLE public.session_attendance ADD FOREIGN KEY (session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE CASCADE;
 
--- source: relations.sql:39
+-- source: relations.sql:42
 ALTER TABLE public.compensation_agreements ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:39
+-- source: relations.sql:42
 ALTER TABLE public.compensation_agreements ADD FOREIGN KEY (workplace_id, teacher_id) REFERENCES public.workplaces (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:39
+-- source: relations.sql:42
 ALTER TABLE public.compensation_agreements ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:39
+-- source: relations.sql:42
 ALTER TABLE public.compensation_agreements ADD FOREIGN KEY (group_id, teacher_id, workplace_id) REFERENCES public.class_groups (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:39
+-- source: relations.sql:42
 ALTER TABLE public.compensation_agreements ADD FOREIGN KEY (series_id, teacher_id, workplace_id) REFERENCES public.lesson_slots (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:39
+-- source: relations.sql:42
 ALTER TABLE public.compensation_agreements ADD FOREIGN KEY (exact_session_id, teacher_id, workplace_id) REFERENCES public.teaching_sessions (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:39
+-- source: relations.sql:42
 ALTER TABLE public.compensation_agreements ADD FOREIGN KEY (exact_session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:41
+-- source: relations.sql:44
 ALTER TABLE public.compensation_agreement_versions ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:41
+-- source: relations.sql:44
 ALTER TABLE public.compensation_agreement_versions ADD FOREIGN KEY (agreement_id, teacher_id, workplace_id, agreement_role) REFERENCES public.compensation_agreements (id, teacher_id, workplace_id, agreement_role) ON DELETE RESTRICT;
 
--- source: relations.sql:41
+-- source: relations.sql:44
 ALTER TABLE public.compensation_agreement_versions ADD FOREIGN KEY (billing_account_id, teacher_id) REFERENCES public.billing_accounts (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:43
+-- source: relations.sql:46
 ALTER TABLE public.compensation_version_closures ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:43
+-- source: relations.sql:46
 ALTER TABLE public.compensation_version_closures ADD FOREIGN KEY (version_id, teacher_id) REFERENCES public.compensation_agreement_versions (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:45
+-- source: relations.sql:48
 ALTER TABLE public.compensation_agreement_components ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:45
+-- source: relations.sql:48
+ALTER TABLE public.compensation_agreement_components ADD FOREIGN KEY (previous_component_id, teacher_id) REFERENCES public.compensation_agreement_components (id, teacher_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+
+-- source: relations.sql:48
 ALTER TABLE public.compensation_agreement_components ADD FOREIGN KEY (version_id, teacher_id) REFERENCES public.compensation_agreement_versions (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (workplace_id, teacher_id) REFERENCES public.workplaces (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (billing_account_id, teacher_id) REFERENCES public.billing_accounts (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (agreement_version_id, teacher_id, workplace_id, currency) REFERENCES public.compensation_agreement_versions (id, teacher_id, workplace_id, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (session_id, teacher_id, workplace_id) REFERENCES public.teaching_sessions (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (group_id, teacher_id, workplace_id) REFERENCES public.class_groups (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:48
+-- source: relations.sql:51
 ALTER TABLE public.financial_obligations ADD FOREIGN KEY (adjusts_obligation_id, teacher_id, billing_account_id, currency) REFERENCES public.financial_obligations (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:57
+-- source: relations.sql:60
 ALTER TABLE public.received_payments ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:57
+-- source: relations.sql:60
 ALTER TABLE public.received_payments ADD FOREIGN KEY (billing_account_id, teacher_id) REFERENCES public.billing_accounts (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:60
+-- source: relations.sql:63
 ALTER TABLE public.payment_allocations ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:60
+-- source: relations.sql:63
 ALTER TABLE public.payment_allocations ADD FOREIGN KEY (received_payment_id, teacher_id, billing_account_id, currency) REFERENCES public.received_payments (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:60
+-- source: relations.sql:63
 ALTER TABLE public.payment_allocations ADD FOREIGN KEY (obligation_id, teacher_id, billing_account_id, currency) REFERENCES public.financial_obligations (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:63
+-- source: relations.sql:66
 ALTER TABLE public.financial_reversals ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:63
+-- source: relations.sql:66
 ALTER TABLE public.financial_reversals ADD FOREIGN KEY (allocation_id, teacher_id) REFERENCES public.payment_allocations (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:63
+-- source: relations.sql:66
 ALTER TABLE public.financial_reversals ADD FOREIGN KEY (received_payment_id, teacher_id) REFERENCES public.received_payments (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:63
+-- source: relations.sql:66
 ALTER TABLE public.financial_reversals ADD FOREIGN KEY (obligation_id, teacher_id) REFERENCES public.financial_obligations (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:67
+-- source: relations.sql:70
 ALTER TABLE public.compensation_revenue_evidence ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:67
+-- source: relations.sql:70
 ALTER TABLE public.compensation_revenue_evidence ADD FOREIGN KEY (component_id, teacher_id) REFERENCES public.compensation_agreement_components (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:67
+-- source: relations.sql:70
 ALTER TABLE public.compensation_revenue_evidence ADD FOREIGN KEY (allocation_id, teacher_id) REFERENCES public.payment_allocations (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:70
+-- source: relations.sql:73
 ALTER TABLE public.invoices ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:70
+-- source: relations.sql:73
 ALTER TABLE public.invoices ADD FOREIGN KEY (billing_account_id, teacher_id) REFERENCES public.billing_accounts (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:72
+-- source: relations.sql:75
 ALTER TABLE public.invoice_items ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:72
+-- source: relations.sql:75
 ALTER TABLE public.invoice_items ADD FOREIGN KEY (invoice_id, teacher_id, billing_account_id, currency) REFERENCES public.invoices (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:72
+-- source: relations.sql:75
 ALTER TABLE public.invoice_items ADD FOREIGN KEY (obligation_id, teacher_id, billing_account_id, currency) REFERENCES public.financial_obligations (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:76
+-- source: relations.sql:79
 ALTER TABLE public.participant_financial_decisions ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:76
+-- source: relations.sql:79
 ALTER TABLE public.participant_financial_decisions ADD FOREIGN KEY (session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:76
+-- source: relations.sql:79
 ALTER TABLE public.participant_financial_decisions ADD FOREIGN KEY (agreement_version_id, teacher_id) REFERENCES public.compensation_agreement_versions (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:76
+-- source: relations.sql:79
 ALTER TABLE public.participant_financial_decisions ADD FOREIGN KEY (obligation_id, teacher_id) REFERENCES public.financial_obligations (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:76
+-- source: relations.sql:79
 ALTER TABLE public.participant_financial_decisions ADD FOREIGN KEY (included_period_obligation_id, teacher_id) REFERENCES public.financial_obligations (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:78
+-- source: relations.sql:81
 ALTER TABLE public.session_participants ADD CONSTRAINT session_participants_current_financial_decision_fk FOREIGN KEY (current_financial_decision_id, teacher_id, session_id, student_id) REFERENCES public.participant_financial_decisions (id, teacher_id, session_id, student_id) DEFERRABLE INITIALLY DEFERRED;
 
--- source: relations.sql:79
+-- source: relations.sql:82
 ALTER TABLE public.participant_financial_decision_reversals ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:79
+-- source: relations.sql:82
 ALTER TABLE public.participant_financial_decision_reversals ADD FOREIGN KEY (decision_id, teacher_id) REFERENCES public.participant_financial_decisions (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:84
+-- source: relations.sql:87
 ALTER TABLE public.credit_packages ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:84
+-- source: relations.sql:87
 ALTER TABLE public.credit_packages ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:84
+-- source: relations.sql:87
 ALTER TABLE public.credit_packages ADD FOREIGN KEY (workplace_id, teacher_id) REFERENCES public.workplaces (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:84
+-- source: relations.sql:87
 ALTER TABLE public.credit_packages ADD FOREIGN KEY (group_id, teacher_id, workplace_id) REFERENCES public.class_groups (id, teacher_id, workplace_id) ON DELETE RESTRICT;
 
--- source: relations.sql:84
+-- source: relations.sql:87
 ALTER TABLE public.credit_packages ADD FOREIGN KEY (billing_account_id, teacher_id) REFERENCES public.billing_accounts (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:84
+-- source: relations.sql:87
 ALTER TABLE public.credit_packages ADD FOREIGN KEY (purchase_obligation_id, teacher_id, billing_account_id, currency) REFERENCES public.financial_obligations (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:84
+-- source: relations.sql:87
 ALTER TABLE public.credit_packages ADD FOREIGN KEY (purchase_obligation_id, teacher_id, id) REFERENCES public.financial_obligations (id, teacher_id, source_package_id) DEFERRABLE INITIALLY DEFERRED;
 
--- source: relations.sql:85
+-- source: relations.sql:88
 ALTER TABLE public.financial_obligations ADD CONSTRAINT financial_obligation_exact_package_fk FOREIGN KEY (source_package_id, teacher_id) REFERENCES public.credit_packages (id, teacher_id) DEFERRABLE INITIALLY DEFERRED;
 
--- source: relations.sql:87
+-- source: relations.sql:90
 ALTER TABLE public.credit_redemptions ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:87
+-- source: relations.sql:90
 ALTER TABLE public.credit_redemptions ADD FOREIGN KEY (package_id, teacher_id, student_id, unit_kind, currency) REFERENCES public.credit_packages (id, teacher_id, student_id, unit_kind, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:87
+-- source: relations.sql:90
 ALTER TABLE public.credit_redemptions ADD FOREIGN KEY (decision_id, teacher_id, session_id, student_id) REFERENCES public.participant_financial_decisions (id, teacher_id, session_id, student_id) ON DELETE RESTRICT;
 
--- source: relations.sql:89
+-- source: relations.sql:92
 ALTER TABLE public.credit_redemption_returns ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:89
+-- source: relations.sql:92
 ALTER TABLE public.credit_redemption_returns ADD FOREIGN KEY (redemption_id, teacher_id) REFERENCES public.credit_redemptions (id, teacher_id) ON DELETE RESTRICT;
 
--- source: relations.sql:91
+-- source: relations.sql:94
 ALTER TABLE public.credit_adjustment_events ADD FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE;
 
--- source: relations.sql:91
+-- source: relations.sql:94
 ALTER TABLE public.credit_adjustment_events ADD FOREIGN KEY (package_id, teacher_id, student_id, unit_kind, currency) REFERENCES public.credit_packages (id, teacher_id, student_id, unit_kind, currency) ON DELETE RESTRICT;
 
--- source: relations.sql:91
+-- source: relations.sql:94
 ALTER TABLE public.credit_adjustment_events ADD FOREIGN KEY (package_id, teacher_id, purchase_obligation_id) REFERENCES public.credit_packages (id, teacher_id, purchase_obligation_id) ON DELETE RESTRICT;
 
--- source: relations.sql:91
+-- source: relations.sql:94
 ALTER TABLE public.credit_adjustment_events ADD FOREIGN KEY (funding_allocation_id, teacher_id, source_payment_id, purchase_obligation_id) REFERENCES public.payment_allocations (id, teacher_id, received_payment_id, obligation_id) ON DELETE RESTRICT;
 
--- source: relations.sql:91
+-- source: relations.sql:94
 ALTER TABLE public.credit_adjustment_events ADD FOREIGN KEY (refund_reversal_id, teacher_id, source_payment_id, refund_reversal_kind) REFERENCES public.financial_reversals (id, teacher_id, received_payment_id, kind) ON DELETE RESTRICT;
 
 -- source: credit-provenance.sql:2
@@ -13540,6 +13560,9 @@ ALTER TABLE public.invoice_delivery_claims ADD FOREIGN KEY (teacher_id) REFERENC
 ALTER TABLE public.invoice_delivery_claims ADD FOREIGN KEY (invoice_id, teacher_id) REFERENCES public.invoices (id, teacher_id) ON DELETE RESTRICT;
 
 -- source: invoice-delivery.sql:1
+ALTER TABLE public.invoice_delivery_claims ADD FOREIGN KEY (invoice_id, document_revision, teacher_id, document_hash) REFERENCES public.invoice_document_revisions (invoice_id, revision, teacher_id, snapshot_hash) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED;
+
+-- source: invoice-delivery.sql:1
 ALTER TABLE public.invoice_delivery_claims ADD FOREIGN KEY (recipient_contact_id, teacher_id) REFERENCES public.contacts (id, teacher_id) ON DELETE RESTRICT;
 
 -- === canonical routines ===
@@ -13610,6 +13633,9 @@ BEGIN
    END IF;
   END IF;
  END IF;
+ IF TG_OP='INSERT' AND NEW.status IN ('completed','cancelled') AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore')
+  AND public.ccp_coaching_threshold_history_fenced(NEW) THEN
+  RAISE EXCEPTION 'SESSION_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
  IF TG_OP='UPDATE' THEN
   IF (NEW.teacher_id,NEW.source_series_id,NEW.slot_occurrence_date)
      IS DISTINCT FROM (OLD.teacher_id,OLD.source_series_id,OLD.slot_occurrence_date) THEN
@@ -13624,7 +13650,7 @@ BEGIN
      (OLD.starts_at,OLD.duration_minutes,OLD.actual_starts_at,OLD.actual_start_origin,
       OLD.actual_duration_minutes,OLD.actual_duration_origin,OLD.status,OLD.workplace_id,
       OLD.group_id,OLD.student_id,OLD.instructor_outcome,OLD.instructor_outcome_origin,OLD.instructor_outcome_note,OLD.financial_service_date_basis)
-    AND (EXISTS(SELECT 1 FROM public.financial_obligations f
+    AND (public.ccp_coaching_threshold_history_fenced(OLD) OR public.ccp_coaching_threshold_history_fenced(NEW) OR EXISTS(SELECT 1 FROM public.financial_obligations f
         WHERE f.teacher_id=OLD.teacher_id AND f.session_id=OLD.id
           AND f.amount_cents>coalesce((SELECT sum(r.amount_cents) FROM public.financial_reversals r
             WHERE r.teacher_id=f.teacher_id AND r.kind='obligation_correction' AND r.obligation_id=f.id),0))
@@ -13678,7 +13704,7 @@ BEGIN
     AND m.makeup_for_session_id=v_session_id AND m.makeup_for_student_id=v_student_id) THEN
    RAISE EXCEPTION 'MAKEUP_SOURCE_ALREADY_USED' USING ERRCODE='23514';
   END IF;
-  IF EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=v_teacher
+  IF public.ccp_coaching_threshold_history_fenced(v_session) OR EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=v_teacher
     AND sp.session_id=v_session_id AND sp.student_id=v_student_id AND sp.current_financial_decision_id IS NOT NULL)
    OR EXISTS(SELECT 1 FROM public.financial_obligations f
      WHERE f.teacher_id=v_teacher AND f.session_id=v_session_id
@@ -13985,7 +14011,7 @@ DECLARE
  v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
  s public.teaching_sessions%ROWTYPE; w public.workplaces%ROWTYPE;
  v_closed date; v_end date; v_day date; v_total integer; v_standalone integer; v_base integer;
- v_extra integer; v_bad integer;
+ v_extra integer; v_bad integer; cp public.compensation_agreement_components%ROWTYPE; previous record;
 BEGIN
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE id=p_version AND teacher_id=p_teacher;
  IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_VERSION_NOT_FOUND' USING ERRCODE='23503'; END IF;
@@ -14028,6 +14054,40 @@ BEGIN
   count(*) FILTER(WHERE component_role='extra')::int
  INTO v_total,v_standalone,v_base,v_extra FROM public.compensation_agreement_components
  WHERE teacher_id=p_teacher AND version_id=v.id;
+ -- A component continuation identifies the same contractual stream. Rates
+ -- may change; a threshold's unit, basis and rule cannot reset mid-month.
+ FOR cp IN SELECT * FROM public.compensation_agreement_components WHERE teacher_id=p_teacher AND version_id=v.id LOOP
+  IF cp.previous_component_id IS NOT NULL THEN
+   SELECT prior.*,pv.agreement_id,pv.effective_from INTO previous
+   FROM public.compensation_agreement_components prior JOIN public.compensation_agreement_versions pv
+    ON pv.teacher_id=prior.teacher_id AND pv.id=prior.version_id
+   WHERE prior.teacher_id=p_teacher AND prior.id=cp.previous_component_id;
+   IF NOT FOUND OR previous.agreement_id<>a.id OR previous.effective_from>=v.effective_from
+    OR previous.component_key<>cp.component_key
+    OR (previous.kind,previous.component_role,previous.hourly_basis,previous.eligibility,previous.threshold_quantity,previous.period_cadence,previous.revenue_basis)
+      IS DISTINCT FROM (cp.kind,cp.component_role,cp.hourly_basis,cp.eligibility,cp.threshold_quantity,cp.period_cadence,cp.revenue_basis) THEN
+    RAISE EXCEPTION 'COMPONENT_CONTINUITY_RULE_MISMATCH' USING ERRCODE='23514'; END IF;
+  ELSIF cp.eligibility IN ('after_period_minutes','after_period_sessions') AND EXISTS(
+   SELECT 1 FROM public.compensation_agreement_components prior JOIN public.compensation_agreement_versions pv
+    ON pv.teacher_id=prior.teacher_id AND pv.id=prior.version_id
+   LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=pv.teacher_id AND cl.version_id=pv.id
+   WHERE prior.teacher_id=p_teacher AND pv.agreement_id=a.id AND pv.effective_from<v.effective_from
+    AND prior.eligibility IN ('after_period_minutes','after_period_sessions')
+    AND least(coalesce(pv.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))>=date_trunc('month',v.effective_from::timestamp)::date) THEN
+   RAISE EXCEPTION 'THRESHOLD_COMPONENT_CONTINUATION_REQUIRED' USING ERRCODE='23514';
+  END IF;
+ END LOOP;
+ IF EXISTS(
+  SELECT 1 FROM public.compensation_agreement_components prior JOIN public.compensation_agreement_versions pv
+   ON pv.teacher_id=prior.teacher_id AND pv.id=prior.version_id
+  LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=pv.teacher_id AND cl.version_id=pv.id
+  WHERE prior.teacher_id=p_teacher AND pv.agreement_id=a.id AND pv.effective_from<v.effective_from
+   AND prior.eligibility IN ('after_period_minutes','after_period_sessions')
+   AND least(coalesce(pv.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))>=date_trunc('month',v.effective_from::timestamp)::date
+   AND NOT EXISTS(SELECT 1 FROM public.compensation_agreement_components next_cp WHERE next_cp.teacher_id=p_teacher
+     AND next_cp.version_id=v.id AND next_cp.component_key=prior.component_key)) THEN
+  RAISE EXCEPTION 'THRESHOLD_COMPONENT_CONTINUATION_REQUIRED' USING ERRCODE='23514';
+ END IF;
  IF v.model IN ('waived','unpaid') THEN
   IF v_total<>0 THEN RAISE EXCEPTION 'WAIVER_MUST_NOT_HAVE_PRICE' USING ERRCODE='23514'; END IF;
   RETURN;
@@ -14380,8 +14440,8 @@ BEGIN
    END IF;
   ELSE
    IF v.agreement_role<>'participant_charge' OR NEW.billing_account_id IS DISTINCT FROM
-    CASE WHEN NEW.session_id IS NULL THEN public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start)
-    ELSE public.ccp_coaching_selected_payer(NEW.teacher_id,NEW.session_id,NEW.student_id,v.id) END THEN
+    (CASE WHEN NEW.session_id IS NULL THEN public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start)
+    ELSE public.ccp_coaching_selected_payer(NEW.teacher_id,NEW.session_id,NEW.student_id,v.id) END) THEN
     RAISE EXCEPTION 'PARTICIPANT_PAYER_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
@@ -14439,7 +14499,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
 DECLARE sp public.session_participants%ROWTYPE; d public.participant_financial_decisions%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
  s public.teaching_sessions%ROWTYPE; f public.financial_obligations%ROWTYPE; r public.credit_redemptions%ROWTYPE;
- v_reversed boolean; v_returned boolean; v_redemption boolean; v_day date; v_closed date; v_active_count integer;
+ v_reversed boolean; v_returned boolean; v_redemption_count bigint; v_sum bigint; v_unit text; v_currency text; v_rule jsonb; v_part jsonb; v_day date; v_closed date; v_active_count integer;
 BEGIN
  SELECT * INTO sp FROM public.session_participants WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
  IF NOT FOUND THEN RAISE EXCEPTION 'FROZEN_PARTICIPANT_REQUIRED' USING ERRCODE='23503'; END IF;
@@ -14496,21 +14556,40 @@ BEGIN
     RAISE EXCEPTION 'PARTICIPANT_PERIOD_COVERAGE_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
-  SELECT * INTO r FROM public.credit_redemptions WHERE teacher_id=p_teacher AND decision_id=d.id;
-  v_redemption:=FOUND;
-  IF v_redemption<>(d.kind IN ('prepaid','prepaid_residual')) THEN
-   RAISE EXCEPTION 'PARTICIPANT_CREDIT_COVERAGE_MISMATCH' USING ERRCODE='23514';
-  END IF;
-  IF v_redemption THEN
-   SELECT EXISTS(SELECT 1 FROM public.credit_redemption_returns ret WHERE ret.teacher_id=p_teacher AND ret.redemption_id=r.id) INTO v_returned;
-   IF v_returned<>v_reversed THEN RAISE EXCEPTION 'PARTICIPANT_CREDIT_RETURN_REQUIRED' USING ERRCODE='23514'; END IF;
-   IF r.unit_kind='monetary_minor_unit' THEN
-    IF d.service_amount_minor IS NULL OR
-      (d.kind='prepaid' AND r.covered_amount_minor<>d.service_amount_minor) OR
-      (d.kind='prepaid_residual' AND (r.covered_amount_minor+f.amount_cents<>d.service_amount_minor OR f.currency<>r.currency)) THEN
-     RAISE EXCEPTION 'MONETARY_CREDIT_RESIDUAL_MISMATCH' USING ERRCODE='23514';
+  SELECT count(*),coalesce(sum(quantity),0),min(unit_kind::text),min(currency) INTO v_redemption_count,v_sum,v_unit,v_currency
+  FROM public.credit_redemptions WHERE teacher_id=p_teacher AND decision_id=d.id;
+  IF (v_redemption_count>0)<>(d.kind IN ('prepaid','prepaid_residual')) OR v_redemption_count>8
+   OR (v_redemption_count>1 AND jsonb_typeof(d.calculation_snapshot->'packagePortions') IS DISTINCT FROM 'array') THEN
+   RAISE EXCEPTION 'PARTICIPANT_CREDIT_COVERAGE_MISMATCH' USING ERRCODE='23514'; END IF;
+  IF v_redemption_count>0 THEN
+   IF jsonb_typeof(d.calculation_snapshot->'packagePortions')='array' AND
+     jsonb_array_length(d.calculation_snapshot->'packagePortions')<>v_redemption_count THEN
+    RAISE EXCEPTION 'PACKAGE_PORTION_EVIDENCE_MISMATCH' USING ERRCODE='23514'; END IF;
+   v_rule:=NULL;
+   FOR r IN SELECT * FROM public.credit_redemptions WHERE teacher_id=p_teacher AND decision_id=d.id ORDER BY package_id LOOP
+    SELECT EXISTS(SELECT 1 FROM public.credit_redemption_returns ret WHERE ret.teacher_id=p_teacher AND ret.redemption_id=r.id) INTO v_returned;
+    IF v_returned<>v_reversed THEN RAISE EXCEPTION 'PARTICIPANT_CREDIT_RETURN_REQUIRED' USING ERRCODE='23514'; END IF;
+    IF r.unit_kind::text<>v_unit OR r.currency<>v_currency OR r.currency IS DISTINCT FROM d.calculation_snapshot->>'currency' THEN
+     RAISE EXCEPTION 'INCOMPATIBLE_PACKAGE_COVERAGE_RULES' USING ERRCODE='23514'; END IF;
+    IF jsonb_typeof(d.calculation_snapshot->'packagePortions')='array' THEN
+     SELECT x INTO v_part FROM jsonb_array_elements(d.calculation_snapshot->'packagePortions') x WHERE x->>'packageId'=r.package_id::text;
+     IF NOT FOUND OR r.applied_rule_snapshot IS DISTINCT FROM v_part OR (v_part->>'quantity')::bigint IS DISTINCT FROM r.quantity
+      OR (v_part->>'requiredQuantity')::bigint IS DISTINCT FROM (d.calculation_snapshot->>'requiredQuantity')::bigint THEN
+      RAISE EXCEPTION 'PACKAGE_PORTION_EVIDENCE_MISMATCH' USING ERRCODE='23514'; END IF;
+     IF v_rule IS NULL THEN v_rule:=v_part->'coverageRule';
+     ELSIF v_unit<>'monetary_minor_unit' AND v_rule IS DISTINCT FROM v_part->'coverageRule' THEN
+      RAISE EXCEPTION 'INCOMPATIBLE_PACKAGE_COVERAGE_RULES' USING ERRCODE='23514'; END IF;
+    ELSIF r.applied_rule_snapshot IS DISTINCT FROM d.calculation_snapshot OR r.quantity IS DISTINCT FROM (d.calculation_snapshot->>'quantity')::bigint THEN
+     RAISE EXCEPTION 'PACKAGE_PORTION_EVIDENCE_MISMATCH' USING ERRCODE='23514';
     END IF;
-   ELSIF d.kind='prepaid_residual' THEN RAISE EXCEPTION 'NONMONETARY_CREDIT_NO_RESIDUAL' USING ERRCODE='23514';
+   END LOOP;
+   IF v_unit='monetary_minor_unit' THEN
+    IF d.service_amount_minor IS NULL OR
+      (d.kind='prepaid' AND v_sum<>d.service_amount_minor) OR
+      (d.kind='prepaid_residual' AND (v_sum+f.amount_cents<>d.service_amount_minor OR f.currency<>v_currency)) THEN
+     RAISE EXCEPTION 'MONETARY_CREDIT_RESIDUAL_MISMATCH' USING ERRCODE='23514'; END IF;
+   ELSIF d.kind='prepaid_residual' OR v_sum IS DISTINCT FROM (d.calculation_snapshot->>'requiredQuantity')::bigint THEN
+    RAISE EXCEPTION 'NONMONETARY_CREDIT_NO_RESIDUAL' USING ERRCODE='23514';
    END IF;
   END IF;
  END LOOP;
@@ -14655,7 +14734,10 @@ BEGIN
   v_quantity:=CASE WHEN p.block_rounding='round_up' THEN (v_minutes+p.block_minutes-1)/p.block_minutes ELSE v_minutes/p.block_minutes END;
  ELSE v_quantity:=p.deduction_quantity;
  END IF;
- IF NEW.quantity IS DISTINCT FROM v_quantity OR v_quantity IS NULL OR v_quantity<=0 THEN
+ IF v_quantity IS NULL OR v_quantity<=0 OR NEW.quantity>v_quantity OR
+  (jsonb_typeof(d.calculation_snapshot->'packagePortions') IS DISTINCT FROM 'array' AND NEW.quantity IS DISTINCT FROM v_quantity) OR
+  (jsonb_typeof(d.calculation_snapshot->'packagePortions')='array' AND p.unit_kind<>'monetary_minor_unit' AND
+   v_quantity IS DISTINCT FROM (d.calculation_snapshot->>'requiredQuantity')::bigint) THEN
   RAISE EXCEPTION 'CREDIT_DEDUCTION_QUANTITY_MISMATCH' USING ERRCODE='23514';
  END IF;
  -- Every consumed paid lot must have fully funded its original purchase.
@@ -14963,7 +15045,7 @@ SET search_path=pg_catalog,public,pg_temp AS $save_agreement$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; a public.compensation_agreements%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; c public.compensation_agreement_components%ROWTYPE;
  old_v public.compensation_agreement_versions%ROWTYPE; x jsonb; n integer:=0; parts jsonb:='[]'::jsonb;
- snapshot jsonb; closure_day date;
+ snapshot jsonb; closure_day date; previous public.compensation_agreement_components%ROWTYPE;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_revision IS NULL OR p_expected_revision<0 OR
   (p_agreement IS NULL)<>(p_expected_revision=0) OR p_workplace IS NULL OR p_role IS NULL OR p_payer_mode IS NULL
@@ -14983,11 +15065,12 @@ BEGIN
  END IF;
  FOR x IN SELECT value FROM jsonb_array_elements(p_components) LOOP
   IF jsonb_typeof(x)<>'object' OR (x-ARRAY['kind','role','eligibility','thresholdQuantity',
-   'extraAllQualifyingConfirmed','amountMinor','rateBasisPoints','revenueBasis','periodCadence','hourlyBasis'])<>'{}'::jsonb
+   'extraAllQualifyingConfirmed','amountMinor','rateBasisPoints','revenueBasis','periodCadence','hourlyBasis','previousComponentId'])<>'{}'::jsonb
    OR jsonb_typeof(x->'kind') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'role') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'eligibility') IS DISTINCT FROM 'string'
    OR jsonb_typeof(x->'extraAllQualifyingConfirmed') IS DISTINCT FROM 'boolean'
+   OR (x ? 'previousComponentId' AND jsonb_typeof(x->'previousComponentId') NOT IN ('null','string'))
    OR (x ? 'amountMinor' AND jsonb_typeof(x->'amountMinor') NOT IN ('null','number'))
    OR (x ? 'thresholdQuantity' AND jsonb_typeof(x->'thresholdQuantity') NOT IN ('null','number'))
    OR (x ? 'rateBasisPoints' AND jsonb_typeof(x->'rateBasisPoints') NOT IN ('null','number'))
@@ -15057,9 +15140,17 @@ BEGIN
    p_late_cancel,p_teacher_cancel,p_makeup,p_request,h) RETURNING * INTO v;
  FOR x IN SELECT value FROM jsonb_array_elements(p_components) LOOP
   n:=n+1;
-  INSERT INTO public.compensation_agreement_components(teacher_id,version_id,ordinal,kind,component_role,hourly_basis,eligibility,
+  previous:=NULL;
+  IF x->>'previousComponentId' IS NOT NULL THEN
+   SELECT cp.* INTO previous FROM public.compensation_agreement_components cp
+   JOIN public.compensation_agreement_versions pv ON pv.teacher_id=cp.teacher_id AND pv.id=cp.version_id
+   WHERE cp.teacher_id=t AND cp.id=(x->>'previousComponentId')::uuid AND pv.agreement_id=a.id
+    AND pv.effective_from<v.effective_from;
+   IF NOT FOUND THEN RAISE EXCEPTION 'COMPONENT_PREDECESSOR_NOT_OWNED_OR_EARLIER' USING ERRCODE='23514'; END IF;
+  END IF;
+  INSERT INTO public.compensation_agreement_components(teacher_id,version_id,component_key,previous_component_id,ordinal,kind,component_role,hourly_basis,eligibility,
    threshold_quantity,extra_all_qualifying_confirmed,amount_minor,rate_basis_points,revenue_basis,period_cadence)
-  VALUES(t,v.id,n,(x->>'kind')::public.coaching_component_kind,(x->>'role')::public.coaching_component_role,
+  VALUES(t,v.id,coalesce(previous.component_key,gen_random_uuid()),previous.id,n,(x->>'kind')::public.coaching_component_kind,(x->>'role')::public.coaching_component_role,
    (x->>'hourlyBasis')::public.coaching_hourly_basis,(x->>'eligibility')::public.coaching_component_eligibility,(x->>'thresholdQuantity')::integer,
    (x->>'extraAllQualifyingConfirmed')::boolean,(x->>'amountMinor')::bigint,(x->>'rateBasisPoints')::integer,
    (x->>'revenueBasis')::public.coaching_revenue_basis,(x->>'periodCadence')::public.coaching_period_cadence)
@@ -15415,7 +15506,7 @@ CREATE FUNCTION public.ccp_coaching_reverse_participant_settlement(
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $participant_return$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; d public.participant_financial_decisions%ROWTYPE;
- r public.credit_redemptions%ROWTYPE; f public.financial_reversals%ROWTYPE; net bigint;
+ r public.credit_redemptions%ROWTYPE; f public.financial_reversals%ROWTYPE; net bigint; returned uuid[]:='{}';
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_student IS NULL OR p_expected_decision IS NULL
   OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 3 AND 1000 THEN
@@ -15436,17 +15527,17 @@ BEGIN
   net:=public.ccp_coaching_net_obligation(t,d.obligation_id);
   IF net>0 THEN f:=public.ccp_coaching_append_reversal(t,'obligation_correction',d.obligation_id,net,p_reason,gen_random_uuid(),h); END IF;
  END IF;
- SELECT * INTO r FROM public.credit_redemptions WHERE teacher_id=t AND decision_id=d.id;
- IF FOUND THEN
+ FOR r IN SELECT * FROM public.credit_redemptions WHERE teacher_id=t AND decision_id=d.id ORDER BY package_id LOOP
   INSERT INTO public.credit_redemption_returns(redemption_id,teacher_id,request_id,request_hash,reason)
    VALUES(r.id,t,gen_random_uuid(),h,p_reason);
- END IF;
+  returned:=array_append(returned,r.id);
+ END LOOP;
  INSERT INTO public.participant_financial_decision_reversals(decision_id,teacher_id,reason,request_id)
   VALUES(d.id,t,p_reason,p_request);
  UPDATE public.session_participants SET current_financial_decision_id=NULL
   WHERE teacher_id=t AND session_id=p_session AND student_id=p_student AND current_financial_decision_id=d.id;
  RETURN public.ccp_coaching_finish_command('coaching.participant.reverse',p_request,h,
-  jsonb_build_object('decisionId',d.id,'returnedRedemptionId',r.id,'obligationReversalId',f.id));
+  jsonb_build_object('decisionId',d.id,'returnedRedemptionId',CASE WHEN cardinality(returned)=1 THEN returned[1] END,'returnedRedemptionIds',returned,'obligationReversalId',f.id));
 END;
 $participant_return$;
 
@@ -15464,6 +15555,7 @@ BEGIN
    NEW.version_id IS DISTINCT FROM public.ccp_coaching_effective_occurrence_agreement(NEW.teacher_id,NEW.session_id,NEW.student_id,NEW.role) THEN
   RAISE EXCEPTION 'FINANCIAL_TERMS_SNAPSHOT_MISMATCH' USING ERRCODE='23514';
  END IF;
+ IF public.ccp_coaching_threshold_history_fenced(s) THEN RAISE EXCEPTION 'THRESHOLD_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
  -- The payer is frozen with the selected immutable version, not resolved
  -- again when a charge or redemption is posted. Missing assignment is
  -- valid evidence and requires later explicit review.
@@ -15826,7 +15918,7 @@ CREATE FUNCTION public.ccp_coaching_calculate_occurrence(
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $occurrence$
 DECLARE s public.teaching_sessions%ROWTYPE; v public.compensation_agreement_versions%ROWTYPE;
  snap public.session_financial_terms_snapshots%ROWTYPE; c public.compensation_agreement_components%ROWTYPE;
- att public.session_attendance%ROWTYPE; earlier record; roster_count bigint; marked_count bigint;
+ att public.session_attendance%ROWTYPE; earlier record; historical_terms public.compensation_agreement_versions%ROWTYPE; historical_att public.session_attendance%ROWTYPE; eligible boolean; roster_count bigint; marked_count bigint;
  qualifying bigint; attended bigint; minutes bigint; prior_minutes bigint; prior_sessions bigint;
  remaining_minutes bigint; period_from date; selected uuid[]:=ARRAY[]::uuid[];
  payer uuid; amount numeric:=0; component_amount numeric; units bigint;
@@ -15901,39 +15993,49 @@ BEGIN
    WHEN 'contracted_duration' THEN s.duration_minutes
    ELSE minutes END; prior_minutes:=0; prior_sessions:=0; prior_evidence:='[]'::jsonb;
   IF c.eligibility IN ('after_period_minutes','after_period_sessions') THEN
-   -- Thresholds use qualifying earlier occurrences of this exact immutable
-   -- version in the workplace civil month. No guessed time or later rates.
+   -- Count the same stable component across rate versions using each
+   -- occurrence's pinned terms and reviewed financial date. Unknown
+   -- evidence blocks rather than silently resetting the threshold.
    FOR earlier IN
-    SELECT es.*,q.id AS terms_snapshot_id FROM public.teaching_sessions es
-    JOIN LATERAL (SELECT x.id,x.version_id FROM public.session_financial_terms_snapshots x
+    SELECT es.*,q.id AS terms_snapshot_id,q.version_id AS historical_version,q.service_on AS historical_day
+    FROM public.teaching_sessions es
+    LEFT JOIN LATERAL (SELECT x.id,x.version_id,x.service_on FROM public.session_financial_terms_snapshots x
       WHERE x.teacher_id=es.teacher_id AND x.session_id=es.id AND x.role=p_role
-        AND x.student_id IS NOT DISTINCT FROM p_student ORDER BY x.review_revision DESC LIMIT 1) q ON q.version_id=v.id
+        AND x.student_id IS NOT DISTINCT FROM p_student ORDER BY x.review_revision DESC LIMIT 1) q ON true
     WHERE es.teacher_id=p_teacher AND es.status IN ('completed','cancelled') AND es.id<>s.id
-     AND public.ccp_coaching_service_date(es) BETWEEN period_from AND snap.service_on
-     AND (es.starts_at,es.id)<(s.starts_at,s.id)
-    ORDER BY es.starts_at,es.id
+     AND es.workplace_id=s.workplace_id
+     AND coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date) BETWEEN period_from AND snap.service_on
+     AND (coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date),
+       coalesce(es.actual_starts_at,es.starts_at),es.id)<(snap.service_on,coalesce(s.actual_starts_at,s.starts_at),s.id)
+     AND (p_student IS NULL OR EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=es.id AND sp.student_id=p_student))
+     AND EXISTS(SELECT 1 FROM public.compensation_agreement_components hc WHERE hc.teacher_id=p_teacher
+       AND hc.component_key=c.component_key AND hc.version_id=coalesce(q.version_id,public.ccp_coaching_effective_occurrence_agreement(p_teacher,es.id,p_student,p_role)))
+    ORDER BY coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date),coalesce(es.actual_starts_at,es.starts_at),es.id
    LOOP
+    IF earlier.terms_snapshot_id IS NULL OR earlier.historical_version IS NULL OR
+     earlier.historical_day IS DISTINCT FROM public.ccp_coaching_service_date(jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier))) THEN
+     RAISE EXCEPTION 'THRESHOLD_REQUIRES_REVIEWED_HISTORICAL_TERMS' USING ERRCODE='23514'; END IF;
+    SELECT * INTO historical_terms FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=earlier.historical_version;
     IF p_role='coach_earning' THEN
      IF earlier.instructor_outcome_origin<>'teacher_observed' THEN
       RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_INSTRUCTOR_HISTORY' USING ERRCODE='23514'; END IF;
-     IF NOT ((earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND
-       ((earlier.instructor_outcome='worked' AND v.bill_instructor_work) OR
-        (earlier.instructor_outcome='available' AND v.bill_instructor_availability))) THEN CONTINUE; END IF;
+     eligible:=public.ccp_coaching_instructor_payable(historical_terms,jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier)));
     ELSE
-     IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
-      AND a.student_id=p_student AND a.status_origin='teacher_observed') THEN
+     SELECT * INTO historical_att FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=earlier.id AND student_id=p_student;
+     IF NOT FOUND OR historical_att.status_origin<>'teacher_observed' THEN
       RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_HISTORY' USING ERRCODE='23514'; END IF;
-     IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
-      AND a.student_id=p_student AND a.status IN ('present','late') AND (earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND v.bill_attended) THEN CONTINUE; END IF;
+     eligible:=public.ccp_coaching_billable_attendance(historical_terms,historical_att,jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier)));
     END IF;
+    prior_evidence:=prior_evidence||jsonb_build_array(jsonb_build_object('sessionId',earlier.id,'revision',earlier.updated_at,
+     'termsSnapshotId',earlier.terms_snapshot_id,'versionId',earlier.historical_version,'serviceOn',earlier.historical_day,
+     'eligible',eligible,'actualMinutes',earlier.actual_duration_minutes));
+    IF NOT eligible THEN CONTINUE; END IF;
     prior_sessions:=prior_sessions+1;
     IF c.eligibility='after_period_minutes' THEN
      IF earlier.actual_duration_minutes IS NULL OR earlier.actual_duration_origin NOT IN ('teacher_observed','teacher_confirmed_planned') THEN
       RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_DURATION' USING ERRCODE='23514'; END IF;
      prior_minutes:=prior_minutes+earlier.actual_duration_minutes;
     END IF;
-    prior_evidence:=prior_evidence||jsonb_build_array(jsonb_build_object('sessionId',earlier.id,'revision',earlier.updated_at,
-     'termsSnapshotId',earlier.terms_snapshot_id,'actualMinutes',earlier.actual_duration_minutes));
    END LOOP;
    IF c.eligibility='after_period_sessions' AND prior_sessions<c.threshold_quantity THEN CONTINUE; END IF;
    IF c.eligibility='after_period_minutes' THEN
@@ -15951,9 +16053,9 @@ BEGIN
    units:=1;component_amount:=c.amount_minor;
   END IF;
   amount:=amount+component_amount;
-  breakdown:=breakdown||jsonb_build_array(jsonb_build_object('componentId',c.id,'kind',c.kind,'eligibility',c.eligibility,
+  breakdown:=breakdown||jsonb_build_array(jsonb_build_object('componentId',c.id,'componentKey',c.component_key,'kind',c.kind,'eligibility',c.eligibility,
    'units',units,'hourlyBasis',c.hourly_basis,'rateMinor',c.amount_minor,'unroundedMinor',component_amount,'priorMinutes',prior_minutes,
-   'priorSessions',prior_sessions,'thresholdEvidence',prior_evidence));
+   'priorSessions',prior_sessions,'thresholdPeriodStart',CASE WHEN c.threshold_quantity IS NOT NULL THEN period_from END,'thresholdEvidence',prior_evidence));
  END LOOP;
  IF cardinality(selected)<>cardinality(p_selected_extras) THEN RAISE EXCEPTION 'INVALID_EXPLICIT_EXTRA_SELECTION' USING ERRCODE='23514'; END IF;
  IF round(amount)>1000000000 THEN RAISE EXCEPTION 'AMOUNT_OUT_OF_RANGE' USING ERRCODE='22023'; END IF;
@@ -16040,19 +16142,55 @@ BEGIN
 END;
 $post_occurrence$;
 
+-- source: occurrence-posting.sql:13
+CREATE FUNCTION public.ccp_coaching_threshold_history_fenced(p_session public.teaching_sessions)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $threshold_fence$
+ SELECT EXISTS(
+  SELECT 1 FROM public.financial_obligations f
+  JOIN public.compensation_agreement_versions v ON v.teacher_id=f.teacher_id AND v.id=f.agreement_version_id
+  JOIN public.compensation_agreements a ON a.teacher_id=v.teacher_id AND a.id=v.agreement_id
+  JOIN public.teaching_sessions later ON later.teacher_id=f.teacher_id AND later.id=f.session_id
+  CROSS JOIN LATERAL jsonb_array_elements(f.calculation_snapshot->'components') cp
+  WHERE f.teacher_id=(p_session).teacher_id AND f.workplace_id=(p_session).workplace_id AND f.session_id<>(p_session).id
+   AND cp->>'thresholdPeriodStart' IS NOT NULL AND public.ccp_coaching_net_obligation(f.teacher_id,f.id)>0
+   AND (
+    EXISTS(SELECT 1 FROM jsonb_array_elements(cp->'thresholdEvidence') evidence WHERE evidence->>'sessionId'=(p_session).id::text)
+    OR (
+     (a.exact_session_id IS NULL OR a.exact_session_id=(p_session).id)
+     AND (a.series_id IS NULL OR a.series_id=(p_session).source_series_id)
+     AND (a.group_id IS NULL OR a.group_id=(p_session).group_id)
+     AND (a.student_id IS NULL OR a.student_id=(p_session).student_id OR
+       EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=(p_session).teacher_id AND sp.session_id=(p_session).id AND sp.student_id=a.student_id))
+     AND coalesce(public.ccp_coaching_service_date(p_session),((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date)
+       BETWEEN (cp->>'thresholdPeriodStart')::date AND f.period_start
+     AND (coalesce(public.ccp_coaching_service_date(p_session),((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date),
+       coalesce((p_session).actual_starts_at,(p_session).starts_at),(p_session).id)
+      < (f.period_start,coalesce(later.actual_starts_at,later.starts_at),later.id)
+    )
+   )
+ )
+$threshold_fence$;
+
 -- source: coverage-posting.sql:1
--- Explicit single-package coverage; period inclusion and prepaid deduction
+-- Explicit compatible package coverage; period inclusion and prepaid deduction
 -- are not additional independent debts. Assemble after occurrence-posting.
 CREATE FUNCTION public.ccp_coaching_calculate_coverage(
  p_teacher uuid,p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,
- p_selected_extras uuid[],p_allow_residual boolean
+ p_selected_extras uuid[],p_allow_residual boolean,p_package_portions jsonb DEFAULT NULL,p_requested_quantity bigint DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $coverage$
 DECLARE calculation jsonb; s public.teaching_sessions%ROWTYPE; a public.session_attendance%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; p public.credit_packages%ROWTYPE; f public.financial_obligations%ROWTYPE;
  b record; day_on date; units bigint; due bigint; minutes integer; total bigint; residual bigint:=0;
- attended boolean; group_lesson boolean; account uuid;
+ attended boolean; group_lesson boolean; account uuid; required_units bigint;
 BEGIN
+ IF p_package_portions IS NOT NULL AND p_package_portions<>'null'::jsonb THEN
+  IF p_package IS NOT NULL OR p_period_obligation IS NOT NULL OR p_requested_quantity IS NOT NULL THEN
+   RAISE EXCEPTION 'EXPLICIT_COVERAGE_SOURCE_REQUIRED' USING ERRCODE='22023'; END IF;
+  RETURN public.ccp_coaching_calculate_package_portions(p_teacher,p_session,p_student,p_selected_extras,p_allow_residual,p_package_portions);
+ END IF;
+ IF p_requested_quantity IS NOT NULL AND (p_package IS NULL OR p_requested_quantity NOT BETWEEN 1 AND 1000000000) THEN
+  RAISE EXCEPTION 'INVALID_PACKAGE_PORTION_QUANTITY' USING ERRCODE='22023'; END IF;
  IF p_student IS NULL OR p_allow_residual IS NULL OR num_nonnulls(p_package,p_period_obligation)<>1 THEN
   RAISE EXCEPTION 'EXPLICIT_COVERAGE_SOURCE_REQUIRED' USING ERRCODE='22023'; END IF;
  calculation:=public.ccp_coaching_calculate_occurrence(p_teacher,p_session,p_student,'participant_charge',p_selected_extras);
@@ -16104,54 +16242,105 @@ BEGIN
  END IF;
  IF p.unit_kind='monetary_minor_unit' THEN
   IF total<=0 THEN RAISE EXCEPTION 'MONETARY_CREDIT_REQUIRES_PRICE' USING ERRCODE='23514'; END IF;
-  units:=least(total,b.spendable_quantity);
+  units:=coalesce(p_requested_quantity,least(total,b.spendable_quantity));
+  IF units>total THEN RAISE EXCEPTION 'PACKAGE_PORTION_EXCEEDS_SERVICE' USING ERRCODE='23514'; END IF;
   residual:=total-units;
-  IF residual>0 AND NOT p_allow_residual THEN RAISE EXCEPTION 'RESIDUAL_CHARGE_REQUIRES_APPROVAL' USING ERRCODE='23514'; END IF;
+  IF residual>0 AND NOT p_allow_residual AND p_requested_quantity IS NULL THEN RAISE EXCEPTION 'RESIDUAL_CHARGE_REQUIRES_APPROVAL' USING ERRCODE='23514'; END IF;
  ELSIF NOT attended THEN units:=p.cancellation_deduction_quantity;
  ELSIF p.unit_kind='duration_block' THEN
   IF p.block_rounding='exact' AND mod(minutes,p.block_minutes)<>0 THEN RAISE EXCEPTION 'CREDIT_DURATION_BLOCK_MISMATCH' USING ERRCODE='23514'; END IF;
   units:=CASE WHEN p.block_rounding='round_up' THEN (minutes+p.block_minutes-1)/p.block_minutes ELSE minutes/p.block_minutes END;
  ELSE units:=p.deduction_quantity;
  END IF;
+ required_units:=CASE WHEN p.unit_kind='monetary_minor_unit' THEN total ELSE units END;
+ IF p_requested_quantity IS NOT NULL THEN
+  IF required_units IS NULL OR p_requested_quantity>required_units THEN RAISE EXCEPTION 'PACKAGE_PORTION_EXCEEDS_SERVICE' USING ERRCODE='23514'; END IF;
+  units:=p_requested_quantity;
+ END IF;
  IF units IS NULL OR units<=0 OR units>b.spendable_quantity THEN RAISE EXCEPTION 'INSUFFICIENT_ELIGIBLE_CREDIT_UNITS' USING ERRCODE='23514'; END IF;
  RETURN calculation||jsonb_build_object('coverage',CASE WHEN residual>0 THEN 'prepaid_residual' ELSE 'prepaid' END,
   'packageId',p.id,'unitKind',p.unit_kind,'quantity',units,'balance',b.quantity_remaining,'spendable',b.spendable_quantity,
   'expiry',b.effective_expires_on,'accountId',account,'durationBasisMinutes',minutes,
+  'requiredQuantity',required_units,'coverageRule',jsonb_build_object('unitKind',p.unit_kind,'deductionQuantity',p.deduction_quantity,
+   'blockMinutes',p.block_minutes,'rounding',p.block_rounding,'durationBasis',p.duration_basis,
+   'requiredDurationMinutes',p.required_duration_minutes,'cancellationQuantity',p.cancellation_deduction_quantity,
+   'attended',attended,'durationBasisMinutes',minutes),
   'coveredMinor',CASE WHEN p.unit_kind='monetary_minor_unit' THEN units END,'residualMinor',residual);
 END;
 $coverage$;
 
 -- source: coverage-posting.sql:2
+-- Split a service across at most eight explicitly selected eligible
+-- packages. Monetary parts reconcile in minor units; nonmonetary parts
+-- require the exact same coverage rule and sum to the full service units.
+CREATE FUNCTION public.ccp_coaching_calculate_package_portions(
+ p_teacher uuid,p_session uuid,p_student uuid,p_selected_extras uuid[],p_allow_residual boolean,p_portions jsonb
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $package_portions$
+DECLARE x jsonb; selected jsonb; result jsonb; parts jsonb:='[]'::jsonb; seen uuid[]:='{}';
+ pkg uuid; qty bigint; total bigint:=0; required bigint; typ text; rule jsonb; amount bigint; residual bigint;
+BEGIN
+ IF p_student IS NULL OR p_allow_residual IS NULL OR jsonb_typeof(p_portions) IS DISTINCT FROM 'array'
+  OR jsonb_array_length(p_portions) NOT BETWEEN 2 AND 8 THEN RAISE EXCEPTION 'INVALID_PACKAGE_PORTIONS' USING ERRCODE='22023'; END IF;
+ FOR x IN SELECT value FROM jsonb_array_elements(p_portions) ORDER BY value->>'packageId' LOOP
+  IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR (x-ARRAY['packageId','quantity'])<>'{}'::jsonb
+   OR jsonb_typeof(x->'packageId') IS DISTINCT FROM 'string' OR jsonb_typeof(x->'quantity') IS DISTINCT FROM 'number'
+   OR (x->>'quantity')::numeric<>trunc((x->>'quantity')::numeric) THEN RAISE EXCEPTION 'INVALID_PACKAGE_PORTION' USING ERRCODE='22023'; END IF;
+  pkg:=(x->>'packageId')::uuid;qty:=(x->>'quantity')::bigint;
+  IF pkg=ANY(seen) OR qty NOT BETWEEN 1 AND 1000000000 THEN RAISE EXCEPTION 'INVALID_PACKAGE_PORTION' USING ERRCODE='22023'; END IF;
+  seen:=array_append(seen,pkg);
+  selected:=public.ccp_coaching_calculate_coverage(p_teacher,p_session,p_student,pkg,NULL,p_selected_extras,p_allow_residual,NULL,qty);
+  IF result IS NULL THEN
+   result:=selected;typ:=selected->>'unitKind';required:=(selected->>'requiredQuantity')::bigint;rule:=selected->'coverageRule';
+   amount:=(selected->>'amountMinor')::bigint;
+  ELSIF selected->>'unitKind'<>typ OR (selected->>'requiredQuantity')::bigint<>required
+   OR (typ<>'monetary_minor_unit' AND selected->'coverageRule' IS DISTINCT FROM rule) THEN
+   RAISE EXCEPTION 'INCOMPATIBLE_PACKAGE_COVERAGE_RULES' USING ERRCODE='23514'; END IF;
+  total:=total+qty;
+  parts:=parts||jsonb_build_array(selected);
+ END LOOP;
+ IF total>required OR (typ<>'monetary_minor_unit' AND (total<>required OR p_allow_residual)) THEN
+  RAISE EXCEPTION 'PACKAGE_PORTIONS_DO_NOT_COVER_EXACT_SERVICE' USING ERRCODE='23514'; END IF;
+ residual:=CASE WHEN typ='monetary_minor_unit' THEN amount-total ELSE 0 END;
+ IF residual>0 AND NOT p_allow_residual THEN RAISE EXCEPTION 'RESIDUAL_CHARGE_REQUIRES_APPROVAL' USING ERRCODE='23514'; END IF;
+ RETURN (result-ARRAY['packageId','quantity','balance','spendable','expiry','coverageRule','requiredQuantity','durationBasisMinutes'])
+   ||jsonb_build_object('coverage',CASE WHEN residual>0 THEN 'prepaid_residual' ELSE 'prepaid' END,
+    'packagePortions',parts,'requiredQuantity',required,'quantity',total,
+    'coveredMinor',CASE WHEN typ='monetary_minor_unit' THEN total END,'residualMinor',residual);
+END;
+$package_portions$;
+
+-- source: coverage-posting.sql:4
 CREATE FUNCTION public.ccp_coaching_preview_coverage(
- p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,p_selected_extras uuid[],p_allow_residual boolean
+ p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,p_selected_extras uuid[],p_allow_residual boolean,p_package_portions jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $preview_coverage$
 DECLARE result jsonb;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
- result:=public.ccp_coaching_calculate_coverage(auth.uid(),p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual);
+ result:=public.ccp_coaching_calculate_coverage(auth.uid(),p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual,p_package_portions);
  RETURN result||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(result));
 END;
 $preview_coverage$;
 
--- source: coverage-posting.sql:3
+-- source: coverage-posting.sql:5
 CREATE FUNCTION public.ccp_coaching_commit_coverage(
  p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,p_selected_extras uuid[],
- p_allow_residual boolean,p_expected_hash text,p_request uuid,p_confirmed boolean
+ p_allow_residual boolean,p_expected_hash text,p_request uuid,p_confirmed boolean,p_package_portions jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $commit_coverage$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; calculation jsonb; f public.financial_obligations%ROWTYPE;
  d public.participant_financial_decisions%ROWTYPE; r public.credit_redemptions%ROWTYPE;
  amount bigint; total bigint; version_id uuid; day_on date; account uuid;
- origin public.financial_obligations%ROWTYPE; k text; obligation_kind public.coaching_obligation_kind;
+ origin public.financial_obligations%ROWTYPE; k text; obligation_kind public.coaching_obligation_kind; part jsonb; redemptions jsonb:='[]'::jsonb;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' THEN
   RAISE EXCEPTION 'COVERAGE_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'student',p_student,'package',p_package,
-  'periodObligation',p_period_obligation,'extras',p_selected_extras,'allowResidual',p_allow_residual,'preview',p_expected_hash));
+  'periodObligation',p_period_obligation,'extras',p_selected_extras,'allowResidual',p_allow_residual,'preview',p_expected_hash,'packagePortions',p_package_portions));
  prior:=public.ccp_coaching_begin_command('coaching.coverage.commit',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- calculation:=public.ccp_coaching_calculate_coverage(t,p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual);
+ calculation:=public.ccp_coaching_calculate_coverage(t,p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual,p_package_portions);
  IF public.ccp_coaching_command_hash(calculation)<>p_expected_hash THEN RAISE EXCEPTION 'STALE_COVERAGE_PREVIEW' USING ERRCODE='23514'; END IF;
  IF EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=t AND session_id=p_session AND student_id=p_student AND current_financial_decision_id IS NOT NULL) THEN
   RAISE EXCEPTION 'PARTICIPANT_ALREADY_SETTLED' USING ERRCODE='23514'; END IF;
@@ -16176,16 +16365,20 @@ BEGIN
   service_amount_minor,obligation_id,included_period_obligation_id,request_id,request_hash,calculation_snapshot)
  VALUES(t,p_session,p_student,version_id,(calculation->>'coverage')::public.coaching_settlement_kind,
   nullif(total,0),f.id,p_period_obligation,p_request,h,calculation) RETURNING * INTO d;
- IF p_package IS NOT NULL THEN
-  INSERT INTO public.credit_redemptions(teacher_id,package_id,decision_id,session_id,student_id,unit_kind,currency,
-   quantity,covered_amount_minor,applied_rule_snapshot,request_id,request_hash)
-  VALUES(t,p_package,d.id,p_session,p_student,(calculation->>'unitKind')::public.coaching_credit_unit,calculation->>'currency',
-   (calculation->>'quantity')::bigint,(calculation->>'coveredMinor')::bigint,calculation,p_request,h) RETURNING * INTO r;
-  PERFORM public.ccp_coaching_debit_credit_lots(t,p_package,r.quantity,r.id,NULL,true,false);
+ IF p_package IS NOT NULL OR jsonb_typeof(calculation->'packagePortions')='array' THEN
+  FOR part IN SELECT value FROM jsonb_array_elements(coalesce(calculation->'packagePortions',jsonb_build_array(calculation))) LOOP
+   INSERT INTO public.credit_redemptions(teacher_id,package_id,decision_id,session_id,student_id,unit_kind,currency,
+    quantity,covered_amount_minor,applied_rule_snapshot,request_id,request_hash)
+   VALUES(t,(part->>'packageId')::uuid,d.id,p_session,p_student,(part->>'unitKind')::public.coaching_credit_unit,part->>'currency',
+    (part->>'quantity')::bigint,CASE WHEN part->>'unitKind'='monetary_minor_unit' THEN (part->>'quantity')::bigint END,
+    part,CASE WHEN p_package IS NOT NULL THEN p_request ELSE gen_random_uuid() END,h) RETURNING * INTO r;
+   PERFORM public.ccp_coaching_debit_credit_lots(t,r.package_id,r.quantity,r.id,NULL,true,false);
+   redemptions:=redemptions||jsonb_build_array(to_jsonb(r));
+  END LOOP;
  END IF;
  UPDATE public.session_participants SET current_financial_decision_id=d.id WHERE teacher_id=t AND session_id=p_session AND student_id=p_student;
  RETURN public.ccp_coaching_finish_command('coaching.coverage.commit',p_request,h,
-  jsonb_build_object('decision',to_jsonb(d),'redemption',CASE WHEN r.id IS NOT NULL THEN to_jsonb(r) END,
+  jsonb_build_object('decision',to_jsonb(d),'redemption',CASE WHEN jsonb_array_length(redemptions)=1 THEN redemptions->0 END,'redemptions',redemptions,
    'residualObligation',CASE WHEN f.id IS NOT NULL THEN to_jsonb(f) END));
 END;
 $commit_coverage$;
@@ -17616,11 +17809,34 @@ END;
 $line_immutable$;
 
 -- source: invoice-documents.sql:10
+-- Rendering evidence is explicit and excludes provider credentials, email
+-- addresses and unrelated teacher settings. A delivered claim refers to
+-- the immutable approved revision, never to the mutable current balance.
+CREATE FUNCTION public.ccp_coaching_invoice_render_payload(p_teacher uuid,p_invoice uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public SET TimeZone='UTC' AS $render_payload$
+ SELECT coalesce(
+  (SELECT r.render_payload FROM public.invoice_delivery_claims c JOIN public.invoice_document_revisions r
+    ON r.teacher_id=c.teacher_id AND r.invoice_id=c.invoice_id AND r.revision=c.document_revision AND r.snapshot_hash=c.document_hash
+    WHERE c.teacher_id=i.teacher_id AND c.invoice_id=i.id AND c.state='delivered'),
+  jsonb_build_object('format',1,'businessName',coalesce(s.business_name,''),'familyName',b.display_name,
+   'locale',CASE WHEN c.preferred_locale IN ('en','he','ru') THEN c.preferred_locale ELSE 'en' END,
+   'issueOn',(statement_timestamp() AT TIME ZONE coalesce(s.timezone,'America/Chicago'))::date,
+   'currency',i.currency,'currencyExponent',public.ccp_currency_exponent(i.currency),
+   'paymentInstructions',coalesce(s.payment_instructions,''),'paymentProvider',coalesce(s.payment_provider,'manual'),
+   'paymentQrCode',CASE WHEN coalesce(s.payment_provider,'manual')='manual' THEN s.payment_qr_code END))
+ FROM public.invoices i JOIN public.billing_accounts b ON b.teacher_id=i.teacher_id AND b.id=i.billing_account_id
+ LEFT JOIN public.contacts c ON c.teacher_id=b.teacher_id AND c.id=b.contact_id
+ LEFT JOIN public.teacher_settings s ON s.teacher_id=i.teacher_id
+ WHERE i.teacher_id=p_teacher AND i.id=p_invoice
+$render_payload$;
+
+-- source: invoice-documents.sql:12
 CREATE FUNCTION public.ccp_coaching_invoice_snapshot(p_teacher uuid,p_invoice uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public SET TimeZone='UTC' AS $invoice_snapshot$
  SELECT jsonb_build_object('format',1,'invoiceId',i.id,'accountId',i.billing_account_id,'currency',i.currency,
   'periodStart',i.period_start,'periodEnd',i.period_end,'status',i.document_status,'revision',i.revision,'notes',i.notes,
   'sentAt',i.sent_at,'voidedAt',i.voided_at,'balance',to_jsonb(b),
+  'renderHash',public.ccp_coaching_command_hash(public.ccp_coaching_invoice_render_payload(i.teacher_id,i.id)),
   'pendingSources',coalesce((SELECT jsonb_agg(jsonb_build_object('lineId',d.id,'sourceKey',d.source_key,
    'recipe',d.recipe,'calculation',d.calculation,'previewHash',d.source_hash,'displayMinor',d.display_amount_minor)
    ORDER BY d.sort_order,d.id) FROM public.invoice_draft_sources d WHERE d.teacher_id=i.teacher_id AND d.invoice_id=i.id AND d.released_at IS NULL),'[]'::jsonb),
@@ -17638,22 +17854,25 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,pu
  WHERE i.teacher_id=p_teacher AND i.id=p_invoice
 $invoice_snapshot$;
 
--- source: invoice-documents.sql:11
+-- source: invoice-documents.sql:13
 CREATE FUNCTION public.ccp_coaching_capture_invoice_revision(p_teacher uuid,p_invoice uuid,p_request uuid)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $capture_invoice$
-DECLARE snap jsonb; saved uuid;
+DECLARE snap jsonb; saved uuid; render jsonb;
 BEGIN
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  snap:=public.ccp_coaching_invoice_snapshot(p_teacher,p_invoice);
  IF snap IS NULL THEN RAISE EXCEPTION 'INVOICE_NOT_OWNED' USING ERRCODE='42501'; END IF;
- INSERT INTO public.invoice_document_revisions(teacher_id,invoice_id,revision,document_status,snapshot,snapshot_hash,request_id)
- VALUES(p_teacher,p_invoice,(snap->>'revision')::bigint,snap->>'status',snap,public.ccp_coaching_command_hash(snap),p_request)
+ render:=public.ccp_coaching_invoice_render_payload(p_teacher,p_invoice);
+ IF public.ccp_coaching_command_hash(render) IS DISTINCT FROM snap->>'renderHash' THEN
+  RAISE EXCEPTION 'INVOICE_RENDER_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ INSERT INTO public.invoice_document_revisions(teacher_id,invoice_id,revision,document_status,snapshot,snapshot_hash,render_payload,request_id)
+ VALUES(p_teacher,p_invoice,(snap->>'revision')::bigint,snap->>'status',snap,public.ccp_coaching_command_hash(snap),render,p_request)
  RETURNING id INTO saved;
  RETURN saved;
 END;
 $capture_invoice$;
 
--- source: invoice-documents.sql:12
+-- source: invoice-documents.sql:14
 CREATE FUNCTION public.ccp_coaching_preview_invoice(p_invoice uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $invoice_preview$
 DECLARE snap jsonb;
@@ -17665,7 +17884,7 @@ BEGIN
 END;
 $invoice_preview$;
 
--- source: invoice-documents.sql:13
+-- source: invoice-documents.sql:15
 CREATE FUNCTION public.ccp_coaching_revise_invoice(
  p_invoice uuid,p_expected_hash text,p_obligations uuid[],p_notes text,p_request uuid,p_confirmed boolean
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $revise_invoice$
@@ -17706,7 +17925,7 @@ BEGIN
 END;
 $revise_invoice$;
 
--- source: invoice-documents.sql:14
+-- source: invoice-documents.sql:16
 -- Approve delivery of the reviewed document and exact current balances.
 -- The trusted transport claim rechecks the recipient and only verified
 -- completion sets sent_at. Approval itself remains private.
@@ -21024,7 +21243,7 @@ BEGIN
  typ:=p_recipe->>'kind';
  IF typ IN ('occurrence','coverage') THEN
   IF (p_recipe-CASE WHEN typ='occurrence' THEN ARRAY['kind','sessionId','studentId','role','selectedExtras']
-   ELSE ARRAY['kind','sessionId','studentId','packageId','periodObligationId','selectedExtras','allowResidual'] END)<>'{}'::jsonb
+   ELSE ARRAY['kind','sessionId','studentId','packageId','periodObligationId','selectedExtras','allowResidual','packagePortions'] END)<>'{}'::jsonb
    OR jsonb_typeof(p_recipe->'selectedExtras') IS DISTINCT FROM 'array' THEN
    RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
   sid:=(p_recipe->>'sessionId')::uuid;learner:=(p_recipe->>'studentId')::uuid;
@@ -21040,7 +21259,7 @@ BEGIN
    IF jsonb_typeof(p_recipe->'allowResidual') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
    role:='participant_charge';
    calc:=public.ccp_coaching_calculate_coverage(p_teacher,sid,learner,(p_recipe->>'packageId')::uuid,
-    (p_recipe->>'periodObligationId')::uuid,extras,(p_recipe->>'allowResidual')::boolean);
+    (p_recipe->>'periodObligationId')::uuid,extras,(p_recipe->>'allowResidual')::boolean,p_recipe->'packagePortions');
    amount:=(calc->>'residualMinor')::bigint;
   END IF;
   first_on:=(calc->>'serviceOn')::date;last_on:=first_on;
@@ -21164,7 +21383,7 @@ BEGIN
       (recipe->>'role')::public.coaching_agreement_role,extras,d.source_hash,gen_random_uuid(),true);
    WHEN 'coverage' THEN
     result:=public.ccp_coaching_commit_coverage((recipe->>'sessionId')::uuid,(recipe->>'studentId')::uuid,
-      (recipe->>'packageId')::uuid,(recipe->>'periodObligationId')::uuid,extras,(recipe->>'allowResidual')::boolean,d.source_hash,gen_random_uuid(),true);
+      (recipe->>'packageId')::uuid,(recipe->>'periodObligationId')::uuid,extras,(recipe->>'allowResidual')::boolean,d.source_hash,gen_random_uuid(),true,recipe->'packagePortions');
     result:=jsonb_build_object('obligation',result->'residualObligation');
    WHEN 'period' THEN
     result:=public.ccp_coaching_post_period((recipe->>'versionId')::uuid,(recipe->>'studentId')::uuid,
@@ -21244,8 +21463,8 @@ BEGIN
    public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
   RAISE EXCEPTION 'DELIVERY_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
  END IF;
- IF (to_jsonb(NEW)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference'])
-  IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference'])
+ IF (to_jsonb(NEW)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256'])
+  IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256'])
   OR NOT ((OLD.state='approved' AND NEW.state IN ('sending','superseded'))
     OR (OLD.state='sending' AND NEW.state IN ('delivered','failed','uncertain'))
     OR (OLD.state='uncertain' AND NEW.state IN ('delivered','failed')))
@@ -21361,7 +21580,7 @@ $claim_delivery$;
 -- Only verified transport evidence changes the invoice's sent timestamp.
 -- An unknown transport outcome must remain fenced, never retry blindly.
 CREATE FUNCTION public.ccp_coaching_resolve_invoice_delivery(
- p_teacher uuid,p_claim uuid,p_attempt uuid,p_outcome text,p_transport_reference text
+ p_teacher uuid,p_claim uuid,p_attempt uuid,p_outcome text,p_transport_reference text,p_pdf_sha256 text DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $resolve_delivery$
 DECLARE claim public.invoice_delivery_claims%ROWTYPE; inv public.invoices%ROWTYPE; result jsonb;
 BEGIN
@@ -21369,14 +21588,15 @@ BEGIN
   RAISE EXCEPTION 'TRUSTED_DELIVERY_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
  IF p_outcome IS NULL OR p_outcome NOT IN ('delivered','failed','uncertain')
   OR (p_outcome='delivered' AND (p_transport_reference IS NULL OR length(btrim(p_transport_reference)) NOT BETWEEN 1 AND 240))
-  OR (p_outcome<>'delivered' AND p_transport_reference IS NOT NULL) THEN RAISE EXCEPTION 'INVALID_DELIVERY_EVIDENCE' USING ERRCODE='22023'; END IF;
+  OR (p_outcome='delivered' AND (p_pdf_sha256 IS NULL OR p_pdf_sha256 !~ '^[0-9a-f]{64}$'))
+  OR (p_outcome<>'delivered' AND (p_transport_reference IS NOT NULL OR p_pdf_sha256 IS NOT NULL)) THEN RAISE EXCEPTION 'INVALID_DELIVERY_EVIDENCE' USING ERRCODE='22023'; END IF;
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  SELECT * INTO claim FROM public.invoice_delivery_claims WHERE teacher_id=p_teacher AND id=p_claim AND attempt_id=p_attempt;
  IF NOT FOUND THEN RAISE EXCEPTION 'DELIVERY_ATTEMPT_NOT_FOUND' USING ERRCODE='42501'; END IF;
- IF claim.state=p_outcome AND claim.transport_reference IS NOT DISTINCT FROM p_transport_reference THEN
+ IF claim.state=p_outcome AND claim.transport_reference IS NOT DISTINCT FROM p_transport_reference AND claim.pdf_sha256 IS NOT DISTINCT FROM p_pdf_sha256 THEN
   RETURN jsonb_build_object('claimId',claim.id,'state',claim.state,'replayed',true); END IF;
  IF claim.state NOT IN ('sending','uncertain') THEN RAISE EXCEPTION 'DELIVERY_ALREADY_RESOLVED' USING ERRCODE='23514'; END IF;
- UPDATE public.invoice_delivery_claims SET state=p_outcome,transport_reference=p_transport_reference,
+ UPDATE public.invoice_delivery_claims SET state=p_outcome,transport_reference=p_transport_reference,pdf_sha256=p_pdf_sha256,
   resolved_at=CASE WHEN p_outcome<>'uncertain' THEN clock_timestamp() END WHERE teacher_id=p_teacher AND id=p_claim;
  IF p_outcome='delivered' THEN
   UPDATE public.invoices SET document_status='sent',sent_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp()
@@ -21423,6 +21643,12 @@ CREATE TRIGGER ccp_lesson_slots_updated_at
  EXECUTE FUNCTION public.update_updated_at();
 
 -- === canonical tenant guards ===
+
+-- source: relations.sql:2
+REVOKE ALL ON FUNCTION public.ccp_currency_exponent(text) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: relations.sql:3
+GRANT EXECUTE ON FUNCTION public.ccp_currency_exponent(text) TO authenticated,service_role;
 
 -- source: guards.sql:2
 REVOKE ALL ON FUNCTION public.ccp_coaching_lock_owner(uuid) FROM PUBLIC,anon,authenticated,service_role;
@@ -22203,20 +22429,26 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coac
 -- source: occurrence-posting.sql:12
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean) TO authenticated;
 
--- source: coverage-posting.sql:4
-REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_coverage(uuid,uuid,uuid,uuid,uuid,uuid[],boolean) FROM PUBLIC,anon,authenticated,service_role;
+-- source: occurrence-posting.sql:14
+REVOKE ALL ON FUNCTION public.ccp_coaching_threshold_history_fenced(public.teaching_sessions) FROM PUBLIC,anon,authenticated,service_role;
 
--- source: coverage-posting.sql:5
-REVOKE ALL ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean) FROM PUBLIC,anon,authenticated,service_role;
+-- source: coverage-posting.sql:3
+REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_package_portions(uuid,uuid,uuid,uuid[],boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: coverage-posting.sql:6
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_coverage(uuid,uuid,uuid,uuid,uuid,uuid[],boolean,jsonb,bigint) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: coverage-posting.sql:7
-REVOKE ALL ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: coverage-posting.sql:8
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,jsonb) TO authenticated;
+
+-- source: coverage-posting.sql:9
+REVOKE ALL ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: coverage-posting.sql:10
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean,jsonb) TO authenticated;
 
 -- source: period-slices.sql:2
 REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_fixed_period_slices(uuid,uuid,uuid,uuid,date,date,jsonb)
@@ -22444,31 +22676,34 @@ CREATE TRIGGER coaching_invoice_revision_immutable BEFORE UPDATE OR DELETE ON pu
 CREATE TRIGGER coaching_invoice_line_immutable BEFORE UPDATE OR DELETE ON public.invoice_items
  FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_invoice_line_immutable();
 
--- source: invoice-documents.sql:15
-REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_line_immutable() FROM PUBLIC,anon,authenticated,service_role;
-
--- source: invoice-documents.sql:16
-REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_snapshot(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+-- source: invoice-documents.sql:11
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_render_payload(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: invoice-documents.sql:17
-REVOKE ALL ON FUNCTION public.ccp_coaching_capture_invoice_revision(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_line_immutable() FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: invoice-documents.sql:18
-REVOKE ALL ON FUNCTION public.ccp_coaching_preview_invoice(uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_snapshot(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: invoice-documents.sql:19
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_invoice(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_capture_invoice_revision(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: invoice-documents.sql:20
-REVOKE ALL ON FUNCTION public.ccp_coaching_revise_invoice(uuid,text,uuid[],text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_invoice(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: invoice-documents.sql:21
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_revise_invoice(uuid,text,uuid[],text,uuid,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_invoice(uuid) TO authenticated;
 
 -- source: invoice-documents.sql:22
-REVOKE ALL ON FUNCTION public.ccp_coaching_issue_invoice(uuid,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_revise_invoice(uuid,text,uuid[],text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: invoice-documents.sql:23
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_revise_invoice(uuid,text,uuid[],text,uuid,boolean) TO authenticated;
+
+-- source: invoice-documents.sql:24
+REVOKE ALL ON FUNCTION public.ccp_coaching_issue_invoice(uuid,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-documents.sql:25
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_issue_invoice(uuid,text,uuid,boolean) TO authenticated;
 
 -- source: teaching-corrections.sql:2
@@ -23032,10 +23267,10 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid) TO service_role;
 
 -- source: invoice-delivery.sql:25
-REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text,text) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: invoice-delivery.sql:26
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text,text) TO service_role;
 
 -- source: invoice-delivery.sql:28
 REVOKE ALL ON FUNCTION public.ccp_coaching_review_invoice_delivery(uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;

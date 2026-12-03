@@ -58,7 +58,7 @@ EXTRA_RETIRED = {
     "ccp_invoice_generation_receipt", "ccp_invoice_regeneration_receipt",
     "ccp_finance_earning_summary", "ccp_finance_period_end_actuals",
 }
-EARLY_FUNCTIONS = {"ccp_coaching_location_valid", "ccp_coaching_duration_default_valid"}
+EARLY_FUNCTIONS = {"ccp_coaching_location_valid", "ccp_coaching_duration_default_valid", "ccp_currency_exponent"}
 
 def sha(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

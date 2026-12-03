@@ -43,7 +43,7 @@ CREATE FUNCTION public.ccp_coaching_calculate_occurrence(
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $occurrence$
 DECLARE s public.teaching_sessions%ROWTYPE; v public.compensation_agreement_versions%ROWTYPE;
  snap public.session_financial_terms_snapshots%ROWTYPE; c public.compensation_agreement_components%ROWTYPE;
- att public.session_attendance%ROWTYPE; earlier record; roster_count bigint; marked_count bigint;
+ att public.session_attendance%ROWTYPE; earlier record; historical_terms public.compensation_agreement_versions%ROWTYPE; historical_att public.session_attendance%ROWTYPE; eligible boolean; roster_count bigint; marked_count bigint;
  qualifying bigint; attended bigint; minutes bigint; prior_minutes bigint; prior_sessions bigint;
  remaining_minutes bigint; period_from date; selected uuid[]:=ARRAY[]::uuid[];
  payer uuid; amount numeric:=0; component_amount numeric; units bigint;
@@ -118,39 +118,49 @@ BEGIN
    WHEN 'contracted_duration' THEN s.duration_minutes
    ELSE minutes END; prior_minutes:=0; prior_sessions:=0; prior_evidence:='[]'::jsonb;
   IF c.eligibility IN ('after_period_minutes','after_period_sessions') THEN
-   -- Thresholds use qualifying earlier occurrences of this exact immutable
-   -- version in the workplace civil month. No guessed time or later rates.
+   -- Count the same stable component across rate versions using each
+   -- occurrence's pinned terms and reviewed financial date. Unknown
+   -- evidence blocks rather than silently resetting the threshold.
    FOR earlier IN
-    SELECT es.*,q.id AS terms_snapshot_id FROM public.teaching_sessions es
-    JOIN LATERAL (SELECT x.id,x.version_id FROM public.session_financial_terms_snapshots x
+    SELECT es.*,q.id AS terms_snapshot_id,q.version_id AS historical_version,q.service_on AS historical_day
+    FROM public.teaching_sessions es
+    LEFT JOIN LATERAL (SELECT x.id,x.version_id,x.service_on FROM public.session_financial_terms_snapshots x
       WHERE x.teacher_id=es.teacher_id AND x.session_id=es.id AND x.role=p_role
-        AND x.student_id IS NOT DISTINCT FROM p_student ORDER BY x.review_revision DESC LIMIT 1) q ON q.version_id=v.id
+        AND x.student_id IS NOT DISTINCT FROM p_student ORDER BY x.review_revision DESC LIMIT 1) q ON true
     WHERE es.teacher_id=p_teacher AND es.status IN ('completed','cancelled') AND es.id<>s.id
-     AND public.ccp_coaching_service_date(es) BETWEEN period_from AND snap.service_on
-     AND (es.starts_at,es.id)<(s.starts_at,s.id)
-    ORDER BY es.starts_at,es.id
+     AND es.workplace_id=s.workplace_id
+     AND coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date) BETWEEN period_from AND snap.service_on
+     AND (coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date),
+       coalesce(es.actual_starts_at,es.starts_at),es.id)<(snap.service_on,coalesce(s.actual_starts_at,s.starts_at),s.id)
+     AND (p_student IS NULL OR EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=es.id AND sp.student_id=p_student))
+     AND EXISTS(SELECT 1 FROM public.compensation_agreement_components hc WHERE hc.teacher_id=p_teacher
+       AND hc.component_key=c.component_key AND hc.version_id=coalesce(q.version_id,public.ccp_coaching_effective_occurrence_agreement(p_teacher,es.id,p_student,p_role)))
+    ORDER BY coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date),coalesce(es.actual_starts_at,es.starts_at),es.id
    LOOP
+    IF earlier.terms_snapshot_id IS NULL OR earlier.historical_version IS NULL OR
+     earlier.historical_day IS DISTINCT FROM public.ccp_coaching_service_date(jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier))) THEN
+     RAISE EXCEPTION 'THRESHOLD_REQUIRES_REVIEWED_HISTORICAL_TERMS' USING ERRCODE='23514'; END IF;
+    SELECT * INTO historical_terms FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=earlier.historical_version;
     IF p_role='coach_earning' THEN
      IF earlier.instructor_outcome_origin<>'teacher_observed' THEN
       RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_INSTRUCTOR_HISTORY' USING ERRCODE='23514'; END IF;
-     IF NOT ((earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND
-       ((earlier.instructor_outcome='worked' AND v.bill_instructor_work) OR
-        (earlier.instructor_outcome='available' AND v.bill_instructor_availability))) THEN CONTINUE; END IF;
+     eligible:=public.ccp_coaching_instructor_payable(historical_terms,jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier)));
     ELSE
-     IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
-      AND a.student_id=p_student AND a.status_origin='teacher_observed') THEN
+     SELECT * INTO historical_att FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=earlier.id AND student_id=p_student;
+     IF NOT FOUND OR historical_att.status_origin<>'teacher_observed' THEN
       RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_HISTORY' USING ERRCODE='23514'; END IF;
-     IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
-      AND a.student_id=p_student AND a.status IN ('present','late') AND (earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND v.bill_attended) THEN CONTINUE; END IF;
+     eligible:=public.ccp_coaching_billable_attendance(historical_terms,historical_att,jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier)));
     END IF;
+    prior_evidence:=prior_evidence||jsonb_build_array(jsonb_build_object('sessionId',earlier.id,'revision',earlier.updated_at,
+     'termsSnapshotId',earlier.terms_snapshot_id,'versionId',earlier.historical_version,'serviceOn',earlier.historical_day,
+     'eligible',eligible,'actualMinutes',earlier.actual_duration_minutes));
+    IF NOT eligible THEN CONTINUE; END IF;
     prior_sessions:=prior_sessions+1;
     IF c.eligibility='after_period_minutes' THEN
      IF earlier.actual_duration_minutes IS NULL OR earlier.actual_duration_origin NOT IN ('teacher_observed','teacher_confirmed_planned') THEN
       RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_DURATION' USING ERRCODE='23514'; END IF;
      prior_minutes:=prior_minutes+earlier.actual_duration_minutes;
     END IF;
-    prior_evidence:=prior_evidence||jsonb_build_array(jsonb_build_object('sessionId',earlier.id,'revision',earlier.updated_at,
-     'termsSnapshotId',earlier.terms_snapshot_id,'actualMinutes',earlier.actual_duration_minutes));
    END LOOP;
    IF c.eligibility='after_period_sessions' AND prior_sessions<c.threshold_quantity THEN CONTINUE; END IF;
    IF c.eligibility='after_period_minutes' THEN
@@ -168,9 +178,9 @@ BEGIN
    units:=1;component_amount:=c.amount_minor;
   END IF;
   amount:=amount+component_amount;
-  breakdown:=breakdown||jsonb_build_array(jsonb_build_object('componentId',c.id,'kind',c.kind,'eligibility',c.eligibility,
+  breakdown:=breakdown||jsonb_build_array(jsonb_build_object('componentId',c.id,'componentKey',c.component_key,'kind',c.kind,'eligibility',c.eligibility,
    'units',units,'hourlyBasis',c.hourly_basis,'rateMinor',c.amount_minor,'unroundedMinor',component_amount,'priorMinutes',prior_minutes,
-   'priorSessions',prior_sessions,'thresholdEvidence',prior_evidence));
+   'priorSessions',prior_sessions,'thresholdPeriodStart',CASE WHEN c.threshold_quantity IS NOT NULL THEN period_from END,'thresholdEvidence',prior_evidence));
  END LOOP;
  IF cardinality(selected)<>cardinality(p_selected_extras) THEN RAISE EXCEPTION 'INVALID_EXPLICIT_EXTRA_SELECTION' USING ERRCODE='23514'; END IF;
  IF round(amount)>1000000000 THEN RAISE EXCEPTION 'AMOUNT_OUT_OF_RANGE' USING ERRCODE='22023'; END IF;
@@ -261,3 +271,32 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.c
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[]) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean) TO authenticated;
+
+CREATE FUNCTION public.ccp_coaching_threshold_history_fenced(p_session public.teaching_sessions)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $threshold_fence$
+ SELECT EXISTS(
+  SELECT 1 FROM public.financial_obligations f
+  JOIN public.compensation_agreement_versions v ON v.teacher_id=f.teacher_id AND v.id=f.agreement_version_id
+  JOIN public.compensation_agreements a ON a.teacher_id=v.teacher_id AND a.id=v.agreement_id
+  JOIN public.teaching_sessions later ON later.teacher_id=f.teacher_id AND later.id=f.session_id
+  CROSS JOIN LATERAL jsonb_array_elements(f.calculation_snapshot->'components') cp
+  WHERE f.teacher_id=(p_session).teacher_id AND f.workplace_id=(p_session).workplace_id AND f.session_id<>(p_session).id
+   AND cp->>'thresholdPeriodStart' IS NOT NULL AND public.ccp_coaching_net_obligation(f.teacher_id,f.id)>0
+   AND (
+    EXISTS(SELECT 1 FROM jsonb_array_elements(cp->'thresholdEvidence') evidence WHERE evidence->>'sessionId'=(p_session).id::text)
+    OR (
+     (a.exact_session_id IS NULL OR a.exact_session_id=(p_session).id)
+     AND (a.series_id IS NULL OR a.series_id=(p_session).source_series_id)
+     AND (a.group_id IS NULL OR a.group_id=(p_session).group_id)
+     AND (a.student_id IS NULL OR a.student_id=(p_session).student_id OR
+       EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=(p_session).teacher_id AND sp.session_id=(p_session).id AND sp.student_id=a.student_id))
+     AND coalesce(public.ccp_coaching_service_date(p_session),((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date)
+       BETWEEN (cp->>'thresholdPeriodStart')::date AND f.period_start
+     AND (coalesce(public.ccp_coaching_service_date(p_session),((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date),
+       coalesce((p_session).actual_starts_at,(p_session).starts_at),(p_session).id)
+      < (f.period_start,coalesce(later.actual_starts_at,later.starts_at),later.id)
+    )
+   )
+ )
+$threshold_fence$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_threshold_history_fenced(public.teaching_sessions) FROM PUBLIC,anon,authenticated,service_role;

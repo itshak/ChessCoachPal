@@ -11,8 +11,8 @@ type Options={workplaces:(Choice&{currency:string;timezone:string})[];students:(
  groups:(Choice&{workplace_id:string})[];accounts:{id:string;display_name:string}[];
  series:{id:string;workplace_id:string;student_id:string|null;group_id:string|null;start_time:string;start_date:string}[];
  sessions:{id:string;workplace_id:string;title:string;starts_at:string;local_timezone:string;status:string;current_decision_id:string|null;extras:{id:string;kind:string;amountMinor:number|null}[]}[];periodObligations:{id:string;workplace_id:string;period_start:string;period_end:string;currency:string;amount_minor:number}[]};
-type Component={kind:string;role:string;eligibility:string;amountMinor:number|null;hourlyBasis:string|null;periodCadence:string|null;revenueBasis:string|null;rateBasisPoints:number|null;thresholdQuantity:number|null;extraAllQualifyingConfirmed:boolean};
-type Version={id:string;revision:number;model:string;payer_mode:string;billing_account_id:string|null;currency:string;effective_from:string;effective_to:string|null;closedOn:string|null;period_start:string|null;period_end:string|null;terms_note:string;credit_selection_policy:string|null;bill_attended:boolean;bill_no_show:boolean;bill_timely_student_cancel:boolean;bill_late_student_cancel:boolean;bill_teacher_cancel:boolean;bill_makeup:boolean;components:{id:string;kind:string;component_role:string;eligibility:string;amount_minor:number|null;hourly_basis:string|null;period_cadence:string|null;revenue_basis:string|null;rate_basis_points:number|null;threshold_quantity:number|null;extra_all_qualifying_confirmed:boolean}[]};
+type Component={previousComponentId?:string|null;kind:string;role:string;eligibility:string;amountMinor:number|null;hourlyBasis:string|null;periodCadence:string|null;revenueBasis:string|null;rateBasisPoints:number|null;thresholdQuantity:number|null;extraAllQualifyingConfirmed:boolean};
+type Version={id:string;revision:number;model:string;payer_mode:string;billing_account_id:string|null;currency:string;effective_from:string;effective_to:string|null;closedOn:string|null;period_start:string|null;period_end:string|null;terms_note:string;credit_selection_policy:string|null;bill_instructor_work:boolean;bill_instructor_availability:boolean;bill_attended:boolean;bill_no_show:boolean;bill_timely_student_cancel:boolean;bill_late_student_cancel:boolean;bill_teacher_cancel:boolean;bill_makeup:boolean;components:{id:string;kind:string;component_role:string;eligibility:string;amount_minor:number|null;hourly_basis:string|null;period_cadence:string|null;revenue_basis:string|null;rate_basis_points:number|null;threshold_quantity:number|null;extra_all_qualifying_confirmed:boolean}[]};
 type Agreement={id:string;workplaceId:string;studentId:string|null;groupId:string|null;seriesId:string|null;sessionId:string|null;role:string;revision:number;status:string;versions:Version[]};
 type Package={packageId:string;studentId:string;workplaceId:string;billingAccountId:string;currency:string;unitKind:string;lessonScope:string;originalQuantity:number;remainingQuantity:number;fundedQuantity:number;purchaseDueMinor:number;allocatedFundingMinor:number;startsOn:string;expiresOn:string|null;studentArchived:boolean;fundingPolicy:string;fundingAllocations:{id:string;paymentId:string;netMinor:number;provenance:string}[]};
 type Page<T>={total:number;offset:number;limit:number}&T;
@@ -79,6 +79,7 @@ export function NativeAgreementEditor({initialWorkplaceId}:{initialWorkplaceId?:
  const [role,setRole]=useState("coach_earning"),[model,setModel]=useState("coach_compensation"),[payer,setPayer]=useState("coach_counterparty"),[account,setAccount]=useState("");
  const [from,setFrom]=useState(""),[to,setTo]=useState(""),[periodStart,setPeriodStart]=useState(""),[periodEnd,setPeriodEnd]=useState("");
  const [note,setNote]=useState(""),[creditPolicy,setCreditPolicy]=useState("explicit"),[attended,setAttended]=useState(true),[flags,setFlags]=useState(noCancel),[components,setComponents]=useState<Component[]>([newComponent()]);
+ const [instructorPolicy,setInstructorPolicy]=useState({worked:true,availability:false});
  const [loading,setLoading]=useState(true);const generation=useRef(0);
  async function refresh(){
   const gen=++generation.current;setLoading(true);
@@ -96,7 +97,8 @@ export function NativeAgreementEditor({initialWorkplaceId}:{initialWorkplaceId?:
   setEditing(a);setWorkplace(a.workplaceId);setStudent(a.studentId??"");setGroup(a.groupId??"");setSeries(a.seriesId??"");setSession(a.sessionId??"");
   setRole(a.role);setModel(v.model);setPayer(v.payer_mode);setAccount(v.billing_account_id??"");setFrom("");setTo("");setPeriodStart(v.period_start??"");setPeriodEnd(v.period_end??"");
   setNote(v.terms_note);setCreditPolicy(v.credit_selection_policy??"explicit");setAttended(v.bill_attended);setFlags({noShow:v.bill_no_show,timelyCancel:v.bill_timely_student_cancel,lateCancel:v.bill_late_student_cancel,teacherCancel:v.bill_teacher_cancel,makeup:v.bill_makeup});
-  setComponents(v.components.map(c=>({kind:c.kind,role:c.component_role,eligibility:c.eligibility,amountMinor:c.amount_minor,hourlyBasis:c.hourly_basis,periodCadence:c.period_cadence,revenueBasis:c.revenue_basis,rateBasisPoints:c.rate_basis_points,thresholdQuantity:c.threshold_quantity,extraAllQualifyingConfirmed:c.extra_all_qualifying_confirmed})));
+  setInstructorPolicy({worked:v.bill_instructor_work,availability:v.bill_instructor_availability});
+  setComponents(v.components.map(c=>({previousComponentId:c.id,kind:c.kind,role:c.component_role,eligibility:c.eligibility,amountMinor:c.amount_minor,hourlyBasis:c.hourly_basis,periodCadence:c.period_cadence,revenueBasis:c.revenue_basis,rateBasisPoints:c.rate_basis_points,thresholdQuantity:c.threshold_quantity,extraAllQualifyingConfirmed:c.extra_all_qualifying_confirmed})));
   setClosePrevious("");
  }
  function changeRole(value:string){setRole(value);setModel(value==="coach_earning"?"coach_compensation":"per_lesson");setPayer(value==="coach_earning"?"coach_counterparty":"assignment");setComponents([newComponent()]);}
@@ -106,12 +108,12 @@ export function NativeAgreementEditor({initialWorkplaceId}:{initialWorkplaceId?:
  function editPart(i:number,patch:Partial<Component>){setComponents(old=>old.map((c,j)=>i===j?{...c,...patch}:c));}
  async function save(e:FormEvent){
   e.preventDefault();if(!wp)return;
-  const parts=free?[]:components.map(c=>({...c,amountMinor:c.kind==="revenue_share"?null:c.amountMinor,
+  const parts=free?[]:components.map(c=>({...c,previousComponentId:editing?c.previousComponentId??null:null,amountMinor:c.kind==="revenue_share"?null:c.amountMinor,
    rateBasisPoints:c.kind==="revenue_share"?c.rateBasisPoints:null,revenueBasis:c.kind==="revenue_share"?c.revenueBasis:null,
    hourlyBasis:c.kind==="hourly"?c.hourlyBasis:null,periodCadence:["fixed_period","fixed_course","revenue_share"].includes(c.kind)?c.periodCadence:null,
    thresholdQuantity:c.eligibility.startsWith("after_period")?c.thresholdQuantity:null,extraAllQualifyingConfirmed:c.role==="extra"&&c.eligibility==="all_qualifying"&&c.extraAllQualifyingConfirmed}));
   const payload={agreementId:editing?.id??null,expectedRevision:editing?.revision??0,workplaceId:workplace,studentId:student||null,groupId:group||null,seriesId:series||null,sessionId:session||null,role,model,payerMode:free?"none":payer,
-   billingAccountId:free||payer==="assignment"?null:account||null,currency:wp.currency,from,to:to||null,periodStart:periodStart||null,periodEnd:periodEnd||null,note,creditPolicy:model==="prepaid"?creditPolicy:null,attended,...flags,components:parts,closePrevious:closePrevious||null};
+   billingAccountId:free||payer==="assignment"?null:account||null,currency:wp.currency,from,to:to||null,periodStart:periodStart||null,periodEnd:periodEnd||null,note,creditPolicy:model==="prepaid"?creditPolicy:null,attended,...flags,instructorPolicy,components:parts,closePrevious:closePrevious||null};
   if(await cmd.submit("agreement.saveVersion",payload,t("confirmAgreement",{role:role.replaceAll("_"," "),model:model.replaceAll("_"," "),date:from,currency:wp.currency,parts:parts.length}),refresh)){setEditing(null);setClosePrevious("");setFrom("");}
  }
  return <section className={panel}><h2 className="text-lg font-semibold">{t("agreements")}</h2><p className="text-sm text-muted">{t("agreementIntro")}</p>
@@ -146,6 +148,7 @@ export function NativeAgreementEditor({initialWorkplaceId}:{initialWorkplaceId?:
  {editing&&<Select label={t("closePrevious")} value={closePrevious} onChange={setClosePrevious} choices={[nullChoice,...editing.versions.filter(v=>!v.closedOn).map(v=>choice(v.id,"v"+v.revision+" · "+v.effective_from))]}/>}
  </div>
  {!free&&<fieldset className="space-y-3"><legend>{t("components")}</legend>{components.map((c,i)=><div key={i} className="border border-border rounded-lg p-3 grid sm:grid-cols-2 gap-2">
+ {editing&&<Select label={t("continueComponent")} value={c.previousComponentId??""} onChange={v=>editPart(i,{previousComponentId:v||null})} choices={[choice("",t("newComponentStream")),...editing.versions.flatMap(v=>v.components.map(p=>choice(p.id,"v"+v.revision+" · "+p.kind+" · "+p.id)))]}/>}
  <Select label={t("kind")} value={c.kind} onChange={v=>editPart(i,{kind:v,hourlyBasis:v==="hourly"?role==="coach_earning"?"instructor_actual":"participant_actual":null,periodCadence:["fixed_period","revenue_share"].includes(v)?"calendar_month":v==="fixed_course"?"contract_period":null,revenueBasis:v==="revenue_share"?"allocated_native_receipts":null})} choices={options(["hourly","per_session","per_student","fixed_period","fixed_course","revenue_share","travel_fee"])}/>
  <Select label={t("role")} value={c.role} onChange={v=>editPart(i,{role:v,extraAllQualifyingConfirmed:false})} choices={options(["standalone","base","extra"])}/>
  <Select label={t("eligibility")} value={c.eligibility} onChange={v=>editPart(i,{eligibility:v,extraAllQualifyingConfirmed:false})} choices={options(["all_qualifying","teacher_selected","after_period_minutes","after_period_sessions"])}/>
@@ -156,6 +159,7 @@ export function NativeAgreementEditor({initialWorkplaceId}:{initialWorkplaceId?:
  {c.role==="extra"&&c.eligibility==="all_qualifying"&&<label className="flex items-center gap-2"><ArkInput type="checkbox" checked={c.extraAllQualifyingConfirmed} onChange={e=>editPart(i,{extraAllQualifyingConfirmed:e.target.checked})}/>{t("allExtra")}</label>}
  <ArkButton type="button" onClick={()=>setComponents(old=>old.filter((_,j)=>j!==i))}>{t("remove")}</ArkButton></div>)}
  <ArkButton type="button" disabled={components.length>=12} onClick={()=>setComponents(old=>[...old,newComponent()])}>{t("addComponent")}</ArkButton></fieldset>}
+ {role==="coach_earning"&&<fieldset className="space-y-2"><label className="flex gap-2"><ArkInput type="checkbox" checked={instructorPolicy.worked} onChange={e=>setInstructorPolicy(p=>({...p,worked:e.target.checked}))}/>{t("instructorWork")}</label><label className="flex gap-2"><ArkInput type="checkbox" checked={instructorPolicy.availability} onChange={e=>setInstructorPolicy(p=>({...p,availability:e.target.checked}))}/>{t("instructorAvailability")}</label></fieldset>}
  <Flags value={flags} change={setFlags}><label className="flex gap-2"><ArkInput type="checkbox" checked={attended} onChange={e=>setAttended(e.target.checked)}/>{t("attended")}</label></Flags>
  <label className="block text-sm">{t("note")}<ArkTextarea className={field} value={note} maxLength={5000} onChange={e=>setNote(e.target.value)}/></label>
  <ArkButton className={primary} disabled={cmd.busy||loading||!wp}>{t("review")}</ArkButton></form></section>;
@@ -165,8 +169,11 @@ function ParticipantSettlement({studentId,catalog,packages,refresh}:{studentId:s
  const t=useTranslations("nativeTerms"),cmd=useReviewedCommand(),apiError=useLocalizedApiError();
  const [sessionId,setSessionId]=useState(""),[operation,setOperation]=useState("package"),[sourceId,setSourceId]=useState(""),[extras,setExtras]=useState<string[]>([]),[residual,setResidual]=useState(false),[reason,setReason]=useState("");
  const [review,setReview]=useState<{signature:string;result:Record<string,unknown> & {previewHash:string}}|null>(null);
+ const [portions,setPortions]=useState([{packageId:"",quantity:1},{packageId:"",quantity:1}]);
  const session=catalog.sessions.find(x=>x.id===sessionId);
- const coverage={sessionId,studentId,packageId:operation==="package"?sourceId:null,periodObligationId:operation==="period"?sourceId:null,selectedExtras:[...extras].sort(),allowResidual:operation==="package"&&residual};
+ const packageChoices=[nullChoice,...packages.filter(p=>p.workplaceId===session?.workplace_id&&!p.studentArchived).map(p=>choice(p.packageId,p.unitKind+" · "+p.fundedQuantity+" · "+p.packageId))];
+ const portionsValid=portions.every(p=>p.packageId&&Number.isSafeInteger(p.quantity)&&p.quantity>0)&&new Set(portions.map(p=>p.packageId)).size===portions.length;
+ const coverage={sessionId,studentId,packageId:operation==="package"?sourceId:null,periodObligationId:operation==="period"?sourceId:null,selectedExtras:[...extras].sort(),allowResidual:(operation==="package"||operation==="packages")&&residual,packagePortions:operation==="packages"?portions:null};
  const terms={sessionId,studentId,role:"participant_charge"};
  const input=operation==="terms"?terms:coverage,signature=JSON.stringify([operation,input]);
  const active=review?.signature===signature?review.result:null;
@@ -185,19 +192,21 @@ function ParticipantSettlement({studentId,catalog,packages,refresh}:{studentId:s
   if(await cmd.submit(operation==="terms"?"terms.commit":"coverage.commit",{...input,expectedHash:active.previewHash,...(operation==="terms"?{reason}:{})},t("confirmCoverage"),refresh))setReview(null);
  }
  return <form className="space-y-3 border-t border-border pt-4" onSubmit={save}><h3 className="font-semibold">{t("settlement")}</h3><p className="text-sm text-muted">{t("settlementIntro")}</p><Result error={cmd.error} notice={cmd.notice}/>
- <Select required label={t("session")} value={sessionId} onChange={v=>{setSessionId(v);setSourceId("");setExtras([]);setReview(null);}} choices={[nullChoice,...catalog.sessions.map(s=>choice(s.id,s.title+" · "+new Date(s.starts_at).toLocaleString(undefined,{timeZone:s.local_timezone})))]}/>
- <Select label={t("kind")} value={operation} onChange={v=>{setOperation(v);setSourceId("");setExtras([]);setResidual(false);setReview(null);}} choices={options(["package","period","terms","reverse"])}/>
+ <Select required label={t("session")} value={sessionId} onChange={v=>{setSessionId(v);setSourceId("");setExtras([]);setPortions([{packageId:"",quantity:1},{packageId:"",quantity:1}]);setReview(null);}} choices={[nullChoice,...catalog.sessions.map(s=>choice(s.id,s.title+" · "+new Date(s.starts_at).toLocaleString(undefined,{timeZone:s.local_timezone})))]}/>
+ <Select label={t("kind")} value={operation} onChange={v=>{setOperation(v);setSourceId("");setExtras([]);setResidual(false);setReview(null);}} choices={[...options(["package","period","terms","reverse"]),choice("packages",t("multiplePackages"))]}/>
  {session?.current_decision_id&&<p className="text-sm">{t("currentDecision")}: {session.current_decision_id}</p>}
  {operation==="package"&&<Select required label={t("packages")} value={sourceId} onChange={setSourceId} choices={[nullChoice,...packages.filter(p=>p.workplaceId===session?.workplace_id).map(p=>choice(p.packageId,p.unitKind+" · "+p.fundedQuantity+" · "+p.packageId))]}/>}
+ {operation==="packages"&&<fieldset className="space-y-2"><legend>{t("multiplePackages")}</legend>{portions.map((p,i)=><div key={i} className="grid sm:grid-cols-3 gap-2"><Select required label={t("packagePortion")} value={p.packageId} onChange={v=>setPortions(old=>old.map((x,j)=>i===j?{...x,packageId:v}:x))} choices={packageChoices}/><Input required label={t("quantity")} type="number" min={1} max={1000000000} value={p.quantity} onChange={v=>setPortions(old=>old.map((x,j)=>i===j?{...x,quantity:Number(v)}:x))}/><ArkButton type="button" disabled={portions.length<=2} onClick={()=>setPortions(old=>old.filter((_,j)=>i!==j))}>{t("remove")}</ArkButton></div>)}<ArkButton type="button" disabled={portions.length>=8} onClick={()=>setPortions(old=>[...old,{packageId:"",quantity:1}])}>{t("addPackagePortion")}</ArkButton></fieldset>}
  {operation==="period"&&<Select required label={t("periodStart")} value={sourceId} onChange={setSourceId} choices={[nullChoice,...catalog.periodObligations.filter(p=>p.workplace_id===session?.workplace_id).map(p=>choice(p.id,p.period_start+" – "+p.period_end+" · "+formatMoney(p.amount_minor,p.currency)+" · "+p.id))]}/>}
- {(operation==="package"||operation==="period")&&session?.extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><ArkInput type="checkbox" checked={extras.includes(x.id)} onChange={e=>setExtras(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.kind} · {x.amountMinor??"—"}</label>)}
- {operation==="package"&&<label className="flex items-center gap-2"><ArkInput type="checkbox" checked={residual} onChange={e=>setResidual(e.target.checked)}/>{t("allowResidual")}</label>}
+ {(operation==="package"||operation==="packages"||operation==="period")&&session?.extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><ArkInput type="checkbox" checked={extras.includes(x.id)} onChange={e=>setExtras(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.kind} · {x.amountMinor??"—"}</label>)}
+ {(operation==="package"||operation==="packages")&&<label className="flex items-center gap-2"><ArkInput type="checkbox" checked={residual} onChange={e=>setResidual(e.target.checked)}/>{t("allowResidual")}</label>}
  {(operation==="terms"||operation==="reverse")&&<label className="block text-sm">{t("reason")}<ArkTextarea className={field} value={reason} required minLength={8} maxLength={1000} onChange={e=>setReason(e.target.value)}/></label>}
  {active&&<div className="rounded-lg border border-border p-3 space-y-1 text-sm"><strong>{t("reviewed")}</strong>
  {operation==="terms"?<><p>{t("previousVersion")}: {String(active.previousVersionId??"—")}</p><p>{t("newVersion")}: {String(active.nextVersionId??"—")}</p><p>{t("payer")}: {catalog.accounts.find(a=>a.id===active.nextPayer)?.display_name??String(active.nextPayer??"—")}</p></>:<>
  <p>{t("quantity")}: {String(active.quantity??"—")} {String(active.unitKind??"")}</p><p>{t("minorAmount")}: {formatMoney(Number(active.amountMinor??0),String(active.currency))}</p><p>{t("residual")}: {formatMoney(Number(active.residualMinor??0),String(active.currency))}</p>
+ {operation==="packages"&&portions.map(p=><p key={p.packageId}>{t("packagePortion")}: {p.packageId} · {p.quantity}</p>)}
  <p>{t("payer")}: {catalog.accounts.find(a=>a.id===active.accountId)?.display_name??String(active.accountId??"—")}</p></>}</div>}
- <ArkButton className={primary} disabled={cmd.busy||!session||operation==="reverse"&&!session.current_decision_id||(operation==="package"||operation==="period")&&!sourceId}>{active||operation==="reverse"?t("review"):t("preview")}</ArkButton></form>;
+ <ArkButton className={primary} disabled={cmd.busy||!session||operation==="reverse"&&!session.current_decision_id||(operation==="package"||operation==="period")&&!sourceId||operation==="packages"&&!portionsValid}>{active||operation==="reverse"?t("review"):t("preview")}</ArkButton></form>;
 }
 
 export function NativeCreditEditor({studentId,archived=false}:{studentId:string;archived?:boolean}){

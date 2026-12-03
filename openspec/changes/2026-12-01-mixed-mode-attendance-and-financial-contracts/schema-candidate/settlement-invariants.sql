@@ -128,8 +128,8 @@ BEGIN
    END IF;
   ELSE
    IF v.agreement_role<>'participant_charge' OR NEW.billing_account_id IS DISTINCT FROM
-    CASE WHEN NEW.session_id IS NULL THEN public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start)
-    ELSE public.ccp_coaching_selected_payer(NEW.teacher_id,NEW.session_id,NEW.student_id,v.id) END THEN
+    (CASE WHEN NEW.session_id IS NULL THEN public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start)
+    ELSE public.ccp_coaching_selected_payer(NEW.teacher_id,NEW.session_id,NEW.student_id,v.id) END) THEN
     RAISE EXCEPTION 'PARTICIPANT_PAYER_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
@@ -188,7 +188,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
 DECLARE sp public.session_participants%ROWTYPE; d public.participant_financial_decisions%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
  s public.teaching_sessions%ROWTYPE; f public.financial_obligations%ROWTYPE; r public.credit_redemptions%ROWTYPE;
- v_reversed boolean; v_returned boolean; v_redemption boolean; v_day date; v_closed date; v_active_count integer;
+ v_reversed boolean; v_returned boolean; v_redemption_count bigint; v_sum bigint; v_unit text; v_currency text; v_rule jsonb; v_part jsonb; v_day date; v_closed date; v_active_count integer;
 BEGIN
  SELECT * INTO sp FROM public.session_participants WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
  IF NOT FOUND THEN RAISE EXCEPTION 'FROZEN_PARTICIPANT_REQUIRED' USING ERRCODE='23503'; END IF;
@@ -245,21 +245,40 @@ BEGIN
     RAISE EXCEPTION 'PARTICIPANT_PERIOD_COVERAGE_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
-  SELECT * INTO r FROM public.credit_redemptions WHERE teacher_id=p_teacher AND decision_id=d.id;
-  v_redemption:=FOUND;
-  IF v_redemption<>(d.kind IN ('prepaid','prepaid_residual')) THEN
-   RAISE EXCEPTION 'PARTICIPANT_CREDIT_COVERAGE_MISMATCH' USING ERRCODE='23514';
-  END IF;
-  IF v_redemption THEN
-   SELECT EXISTS(SELECT 1 FROM public.credit_redemption_returns ret WHERE ret.teacher_id=p_teacher AND ret.redemption_id=r.id) INTO v_returned;
-   IF v_returned<>v_reversed THEN RAISE EXCEPTION 'PARTICIPANT_CREDIT_RETURN_REQUIRED' USING ERRCODE='23514'; END IF;
-   IF r.unit_kind='monetary_minor_unit' THEN
-    IF d.service_amount_minor IS NULL OR
-      (d.kind='prepaid' AND r.covered_amount_minor<>d.service_amount_minor) OR
-      (d.kind='prepaid_residual' AND (r.covered_amount_minor+f.amount_cents<>d.service_amount_minor OR f.currency<>r.currency)) THEN
-     RAISE EXCEPTION 'MONETARY_CREDIT_RESIDUAL_MISMATCH' USING ERRCODE='23514';
+  SELECT count(*),coalesce(sum(quantity),0),min(unit_kind::text),min(currency) INTO v_redemption_count,v_sum,v_unit,v_currency
+  FROM public.credit_redemptions WHERE teacher_id=p_teacher AND decision_id=d.id;
+  IF (v_redemption_count>0)<>(d.kind IN ('prepaid','prepaid_residual')) OR v_redemption_count>8
+   OR (v_redemption_count>1 AND jsonb_typeof(d.calculation_snapshot->'packagePortions') IS DISTINCT FROM 'array') THEN
+   RAISE EXCEPTION 'PARTICIPANT_CREDIT_COVERAGE_MISMATCH' USING ERRCODE='23514'; END IF;
+  IF v_redemption_count>0 THEN
+   IF jsonb_typeof(d.calculation_snapshot->'packagePortions')='array' AND
+     jsonb_array_length(d.calculation_snapshot->'packagePortions')<>v_redemption_count THEN
+    RAISE EXCEPTION 'PACKAGE_PORTION_EVIDENCE_MISMATCH' USING ERRCODE='23514'; END IF;
+   v_rule:=NULL;
+   FOR r IN SELECT * FROM public.credit_redemptions WHERE teacher_id=p_teacher AND decision_id=d.id ORDER BY package_id LOOP
+    SELECT EXISTS(SELECT 1 FROM public.credit_redemption_returns ret WHERE ret.teacher_id=p_teacher AND ret.redemption_id=r.id) INTO v_returned;
+    IF v_returned<>v_reversed THEN RAISE EXCEPTION 'PARTICIPANT_CREDIT_RETURN_REQUIRED' USING ERRCODE='23514'; END IF;
+    IF r.unit_kind::text<>v_unit OR r.currency<>v_currency OR r.currency IS DISTINCT FROM d.calculation_snapshot->>'currency' THEN
+     RAISE EXCEPTION 'INCOMPATIBLE_PACKAGE_COVERAGE_RULES' USING ERRCODE='23514'; END IF;
+    IF jsonb_typeof(d.calculation_snapshot->'packagePortions')='array' THEN
+     SELECT x INTO v_part FROM jsonb_array_elements(d.calculation_snapshot->'packagePortions') x WHERE x->>'packageId'=r.package_id::text;
+     IF NOT FOUND OR r.applied_rule_snapshot IS DISTINCT FROM v_part OR (v_part->>'quantity')::bigint IS DISTINCT FROM r.quantity
+      OR (v_part->>'requiredQuantity')::bigint IS DISTINCT FROM (d.calculation_snapshot->>'requiredQuantity')::bigint THEN
+      RAISE EXCEPTION 'PACKAGE_PORTION_EVIDENCE_MISMATCH' USING ERRCODE='23514'; END IF;
+     IF v_rule IS NULL THEN v_rule:=v_part->'coverageRule';
+     ELSIF v_unit<>'monetary_minor_unit' AND v_rule IS DISTINCT FROM v_part->'coverageRule' THEN
+      RAISE EXCEPTION 'INCOMPATIBLE_PACKAGE_COVERAGE_RULES' USING ERRCODE='23514'; END IF;
+    ELSIF r.applied_rule_snapshot IS DISTINCT FROM d.calculation_snapshot OR r.quantity IS DISTINCT FROM (d.calculation_snapshot->>'quantity')::bigint THEN
+     RAISE EXCEPTION 'PACKAGE_PORTION_EVIDENCE_MISMATCH' USING ERRCODE='23514';
     END IF;
-   ELSIF d.kind='prepaid_residual' THEN RAISE EXCEPTION 'NONMONETARY_CREDIT_NO_RESIDUAL' USING ERRCODE='23514';
+   END LOOP;
+   IF v_unit='monetary_minor_unit' THEN
+    IF d.service_amount_minor IS NULL OR
+      (d.kind='prepaid' AND v_sum<>d.service_amount_minor) OR
+      (d.kind='prepaid_residual' AND (v_sum+f.amount_cents<>d.service_amount_minor OR f.currency<>v_currency)) THEN
+     RAISE EXCEPTION 'MONETARY_CREDIT_RESIDUAL_MISMATCH' USING ERRCODE='23514'; END IF;
+   ELSIF d.kind='prepaid_residual' OR v_sum IS DISTINCT FROM (d.calculation_snapshot->>'requiredQuantity')::bigint THEN
+    RAISE EXCEPTION 'NONMONETARY_CREDIT_NO_RESIDUAL' USING ERRCODE='23514';
    END IF;
   END IF;
  END LOOP;
@@ -437,7 +456,10 @@ BEGIN
   v_quantity:=CASE WHEN p.block_rounding='round_up' THEN (v_minutes+p.block_minutes-1)/p.block_minutes ELSE v_minutes/p.block_minutes END;
  ELSE v_quantity:=p.deduction_quantity;
  END IF;
- IF NEW.quantity IS DISTINCT FROM v_quantity OR v_quantity IS NULL OR v_quantity<=0 THEN
+ IF v_quantity IS NULL OR v_quantity<=0 OR NEW.quantity>v_quantity OR
+  (jsonb_typeof(d.calculation_snapshot->'packagePortions') IS DISTINCT FROM 'array' AND NEW.quantity IS DISTINCT FROM v_quantity) OR
+  (jsonb_typeof(d.calculation_snapshot->'packagePortions')='array' AND p.unit_kind<>'monetary_minor_unit' AND
+   v_quantity IS DISTINCT FROM (d.calculation_snapshot->>'requiredQuantity')::bigint) THEN
   RAISE EXCEPTION 'CREDIT_DEDUCTION_QUANTITY_MISMATCH' USING ERRCODE='23514';
  END IF;
  -- Every consumed paid lot must have fully funded its original purchase.

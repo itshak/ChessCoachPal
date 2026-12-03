@@ -2,7 +2,7 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "bcee9091a01aa892cf08c846200574dc3ecd1aaf606eeb2fcb1cad898a8fd686",
+  "draft_sha256": "192f6b7aa77e8050a5fc7af3d35fd67aad4ece21311b5fb78b817b5cb7318d1f",
   "table_counts": {
     "add": 20,
     "drop": 1,
@@ -10,10 +10,10 @@
     "replace": 27
   },
   "field_counts": {
-    "add": 346,
+    "add": 355,
     "drop": 55,
-    "keep": 1030,
-    "replace": 55
+    "keep": 1028,
+    "replace": 57
   },
   "tables": {
     "account_usage_events": {
@@ -5720,6 +5720,20 @@
             "altered_not_null": false
           }
         },
+        "component_key": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "component_key uuid NOT NULL DEFAULT gen_random_uuid()",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT gen_random_uuid()"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
         "component_role": {
           "action": "add",
           "before": null,
@@ -5824,6 +5838,17 @@
             "altered_not_null": false
           }
         },
+        "previous_component_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "previous_component_id uuid",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "rate_basis_points": {
           "action": "add",
           "before": null,
@@ -5892,6 +5917,8 @@
       "constraints_after": {
         "compensation_agreement_components_id_teacher_id_key": "UNIQUE (id, teacher_id)",
         "compensation_agreement_components_teacher_id_version_id_ordinal_key": "UNIQUE (teacher_id, version_id, ordinal)",
+        "compensation_agreement_components_teacher_id_version_id_component_key_key": "UNIQUE (teacher_id, version_id, component_key)",
+        "compensation_agreement_components_teacher_id_previous_component_id_key": "UNIQUE (teacher_id, previous_component_id)",
         "unnamed:42561ba0389576ba6c6b3e3ce4b41f52f8b1c9af72aecb5b8c50298e922bb0e1": "CHECK ((kind = 'revenue_share' AND amount_minor IS NULL AND rate_basis_points IS NOT NULL AND revenue_basis IS NOT NULL) OR (kind <> 'revenue_share' AND amount_minor IS NOT NULL AND rate_basis_points IS NULL AND revenue_basis IS NULL))",
         "unnamed:46e8d1f1d4d543438fcc64b59752400cca0c77b07c1b42aece6330dd3e35df1c": "CHECK ((kind IN ('fixed_period', 'fixed_course', 'revenue_share') AND period_cadence IS NOT NULL) OR (kind NOT IN ('fixed_period', 'fixed_course', 'revenue_share') AND period_cadence IS NULL))",
         "unnamed:2abf7a687b8c931f89672b8e6a713f1223e85f350c14769c3dfe6b1a31144507": "CHECK ((eligibility IN ('after_period_minutes', 'after_period_sessions') AND threshold_quantity IS NOT NULL AND component_role = 'extra') OR (eligibility NOT IN ('after_period_minutes', 'after_period_sessions') AND threshold_quantity IS NULL))",
@@ -5899,6 +5926,7 @@
         "unnamed:7ccc3817ac9a93316c9c2d679feaa98ec799b2cad436b8b27cbb9e4e6719ff51": "CHECK (component_role <> 'base' OR kind = 'fixed_period')",
         "unnamed:43e5558f583bef54d273915f3fe2883e8e349b30ac2316aa0564375e4de66901": "CHECK (extra_all_qualifying_confirmed = (component_role = 'extra' AND eligibility = 'all_qualifying'))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
+        "unnamed:2c87a1235a7dc62c493c084e52351601fd79955db94504bbb6f5c09eaa610d42": "FOREIGN KEY (previous_component_id, teacher_id) REFERENCES public.compensation_agreement_components (id, teacher_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED",
         "unnamed:fe9ec7412c8682468d052c647678c37f0950eb0eb692a30d67599399ec39ce54": "FOREIGN KEY (version_id, teacher_id) REFERENCES public.compensation_agreement_versions (id, teacher_id) ON DELETE RESTRICT"
       },
       "row_security_before": null,
@@ -6101,10 +6129,24 @@
           "before": null,
           "after": {
             "type": "text",
-            "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
+            "original_declaration": "currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)",
             "column_constraints": [
               "NOT NULL",
-              "CHECK (currency ~ '^[A-Z]{3}$')"
+              "CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "currency_exponent": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "integer",
+            "original_declaration": "currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL",
+            "column_constraints": [
+              "GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED",
+              "NOT NULL"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -6741,10 +6783,10 @@
           "before": null,
           "after": {
             "type": "text",
-            "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
+            "original_declaration": "currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)",
             "column_constraints": [
               "NOT NULL",
-              "CHECK (currency ~ '^[A-Z]{3}$')"
+              "CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -8117,10 +8159,24 @@
           "before": null,
           "after": {
             "type": "text",
-            "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
+            "original_declaration": "currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)",
             "column_constraints": [
               "NOT NULL",
-              "CHECK (currency ~ '^[A-Z]{3}$')"
+              "CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "currency_exponent": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "integer",
+            "original_declaration": "currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL",
+            "column_constraints": [
+              "GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED",
+              "NOT NULL"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -8822,7 +8878,7 @@
       },
       "constraints_after": {
         "credit_redemptions_id_teacher_id_key": "UNIQUE (id, teacher_id)",
-        "credit_redemptions_decision_id_key": "UNIQUE (decision_id)",
+        "credit_redemptions_decision_id_package_id_key": "UNIQUE (decision_id, package_id)",
         "credit_redemptions_id_teacher_id_package_id_key": "UNIQUE (id, teacher_id, package_id)",
         "credit_redemptions_teacher_id_request_id_key": "UNIQUE (teacher_id, request_id)",
         "unnamed:1a947a01af9e7566f340a0a42e2649669838f6a3dae600b85cc21cf22b12c1aa": "CHECK ((unit_kind = 'monetary_minor_unit' AND covered_amount_minor IS NOT NULL AND covered_amount_minor = quantity) OR (unit_kind <> 'monetary_minor_unit' AND covered_amount_minor IS NULL))",
@@ -9856,7 +9912,7 @@
           }
         },
         "currency": {
-          "action": "keep",
+          "action": "replace",
           "before": {
             "type": "text",
             "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
@@ -9869,10 +9925,24 @@
           },
           "after": {
             "type": "text",
-            "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
+            "original_declaration": "currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)",
             "column_constraints": [
               "NOT NULL",
-              "CHECK (currency ~ '^[A-Z]{3}$')"
+              "CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "currency_exponent": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "integer",
+            "original_declaration": "currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL",
+            "column_constraints": [
+              "GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED",
+              "NOT NULL"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -11155,6 +11225,19 @@
             "altered_not_null": false
           }
         },
+        "pdf_sha256": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "pdf_sha256 text CHECK (pdf_sha256 ~ '^[0-9a-f]{64}$')",
+            "column_constraints": [
+              "CHECK (pdf_sha256 ~ '^[0-9a-f]{64}$')"
+            ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "recipient_contact_id": {
           "action": "add",
           "before": null,
@@ -11270,8 +11353,10 @@
         "unnamed:12e93191313948a8cf021edd1a45b63d05c800c7ad6676a2787ceae14f2a2c2f": "CHECK ((state IN ('approved', 'superseded') AND attempt_id IS NULL AND claimed_at IS NULL) OR (state IN ('sending', 'delivered', 'failed', 'uncertain') AND attempt_id IS NOT NULL AND claimed_at IS NOT NULL))",
         "unnamed:24cc3ebeba6e3dd4768b5c0dc9c3910f73805627f29c772568ede37c154f922a": "CHECK ((state IN ('delivered', 'failed', 'superseded') AND resolved_at IS NOT NULL) OR (state IN ('approved', 'sending', 'uncertain') AND resolved_at IS NULL))",
         "unnamed:d0214634f30b0866a9cfe3c9df301a3751a930ede0ba1da69dc65050b6a27c06": "CHECK ((state = 'delivered') = (transport_reference IS NOT NULL))",
+        "unnamed:9dc0dcde23242903413d89d3221b65d1bf15cdd3772f0701d747352e81001ab7": "CHECK ((state = 'delivered') = (pdf_sha256 IS NOT NULL))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:5f648cada4c70bf1cdf86af5d75e850d0b27808d98b7088655265995eab19311": "FOREIGN KEY (invoice_id, teacher_id) REFERENCES public.invoices (id, teacher_id) ON DELETE RESTRICT",
+        "unnamed:391e28de0131c4090d0754ed0f0d9ce4165b241061605b2dd1008e6928a4f95f": "FOREIGN KEY (invoice_id, document_revision, teacher_id, document_hash) REFERENCES public.invoice_document_revisions (invoice_id, revision, teacher_id, snapshot_hash) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED",
         "unnamed:1bb832f3f38cc67d89466fa5fa99e50c85ed38ff998c081e23336a99a0f16c4b": "FOREIGN KEY (recipient_contact_id, teacher_id) REFERENCES public.contacts (id, teacher_id) ON DELETE RESTRICT"
       },
       "row_security_before": null,
@@ -11330,6 +11415,20 @@
             "original_declaration": "invoice_id uuid NOT NULL",
             "column_constraints": [
               "NOT NULL"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "render_payload": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "jsonb",
+            "original_declaration": "render_payload jsonb NOT NULL CHECK (jsonb_typeof(render_payload) = 'object')",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (jsonb_typeof(render_payload) = 'object')"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -11408,6 +11507,7 @@
       "constraints_after": {
         "invoice_document_revisions_id_teacher_id_key": "UNIQUE (id, teacher_id)",
         "invoice_document_revisions_invoice_id_revision_key": "UNIQUE (invoice_id, revision)",
+        "invoice_document_revisions_invoice_id_revision_teacher_id_snapshot_hash_key": "UNIQUE (invoice_id, revision, teacher_id, snapshot_hash)",
         "invoice_document_revisions_teacher_id_request_id_key": "UNIQUE (teacher_id, request_id)",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:5f648cada4c70bf1cdf86af5d75e850d0b27808d98b7088655265995eab19311": "FOREIGN KEY (invoice_id, teacher_id) REFERENCES public.invoices (id, teacher_id) ON DELETE RESTRICT"
@@ -11957,10 +12057,24 @@
           },
           "after": {
             "type": "text",
-            "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
+            "original_declaration": "currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)",
             "column_constraints": [
               "NOT NULL",
-              "CHECK (currency ~ '^[A-Z]{3}$')"
+              "CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "currency_exponent": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "integer",
+            "original_declaration": "currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL",
+            "column_constraints": [
+              "GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED",
+              "NOT NULL"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -19430,7 +19544,7 @@
           }
         },
         "currency": {
-          "action": "keep",
+          "action": "replace",
           "before": {
             "type": "text",
             "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
@@ -19443,10 +19557,24 @@
           },
           "after": {
             "type": "text",
-            "original_declaration": "currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$')",
+            "original_declaration": "currency text NOT NULL CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)",
             "column_constraints": [
               "NOT NULL",
-              "CHECK (currency ~ '^[A-Z]{3}$')"
+              "CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "currency_exponent": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "integer",
+            "original_declaration": "currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL",
+            "column_constraints": [
+              "GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED",
+              "NOT NULL"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -28422,7 +28550,8 @@
         "teacher_settings_payment_provider_check": "CONSTRAINT teacher_settings_payment_provider_check CHECK (payment_provider = ANY(ARRAY[CAST('manual' AS text), CAST('stripe' AS text)]))",
         "teacher_settings_payment_qr_code_check": "CONSTRAINT teacher_settings_payment_qr_code_check CHECK (payment_qr_code IS NULL OR (length(payment_qr_code) <= 400000 AND payment_qr_code ~ CAST('^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+=*$' AS text)))",
         "teacher_settings_pkey": "CONSTRAINT teacher_settings_pkey PRIMARY KEY (teacher_id)",
-        "teacher_settings_teacher_id_fkey": "CONSTRAINT teacher_settings_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE"
+        "teacher_settings_teacher_id_fkey": "CONSTRAINT teacher_settings_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
+        "coaching_settings_supported_currency": "CONSTRAINT coaching_settings_supported_currency CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)"
       },
       "row_security_before": true,
       "row_security_after": true
@@ -31212,6 +31341,7 @@
         "workplaces_teacher_id_fkey": "CONSTRAINT workplaces_teacher_id_fkey FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "workplaces_coaching_location": "CONSTRAINT workplaces_coaching_location CHECK (default_location IS NOT DISTINCT FROM NULL OR public.ccp_coaching_location_valid(default_location))",
         "workplaces_coaching_duration": "CONSTRAINT workplaces_coaching_duration CHECK (public.ccp_coaching_duration_default_valid(default_duration_resolution, default_duration_minutes))",
+        "coaching_workplace_supported_currency": "CONSTRAINT coaching_workplace_supported_currency CHECK (public.ccp_currency_exponent(currency) IS NOT NULL)",
         "workplaces_coaching_contact_fk": "CONSTRAINT workplaces_coaching_contact_fk FOREIGN KEY (coaching_contact_id, teacher_id) REFERENCES public.contacts (id, teacher_id) ON DELETE RESTRICT"
       },
       "row_security_before": true,

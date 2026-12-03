@@ -50,6 +50,15 @@ describe("successor shared RPC contracts",()=>{
   await expect(coachingSuccessorCall(db,"lesson.observe",{sessionId:id,expectedUpdatedAt:at,
    changes:{actualDuration:47},attendance,idempotencyKey:request,confirmed:true})).rejects.toMatchObject({code:"INVALID_INPUT"});
  });
+ it("forwards reviewed package portions without combining independent settlements",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{quantity:2},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const input={sessionId:id,studentId:other,packageId:null,periodObligationId:null,selectedExtras:[],allowResidual:false,packagePortions:[{packageId:id,quantity:1},{packageId:other,quantity:1}]};
+  await expect(coachingSuccessorCall(db,"coverage.preview",input)).resolves.toEqual({quantity:2});
+  expect(rpc).toHaveBeenCalledWith("ccp_coaching_preview_coverage",{p_session:id,p_student:other,p_package:null,p_period_obligation:null,p_selected_extras:[],p_allow_residual:false,p_package_portions:input.packagePortions});
+  await expect(coachingSuccessorCall(db,"coverage.preview",{...input,packagePortions:[input.packagePortions[0],input.packagePortions[0]]})).rejects.toMatchObject({code:"INVALID_INPUT"});
+  expect(rpc).toHaveBeenCalledTimes(1);
+ });
  it("rejects arbitrary operations and redacts unexpected database failures",async()=>{
   expect(isSuccessorOperation("__proto__")).toBe(false);
   expect(isSuccessorOperation("ccp_coaching_claim_invoice_delivery")).toBe(false);

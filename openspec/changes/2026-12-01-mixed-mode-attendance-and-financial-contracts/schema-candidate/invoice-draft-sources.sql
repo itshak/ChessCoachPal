@@ -80,7 +80,7 @@ BEGIN
  typ:=p_recipe->>'kind';
  IF typ IN ('occurrence','coverage') THEN
   IF (p_recipe-CASE WHEN typ='occurrence' THEN ARRAY['kind','sessionId','studentId','role','selectedExtras']
-   ELSE ARRAY['kind','sessionId','studentId','packageId','periodObligationId','selectedExtras','allowResidual'] END)<>'{}'::jsonb
+   ELSE ARRAY['kind','sessionId','studentId','packageId','periodObligationId','selectedExtras','allowResidual','packagePortions'] END)<>'{}'::jsonb
    OR jsonb_typeof(p_recipe->'selectedExtras') IS DISTINCT FROM 'array' THEN
    RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
   sid:=(p_recipe->>'sessionId')::uuid;learner:=(p_recipe->>'studentId')::uuid;
@@ -96,7 +96,7 @@ BEGIN
    IF jsonb_typeof(p_recipe->'allowResidual') IS DISTINCT FROM 'boolean' THEN RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
    role:='participant_charge';
    calc:=public.ccp_coaching_calculate_coverage(p_teacher,sid,learner,(p_recipe->>'packageId')::uuid,
-    (p_recipe->>'periodObligationId')::uuid,extras,(p_recipe->>'allowResidual')::boolean);
+    (p_recipe->>'periodObligationId')::uuid,extras,(p_recipe->>'allowResidual')::boolean,p_recipe->'packagePortions');
    amount:=(calc->>'residualMinor')::bigint;
   END IF;
   first_on:=(calc->>'serviceOn')::date;last_on:=first_on;
@@ -217,7 +217,7 @@ BEGIN
       (recipe->>'role')::public.coaching_agreement_role,extras,d.source_hash,gen_random_uuid(),true);
    WHEN 'coverage' THEN
     result:=public.ccp_coaching_commit_coverage((recipe->>'sessionId')::uuid,(recipe->>'studentId')::uuid,
-      (recipe->>'packageId')::uuid,(recipe->>'periodObligationId')::uuid,extras,(recipe->>'allowResidual')::boolean,d.source_hash,gen_random_uuid(),true);
+      (recipe->>'packageId')::uuid,(recipe->>'periodObligationId')::uuid,extras,(recipe->>'allowResidual')::boolean,d.source_hash,gen_random_uuid(),true,recipe->'packagePortions');
     result:=jsonb_build_object('obligation',result->'residualObligation');
    WHEN 'period' THEN
     result:=public.ccp_coaching_post_period((recipe->>'versionId')::uuid,(recipe->>'studentId')::uuid,

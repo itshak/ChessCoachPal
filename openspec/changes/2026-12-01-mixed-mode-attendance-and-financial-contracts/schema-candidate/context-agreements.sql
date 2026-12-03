@@ -192,7 +192,7 @@ DECLARE
  v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
  s public.teaching_sessions%ROWTYPE; w public.workplaces%ROWTYPE;
  v_closed date; v_end date; v_day date; v_total integer; v_standalone integer; v_base integer;
- v_extra integer; v_bad integer;
+ v_extra integer; v_bad integer; cp public.compensation_agreement_components%ROWTYPE; previous record;
 BEGIN
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE id=p_version AND teacher_id=p_teacher;
  IF NOT FOUND THEN RAISE EXCEPTION 'AGREEMENT_VERSION_NOT_FOUND' USING ERRCODE='23503'; END IF;
@@ -235,6 +235,40 @@ BEGIN
   count(*) FILTER(WHERE component_role='extra')::int
  INTO v_total,v_standalone,v_base,v_extra FROM public.compensation_agreement_components
  WHERE teacher_id=p_teacher AND version_id=v.id;
+ -- A component continuation identifies the same contractual stream. Rates
+ -- may change; a threshold's unit, basis and rule cannot reset mid-month.
+ FOR cp IN SELECT * FROM public.compensation_agreement_components WHERE teacher_id=p_teacher AND version_id=v.id LOOP
+  IF cp.previous_component_id IS NOT NULL THEN
+   SELECT prior.*,pv.agreement_id,pv.effective_from INTO previous
+   FROM public.compensation_agreement_components prior JOIN public.compensation_agreement_versions pv
+    ON pv.teacher_id=prior.teacher_id AND pv.id=prior.version_id
+   WHERE prior.teacher_id=p_teacher AND prior.id=cp.previous_component_id;
+   IF NOT FOUND OR previous.agreement_id<>a.id OR previous.effective_from>=v.effective_from
+    OR previous.component_key<>cp.component_key
+    OR (previous.kind,previous.component_role,previous.hourly_basis,previous.eligibility,previous.threshold_quantity,previous.period_cadence,previous.revenue_basis)
+      IS DISTINCT FROM (cp.kind,cp.component_role,cp.hourly_basis,cp.eligibility,cp.threshold_quantity,cp.period_cadence,cp.revenue_basis) THEN
+    RAISE EXCEPTION 'COMPONENT_CONTINUITY_RULE_MISMATCH' USING ERRCODE='23514'; END IF;
+  ELSIF cp.eligibility IN ('after_period_minutes','after_period_sessions') AND EXISTS(
+   SELECT 1 FROM public.compensation_agreement_components prior JOIN public.compensation_agreement_versions pv
+    ON pv.teacher_id=prior.teacher_id AND pv.id=prior.version_id
+   LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=pv.teacher_id AND cl.version_id=pv.id
+   WHERE prior.teacher_id=p_teacher AND pv.agreement_id=a.id AND pv.effective_from<v.effective_from
+    AND prior.eligibility IN ('after_period_minutes','after_period_sessions')
+    AND least(coalesce(pv.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))>=date_trunc('month',v.effective_from::timestamp)::date) THEN
+   RAISE EXCEPTION 'THRESHOLD_COMPONENT_CONTINUATION_REQUIRED' USING ERRCODE='23514';
+  END IF;
+ END LOOP;
+ IF EXISTS(
+  SELECT 1 FROM public.compensation_agreement_components prior JOIN public.compensation_agreement_versions pv
+   ON pv.teacher_id=prior.teacher_id AND pv.id=prior.version_id
+  LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=pv.teacher_id AND cl.version_id=pv.id
+  WHERE prior.teacher_id=p_teacher AND pv.agreement_id=a.id AND pv.effective_from<v.effective_from
+   AND prior.eligibility IN ('after_period_minutes','after_period_sessions')
+   AND least(coalesce(pv.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))>=date_trunc('month',v.effective_from::timestamp)::date
+   AND NOT EXISTS(SELECT 1 FROM public.compensation_agreement_components next_cp WHERE next_cp.teacher_id=p_teacher
+     AND next_cp.version_id=v.id AND next_cp.component_key=prior.component_key)) THEN
+  RAISE EXCEPTION 'THRESHOLD_COMPONENT_CONTINUATION_REQUIRED' USING ERRCODE='23514';
+ END IF;
  IF v.model IN ('waived','unpaid') THEN
   IF v_total<>0 THEN RAISE EXCEPTION 'WAIVER_MUST_NOT_HAVE_PRICE' USING ERRCODE='23514'; END IF;
   RETURN;

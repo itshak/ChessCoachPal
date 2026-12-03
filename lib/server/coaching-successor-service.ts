@@ -1,5 +1,6 @@
 import "server-only";
 import {z} from "zod";
+import {isSupportedCurrency} from "@/lib/currency-contract";
 import type {SupabaseClient} from "@supabase/supabase-js";
 
 // Successor-only contract. Do not register against the protected predecessor
@@ -14,7 +15,7 @@ const hash=z.string().regex(/^[a-f0-9]{64}$/);
 const positive=z.number().int().min(1).max(1_000_000_000);
 const nonnegative=z.number().int().min(0).max(1_000_000_000);
 const rev=z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-const currency=z.string().regex(/^[A-Z]{3}$/);
+const currency=z.string().refine(isSupportedCurrency,"Unsupported currency");
 const note=z.string().max(5000);
 const reason=z.string().trim().min(8).max(1000);
 const nullableId=id.nullable();
@@ -31,7 +32,9 @@ const durationResolution=z.enum(["inherit","specified","unspecified"]);
 const duration=z.number().int().min(15).max(480).nullable();
 const defaults={location:location.nullable(),durationResolution,durationMinutes:duration};
 const occurrence={sessionId:id,studentId:nullableId,role,selectedExtras:ids};
-const coverage={sessionId:id,studentId:id,packageId:nullableId,periodObligationId:nullableId,selectedExtras:ids,allowResidual:z.boolean()};
+const packagePortions=z.array(z.object({packageId:id,quantity:positive}).strict()).min(2).max(8)
+ .refine(v=>new Set(v.map(x=>x.packageId)).size===v.length,"Duplicate package portions").nullable();
+const coverage={sessionId:id,studentId:id,packageId:nullableId,periodObligationId:nullableId,selectedExtras:ids,allowResidual:z.boolean(),packagePortions:packagePortions.optional()};
 const periodSlice=z.object({versionId:id,serviceFrom:day,serviceTo:day,
  mode:z.enum(["fixed_reviewed","calendar_prorate"]),amountMinor:nonnegative.nullable(),
  reason}).strict();
@@ -60,7 +63,7 @@ const component=z.object({
  kind:z.enum(["hourly","per_session","per_student","fixed_period","fixed_course","revenue_share","travel_fee"]),
  role:z.enum(["standalone","base","extra"]),
  eligibility:z.enum(["all_qualifying","teacher_selected","after_period_minutes","after_period_sessions"]),
- thresholdQuantity:positive.nullable().optional(),extraAllQualifyingConfirmed:z.boolean(),
+ thresholdQuantity:positive.nullable().optional(),previousComponentId:nullableId.optional(),extraAllQualifyingConfirmed:z.boolean(),
  amountMinor:nonnegative.nullable().optional(),rateBasisPoints:z.number().int().min(1).max(10000).nullable().optional(),
  revenueBasis:z.enum(["allocated_native_receipts","verified_external_total"]).nullable().optional(),
  periodCadence:z.enum(["calendar_month","contract_period"]).nullable().optional(),hourlyBasis:basis.nullable().optional(),
@@ -103,7 +106,7 @@ const sess={sessionId:f("p_session",id)};
 const oneStudent={studentId:f("p_student",id)};
 const updated={expectedUpdatedAt:f("p_expected_revision",instant)};
 const occurred={...sess,studentId:f("p_student",nullableId),role:f("p_role",role),selectedExtras:f("p_selected_extras",ids)};
-const cover={...sess,...oneStudent,packageId:f("p_package",nullableId),periodObligationId:f("p_period_obligation",nullableId),selectedExtras:f("p_selected_extras",ids),allowResidual:f("p_allow_residual",z.boolean())};
+const cover={...sess,...oneStudent,packageId:f("p_package",nullableId),periodObligationId:f("p_period_obligation",nullableId),selectedExtras:f("p_selected_extras",ids),allowResidual:f("p_allow_residual",z.boolean()),packagePortions:f("p_package_portions",packagePortions.default(null))};
 const range={periodStart:f("p_start",day),periodEnd:f("p_end",day)};
 const termPeriod={versionId:f("p_version",id),studentId:f("p_student",nullableId),groupId:f("p_group",nullableId),...range,slices:f("p_slices",periodSlices.default(null))};
 const pay={amountMinor:f("p_amount_minor",positive),receivedAt:f("p_received_at",instant),method:f("p_method",method),methodLabel:f("p_method_label",paymentFields.methodLabel),reference:f("p_reference",paymentFields.reference),note:f("p_note",paymentFields.note)};

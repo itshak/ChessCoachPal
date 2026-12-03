@@ -1,15 +1,22 @@
--- Explicit single-package coverage; period inclusion and prepaid deduction
+-- Explicit compatible package coverage; period inclusion and prepaid deduction
 -- are not additional independent debts. Assemble after occurrence-posting.
 CREATE FUNCTION public.ccp_coaching_calculate_coverage(
  p_teacher uuid,p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,
- p_selected_extras uuid[],p_allow_residual boolean
+ p_selected_extras uuid[],p_allow_residual boolean,p_package_portions jsonb DEFAULT NULL,p_requested_quantity bigint DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $coverage$
 DECLARE calculation jsonb; s public.teaching_sessions%ROWTYPE; a public.session_attendance%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; p public.credit_packages%ROWTYPE; f public.financial_obligations%ROWTYPE;
  b record; day_on date; units bigint; due bigint; minutes integer; total bigint; residual bigint:=0;
- attended boolean; group_lesson boolean; account uuid;
+ attended boolean; group_lesson boolean; account uuid; required_units bigint;
 BEGIN
+ IF p_package_portions IS NOT NULL AND p_package_portions<>'null'::jsonb THEN
+  IF p_package IS NOT NULL OR p_period_obligation IS NOT NULL OR p_requested_quantity IS NOT NULL THEN
+   RAISE EXCEPTION 'EXPLICIT_COVERAGE_SOURCE_REQUIRED' USING ERRCODE='22023'; END IF;
+  RETURN public.ccp_coaching_calculate_package_portions(p_teacher,p_session,p_student,p_selected_extras,p_allow_residual,p_package_portions);
+ END IF;
+ IF p_requested_quantity IS NOT NULL AND (p_package IS NULL OR p_requested_quantity NOT BETWEEN 1 AND 1000000000) THEN
+  RAISE EXCEPTION 'INVALID_PACKAGE_PORTION_QUANTITY' USING ERRCODE='22023'; END IF;
  IF p_student IS NULL OR p_allow_residual IS NULL OR num_nonnulls(p_package,p_period_obligation)<>1 THEN
   RAISE EXCEPTION 'EXPLICIT_COVERAGE_SOURCE_REQUIRED' USING ERRCODE='22023'; END IF;
  calculation:=public.ccp_coaching_calculate_occurrence(p_teacher,p_session,p_student,'participant_charge',p_selected_extras);
@@ -61,52 +68,103 @@ BEGIN
  END IF;
  IF p.unit_kind='monetary_minor_unit' THEN
   IF total<=0 THEN RAISE EXCEPTION 'MONETARY_CREDIT_REQUIRES_PRICE' USING ERRCODE='23514'; END IF;
-  units:=least(total,b.spendable_quantity);
+  units:=coalesce(p_requested_quantity,least(total,b.spendable_quantity));
+  IF units>total THEN RAISE EXCEPTION 'PACKAGE_PORTION_EXCEEDS_SERVICE' USING ERRCODE='23514'; END IF;
   residual:=total-units;
-  IF residual>0 AND NOT p_allow_residual THEN RAISE EXCEPTION 'RESIDUAL_CHARGE_REQUIRES_APPROVAL' USING ERRCODE='23514'; END IF;
+  IF residual>0 AND NOT p_allow_residual AND p_requested_quantity IS NULL THEN RAISE EXCEPTION 'RESIDUAL_CHARGE_REQUIRES_APPROVAL' USING ERRCODE='23514'; END IF;
  ELSIF NOT attended THEN units:=p.cancellation_deduction_quantity;
  ELSIF p.unit_kind='duration_block' THEN
   IF p.block_rounding='exact' AND mod(minutes,p.block_minutes)<>0 THEN RAISE EXCEPTION 'CREDIT_DURATION_BLOCK_MISMATCH' USING ERRCODE='23514'; END IF;
   units:=CASE WHEN p.block_rounding='round_up' THEN (minutes+p.block_minutes-1)/p.block_minutes ELSE minutes/p.block_minutes END;
  ELSE units:=p.deduction_quantity;
  END IF;
+ required_units:=CASE WHEN p.unit_kind='monetary_minor_unit' THEN total ELSE units END;
+ IF p_requested_quantity IS NOT NULL THEN
+  IF required_units IS NULL OR p_requested_quantity>required_units THEN RAISE EXCEPTION 'PACKAGE_PORTION_EXCEEDS_SERVICE' USING ERRCODE='23514'; END IF;
+  units:=p_requested_quantity;
+ END IF;
  IF units IS NULL OR units<=0 OR units>b.spendable_quantity THEN RAISE EXCEPTION 'INSUFFICIENT_ELIGIBLE_CREDIT_UNITS' USING ERRCODE='23514'; END IF;
  RETURN calculation||jsonb_build_object('coverage',CASE WHEN residual>0 THEN 'prepaid_residual' ELSE 'prepaid' END,
   'packageId',p.id,'unitKind',p.unit_kind,'quantity',units,'balance',b.quantity_remaining,'spendable',b.spendable_quantity,
   'expiry',b.effective_expires_on,'accountId',account,'durationBasisMinutes',minutes,
+  'requiredQuantity',required_units,'coverageRule',jsonb_build_object('unitKind',p.unit_kind,'deductionQuantity',p.deduction_quantity,
+   'blockMinutes',p.block_minutes,'rounding',p.block_rounding,'durationBasis',p.duration_basis,
+   'requiredDurationMinutes',p.required_duration_minutes,'cancellationQuantity',p.cancellation_deduction_quantity,
+   'attended',attended,'durationBasisMinutes',minutes),
   'coveredMinor',CASE WHEN p.unit_kind='monetary_minor_unit' THEN units END,'residualMinor',residual);
 END;
 $coverage$;
 
+-- Split a service across at most eight explicitly selected eligible
+-- packages. Monetary parts reconcile in minor units; nonmonetary parts
+-- require the exact same coverage rule and sum to the full service units.
+CREATE FUNCTION public.ccp_coaching_calculate_package_portions(
+ p_teacher uuid,p_session uuid,p_student uuid,p_selected_extras uuid[],p_allow_residual boolean,p_portions jsonb
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $package_portions$
+DECLARE x jsonb; selected jsonb; result jsonb; parts jsonb:='[]'::jsonb; seen uuid[]:='{}';
+ pkg uuid; qty bigint; total bigint:=0; required bigint; typ text; rule jsonb; amount bigint; residual bigint;
+BEGIN
+ IF p_student IS NULL OR p_allow_residual IS NULL OR jsonb_typeof(p_portions) IS DISTINCT FROM 'array'
+  OR jsonb_array_length(p_portions) NOT BETWEEN 2 AND 8 THEN RAISE EXCEPTION 'INVALID_PACKAGE_PORTIONS' USING ERRCODE='22023'; END IF;
+ FOR x IN SELECT value FROM jsonb_array_elements(p_portions) ORDER BY value->>'packageId' LOOP
+  IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR (x-ARRAY['packageId','quantity'])<>'{}'::jsonb
+   OR jsonb_typeof(x->'packageId') IS DISTINCT FROM 'string' OR jsonb_typeof(x->'quantity') IS DISTINCT FROM 'number'
+   OR (x->>'quantity')::numeric<>trunc((x->>'quantity')::numeric) THEN RAISE EXCEPTION 'INVALID_PACKAGE_PORTION' USING ERRCODE='22023'; END IF;
+  pkg:=(x->>'packageId')::uuid;qty:=(x->>'quantity')::bigint;
+  IF pkg=ANY(seen) OR qty NOT BETWEEN 1 AND 1000000000 THEN RAISE EXCEPTION 'INVALID_PACKAGE_PORTION' USING ERRCODE='22023'; END IF;
+  seen:=array_append(seen,pkg);
+  selected:=public.ccp_coaching_calculate_coverage(p_teacher,p_session,p_student,pkg,NULL,p_selected_extras,p_allow_residual,NULL,qty);
+  IF result IS NULL THEN
+   result:=selected;typ:=selected->>'unitKind';required:=(selected->>'requiredQuantity')::bigint;rule:=selected->'coverageRule';
+   amount:=(selected->>'amountMinor')::bigint;
+  ELSIF selected->>'unitKind'<>typ OR (selected->>'requiredQuantity')::bigint<>required
+   OR (typ<>'monetary_minor_unit' AND selected->'coverageRule' IS DISTINCT FROM rule) THEN
+   RAISE EXCEPTION 'INCOMPATIBLE_PACKAGE_COVERAGE_RULES' USING ERRCODE='23514'; END IF;
+  total:=total+qty;
+  parts:=parts||jsonb_build_array(selected);
+ END LOOP;
+ IF total>required OR (typ<>'monetary_minor_unit' AND (total<>required OR p_allow_residual)) THEN
+  RAISE EXCEPTION 'PACKAGE_PORTIONS_DO_NOT_COVER_EXACT_SERVICE' USING ERRCODE='23514'; END IF;
+ residual:=CASE WHEN typ='monetary_minor_unit' THEN amount-total ELSE 0 END;
+ IF residual>0 AND NOT p_allow_residual THEN RAISE EXCEPTION 'RESIDUAL_CHARGE_REQUIRES_APPROVAL' USING ERRCODE='23514'; END IF;
+ RETURN (result-ARRAY['packageId','quantity','balance','spendable','expiry','coverageRule','requiredQuantity','durationBasisMinutes'])
+   ||jsonb_build_object('coverage',CASE WHEN residual>0 THEN 'prepaid_residual' ELSE 'prepaid' END,
+    'packagePortions',parts,'requiredQuantity',required,'quantity',total,
+    'coveredMinor',CASE WHEN typ='monetary_minor_unit' THEN total END,'residualMinor',residual);
+END;
+$package_portions$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_package_portions(uuid,uuid,uuid,uuid[],boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION public.ccp_coaching_preview_coverage(
- p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,p_selected_extras uuid[],p_allow_residual boolean
+ p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,p_selected_extras uuid[],p_allow_residual boolean,p_package_portions jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $preview_coverage$
 DECLARE result jsonb;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
- result:=public.ccp_coaching_calculate_coverage(auth.uid(),p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual);
+ result:=public.ccp_coaching_calculate_coverage(auth.uid(),p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual,p_package_portions);
  RETURN result||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(result));
 END;
 $preview_coverage$;
 
 CREATE FUNCTION public.ccp_coaching_commit_coverage(
  p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,p_selected_extras uuid[],
- p_allow_residual boolean,p_expected_hash text,p_request uuid,p_confirmed boolean
+ p_allow_residual boolean,p_expected_hash text,p_request uuid,p_confirmed boolean,p_package_portions jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $commit_coverage$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; calculation jsonb; f public.financial_obligations%ROWTYPE;
  d public.participant_financial_decisions%ROWTYPE; r public.credit_redemptions%ROWTYPE;
  amount bigint; total bigint; version_id uuid; day_on date; account uuid;
- origin public.financial_obligations%ROWTYPE; k text; obligation_kind public.coaching_obligation_kind;
+ origin public.financial_obligations%ROWTYPE; k text; obligation_kind public.coaching_obligation_kind; part jsonb; redemptions jsonb:='[]'::jsonb;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' THEN
   RAISE EXCEPTION 'COVERAGE_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'student',p_student,'package',p_package,
-  'periodObligation',p_period_obligation,'extras',p_selected_extras,'allowResidual',p_allow_residual,'preview',p_expected_hash));
+  'periodObligation',p_period_obligation,'extras',p_selected_extras,'allowResidual',p_allow_residual,'preview',p_expected_hash,'packagePortions',p_package_portions));
  prior:=public.ccp_coaching_begin_command('coaching.coverage.commit',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- calculation:=public.ccp_coaching_calculate_coverage(t,p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual);
+ calculation:=public.ccp_coaching_calculate_coverage(t,p_session,p_student,p_package,p_period_obligation,p_selected_extras,p_allow_residual,p_package_portions);
  IF public.ccp_coaching_command_hash(calculation)<>p_expected_hash THEN RAISE EXCEPTION 'STALE_COVERAGE_PREVIEW' USING ERRCODE='23514'; END IF;
  IF EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=t AND session_id=p_session AND student_id=p_student AND current_financial_decision_id IS NOT NULL) THEN
   RAISE EXCEPTION 'PARTICIPANT_ALREADY_SETTLED' USING ERRCODE='23514'; END IF;
@@ -131,21 +189,25 @@ BEGIN
   service_amount_minor,obligation_id,included_period_obligation_id,request_id,request_hash,calculation_snapshot)
  VALUES(t,p_session,p_student,version_id,(calculation->>'coverage')::public.coaching_settlement_kind,
   nullif(total,0),f.id,p_period_obligation,p_request,h,calculation) RETURNING * INTO d;
- IF p_package IS NOT NULL THEN
-  INSERT INTO public.credit_redemptions(teacher_id,package_id,decision_id,session_id,student_id,unit_kind,currency,
-   quantity,covered_amount_minor,applied_rule_snapshot,request_id,request_hash)
-  VALUES(t,p_package,d.id,p_session,p_student,(calculation->>'unitKind')::public.coaching_credit_unit,calculation->>'currency',
-   (calculation->>'quantity')::bigint,(calculation->>'coveredMinor')::bigint,calculation,p_request,h) RETURNING * INTO r;
-  PERFORM public.ccp_coaching_debit_credit_lots(t,p_package,r.quantity,r.id,NULL,true,false);
+ IF p_package IS NOT NULL OR jsonb_typeof(calculation->'packagePortions')='array' THEN
+  FOR part IN SELECT value FROM jsonb_array_elements(coalesce(calculation->'packagePortions',jsonb_build_array(calculation))) LOOP
+   INSERT INTO public.credit_redemptions(teacher_id,package_id,decision_id,session_id,student_id,unit_kind,currency,
+    quantity,covered_amount_minor,applied_rule_snapshot,request_id,request_hash)
+   VALUES(t,(part->>'packageId')::uuid,d.id,p_session,p_student,(part->>'unitKind')::public.coaching_credit_unit,part->>'currency',
+    (part->>'quantity')::bigint,CASE WHEN part->>'unitKind'='monetary_minor_unit' THEN (part->>'quantity')::bigint END,
+    part,CASE WHEN p_package IS NOT NULL THEN p_request ELSE gen_random_uuid() END,h) RETURNING * INTO r;
+   PERFORM public.ccp_coaching_debit_credit_lots(t,r.package_id,r.quantity,r.id,NULL,true,false);
+   redemptions:=redemptions||jsonb_build_array(to_jsonb(r));
+  END LOOP;
  END IF;
  UPDATE public.session_participants SET current_financial_decision_id=d.id WHERE teacher_id=t AND session_id=p_session AND student_id=p_student;
  RETURN public.ccp_coaching_finish_command('coaching.coverage.commit',p_request,h,
-  jsonb_build_object('decision',to_jsonb(d),'redemption',CASE WHEN r.id IS NOT NULL THEN to_jsonb(r) END,
+  jsonb_build_object('decision',to_jsonb(d),'redemption',CASE WHEN jsonb_array_length(redemptions)=1 THEN redemptions->0 END,'redemptions',redemptions,
    'residualObligation',CASE WHEN f.id IS NOT NULL THEN to_jsonb(f) END));
 END;
 $commit_coverage$;
-REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_coverage(uuid,uuid,uuid,uuid,uuid,uuid[],boolean) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean) TO authenticated;
-REVOKE ALL ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_coverage(uuid,uuid,uuid,uuid,uuid,uuid[],boolean,jsonb,bigint) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_coverage(uuid,uuid,uuid,uuid,uuid[],boolean,text,uuid,boolean,jsonb) TO authenticated;

@@ -274,7 +274,7 @@ DO $resolve$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; result jsonb;
 BEGIN
  result:=public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,
-  current_setting('ccp.test_delivery_attempt')::uuid,'delivered','synthetic-message-reference');
+  current_setting('ccp.test_delivery_attempt')::uuid,'delivered','synthetic-message-reference',repeat('a',64));
  IF result->>'state'<>'delivered' OR NOT EXISTS(SELECT 1 FROM public.invoices i WHERE i.teacher_id=t
   AND i.id=current_setting('ccp.test_delivery_invoice')::uuid AND i.document_status='sent' AND i.sent_at IS NOT NULL)
  THEN RAISE EXCEPTION 'VERIFIED_DELIVERY_NOT_RECORDED'; END IF;
@@ -384,7 +384,7 @@ BEGIN
  WHERE teacher_id=t AND id=g;
  IF public.ccp_coaching_portal_invoices(secret)<>'[]'::jsonb THEN RAISE EXCEPTION 'UNSENT_OR_COACH_ONLY_INVOICE_DISCLOSED'; END IF;
  PERFORM public.ccp_coaching_claim_invoice_delivery(t,claim,attempt);
- PERFORM public.ccp_coaching_resolve_invoice_delivery(t,claim,attempt,'delivered','synthetic-portal-message');
+ PERFORM public.ccp_coaching_resolve_invoice_delivery(t,claim,attempt,'delivered','synthetic-portal-message',repeat('b',64));
  result:=public.ccp_coaching_portal_invoices(secret);
  IF jsonb_array_length(result)<>1 OR result->0->>'id' IS DISTINCT FROM inv::text
  OR result->0->>'kind'<>'prepaid_purchase' OR (result->0->>'subtotalCents')::bigint<>4800
@@ -608,6 +608,117 @@ BEGIN
  END;
 END;
 $projection_work_and_slices$;
+RESET ROLE;
+INSERT INTO public.students(id,teacher_id,name)
+ VALUES ('00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000001','Synthetic threshold learner');
+INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+ VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000071',current_date-90,'manual');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $threshold_continuity$
+DECLARE w uuid:='00000000-0000-4000-8000-000000000002';
+ st uuid:='00000000-0000-4000-8000-000000000071'; payer uuid:='00000000-0000-4000-8000-000000000004';
+ first_on date:=(date_trunc('month',current_date::timestamp)-interval '1 month')::date;
+ split_on date; last_on date; aid uuid; v1 uuid; v2 uuid; cp1 uuid; cp2 uuid; stable_key uuid;
+ r jsonb; parts jsonb; preview jsonb; earlier uuid; later uuid; earlier_revision timestamptz;
+BEGIN
+ split_on:=first_on+14;last_on:=(first_on+interval '1 month - 1 day')::date;
+ parts:=jsonb_build_array(
+  jsonb_build_object('kind','fixed_period','role','base','eligibility','all_qualifying','amountMinor',10000,'periodCadence','calendar_month','extraAllQualifyingConfirmed',false),
+  jsonb_build_object('kind','hourly','role','extra','eligibility','after_period_minutes','thresholdQuantity',90,'amountMinor',6000,'hourlyBasis','instructor_actual','extraAllQualifyingConfirmed',false));
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,st,NULL,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  first_on,split_on-1,NULL,NULL,'Synthetic threshold version one',NULL,true,false,false,false,false,false,parts,NULL,gen_random_uuid(),true);
+ aid:=(r->'agreement'->>'id')::uuid;v1:=(r->'version'->>'id')::uuid;cp1:=(r->'components'->1->>'id')::uuid;
+ stable_key:=(r->'components'->1->>'component_key')::uuid;
+ BEGIN
+  PERFORM public.ccp_coaching_save_agreement_version(aid,1,w,st,NULL,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+   split_on,last_on,NULL,NULL,'Synthetic invalid reset',NULL,true,false,false,false,false,false,parts,NULL,gen_random_uuid(),true);
+  RAISE EXCEPTION 'MID_MONTH_THRESHOLD_RESET_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%THRESHOLD_COMPONENT_CONTINUATION_REQUIRED%' THEN RAISE; END IF;
+ END;
+ parts:=jsonb_set(parts,'{1}',(parts->1)||jsonb_build_object('previousComponentId',cp1,'amountMinor',9000));
+ r:=public.ccp_coaching_save_agreement_version(aid,1,w,st,NULL,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  split_on,last_on,NULL,NULL,'Synthetic threshold rate change',NULL,true,false,false,false,false,false,parts,NULL,gen_random_uuid(),true);
+ v2:=(r->'version'->>'id')::uuid;cp2:=(r->'components'->1->>'id')::uuid;
+ IF (r->'components'->1->>'component_key')::uuid IS DISTINCT FROM stable_key OR cp2=cp1 THEN RAISE EXCEPTION 'THRESHOLD_LINEAGE_NOT_PRESERVED'; END IF;
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,(first_on+3+time '09:00') AT TIME ZONE 'UTC','Prior threshold work',NULL,'specified',60,gen_random_uuid(),true);
+ earlier:=(r->'session'->>'id')::uuid;
+ r:=public.ccp_coaching_commit_lesson_observations(earlier,(r->'session'->>'updated_at')::timestamptz,
+  '{"status":"completed","actualDuration":60,"actualDurationOrigin":"teacher_observed","instructorOutcome":"worked","instructorOutcomeNote":"Prior verified work"}',jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','absent','note','')),gen_random_uuid(),true);
+ earlier_revision:=(r->'session'->>'updated_at')::timestamptz;
+ preview:=public.ccp_coaching_preview_occurrence(earlier,NULL,'coach_earning','{}'::uuid[]);
+ IF (preview->>'amountMinor')::bigint<>0 THEN RAISE EXCEPTION 'THRESHOLD_FIRST_LESSON_CHARGED'; END IF;
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,(split_on+3+time '09:00') AT TIME ZONE 'UTC','Later threshold work',NULL,'specified',60,gen_random_uuid(),true);
+ later:=(r->'session'->>'id')::uuid;
+ r:=public.ccp_coaching_commit_lesson_observations(later,(r->'session'->>'updated_at')::timestamptz,
+  '{"status":"completed","actualDuration":60,"actualDurationOrigin":"teacher_observed","instructorOutcome":"worked","instructorOutcomeNote":"Later verified work"}',jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','absent','note','')),gen_random_uuid(),true);
+ preview:=public.ccp_coaching_preview_occurrence(later,NULL,'coach_earning','{}'::uuid[]);
+ IF (preview->>'amountMinor')::bigint IS DISTINCT FROM 4500 OR (preview->'components'->0->>'priorMinutes')::int IS DISTINCT FROM 60
+ OR preview->'components'->0->'thresholdEvidence'->0->>'versionId' IS DISTINCT FROM v1::text THEN
+  RAISE EXCEPTION 'THRESHOLD_RATE_CONTINUITY_FAILED: %',preview; END IF;
+ PERFORM public.ccp_coaching_post_occurrence(later,NULL,'coach_earning','{}'::uuid[],preview->>'previewHash',gen_random_uuid(),true);
+ BEGIN
+  PERFORM public.ccp_coaching_commit_lesson_observations(earlier,earlier_revision,
+   '{"actualDuration":30,"actualDurationOrigin":"teacher_observed"}','[]',gen_random_uuid(),true);
+  RAISE EXCEPTION 'THRESHOLD_HISTORY_CHANGED_WITHOUT_REVERSAL';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%SESSION_FINANCIAL_CORRECTION_REQUIRED%' THEN RAISE; END IF;
+ END;
+END;
+$threshold_continuity$;
+DO $frozen_invoice$
+DECLARE inv uuid:=current_setting('ccp.test_delivery_invoice')::uuid; approved jsonb; prior_hash text; current_hash text;
+BEGIN
+ SELECT r.render_payload,r.snapshot->>'renderHash' INTO approved,prior_hash
+ FROM public.invoice_delivery_claims c JOIN public.invoice_document_revisions r ON r.teacher_id=c.teacher_id
+  AND r.invoice_id=c.invoice_id AND r.revision=c.document_revision AND r.snapshot_hash=c.document_hash
+ WHERE c.invoice_id=inv AND c.teacher_id=auth.uid() AND c.state='delivered' AND c.pdf_sha256=repeat('a',64);
+ IF approved IS NULL OR approved->>'currencyExponent' IS DISTINCT FROM '2' OR approved ?| ARRAY['stripe_secret_key','ai_api_key','email'] THEN
+  RAISE EXCEPTION 'ISSUED_RENDER_EVIDENCE_MISSING_OR_PRIVATE'; END IF;
+ UPDATE public.teacher_settings SET business_name='Changed after issue',payment_instructions='Changed after issue' WHERE teacher_id=auth.uid();
+ current_hash:=public.ccp_coaching_preview_invoice(inv)->>'renderHash';
+ IF current_hash IS DISTINCT FROM prior_hash THEN RAISE EXCEPTION 'ISSUED_RENDER_HASH_CHANGED'; END IF;
+ IF public.ccp_currency_exponent('JPY')<>0 OR public.ccp_currency_exponent('KWD')<>3 OR public.ccp_currency_exponent('USD')<>2 OR public.ccp_currency_exponent('ZZZ') IS NOT NULL THEN
+  RAISE EXCEPTION 'CURRENCY_EXPONENT_WRONG'; END IF;
+END;
+$frozen_invoice$;
+DO $multi_credit$
+DECLARE w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000003';
+ payer uuid:='00000000-0000-4000-8000-000000000004'; day_on date:=current_date-20; lesson uuid;
+ p1 uuid; p2 uuid; r jsonb; preview jsonb; portions jsonb; req uuid:=gen_random_uuid(); decision uuid; obligation uuid;
+BEGIN
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,(day_on+time '14:15') AT TIME ZONE 'UTC','Synthetic split package lesson',NULL,'specified',60,gen_random_uuid(),true);
+ lesson:=(r->'session'->>'id')::uuid;
+ PERFORM public.ccp_coaching_save_agreement_version(NULL,0,w,st,NULL,NULL,lesson,'participant_charge','exact',payer,'USD','prepaid',
+ day_on,day_on,NULL,NULL,'Synthetic monetary coverage','explicit',true,false,false,false,false,false,
+ jsonb_build_array(jsonb_build_object('kind','per_session','role','standalone','eligibility','all_qualifying','amountMinor',10000,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ PERFORM public.ccp_coaching_commit_lesson_observations(lesson,(r->'session'->>'updated_at')::timestamptz,
+ '{"status":"completed"}',jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','present','note','')),gen_random_uuid(),true);
+ r:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','monetary_minor_unit',4000,NULL,NULL,NULL,NULL,NULL,'USD',0,NULL,day_on,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ p1:=(r->'package'->>'id')::uuid;
+ r:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','monetary_minor_unit',5000,NULL,NULL,NULL,NULL,NULL,'USD',0,NULL,day_on,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ p2:=(r->'package'->>'id')::uuid;
+ portions:=jsonb_build_array(jsonb_build_object('packageId',p1,'quantity',4000),jsonb_build_object('packageId',p2,'quantity',5000));
+ BEGIN
+  PERFORM public.ccp_coaching_preview_coverage(lesson,st,NULL,NULL,'{}'::uuid[],false,portions);
+  RAISE EXCEPTION 'UNAPPROVED_RESIDUAL_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%RESIDUAL_CHARGE_REQUIRES_APPROVAL%' THEN RAISE; END IF;
+ END;
+ preview:=public.ccp_coaching_preview_coverage(lesson,st,NULL,NULL,'{}'::uuid[],true,portions);
+ IF (preview->>'residualMinor')::int IS DISTINCT FROM 1000 OR (preview->>'coveredMinor')::int IS DISTINCT FROM 9000 THEN RAISE EXCEPTION 'MULTI_CREDIT_PREVIEW_FAILED: %',preview; END IF;
+ r:=public.ccp_coaching_commit_coverage(lesson,st,NULL,NULL,'{}'::uuid[],true,preview->>'previewHash',req,true,portions);
+ decision:=(r->'decision'->>'id')::uuid;obligation:=(r->'residualObligation'->>'id')::uuid;
+ IF jsonb_array_length(r->'redemptions')<>2 OR (r->'residualObligation'->>'amount_cents')::int<>1000
+ OR (public.ccp_coaching_credit_preview(p1)->>'remainingQuantity')::int<>0 OR (public.ccp_coaching_credit_preview(p2)->>'remainingQuantity')::int<>0
+ THEN RAISE EXCEPTION 'MULTI_CREDIT_SETTLEMENT_FAILED: %',r; END IF;
+ IF (public.ccp_coaching_commit_coverage(lesson,st,NULL,NULL,'{}'::uuid[],true,preview->>'previewHash',req,true,portions)->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'MULTI_CREDIT_REPLAY_FAILED'; END IF;
+ r:=public.ccp_coaching_reverse_participant_settlement(lesson,st,decision,'Synthetic reviewed multi-package return',gen_random_uuid(),true);
+ IF jsonb_array_length(r->'returnedRedemptionIds')<>2 OR (public.ccp_coaching_credit_preview(p1)->>'remainingQuantity')::int<>4000 OR (public.ccp_coaching_credit_preview(p2)->>'remainingQuantity')::int<>5000
+ THEN RAISE EXCEPTION 'MULTI_CREDIT_RETURN_FAILED'; END IF;
+END;
+$multi_credit$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

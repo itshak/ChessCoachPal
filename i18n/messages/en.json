@@ -3710,6 +3710,13 @@
     "failed": "Unable to load or save defaults"
   },
   "nativeTerms": {
+    "continueComponent": "Continue existing component",
+    "newComponentStream": "New component stream",
+    "instructorWork": "Pay for verified instructor work",
+    "instructorAvailability": "Pay for verified availability",
+    "multiplePackages": "Multiple prepaid packages",
+    "packagePortion": "Package portion",
+    "addPackagePortion": "Add package portion",
     "closeVersion": "End this terms version",
     "confirmClosure": "End version {revision} on {date}? Existing financial and teaching evidence remains unchanged.",
     "agreements": "Compensation and billing terms",

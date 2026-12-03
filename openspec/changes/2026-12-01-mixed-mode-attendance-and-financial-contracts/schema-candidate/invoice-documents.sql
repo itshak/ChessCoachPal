@@ -11,10 +11,12 @@ CREATE TABLE public.invoice_document_revisions (
  document_status text NOT NULL CHECK(document_status IN ('draft','sent','void')),
  snapshot jsonb NOT NULL CHECK(jsonb_typeof(snapshot)='object'),
  snapshot_hash text NOT NULL CHECK(snapshot_hash ~ '^[0-9a-f]{64}$'),
+ render_payload jsonb NOT NULL CHECK(jsonb_typeof(render_payload)='object'),
  request_id uuid NOT NULL,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(id,teacher_id),
  UNIQUE(invoice_id,revision),
+ UNIQUE(invoice_id,revision,teacher_id,snapshot_hash),
  UNIQUE(teacher_id,request_id),
  FOREIGN KEY(invoice_id,teacher_id) REFERENCES public.invoices(id,teacher_id) ON DELETE RESTRICT
 );
@@ -43,11 +45,34 @@ $line_immutable$;
 CREATE TRIGGER coaching_invoice_line_immutable BEFORE UPDATE OR DELETE ON public.invoice_items
  FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_invoice_line_immutable();
 
+-- Rendering evidence is explicit and excludes provider credentials, email
+-- addresses and unrelated teacher settings. A delivered claim refers to
+-- the immutable approved revision, never to the mutable current balance.
+CREATE FUNCTION public.ccp_coaching_invoice_render_payload(p_teacher uuid,p_invoice uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public SET TimeZone='UTC' AS $render_payload$
+ SELECT coalesce(
+  (SELECT r.render_payload FROM public.invoice_delivery_claims c JOIN public.invoice_document_revisions r
+    ON r.teacher_id=c.teacher_id AND r.invoice_id=c.invoice_id AND r.revision=c.document_revision AND r.snapshot_hash=c.document_hash
+    WHERE c.teacher_id=i.teacher_id AND c.invoice_id=i.id AND c.state='delivered'),
+  jsonb_build_object('format',1,'businessName',coalesce(s.business_name,''),'familyName',b.display_name,
+   'locale',CASE WHEN c.preferred_locale IN ('en','he','ru') THEN c.preferred_locale ELSE 'en' END,
+   'issueOn',(statement_timestamp() AT TIME ZONE coalesce(s.timezone,'America/Chicago'))::date,
+   'currency',i.currency,'currencyExponent',public.ccp_currency_exponent(i.currency),
+   'paymentInstructions',coalesce(s.payment_instructions,''),'paymentProvider',coalesce(s.payment_provider,'manual'),
+   'paymentQrCode',CASE WHEN coalesce(s.payment_provider,'manual')='manual' THEN s.payment_qr_code END))
+ FROM public.invoices i JOIN public.billing_accounts b ON b.teacher_id=i.teacher_id AND b.id=i.billing_account_id
+ LEFT JOIN public.contacts c ON c.teacher_id=b.teacher_id AND c.id=b.contact_id
+ LEFT JOIN public.teacher_settings s ON s.teacher_id=i.teacher_id
+ WHERE i.teacher_id=p_teacher AND i.id=p_invoice
+$render_payload$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_render_payload(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION public.ccp_coaching_invoice_snapshot(p_teacher uuid,p_invoice uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public SET TimeZone='UTC' AS $invoice_snapshot$
  SELECT jsonb_build_object('format',1,'invoiceId',i.id,'accountId',i.billing_account_id,'currency',i.currency,
   'periodStart',i.period_start,'periodEnd',i.period_end,'status',i.document_status,'revision',i.revision,'notes',i.notes,
   'sentAt',i.sent_at,'voidedAt',i.voided_at,'balance',to_jsonb(b),
+  'renderHash',public.ccp_coaching_command_hash(public.ccp_coaching_invoice_render_payload(i.teacher_id,i.id)),
   'pendingSources',coalesce((SELECT jsonb_agg(jsonb_build_object('lineId',d.id,'sourceKey',d.source_key,
    'recipe',d.recipe,'calculation',d.calculation,'previewHash',d.source_hash,'displayMinor',d.display_amount_minor)
    ORDER BY d.sort_order,d.id) FROM public.invoice_draft_sources d WHERE d.teacher_id=i.teacher_id AND d.invoice_id=i.id AND d.released_at IS NULL),'[]'::jsonb),
@@ -67,13 +92,16 @@ $invoice_snapshot$;
 
 CREATE FUNCTION public.ccp_coaching_capture_invoice_revision(p_teacher uuid,p_invoice uuid,p_request uuid)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $capture_invoice$
-DECLARE snap jsonb; saved uuid;
+DECLARE snap jsonb; saved uuid; render jsonb;
 BEGIN
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  snap:=public.ccp_coaching_invoice_snapshot(p_teacher,p_invoice);
  IF snap IS NULL THEN RAISE EXCEPTION 'INVOICE_NOT_OWNED' USING ERRCODE='42501'; END IF;
- INSERT INTO public.invoice_document_revisions(teacher_id,invoice_id,revision,document_status,snapshot,snapshot_hash,request_id)
- VALUES(p_teacher,p_invoice,(snap->>'revision')::bigint,snap->>'status',snap,public.ccp_coaching_command_hash(snap),p_request)
+ render:=public.ccp_coaching_invoice_render_payload(p_teacher,p_invoice);
+ IF public.ccp_coaching_command_hash(render) IS DISTINCT FROM snap->>'renderHash' THEN
+  RAISE EXCEPTION 'INVOICE_RENDER_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ INSERT INTO public.invoice_document_revisions(teacher_id,invoice_id,revision,document_status,snapshot,snapshot_hash,render_payload,request_id)
+ VALUES(p_teacher,p_invoice,(snap->>'revision')::bigint,snap->>'status',snap,public.ccp_coaching_command_hash(snap),render,p_request)
  RETURNING id INTO saved;
  RETURN saved;
 END;

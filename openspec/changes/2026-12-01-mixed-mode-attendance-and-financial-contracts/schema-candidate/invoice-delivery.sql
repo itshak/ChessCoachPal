@@ -15,17 +15,20 @@ CREATE TABLE public.invoice_delivery_claims (
  claimed_at timestamptz,
  resolved_at timestamptz,
  transport_reference text CHECK(length(transport_reference)<=240),
+ pdf_sha256 text CHECK(pdf_sha256 ~ '^[0-9a-f]{64}$'),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(id,teacher_id),
  UNIQUE(teacher_id,request_id),
  UNIQUE(attempt_id),
  FOREIGN KEY(invoice_id,teacher_id) REFERENCES public.invoices(id,teacher_id) ON DELETE RESTRICT,
+ FOREIGN KEY(invoice_id,document_revision,teacher_id,document_hash) REFERENCES public.invoice_document_revisions(invoice_id,revision,teacher_id,snapshot_hash) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
  FOREIGN KEY(recipient_contact_id,teacher_id) REFERENCES public.contacts(id,teacher_id) ON DELETE RESTRICT,
  CHECK((state IN ('approved','superseded') AND attempt_id IS NULL AND claimed_at IS NULL)
   OR (state IN ('sending','delivered','failed','uncertain') AND attempt_id IS NOT NULL AND claimed_at IS NOT NULL)),
  CHECK((state IN ('delivered','failed','superseded') AND resolved_at IS NOT NULL)
   OR (state IN ('approved','sending','uncertain') AND resolved_at IS NULL)),
- CHECK((state='delivered')=(transport_reference IS NOT NULL))
+ CHECK((state='delivered')=(transport_reference IS NOT NULL)),
+ CHECK((state='delivered')=(pdf_sha256 IS NOT NULL))
 );
 CREATE UNIQUE INDEX invoice_delivery_one_active ON public.invoice_delivery_claims(teacher_id,invoice_id)
  WHERE state IN ('approved','sending','uncertain','delivered');
@@ -42,8 +45,8 @@ BEGIN
    public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
   RAISE EXCEPTION 'DELIVERY_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
  END IF;
- IF (to_jsonb(NEW)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference'])
-  IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference'])
+ IF (to_jsonb(NEW)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256'])
+  IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256'])
   OR NOT ((OLD.state='approved' AND NEW.state IN ('sending','superseded'))
     OR (OLD.state='sending' AND NEW.state IN ('delivered','failed','uncertain'))
     OR (OLD.state='uncertain' AND NEW.state IN ('delivered','failed')))
@@ -166,7 +169,7 @@ $claim_delivery$;
 -- Only verified transport evidence changes the invoice's sent timestamp.
 -- An unknown transport outcome must remain fenced, never retry blindly.
 CREATE FUNCTION public.ccp_coaching_resolve_invoice_delivery(
- p_teacher uuid,p_claim uuid,p_attempt uuid,p_outcome text,p_transport_reference text
+ p_teacher uuid,p_claim uuid,p_attempt uuid,p_outcome text,p_transport_reference text,p_pdf_sha256 text DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $resolve_delivery$
 DECLARE claim public.invoice_delivery_claims%ROWTYPE; inv public.invoices%ROWTYPE; result jsonb;
 BEGIN
@@ -174,14 +177,15 @@ BEGIN
   RAISE EXCEPTION 'TRUSTED_DELIVERY_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
  IF p_outcome IS NULL OR p_outcome NOT IN ('delivered','failed','uncertain')
   OR (p_outcome='delivered' AND (p_transport_reference IS NULL OR length(btrim(p_transport_reference)) NOT BETWEEN 1 AND 240))
-  OR (p_outcome<>'delivered' AND p_transport_reference IS NOT NULL) THEN RAISE EXCEPTION 'INVALID_DELIVERY_EVIDENCE' USING ERRCODE='22023'; END IF;
+  OR (p_outcome='delivered' AND (p_pdf_sha256 IS NULL OR p_pdf_sha256 !~ '^[0-9a-f]{64}$'))
+  OR (p_outcome<>'delivered' AND (p_transport_reference IS NOT NULL OR p_pdf_sha256 IS NOT NULL)) THEN RAISE EXCEPTION 'INVALID_DELIVERY_EVIDENCE' USING ERRCODE='22023'; END IF;
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  SELECT * INTO claim FROM public.invoice_delivery_claims WHERE teacher_id=p_teacher AND id=p_claim AND attempt_id=p_attempt;
  IF NOT FOUND THEN RAISE EXCEPTION 'DELIVERY_ATTEMPT_NOT_FOUND' USING ERRCODE='42501'; END IF;
- IF claim.state=p_outcome AND claim.transport_reference IS NOT DISTINCT FROM p_transport_reference THEN
+ IF claim.state=p_outcome AND claim.transport_reference IS NOT DISTINCT FROM p_transport_reference AND claim.pdf_sha256 IS NOT DISTINCT FROM p_pdf_sha256 THEN
   RETURN jsonb_build_object('claimId',claim.id,'state',claim.state,'replayed',true); END IF;
  IF claim.state NOT IN ('sending','uncertain') THEN RAISE EXCEPTION 'DELIVERY_ALREADY_RESOLVED' USING ERRCODE='23514'; END IF;
- UPDATE public.invoice_delivery_claims SET state=p_outcome,transport_reference=p_transport_reference,
+ UPDATE public.invoice_delivery_claims SET state=p_outcome,transport_reference=p_transport_reference,pdf_sha256=p_pdf_sha256,
   resolved_at=CASE WHEN p_outcome<>'uncertain' THEN clock_timestamp() END WHERE teacher_id=p_teacher AND id=p_claim;
  IF p_outcome='delivered' THEN
   UPDATE public.invoices SET document_status='sent',sent_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp()
@@ -198,8 +202,8 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_delivery_fenced(uuid,uuid) FROM PUBLI
 REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_delivery_fence() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid) TO service_role;
-REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text,text) TO service_role;
 
 
 CREATE FUNCTION public.ccp_coaching_review_invoice_delivery(p_invoice uuid,p_include_recipient boolean)

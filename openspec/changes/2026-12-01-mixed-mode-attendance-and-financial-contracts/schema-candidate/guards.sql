@@ -64,6 +64,9 @@ BEGIN
    END IF;
   END IF;
  END IF;
+ IF TG_OP='INSERT' AND NEW.status IN ('completed','cancelled') AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore')
+  AND public.ccp_coaching_threshold_history_fenced(NEW) THEN
+  RAISE EXCEPTION 'SESSION_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
  IF TG_OP='UPDATE' THEN
   IF (NEW.teacher_id,NEW.source_series_id,NEW.slot_occurrence_date)
      IS DISTINCT FROM (OLD.teacher_id,OLD.source_series_id,OLD.slot_occurrence_date) THEN
@@ -78,7 +81,7 @@ BEGIN
      (OLD.starts_at,OLD.duration_minutes,OLD.actual_starts_at,OLD.actual_start_origin,
       OLD.actual_duration_minutes,OLD.actual_duration_origin,OLD.status,OLD.workplace_id,
       OLD.group_id,OLD.student_id,OLD.instructor_outcome,OLD.instructor_outcome_origin,OLD.instructor_outcome_note,OLD.financial_service_date_basis)
-    AND (EXISTS(SELECT 1 FROM public.financial_obligations f
+    AND (public.ccp_coaching_threshold_history_fenced(OLD) OR public.ccp_coaching_threshold_history_fenced(NEW) OR EXISTS(SELECT 1 FROM public.financial_obligations f
         WHERE f.teacher_id=OLD.teacher_id AND f.session_id=OLD.id
           AND f.amount_cents>coalesce((SELECT sum(r.amount_cents) FROM public.financial_reversals r
             WHERE r.teacher_id=f.teacher_id AND r.kind='obligation_correction' AND r.obligation_id=f.id),0))
@@ -133,7 +136,7 @@ BEGIN
     AND m.makeup_for_session_id=v_session_id AND m.makeup_for_student_id=v_student_id) THEN
    RAISE EXCEPTION 'MAKEUP_SOURCE_ALREADY_USED' USING ERRCODE='23514';
   END IF;
-  IF EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=v_teacher
+  IF public.ccp_coaching_threshold_history_fenced(v_session) OR EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=v_teacher
     AND sp.session_id=v_session_id AND sp.student_id=v_student_id AND sp.current_financial_decision_id IS NOT NULL)
    OR EXISTS(SELECT 1 FROM public.financial_obligations f
      WHERE f.teacher_id=v_teacher AND f.session_id=v_session_id

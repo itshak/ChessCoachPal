@@ -1,3 +1,14 @@
+-- Pinned supported currency exponent contract (minor units, no FX).
+CREATE FUNCTION public.ccp_currency_exponent(p_currency text)
+RETURNS integer LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $currency_exponent$
+ SELECT CASE
+  WHEN p_currency IN ('BIF','CLP','DJF','GNF','ISK','JPY','KMF','KRW','PYG','RWF','UGX','VND','VUV','XAF','XOF','XPF') THEN 0
+  WHEN p_currency IN ('AED','AFN','ALL','AMD','ANG','AOA','ARS','AUD','AWG','AZN','BAM','BBD','BDT','BGN','BMD','BND','BOB','BRL','BSD','BTN','BWP','BYN','BZD','CAD','CDF','CHF','CNY','COP','CRC','CUP','CVE','CZK','DKK','DOP','DZD','EGP','ERN','ETB','EUR','FJD','FKP','GBP','GEL','GHS','GIP','GMD','GTQ','GYD','HKD','HNL','HTG','HUF','IDR','ILS','INR','IRR','JMD','KES','KGS','KHR','KPW','KYD','KZT','LAK','LBP','LKR','LRD','LSL','MAD','MDL','MGA','MKD','MMK','MNT','MOP','MRU','MUR','MVR','MWK','MXN','MYR','MZN','NAD','NGN','NIO','NOK','NPR','NZD','PAB','PEN','PGK','PHP','PKR','PLN','QAR','RON','RSD','RUB','SAR','SBD','SCR','SDG','SEK','SGD','SHP','SLE','SOS','SRD','SSP','STN','SVC','SYP','SZL','THB','TJS','TMT','TOP','TRY','TTD','TWD','TZS','UAH','USD','UYU','UZS','VES','WST','XCD','XCG','XSU','YER','ZAR','ZMW','ZWG') THEN 2
+  WHEN p_currency IN ('BHD','IQD','JOD','KWD','LYD','OMR','TND') THEN 3
+  ELSE NULL END
+$currency_exponent$;
+REVOKE ALL ON FUNCTION public.ccp_currency_exponent(text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_currency_exponent(text) TO authenticated,service_role;
 -- Physical schema construction input, NOT a migration and NOT an installed
 -- database schema. These definitions replace the affected CREATE TABLE /
 -- ALTER TABLE / FK / ACL sections of the single canonical fresh baseline.
@@ -372,7 +383,8 @@ CREATE TABLE public.compensation_agreement_versions (
  revision bigint NOT NULL CHECK(revision>=1),
  billing_account_id uuid,
  payer_mode public.coaching_payer_mode NOT NULL,
- currency text NOT NULL CHECK(currency ~ '^[A-Z]{3}$'),
+ currency text NOT NULL CHECK(public.ccp_currency_exponent(currency) IS NOT NULL),
+ currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL,
  model public.coaching_agreement_model NOT NULL,
  effective_from date NOT NULL,
  effective_to date,
@@ -432,6 +444,8 @@ CREATE TABLE public.compensation_agreement_components (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
  version_id uuid NOT NULL,
+ component_key uuid NOT NULL DEFAULT gen_random_uuid(),
+ previous_component_id uuid,
  ordinal integer NOT NULL CHECK(ordinal BETWEEN 1 AND 12),
  kind public.coaching_component_kind NOT NULL,
  component_role public.coaching_component_role NOT NULL,
@@ -445,6 +459,9 @@ CREATE TABLE public.compensation_agreement_components (
  period_cadence public.coaching_period_cadence,
  UNIQUE(id,teacher_id),
  UNIQUE(teacher_id,version_id,ordinal),
+ UNIQUE(teacher_id,version_id,component_key),
+ UNIQUE(teacher_id,previous_component_id),
+ FOREIGN KEY(previous_component_id,teacher_id) REFERENCES public.compensation_agreement_components(id,teacher_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
  FOREIGN KEY(version_id,teacher_id) REFERENCES public.compensation_agreement_versions(id,teacher_id) ON DELETE RESTRICT,
  CHECK((kind='revenue_share' AND amount_minor IS NULL AND rate_basis_points IS NOT NULL AND revenue_basis IS NOT NULL)
    OR (kind<>'revenue_share' AND amount_minor IS NOT NULL AND rate_basis_points IS NULL AND revenue_basis IS NULL)),
@@ -479,7 +496,8 @@ CREATE TABLE public.financial_obligations (
  period_end date NOT NULL,
  kind public.coaching_obligation_kind NOT NULL,
  amount_cents bigint NOT NULL CHECK(amount_cents BETWEEN 1 AND 1000000000),
- currency text NOT NULL CHECK(currency ~ '^[A-Z]{3}$'),
+ currency text NOT NULL CHECK(public.ccp_currency_exponent(currency) IS NOT NULL),
+ currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL,
  source_key text NOT NULL CHECK(length(source_key) BETWEEN 12 AND 240),
  source_hash text NOT NULL CHECK(source_hash ~ '^[0-9a-f]{64}$'),
  calculation_snapshot jsonb NOT NULL CHECK(jsonb_typeof(calculation_snapshot)='object'),
@@ -524,7 +542,8 @@ CREATE TABLE public.received_payments (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
  billing_account_id uuid NOT NULL,
- currency text NOT NULL CHECK(currency ~ '^[A-Z]{3}$'),
+ currency text NOT NULL CHECK(public.ccp_currency_exponent(currency) IS NOT NULL),
+ currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL,
  amount_cents bigint NOT NULL CHECK(amount_cents BETWEEN 1 AND 1000000000),
  received_at timestamptz NOT NULL CHECK(isfinite(received_at)),
  method public.coaching_payment_method NOT NULL,
@@ -605,7 +624,7 @@ CREATE TABLE public.compensation_revenue_evidence (
  component_id uuid NOT NULL,
  period_start date NOT NULL,
  period_end date NOT NULL,
- currency text NOT NULL CHECK(currency ~ '^[A-Z]{3}$'),
+ currency text NOT NULL CHECK(public.ccp_currency_exponent(currency) IS NOT NULL),
  basis public.coaching_revenue_basis NOT NULL,
  allocation_id uuid,
  external_reference text,
@@ -630,7 +649,8 @@ CREATE TABLE public.invoices (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
  billing_account_id uuid NOT NULL,
- currency text NOT NULL CHECK(currency ~ '^[A-Z]{3}$'),
+ currency text NOT NULL CHECK(public.ccp_currency_exponent(currency) IS NOT NULL),
+ currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL,
  period_start date NOT NULL,
  period_end date NOT NULL CHECK(period_end>=period_start),
  document_status text NOT NULL DEFAULT 'draft' CHECK(document_status IN ('draft','sent','void')),
@@ -736,7 +756,8 @@ CREATE TABLE public.credit_packages (
  required_duration_minutes integer CHECK(required_duration_minutes BETWEEN 15 AND 480),
  duration_basis public.coaching_credit_duration_basis,
  block_rounding public.coaching_credit_rounding,
- currency text NOT NULL CHECK(currency ~ '^[A-Z]{3}$'),
+ currency text NOT NULL CHECK(public.ccp_currency_exponent(currency) IS NOT NULL),
+ currency_exponent integer GENERATED ALWAYS AS (public.ccp_currency_exponent(currency)) STORED NOT NULL,
  funding_policy text NOT NULL CHECK(funding_policy IN ('fully_funded','free_grant')),
  purchase_obligation_id uuid,
  starts_on date NOT NULL,
@@ -793,7 +814,7 @@ CREATE TABLE public.credit_redemptions (
  request_hash text NOT NULL CHECK(request_hash ~ '^[0-9a-f]{64}$'),
  created_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(id,teacher_id),
- UNIQUE(decision_id),
+ UNIQUE(decision_id,package_id),
  UNIQUE(id,teacher_id,package_id),
  UNIQUE(teacher_id,request_id),
  FOREIGN KEY(package_id,teacher_id,student_id,unit_kind,currency)
@@ -858,3 +879,6 @@ CREATE TABLE public.credit_adjustment_events (
 CREATE UNIQUE INDEX credit_refund_evidence_once ON public.credit_adjustment_events(teacher_id,refund_reversal_id) WHERE refund_reversal_id IS NOT NULL;
 CREATE UNIQUE INDEX credit_transfer_leg_once ON public.credit_adjustment_events(teacher_id,transfer_id,kind) WHERE transfer_id IS NOT NULL;
 CREATE INDEX credit_adjustments_owner_package_idx ON public.credit_adjustment_events(teacher_id,package_id,recorded_at);
+
+ALTER TABLE public.workplaces ADD CONSTRAINT coaching_workplace_supported_currency CHECK(public.ccp_currency_exponent(currency) IS NOT NULL);
+ALTER TABLE public.teacher_settings ADD CONSTRAINT coaching_settings_supported_currency CHECK(public.ccp_currency_exponent(currency) IS NOT NULL);

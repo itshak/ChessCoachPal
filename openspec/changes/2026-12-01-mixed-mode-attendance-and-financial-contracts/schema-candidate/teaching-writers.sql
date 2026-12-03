@@ -52,6 +52,7 @@ BEGIN
    NEW.version_id IS DISTINCT FROM public.ccp_coaching_effective_occurrence_agreement(NEW.teacher_id,NEW.session_id,NEW.student_id,NEW.role) THEN
   RAISE EXCEPTION 'FINANCIAL_TERMS_SNAPSHOT_MISMATCH' USING ERRCODE='23514';
  END IF;
+ IF public.ccp_coaching_threshold_history_fenced(s) THEN RAISE EXCEPTION 'THRESHOLD_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
  -- The payer is frozen with the selected immutable version, not resolved
  -- again when a charge or redemption is posted. Missing assignment is
  -- valid evidence and requires later explicit review.
