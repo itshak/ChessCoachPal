@@ -14512,11 +14512,11 @@ DECLARE p public.credit_packages%ROWTYPE; s public.teaching_sessions%ROWTYPE;
  v_minutes integer; v_quantity bigint; v_attended boolean; v_group boolean; v_allowed boolean;
 BEGIN
  IF public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
-  IF NOT EXISTS(SELECT 1 FROM public.credit_packages p
-   JOIN public.teaching_sessions s ON s.teacher_id=p.teacher_id AND s.workplace_id=p.workplace_id
-   JOIN public.participant_financial_decisions d ON d.teacher_id=s.teacher_id AND d.session_id=s.id AND d.student_id=p.student_id
-   WHERE p.teacher_id=NEW.teacher_id AND p.id=NEW.package_id AND s.id=NEW.session_id
-    AND p.student_id=NEW.student_id AND d.id=NEW.decision_id) THEN
+  IF NOT EXISTS(SELECT 1 FROM public.credit_packages restored_package
+   JOIN public.teaching_sessions restored_session ON restored_session.teacher_id=restored_package.teacher_id AND restored_session.workplace_id=restored_package.workplace_id
+   JOIN public.participant_financial_decisions restored_decision ON restored_decision.teacher_id=restored_session.teacher_id AND restored_decision.session_id=restored_session.id AND restored_decision.student_id=restored_package.student_id
+   WHERE restored_package.teacher_id=NEW.teacher_id AND restored_package.id=NEW.package_id AND restored_session.id=NEW.session_id
+    AND restored_package.student_id=NEW.student_id AND restored_decision.id=NEW.decision_id) THEN
    RAISE EXCEPTION 'RESTORED_REDEMPTION_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
   RETURN NEW;
  END IF;
@@ -16729,7 +16729,8 @@ BEGIN
  END IF;
  SELECT * INTO balance FROM public.ccp_coaching_invoice_balance(p_teacher,inv.id);
  IF inv.revision<>p_expected_revision OR balance.outstanding IS DISTINCT FROM p_expected_amount OR
-   public.ccp_coaching_checkout_open(p_teacher,inv.id) THEN RAISE EXCEPTION 'STALE_OR_COMPETING_CHECKOUT' USING ERRCODE='23514'; END IF;
+   public.ccp_coaching_checkout_open(p_teacher,inv.id) OR public.ccp_coaching_delivery_fenced(p_teacher,inv.id)
+   OR EXISTS(SELECT 1 FROM public.invoice_draft_sources ds WHERE ds.teacher_id=p_teacher AND ds.invoice_id=inv.id AND ds.released_at IS NULL) THEN RAISE EXCEPTION 'STALE_OR_COMPETING_CHECKOUT' USING ERRCODE='23514'; END IF;
  INSERT INTO public.invoice_checkout_attempts(teacher_id,invoice_id,billing_account_id,currency,provider_account,
   checkout_session_id,checkout_url,expected_amount_minor,invoice_revision)
  VALUES(p_teacher,inv.id,inv.billing_account_id,inv.currency,p_provider_account,p_checkout_session,p_checkout_url,p_expected_amount,inv.revision)
@@ -18522,6 +18523,35 @@ BEGIN
 END;
 $finance_options$;
 
+-- source: read-models.sql:14
+-- Select only posted native obligations for an exact payer/currency/period.
+-- Current invoice lines remain selectable; lines on other live documents do not.
+CREATE FUNCTION public.ccp_coaching_invoice_choices(p_invoice uuid,p_account uuid,p_currency text,p_start date,p_end date,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $invoice_choices$
+DECLARE t uuid:=auth.uid(); total bigint; rows jsonb;
+BEGIN
+ IF t IS NULL OR NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=t AND b.id=p_account) THEN
+  RAISE EXCEPTION 'INVOICE_ACCOUNT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_invoice IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.invoices i WHERE i.teacher_id=t AND i.id=p_invoice
+  AND (i.billing_account_id,i.currency,i.period_start,i.period_end)=(p_account,p_currency,p_start,p_end)) THEN
+  RAISE EXCEPTION 'INVOICE_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$' OR p_start IS NULL OR p_end IS NULL OR p_end<p_start
+  OR NOT isfinite(p_start) OR NOT isfinite(p_end) OR p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+  RAISE EXCEPTION 'INVALID_INVOICE_SELECTION' USING ERRCODE='22023'; END IF;
+ WITH eligible AS (
+  SELECT f.id,f.kind,f.student_id,f.group_id,f.workplace_id,f.period_start,f.period_end,f.currency,
+   public.ccp_coaching_net_obligation(t,f.id) AS "netDue",
+   public.ccp_coaching_obligation_allocated(t,f.id) AS "netAllocated"
+  FROM public.financial_obligations f WHERE f.teacher_id=t AND f.billing_account_id=p_account AND f.currency=p_currency
+   AND f.period_start>=p_start AND f.period_end<=p_end AND public.ccp_coaching_net_obligation(t,f.id)>0
+   AND NOT EXISTS(SELECT 1 FROM public.invoice_items l WHERE l.teacher_id=t AND l.obligation_id=f.id AND l.released_at IS NULL
+    AND l.invoice_id IS DISTINCT FROM p_invoice)
+ ), page AS (SELECT * FROM eligible ORDER BY period_start,id OFFSET p_offset LIMIT p_limit)
+ SELECT (SELECT count(*) FROM eligible),coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY period_start,id) FROM page),'[]'::jsonb) INTO total,rows;
+ RETURN jsonb_build_object('obligations',rows,'total',total,'offset',p_offset,'limit',p_limit);
+END;
+$invoice_choices$;
+
 -- source: default-writers.sql:1
 -- Default context changes are one reviewed command with owner/revision
 -- validation and one request receipt. The existing materialized snapshots
@@ -19666,22 +19696,28 @@ BEGIN
  IF NOT FOUND OR c.email IS NULL OR btrim(c.email) !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' THEN
   RAISE EXCEPTION 'INVOICE_CONTACT_EMAIL_REQUIRED' USING ERRCODE='23514'; END IF;
  SELECT (clock_timestamp() AT TIME ZONE coalesce((SELECT timezone FROM public.teacher_settings WHERE teacher_id=p_teacher),'UTC'))::date INTO day_on;
- IF NOT EXISTS(SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL) THEN
+ IF NOT EXISTS(SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM public.invoice_draft_sources ds WHERE ds.teacher_id=p_teacher AND ds.invoice_id=p_invoice AND ds.released_at IS NULL) THEN
   RAISE EXCEPTION 'EMPTY_INVOICE' USING ERRCODE='23514'; END IF;
- IF EXISTS(SELECT 1 FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
-   WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL AND
-    ((o.student_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.student_contacts sc
-       WHERE sc.teacher_id=p_teacher AND sc.student_id=o.student_id AND sc.contact_id=c.id AND sc.may_receive_messages
-        AND (sc.active_from IS NULL OR sc.active_from<=day_on) AND (sc.active_to IS NULL OR sc.active_to>=day_on)))
-     OR (o.student_id IS NULL AND a.account_kind<>'organization'))) THEN
-  RAISE EXCEPTION 'INVOICE_RECIPIENT_SCOPE_NOT_AUTHORIZED' USING ERRCODE='42501';
- END IF;
- SELECT coalesce(jsonb_agg(jsonb_build_object('id',sc.id,'revision',sc.revision,'studentId',sc.student_id)
+ WITH learners AS (
+  SELECT o.student_id FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
+   WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL
+  UNION SELECT (ds.calculation->>'studentId')::uuid FROM public.invoice_draft_sources ds
+   WHERE ds.teacher_id=p_teacher AND ds.invoice_id=p_invoice AND ds.released_at IS NULL
+ ) SELECT coalesce(jsonb_agg(jsonb_build_object('id',sc.id,'revision',sc.revision,'studentId',sc.student_id)
   ORDER BY sc.id),'[]'::jsonb) INTO links FROM public.student_contacts sc
  WHERE sc.teacher_id=p_teacher AND sc.contact_id=c.id AND sc.may_receive_messages
   AND (sc.active_from IS NULL OR sc.active_from<=day_on) AND (sc.active_to IS NULL OR sc.active_to>=day_on)
-  AND EXISTS(SELECT 1 FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
-    WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL AND o.student_id=sc.student_id);
+  AND sc.student_id IN (SELECT student_id FROM learners);
+ IF EXISTS(
+  SELECT 1 FROM (
+   SELECT o.student_id FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
+    WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL
+   UNION SELECT (ds.calculation->>'studentId')::uuid FROM public.invoice_draft_sources ds
+    WHERE ds.teacher_id=p_teacher AND ds.invoice_id=p_invoice AND ds.released_at IS NULL
+  ) learner WHERE (learner.student_id IS NULL AND a.account_kind<>'organization')
+   OR (learner.student_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(links) j WHERE j->>'studentId'=learner.student_id::text))
+ ) THEN RAISE EXCEPTION 'INVOICE_RECIPIENT_SCOPE_NOT_AUTHORIZED' USING ERRCODE='42501'; END IF;
  RETURN jsonb_build_object('contactId',c.id,'revision',c.revision,'email',btrim(c.email),
   'locale',coalesce(c.preferred_locale,'en'),'accountId',a.id,'accountRevision',a.revision,'permissions',links);
 END;
@@ -19741,7 +19777,7 @@ BEGIN
  UPDATE public.invoice_delivery_claims SET state='sending',attempt_id=p_attempt,claimed_at=clock_timestamp()
  WHERE teacher_id=p_teacher AND id=p_claim RETURNING * INTO claim;
  RETURN jsonb_build_object('claimId',claim.id,'attemptId',p_attempt,'invoiceId',claim.invoice_id,'revision',claim.document_revision,
-  'documentHash',claim.document_hash,'recipient',recipient,'balance',snap->'balance');
+  'documentHash',claim.document_hash,'recipientHash',claim.recipient_hash,'recipient',recipient,'balance',snap->'balance');
 END;
 $claim_delivery$;
 
@@ -19775,6 +19811,33 @@ BEGIN
  RETURN jsonb_build_object('claimId',claim.id,'state',p_outcome,'replayed',false);
 END;
 $resolve_delivery$;
+
+-- source: invoice-delivery.sql:27
+CREATE FUNCTION public.ccp_coaching_review_invoice_delivery(p_invoice uuid,p_include_recipient boolean)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $review_delivery$
+DECLARE t uuid:=auth.uid(); snap jsonb; recipient jsonb; pending public.invoice_draft_sources%ROWTYPE; calc jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_include_recipient IS NULL THEN RAISE EXCEPTION 'INVALID_RECIPIENT_PREVIEW' USING ERRCODE='22023'; END IF;
+ snap:=public.ccp_coaching_invoice_snapshot(t,p_invoice);
+ IF snap IS NULL THEN RAISE EXCEPTION 'INVOICE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF snap->>'status'<>'draft' OR public.ccp_coaching_delivery_fenced(t,p_invoice) OR public.ccp_coaching_checkout_open(t,p_invoice) THEN
+  RAISE EXCEPTION 'INVOICE_DELIVERY_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=t AND i.invoice_id=p_invoice AND i.released_at IS NULL
+  AND i.display_amount_minor IS DISTINCT FROM public.ccp_coaching_net_obligation(t,i.obligation_id)) THEN
+  RAISE EXCEPTION 'INVOICE_DOCUMENT_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ FOR pending IN SELECT * FROM public.invoice_draft_sources WHERE teacher_id=t AND invoice_id=p_invoice AND released_at IS NULL LOOP
+  calc:=public.ccp_coaching_invoice_source_calculate(t,pending.recipe);
+  IF calc->>'previewHash' IS DISTINCT FROM pending.source_hash OR (calc->>'amountMinor')::bigint IS DISTINCT FROM pending.display_amount_minor THEN
+   RAISE EXCEPTION 'STALE_INVOICE_DRAFT_SOURCE' USING ERRCODE='23514'; END IF;
+ END LOOP;
+ recipient:=public.ccp_coaching_invoice_recipient(t,p_invoice);
+ RETURN jsonb_build_object('invoice',snap||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(snap)),
+  'recipient',CASE WHEN p_include_recipient THEN recipient ELSE NULL END,
+  'recipientHash',CASE WHEN p_include_recipient THEN public.ccp_coaching_command_hash(recipient) ELSE NULL END,
+  'recipientCount',1);
+END;
+$review_delivery$;
 
 -- === retained revision triggers ===
 
@@ -20973,6 +21036,12 @@ GRANT EXECUTE ON FUNCTION public.ccp_coaching_list_packages(uuid,uuid,integer,in
 -- source: read-models.sql:13
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_finance_options(uuid,uuid) TO authenticated;
 
+-- source: read-models.sql:15
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,date,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: read-models.sql:16
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,date,integer,integer) TO authenticated;
+
 -- source: default-writers.sql:3
 REVOKE ALL ON FUNCTION public.ccp_coaching_save_defaults(text,uuid,bigint,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 
@@ -21156,6 +21225,12 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uu
 
 -- source: invoice-delivery.sql:26
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) TO service_role;
+
+-- source: invoice-delivery.sql:28
+REVOKE ALL ON FUNCTION public.ccp_coaching_review_invoice_delivery(uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: invoice-delivery.sql:29
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_invoice_delivery(uuid,boolean) TO authenticated;
 
 -- === privilege assertions ===
 

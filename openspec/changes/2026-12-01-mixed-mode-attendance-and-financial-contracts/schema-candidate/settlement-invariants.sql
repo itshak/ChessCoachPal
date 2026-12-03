@@ -348,11 +348,11 @@ DECLARE p public.credit_packages%ROWTYPE; s public.teaching_sessions%ROWTYPE;
  v_minutes integer; v_quantity bigint; v_attended boolean; v_group boolean; v_allowed boolean;
 BEGIN
  IF public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
-  IF NOT EXISTS(SELECT 1 FROM public.credit_packages p
-   JOIN public.teaching_sessions s ON s.teacher_id=p.teacher_id AND s.workplace_id=p.workplace_id
-   JOIN public.participant_financial_decisions d ON d.teacher_id=s.teacher_id AND d.session_id=s.id AND d.student_id=p.student_id
-   WHERE p.teacher_id=NEW.teacher_id AND p.id=NEW.package_id AND s.id=NEW.session_id
-    AND p.student_id=NEW.student_id AND d.id=NEW.decision_id) THEN
+  IF NOT EXISTS(SELECT 1 FROM public.credit_packages restored_package
+   JOIN public.teaching_sessions restored_session ON restored_session.teacher_id=restored_package.teacher_id AND restored_session.workplace_id=restored_package.workplace_id
+   JOIN public.participant_financial_decisions restored_decision ON restored_decision.teacher_id=restored_session.teacher_id AND restored_decision.session_id=restored_session.id AND restored_decision.student_id=restored_package.student_id
+   WHERE restored_package.teacher_id=NEW.teacher_id AND restored_package.id=NEW.package_id AND restored_session.id=NEW.session_id
+    AND restored_package.student_id=NEW.student_id AND restored_decision.id=NEW.decision_id) THEN
    RAISE EXCEPTION 'RESTORED_REDEMPTION_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
   RETURN NEW;
  END IF;

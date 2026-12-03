@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {teacherInvoiceDelete,teacherInvoiceDraftUpdate,InvoiceActionError,type InvoiceDraftEdit} from "@/lib/server/teacher-invoice-actions";
 import { teacherInvoiceDetail,safeInvoice,TeacherBillingError } from "@/lib/server/teacher-billing-read-service";
-import {invoiceDraftEditSchema} from "@/lib/server/invoice-draft-schemas";
+import {successorCommands} from "@/lib/server/coaching-successor-service";
+import {browserApiOrigin} from "@/lib/server/http";
+const invoiceDraftEditSchema=successorCommands["invoice.saveDraft"].schema.omit({invoiceId:true});
 
 export async function GET(_req:NextRequest,{params}:{params:Promise<{id:string}>}){
   const {id}=await params;
@@ -24,6 +26,7 @@ function actionFailure(error:unknown) {
   });
 }
 export async function PUT(req:NextRequest,{params}:{params:Promise<{id:string}>}){
+  if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
   const db=await createClient();
   const {data:{user}}=await db.auth.getUser();
   if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});
@@ -35,7 +38,8 @@ export async function PUT(req:NextRequest,{params}:{params:Promise<{id:string}>}
     db,user.id,(await params).id,parsed.data as InvoiceDraftEdit));}
   catch(error){return actionFailure(error);}
 }
-export async function DELETE(_req:NextRequest,{params}:{params:Promise<{id:string}>}){
+export async function DELETE(req:NextRequest,{params}:{params:Promise<{id:string}>}){
+  if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
   const db=await createClient();
   const {data:{user}}=await db.auth.getUser();
   if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});

@@ -71,22 +71,28 @@ BEGIN
  IF NOT FOUND OR c.email IS NULL OR btrim(c.email) !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' THEN
   RAISE EXCEPTION 'INVOICE_CONTACT_EMAIL_REQUIRED' USING ERRCODE='23514'; END IF;
  SELECT (clock_timestamp() AT TIME ZONE coalesce((SELECT timezone FROM public.teacher_settings WHERE teacher_id=p_teacher),'UTC'))::date INTO day_on;
- IF NOT EXISTS(SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL) THEN
+ IF NOT EXISTS(SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM public.invoice_draft_sources ds WHERE ds.teacher_id=p_teacher AND ds.invoice_id=p_invoice AND ds.released_at IS NULL) THEN
   RAISE EXCEPTION 'EMPTY_INVOICE' USING ERRCODE='23514'; END IF;
- IF EXISTS(SELECT 1 FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
-   WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL AND
-    ((o.student_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.student_contacts sc
-       WHERE sc.teacher_id=p_teacher AND sc.student_id=o.student_id AND sc.contact_id=c.id AND sc.may_receive_messages
-        AND (sc.active_from IS NULL OR sc.active_from<=day_on) AND (sc.active_to IS NULL OR sc.active_to>=day_on)))
-     OR (o.student_id IS NULL AND a.account_kind<>'organization'))) THEN
-  RAISE EXCEPTION 'INVOICE_RECIPIENT_SCOPE_NOT_AUTHORIZED' USING ERRCODE='42501';
- END IF;
- SELECT coalesce(jsonb_agg(jsonb_build_object('id',sc.id,'revision',sc.revision,'studentId',sc.student_id)
+ WITH learners AS (
+  SELECT o.student_id FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
+   WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL
+  UNION SELECT (ds.calculation->>'studentId')::uuid FROM public.invoice_draft_sources ds
+   WHERE ds.teacher_id=p_teacher AND ds.invoice_id=p_invoice AND ds.released_at IS NULL
+ ) SELECT coalesce(jsonb_agg(jsonb_build_object('id',sc.id,'revision',sc.revision,'studentId',sc.student_id)
   ORDER BY sc.id),'[]'::jsonb) INTO links FROM public.student_contacts sc
  WHERE sc.teacher_id=p_teacher AND sc.contact_id=c.id AND sc.may_receive_messages
   AND (sc.active_from IS NULL OR sc.active_from<=day_on) AND (sc.active_to IS NULL OR sc.active_to>=day_on)
-  AND EXISTS(SELECT 1 FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
-    WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL AND o.student_id=sc.student_id);
+  AND sc.student_id IN (SELECT student_id FROM learners);
+ IF EXISTS(
+  SELECT 1 FROM (
+   SELECT o.student_id FROM public.invoice_items i JOIN public.financial_obligations o ON o.teacher_id=i.teacher_id AND o.id=i.obligation_id
+    WHERE i.teacher_id=p_teacher AND i.invoice_id=p_invoice AND i.released_at IS NULL
+   UNION SELECT (ds.calculation->>'studentId')::uuid FROM public.invoice_draft_sources ds
+    WHERE ds.teacher_id=p_teacher AND ds.invoice_id=p_invoice AND ds.released_at IS NULL
+  ) learner WHERE (learner.student_id IS NULL AND a.account_kind<>'organization')
+   OR (learner.student_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(links) j WHERE j->>'studentId'=learner.student_id::text))
+ ) THEN RAISE EXCEPTION 'INVOICE_RECIPIENT_SCOPE_NOT_AUTHORIZED' USING ERRCODE='42501'; END IF;
  RETURN jsonb_build_object('contactId',c.id,'revision',c.revision,'email',btrim(c.email),
   'locale',coalesce(c.preferred_locale,'en'),'accountId',a.id,'accountRevision',a.revision,'permissions',links);
 END;
@@ -153,7 +159,7 @@ BEGIN
  UPDATE public.invoice_delivery_claims SET state='sending',attempt_id=p_attempt,claimed_at=clock_timestamp()
  WHERE teacher_id=p_teacher AND id=p_claim RETURNING * INTO claim;
  RETURN jsonb_build_object('claimId',claim.id,'attemptId',p_attempt,'invoiceId',claim.invoice_id,'revision',claim.document_revision,
-  'documentHash',claim.document_hash,'recipient',recipient,'balance',snap->'balance');
+  'documentHash',claim.document_hash,'recipientHash',claim.recipient_hash,'recipient',recipient,'balance',snap->'balance');
 END;
 $claim_delivery$;
 
@@ -194,3 +200,32 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_claim_invoice_delivery(uuid,uuid,uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_resolve_invoice_delivery(uuid,uuid,uuid,text,text) TO service_role;
+
+
+CREATE FUNCTION public.ccp_coaching_review_invoice_delivery(p_invoice uuid,p_include_recipient boolean)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $review_delivery$
+DECLARE t uuid:=auth.uid(); snap jsonb; recipient jsonb; pending public.invoice_draft_sources%ROWTYPE; calc jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_include_recipient IS NULL THEN RAISE EXCEPTION 'INVALID_RECIPIENT_PREVIEW' USING ERRCODE='22023'; END IF;
+ snap:=public.ccp_coaching_invoice_snapshot(t,p_invoice);
+ IF snap IS NULL THEN RAISE EXCEPTION 'INVOICE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF snap->>'status'<>'draft' OR public.ccp_coaching_delivery_fenced(t,p_invoice) OR public.ccp_coaching_checkout_open(t,p_invoice) THEN
+  RAISE EXCEPTION 'INVOICE_DELIVERY_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.invoice_items i WHERE i.teacher_id=t AND i.invoice_id=p_invoice AND i.released_at IS NULL
+  AND i.display_amount_minor IS DISTINCT FROM public.ccp_coaching_net_obligation(t,i.obligation_id)) THEN
+  RAISE EXCEPTION 'INVOICE_DOCUMENT_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ FOR pending IN SELECT * FROM public.invoice_draft_sources WHERE teacher_id=t AND invoice_id=p_invoice AND released_at IS NULL LOOP
+  calc:=public.ccp_coaching_invoice_source_calculate(t,pending.recipe);
+  IF calc->>'previewHash' IS DISTINCT FROM pending.source_hash OR (calc->>'amountMinor')::bigint IS DISTINCT FROM pending.display_amount_minor THEN
+   RAISE EXCEPTION 'STALE_INVOICE_DRAFT_SOURCE' USING ERRCODE='23514'; END IF;
+ END LOOP;
+ recipient:=public.ccp_coaching_invoice_recipient(t,p_invoice);
+ RETURN jsonb_build_object('invoice',snap||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(snap)),
+  'recipient',CASE WHEN p_include_recipient THEN recipient ELSE NULL END,
+  'recipientHash',CASE WHEN p_include_recipient THEN public.ccp_coaching_command_hash(recipient) ELSE NULL END,
+  'recipientCount',1);
+END;
+$review_delivery$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_review_invoice_delivery(uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_invoice_delivery(uuid,boolean) TO authenticated;

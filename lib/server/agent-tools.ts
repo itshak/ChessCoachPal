@@ -57,9 +57,7 @@ import {historicalDatesInputSchema,historicalDatesCommitSchema,
  from "@/lib/server/teacher-historical-attendance-dates";
 import {teacherCsvExport} from "@/lib/server/teacher-csv-export";
 
-import {invoiceDraftEditSchema} from "@/lib/server/invoice-draft-schemas";
 import {eventChanges} from "@/lib/server/teacher-event-schemas";
-import {manualPaymentMcpSchema} from "@/lib/server/manual-payment-schemas";
 import { lichessConnectionStatus,lichessConnectionHandoff,disconnectLichess,LichessConnectionError } from "@/lib/server/lichess-connections";
 import {teacherLichessStudiesSearch} from "@/lib/server/lichess-studies";
 import {puzzleDraftSchema,puzzlePublishSchema} from "@/lib/lichess-puzzles";
@@ -240,7 +238,7 @@ import {
  teacherSpreadsheetCommit,SpreadsheetImportError,MAX_SPREADSHEET_BYTES,
 } from "@/lib/server/teacher-spreadsheet-import";
 import {
- teacherBillingGenerate,teacherBillingRegenerate,teacherBillingCheckout,teacherBillingBulk,
+ teacherBillingRegenerate,teacherBillingCheckout,teacherBillingBulk,
  teacherBillingBulkPreview,
 } from "@/lib/server/teacher-billing-operations";
 import {loadInvoicePdf} from "@/lib/server/invoice-pdf-data";
@@ -341,6 +339,8 @@ const catalogue = [
   {name:"ccp_coaching_reverse_participant_settlement",description:"Confirm reversing the exact current participant settlement and credit evidence; preserve original records.",schema:successorCommands["settlement.reverse"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_archived_student_recovery",description:"Confirm exact archived students and revisions, then reactivate and schedule or record the requested lesson atomically.",schema:successorCommands["student.archivedRecovery"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_daily_complete_with_material",description:"Confirm completion with attendance, note and selected material evidence for exact attended students; no financial posting.",schema:successorCommands["daily.completeWithMaterial"].schema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_review_invoice_delivery",description:"Read exact sendable draft and authorized recipient; explicit includeRecipient true reveals address. Never posts or sends.",schema:successorCommands["invoice.deliveryPreview"].schema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_invoice_choices",description:"Read paginated payable obligations for exact payer, currency and period; exclude lines on other live invoices.",schema:successorCommands["invoice.choices"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_create_invoice_document",description:"Confirm creating a private draft from existing selected native obligations; no new debt or delivery.",schema:successorCommands["invoice.createFromObligations"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_revise_invoice",description:"Confirm revised draft obligation selection using exact preview hash; preserve released lines.",schema:successorCommands["invoice.reviseObligations"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_preview_invoice",description:"Read an owned invoice document, pending sources and current balances with preview hash; no payment or delivery inferred.",schema:successorCommands["invoice.preview"].schema,scope:"coach:read",readOnly:true},
@@ -421,22 +421,19 @@ const catalogue = [
   },
   {
     name:"ccp_billing_generation_preview",
-    description:"Preview billable lesson charges, travel fees and prepaid-credit impact for one date period without creating invoices. Review totals and missing-rate warnings before commit.",
-    schema:z.object({periodStart:z.string().date(),periodEnd:z.string().date()}).strict(),
+    description:"Select posted obligations for a new private invoice. Preview pending typed source recipes separately with ccp_coaching_preview_invoice_source. Never create debt or consume credits.",
+    schema:successorCommands["invoice.choices"].schema.extend({invoiceId:z.null()}),
     scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_billing_generation_commit",
-    description:"Generate draft invoices and consume eligible prepaid credits in one transaction. Explicit confirmation required. Supply and reuse idempotencyKey on website/MCP retries to get the same immutable invoice IDs without recharging credits.",
-    schema:z.object({periodStart:z.string().date(),periodEnd:z.string().date(),
-      confirmed:z.literal(true),idempotencyKey:uuid.optional()}).strict(),scope:"coach:write",readOnly:false,
+    description:"Confirm a new private invoice draft with exact posted obligations and pending reviewed recipe hashes. No posting, payment or delivery occurs.",
+    schema:successorCommands["invoice.saveDraft"].schema.extend({invoiceId:z.null(),expectedHash:z.null()}),scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_billing_invoice_regenerate",
-    description:"Recalculate a draft invoice from attendance, rates and credits with a database transaction, optimistic revision and immutable retry receipt. Review the current invoice first and reuse expectedUpdatedAt plus idempotencyKey across retries. Explicit confirmation required.",
-    schema:z.object({invoiceId:uuid,confirmed:z.literal(true),
-      expectedUpdatedAt:z.string().datetime({offset:true}).optional(),
-      idempotencyKey:uuid.optional()}).strict(),
+    description:"Save a revised draft from exact reviewed obligations and pending recipe hashes. Requires the current document hash and a durable replay key.",
+    schema:successorCommands["invoice.saveDraft"].schema.extend({invoiceId:uuid,expectedHash:z.string().regex(/^[a-f0-9]{64}$/)}),
     scope:"coach:write",readOnly:false,
   },
   {
@@ -582,14 +579,14 @@ const catalogue = [
   },
   {
     name:"ccp_billing_manual_payment_record",
-    description:"Record an actual full or partial manual payment on a saved draft or sent invoice. Draft payments never send email or publish to the family portal. Save on-screen draft edits first, check the balance, and confirm. Use one idempotencyKey per actual payment, reusing it only on retries.",
-    schema:manualPaymentMcpSchema.extend({invoiceId:uuid}).strict(),
+    description:"Record actual received money with exact line allocations, method, timestamp, reviewed snapshot hash and durable replay key. Pending sources promote atomically; never send email.",
+    schema:successorCommands["invoice.recordPayment"].schema,
     scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_billing_manual_payment_delete",
-    description:"Correct one mistaken manual payment after confirmation. A paid never-sent invoice reopens privately as draft, while a previously sent invoice reopens as sent. Used prepaid credits must be reconciled first; Stripe payments need provider refunds.",
-    schema:z.object({invoiceId:uuid,paymentId:uuid,confirmed:z.literal(true)}).strict(),
+    description:"Reverse an exact allocation with amount, reason and replay key. The original cash receipt remains; cash refunds require separate reviewed finance or provider evidence.",
+    schema:z.object({invoiceId:uuid,paymentId:uuid,allocationId:uuid,amountMinor:z.number().int().min(1).max(1000000000),reason:z.string().trim().min(8).max(1000),idempotencyKey:uuid,confirmed:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
   },
   {
@@ -630,21 +627,19 @@ const catalogue = [
   },
   {
     name:"ccp_billing_invoice_draft_update",
-    description:"Atomically edit draft invoice lines and notes through a tenant-locked SQL transaction. Supply optional expectedUpdatedAt and immutable idempotencyKey for safe website↔MCP retries; changed payload or stale revision conflicts. Explicit teacher approval required.",
-    schema:z.object({invoiceId:uuid,changes:invoiceDraftEditSchema,
-      confirmed:z.literal(true)}).strict(),
+    description:"Save exact reviewed posted obligations and pending recipe hashes on a private draft. Never accept arbitrary editable totals. Requires current snapshot hash and replay key.",
+    schema:successorCommands["invoice.saveDraft"].schema.extend({invoiceId:uuid}),
     scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_billing_invoice_void",
     description:"Atomically void an owned draft/sent invoice after confirmed teacher review. A request UUID supports cross-client replay; reject paid/partially paid invoices, active Stripe checkout, or issued prepaid credits instead of silently erasing value.",
-    schema:z.object({invoiceId:uuid,idempotencyKey:uuid.optional(),
-      confirmed:z.literal(true)}).strict(),
+    schema:successorCommands["invoice.void"].schema,
     scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_billing_invoice_delete",
-    description:"Permanently delete a draft or void invoice only after confirmation and reconciliation of existing payments and issued credit packages. Never silently erase received funds.",
+    description:"Document deletion is not available in the native immutable ledger. Review and void an eligible document instead; original monetary obligations and history remain.",
     schema:z.object({invoiceId:uuid,confirmed:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
   },
@@ -2180,24 +2175,13 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:{...safeStudentProfile(result.student),
           createdContactId:result.createdContactId}};
       }
-      case "ccp_billing_generation_preview": {
-        const a=args as {periodStart:string;periodEnd:string};
-        return await billingActionResponse(await teacherBillingGenerate(db,teacherId,a));
-      }
-      case "ccp_billing_generation_commit": {
-        const a=args as {periodStart:string;periodEnd:string;idempotencyKey?:string};
-        // The MCP approval marker is transport metadata, never an ordinary
-        // domain edit field; pass only fields accepted by the website service.
-        return await billingActionResponse(await teacherBillingGenerate(db,teacherId,{
-          periodStart:a.periodStart,periodEnd:a.periodEnd,
-          idempotencyKey:a.idempotencyKey,commit:true,
-        }));
-      }
+      case "ccp_billing_generation_preview":
+        return {data:await coachingSuccessorCall(db,"invoice.choices",args)};
+      case "ccp_billing_generation_commit":
+        return {data:await coachingSuccessorCall(db,"invoice.saveDraft",args)};
       case "ccp_billing_invoice_regenerate": {
-        const a=args as {invoiceId:string;expectedUpdatedAt?:string;idempotencyKey?:string};
-        return await billingActionResponse(await teacherBillingRegenerate(db,teacherId,a.invoiceId,{
-          expectedUpdatedAt:a.expectedUpdatedAt,idempotencyKey:a.idempotencyKey,
-        }));
+        const {invoiceId,...review}=args as {invoiceId:string}&Record<string,unknown>;
+        return await billingActionResponse(await teacherBillingRegenerate(db,teacherId,invoiceId,review));
       }
       case "ccp_billing_invoice_pdf": {
         const a=args as {invoiceId:string};
@@ -2298,12 +2282,12 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await teacherImportApply(db,teacherId,a.payload,a.expectedSha256)};
       }
       case "ccp_billing_manual_payment_record": {
-        const a=args as {invoiceId:string;amountCents?:number;note?:string;idempotencyKey:string};
-        return {data:await teacherManualPaymentRecord(db,teacherId,a.invoiceId,a)};
+        const {invoiceId,...review}=args as Parameters<typeof teacherManualPaymentRecord>[3]&{invoiceId:string};
+        return {data:await teacherManualPaymentRecord(db,teacherId,invoiceId,review)};
       }
       case "ccp_billing_manual_payment_delete": {
-        const a=args as {invoiceId:string;paymentId:string};
-        return {data:await teacherManualPaymentDelete(db,teacherId,a.invoiceId,a.paymentId)};
+        const {invoiceId,paymentId,...review}=args as Parameters<typeof teacherManualPaymentDelete>[4]&{invoiceId:string;paymentId:string};
+        return {data:await teacherManualPaymentDelete(db,teacherId,invoiceId,paymentId,review)};
       }
       case "ccp_credits_packages_list": {
         const a=args as {studentId?:string;offset:number;limit:number};
@@ -2330,12 +2314,12 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await teacherConnectionRevoke(teacherId,a.connectionId)};
       }
       case "ccp_billing_invoice_draft_update": {
-        const a=args as {invoiceId:string;changes:Parameters<typeof teacherInvoiceDraftUpdate>[3]};
-        return {data:await teacherInvoiceDraftUpdate(db,teacherId,a.invoiceId,a.changes)};
+        const {invoiceId,...review}=args as Parameters<typeof teacherInvoiceDraftUpdate>[3]&{invoiceId:string};
+        return {data:await teacherInvoiceDraftUpdate(db,teacherId,invoiceId,review)};
       }
       case "ccp_billing_invoice_void": {
-        const a=args as {invoiceId:string;idempotencyKey?:string};
-        return {data:await teacherInvoiceVoid(db,teacherId,a.invoiceId,a.idempotencyKey)};
+        const {invoiceId,...review}=args as Parameters<typeof teacherInvoiceVoid>[3]&{invoiceId:string};
+        return {data:await teacherInvoiceVoid(db,teacherId,invoiceId,review)};
       }
       case "ccp_billing_invoice_delete": {
         const a=args as {invoiceId:string};
@@ -2603,6 +2587,10 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await coachingSuccessorCall(db,"student.archivedRecovery",args)};
       case "ccp_coaching_daily_complete_with_material":
         return {data:await coachingSuccessorCall(db,"daily.completeWithMaterial",args)};
+      case "ccp_coaching_review_invoice_delivery":
+        return {data:await coachingSuccessorCall(db,"invoice.deliveryPreview",args)};
+      case "ccp_coaching_invoice_choices":
+        return {data:await coachingSuccessorCall(db,"invoice.choices",args)};
       case "ccp_coaching_create_invoice_document":
         return {data:await coachingSuccessorCall(db,"invoice.createFromObligations",args)};
       case "ccp_coaching_revise_invoice":

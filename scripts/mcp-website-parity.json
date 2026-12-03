@@ -219,12 +219,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_generation_preview",
         "ccp_billing_generation_commit"
       ],
-      "explanation": "Cross-interface invoice generation preview and confirmed commit now use one current-schema database transaction with teacher-period locks, idempotent receipts and rollback-safe credit allocation. Two actual browser/delegated MCP E2E branches verify concurrency, original invoice replay, strict fields, changed-key conflict, tenant-owned lines, plus original period/rate cases. Tested 205 passing E2E at 155cdb0, full CI/security/Compose/restore green. Broader canonical lesson data model cutover is not part of this route's acceptance.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
@@ -237,7 +237,7 @@
       "existingTools": [
         "ccp_billing_invoice_checkout"
       ],
-      "explanation": "Website and confirmed MCP share configured synthetic Stripe Checkout creation with safe browser handoff, validated owner/current invoice/payable-balance SQL-locked claim, and competing-provider-session expiry or fail-closed handling. Real synthetic Stripe adversarial concurrent website/MCP, same-session retries, privacy and PDF/ledger readback passed at 155cdb0 (205 E2E green). Real external provider credentials/charges not covered by CI; separate prepublication live gate. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-configured-stripe.spec.ts"
     },
     {
@@ -246,11 +246,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_manual_payment_record"
       ],
-      "explanation": "Shared owner-scoped SQL transaction locks the invoice, enforces outstanding balances and Stripe checkout reconciliation and supports cross-client idempotency. Authenticated browser/MCP cases exercise settlement races, changed-key rejection, foreign-tenant denial, validation and fail-closed unreconciled Stripe; live external Stripe charging remains separately gated. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
     },
     {
@@ -259,11 +259,11 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_manual_payment_delete"
       ],
-      "explanation": "Both clients delete only teacher-owned mistaken manual payments through ccp_manual_payment_remove, with invoice settlement recalculation, reverse-race serialization and foreign-tenant denial E2E. Provider Stripe refunds are not an action of this route and require separate authorization. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
     },
     {
@@ -276,7 +276,7 @@
       "existingTools": [
         "ccp_billing_invoice_pdf"
       ],
-      "explanation": "Website and explicitly approved MCP PDF export use the same owner-scoped invoice builder and data source. All 150 line items and long notes paginate instead of truncating. Authenticated E2E verifies same page count, a genuinely foreign teacher's invoice denied, no portal-token leak, sent/draft retrieval, and separate 512 KiB MCP inline limit with authenticated browser fallback. Accepted candidate source 3325b0, 207 authenticated E2E passed (5 skipped). Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E. Native PDF and reviewed transport migrated; successor browser/MCP acceptance and exact external delivery reconciliation remain unverified.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-invoice-pdf-pages.spec.ts"
     },
     {
@@ -285,11 +285,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_invoice_regenerate"
       ],
-      "explanation": "Browser and delegated MCP share one owner-scoped regeneration domain service and database transaction with original invoice revision, immutable replay receipt, exact lesson/credit lines, stale revision rollback and no unreconciled Stripe checkout modification. Synthetic actual DB browser↔MCP concurrency and direct SQL negative tests passed at 155cdb0 (205 E2E green); live provider testing separately required. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
@@ -306,7 +306,7 @@
         "ccp_billing_invoice_draft_update",
         "ccp_billing_invoice_delete"
       ],
-      "explanation": "Owned invoice GET, strict draft edit and reviewed draft/void deletion share one website/MCP domain service. The SQL draft writer atomically replaces lines with current invoice revision and idempotency receipt; E2E verifies rollback, cross-client replay, changed-key conflict, and deleted readback. Whole billing generation and old calendar occurrence cutover remain separate OpenSpec tasks. Successor read and export migration added; pending independent successor E2E and remaining invoice mutations.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-invoice-draft.spec.ts"
     },
     {
@@ -321,7 +321,7 @@
         "ccp_billing_invoice_send_preview",
         "ccp_billing_invoice_send"
       ],
-      "explanation": "Identical teacher-scoped PDF, amount and recipient preview plus confirmed invoice delivery in website and MCP. Authenticated Mailpit E2E runs a real synthetic SMTP delivery race, verifies exactly one claimed send across clients, and blocks duplicate retries. Crash-safe provider outbox/live external delivery remain independent C8 release requirements. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E. Native PDF and reviewed transport migrated; successor browser/MCP acceptance and exact external delivery reconciliation remain unverified.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-invoice-send-race.spec.ts"
     },
     {
@@ -330,11 +330,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_invoice_void"
       ],
-      "explanation": "Current-schema ccp_invoice_void SQL serializes teacher-authorized void against payment and prepaid-credit references with shared browser/MCP idempotency receipts. E2E checks same-key cross-client replay, conflicting key reuse, paid/partial-payment refusal, open-checkout refusal and issued credit protections. Provider refund and full canonical calendar billing cutover remain separate.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
     },
     {
@@ -348,7 +348,7 @@
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Shared website/MCP bulk invoice preview with owner-scoped actual email recipients, amount, invoice revision and SHA-256 fingerprint. Approved send requires confirmedEmail plus a still-current recipient-visible preview; an anonymized preview cannot mint send permission. Synthetic Mailpit E2E tests changed recipient and competing cross-client send give exactly one delivery, missing owner/duplicate guards, and full readback. Accepted candidate source 3325b0, 207 E2E passed (5 skipped). Native PDF and reviewed transport migrated; successor browser/MCP acceptance and exact external delivery reconciliation remain unverified.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {
@@ -2380,9 +2380,11 @@
         "ccp_coaching_void_invoice_document",
         "ccp_coaching_list_agreements",
         "ccp_coaching_list_packages",
-        "ccp_coaching_finance_options"
+        "ccp_coaching_finance_options",
+        "ccp_coaching_invoice_choices",
+        "ccp_coaching_review_invoice_delivery"
       ],
-      "explanation": "Successor command gateway shares all 46 root schemas and owner JWT operations. Dedicated native editor, replay, funding and cross-owner evidence are being expanded; full parity remains unverified.",
+      "explanation": "48 native commands share strict owner-JWT schemas and dispatch; full rendered UI and authenticated evidence remain required.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],

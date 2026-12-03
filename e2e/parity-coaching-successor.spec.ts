@@ -53,11 +53,12 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "package.adjust":"ccp_coaching_adjust_package","package.transfer":"ccp_coaching_transfer_package_units","package.refund":"ccp_coaching_record_package_refund",
    "settlement.reverse":"ccp_coaching_reverse_participant_settlement","student.archivedRecovery":"ccp_coaching_archived_student_recovery",
    "daily.completeWithMaterial":"ccp_coaching_daily_complete_with_material","invoice.createFromObligations":"ccp_coaching_create_invoice_document",
+   "invoice.choices":"ccp_coaching_invoice_choices","invoice.deliveryPreview":"ccp_coaching_review_invoice_delivery",
    "invoice.reviseObligations":"ccp_coaching_revise_invoice","invoice.preview":"ccp_coaching_preview_invoice",
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(46);
+  expect(Object.keys(map)).toHaveLength(48);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -144,11 +145,18 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const totals=await web("finance.read",scope);
   expect(await mcp("finance.read",scope)).toEqual(totals);
   expect(totals.totals).toMatchObject({grossPostedMinor:6000,netAllocatedMinor:2000,outstandingMinor:4000});
+  const choicesInput={invoiceId:null,billingAccountId,currency:"USD",periodStart:day,periodEnd:scope.to,offset:0,limit:30};
+  const payable=await web("invoice.choices",choicesInput);
+  expect(await mcp("invoice.choices",choicesInput)).toEqual(payable);
+  expect(payable.obligations).toEqual(expect.arrayContaining([expect.objectContaining({id:obligationId,netDue:6000,netAllocated:2000})]));
+  expect((await foreign(map["invoice.choices"],choicesInput)).error?.code).toBe("42501");
   const draftInput={billingAccountId,currency:"USD",periodStart:day,periodEnd:scope.to,obligationIds:[obligationId],notes:"Synthetic private draft",...key()};
   const draft=await mcp("invoice.createFromObligations",draftInput);
   expect(await web("invoice.createFromObligations",draftInput)).toMatchObject({replayed:true});
   const invoiceId=(draft.invoiceId??draft.invoice?.id) as string;
   expect(invoiceId).toMatch(/^[a-f0-9-]{36}$/);
+  expect((await web("invoice.choices",choicesInput)).obligations).not.toEqual(expect.arrayContaining([expect.objectContaining({id:obligationId})]));
+  expect((await web("invoice.choices",{...choicesInput,invoiceId})).obligations).toEqual(expect.arrayContaining([expect.objectContaining({id:obligationId})]));
   const snapshot=await web("invoice.preview",{invoiceId});
   expect(await mcp("invoice.preview",{invoiceId})).toEqual(snapshot);
   expect(snapshot).toMatchObject({status:"draft",sentAt:null,balance:{net_due:6000,net_allocated:2000,outstanding:4000}});
@@ -175,7 +183,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const readOnly=await delegatedTool(await readonlyContext.newPage(),request,"coach:read",teacher);
   const visible=(await readOnly.listTools()).map(x=>x.name);
   for(const operation of Object.keys(map)){
-   const isRead=operation.endsWith(".preview")||operation.endsWith(".list")||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview";
+   const isRead=operation.endsWith(".preview")||operation.endsWith(".list")||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
    expect(visible.includes(map[operation]),operation).toBe(isRead);
   }
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();

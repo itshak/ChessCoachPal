@@ -19,7 +19,7 @@ export const invoiceSendApprovalSchema=z.object({
  confirmed:z.literal(true),confirmedEmail:z.literal(true),
 }).strict();
 const claimSchema=z.object({claimId:z.string().uuid(),attemptId:z.string().uuid(),invoiceId:z.string().uuid(),
- revision:z.number().int().positive(),documentHash:z.string(),recipient:z.object({email:z.string().email(),contactId:z.string().uuid(),locale:z.string()})});
+ revision:z.number().int().positive(),documentHash:z.string(),recipientHash:z.string(),recipient:z.object({email:z.string().email(),contactId:z.string().uuid(),locale:z.string()})});
 
 /** No external action without the exact reviewed destination and document.
  * A failed or ambiguous transport never marks an invoice sent. */
@@ -57,7 +57,7 @@ export async function sendInvoice(db:SupabaseClient,opts:{
   if(!loaded.ok)throw Error("Document unavailable");
   const {invoice,billingAccount,policy,pdfBytes,filename}=loaded.data;
   const recipient=await approvedInvoiceRecipient(db,teacherId,invoiceId,billingAccount,policy.timezone,invoice.obligationIds);
-  if(invoice.revision!==claim.data.revision||invoice.previewHash!==claim.data.documentHash||
+  if(claim.data.recipientHash!==preview.recipientHash||invoice.revision!==claim.data.revision||invoice.previewHash!==claim.data.documentHash||
    !recipient||recipient.email!==claim.data.recipient.email||recipient.email!==preview.recipients[0]||
    billingAccount.contact_id!==claim.data.recipient.contactId||recipient.locale!==claim.data.recipient.locale)
    throw Error("Reviewed document or recipient changed");

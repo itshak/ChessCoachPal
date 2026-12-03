@@ -10,7 +10,7 @@ import {
   stripeStatusFromPolicy,
 } from "@/lib/billing";
 import { Card } from "@/components/ui/card";
-import { BillingListActions } from "@/components/teacher/billing/BillingList";
+import {NativeInvoiceDraftEditor} from "@/components/teacher/billing/NativeInvoiceEditor";
 import { InvoiceList } from "@/components/teacher/billing/InvoiceList";
 import { NativeFinanceLedgerPanel } from "@/components/teacher/NativeFinanceLedgerPanel";
 import { PaymentSettingsButton } from "@/components/teacher/billing/PaymentSettingsButton";
@@ -24,6 +24,7 @@ export default async function BillingPage({
 }) {
   const t=await getTranslations("billingPage");
   const v=await getTranslations("workspaceViews");
+  const billingList=await getTranslations("billingList");
   const params=await searchParams;
   const showPaymentCredentials=params.paymentSettings==="1";
   const offset=/^\d{1,5}$/.test(params.offset??"")?Number(params.offset):0;
@@ -69,16 +70,13 @@ export default async function BillingPage({
             teacherId={user.id}
             stripeStatus={stripeStatusFromPolicy(policy)}
           />
-          <BillingListActions
-            defaultStart={period.start}
-            defaultEnd={period.end}
-            currency={policy.currency}
-          />
+          <a href="/api/billing/export" className="ccp-primary-action">{billingList("exportCsv")}</a>
         </div>
       </div>
 
 <WorkspaceViews label={t("title")} views={[
 {id:"invoices",label:v("invoice"),content:<>
+<NativeInvoiceDraftEditor defaultStart={period.start} defaultEnd={period.end} defaultCurrency={policy.currency}/>
 <Card padding="sm">
         {!rows.length ? (
           <p className="text-sm text-muted py-4 text-center">

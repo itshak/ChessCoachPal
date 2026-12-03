@@ -1,112 +1,27 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import {getPolicy} from "@/lib/server/scheduling";
-import {expireCheckoutSession} from "@/lib/payments";
-import {resolveManualPaymentAmount,summarizePayments} from "@/lib/billing";
-
+import type {SupabaseClient} from "@supabase/supabase-js";
+import {coachingSuccessorCall,SuccessorCommandError,type SuccessorInput} from "@/lib/server/coaching-successor-service";
 type Db=SupabaseClient;
-export class ManualPaymentError extends Error {
+export class ManualPaymentError extends Error{
  constructor(public status:number,public code:string,message:string){super(message);}
 }
 const fail=(s:number,c:string,m:string)=>new ManualPaymentError(s,c,m);
-export type ManualPaymentInput={
- amountCents?:number|null;note?:string;idempotencyKey?:string;
-};
-const invoiceSelect="id,status,subtotal_cents,stripe_checkout_session_id,stripe_checkout_url,payments(id,amount_cents,method,note,external_id)";
-type PaymentRecord={id:string;amount_cents:number;method:string;note:string;external_id:string|null};
-async function invoiceForPayment(db:Db,teacherId:string,id:string){
- const {data,error}=await db.from("invoices").select(invoiceSelect)
-  .eq("id",id).eq("teacher_id",teacherId).maybeSingle();
- if(error)throw fail(500,"DATABASE_ERROR","Invoice lookup failed");
- if(!data)throw fail(404,"NOT_FOUND","Invoice not found");
- return data;
+export type ManualPaymentInput=Omit<SuccessorInput<"invoice.recordPayment">,"invoiceId">;
+async function native(db:Db,op:string,input:unknown){
+ try{return await coachingSuccessorCall(db,op,input);}
+ catch(e){if(e instanceof SuccessorCommandError)throw fail(e.status===403?404:e.status,e.code,e.message);throw e;}
 }
-export async function teacherManualPaymentRecord(db:Db,teacherId:string,id:string,input:ManualPaymentInput){
- const invoice=await invoiceForPayment(db,teacherId,id);
- const payments=(invoice.payments??[]) as PaymentRecord[];
- const key=input.idempotencyKey? `mcp:${input.idempotencyKey}`:null;
- const note=typeof input.note==="string"?input.note.trim().slice(0,500):"";
- if(input.idempotencyKey!==undefined&&
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.idempotencyKey))
-  throw fail(400,"VALIDATION_ERROR","Payment idempotencyKey must be a UUID");
- // A saved receipt always wins over the current balance. Retrying a settled
- // payment must return its original ID, not add another payment or report
- // a misleading new settlement.
- if(key){
-  const replay=payments.find(p=>p.external_id===key);
-  if(replay){
-   if(replay.note!==note||input.amountCents!=null&&replay.amount_cents!==input.amountCents)
-    throw fail(409,"IDEMPOTENCY_CONFLICT","This idempotency key was already used with different payment details");
-   return {ok:true,replayed:true,paymentId:replay.id,amountCents:replay.amount_cents};
-  }
- }
- if(invoice.status==="void")throw fail(409,"CONFLICT","Cannot pay a void invoice");
- const before=summarizePayments(invoice.subtotal_cents,
-   payments.map(p=>({amountCents:p.amount_cents})));
- if(invoice.status==="paid"&&before.settled)return {ok:true,alreadyPaid:true};
- const requested=input.amountCents??null;
- if(requested!==null&&(!Number.isSafeInteger(requested)||requested<=0))
-  throw fail(400,"VALIDATION_ERROR","Payment amount must be whole positive cents");
- const amount=resolveManualPaymentAmount(requested,before.balanceCents);
- if(!amount.ok)throw fail(400,"VALIDATION_ERROR",amount.error);
- // Retire external Checkout BEFORE touching financial rows. If it is complete
- // or its status is unknown, refuse rather than risking a double charge.
- // The SQL transaction rechecks the EXACT invoice session ID and makes
- // clearing the link, payment INSERT and status change all-or-nothing.
- const expectedSession=invoice.stripe_checkout_session_id as string|null;
- if(expectedSession||invoice.stripe_checkout_url){
-  if(!expectedSession)
-   throw fail(409,"CHECKOUT_RECONCILIATION_REQUIRED","An invoice payment link needs provider reconciliation before recording cash");
-  const policy=await getPolicy(db,teacherId);
-  if(!policy.stripe_secret_key)
-   throw fail(409,"CHECKOUT_RECONCILIATION_REQUIRED","Reconnect Stripe and retire the Checkout link before recording a manual payment");
-  try{await expireCheckoutSession(policy.stripe_secret_key,expectedSession);}
-  catch{
-   throw fail(409,"CHECKOUT_RECONCILIATION_REQUIRED","Could not safely retire Stripe Checkout; verify provider payment before recording cash");
-  }
- }
- const {data,error}=await db.rpc("ccp_manual_payment_commit",{
-  p_invoice_id:id,p_amount_cents:requested,p_note:note,
-  p_request_id:input.idempotencyKey??null,
-  p_expected_checkout_session:expectedSession,
- });
- if(error){
-  if(error.code==="23505"||error.message.includes("MANUAL_PAYMENT_REQUEST_CONFLICT"))
-   throw fail(409,"IDEMPOTENCY_CONFLICT","Payment idempotency key was already used with different details");
-  if(/CHECKOUT_RECONCILIATION_REQUIRED|STRIPE_PAYMENT_RECONCILIATION_REQUIRED/.test(error.message))
-   throw fail(409,"CHECKOUT_RECONCILIATION_REQUIRED","Invoice payment provider state changed; reconcile Checkout before recording cash");
-  if(/INVOICE_VOID|PARTIAL_DRAFT_PAYMENT/.test(error.message))
-   throw fail(409,"CONFLICT","Invoice state changed; refresh before recording payment");
-  if(/INVALID_MANUAL_PAYMENT|INVOICE_NOTHING_OWED|INVALID_MANUAL_PAYMENT_AMOUNT/.test(error.message))
-   throw fail(400,"VALIDATION_ERROR","Payment amount exceeds the remaining invoice balance");
-  if(error.code==="42501")throw fail(404,"NOT_FOUND","Invoice not found");
-  throw fail(500,"DATABASE_ERROR","Payment could not be recorded; no partial payment was saved");
- }
- if(!data||typeof data!=="object"||Array.isArray(data))
-  throw fail(500,"DATABASE_ERROR","Payment transaction returned invalid data");
- return data as Record<string,unknown>;
+export async function teacherManualPaymentRecord(db:Db,_teacherId:string,id:string,input:ManualPaymentInput){
+ return native(db,"invoice.recordPayment",{...input,invoiceId:id});
 }
-
-export async function teacherManualPaymentDelete(
- db:Db,teacherId:string,invoiceId:string,paymentId:string
-){
- // Serializes against the same invoice row lock used by payment insertion.
- // DB trigger recalculates settled status before this transaction returns.
- const {data,error}=await db.rpc("ccp_manual_payment_remove",{
-  p_invoice_id:invoiceId,p_payment_id:paymentId,
- });
- void teacherId;
- if(error){
-  if(error.message.includes("STRIPE_REFUND_REQUIRED"))
-   throw fail(409,"STRIPE_REFUND_REQUIRED","Stripe payments can only be refunded through Stripe");
-  if(error.message.includes("INVOICE_VOID"))
-   throw fail(409,"CONFLICT","Void invoice payments cannot be removed");
-  if(error.message.includes("CREDITS_ALREADY_USED"))
-   throw fail(409,"CREDITS_ALREADY_USED","Redeemed prepaid credits must be reconciled before reversing this payment");
-  if(error.code==="42501")
-   throw fail(404,"NOT_FOUND","Invoice or payment not found");
-  throw fail(500,"DATABASE_ERROR","Payment removal was rolled back");
- }
- if(!data||typeof data!=="object"||Array.isArray(data))
-  throw fail(500,"DATABASE_ERROR","Payment removal returned an invalid receipt");
- return data as {ok:true;status:string};
+export type AllocationCorrection={allocationId:string;amountMinor:number;reason:string;idempotencyKey:string;confirmed:true};
+/** An allocation correction is not a cash refund or a deleted receipt.
+ * Verify the immutable allocation belongs to the supplied receipt and document. */
+export async function teacherManualPaymentDelete(db:Db,teacherId:string,invoiceId:string,paymentId:string,review:AllocationCorrection){
+ const {data,error}=await db.from("payment_allocations").select("id,obligation_id").eq("teacher_id",teacherId).eq("received_payment_id",paymentId).eq("id",review.allocationId).maybeSingle();
+ if(error)throw fail(503,"DATABASE_ERROR","Allocation unavailable");
+ if(!data)throw fail(404,"NOT_FOUND","Allocation not found");
+ const line=await db.from("invoice_items").select("id").eq("teacher_id",teacherId).eq("invoice_id",invoiceId).eq("obligation_id",data.obligation_id).limit(1);
+ if(line.error)throw fail(503,"DATABASE_ERROR","Invoice unavailable");
+ if(!line.data?.length)throw fail(404,"NOT_FOUND","Allocation is not linked to this invoice");
+ return native(db,"finance.reverse",{kind:"allocation_reversal",targetId:review.allocationId,amountMinor:review.amountMinor,reason:review.reason,idempotencyKey:review.idempotencyKey,confirmed:review.confirmed});
 }

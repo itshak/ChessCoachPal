@@ -215,3 +215,34 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_list_agreements(uuid,uuid,integer,int
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_list_agreements(uuid,uuid,integer,integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_list_packages(uuid,uuid,integer,integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_finance_options(uuid,uuid) TO authenticated;
+
+
+-- Select only posted native obligations for an exact payer/currency/period.
+-- Current invoice lines remain selectable; lines on other live documents do not.
+CREATE FUNCTION public.ccp_coaching_invoice_choices(p_invoice uuid,p_account uuid,p_currency text,p_start date,p_end date,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $invoice_choices$
+DECLARE t uuid:=auth.uid(); total bigint; rows jsonb;
+BEGIN
+ IF t IS NULL OR NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=t AND b.id=p_account) THEN
+  RAISE EXCEPTION 'INVOICE_ACCOUNT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_invoice IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.invoices i WHERE i.teacher_id=t AND i.id=p_invoice
+  AND (i.billing_account_id,i.currency,i.period_start,i.period_end)=(p_account,p_currency,p_start,p_end)) THEN
+  RAISE EXCEPTION 'INVOICE_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$' OR p_start IS NULL OR p_end IS NULL OR p_end<p_start
+  OR NOT isfinite(p_start) OR NOT isfinite(p_end) OR p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+  RAISE EXCEPTION 'INVALID_INVOICE_SELECTION' USING ERRCODE='22023'; END IF;
+ WITH eligible AS (
+  SELECT f.id,f.kind,f.student_id,f.group_id,f.workplace_id,f.period_start,f.period_end,f.currency,
+   public.ccp_coaching_net_obligation(t,f.id) AS "netDue",
+   public.ccp_coaching_obligation_allocated(t,f.id) AS "netAllocated"
+  FROM public.financial_obligations f WHERE f.teacher_id=t AND f.billing_account_id=p_account AND f.currency=p_currency
+   AND f.period_start>=p_start AND f.period_end<=p_end AND public.ccp_coaching_net_obligation(t,f.id)>0
+   AND NOT EXISTS(SELECT 1 FROM public.invoice_items l WHERE l.teacher_id=t AND l.obligation_id=f.id AND l.released_at IS NULL
+    AND l.invoice_id IS DISTINCT FROM p_invoice)
+ ), page AS (SELECT * FROM eligible ORDER BY period_start,id OFFSET p_offset LIMIT p_limit)
+ SELECT (SELECT count(*) FROM eligible),coalesce((SELECT jsonb_agg(to_jsonb(page) ORDER BY period_start,id) FROM page),'[]'::jsonb) INTO total,rows;
+ RETURN jsonb_build_object('obligations',rows,'total',total,'offset',p_offset,'limit',p_limit);
+END;
+$invoice_choices$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,date,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_invoice_choices(uuid,uuid,text,date,date,integer,integer) TO authenticated;

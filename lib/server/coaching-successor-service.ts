@@ -163,6 +163,8 @@ export const successorCommands={
  "daily.completeWithMaterial":command("ccp_coaching_daily_complete_with_material",false,{
  ...sess,workplaceId:who.workplaceId,contextWorkplaceId:f("p_context_workplace",nullableId),...updated,lessonNote:f("p_lesson_note",z.string().max(10000).nullable()),
  attendance:f("p_attendance",attendanceList),materialId:f("p_material",id),materialRevision:f("p_material_revision",rev),taughtStudents:f("p_taught_students",roster),occurredOn:f("p_occurred_on",day),...req}),
+ "invoice.deliveryPreview":command("ccp_coaching_review_invoice_delivery",true,{invoiceId:invoice.invoiceId,includeRecipient:f("p_include_recipient",z.boolean())}),
+ "invoice.choices":command("ccp_coaching_invoice_choices",true,{invoiceId:f("p_invoice",nullableId),...account,...range,offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "invoice.createFromObligations":command("ccp_coaching_create_invoice_document",false,{...account,...range,obligationIds:f("p_obligations",ids.refine(v=>v.length>0,"Select obligations")),notes:f("p_notes",note),...req}),
  "invoice.reviseObligations":command("ccp_coaching_revise_invoice",false,{...invoice,obligationIds:f("p_obligations",ids.refine(v=>v.length>0,"Select obligations")),notes:f("p_notes",note),...expected}),
  "invoice.preview":command("ccp_coaching_preview_invoice",true,invoice),

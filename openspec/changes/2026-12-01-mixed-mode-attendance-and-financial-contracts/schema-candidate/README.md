@@ -225,3 +225,36 @@ manifests, independent successor restore and complete E2E still require
 integration/acceptance. Selector reads have explicit bounded inventories,
 with error rather than silent truncation; some enum labels remain technical.
 No protected baseline, schema lock, main or deployment change.
+
+### Native invoice document and payment integration batch
+
+The preceding 47085369208 run passed the 32 shared-contract unit tests
+and authenticated HTTP smoke but failed the restored-redemption constraint
+because PL/pgSQL record variables shadowed joined aliases. The restore-only
+scope guard now uses distinct table aliases; original ownership, relationship
+and ledger checks are unchanged.
+
+The invoice workspace now reads native snapshots and lets the teacher choose
+posted obligations, explicitly preview typed occurrence/coverage/period
+recipes and save a private draft. Proposal amounts are not debt. Confirmed
+payment specifies timestamp, method, amount and exact per-line allocations;
+pending sources promote in the same transaction. Draft revision and void
+require exact review; original document and cash history remain immutable.
+The old period-rate invoice generator and invoice payment insert/delete
+paths no longer write retired schema. Allocation reversal does not refund
+cash. Bulk delivery retains the explicit recipient preview; destructive
+bulk actions require individual revision review, and permanent document
+deletion is intentionally unavailable. Pending delivery review recalculates
+recipes, checks contact scope and hashes the authorized recipient; the trusted
+send path compares the claimed recipient and promoted document before
+invoking transport. Checkout claim rejects pending proposals and active
+delivery fences. New acceptance exercises non-mutating pending delivery
+review and owner-scoped invoice choice queries across browser/MCP.
+No production release is implied.
+
+Limitations: source proposal selection still uses explicit IDs rather than
+full human-readable source pickers; verified provider refund/reconciliation,
+portal financial reads, remaining legacy agreement/credit callers, defaults
+and calendar feed expansion, generated contracts and full regression tests
+remain outstanding. Existing predecessor tests are not disabled, and strict
+parity remains partial. No change to protected active baseline or freeze lock.

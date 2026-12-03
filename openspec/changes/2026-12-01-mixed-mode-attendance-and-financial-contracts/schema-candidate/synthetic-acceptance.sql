@@ -144,6 +144,13 @@ BEGIN
   'Synthetic pending draft',gen_random_uuid(),true);
  v_invoice_id:=(result->>'invoiceId')::uuid;
  v_line_id:=(result->'pendingSources'->0->>'lineId')::uuid;
+ ctx:=public.ccp_coaching_review_invoice_delivery(v_invoice_id,true);
+ IF ctx->'invoice'->>'previewTotalMinor' IS DISTINCT FROM '6000' OR ctx->>'recipientHash' IS NULL OR
+  jsonb_array_length(ctx->'invoice'->'pendingSources')<>1 OR EXISTS(SELECT 1 FROM public.financial_obligations WHERE session_id=v_session_id)
+  THEN RAISE EXCEPTION 'PENDING_DELIVERY_PREVIEW_MUTATED_DEBT'; END IF;
+ IF public.ccp_coaching_review_invoice_delivery(v_invoice_id,false)->>'recipientHash' IS NOT NULL
+  THEN RAISE EXCEPTION 'ANONYMIZED_DELIVERY_REVIEW_EXPOSED_RECIPIENT'; END IF;
+
  IF result->>'status'<>'draft' OR (result->>'previewTotalMinor')::bigint<>6000
   OR (result->'balance'->>'net_due')::bigint<>0
   OR EXISTS(SELECT 1 FROM public.financial_obligations WHERE session_id=v_session_id) THEN RAISE EXCEPTION 'SAVED_DRAFT_CREATED_DEBT'; END IF;

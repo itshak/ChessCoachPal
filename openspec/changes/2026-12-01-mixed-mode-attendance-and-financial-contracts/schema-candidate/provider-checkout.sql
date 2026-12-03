@@ -78,7 +78,8 @@ BEGIN
  END IF;
  SELECT * INTO balance FROM public.ccp_coaching_invoice_balance(p_teacher,inv.id);
  IF inv.revision<>p_expected_revision OR balance.outstanding IS DISTINCT FROM p_expected_amount OR
-   public.ccp_coaching_checkout_open(p_teacher,inv.id) THEN RAISE EXCEPTION 'STALE_OR_COMPETING_CHECKOUT' USING ERRCODE='23514'; END IF;
+   public.ccp_coaching_checkout_open(p_teacher,inv.id) OR public.ccp_coaching_delivery_fenced(p_teacher,inv.id)
+   OR EXISTS(SELECT 1 FROM public.invoice_draft_sources ds WHERE ds.teacher_id=p_teacher AND ds.invoice_id=inv.id AND ds.released_at IS NULL) THEN RAISE EXCEPTION 'STALE_OR_COMPETING_CHECKOUT' USING ERRCODE='23514'; END IF;
  INSERT INTO public.invoice_checkout_attempts(teacher_id,invoice_id,billing_account_id,currency,provider_account,
   checkout_session_id,checkout_url,expected_amount_minor,invoice_revision)
  VALUES(p_teacher,inv.id,inv.billing_account_id,inv.currency,p_provider_account,p_checkout_session,p_checkout_url,p_expected_amount,inv.revision)

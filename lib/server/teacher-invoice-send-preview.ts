@@ -1,57 +1,31 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {loadInvoicePdf} from "@/lib/server/invoice-pdf-data";
-import {approvedInvoiceRecipient} from "@/lib/server/invoice-contact-authorization";
+import {getPolicy} from "@/lib/server/scheduling";
 import {buildInvoiceEmailContent} from "@/lib/server/invoice-email-content";
 import {isValidPaymentQrDataUrl} from "@/lib/payment-qr";
+import {isAppLocale} from "@/i18n/locales";
 import {createHash} from "node:crypto";
-
-/** Safe, non-mutating preview for the same draft/PDF gate used by sendInvoice.
- * Neither the PDF, provider keys, Stripe URLs nor guardian portal tokens
- * are returned. Recipients require confirmed contact visibility. */
+import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 export class InvoiceSendPreviewError extends Error {
  constructor(public status:number,public code:string,message:string){super(message);}
 }
-export async function teacherInvoiceSendPreview(
- db:SupabaseClient,teacherId:string,invoiceId:string,includeRecipients=false
-){
- const loaded=await loadInvoicePdf(db,{invoiceId,teacherId,requireDraft:true});
- if(!loaded.ok){
-   const statuses:Record<string,number>={
-     not_found:404,not_draft:409,no_items:409,no_billing_account:409,pdf_failed:422,db_error:500,
-   };
-   const status=statuses[loaded.code]??500;
-   throw new InvoiceSendPreviewError(status,loaded.code.toUpperCase(),
-     "Invoice cannot be sent: "+loaded.code.replaceAll("_"," "));
- }
- const {invoice,billingAccount,policy,items}=loaded.data;
- const approved=await approvedInvoiceRecipient(db,teacherId,invoiceId,billingAccount,policy.timezone,invoice.obligationIds);
- const recipients=approved?[approved.email]:[];
- const {paidCents,balanceCents}=invoice;
- const locale=approved?.locale??"en";
- const content=buildInvoiceEmailContent({
-   locale,familyGreetingName:approved?.displayName??billingAccount.display_name,
-   businessName:policy.business_name,periodStart:invoice.period_start,
-   periodEnd:invoice.period_end,currency:invoice.currency,
-   subtotalCents:invoice.subtotal_cents,paidCents,balanceCents,
-   paymentInstructions:policy.payment_instructions,
-   paymentProvider:policy.payment_provider,
-   hasPaymentQrCode:isValidPaymentQrDataUrl(policy.payment_qr_code),
-   // Never mint, reveal or promise a Stripe link during a non-mutating preview.
-   checkoutUrl:null,
- });
- return {
-   invoiceId:invoice.id,invoiceRevision:invoice.revision,
-   previewHash:invoice.previewHash,
-   approvalDigest:includeRecipients&&approved?createHash("sha256").update(JSON.stringify([invoice.previewHash,approved.email,content.subject,content.text])).digest("hex"):null,
-   periodStart:invoice.period_start,periodEnd:invoice.period_end,
-   currency:invoice.currency,subtotalCents:invoice.subtotal_cents,
-   paidCents,balanceCents,
-   itemCount:items.length,recipientCount:recipients.length,
-   deliveryPossible:recipients.length>0,
-   locale,
-   messageSubject:content.subject,
-   messagePreview:content.text,
-   pdfReady:true,portalLinkIncluded:false,
-   ...(includeRecipients?{recipients}:{}),
- };
+export async function teacherInvoiceSendPreview(db:SupabaseClient,teacherId:string,invoiceId:string,includeRecipients=false){
+ let data:{invoice:{invoiceId:string;accountId:string;revision:number;previewHash:string;periodStart:string;periodEnd:string;currency:string;previewTotalMinor:number;previewOutstandingMinor:number;balance:{net_allocated:number};items:unknown[];pendingSources:unknown[]};recipient:{email:string;contactId:string;locale:string}|null;recipientHash:string|null;recipientCount:number};
+ try{data=await coachingSuccessorCall(db,"invoice.deliveryPreview",{invoiceId,includeRecipient:true}) as typeof data;}
+ catch(e){if(e instanceof SuccessorCommandError)throw new InvoiceSendPreviewError(e.status,e.code,e.message);throw e;}
+ const inv=data.invoice;
+ const [policy,contact]=await Promise.all([getPolicy(db,teacherId),db.from("contacts").select("display_name").eq("teacher_id",teacherId).eq("id",data.recipient?.contactId??"00000000-0000-0000-0000-000000000000").maybeSingle()]);
+ if(contact.error||!contact.data||!data.recipient)throw new InvoiceSendPreviewError(409,"RECIPIENT_UNAVAILABLE","Approved recipient unavailable");
+ const locale=isAppLocale(data.recipient.locale)?data.recipient.locale:"en";
+ const content=buildInvoiceEmailContent({locale,familyGreetingName:contact.data.display_name,businessName:policy.business_name,
+  periodStart:inv.periodStart,periodEnd:inv.periodEnd,currency:inv.currency,subtotalCents:inv.previewTotalMinor,
+  paidCents:inv.balance.net_allocated,balanceCents:inv.previewOutstandingMinor,paymentInstructions:policy.payment_instructions,
+  paymentProvider:policy.payment_provider,hasPaymentQrCode:isValidPaymentQrDataUrl(policy.payment_qr_code),checkoutUrl:null});
+ const recipients=[data.recipient.email];
+ return {invoiceId:inv.invoiceId,invoiceRevision:inv.revision,previewHash:inv.previewHash,
+  recipientHash:includeRecipients?data.recipientHash:null,
+  approvalDigest:includeRecipients?createHash("sha256").update(JSON.stringify([inv.previewHash,data.recipientHash,content.subject,content.text])).digest("hex"):null,
+  periodStart:inv.periodStart,periodEnd:inv.periodEnd,currency:inv.currency,subtotalCents:inv.previewTotalMinor,
+  paidCents:inv.balance.net_allocated,balanceCents:inv.previewOutstandingMinor,itemCount:inv.items.length+inv.pendingSources.length,
+  recipientCount:1,deliveryPossible:true,locale,messageSubject:content.subject,messagePreview:content.text,
+  pdfReady:inv.pendingSources.length===0,portalLinkIncluded:false,...(includeRecipients?{recipients}:{})};
 }

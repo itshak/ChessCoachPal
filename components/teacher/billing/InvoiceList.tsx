@@ -149,7 +149,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
       return;
     }
 
-    const failCount = data.failed?.length ?? 0;
+    const failCount = data.failed ?? 0;
     setMessage(
       failCount === 0
         ? t("allSucceeded",{action:labels[action],count:data.succeeded})
@@ -160,13 +160,6 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
   }
 
   const draftSelected = selectedRows.filter((r) => r.status === "draft").length;
-  const deletableSelected = selectedRows.filter(
-    (r) => r.status === "draft" || r.status === "void"
-  ).length;
-  const voidableSelected = selectedRows.filter(
-    (r) => r.status === "draft" || r.status === "sent"
-  ).length;
-
   return (
     <div>
       {selected.size > 0 && (
@@ -181,23 +174,6 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
             title={t("sendOnlyDrafts")}
           >
             {t("sendDrafts",{count:draftSelected})}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => runBulk("void")}
-            disabled={busy || voidableSelected === 0}
-          >
-            {t("voidSelected",{count:voidableSelected})}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => runBulk("delete")}
-            disabled={busy || deletableSelected === 0}
-            title={t("deleteOnlyDraftVoid")}
-          >
-            {t("deleteSelected",{count:deletableSelected})}
           </Button>
           <ArkButton
             type="button"
