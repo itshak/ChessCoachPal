@@ -55,6 +55,21 @@ cd "$scratch"
 supabase start 2>&1 | tee "$out/install.log"
 db="supabase_db_$CCP_CI_PROJECT"
 docker exec "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'SHOW server_version;' | tee "$out/server-version.txt"
-docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/synthetic-acceptance.sql" 2>&1 | tee "$out/behavior.log"
+sql_status=0
+docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/synthetic-acceptance.sql" 2>&1 | tee "$out/behavior.log" || sql_status=$?
+# Use the disposable stack's own credentials, masked on GitHub. Never
+# accept an externally supplied project or service key.
+eval "$(supabase status -o env)"
+export CCP_SUCCESSOR_HTTP_TEST=1
+export CCP_SUCCESSOR_HTTP_URL="$API_URL"
+export CCP_SUCCESSOR_HTTP_ANON_KEY="${ANON_KEY:-${PUBLISHABLE_KEY:-}}"
+export CCP_SUCCESSOR_HTTP_SERVICE_KEY="${SERVICE_ROLE_KEY:-${SECRET_KEY:-}}"
+[[ -n "$CCP_SUCCESSOR_HTTP_ANON_KEY" && -n "$CCP_SUCCESSOR_HTTP_SERVICE_KEY" ]]
+echo "::add-mask::$CCP_SUCCESSOR_HTTP_ANON_KEY"
+echo "::add-mask::$CCP_SUCCESSOR_HTTP_SERVICE_KEY"
+http_status=0
+(cd "$root" && npm exec -- vitest run lib/server/coaching-successor-http.test.ts) 2>&1 | tee "$out/http-behavior.log" || http_status=$?
+
 docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/schema-freeze-metadata.sql" > "$out/catalog.json"
-echo 'Candidate installation and targeted behavior passed. Not release or schema-freeze acceptance.'
+(( sql_status == 0 && http_status == 0 ))
+echo 'Candidate installation, SQL behavior and authenticated HTTP service checks passed. Not release or schema-freeze acceptance.'

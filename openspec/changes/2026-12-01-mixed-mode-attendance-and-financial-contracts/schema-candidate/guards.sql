@@ -11,6 +11,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $owner_lock$
 BEGIN
  IF p_teacher IS NULL THEN RAISE EXCEPTION 'OWNER_REQUIRED' USING ERRCODE='42501'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(p_teacher::text,0));
  PERFORM 1 FROM public.teachers WHERE id=p_teacher FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'OWNER_NOT_FOUND' USING ERRCODE='42501'; END IF;
 END;

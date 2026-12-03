@@ -146,6 +146,7 @@ REVOKE ALL ON FUNCTION public.ccp_successor_recovery_order(text[],boolean) FROM 
 CREATE FUNCTION public.ccp_successor_check_parent_scope(p_owner uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
 AS $parent_scope$
+DECLARE edge record; invalid boolean;
 BEGIN
  IF EXISTS(SELECT 1 FROM public.event_students r JOIN public.events e ON e.id=r.event_id
   JOIN public.students s ON s.id=r.student_id WHERE (e.teacher_id=p_owner OR s.teacher_id=p_owner)
@@ -155,6 +156,24 @@ BEGIN
   AND d.teacher_id IS DISTINCT FROM s.teacher_id) THEN
   RAISE EXCEPTION 'RECOVERY_CROSS_OWNER_PARENT' USING ERRCODE='42501';
  END IF;
+ FOR edge IN
+  SELECT f.conname,ch.relname AS child_name,pa.relname AS parent_name,
+   string_agg(format('c.%I=p.%I',ca.attname,aa.attname),' AND ' ORDER BY k.ord) AS join_sql
+  FROM pg_constraint f JOIN pg_class ch ON ch.oid=f.conrelid JOIN pg_class pa ON pa.oid=f.confrelid
+  JOIN pg_namespace cn ON cn.oid=ch.relnamespace JOIN pg_namespace pn ON pn.oid=pa.relnamespace
+  CROSS JOIN LATERAL unnest(f.conkey,f.confkey) WITH ORDINALITY k(catt,patt,ord)
+  JOIN pg_attribute ca ON ca.attrelid=ch.oid AND ca.attnum=k.catt
+  JOIN pg_attribute aa ON aa.attrelid=pa.oid AND aa.attnum=k.patt
+  WHERE f.contype='f' AND cn.nspname='public' AND pn.nspname='public'
+    AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=ch.oid AND a.attname='teacher_id' AND NOT a.attisdropped)
+    AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=pa.oid AND a.attname='teacher_id' AND NOT a.attisdropped)
+  GROUP BY f.oid,f.conname,ch.relname,pa.relname
+ LOOP
+  EXECUTE format('SELECT EXISTS(SELECT 1 FROM public.%I c JOIN public.%I p ON %s
+   WHERE (c.teacher_id=$1 OR p.teacher_id=$1) AND c.teacher_id IS DISTINCT FROM p.teacher_id)',edge.child_name,edge.parent_name,edge.join_sql)
+  INTO invalid USING p_owner;
+  IF invalid THEN RAISE EXCEPTION 'RECOVERY_CROSS_OWNER_FK:%',edge.conname USING ERRCODE='42501'; END IF;
+ END LOOP;
 END;
 $parent_scope$;
 REVOKE ALL ON FUNCTION public.ccp_successor_check_parent_scope(uuid) FROM PUBLIC,anon,authenticated,service_role;
@@ -277,6 +296,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=p_owner) THEN
   RAISE EXCEPTION 'TEACHER_ACCOUNT_NOT_FOUND' USING ERRCODE='23503';
  END IF;
+ PERFORM public.ccp_successor_assert_recovery_inventory();
  PERFORM public.ccp_successor_check_parent_scope(p_owner);
  FOREACH v_table IN ARRAY public.ccp_successor_backup_tables() LOOP
   v_rel:=to_regclass(format('public.%I',v_table));
@@ -314,15 +334,20 @@ BEGIN
   IF jsonb_array_length(v_rows)>20000 THEN RAISE EXCEPTION 'BACKUP_ROW_LIMIT:%',v_table USING ERRCODE='54000'; END IF;
   v_tables:=jsonb_set(v_tables,ARRAY[v_table],coalesce(v_rows,'[]'::jsonb),true);
  END LOOP;
- SELECT jsonb_build_object('display_name',t.display_name)
+ SELECT jsonb_build_object('display_name',t.display_name,'preferred_locale',t.preferred_locale,
+  'created_at',t.created_at,'selected_workplace_id',t.selected_workplace_id,
+  'onboarding_tour_completed_at',t.onboarding_tour_completed_at,
+  'default_national_federation_code',t.default_national_federation_code)
  INTO v_result FROM public.teachers t WHERE t.id=p_owner;
- RETURN jsonb_build_object(
+ v_result:=jsonb_build_object(
   'contract','chesscoachpal-clean-successor-2026-12-03',
   'owner_id',p_owner,
   'exported_at',clock_timestamp(),
   'teacher_profile',v_result,
   'tables',v_tables
  );
+ IF pg_column_size(v_result)>268435456 THEN RAISE EXCEPTION 'BACKUP_SIZE_LIMIT' USING ERRCODE='54000'; END IF;
+ RETURN v_result;
 END;
 $backup_export$;
 REVOKE ALL ON FUNCTION public.ccp_successor_teacher_backup_export(uuid)
@@ -425,10 +450,9 @@ BEGIN
   OR p_backup->>'owner_id' IS DISTINCT FROM p_owner::text
   OR (p_backup->>'exported_at')::timestamptz IS NULL
   OR jsonb_typeof(p_backup->'tables') IS DISTINCT FROM 'object'
-  OR (p_backup->'teacher_profile'<>'null'::jsonb AND
-      (jsonb_typeof(p_backup->'teacher_profile') IS DISTINCT FROM 'object'
-       OR (p_backup->'teacher_profile' - 'display_name')<>'{}'::jsonb
-       OR jsonb_typeof(p_backup->'teacher_profile'->'display_name') NOT IN ('string','null'))) THEN
+  OR jsonb_typeof(p_backup->'teacher_profile') IS DISTINCT FROM 'object'
+  OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_backup->'teacher_profile') k)
+   IS DISTINCT FROM ARRAY['created_at','default_national_federation_code','display_name','onboarding_tour_completed_at','preferred_locale','selected_workplace_id']::text[] THEN
   RAISE EXCEPTION 'BACKUP_CONTRACT_INVALID' USING ERRCODE='22023';
  END IF;
  SELECT array_agg(k ORDER BY k) INTO v_table_keys FROM jsonb_object_keys(p_backup->'tables') AS keys(k);
@@ -479,8 +503,11 @@ BEGIN
  END LOOP;
 
  INSERT INTO public.ccp_successor_recovery_contexts VALUES(p_owner,pg_current_xact_id()::text,'restore');
- INSERT INTO public.teachers(id,email,display_name)
- SELECT id,email,coalesce(p_backup->'teacher_profile'->>'display_name','') FROM auth.users WHERE id=p_owner;
+ v_profile:=p_backup->'teacher_profile';
+ INSERT INTO public.teachers(id,email,display_name,preferred_locale,created_at,onboarding_tour_completed_at,default_national_federation_code)
+ SELECT id,email,v_profile->>'display_name',v_profile->>'preferred_locale',(v_profile->>'created_at')::timestamptz,
+  (v_profile->>'onboarding_tour_completed_at')::timestamptz,v_profile->>'default_national_federation_code'
+ FROM auth.users WHERE id=p_owner;
  INSERT INTO public.ccp_successor_backup_restore_receipts(teacher_id,digest,result)
  VALUES(p_owner,p_digest,'{}'::jsonb);
  SET CONSTRAINTS ALL DEFERRED;
@@ -490,14 +517,12 @@ BEGIN
   v_count:=public.ccp_successor_backup_insert_table(v_table,v_rows);
   v_counts:=jsonb_set(v_counts,ARRAY[v_table],to_jsonb(v_count),true);
  END LOOP;
- v_profile:=p_backup->'teacher_profile';
- IF v_profile IS NOT NULL AND v_profile<>'null'::jsonb
-  AND v_profile->>'display_name' IS NOT NULL THEN
-  UPDATE public.teachers SET display_name=v_profile->>'display_name'
-   WHERE id=p_owner AND nullif(btrim(display_name),'') IS NULL;
-  GET DIAGNOSTICS v_count=ROW_COUNT;
-  v_counts:=jsonb_set(v_counts,'{teacher_profile}',to_jsonb(v_count),true);
- END IF;
+ IF v_profile->>'selected_workplace_id' IS NOT NULL AND NOT EXISTS(
+  SELECT 1 FROM public.workplaces WHERE teacher_id=p_owner AND id=(v_profile->>'selected_workplace_id')::uuid) THEN
+  RAISE EXCEPTION 'BACKUP_SELECTED_WORKPLACE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ UPDATE public.teachers SET selected_workplace_id=(v_profile->>'selected_workplace_id')::uuid WHERE id=p_owner;
+ IF (SELECT count(*) FROM public.workplaces WHERE teacher_id=p_owner AND kind='personal' AND archived_at IS NULL)<>1 THEN
+  RAISE EXCEPTION 'BACKUP_PERSONAL_WORKPLACE_REQUIRED' USING ERRCODE='23514'; END IF;
  -- Preserve the monotone rating identity namespace after exact recovery.
  PERFORM pg_advisory_xact_lock(hashtextextended('ccp.rating-binding-epoch',0));
  PERFORM setval('public.ccp_online_rating_binding_epoch_seq',
@@ -506,12 +531,13 @@ BEGIN
  -- Force every deferred validation before readback and successful receipt.
  SET CONSTRAINTS ALL IMMEDIATE;
  PERFORM public.ccp_successor_check_parent_scope(p_owner);
- IF (public.ccp_successor_teacher_backup_export(p_owner)->'tables') IS DISTINCT FROM p_backup->'tables' THEN
+ v_result:=public.ccp_successor_teacher_backup_export(p_owner);
+ IF v_result->'tables' IS DISTINCT FROM p_backup->'tables' OR v_result->'teacher_profile' IS DISTINCT FROM v_profile THEN
   RAISE EXCEPTION 'RESTORE_EXACT_READBACK_MISMATCH' USING ERRCODE='23514';
  END IF;
  DELETE FROM public.ccp_successor_recovery_contexts
  WHERE teacher_id=p_owner AND transaction_id=pg_current_xact_id()::text;
- v_result:=jsonb_build_object('counts',v_counts,'ownerId',p_owner);
+ v_result:=jsonb_build_object('counts',v_counts,'ownerId',p_owner,'exactDomainReadback',true,'storageRestoreSeparate',true,'credentialsRestored',false);
  UPDATE public.ccp_successor_backup_restore_receipts SET result=v_result
  WHERE teacher_id=p_owner AND digest=p_digest;
  RETURN v_result||jsonb_build_object('replayed',false);
@@ -617,7 +643,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'TEACHER_ACCOUNT_NOT_FOUND' USING ERRCODE='23503'; END IF;
  v_result:=jsonb_build_object(
   'requestId',p_request_id,'ownerDataErased',true,
-  'authPrincipalDeletionRequired',true,'deletedRelations',v_counts
+  'authPrincipalDeletionRequired',true,'storageDeletionRequired',true,'deletedRelations',v_counts
  );
  SET CONSTRAINTS ALL IMMEDIATE;
  DELETE FROM public.ccp_successor_recovery_contexts
@@ -631,39 +657,6 @@ REVOKE ALL ON FUNCTION public.ccp_teacher_account_erase(uuid,uuid)
  FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.ccp_teacher_account_erase(uuid,uuid) TO service_role;
 
--- Integration blockers, intentionally fail-closed:
--- 1. This allowlist must be reconciled with the fully assembled successor's
---    complete relation/view/trigger inventory. In particular, audit and
---    protected material-library writers are not inferred from old imports.
--- 2. Restore requires a fresh Auth identity without a teacher root and SQL-level FKs. Auth
---    metadata, Storage objects, platform subscriptions, and exact schema
---    fingerprint/recovery-key handling belong to separately authorized
---    operator procedures; this SQL neither exports nor mutates them.
--- 3. Erasure deletes the SQL teacher row and listed domain records only. The
---    trusted application must preflight SaaS/provider retention, then delete
---    the Auth principal and Storage objects through their supported admin
---    APIs. Until every non-listed restrictive FK is inventoried and ordered,
---    any constraint failure aborts the whole transaction; do not treat this
---    construction fragment as proof of complete account erasure.
-),
- result jsonb NOT NULL CHECK(jsonb_typeof(result)='object'),
- completed_at timestamptz NOT NULL DEFAULT clock_timestamp()
-);
-ALTER TABLE public.ccp_teacher_account_erasure_receipts ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.ccp_teacher_account_erasure_receipts
- FROM PUBLIC,anon,authenticated,service_role;
-
--- Integration blockers, intentionally fail-closed:
--- 1. This allowlist must be reconciled with the fully assembled successor's
---    complete relation/view/trigger inventory. In particular, audit and
---    protected material-library writers are not inferred from old imports.
--- 2. Restore requires a fresh Auth identity and SQL-level FKs. Auth
---    metadata, Storage objects, platform subscriptions, and exact schema
---    fingerprint/recovery-key handling belong to separately authorized
---    operator procedures; this SQL neither exports nor mutates them.
--- 3. Erasure deletes the SQL teacher row and listed domain records only. The
---    trusted application must preflight SaaS/provider retention, then delete
---    the Auth principal and Storage objects through their supported admin
---    APIs. Until every non-listed restrictive FK is inventoried and ordered,
---    any constraint failure aborts the whole transaction; do not treat this
---    construction fragment as proof of complete account erasure.
+-- Operator boundary: SQL restore and erasure do not restore credentials,
+-- Auth identity, Storage objects, or external provider state. The operator
+-- must reconcile those separately. Full acceptance requires fresh CI evidence.

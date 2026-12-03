@@ -347,6 +347,15 @@ DECLARE p public.credit_packages%ROWTYPE; s public.teaching_sessions%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; v_day date; v_expiry date;
  v_minutes integer; v_quantity bigint; v_attended boolean; v_group boolean; v_allowed boolean;
 BEGIN
+ IF public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+  IF NOT EXISTS(SELECT 1 FROM public.credit_packages p
+   JOIN public.teaching_sessions s ON s.teacher_id=p.teacher_id AND s.workplace_id=p.workplace_id
+   JOIN public.participant_financial_decisions d ON d.teacher_id=s.teacher_id AND d.session_id=s.id AND d.student_id=p.student_id
+   WHERE p.teacher_id=NEW.teacher_id AND p.id=NEW.package_id AND s.id=NEW.session_id
+    AND p.student_id=NEW.student_id AND d.id=NEW.decision_id) THEN
+   RAISE EXCEPTION 'RESTORED_REDEMPTION_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
  SELECT * INTO p FROM public.credit_packages WHERE teacher_id=NEW.teacher_id AND id=NEW.package_id;
  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=NEW.teacher_id AND id=NEW.session_id;
  SELECT * INTO a FROM public.session_attendance WHERE teacher_id=NEW.teacher_id AND session_id=s.id AND student_id=NEW.student_id;

@@ -1,0 +1,60 @@
+import {describe,it,expect,vi} from "vitest";
+import type {SupabaseClient} from "@supabase/supabase-js";
+import {readFileSync} from "node:fs";
+import {resolve} from "node:path";
+import {coachingSuccessorCall,isSuccessorOperation,successorCommands} from "./coaching-successor-service";
+
+const id="00000000-0000-4000-8000-000000000001";
+const other="00000000-0000-4000-8000-000000000002";
+const request="00000000-0000-4000-8000-000000000003";
+const at="2026-11-15T12:00:00.000Z";
+const candidate=resolve("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/assembled-draft.sql");
+
+describe("successor shared RPC contracts",()=>{
+ it("covers exactly the authenticated coaching command grants with the full argument list",()=>{
+  const sql=readFileSync(candidate,"utf8");
+  const granted=new Set([...sql.matchAll(/GRANT EXECUTE ON FUNCTION public\.(ccp_coaching_[a-z_]+)\([^;]*?\)\s+TO authenticated;/g)].map(m=>m[1]));
+  const commands=Object.values(successorCommands);
+  expect(new Set(commands.map(x=>x.rpc))).toEqual(granted);
+  expect(new Set(commands.map(x=>x.rpc)).size).toBe(commands.length);
+  for(const spec of commands){
+   const signature=sql.match(new RegExp("CREATE FUNCTION public\\."+spec.rpc+"\\(([^]*?)\\)\\s*RETURNS"));
+   expect(signature,spec.rpc).not.toBeNull();
+   const args=[...signature![1].matchAll(/\b(p_[a-z_]+)\s+[a-z]/g)].map(m=>m[1]);
+   expect([...spec.argumentNames].sort(),spec.rpc).toEqual(args.sort());
+   expect(new Set(spec.argumentNames).size,spec.rpc).toBe(spec.argumentNames.length);
+  }
+ });
+ it("forwards receipt method, exact amount, timestamps, nullable evidence and confirmation",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{payment:{id},replayed:false},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const input={billingAccountId:id,currency:"ILS",amountMinor:12345,receivedAt:at,method:"wallet" as const,
+   methodLabel:"Bit",reference:"synthetic reference",note:"Received",idempotencyKey:request,confirmed:true as const};
+  await expect(coachingSuccessorCall(db,"receipt.record",input)).resolves.toMatchObject({replayed:false});
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_record_receipt",{
+   p_account:id,p_currency:"ILS",p_amount_minor:12345,p_received_at:at,p_method:"wallet",
+   p_method_label:"Bit",p_reference:"synthetic reference",p_note:"Received",p_request:request,p_confirmed:true});
+  await expect(coachingSuccessorCall(db,"receipt.record",{...input,teacherId:other})).rejects.toMatchObject({code:"INVALID_INPUT"});
+  await expect(coachingSuccessorCall(db,"receipt.record",{...input,confirmed:false})).rejects.toMatchObject({code:"INVALID_INPUT"});
+  expect(rpc).toHaveBeenCalledTimes(1);
+ });
+ it("preserves independently observed lesson and attendance evidence, not schedule-derived defaults",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{session:{id}},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const changes={status:"completed",actualDuration:47,actualDurationOrigin:"teacher_observed"};
+  const attendance=[{studentId:other,expectedUpdatedAt:null,status:"late",note:"Synthetic",
+   actualMode:"video",attendedMinutes:35,leftEarly:true,deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed"}];
+  await coachingSuccessorCall(db,"lesson.observe",{sessionId:id,expectedUpdatedAt:at,changes,attendance,idempotencyKey:request,confirmed:true});
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_commit_lesson_observations",{
+   p_session:id,p_expected_revision:at,p_changes:changes,p_attendance:attendance,p_request:request,p_confirmed:true});
+  await expect(coachingSuccessorCall(db,"lesson.observe",{sessionId:id,expectedUpdatedAt:at,
+   changes:{actualDuration:47},attendance,idempotencyKey:request,confirmed:true})).rejects.toMatchObject({code:"INVALID_INPUT"});
+ });
+ it("rejects arbitrary operations and redacts unexpected database failures",async()=>{
+  expect(isSuccessorOperation("__proto__")).toBe(false);
+  expect(isSuccessorOperation("ccp_coaching_claim_invoice_delivery")).toBe(false);
+  const rpc=vi.fn().mockResolvedValue({data:null,error:{code:"42P01",message:"private relation detail"}});
+  await expect(coachingSuccessorCall({rpc} as unknown as SupabaseClient,"invoice.preview",{invoiceId:id}))
+   .rejects.toMatchObject({code:"SUCCESSOR_UNAVAILABLE",message:"Coaching operation unavailable."});
+ });
+});

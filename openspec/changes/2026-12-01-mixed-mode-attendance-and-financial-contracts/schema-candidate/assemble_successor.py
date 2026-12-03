@@ -303,7 +303,7 @@ def compile_source():
         # Trusted account recovery preserves accepted evidence, not fresh writes.
         if isinstance(n,ast.CreateFunctionStmt):
             name=function_name(n)
-            guards=[]
+            recovery_guards=[]
             patched=e.sql
             if name in {
                 "ccp_restrict_student_history_delete","ccp_restrict_workplace_unenroll",
@@ -312,24 +312,29 @@ def compile_source():
                 "ccp_session_amendment_immutable","ccp_grant_immutable_guard",
                 "ccp_audit_subscription_change",
             }:
-                guards.append("IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;")
+                recovery_guards.append("IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;")
             if name=="ccp_reject_immutable_event_change":
-                guards.append("IF TG_OP='DELETE' AND TG_TABLE_NAME IN ('account_usage_events','entitlement_audit_events') AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;")
+                recovery_guards.append("IF TG_OP='DELETE' AND TG_TABLE_NAME IN ('account_usage_events','entitlement_audit_events') AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;")
             if name in {"ccp_provision_personal_workplace","chesscoachpal_seed_chess_skills"}:
-                guards.append("IF public.ccp_successor_recovery_active(NEW.id,'restore') THEN RETURN NEW; END IF;")
+                recovery_guards.append("IF public.ccp_successor_recovery_active(NEW.id,'restore') THEN RETURN NEW; END IF;")
             if name in {
                 "ccp_workplace_enrollment_revision_guard","ccp_group_enrollment_period_guard",
                 "ccp_chess_material_default_audit","ccp_rating_snapshot_request_cohort",
                 "ccp_report_publish_entitlement_guard","ccp_online_rating_binding_epoch",
             }:
-                guards.append("IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;")
+                recovery_guards.append("IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;")
+            if name in {"ccp_student_capacity_guard","ccp_professional_workplace_capacity_guard"}:
+                needle="IF v_delta>0 THEN"
+                if patched.count(needle)!=1:
+                    raise RuntimeError("Capacity guard changed: "+name)
+                patched=patched.replace(needle,"IF v_delta>0 AND NOT public.ccp_successor_recovery_active(v_teacher,'restore') THEN")
             if name=="ccp_online_rating_binding_epoch":
                 needle="NEW.online_rating_binding_epoch:=nextval("
                 if patched.count(needle)!=2:
                     raise RuntimeError("Rating epoch allocation changed")
                 patched=patched.replace(needle,"PERFORM pg_advisory_xact_lock(hashtextextended('ccp.rating-binding-epoch',0));\n  "+needle)
             if name=="ccp_report_audience_scope_guard":
-                guards.append("""IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+                recovery_guards.append("""IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
  IF NOT EXISTS(SELECT 1 FROM public.report_publications p JOIN public.portal_access_grants g ON g.teacher_id=p.teacher_id
   WHERE p.teacher_id=NEW.teacher_id AND p.id=NEW.publication_id AND g.id=NEW.portal_grant_id
   AND (p.student_id IS NULL OR p.student_id=g.student_id)
@@ -339,8 +344,8 @@ def compile_source():
  END IF;
  RETURN NEW;
  END IF;""")
-            if guards:
-                patched,count=re.subn(r'(?im)^([ \t]*)BEGIN[ \t]*$',lambda m:m.group(0)+"\n "+"\n ".join(guards),patched,count=1)
+            if recovery_guards:
+                patched,count=re.subn(r'(?im)^([ \t]*)BEGIN[ \t]*$',lambda m:m.group(0)+"\n "+"\n ".join(recovery_guards),patched,count=1)
                 if count!=1:
                     raise RuntimeError(f"Recovery guard anchor missing: {e.key}")
             if patched!=e.sql:
@@ -358,6 +363,12 @@ def compile_source():
       ("successor physical amendments",physical),("successor parent-key constraints",deferred),
       ("canonical routines",routines),("retained revision triggers",late),
       ("canonical tenant guards",guards),("privilege assertions",final_assertions)]
+    from collections import Counter
+    emitted=Counter(key for _,items in sections for key,_ in items)
+    missing_emissions={key:(d["emitted"],emitted[key]) for key,d in dispositions.items()
+                       if d["emitted"]!=emitted[key]}
+    if missing_emissions:
+        raise RuntimeError(f"Source emission accounting mismatch: {missing_emissions}")
     all_sql=[]
     for title,items in sections:
         all_sql.append("-- === "+title+" ===")

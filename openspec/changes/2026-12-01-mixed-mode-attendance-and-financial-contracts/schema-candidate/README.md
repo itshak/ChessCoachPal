@@ -92,3 +92,22 @@ database are unchanged.
 The separate `construction/2026-12-03-coaching-schema-successor` ref contains direct source edits for isolated CI ports, a deterministic CSV fixture, a transaction-bound recovery context, closed erasure inventory, FK ordering, owner-bound replay, fresh-root restore and exact readback. A synthetic round-trip test covers populated-target rejection, owner scope, replay and forged GUC rejection. No tests have been run on this checkpoint. The generated draft and assembly-review JSON have deliberately not been regenerated. Do not run or merge this ref as if it were an accepted successor: retained recovery triggers, full inventory, provider/Auth/Storage reconciliation, shared API/UI/MCP callers and final evidence remain incomplete.
 
 Manual dispatch on the named construction branch compiles twice and checks exact hashes before disposable SQL installation; normal PRs still require byte-identical committed assembly. The generated draft is not release acceptance. Full runtime integration and independent recovery remain open.
+
+### Consolidated construction batch (2026-12-03)
+
+The generated SQL and assembly-review manifest now match source again. The
+candidate adds shared, strictly validated typed owner-JWT command contracts
+in `lib/server/coaching-successor-service.ts`, including scheduling, lesson
+observations, settlement, package and invoice operations. The candidate
+workflow checks the complete authenticated RPC argument inventory and runs
+a signed-in PostgREST smoke against the disposable fresh successor. Recovery
+additions include exact non-secret profile readback, current capacity counter
+preservation, and retained FK owner-scope checks.
+
+This remains a construction checkpoint, not acceptance. The new service is
+not registered with the predecessor website or MCP catalogue; the replacement
+consumers, rendered UI, authenticated browser/MCP parity, external delivery
+and provider reconciliation, independent recovery and exact schema-freeze
+approval remain required. No release is authorized. Standard workflows still
+exercise the protected predecessor until the accepted cutover. No test
+expectations, schema lock, parity guard or protected baseline are weakened.

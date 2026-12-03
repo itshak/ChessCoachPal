@@ -319,7 +319,7 @@ DECLARE t uuid:='00000000-0000-4000-8000-000000000001';
  result jsonb;
 BEGIN
  result:=public.ccp_successor_teacher_backup_export(t);
- IF result->'tables' IS DISTINCT FROM b->'tables' THEN RAISE EXCEPTION 'ROUNDTRIP_READBACK_MISMATCH'; END IF;
+ IF result->'tables' IS DISTINCT FROM b->'tables' OR result->'teacher_profile' IS DISTINCT FROM b->'teacher_profile' THEN RAISE EXCEPTION 'ROUNDTRIP_READBACK_MISMATCH'; END IF;
  PERFORM set_config('request.jwt.claim.sub',other::text,true);
  result:=public.ccp_successor_teacher_backup_export(other);
  IF jsonb_array_length(result->'tables'->'event_students')<>1 OR jsonb_array_length(result->'tables'->'skill_assessments')<>1 THEN
