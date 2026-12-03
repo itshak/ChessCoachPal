@@ -187,7 +187,7 @@ const safeMessages:Record<string,string>={
 };
 /** One typed owner-JWT RPC call. No fallback to predecessor writes, no service
  * role, no dynamic RPC from model input, no client-supplied owner identity. */
-export async function coachingSuccessorCall<K extends SuccessorOperation>(db:SupabaseClient,operation:K,input:SuccessorInput<K>|unknown):Promise<unknown>{
+export async function coachingSuccessorCall(db:SupabaseClient,operation:unknown,input:unknown):Promise<unknown>{
  if(!isSuccessorOperation(operation))throw new SuccessorCommandError("UNKNOWN_OPERATION",404,"Unknown coaching operation.");
  const spec=successorCommands[operation];
  const parsed=spec.schema.safeParse(input);

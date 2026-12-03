@@ -4,9 +4,8 @@ import {createHash,randomUUID} from "node:crypto";
 import {getPolicy} from "@/lib/server/scheduling";
 import {deriveCanonicalPeriodItems,getInvoicedParticipantKeys} from "@/lib/server/canonical-billing";
 import {loadCanonicalCreditInputs} from "@/lib/server/canonical-credits";
-import {sumAmountCents,summarizePayments} from "@/lib/billing";
-import {createCheckoutSession,expireCheckoutSession} from "@/lib/payments";
-import {oneToOne} from "@/lib/schedule";
+import {sumAmountCents} from "@/lib/billing";
+import {successorCheckout} from "@/lib/server/successor-stripe";
 import {sendInvoice} from "@/lib/server/invoice-send";
 import {teacherInvoiceSendPreview} from "@/lib/server/teacher-invoice-send-preview";
 import {teacherInvoiceDelete,teacherInvoiceVoid} from "@/lib/server/teacher-invoice-actions";
@@ -313,144 +312,8 @@ export async function teacherBillingRegenerate(supabase:SupabaseClient,teacherId
   }
 }
 
-export async function teacherBillingCheckout(supabase:SupabaseClient,teacherId:string,id:string,origin:string):Promise<Response>{
-  const policy = await getPolicy(supabase, teacherId);
-  if (policy.payment_provider !== "stripe" || !policy.stripe_secret_key) {
-    return Response.json(
-      { error: "Stripe is not configured for this studio" },
-      { status: 400 }
-    );
-  }
-
-  const { data: invoice } = await supabase
-    .from("invoices")
-    .select(
-      `
-      *,
-      billing_accounts (
-        id, display_name, contact_id, contacts ( email )
-      ),
-      payments ( amount_cents )
-    `
-    )
-    .eq("id", id)
-    .eq("teacher_id", teacherId)
-    .single();
-
-  if (!invoice) {
-    return Response.json({ error: "Not found" }, { status: 404 });
-  }
-  if (invoice.status !== "sent" && invoice.status !== "draft") {
-    return Response.json(
-      { error: "Checkout is only available for draft or sent invoices" },
-      { status: 400 }
-    );
-  }
-  if (invoice.subtotal_cents <= 0) {
-    return Response.json(
-      { error: "Invoice total must be greater than zero" },
-      { status: 400 }
-    );
-  }
-  // Charge what is still owed after any partial payments.
-  const { balanceCents } = summarizePayments(
-    invoice.subtotal_cents,
-    ((invoice.payments as { amount_cents: number }[] | null) ?? []).map(
-      (p) => ({ amountCents: p.amount_cents })
-    )
-  );
-  if (balanceCents <= 0) {
-    return Response.json(
-      { error: "Nothing is owed on this invoice" },
-      { status: 400 }
-    );
-  }
-
-  if(invoice.stripe_checkout_session_id||invoice.stripe_checkout_url){
-    if(invoice.stripe_checkout_session_id&&invoice.stripe_checkout_url)
-      return Response.json({
-        url:invoice.stripe_checkout_url,sessionId:invoice.stripe_checkout_session_id,
-      });
-    return Response.json({
-      error:"Checkout link is incomplete; reconcile with the provider before retrying",
-    },{status:409});
-  }
-
-  const account=oneToOne(invoice.billing_accounts as
-    {id:string;display_name:string;contact_id:string|null;
-     contacts:{email:string|null}|{email:string|null}[]|null}|
-    {id:string;display_name:string;contact_id:string|null;
-     contacts:{email:string|null}|{email:string|null}[]|null}[]|null);
-  if(!account)return Response.json({error:"Billing account not found"},{status:409});
-  // An account contact alone is not consent to send personal invoice data.
-  // Checkout may proceed without email, but prefill only when *every* line is
-  // authorized for this contact; this is independently rechecked on send.
-  const billingContact=oneToOne(account.contacts);
-  const customerEmail=undefined; // no implied recipient in direct checkout
-  void billingContact;
-
-  const periodLabel = `${invoice.period_start} – ${invoice.period_end}`;
-
-  try {
-    const session = await createCheckoutSession({
-      secretKey: policy.stripe_secret_key,
-      invoiceId: id,
-      teacherId: teacherId,
-      amountCents: balanceCents,
-      currency: invoice.currency,
-      familyName: account.display_name,
-      businessName: policy.business_name,
-      periodLabel,
-      successUrl: `${origin}/?payment=completed`,
-      cancelUrl: `${origin}/?payment=cancelled`,
-      customerEmail,
-    });
-
-    // A provider-created session is not yet an invoice checkout link. The
-    // database claim atomically rechecks the invoice revision, student-side
-    // balance and competing website/MCP checkout requests under row lock.
-    const {data:claimed,error:claimError}=await supabase.rpc(
-      "ccp_invoice_checkout_claim",{
-        p_invoice_id:id,p_session_id:session.sessionId,
-        p_checkout_url:session.url,p_expected_balance:balanceCents,
-        p_expected_updated_at:invoice.updated_at,
-      });
-    if(!claimError&&claimed) return Response.json(claimed);
-
-    // Never overwrite a rival client checkout URL. On a losing claim,
-    // inspect the committed link before touching a provider session:
-    // identical Stripe idempotency sessions are safe to return, but a
-    // different, orphaned session must be expired if reconciliation permits.
-    const {data:current,error:readError}=await supabase.from("invoices")
-      .select("stripe_checkout_session_id,stripe_checkout_url")
-      .eq("id",id).eq("teacher_id",teacherId).maybeSingle();
-    if(readError||!current){
-      return Response.json({
-        error:"Checkout claim state unknown; reconcile with Stripe before retrying",
-      },{status:503});
-    }
-    if(current.stripe_checkout_session_id===session.sessionId&&
-       current.stripe_checkout_url===session.url)
-      return Response.json(session);
-    try {
-      await expireCheckoutSession(policy.stripe_secret_key,session.sessionId);
-    } catch {
-      return Response.json({
-        error:"Unlinked Stripe checkout may still be open; reconcile the provider session",
-      },{status:503});
-    }
-    return Response.json({
-      error:"Invoice changed or another checkout link won the race; refresh before retrying",
-    },{status:409});
-  } catch (err) {
-    // Provider exception strings are not safe to send to a browser or an AI
-    // client: they may contain account identifiers, request internals or URLs.
-    console.error("Stripe checkout failed",err instanceof Error?err.name:"ProviderError");
-    return Response.json(
-      { error: "Checkout provider unavailable; reconcile this invoice before retrying" },
-      { status: 502 }
-    );
-  }
+export async function teacherBillingCheckout(db:SupabaseClient,teacherId:string,id:string,origin:string,input?:unknown):Promise<Response>{
+ return successorCheckout(db,teacherId,id,origin,input);
 }
 
 const ACTIONS = ["send","delete","void"] as const;

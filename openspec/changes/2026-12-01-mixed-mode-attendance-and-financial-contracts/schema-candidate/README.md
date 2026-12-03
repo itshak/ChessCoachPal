@@ -111,3 +111,33 @@ and provider reconciliation, independent recovery and exact schema-freeze
 approval remain required. No release is authorized. Standard workflows still
 exercise the protected predecessor until the accepted cutover. No test
 expectations, schema lock, parity guard or protected baseline are weakened.
+
+### Application integration batch (2026-12-03)
+
+The previous construction commit `a1b5da5ce0c2be3905e0f18380e9faa669eedc4f`
+passed disposable PostgreSQL, recovery and authenticated PostgREST checks in
+GitHub Actions run 47004781179. The predecessor E2E run 47004788701 also passed;
+this does not verify successor UI behavior. Predecessor backup smoke failed on
+an enrollment-date fixture; the security history scan encountered HTTP 403.
+
+This batch registers all 43 successor owner operations with the browser POST
+gateway and named MCP catalogue; the four existing native finance write
+endpoints now invoke the successor contract directly. The native ledger panel
+uses reviewed exact calculations, versioned terms, native receipts, allocations
+and corrections. Stripe checkout and webhooks use stored provider-attempt
+evidence, explicit reviewed-balance confirmation, provider-account and
+successful-payment-intent verification; no predecessor payments insert or
+paid-status mutation remains in the webhook. Provider notification and refund
+handling, orphan-attempt recovery and full mocked provider integration still
+require acceptance. The candidate workflow now builds the production Next app
+and exercises a signed browser session and real delegated OAuth MCP against the
+same disposable successor. It does not remove predecessor acceptance tests.
+
+This is a nondeployable construction checkpoint. Remaining consumers include
+the existing calendar/lesson and student UI paths, recurrence lifecycle,
+agreement and credit editors, invoice document/read/send/export/PDF and scoped
+portal finance, policy settings, full type and manifest reconciliation, and all
+independent parity/backup/freeze evidence. The parity inventory deliberately
+records migrated but unverified endpoints as partial. Do not activate the
+candidate or deploy the construction branch against the predecessor database.
+No protected baseline or lock change is authorized by this checkpoint.

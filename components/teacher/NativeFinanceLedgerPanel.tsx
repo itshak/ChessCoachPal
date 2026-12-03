@@ -3,203 +3,209 @@ import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
-import type {FinancePeriodEndReview} from "@/lib/server/finance-period-end-review";
-import {PeriodEndActuals} from "./PeriodEndActuals";
-import {PostedEarningsSummary} from "./PostedEarningsSummary";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
-type Obligation={id:string;kind:string;amount_cents:number;currency:string;agreement_id:string;period_start:string};
-type Payment={id:string;amount_cents:number;currency:string;billing_account_id:string};
-type Allocation={id:string;amount_cents:number};
+import {formatMoney} from "@/lib/billing";
+type Obligation={id:string;kind:string;amount_cents:number;currency:string;agreement_version_id:string|null;period_start:string};
+type Payment={id:string;amount_cents:number;currency:string;billing_account_id:string;method:string;method_label:string|null};
+type Allocation={id:string;amount_cents:number;received_payment_id:string;obligation_id:string};
+type Version={id:string;agreement_role:string;model:string;revision:number;currency:string;effective_from:string;workplace_id:string};
+type Session={id:string;title:string;starts_at:string;actual_starts_at:string|null;status:string;workplace_id:string};
+type Choice={id:string;name:string};
+type Terms={session_id:string;student_id:string|null;role:string;version_id:string|null;review_revision:number};
+type Component={id:string;version_id:string;kind:string;component_role:string;eligibility:string;amount_minor:number|null;rate_basis_points:number|null};
 type Ledger={obligations:Obligation[];receivedPayments:Payment[];allocations:Allocation[];
- reversals:Array<{id:string;kind:string;amount_cents:number}>;limitPerCategory:number};
-type Agreement={id:string;model:string;exactSessionId:string|null;effectiveFrom:string;agreementRole:string;revision:number;status:string;currency:string};
+ reversals:Array<{id:string;kind:string;amount_cents:number}>;
+ versions:Version[];sessions:Session[];students:Choice[];groups:(Choice&{workplace_id:string})[];
+ workplaces:(Choice&{currency:string})[];participants:{session_id:string;student_id:string}[];
+ terms:Terms[];components:Component[];limitPerCategory:number};
 type Account={id:string;displayName:string;status:string};
-type Action="approve"|"payment"|"allocate"|"reverse";
+type Action="approve"|"period"|"payment"|"allocate"|"reverse"|"report";
+type Preview={previewHash:string;amountMinor:number;currency:string;accountId:string|null;
+ components:Array<{componentId:string;kind:string;unroundedMinor:number}>;
+ actualMinutes?:number;serviceOn?:string;periodStart?:string;periodEnd?:string;billable?:boolean};
+type Balance={kind:string;obligationCount:number;correctedPostedMinor:number;netAllocatedMinor:number;outstandingMinor:number};
+type Report={currency:string;categories:Balance[];totals:Omit<Balance,"kind">};
+const empty:Ledger={obligations:[],receivedPayments:[],allocations:[],reversals:[],versions:[],sessions:[],students:[],groups:[],workplaces:[],participants:[],terms:[],components:[],limitPerCategory:100};
 const field="mt-1 w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 async function getJson<T>(url:string,init?:RequestInit):Promise<T>{
  const res=await fetch(url,{cache:"no-store",...init}),value=await res.json().catch(()=>null);
  if(!res.ok)throw Object.assign(new Error(value?.error??"Request failed"),{code:value?.code});
  return value as T;
 }
+const post=<T,>(url:string,input:unknown)=>getJson<T>(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
 export function NativeFinanceLedgerPanel(){
- const confirmAction=useConfirm();
- const t=useTranslations("nativeFinance"),apiError=useLocalizedApiError();
- const [ledger,setLedger]=useState<Ledger>({obligations:[],receivedPayments:[],allocations:[],reversals:[],limitPerCategory:100});
- const [agreements,setAgreements]=useState<Agreement[]>([]);
- const [accounts,setAccounts]=useState<Account[]>([]);
+ const confirmAction=useConfirm(),t=useTranslations("nativeFinance"),apiError=useLocalizedApiError();
+ const [ledger,setLedger]=useState<Ledger>(empty),[accounts,setAccounts]=useState<Account[]>([]);
  const [action,setAction]=useState<Action>("approve");
- const [agreementId,setAgreementId]=useState(""),[accountId,setAccountId]=useState("");
- const [sessionId,setSessionId]=useState(""),[studentId,setStudentId]=useState("");
- const [from,setFrom]=useState(""),[to,setTo]=useState("");
+ const [versionId,setVersionId]=useState(""),[accountId,setAccountId]=useState("");
+ const [sessionId,setSessionId]=useState(""),[studentId,setStudentId]=useState(""),[groupId,setGroupId]=useState("");
+ const [role,setRole]=useState("coach_earning"),[selectedExtras,setSelectedExtras]=useState<string[]>([]);
+ const [workplaceId,setWorkplaceId]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState("");
  const [currency,setCurrency]=useState("ILS"),[amount,setAmount]=useState(0);
- const [method,setMethod]=useState("bank_transfer"),[reference,setReference]=useState("");
- const [receivedAt,setReceivedAt]=useState("");
- const [paymentId,setPaymentId]=useState(""),[obligationId,setObligationId]=useState("");
- const [kind,setKind]=useState("allocation_reversal"),[targetId,setTargetId]=useState("");
- const [reason,setReason]=useState("");
+ const [method,setMethod]=useState("bank_transfer"),[methodLabel,setMethodLabel]=useState(""),[reference,setReference]=useState(""),[note,setNote]=useState("");
+ const [receivedAt,setReceivedAt]=useState(""),[paymentId,setPaymentId]=useState(""),[obligationId,setObligationId]=useState("");
+ const [kind,setKind]=useState("allocation_reversal"),[targetId,setTargetId]=useState(""),[reason,setReason]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [review,setReview]=useState<{key:string;preview:Preview}|null>(null);
+ const [reportResult,setReport]=useState<{key:string;value:Report}|null>(null);
+ const retry=useRef<{payload:string;request:string}|null>(null);
  async function refresh(){
-  const [l,a,p]=await Promise.all([
-   getJson<Ledger>("/api/finance-ledger"),
-   getJson<Agreement[]>("/api/compensation-agreements?includeArchived=true"),
-   getJson<Account[]>("/api/billing-accounts"),
-  ]);
-  setLedger(l);setAgreements(a.filter(x=>x.status==="active"));
-  setAccounts(p.filter(x=>x.status==="active"));
+  const [l,p]=await Promise.all([getJson<Ledger>("/api/finance-ledger"),getJson<Account[]>("/api/billing-accounts")]);
+  setLedger(l);setAccounts(p.filter(x=>x.status==="active"));
  }
  useEffect(()=>{
   void refresh().catch(e=>setError(apiError(e,t("loadFailed"))));
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
- const approvalSelector=useRef<HTMLSelectElement>(null);
- const agreement=agreements.find(x=>x.id===agreementId);
- const targets=kind==="allocation_reversal"?ledger.allocations:
-  kind==="payment_refund"?ledger.receivedPayments:ledger.obligations;
+ const version=ledger.versions.find(x=>x.id===versionId);
+ const names=new Map(ledger.students.map(x=>[x.id,x.name]));
+ const roster=ledger.participants.filter(x=>x.session_id===sessionId);
+ const frozen=ledger.terms.find(x=>x.session_id===sessionId&&x.role===role&&x.student_id===(role==="coach_earning"?null:studentId));
+ const extras=ledger.components.filter(x=>x.version_id===frozen?.version_id&&x.component_role==="extra"&&x.eligibility==="teacher_selected");
+ const targets=kind==="allocation_reversal"?ledger.allocations:kind==="payment_refund"?ledger.receivedPayments:ledger.obligations;
+ const occurrence={sessionId,studentId:role==="coach_earning"?null:studentId,role,selectedExtras:[...selectedExtras].sort()};
+ const period={versionId,studentId:studentId||null,groupId:groupId||null,periodStart:from,periodEnd:to};
+ const reviewInput=action==="period"?period:occurrence;
+ const reviewKey=JSON.stringify({action,input:reviewInput});
+ const activeReview=review?.key===reviewKey?review.preview:null;
+ function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);retry.current=null;}
+ function requestKey(payload:unknown){
+  const encoded=JSON.stringify(payload);
+  if(retry.current?.payload!==encoded)retry.current={payload:encoded,request:crypto.randomUUID()};
+  return retry.current.request;
+ }
  async function submit(event:FormEvent){
-  event.preventDefault();setError("");setNotice("");
-  const endpoint=action==="approve"?"obligations":action==="payment"?"payments":
-   action==="allocate"?"allocations":"reversals";
-  const payload=action==="approve"?{
-    agreementId,expectedRevision:agreement?.revision,expectedAmountCents:amount,
-    sessionId:agreement?.exactSessionId??(sessionId.trim()||null),
-    studentId:agreement?.exactSessionId?null:(studentId.trim()||null),
-    periodStart:agreement?.exactSessionId?agreement.effectiveFrom:from,
-    periodEnd:agreement?.exactSessionId?agreement.effectiveFrom:to,
-   }:action==="payment"?{
-    billingAccountId:accountId,currency,amountCents:amount,
-    receivedAt:new Date(receivedAt).toISOString(),
-    method,externalReference:reference.trim()||null,
-   }:action==="allocate"?{
-    receivedPaymentId:paymentId,obligationId,amountCents:amount,
-   }:{kind,targetId,amountCents:amount,reason:reason.trim()};
-  if(!(await confirmAction({message:t("confirm")})))return;
-  setBusy(true);
+  event.preventDefault();setError("");setNotice("");setBusy(true);
   try{
-   await getJson("/api/finance-ledger/"+endpoint,{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({...payload,idempotencyKey:crypto.randomUUID(),confirmed:true}),
-   });
-   await refresh();setNotice(t("saved"));
-  }catch(e){
-   const code=(e as {code?:string}|null)?.code;
-   setError(code==="EXACT_AGREEMENT_REVIEW_REQUIRED"?t("reviewRequired"):
-    code==="EXACT_AGREEMENT_SESSION_MISMATCH"?t("reviewMismatch"):
-    code==="GROUP_AGREEMENT_REVIEW_REQUIRED"?t("groupReviewRequired"):apiError(e,t("saveFailed")));
-  }
+   if(action==="report"){
+    const filters={workplaceId,from,to,currency,billingAccountId:accountId||null};
+    setReport({key:JSON.stringify(filters),value:await post<Report>("/api/coaching/finance.read",filters)});
+    return;
+   }
+   if(action==="approve"||action==="period"){
+    if(!activeReview){
+     const preview=await post<Preview>("/api/coaching/"+(action==="approve"?"occurrence.preview":"period.preview"),reviewInput);
+     setReview({key:reviewKey,preview});return;
+    }
+    if(!(await confirmAction({message:t("confirmReviewed",{amount:formatMoney(activeReview.amountMinor,activeReview.currency)})})))return;
+    const payload={...reviewInput,expectedHash:activeReview.previewHash,confirmed:true};
+    await post(action==="approve"?"/api/finance-ledger/obligations":"/api/coaching/period.post",{...payload,idempotencyKey:requestKey(payload)});
+    setReview(null);
+   }else{
+    const endpoint=action==="payment"?"payments":action==="allocate"?"allocations":"reversals";
+    const payload=action==="payment"?{billingAccountId:accountId,currency,amountMinor:amount,
+      receivedAt:new Date(receivedAt).toISOString(),method,methodLabel:methodLabel.trim()||null,reference:reference.trim()||null,note}
+     :action==="allocate"?{paymentId,obligationId,amountMinor:amount}
+     :{kind,targetId,amountMinor:amount,reason:reason.trim()};
+    if(!(await confirmAction({message:t("confirm")})))return;
+    await post("/api/finance-ledger/"+endpoint,{...payload,idempotencyKey:requestKey({action,payload}),confirmed:true});
+   }
+   setNotice(t("saved"));
+   setAmount(0);setReference("");setNote("");setReason("");setReview(null);
+   try{await refresh();}catch(e){setError(apiError(e,t("loadFailed")));}
+  }catch(e){setError(apiError(e,t("saveFailed")));}
   finally{setBusy(false);}
  }
+ const reportKey=JSON.stringify({workplaceId,from,to,currency,billingAccountId:accountId||null});
+ const report=reportResult?.key===reportKey?reportResult.value:null;
+ const moneyAction=action==="payment"||action==="allocate"||action==="reverse";
  return <section aria-label={t("title")} className="mb-8 space-y-4 rounded-xl border border-border bg-surface p-5">
   <h2 className="text-lg font-semibold">{t("title")}</h2>
-  <p className="text-sm text-muted">{t("description")}</p>
-  <p className="text-xs text-muted">{t("warning")}</p>
+  <p className="text-sm text-muted">{t("description")}</p><p className="text-xs text-muted">{t("warning")}</p>
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {notice&&<p role="status" className="text-sm">{notice}</p>}
-  <PostedEarningsSummary />
-  <PeriodEndActuals onReview={(item:FinancePeriodEndReview["items"][number],monthStart,monthEnd)=>{
-   const term=agreements.find(row=>row.id===item.agreementId);
-   if(!term||term.revision!==item.revision||term.model!=="fixed_period")return false;
-   setAction("approve");setAgreementId(item.agreementId);setSessionId("");setStudentId("");
-   setFrom(monthStart);setTo(monthEnd);setAmount(item.proposedCents);setNotice("");setError("");
-   requestAnimationFrame(()=>approvalSelector.current?.focus());return true;
-  }} />
   <form onSubmit={submit} className="space-y-3">
    <label className="block text-sm">{t("action")}
-    <ArkSelect className={field} value={action} onChange={e=>setAction(e.target.value as Action)}>
-     <option value="approve">{t("approve")}</option>
-     <option value="payment">{t("payment")}</option>
-     <option value="allocate">{t("allocate")}</option>
-     <option value="reverse">{t("reverse")}</option>
+    <ArkSelect className={field} value={action} onChange={e=>changeAction(e.target.value as Action)}>
+     <option value="approve">{t("approve")}</option><option value="period">{t("approvePeriod")}</option>
+     <option value="payment">{t("payment")}</option><option value="allocate">{t("allocate")}</option>
+     <option value="reverse">{t("reverse")}</option><option value="report">{t("report")}</option>
     </ArkSelect>
    </label>
    {action==="approve"&&<>
-    <label className="block text-sm">{t("agreement")}
-     <ArkSelect ref={approvalSelector} required className={field} value={agreementId} onChange={e=>setAgreementId(e.target.value)}>
+    <label className="block text-sm">{t("completedLesson")}
+     <ArkSelect required className={field} value={sessionId} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);}}>
       <option value="">{t("select")}</option>
-      {agreements.map(x=><option key={x.id} value={x.id}>{x.exactSessionId?t("exactAgreement"):x.agreementRole} · {x.model} · {x.id.slice(0,8)}</option>)}
+      {ledger.sessions.map(s=><option key={s.id} value={s.id}>{s.title} · {new Date(s.actual_starts_at??s.starts_at).toLocaleString()} · {s.status}</option>)}
      </ArkSelect>
     </label>
-    {agreement?.exactSessionId?<p className="text-sm">{t("pinnedLesson",{
-      reference:agreement.exactSessionId.slice(0,8),date:agreement.effectiveFrom,
-    })}</p>:<>
-    <div className="grid gap-3 sm:grid-cols-2">
-     <label className="text-sm">{t("from")}<ArkInput required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
-     <label className="text-sm">{t("to")}<ArkInput required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
-    </div>
-    <label className="block text-sm">{t("sessionId")}<ArkInput className={field} value={sessionId} onChange={e=>setSessionId(e.target.value)}/></label>
-    <label className="block text-sm">{t("studentId")}<ArkInput className={field} value={studentId} onChange={e=>setStudentId(e.target.value)}/></label>
+    <label className="block text-sm">{t("obligationRole")}
+     <ArkSelect className={field} value={role} onChange={e=>{setRole(e.target.value);setStudentId("");setSelectedExtras([]);}}>
+      <option value="coach_earning">{t("coachEarning")}</option><option value="participant_charge">{t("participantCharge")}</option>
+     </ArkSelect>
+    </label>
+    {role==="participant_charge"&&<label className="block text-sm">{t("student")}
+     <ArkSelect required className={field} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelectedExtras([]);}}>
+      <option value="">{t("select")}</option>{roster.map(x=><option key={x.student_id} value={x.student_id}>{names.get(x.student_id)??x.student_id}</option>)}
+     </ArkSelect></label>}
+    {extras.length>0&&<fieldset className="space-y-2"><legend className="text-sm font-medium">{t("extras")}</legend>
+     {extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedExtras.includes(x.id)}
+      onChange={e=>setSelectedExtras(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.kind} · {x.amount_minor??x.rate_basis_points}</label>)}
+    </fieldset>}
+    {sessionId&&!frozen?.version_id&&<p className="text-sm text-muted">{t("noFrozenTerms")}</p>}
+   </>}
+   {action==="period"&&<>
+    <label className="block text-sm">{t("agreementVersion")}
+     <ArkSelect required className={field} value={versionId} onChange={e=>{setVersionId(e.target.value);setStudentId("");setGroupId("");}}>
+      <option value="">{t("select")}</option>
+      {ledger.versions.filter(v=>!["unpaid","waived","prepaid","per_lesson"].includes(v.model)).map(v=><option key={v.id} value={v.id}>{ledger.workplaces.find(w=>w.id===v.workplace_id)?.name??v.workplace_id} · {v.model} · {v.currency} · {v.effective_from} · v{v.revision}</option>)}
+     </ArkSelect>
+    </label>
+    {version?.agreement_role==="participant_charge"&&<>
+     <label className="block text-sm">{t("student")}<ArkSelect className={field} value={studentId} onChange={e=>{setStudentId(e.target.value);setGroupId("");}}><option value="">{t("select")}</option>{ledger.students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</ArkSelect></label>
+     <label className="block text-sm">{t("group")}<ArkSelect className={field} value={groupId} onChange={e=>{setGroupId(e.target.value);setStudentId("");}}><option value="">{t("select")}</option>{ledger.groups.filter(g=>g.workplace_id===version.workplace_id).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</ArkSelect></label>
     </>}
    </>}
-   {action==="payment"&&<>
+   {action==="report"&&<label className="block text-sm">{t("workplace")}<ArkSelect required className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);setCurrency(ledger.workplaces.find(w=>w.id===e.target.value)?.currency??currency);}}><option value="">{t("select")}</option>{ledger.workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</ArkSelect></label>}
+   {(action==="period"||action==="report")&&<div className="grid gap-3 sm:grid-cols-2">
+    <label className="text-sm">{t("from")}<ArkInput required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+    <label className="text-sm">{t("to")}<ArkInput required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
+   </div>}
+   {(action==="payment"||action==="report")&&<>
     <label className="block text-sm">{t("account")}
-     <ArkSelect required className={field} value={accountId} onChange={e=>setAccountId(e.target.value)}>
-      <option value="">{t("select")}</option>
-      {accounts.map(x=><option key={x.id} value={x.id}>{x.displayName}</option>)}
-     </ArkSelect>
+     <ArkSelect required={action==="payment"} className={field} value={accountId} onChange={e=>setAccountId(e.target.value)}><option value="">{action==="report"?t("allAccounts"):t("select")}</option>{accounts.map(x=><option key={x.id} value={x.id}>{x.displayName}</option>)}</ArkSelect>
     </label>
-    <div className="grid gap-3 sm:grid-cols-2">
-     <label className="text-sm">{t("currency")}<ArkInput required pattern="[A-Z]{3}" maxLength={3} className={field} value={currency} onChange={e=>setCurrency(e.target.value.toUpperCase())}/></label>
-     <label className="text-sm">{t("receivedAt")}<ArkInput required type="datetime-local" className={field} value={receivedAt} onChange={e=>setReceivedAt(e.target.value)}/></label>
-    </div>
-    <label className="block text-sm">{t("method")}
-     <ArkSelect className={field} value={method} onChange={e=>setMethod(e.target.value)}>
-      <option value="bank_transfer">{t("bank")}</option><option value="cash">{t("cash")}</option>
-      <option value="card">{t("card")}</option><option value="other">{t("other")}</option>
-     </ArkSelect>
-    </label>
+    <label className="text-sm">{t("currency")}<ArkInput required pattern="[A-Z]{3}" maxLength={3} className={field} value={currency} onChange={e=>setCurrency(e.target.value.toUpperCase())}/></label>
+   </>}
+   {action==="payment"&&<>
+    <label className="text-sm">{t("receivedAt")}<ArkInput required type="datetime-local" className={field} value={receivedAt} onChange={e=>setReceivedAt(e.target.value)}/></label>
+    <label className="block text-sm">{t("method")}<ArkSelect className={field} value={method} onChange={e=>{setMethod(e.target.value);setMethodLabel("");}}>
+     <option value="bank_transfer">{t("bank")}</option><option value="cash">{t("cash")}</option><option value="card">{t("card")}</option><option value="wallet">{t("wallet")}</option><option value="other">{t("other")}</option>
+    </ArkSelect></label>
+    <label className="block text-sm">{t("methodLabel")}<ArkInput required={method==="wallet"||method==="other"} className={field} maxLength={120} value={methodLabel} onChange={e=>setMethodLabel(e.target.value)}/></label>
     <label className="block text-sm">{t("reference")}<ArkInput className={field} maxLength={240} value={reference} onChange={e=>setReference(e.target.value)}/></label>
+    <label className="block text-sm">{t("receiptNote")}<ArkTextarea className={field} maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/></label>
    </>}
    {action==="allocate"&&<>
-    <label className="block text-sm">{t("paymentId")}
-     <ArkSelect required className={field} value={paymentId} onChange={e=>setPaymentId(e.target.value)}>
-      <option value="">{t("select")}</option>
-      {ledger.receivedPayments.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents} {x.currency}</option>)}
-     </ArkSelect>
-    </label>
-    <label className="block text-sm">{t("obligationId")}
-     <ArkSelect required className={field} value={obligationId} onChange={e=>setObligationId(e.target.value)}>
-      <option value="">{t("select")}</option>
-      {ledger.obligations.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents} {x.currency}</option>)}
-     </ArkSelect>
-    </label>
+    <label className="block text-sm">{t("paymentId")}<ArkSelect required className={field} value={paymentId} onChange={e=>setPaymentId(e.target.value)}><option value="">{t("select")}</option>{ledger.receivedPayments.map(x=><option key={x.id} value={x.id}>{accounts.find(a=>a.id===x.billing_account_id)?.displayName??x.id.slice(0,8)} · {formatMoney(x.amount_cents,x.currency)}</option>)}</ArkSelect></label>
+    <label className="block text-sm">{t("obligationId")}<ArkSelect required className={field} value={obligationId} onChange={e=>setObligationId(e.target.value)}><option value="">{t("select")}</option>{ledger.obligations.map(x=><option key={x.id} value={x.id}>{x.kind} · {formatMoney(x.amount_cents,x.currency)} · {x.period_start}</option>)}</ArkSelect></label>
    </>}
    {action==="reverse"&&<>
-    <label className="block text-sm">{t("kind")}
-     <ArkSelect className={field} value={kind} onChange={e=>{setKind(e.target.value);setTargetId("");}}>
-      <option value="allocation_reversal">{t("allocationReversal")}</option>
-      <option value="payment_refund">{t("refund")}</option>
-      <option value="obligation_correction">{t("correction")}</option>
-     </ArkSelect>
-    </label>
-    <label className="block text-sm">{t("target")}
-     <ArkSelect required className={field} value={targetId} onChange={e=>setTargetId(e.target.value)}>
-      <option value="">{t("select")}</option>
-      {targets.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents}</option>)}
-     </ArkSelect>
-    </label>
-    <label className="block text-sm">{t("reason")}<ArkTextarea required minLength={3} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+    <label className="block text-sm">{t("kind")}<ArkSelect className={field} value={kind} onChange={e=>{setKind(e.target.value);setTargetId("");}}><option value="allocation_reversal">{t("allocationReversal")}</option><option value="payment_refund">{t("refund")}</option><option value="obligation_correction">{t("correction")}</option></ArkSelect></label>
+    <label className="block text-sm">{t("target")}<ArkSelect required className={field} value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">{t("select")}</option>{targets.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents}</option>)}</ArkSelect></label>
+    <label className="block text-sm">{t("reason")}<ArkTextarea required minLength={8} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    </>}
-   <label className="block text-sm">{t("cents")}
-    <ArkInput type="number" min="1" max="1000000000" step="1" required className={field} value={amount} onChange={e=>setAmount(Number(e.target.value))}/>
-   </label>
+   {moneyAction&&<label className="block text-sm">{t("cents")}<ArkInput type="number" min="1" max="1000000000" step="1" required className={field} value={amount} onChange={e=>setAmount(Number(e.target.value))}/></label>}
+   {activeReview&&(action==="approve"||action==="period")&&<section className="rounded-lg border border-border p-3 space-y-2" aria-label={t("reviewedCalculation")}>
+    <p className="text-xs text-muted">{t("reviewedCalculation")}</p>
+    <p className="text-xl font-semibold tabular-nums">{formatMoney(activeReview.amountMinor,activeReview.currency)}</p>
+    <p className="text-sm">{accounts.find(a=>a.id===activeReview.accountId)?.displayName??activeReview.accountId??t("noPayer")}</p>
+    <p className="text-sm text-muted">{activeReview.serviceOn??[activeReview.periodStart,activeReview.periodEnd].join(" – ")}{activeReview.actualMinutes!=null?" · "+t("minutes",{count:activeReview.actualMinutes}):""}</p>
+    {activeReview.components.map(c=><div key={c.componentId} className="flex justify-between gap-2 text-sm"><span>{c.kind}</span><span>{formatMoney(Math.round(c.unroundedMinor),activeReview.currency)}</span></div>)}
+   </section>}
    <ArkButton disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">
-    {t("confirmAction")}
+    {action==="report"?t("report"):(action==="approve"||action==="period")&&!activeReview?t("preview"):t("confirmAction")}
    </ArkButton>
   </form>
+  {report&&action==="report"&&<section aria-label={t("report")} className="space-y-2 rounded-lg border border-border p-3">
+   {[...report.categories,{kind:"total",...report.totals}].map(row=><div key={row.kind} className="border-b border-border py-2">
+    <h3 className="font-medium">{t("category."+row.kind)}</h3>
+    <div className="grid grid-cols-3 gap-2 text-sm"><span>{t("posted")}<br/>{formatMoney(row.correctedPostedMinor,report.currency)}</span><span>{t("allocated")}<br/>{formatMoney(row.netAllocatedMinor,report.currency)}</span><span>{t("outstanding")}<br/>{formatMoney(row.outstandingMinor,report.currency)}</span></div>
+   </div>)}
+  </section>}
   <div className="grid gap-4 lg:grid-cols-2">
-   <div><h3 className="font-semibold">{t("obligations")}</h3>
-    <ul className="max-h-52 overflow-auto text-sm">
-     {ledger.obligations.map(x=><li key={x.id} className="border-b border-border py-2">
-      {x.kind} · {x.amount_cents} {x.currency} · {x.period_start} · {x.id.slice(0,8)}
-     </li>)}
-    </ul>
-   </div>
-   <div><h3 className="font-semibold">{t("receipts")}</h3>
-    <ul className="max-h-52 overflow-auto text-sm">
-     {ledger.receivedPayments.map(x=><li key={x.id} className="border-b border-border py-2">
-      {x.amount_cents} {x.currency} · {x.id.slice(0,8)}
-     </li>)}
-    </ul>
-   </div>
+   <div><h3 className="font-semibold">{t("obligations")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.obligations.map(x=><li key={x.id} className="border-b border-border py-2">{x.kind} · {formatMoney(x.amount_cents,x.currency)} · {x.period_start} · {x.id.slice(0,8)}</li>)}</ul></div>
+   <div><h3 className="font-semibold">{t("receipts")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.receivedPayments.map(x=><li key={x.id} className="border-b border-border py-2">{formatMoney(x.amount_cents,x.currency)} · {x.method_label??x.method} · {x.id.slice(0,8)}</li>)}</ul></div>
   </div>
   <p className="text-xs text-muted">{t("limit",{limit:ledger.limitPerCategory})}</p>
  </section>;

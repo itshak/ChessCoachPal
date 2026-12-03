@@ -1,0 +1,146 @@
+import {randomUUID} from "node:crypto";
+import {expect,test} from "@playwright/test";
+import {createClient} from "@supabase/supabase-js";
+import {delegatedTool} from "./helpers/delegated-mcp";
+
+// This exact suite runs against the successor installed on a disposable
+// GitHub runner. The protected predecessor E2E suite is not suppressed.
+test.skip(process.env.CCP_SUCCESSOR_BROWSER_TEST!=="1","Requires isolated successor schema");
+test("successor: real browser and OAuth MCP share defaults, observed attendance, native ledger and private invoice drafts",async({page,request,browser,baseURL})=>{
+ test.setTimeout(240000);
+ const origin=new URL(baseURL!).origin;
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ if(process.env.CI!=="true"||process.env.GITHUB_ACTIONS!=="true"||!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
+  throw Error("Only run against a disposable GitHub Supabase stack");
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ async function fixture(label:string){
+  const email="successor-browser-"+randomUUID()+"@example.invalid";
+  const password=randomUUID()+"-Aa123!";
+  const result=await admin.auth.admin.createUser({email,password,email_confirm:true});
+  expect(result.error).toBeNull();
+  const id=result.data.user!.id;
+  expect((await admin.from("teachers").insert({id,email,display_name:label,onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
+  return {id,email,password};
+ }
+ const teacher=await fixture("Synthetic successor coach"),neighbor=await fixture("Other synthetic coach");
+ const workplaceId=randomUUID(),studentId=randomUUID(),billingAccountId=randomUUID();
+ expect((await admin.from("workplaces").insert({id:workplaceId,teacher_id:teacher.id,name:"Synthetic venue",timezone:"UTC",currency:"USD"})).error).toBeNull();
+ expect((await admin.from("students").insert({id:studentId,teacher_id:teacher.id,name:"Synthetic student"})).error).toBeNull();
+ const day=new Date(Date.now()-86400000*4).toISOString().slice(0,10);
+ const start=new Date(Date.now()-86400000*2).toISOString();
+ expect((await admin.from("workplace_enrollments").insert({teacher_id:teacher.id,workplace_id:workplaceId,student_id:studentId,starts_on:day,source:"manual"})).error).toBeNull();
+ expect((await admin.from("billing_accounts").insert({id:billingAccountId,teacher_id:teacher.id,display_name:"Synthetic payer",account_kind:"organization"})).error).toBeNull();
+ const call=await delegatedTool(page,request,"coach:read coach:write",teacher);
+ const otherContext=await browser.newContext({baseURL});
+ try{
+  const otherPage=await otherContext.newPage(),foreign=await delegatedTool(otherPage,request,"coach:read coach:write",neighbor);
+  const registered=(await call.listTools()).map(t=>t.name);
+  const map:Record<string,string>={
+   "context.preview":"ccp_coaching_preview_context","defaults.save":"ccp_coaching_save_defaults",
+   "session.create":"ccp_coaching_create_session","lesson.observe":"ccp_coaching_commit_lesson_observations",
+   "roster.correct":"ccp_coaching_correct_roster","attendance.clear":"ccp_coaching_clear_attendance",
+   "session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
+   "series.materialize":"ccp_coaching_materialize_occurrence","series.changeOccurrence":"ccp_coaching_change_occurrence",
+   "series.revokeCancellation":"ccp_coaching_revoke_cancelled_occurrence","series.split":"ccp_coaching_split_series",
+   "makeup.create":"ccp_coaching_create_makeup","agreement.saveVersion":"ccp_coaching_save_agreement_version",
+   "terms.preview":"ccp_coaching_preview_terms_review","terms.commit":"ccp_coaching_commit_terms_review",
+   "occurrence.preview":"ccp_coaching_preview_occurrence","occurrence.post":"ccp_finance_obligation_approve",
+   "coverage.preview":"ccp_coaching_preview_coverage","coverage.commit":"ccp_coaching_commit_coverage",
+   "period.preview":"ccp_coaching_preview_period","period.post":"ccp_coaching_post_period","revenue.record":"ccp_coaching_record_revenue_evidence",
+   "receipt.record":"ccp_finance_payment_record","receipt.allocate":"ccp_finance_allocation_record","finance.reverse":"ccp_finance_reversal_record",
+   "finance.read":"ccp_coaching_obligation_read","package.preview":"ccp_coaching_credit_preview","package.create":"ccp_coaching_create_credit_package",
+   "package.adjust":"ccp_coaching_adjust_package","package.transfer":"ccp_coaching_transfer_package_units","package.refund":"ccp_coaching_record_package_refund",
+   "settlement.reverse":"ccp_coaching_reverse_participant_settlement","student.archivedRecovery":"ccp_coaching_archived_student_recovery",
+   "daily.completeWithMaterial":"ccp_coaching_daily_complete_with_material","invoice.createFromObligations":"ccp_coaching_create_invoice_document",
+   "invoice.reviseObligations":"ccp_coaching_revise_invoice","invoice.preview":"ccp_coaching_preview_invoice",
+   "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
+   "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
+  };
+  expect(Object.keys(map)).toHaveLength(43);
+  for(const name of Object.values(map))expect(registered,name).toContain(name);
+  async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
+   const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
+   expect(response.status(),await response.text()).toBe(expected);return response.json();
+  }
+  async function mcp(operation:string,input:Record<string,unknown>){
+   const result=await call(map[operation],input);
+   expect(result.error,operation).toBeUndefined();return result.data;
+  }
+  const key=()=>({idempotencyKey:randomUUID(),confirmed:true as const});
+  const location={kind:"online",delivery_mode:"video",label:"Synthetic video",address:null,remote_platform:"Test",meeting_url:null};
+  const defaults={scope:"workplace",scopeId:workplaceId,expectedRevision:1,location,durationResolution:"specified",durationMinutes:60,...key()};
+  expect(await web("defaults.save",defaults)).toMatchObject({revision:2,replayed:false});
+  expect(await mcp("defaults.save",defaults)).toMatchObject({revision:2,replayed:true});
+  const context={workplaceId,studentId,groupId:null,slotId:null,on:day,location:null,durationResolution:"inherit",durationMinutes:null};
+  const actual=await mcp("context.preview",context);
+  expect(actual).toEqual(await web("context.preview",context));
+  expect(actual).toMatchObject({duration_minutes:60,location:{kind:"online"}});
+  const otherPreview=await otherPage.request.post("/api/coaching/context.preview",{headers:{origin},data:context});
+  expect(otherPreview.status()).toBe(403);
+  expect((await foreign(map["context.preview"],context)).error?.code).toBe("42501");
+  expect((await page.request.post("/api/coaching/defaults.save",{headers:{origin:"https://example.invalid"},data:defaults})).status()).toBe(403);
+  const invalid={...defaults,teacherId:neighbor.id};
+  expect((await page.request.post("/api/coaching/defaults.save",{headers:{origin},data:invalid})).status()).toBe(400);
+  expect((await call(map["defaults.save"],invalid)).error).toBeDefined();
+
+  const agreement={agreementId:null,expectedRevision:0,workplaceId,studentId:null,groupId:null,seriesId:null,sessionId:null,
+   role:"coach_earning",payerMode:"coach_counterparty",billingAccountId,currency:"USD",model:"coach_compensation",
+   from:day,to:null,periodStart:null,periodEnd:null,note:"Synthetic reviewed compensation",creditPolicy:null,
+   attended:true,noShow:false,timelyCancel:false,lateCancel:false,teacherCancel:false,makeup:false,
+   components:[{kind:"per_session",role:"standalone",eligibility:"all_qualifying",amountMinor:6000,extraAllQualifyingConfirmed:false}],closePrevious:null,...key()};
+  const terms=await mcp("agreement.saveVersion",agreement);
+  expect(await web("agreement.saveVersion",agreement)).toMatchObject({replayed:true});
+  expect(terms.replayed).toBe(false);
+  const creation={workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:start,title:"Synthetic completed lesson",location:null,durationResolution:"inherit",durationMinutes:null,...key()};
+  const created=await web("session.create",creation);
+  expect(await mcp("session.create",creation)).toMatchObject({replayed:true,session:{id:created.session.id}});
+  const sessionId=created.session.id as string;
+  const observed={sessionId,expectedUpdatedAt:created.session.updated_at,changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed"},
+   attendance:[{studentId,expectedUpdatedAt:null,status:"late",note:"Synthetic observed late arrival",actualMode:"video",attendedMinutes:40,leftEarly:true,deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed"}],...key()};
+  expect(await mcp("lesson.observe",observed)).toMatchObject({replayed:false,session:{status:"completed",actual_duration_minutes:50}});
+  expect(await web("lesson.observe",observed)).toMatchObject({replayed:true});
+  const source={sessionId,studentId:null,role:"coach_earning",selectedExtras:[]};
+  const preview=await web("occurrence.preview",source);
+  expect(await mcp("occurrence.preview",source)).toEqual(preview);
+  expect(preview.amountMinor).toBe(6000);
+  const approved={...source,expectedHash:preview.previewHash,...key()};
+  const posted=await web("occurrence.post",approved,201,"/api/finance-ledger/obligations");
+  const obligationId=posted.obligation.id as string;
+  expect(await mcp("occurrence.post",approved)).toMatchObject({replayed:true,obligation:{id:obligationId}});
+  const receipt={billingAccountId,currency:"USD",amountMinor:4000,receivedAt:new Date().toISOString(),method:"wallet",methodLabel:"Bit",reference:"Synthetic receipt",note:"Confirmed money",...key()};
+  const payment=await web("receipt.record",receipt,201,"/api/finance-ledger/payments");
+  const paymentId=payment.payment.id as string;
+  expect(await mcp("receipt.record",receipt)).toMatchObject({replayed:true,payment:{id:paymentId,method:"wallet",method_label:"Bit"}});
+  const allocation={paymentId,obligationId,amountMinor:2500,...key()};
+  const applied=await mcp("receipt.allocate",allocation);
+  expect(await web("receipt.allocate",allocation,201,"/api/finance-ledger/allocations")).toMatchObject({replayed:true,allocation:{id:applied.allocation.id}});
+  const correction={kind:"allocation_reversal",targetId:applied.allocation.id,amountMinor:500,reason:"Synthetic allocation correction",...key()};
+  expect(await web("finance.reverse",correction,201,"/api/finance-ledger/reversals")).toMatchObject({replayed:false});
+  expect(await mcp("finance.reverse",correction)).toMatchObject({replayed:true});
+  const scope={workplaceId,from:day,to:new Date().toISOString().slice(0,10),currency:"USD",billingAccountId};
+  const totals=await web("finance.read",scope);
+  expect(await mcp("finance.read",scope)).toEqual(totals);
+  expect(totals.totals).toMatchObject({grossPostedMinor:6000,netAllocatedMinor:2000,outstandingMinor:4000});
+  const draftInput={billingAccountId,currency:"USD",periodStart:day,periodEnd:scope.to,obligationIds:[obligationId],notes:"Synthetic private draft",...key()};
+  const draft=await mcp("invoice.createFromObligations",draftInput);
+  expect(await web("invoice.createFromObligations",draftInput)).toMatchObject({replayed:true});
+  const invoiceId=(draft.invoiceId??draft.invoice?.id) as string;
+  expect(invoiceId).toMatch(/^[a-f0-9-]{36}$/);
+  const snapshot=await web("invoice.preview",{invoiceId});
+  expect(await mcp("invoice.preview",{invoiceId})).toEqual(snapshot);
+  expect(snapshot).toMatchObject({status:"draft",sentAt:null,balance:{net_due:6000,net_allocated:2000,outstanding:4000}});
+  const ledger=await page.request.get("/api/finance-ledger");
+  expect(ledger.status(),await ledger.text()).toBe(200);
+  expect((await call("ccp_finance_ledger_list",{})).data).toEqual(await ledger.json());
+  const independent=await admin.from("session_attendance").select("actual_delivery_mode,actual_attended_minutes,status").eq("session_id",sessionId).single();
+  expect(independent.error).toBeNull();expect(independent.data).toEqual({actual_delivery_mode:"video",actual_attended_minutes:40,status:"late"});
+  const readOnly=await delegatedTool(page,request,"coach:read",teacher);
+  const visible=(await readOnly.listTools()).map(x=>x.name);
+  for(const operation of Object.keys(map)){
+   const isRead=operation.endsWith(".preview")||operation==="finance.read"||operation==="invoice.sourcePreview";
+   expect(visible.includes(map[operation]),operation).toBe(isRead);
+  }
+  expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();
+ }finally{await otherContext.close();}
+ // The disposable stack is destroyed after this test, including test users.
+});

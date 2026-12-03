@@ -233,11 +233,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_invoice_checkout"
       ],
-      "explanation": "Website and confirmed MCP share configured synthetic Stripe Checkout creation with safe browser handoff, validated owner/current invoice/payable-balance SQL-locked claim, and competing-provider-session expiry or fail-closed handling. Real synthetic Stripe adversarial concurrent website/MCP, same-session retries, privacy and PDF/ledger readback passed at 155cdb0 (205 E2E green). Real external provider credentials/charges not covered by CI; separate prepublication live gate.",
+      "explanation": "Website and confirmed MCP share configured synthetic Stripe Checkout creation with safe browser handoff, validated owner/current invoice/payable-balance SQL-locked claim, and competing-provider-session expiry or fail-closed handling. Real synthetic Stripe adversarial concurrent website/MCP, same-session retries, privacy and PDF/ledger readback passed at 155cdb0 (205 E2E green). Real external provider credentials/charges not covered by CI; separate prepublication live gate. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
       "evidenceTest": "e2e/parity-configured-stripe.spec.ts"
     },
     {
@@ -1014,11 +1014,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_finance_allocation_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
+      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
     },
     {
@@ -1040,11 +1040,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_finance_obligation_approve"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Shared approval refuses protected private-series agreement IDs pending a dedicated reviewed workflow. On a frozen group occurrence, a lower workplace rate or overlapping applicable group terms require review without posting; signed evidence: e2e/parity-compensation-group-precedence.spec.ts.",
+      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Shared approval refuses protected private-series agreement IDs pending a dedicated reviewed workflow. On a frozen group occurrence, a lower workplace rate or overlapping applicable group terms require review without posting; signed evidence: e2e/parity-compensation-group-precedence.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
     },
     {
@@ -1053,11 +1053,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_finance_payment_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
+      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
     },
     {
@@ -1092,11 +1092,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_finance_reversal_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
+      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
     },
     {
@@ -1105,11 +1105,11 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_finance_ledger_list"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
+      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
       "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
     },
     {
@@ -2326,6 +2326,61 @@
       "parity": "not-applicable",
       "existingTools": [],
       "explanation": "Payment webhook; never expose as chat tool"
+    },
+    {
+      "path": "app/api/coaching/[operation]/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "partial",
+      "existingTools": [
+        "ccp_coaching_preview_context",
+        "ccp_coaching_save_defaults",
+        "ccp_coaching_create_session",
+        "ccp_coaching_commit_lesson_observations",
+        "ccp_coaching_correct_roster",
+        "ccp_coaching_clear_attendance",
+        "ccp_coaching_reschedule_scheduled_session",
+        "ccp_coaching_create_series",
+        "ccp_coaching_materialize_occurrence",
+        "ccp_coaching_change_occurrence",
+        "ccp_coaching_revoke_cancelled_occurrence",
+        "ccp_coaching_split_series",
+        "ccp_coaching_create_makeup",
+        "ccp_coaching_save_agreement_version",
+        "ccp_coaching_preview_terms_review",
+        "ccp_coaching_commit_terms_review",
+        "ccp_coaching_preview_occurrence",
+        "ccp_finance_obligation_approve",
+        "ccp_coaching_preview_coverage",
+        "ccp_coaching_commit_coverage",
+        "ccp_coaching_preview_period",
+        "ccp_coaching_post_period",
+        "ccp_coaching_record_revenue_evidence",
+        "ccp_finance_payment_record",
+        "ccp_finance_allocation_record",
+        "ccp_finance_reversal_record",
+        "ccp_coaching_obligation_read",
+        "ccp_coaching_credit_preview",
+        "ccp_coaching_create_credit_package",
+        "ccp_coaching_adjust_package",
+        "ccp_coaching_transfer_package_units",
+        "ccp_coaching_record_package_refund",
+        "ccp_coaching_reverse_participant_settlement",
+        "ccp_coaching_archived_student_recovery",
+        "ccp_coaching_daily_complete_with_material",
+        "ccp_coaching_create_invoice_document",
+        "ccp_coaching_revise_invoice",
+        "ccp_coaching_preview_invoice",
+        "ccp_coaching_preview_invoice_source",
+        "ccp_coaching_save_invoice_draft",
+        "ccp_coaching_record_invoice_payment",
+        "ccp_coaching_issue_invoice",
+        "ccp_coaching_void_invoice_document"
+      ],
+      "explanation": "Successor command gateway shares all 43 root schemas and owner JWT operations with browser and named delegated MCP dispatch. Complete per-operation authenticated behavior and existing UI migration remain unverified.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],
   "teacherPages": [

@@ -10,9 +10,10 @@ async function teacher(){
 function failure(error:unknown){
  return NextResponse.json({error:error instanceof Error?error.message:"Billing operation unavailable"},{status:500});
 }
-import {requestOrigin} from "@/lib/server/http";
+import {browserApiOrigin} from "@/lib/server/http";
 export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>}){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const auth=await teacher();if(!auth)return NextResponse.json({error:"Unauthorized"},{status:401});
- try{return await teacherBillingCheckout(auth.db,auth.id,(await params).id,requestOrigin(req));}
+ try{return await teacherBillingCheckout(auth.db,auth.id,(await params).id,browserApiOrigin(req),await req.json().catch(()=>null));}
  catch(error){return failure(error);}
 }

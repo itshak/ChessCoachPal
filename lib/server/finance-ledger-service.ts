@@ -1,3 +1,4 @@
+import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 
@@ -6,32 +7,10 @@ import {z} from "zod";
  * allocations and reversals; neither the UI nor an MCP model can insert directly
  * or infer that an invoice/lesson is evidence of received money.
  */
-const uuid=z.string().uuid();
-const cents=z.number().int().min(1).max(1_000_000_000);
-const date=z.iso.date();
-export const financialObligationApproveSchema=z.object({
- agreementId:uuid,expectedRevision:z.number().int().min(1),
- expectedAmountCents:cents,sessionId:uuid.nullable().default(null),
- studentId:uuid.nullable().default(null),
- periodStart:date,periodEnd:date,
- idempotencyKey:uuid,confirmed:z.literal(true),
-}).strict().refine(x=>x.periodEnd>=x.periodStart,"Invalid financial period");
-export const receivedPaymentRecordSchema=z.object({
- billingAccountId:uuid,currency:z.string().regex(/^[A-Z]{3}$/),
- amountCents:cents,receivedAt:z.iso.datetime({offset:true}),
- method:z.enum(["cash","bank_transfer","card","other"]),
- externalReference:z.string().max(240).nullable().default(null),
- idempotencyKey:uuid,confirmed:z.literal(true),
-}).strict();
-export const paymentAllocationSchema=z.object({
- receivedPaymentId:uuid,obligationId:uuid,
- amountCents:cents,idempotencyKey:uuid,confirmed:z.literal(true),
-}).strict();
-export const financialReversalSchema=z.object({
- kind:z.enum(["allocation_reversal","payment_refund","obligation_correction"]),
- targetId:uuid,amountCents:cents,reason:z.string().trim().min(3).max(1000),
- idempotencyKey:uuid,confirmed:z.literal(true),
-}).strict();
+export const financialObligationApproveSchema=successorCommands["occurrence.post"].schema;
+export const receivedPaymentRecordSchema=successorCommands["receipt.record"].schema;
+export const paymentAllocationSchema=successorCommands["receipt.allocate"].schema;
+export const financialReversalSchema=successorCommands["finance.reverse"].schema;
 
 export class FinanceLedgerError extends Error{
  constructor(public status:number,public code:string,message:string){super(message);}
@@ -84,63 +63,38 @@ export function financeLedgerDbError(error:{code?:string;message:string}):never{
   "This financial record is not available to the current teacher");
  throw new FinanceLedgerError(500,"DATABASE_ERROR","Financial record unavailable");
 }
-async function rpc(db:SupabaseClient,fn:string,params:Record<string,unknown>){
- const {data,error}=await db.rpc(fn,params);
- if(error)financeLedgerDbError(error);
- return data;
-}
 type Approval=z.input<typeof financialObligationApproveSchema>;
 type Payment=z.input<typeof receivedPaymentRecordSchema>;
 type Allocation=z.input<typeof paymentAllocationSchema>;
 type Reversal=z.input<typeof financialReversalSchema>;
 
-export async function financialObligationApprove(db:SupabaseClient,teacherId:string,input:Approval){
- const a=financialObligationApproveSchema.parse(input);
- // Classify owner row without selecting a nonexistent predecessor column.
- // Missing rows still go through the existing SQL auth and replay contract.
- const {data,error}=await db.from("compensation_agreements").select("*")
-  .eq("teacher_id",teacherId).eq("id",a.agreementId).maybeSingle();
- if(error)throw new FinanceLedgerError(503,"AGREEMENT_SCOPE_UNAVAILABLE","Could not verify agreement scope");
- if(data?.private_series_id!=null)throw new FinanceLedgerError(409,"PRIVATE_SERIES_TERMS_UNAVAILABLE",
-  "Private series obligations require the dedicated series workflow");
- return rpc(db,"ccp_finance_post_obligation",{
-  p_agreement_id:a.agreementId,p_expected_revision:a.expectedRevision,
-  p_expected_amount_cents:a.expectedAmountCents,p_session_id:a.sessionId,
-  p_student_id:a.studentId,p_period_start:a.periodStart,p_period_end:a.periodEnd,
-  p_request_id:a.idempotencyKey,p_confirmed:a.confirmed,
- });
+export async function financialObligationApprove(db:SupabaseClient,_teacherId:string,input:Approval){
+ return successorFinance(db,"occurrence.post",input);
+}
+async function successorFinance(db:SupabaseClient,operation:"occurrence.post"|"receipt.record"|"receipt.allocate"|"finance.reverse",input:unknown){
+ try{return await coachingSuccessorCall(db,operation,input);}
+ catch(error){
+  if(error instanceof SuccessorCommandError)throw new FinanceLedgerError(error.status,error.code,error.message);
+  throw error;
+ }
 }
 export async function receivedPaymentRecord(db:SupabaseClient,_teacherId:string,input:Payment){
- const a=receivedPaymentRecordSchema.parse(input);
- return rpc(db,"ccp_finance_record_payment",{
-  p_billing_account_id:a.billingAccountId,p_currency:a.currency,
-  p_amount_cents:a.amountCents,p_received_at:a.receivedAt,
-  p_method:a.method,p_external_reference:a.externalReference,
-  p_request_id:a.idempotencyKey,
- });
+ return successorFinance(db,"receipt.record",input);
 }
 export async function paymentAllocate(db:SupabaseClient,_teacherId:string,input:Allocation){
- const a=paymentAllocationSchema.parse(input);
- return rpc(db,"ccp_finance_allocate_payment",{
-  p_received_payment_id:a.receivedPaymentId,p_obligation_id:a.obligationId,
-  p_amount_cents:a.amountCents,p_request_id:a.idempotencyKey,
- });
+ return successorFinance(db,"receipt.allocate",input);
 }
 export async function financialReverse(db:SupabaseClient,_teacherId:string,input:Reversal){
- const a=financialReversalSchema.parse(input);
- return rpc(db,"ccp_finance_reverse",{
-  p_kind:a.kind,p_target_id:a.targetId,p_amount_cents:a.amountCents,
-  p_reason:a.reason,p_request_id:a.idempotencyKey,
- });
+ return successorFinance(db,"finance.reverse",input);
 }
 /** Bounded, tenant-scoped readback; never exposes hashes, tokens or credentials. */
 export async function financeLedgerList(db:SupabaseClient,teacherId:string){
- const [obligations,payments,allocations,reversals]=await Promise.all([
+ const [obligations,payments,allocations,reversals,versions,sessions,students,groups,workplaces]=await Promise.all([
   db.from("financial_obligations")
-   .select("id,workplace_id,billing_account_id,agreement_id,agreement_revision,session_id,student_id,period_start,period_end,kind,amount_cents,currency,created_at")
+   .select("id,workplace_id,billing_account_id,agreement_version_id,session_id,student_id,period_start,period_end,kind,amount_cents,currency,created_at")
    .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
   db.from("received_payments")
-   .select("id,billing_account_id,currency,amount_cents,received_at,method,provenance,external_reference,created_at")
+   .select("id,billing_account_id,currency,amount_cents,received_at,method,method_label,provenance,external_reference,created_at")
    .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
   db.from("payment_allocations")
    .select("id,received_payment_id,obligation_id,amount_cents,created_at")
@@ -148,10 +102,31 @@ export async function financeLedgerList(db:SupabaseClient,teacherId:string){
   db.from("financial_reversals")
    .select("id,kind,allocation_id,received_payment_id,obligation_id,amount_cents,reason,created_at")
    .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
+  db.from("compensation_agreement_versions").select("id,agreement_id,agreement_role,model,revision,currency,effective_from,workplace_id")
+   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
+  db.from("teaching_sessions").select("id,title,starts_at,actual_starts_at,status,workplace_id,student_id,group_id")
+   .eq("teacher_id",teacherId).in("status",["completed","cancelled"]).order("starts_at",{ascending:false}).limit(100),
+  db.from("students").select("id,name").eq("teacher_id",teacherId).order("name").limit(100),
+  db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",teacherId).order("name").limit(100),
+  db.from("workplaces").select("id,name,currency").eq("teacher_id",teacherId).order("name").limit(100),
  ]);
- const error=[obligations.error,payments.error,allocations.error,reversals.error].find(Boolean);
+ const error=[obligations,payments,allocations,reversals,versions,sessions,students,groups,workplaces].map(x=>x.error).find(Boolean);
  if(error)financeLedgerDbError(error);
+ const sessionIds=(sessions.data??[]).map(x=>x.id as string);
+ const [roster,terms]=sessionIds.length?await Promise.all([
+  db.from("session_participants").select("session_id,student_id").eq("teacher_id",teacherId).in("session_id",sessionIds).limit(5000),
+  db.from("session_financial_terms_snapshots").select("session_id,student_id,role,version_id,review_revision")
+   .eq("teacher_id",teacherId).in("session_id",sessionIds).order("review_revision",{ascending:false}).limit(5000),
+ ]):[{data:[],error:null},{data:[],error:null}];
+ if(roster.error||terms.error)financeLedgerDbError(roster.error??terms.error!);
+ const versionIds=[...new Set([...(versions.data??[]).map(x=>x.id as string),...(terms.data??[]).flatMap(x=>x.version_id?[x.version_id as string]:[])])];
+ const components=versionIds.length?await db.from("compensation_agreement_components")
+  .select("id,version_id,kind,component_role,eligibility,amount_minor,rate_basis_points")
+  .eq("teacher_id",teacherId).in("version_id",versionIds).order("ordinal").limit(5000):{data:[],error:null};
+ if(components.error)financeLedgerDbError(components.error);
  return {
+  versions:versions.data??[],sessions:sessions.data??[],students:students.data??[],groups:groups.data??[],
+  workplaces:workplaces.data??[],participants:roster.data??[],terms:terms.data??[],components:components.data??[],
   obligations:obligations.data??[],
   receivedPayments:payments.data??[],
   allocations:allocations.data??[],

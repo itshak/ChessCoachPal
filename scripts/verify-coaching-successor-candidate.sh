@@ -10,7 +10,9 @@ out="$RUNNER_TEMP/coaching-successor-evidence"
 scratch="$(mktemp -d "$RUNNER_TEMP/ccp-successor.XXXXXX")"
 mkdir -p "$out" "$scratch/public"
 project_ready=0
+app_pid=""
 cleanup() {
+  if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null || true; fi
   if [[ "$project_ready" == 1 ]]; then
     (cd "$scratch" && supabase stop --no-backup) >/dev/null 2>&1 || true
   fi
@@ -72,4 +74,25 @@ http_status=0
 
 docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/schema-freeze-metadata.sql" > "$out/catalog.json"
 (( sql_status == 0 && http_status == 0 ))
-echo 'Candidate installation, SQL behavior and authenticated HTTP service checks passed. Not release or schema-freeze acceptance.'
+# Run the production Next application, signed-in browser route and real
+# delegated OAuth MCP transport against this exact disposable successor.
+export NEXT_PUBLIC_SUPABASE_URL="$CCP_SUCCESSOR_HTTP_URL"
+export NEXT_PUBLIC_SUPABASE_ANON_KEY="$CCP_SUCCESSOR_HTTP_ANON_KEY"
+export SUPABASE_SERVICE_ROLE_KEY="$CCP_SUCCESSOR_HTTP_SERVICE_KEY"
+export TOKEN_ENCRYPTION_KEY="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+echo "::add-mask::$TOKEN_ENCRYPTION_KEY"
+export MCP_PUBLIC_ORIGIN=http://localhost:3000
+export PLAYWRIGHT_BASE_URL=http://localhost:3000
+export CCP_SUCCESSOR_BROWSER_TEST=1
+cd "$root"
+npm run build 2>&1 | tee "$out/app-build.log"
+./node_modules/.bin/next start --hostname 127.0.0.1 --port 3000 > "$out/app-runtime.log" 2>&1 &
+app_pid=$!
+for attempt in $(seq 1 60); do
+  if curl -fsS http://localhost:3000/login >/dev/null; then break; fi
+  kill -0 "$app_pid" || exit 1
+  sleep 1
+done
+curl -fsS http://localhost:3000/login >/dev/null
+npm exec -- playwright test e2e/parity-coaching-successor.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+echo 'Candidate installation, SQL, authenticated HTTP and browser/MCP parity slice passed. Not release or schema-freeze acceptance.'

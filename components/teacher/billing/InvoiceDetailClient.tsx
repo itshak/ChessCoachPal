@@ -436,20 +436,28 @@ export function InvoiceDetailClient({
   async function createCheckout() {
     setBusy(true);
     setFlash(null);
-    const res = await fetch(`/api/billing/invoices/${invoiceId}/checkout`, {
-      method: "POST",
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (!res.ok) {
-      setFlash({ text: toUserError(data, t("checkoutFailed")), tone: "error" });
-      return;
-    }
-    if (data.url) {
-      await navigator.clipboard.writeText(data.url).catch(() => {});
-      setFlash({ text:t("copiedPayLink"), tone: "ok" });
-      router.refresh();
-    }
+    try {
+      const reviewed=await fetch("/api/coaching/invoice.preview",{
+        method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({invoiceId}),
+      });
+      const snapshot=await reviewed.json().catch(()=>({}));
+      if(!reviewed.ok||!snapshot.previewHash||snapshot.pendingSources?.length||!(snapshot.balance?.outstanding>0)){
+        setFlash({text:toUserError(snapshot,t("checkoutFailed")),tone:"error"});return;
+      }
+      const approved=await confirm({message:t("checkoutReview",{amount:formatMoney(snapshot.balance.outstanding,snapshot.currency)})});
+      if(!approved)return;
+      const res=await fetch(`/api/billing/invoices/${invoiceId}/checkout`,{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({expectedHash:snapshot.previewHash,confirmed:true,confirmedExternal:true}),
+      });
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok){setFlash({text:toUserError(data,t("checkoutFailed")),tone:"error"});return;}
+      if(data.url){
+        await navigator.clipboard.writeText(data.url);
+        setFlash({text:t("copiedPayLink"),tone:"ok"});router.refresh();
+      }
+    }catch{setFlash({text:t("checkoutFailed"),tone:"error"});}
+    finally{setBusy(false);}
   }
 
   const liveTotal = items.reduce((s, i) => s + i.amountCents, 0);

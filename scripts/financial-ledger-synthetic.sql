@@ -7,6 +7,10 @@ DO $fixture$
 DECLARE
   t uuid:='00000000-0000-0000-0000-000000000001';
   school uuid;
+  first_day date;
+  second_start timestamptz;
+  second_day date;
+  lesson_zone text;
   payer uuid:='fa000000-0000-4000-8000-000000000011';
   foreign_payer uuid:='fa000000-0000-4000-8000-000000000012';
   agreement uuid:='fa000000-0000-4000-8000-000000000013';
@@ -17,7 +21,10 @@ DECLARE
   other_received uuid:='fa000000-0000-4000-8000-000000000018';
   allocations_count integer;
 BEGIN
-  SELECT id INTO school FROM public.workplaces WHERE teacher_id=t ORDER BY id LIMIT 1;
+  SELECT workplace_id,(starts_at AT TIME ZONE local_timezone)::date,starts_at+interval '1 day',
+    ((starts_at+interval '1 day') AT TIME ZONE local_timezone)::date,local_timezone
+  INTO school,first_day,second_start,second_day,lesson_zone
+  FROM public.teaching_sessions WHERE teacher_id=t AND id='70000000-0000-4000-8000-000000000001';
   IF school IS NULL THEN RAISE EXCEPTION 'Synthetic coach has no workplace'; END IF;
   INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
   VALUES(payer,t,'Synthetic school payer','organization'),
@@ -26,10 +33,10 @@ BEGIN
     billing_account_id,agreement_role,model,rate_cents,currency,effective_from)
   VALUES(agreement,t,school,payer,'coach_earning','hourly',12000,'USD','2026-01-01');
   INSERT INTO public.teaching_sessions(id,teacher_id,workplace_id,
-    student_id,title,starts_at,duration_minutes,status)
+    student_id,title,starts_at,duration_minutes,status,local_timezone)
   VALUES('fa000000-0000-4000-8000-000000000031',t,school,
    '10000000-0000-0000-0000-000000000001',
-   'Synthetic second coaching occurrence','2026-11-02T10:00:00Z',90,'completed');
+   'Synthetic second coaching occurrence',second_start,90,'completed',lesson_zone);
   INSERT INTO public.session_attendance(teacher_id,session_id,student_id,
     status,marked_at,updated_at)
   VALUES(t,'fa000000-0000-4000-8000-000000000031',
@@ -41,13 +48,13 @@ BEGIN
   VALUES(earned,t,school,payer,agreement,1,
     '{"model":"hourly","rateCents":12000}'::jsonb,
     '70000000-0000-0000-0000-000000000001',
-    '2026-11-01','2026-11-01','coach_earning',18000,'USD',
+    first_day,first_day,'coach_earning',18000,'USD',
     'synthetic-session-earning-one',repeat('a',64),
     'fa000000-0000-4000-8000-000000000021'),
   (earned_2,t,school,payer,agreement,1,
     '{"model":"hourly","rateCents":12000}'::jsonb,
     'fa000000-0000-4000-8000-000000000031',
-    '2026-11-02','2026-11-02','coach_earning',12000,'USD',
+    second_day,second_day,'coach_earning',12000,'USD',
     'synthetic-session-earning-two',repeat('b',64),
     'fa000000-0000-4000-8000-000000000022');
   BEGIN
@@ -59,7 +66,7 @@ BEGIN
       THEN RAISE; END IF;
   END;
   BEGIN
-    UPDATE public.compensation_agreements SET effective_to='2026-10-31'
+    UPDATE public.compensation_agreements SET effective_to=first_day-1
       WHERE id=agreement;
     RAISE EXCEPTION 'POSTED_PERIOD_TRUNCATION_NOT_ENFORCED';
   EXCEPTION WHEN check_violation THEN
@@ -74,7 +81,7 @@ BEGIN
     VALUES('fa000000-0000-4000-8000-000000000034',t,school,
       payer,agreement,1,'{}'::jsonb,
       '70000000-0000-0000-0000-000000000001',
-      '2026-11-01','2026-11-01','coach_earning',18000,'USD',
+      first_day,first_day,'coach_earning',18000,'USD',
       'different-key-same-session',repeat('f',64),
       'fa000000-0000-4000-8000-000000000035');
     RAISE EXCEPTION 'ONE_COACH_EARNING_PER_SESSION_NOT_ENFORCED';
