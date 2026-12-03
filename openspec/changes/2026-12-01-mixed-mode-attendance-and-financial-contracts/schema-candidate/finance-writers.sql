@@ -112,7 +112,7 @@ $allocate$;
 -- correction may use this within the same owner-locked transaction. The
 -- generic public command below deliberately cannot bypass those workflows.
 CREATE FUNCTION public.ccp_coaching_append_reversal(
- p_teacher uuid,p_kind text,p_target uuid,p_amount_minor bigint,p_reason text,p_request uuid,p_hash text
+ p_teacher uuid,p_kind text,p_target uuid,p_amount_minor bigint,p_reason text,p_request uuid,p_hash text,p_effective_at timestamptz,p_operation_request uuid
 ) RETURNS public.financial_reversals LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $append_reversal$
 DECLARE row_saved public.financial_reversals%ROWTYPE;
@@ -120,17 +120,17 @@ BEGIN
  IF p_teacher IS DISTINCT FROM auth.uid() THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  INSERT INTO public.financial_reversals(teacher_id,kind,allocation_id,received_payment_id,obligation_id,
-   amount_cents,request_id,request_hash,reason)
+   amount_cents,request_id,request_hash,reason,effective_at,operation_request_id)
  VALUES(p_teacher,p_kind,CASE WHEN p_kind='allocation_reversal' THEN p_target END,
    CASE WHEN p_kind='payment_refund' THEN p_target END,
-   CASE WHEN p_kind='obligation_correction' THEN p_target END,p_amount_minor,p_request,p_hash,p_reason)
+   CASE WHEN p_kind='obligation_correction' THEN p_target END,p_amount_minor,p_request,p_hash,p_reason,p_effective_at,p_operation_request)
  RETURNING * INTO row_saved;
  RETURN row_saved;
 END;
 $append_reversal$;
 
 CREATE FUNCTION public.ccp_coaching_reverse_finance(
- p_kind text,p_target uuid,p_amount_minor bigint,p_reason text,p_request uuid,p_confirmed boolean
+ p_kind text,p_target uuid,p_amount_minor bigint,p_reason text,p_request uuid,p_confirmed boolean,p_effective_at timestamptz DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $reverse$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; f public.financial_obligations%ROWTYPE;
@@ -138,10 +138,12 @@ DECLARE t uuid:=auth.uid(); h text; prior jsonb; f public.financial_obligations%
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_kind IS NULL OR p_kind NOT IN ('allocation_reversal','payment_refund','obligation_correction')
   OR p_target IS NULL OR p_amount_minor IS NULL OR p_amount_minor NOT BETWEEN 1 AND 1000000000
-  OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 3 AND 1000 THEN
+  OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 3 AND 1000
+  OR (p_kind='payment_refund' AND p_effective_at IS NULL)
+  OR (p_effective_at IS NOT NULL AND NOT isfinite(p_effective_at)) THEN
   RAISE EXCEPTION 'INVALID_REVERSAL_CONFIRMATION' USING ERRCODE='22023';
  END IF;
- h:=public.ccp_coaching_command_hash(jsonb_build_object('kind',p_kind,'target',p_target,'amount',p_amount_minor,'reason',p_reason));
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('kind',p_kind,'target',p_target,'amount',p_amount_minor,'reason',p_reason,'effectiveAt',p_effective_at));
  prior:=public.ccp_coaching_begin_command('coaching.finance.reverse',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  IF p_kind='allocation_reversal' THEN
@@ -171,7 +173,7 @@ BEGIN
    RAISE EXCEPTION 'PACKAGE_FUNDING_CORRECTION_REQUIRED' USING ERRCODE='23514';
   END IF;
  END IF;
- row_saved:=public.ccp_coaching_append_reversal(t,p_kind,p_target,p_amount_minor,p_reason,p_request,h);
+ row_saved:=public.ccp_coaching_append_reversal(t,p_kind,p_target,p_amount_minor,p_reason,p_request,h,coalesce(p_effective_at,clock_timestamp()),p_request);
  RETURN public.ccp_coaching_finish_command('coaching.finance.reverse',p_request,h,
    jsonb_build_object('reversal',to_jsonb(row_saved)));
 END;
@@ -264,13 +266,13 @@ $void_invoice$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_command_hash(jsonb) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_begin_command(text,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_finish_command(text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_coaching_append_reversal(uuid,text,uuid,bigint,text,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_append_reversal(uuid,text,uuid,bigint,text,uuid,text,timestamptz,uuid) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_record_receipt(uuid,text,bigint,timestamptz,public.coaching_payment_method,text,text,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_record_receipt(uuid,text,bigint,timestamptz,public.coaching_payment_method,text,text,text,uuid,boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_allocate_receipt(uuid,uuid,bigint,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_allocate_receipt(uuid,uuid,bigint,uuid,boolean) TO authenticated;
-REVOKE ALL ON FUNCTION public.ccp_coaching_reverse_finance(text,uuid,bigint,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_reverse_finance(text,uuid,bigint,text,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_reverse_finance(text,uuid,bigint,text,uuid,boolean,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_reverse_finance(text,uuid,bigint,text,uuid,boolean,timestamptz) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_create_invoice_document(uuid,text,date,date,uuid[],text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_invoice_document(uuid,text,date,date,uuid[],text,uuid,boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_void_invoice_document(uuid,bigint,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;

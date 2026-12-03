@@ -68,6 +68,12 @@ export async function sendInvoice(db:SupabaseClient,opts:{
    hasPaymentQrCode:isValidPaymentQrDataUrl(policy.payment_qr_code),checkoutUrl:null});
   if(content.subject!==preview.messageSubject||content.text!==preview.messagePreview)
    throw Error("Reviewed message changed");
+  // Persist the exact attachment before crossing the transport boundary.
+  const pdfHash=createHash("sha256").update(pdfBytes).digest("hex");
+  if(pdfBytes.byteLength>2097152)throw Error("Document exceeds the archived PDF limit");
+  const staged=await service.rpc("ccp_coaching_stage_invoice_pdf",{p_teacher:teacherId,p_claim:claimId,p_attempt:attempt,
+   p_pdf_base64:Buffer.from(pdfBytes).toString("base64"),p_pdf_sha256:pdfHash});
+  if(staged.error||staged.data?.claimId!==claimId||staged.data?.pdfSha256!==pdfHash)throw Error("Document archive unavailable");
   // BCC and checkout are separate, explicit external actions. Neither is inferred.
   invoked=true;
   const result=await sendEmail({to:[recipient.email],subject:content.subject,text:content.text,html:content.html,
@@ -76,7 +82,7 @@ export async function sendInvoice(db:SupabaseClient,opts:{
    attachments:[{filename,content:pdfBytes,contentType:"application/pdf"}]});
   if(!result.sent){await resolve("uncertain",null);return fail("Email outcome uncertain; reconcile before retrying");}
   // This records successful transport acceptance, not proof of inbox delivery.
-  if(!await resolve("delivered",config+"-accepted:"+attempt,createHash("sha256").update(pdfBytes).digest("hex")))return fail("Email accepted; recording delivery requires reconciliation");
+  if(!await resolve("delivered",config+"-accepted:"+attempt,pdfHash))return fail("Email accepted; recording delivery requires reconciliation");
   return {ok:true,emailed:true,checkoutUrl:null};
  }catch{
   try{await resolve(invoked?"uncertain":"failed",null);}catch{/* leave fence intact */}

@@ -59,6 +59,11 @@ describe("successor shared RPC contracts",()=>{
   await expect(coachingSuccessorCall(db,"coverage.preview",{...input,packagePortions:[input.packagePortions[0],input.packagePortions[0]]})).rejects.toMatchObject({code:"INVALID_INPUT"});
   expect(rpc).toHaveBeenCalledTimes(1);
  });
+ it("passes explicit economic refund time to the native reversal command",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{reversal:{id}},error:null});
+  await coachingSuccessorCall({rpc} as unknown as SupabaseClient,"finance.reverse",{kind:"payment_refund",targetId:id,amountMinor:100,reason:"Reviewed manual refund",effectiveAt:at,idempotencyKey:request,confirmed:true});
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_reverse_finance",{p_kind:"payment_refund",p_target:id,p_amount_minor:100,p_reason:"Reviewed manual refund",p_effective_at:at,p_request:request,p_confirmed:true});
+ });
  it("rejects arbitrary operations and redacts unexpected database failures",async()=>{
   expect(isSuccessorOperation("__proto__")).toBe(false);
   expect(isSuccessorOperation("ccp_coaching_claim_invoice_delivery")).toBe(false);

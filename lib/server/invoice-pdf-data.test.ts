@@ -27,7 +27,7 @@ function stub(value:unknown=snapshot,opts:{error?:{code:string;message:string};a
   const log:{table:string;eq:[string,unknown][]}={table,eq:[]};queries.push(log);
   const q={select:()=>q,eq:(k:string,v:unknown)=>{log.eq.push([k,v]);return q;},
    maybeSingle:async()=>({data:table==="billing_accounts"?(opts.account===undefined?account:opts.account):
-    table==="invoice_delivery_claims"&&!opts.missingClaim?{document_revision:1,document_hash:"a".repeat(64),state:"delivered",pdf_sha256:opts.badHash?"b".repeat(64):createHash("sha256").update(await issuedBytes()).digest("hex")}:
+    table==="invoice_delivery_claims"&&!opts.missingClaim?{document_revision:1,document_hash:"a".repeat(64),state:"delivered",pdf_base64:Buffer.from(await issuedBytes()).toString("base64"),pdf_sha256:opts.badHash?"b".repeat(64):createHash("sha256").update(await issuedBytes()).digest("hex")}:
     table==="invoice_document_revisions"?{snapshot:approved,render_payload:renderPayload,snapshot_hash:"a".repeat(64)}:null,error:null}),
    single:async()=>({data:null,error:null})};
   return q;
@@ -51,7 +51,7 @@ describe("native invoice PDF",()=>{
   const changed={...snapshot,revision:3,balance:{net_due:5000,net_allocated:5000,outstanding:0,settled:true},previewOutstandingMinor:0,items:[{...snapshot.items[0],netAllocated:5000}]};
   const result=await loadInvoicePdf(stub(changed,{account:{...account,display_name:"Changed payer"}}).client,{invoiceId,teacherId});
   expect(result.ok).toBe(true);
-  if(result.ok){expect(result.data.pdfBytes).toEqual(await issuedBytes());expect(result.data.invoice.balanceCents).toBe(3000);}
+  if(result.ok){expect(Buffer.from(result.data.pdfBytes)).toEqual(Buffer.from(await issuedBytes()));expect(result.data.invoice.balanceCents).toBe(3000);}
   expect(await loadInvoicePdf(stub(snapshot,{missingClaim:true}).client,{invoiceId,teacherId})).toEqual({ok:false,code:"db_error"});
   expect(await loadInvoicePdf(stub(snapshot,{badHash:true}).client,{invoiceId,teacherId})).toEqual({ok:false,code:"pdf_failed"});
  });

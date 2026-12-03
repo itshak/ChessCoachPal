@@ -211,10 +211,17 @@ CREATE TRIGGER coaching_allocation_guard BEFORE INSERT ON public.payment_allocat
 CREATE FUNCTION public.ccp_coaching_reversal_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $reversal_guard$
-DECLARE v_available bigint;
+DECLARE v_available bigint; received timestamptz;
 BEGIN
  IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
+ IF NEW.effective_at>clock_timestamp()+interval '5 minutes' THEN
+  RAISE EXCEPTION 'FINANCIAL_EFFECTIVE_TIME_IN_FUTURE' USING ERRCODE='22023'; END IF;
+ IF NEW.kind='payment_refund' THEN
+  SELECT received_at INTO received FROM public.received_payments WHERE teacher_id=NEW.teacher_id AND id=NEW.received_payment_id;
+  IF received IS NULL OR NEW.effective_at<received THEN
+   RAISE EXCEPTION 'REFUND_PRECEDES_RECEIPT' USING ERRCODE='23514'; END IF;
+ END IF;
  CASE NEW.kind
   WHEN 'allocation_reversal' THEN
    v_available:=public.ccp_coaching_net_allocation(NEW.teacher_id,NEW.allocation_id);

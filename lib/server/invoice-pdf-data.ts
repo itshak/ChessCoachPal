@@ -92,9 +92,9 @@ const approvedSnapshotSchema=z.object({
 }).refine(x=>x.items.every(i=>i.netDue===i.displayMinor)&&x.items.reduce((a,i)=>a+i.displayMinor,0)===x.balance.net_due&&
  x.balance.net_due-x.balance.net_allocated===x.balance.outstanding,"Inconsistent issued invoice evidence");
 const claimSchema=z.object({document_revision:z.number().int().positive(),document_hash:z.string().regex(/^[a-f0-9]{64}$/),
- state:z.enum(["sending","delivered"]),pdf_sha256:z.string().regex(/^[a-f0-9]{64}$/).nullable()});
+ state:z.enum(["sending","delivered"]),pdf_sha256:z.string().regex(/^[a-f0-9]{64}$/).nullable(),pdf_base64:z.string().max(2796204).nullable()});
 async function loadFrozenDocument(db:SupabaseClient,teacherId:string,invoiceId:string,forSend:boolean){
- const {data:raw,error}=await db.from("invoice_delivery_claims").select("document_revision,document_hash,state,pdf_sha256")
+ const {data:raw,error}=await db.from("invoice_delivery_claims").select("document_revision,document_hash,state,pdf_sha256,pdf_base64")
   .eq("teacher_id",teacherId).eq("invoice_id",invoiceId).eq("state",forSend?"sending":"delivered").maybeSingle();
  const claim=claimSchema.safeParse(raw);
  if(error||!claim.success||claim.data.state!==(forSend?"sending":"delivered"))throw Error("Approved document unavailable");
@@ -104,7 +104,7 @@ async function loadFrozenDocument(db:SupabaseClient,teacherId:string,invoiceId:s
  const render=frozenRenderSchema.safeParse(row?.render_payload),snapshot=approvedSnapshotSchema.safeParse(row?.snapshot);
  if(revisionError||!render.success||!snapshot.success||row?.snapshot_hash!==claim.data.document_hash||
   snapshot.data.invoiceId!==invoiceId||snapshot.data.revision!==claim.data.document_revision||render.data.currency!==snapshot.data.currency||
-  (!forSend&&!claim.data.pdf_sha256))throw Error("Approved document evidence invalid");
+  (!forSend&&(!claim.data.pdf_sha256||!claim.data.pdf_base64)))throw Error("Approved document evidence invalid");
  return {claim:claim.data,render:render.data,snapshot:snapshot.data};
 }
 export interface LoadInvoicePdfOptions {
@@ -171,7 +171,8 @@ export async function loadInvoicePdf(
   const alreadyPaidCents=invoice.paidCents;
   let pdfBytes: Uint8Array;
   try {
-    pdfBytes = await buildInvoicePdf({
+    // Issued documents are retrieved, never reconstructed with a newer renderer.
+    pdfBytes = frozen?.claim.pdf_base64?Buffer.from(frozen.claim.pdf_base64,"base64"):await buildInvoicePdf({
       locale: frozen?frozen.render.locale:isAppLocale(oneToOne(billingAccount.contacts)?.preferred_locale)
         ? oneToOne(billingAccount.contacts)!.preferred_locale as "en"|"he"|"ru"
         : "en",
@@ -203,6 +204,7 @@ export async function loadInvoicePdf(
     return { ok: false, code: "pdf_failed" };
   }
 
+  if(frozen?.claim.pdf_base64&&(pdfBytes.byteLength>2097152||Buffer.from(pdfBytes).subarray(0,5).toString()!=="%PDF-"))return {ok:false,code:"pdf_failed"};
   if(frozen?.claim.pdf_sha256&&createHash("sha256").update(pdfBytes).digest("hex")!==frozen.claim.pdf_sha256)
     return {ok:false,code:"pdf_failed"};
   return {

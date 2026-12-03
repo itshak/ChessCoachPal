@@ -2,7 +2,7 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "192f6b7aa77e8050a5fc7af3d35fd67aad4ece21311b5fb78b817b5cb7318d1f",
+  "draft_sha256": "f1f337fecc532604caeb71164277f358441dcccd3630686aed093895463ffe39",
   "table_counts": {
     "add": 20,
     "drop": 1,
@@ -10,7 +10,7 @@
     "replace": 27
   },
   "field_counts": {
-    "add": 355,
+    "add": 358,
     "drop": 55,
     "keep": 1028,
     "replace": 57
@@ -10283,6 +10283,20 @@
             "altered_not_null": false
           }
         },
+        "effective_at": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "timestamptz",
+            "original_declaration": "effective_at timestamptz NOT NULL CHECK (isfinite(effective_at))",
+            "column_constraints": [
+              "NOT NULL",
+              "CHECK (isfinite(effective_at))"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
         "id": {
           "action": "keep",
           "before": {
@@ -10343,6 +10357,19 @@
             "original_declaration": "obligation_id uuid",
             "column_constraints": [],
             "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "operation_request_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "operation_request_id uuid NOT NULL",
+            "column_constraints": [
+              "NOT NULL"
+            ],
+            "explicit_not_null": true,
             "altered_not_null": false
           }
         },
@@ -10499,7 +10526,7 @@
         "financial_reversals_id_teacher_id_received_payment_id_kind_key": "UNIQUE (id, teacher_id, received_payment_id, kind)",
         "financial_reversals_teacher_id_request_id_key": "UNIQUE (teacher_id, request_id)",
         "unnamed:395409eea19e3f6c28b825d14d3e1686b291a73be9bb5e3916fcac7af37e1b28": "CHECK ((kind = 'allocation_reversal' AND allocation_id IS NOT NULL AND num_nonnulls(received_payment_id, obligation_id) = 0) OR (kind = 'payment_refund' AND received_payment_id IS NOT NULL AND num_nonnulls(allocation_id, obligation_id) = 0) OR (kind = 'obligation_correction' AND obligation_id IS NOT NULL AND num_nonnulls(allocation_id, received_payment_id) = 0))",
-        "coaching_provider_refund_shape": "CONSTRAINT coaching_provider_refund_shape CHECK (num_nonnulls(provider_refund_id, provider_refund_account, provider_refunded_at) = 0 OR (num_nonnulls(provider_refund_id, provider_refund_account, provider_refunded_at) = 3 AND kind = 'payment_refund' AND provider_refund_id ~ '^re_[A-Za-z0-9_]+$' AND length(provider_refund_id) <= 240 AND provider_refund_account ~ '^acct_[A-Za-z0-9_]+$' AND length(provider_refund_account) <= 240 AND isfinite(provider_refunded_at)))",
+        "coaching_provider_refund_shape": "CONSTRAINT coaching_provider_refund_shape CHECK (num_nonnulls(provider_refund_id, provider_refund_account, provider_refunded_at) = 0 OR (num_nonnulls(provider_refund_id, provider_refund_account, provider_refunded_at) = 3 AND kind = 'payment_refund' AND provider_refund_id ~ '^re_[A-Za-z0-9_]+$' AND length(provider_refund_id) <= 240 AND provider_refund_account ~ '^acct_[A-Za-z0-9_]+$' AND length(provider_refund_account) <= 240 AND isfinite(provider_refunded_at) AND effective_at = provider_refunded_at))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:ba745cec6a757b437ef4052ed59f7cbd1bab215096ef6001b9dad79d2a8a3b3d": "FOREIGN KEY (allocation_id, teacher_id) REFERENCES public.payment_allocations (id, teacher_id) ON DELETE RESTRICT",
         "unnamed:5d2e0f0629f7d69d29bff3c384c42a85bb5a336d8659dd41fd6b88a0691063a1": "FOREIGN KEY (received_payment_id, teacher_id) REFERENCES public.received_payments (id, teacher_id) ON DELETE RESTRICT",
@@ -11225,6 +11252,19 @@
             "altered_not_null": false
           }
         },
+        "pdf_base64": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "pdf_base64 text CHECK (length(pdf_base64) BETWEEN 12 AND 2796204)",
+            "column_constraints": [
+              "CHECK (length(pdf_base64) BETWEEN 12 AND 2796204)"
+            ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "pdf_sha256": {
           "action": "add",
           "before": null,
@@ -11353,7 +11393,9 @@
         "unnamed:12e93191313948a8cf021edd1a45b63d05c800c7ad6676a2787ceae14f2a2c2f": "CHECK ((state IN ('approved', 'superseded') AND attempt_id IS NULL AND claimed_at IS NULL) OR (state IN ('sending', 'delivered', 'failed', 'uncertain') AND attempt_id IS NOT NULL AND claimed_at IS NOT NULL))",
         "unnamed:24cc3ebeba6e3dd4768b5c0dc9c3910f73805627f29c772568ede37c154f922a": "CHECK ((state IN ('delivered', 'failed', 'superseded') AND resolved_at IS NOT NULL) OR (state IN ('approved', 'sending', 'uncertain') AND resolved_at IS NULL))",
         "unnamed:d0214634f30b0866a9cfe3c9df301a3751a930ede0ba1da69dc65050b6a27c06": "CHECK ((state = 'delivered') = (transport_reference IS NOT NULL))",
-        "unnamed:9dc0dcde23242903413d89d3221b65d1bf15cdd3772f0701d747352e81001ab7": "CHECK ((state = 'delivered') = (pdf_sha256 IS NOT NULL))",
+        "unnamed:c5b56cda5be0faace8bce7fe266791b3508728b71a994a00127dcfe33f13ae07": "CHECK ((pdf_sha256 IS NULL) = (pdf_base64 IS NULL))",
+        "unnamed:a7b82730c987f934ce4a72336690c1ddf06a214f1a4ab1d671d3c4332f39d568": "CHECK (state <> 'delivered' OR pdf_base64 IS NOT NULL)",
+        "unnamed:c43e83ec29ae2f5407552735b93e83e4417bc15cfc6bf0d781e810ebebd662ad": "CHECK (pdf_base64 IS NULL OR (state IN ('sending', 'uncertain', 'failed', 'delivered') AND octet_length(decode(pdf_base64, 'base64')) <= 2097152 AND pg_catalog.substring(decode(pdf_base64, 'base64'), 1, 5) = convert_to('%PDF-', 'UTF8') AND pdf_sha256 = encode(extensions.digest(decode(pdf_base64, 'base64'), 'sha256'), 'hex')))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:5f648cada4c70bf1cdf86af5d75e850d0b27808d98b7088655265995eab19311": "FOREIGN KEY (invoice_id, teacher_id) REFERENCES public.invoices (id, teacher_id) ON DELETE RESTRICT",
         "unnamed:391e28de0131c4090d0754ed0f0d9ce4165b241061605b2dd1008e6928a4f95f": "FOREIGN KEY (invoice_id, document_revision, teacher_id, document_hash) REFERENCES public.invoice_document_revisions (invoice_id, revision, teacher_id, snapshot_hash) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED",

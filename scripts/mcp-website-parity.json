@@ -222,7 +222,7 @@
         "ccp_billing_generation_preview",
         "ccp_billing_generation_commit"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
@@ -278,7 +278,7 @@
       "existingTools": [
         "ccp_billing_invoice_pdf"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-invoice-pdf-pages.spec.ts"
     },
     {
@@ -323,7 +323,7 @@
         "ccp_billing_invoice_send_preview",
         "ccp_billing_invoice_send"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-invoice-send-race.spec.ts"
     },
     {
@@ -336,7 +336,7 @@
       "existingTools": [
         "ccp_billing_invoice_void"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
     },
     {
@@ -350,7 +350,7 @@
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {
@@ -974,7 +974,7 @@
       "existingTools": [
         "ccp_finance_reversal_record"
       ],
-      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: allocation correction replay and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: allocation correction replay and cross-owner/CSRF denial. Re-run required on subsequent changes. Candidate now forwards effectiveAt and preserves operation identity; new exact readback/replay evidence is in the successor E2E suite, pending fresh hosted acceptance.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {

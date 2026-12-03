@@ -100,7 +100,7 @@ export async function financeLedgerList(db:SupabaseClient,teacherId:string){
    .select("id,received_payment_id,obligation_id,amount_cents,created_at")
    .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
   db.from("financial_reversals")
-   .select("id,kind,allocation_id,received_payment_id,obligation_id,amount_cents,reason,created_at")
+   .select("id,kind,allocation_id,received_payment_id,obligation_id,amount_cents,reason,effective_at,operation_request_id,created_at")
    .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
   db.from("compensation_agreement_versions").select("id,agreement_id,agreement_role,model,revision,currency,effective_from,workplace_id")
    .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),

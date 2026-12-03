@@ -16,6 +16,7 @@ CREATE TABLE public.invoice_delivery_claims (
  resolved_at timestamptz,
  transport_reference text CHECK(length(transport_reference)<=240),
  pdf_sha256 text CHECK(pdf_sha256 ~ '^[0-9a-f]{64}$'),
+ pdf_base64 text CHECK(length(pdf_base64) BETWEEN 12 AND 2796204),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(id,teacher_id),
  UNIQUE(teacher_id,request_id),
@@ -28,7 +29,12 @@ CREATE TABLE public.invoice_delivery_claims (
  CHECK((state IN ('delivered','failed','superseded') AND resolved_at IS NOT NULL)
   OR (state IN ('approved','sending','uncertain') AND resolved_at IS NULL)),
  CHECK((state='delivered')=(transport_reference IS NOT NULL)),
- CHECK((state='delivered')=(pdf_sha256 IS NOT NULL))
+ CHECK((pdf_sha256 IS NULL)=(pdf_base64 IS NULL)),
+ CHECK(state<>'delivered' OR pdf_base64 IS NOT NULL),
+ CHECK(pdf_base64 IS NULL OR (state IN ('sending','uncertain','failed','delivered')
+  AND octet_length(decode(pdf_base64,'base64'))<=2097152
+  AND substring(decode(pdf_base64,'base64') FROM 1 FOR 5)=convert_to('%PDF-','UTF8')
+  AND pdf_sha256=encode(extensions.digest(decode(pdf_base64,'base64'),'sha256'),'hex')))
 );
 CREATE UNIQUE INDEX invoice_delivery_one_active ON public.invoice_delivery_claims(teacher_id,invoice_id)
  WHERE state IN ('approved','sending','uncertain','delivered');
@@ -45,9 +51,13 @@ BEGIN
    public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
   RAISE EXCEPTION 'DELIVERY_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
  END IF;
- IF (to_jsonb(NEW)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256'])
-  IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256'])
-  OR NOT ((OLD.state='approved' AND NEW.state IN ('sending','superseded'))
+ IF (to_jsonb(NEW)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256','pdf_base64'])
+  IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['state','attempt_id','claimed_at','resolved_at','transport_reference','pdf_sha256','pdf_base64'])
+  OR (OLD.pdf_base64 IS NOT NULL AND (NEW.pdf_base64,NEW.pdf_sha256) IS DISTINCT FROM (OLD.pdf_base64,OLD.pdf_sha256))
+  OR (OLD.pdf_base64 IS NULL AND NEW.pdf_base64 IS NOT NULL AND NOT (OLD.state='sending' AND NEW.state='sending'))
+  OR NOT ((OLD.state='sending' AND NEW.state='sending' AND OLD.pdf_base64 IS NULL AND NEW.pdf_base64 IS NOT NULL
+       AND (NEW.resolved_at,NEW.transport_reference) IS NOT DISTINCT FROM (OLD.resolved_at,OLD.transport_reference))
+    OR (OLD.state='approved' AND NEW.state IN ('sending','superseded'))
     OR (OLD.state='sending' AND NEW.state IN ('delivered','failed','uncertain'))
     OR (OLD.state='uncertain' AND NEW.state IN ('delivered','failed')))
   OR (OLD.attempt_id IS NOT NULL AND (NEW.attempt_id,NEW.claimed_at) IS DISTINCT FROM (OLD.attempt_id,OLD.claimed_at)) THEN
@@ -166,6 +176,35 @@ BEGIN
 END;
 $claim_delivery$;
 
+-- Stage exact bounded PDF bytes BEFORE invoking external transport. A crash
+-- or uncertain result cannot lose the attachment required for reconciliation.
+CREATE FUNCTION public.ccp_coaching_stage_invoice_pdf(
+ p_teacher uuid,p_claim uuid,p_attempt uuid,p_pdf_base64 text,p_pdf_sha256 text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $stage_invoice_pdf$
+DECLARE claim public.invoice_delivery_claims%ROWTYPE;
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'service_role' OR p_teacher IS NULL OR p_attempt IS NULL THEN
+  RAISE EXCEPTION 'TRUSTED_DELIVERY_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
+ IF p_pdf_base64 IS NULL OR length(p_pdf_base64) NOT BETWEEN 12 AND 2796204
+  OR p_pdf_base64 !~ '^[A-Za-z0-9+/]+={0,2}$' OR p_pdf_sha256 IS NULL OR p_pdf_sha256 !~ '^[0-9a-f]{64}$' THEN
+  RAISE EXCEPTION 'INVALID_INVOICE_PDF_EVIDENCE' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO claim FROM public.invoice_delivery_claims WHERE teacher_id=p_teacher AND id=p_claim AND attempt_id=p_attempt;
+ IF NOT FOUND THEN RAISE EXCEPTION 'DELIVERY_ATTEMPT_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF claim.state<>'sending' THEN RAISE EXCEPTION 'DELIVERY_NOT_SENDING' USING ERRCODE='23514'; END IF;
+ IF claim.pdf_base64 IS NOT NULL THEN
+  IF (claim.pdf_base64,claim.pdf_sha256) IS DISTINCT FROM (p_pdf_base64,p_pdf_sha256) THEN
+   RAISE EXCEPTION 'DELIVERY_PDF_ALREADY_STAGED' USING ERRCODE='23514'; END IF;
+  RETURN jsonb_build_object('claimId',claim.id,'pdfSha256',claim.pdf_sha256,'replayed',true);
+ END IF;
+ UPDATE public.invoice_delivery_claims SET pdf_base64=p_pdf_base64,pdf_sha256=p_pdf_sha256
+ WHERE teacher_id=p_teacher AND id=p_claim;
+ RETURN jsonb_build_object('claimId',claim.id,'pdfSha256',p_pdf_sha256,'replayed',false);
+END;
+$stage_invoice_pdf$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_stage_invoice_pdf(uuid,uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_stage_invoice_pdf(uuid,uuid,uuid,text,text) TO service_role;
+
 -- Only verified transport evidence changes the invoice's sent timestamp.
 -- An unknown transport outcome must remain fenced, never retry blindly.
 CREATE FUNCTION public.ccp_coaching_resolve_invoice_delivery(
@@ -182,10 +221,12 @@ BEGIN
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  SELECT * INTO claim FROM public.invoice_delivery_claims WHERE teacher_id=p_teacher AND id=p_claim AND attempt_id=p_attempt;
  IF NOT FOUND THEN RAISE EXCEPTION 'DELIVERY_ATTEMPT_NOT_FOUND' USING ERRCODE='42501'; END IF;
- IF claim.state=p_outcome AND claim.transport_reference IS NOT DISTINCT FROM p_transport_reference AND claim.pdf_sha256 IS NOT DISTINCT FROM p_pdf_sha256 THEN
+ IF p_outcome='delivered' AND (claim.pdf_base64 IS NULL OR claim.pdf_sha256 IS DISTINCT FROM p_pdf_sha256) THEN
+  RAISE EXCEPTION 'DELIVERY_PDF_NOT_STAGED_OR_MISMATCHED' USING ERRCODE='23514'; END IF;
+ IF claim.state=p_outcome AND claim.transport_reference IS NOT DISTINCT FROM p_transport_reference THEN
   RETURN jsonb_build_object('claimId',claim.id,'state',claim.state,'replayed',true); END IF;
  IF claim.state NOT IN ('sending','uncertain') THEN RAISE EXCEPTION 'DELIVERY_ALREADY_RESOLVED' USING ERRCODE='23514'; END IF;
- UPDATE public.invoice_delivery_claims SET state=p_outcome,transport_reference=p_transport_reference,pdf_sha256=p_pdf_sha256,
+ UPDATE public.invoice_delivery_claims SET state=p_outcome,transport_reference=p_transport_reference,
   resolved_at=CASE WHEN p_outcome<>'uncertain' THEN clock_timestamp() END WHERE teacher_id=p_teacher AND id=p_claim;
  IF p_outcome='delivered' THEN
   UPDATE public.invoices SET document_status='sent',sent_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp()

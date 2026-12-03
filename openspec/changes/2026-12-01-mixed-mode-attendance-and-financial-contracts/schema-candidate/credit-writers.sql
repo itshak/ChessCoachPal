@@ -210,7 +210,7 @@ $transfer_package$;
 -- event writer. All three money reversals and entitlement debit are atomic.
 CREATE FUNCTION public.ccp_coaching_record_package_refund(
  p_package uuid,p_funding_allocation uuid,p_quantity bigint,p_amount_minor bigint,p_expected_balance bigint,
- p_reason text,p_request uuid,p_confirmed boolean
+ p_reason text,p_request uuid,p_confirmed boolean,p_effective_at timestamptz DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $package_refund$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; p public.credit_packages%ROWTYPE;
@@ -220,11 +220,12 @@ DECLARE t uuid:=auth.uid(); h text; prior jsonb; p public.credit_packages%ROWTYP
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_package IS NULL OR p_funding_allocation IS NULL OR p_quantity IS NULL
   OR p_quantity NOT BETWEEN 1 AND 1000000000 OR p_amount_minor IS NULL OR p_amount_minor NOT BETWEEN 1 AND 1000000000
-  OR p_expected_balance IS NULL OR p_expected_balance<0 OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN
+  OR p_expected_balance IS NULL OR p_expected_balance<0 OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000
+  OR p_effective_at IS NULL OR NOT isfinite(p_effective_at) THEN
   RAISE EXCEPTION 'INVALID_PACKAGE_REFUND' USING ERRCODE='22023';
  END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('package',p_package,'allocation',p_funding_allocation,
-    'quantity',p_quantity,'amount',p_amount_minor,'expectedBalance',p_expected_balance,'reason',p_reason));
+    'quantity',p_quantity,'amount',p_amount_minor,'expectedBalance',p_expected_balance,'reason',p_reason,'effectiveAt',p_effective_at));
  prior:=public.ccp_coaching_begin_command('coaching.package.refund',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  SELECT * INTO p FROM public.credit_packages WHERE teacher_id=t AND id=p_package;
@@ -236,9 +237,9 @@ BEGIN
  IF (SELECT quantity_remaining FROM public.ccp_coaching_credit_balance(t,p.id)) IS DISTINCT FROM p_expected_balance THEN
   RAISE EXCEPTION 'STALE_CREDIT_BALANCE' USING ERRCODE='23514';
  END IF;
- unalloc:=public.ccp_coaching_append_reversal(t,'allocation_reversal',alloc.id,p_amount_minor,p_reason,gen_random_uuid(),h);
- refund:=public.ccp_coaching_append_reversal(t,'payment_refund',cash.id,p_amount_minor,p_reason,gen_random_uuid(),h);
- correction:=public.ccp_coaching_append_reversal(t,'obligation_correction',p.purchase_obligation_id,p_amount_minor,p_reason,gen_random_uuid(),h);
+ unalloc:=public.ccp_coaching_append_reversal(t,'allocation_reversal',alloc.id,p_amount_minor,p_reason,gen_random_uuid(),h,p_effective_at,p_request);
+ refund:=public.ccp_coaching_append_reversal(t,'payment_refund',cash.id,p_amount_minor,p_reason,gen_random_uuid(),h,p_effective_at,p_request);
+ correction:=public.ccp_coaching_append_reversal(t,'obligation_correction',p.purchase_obligation_id,p_amount_minor,p_reason,gen_random_uuid(),h,p_effective_at,p_request);
  INSERT INTO public.credit_adjustment_events(teacher_id,student_id,package_id,unit_kind,currency,kind,quantity_delta,
    purchase_obligation_id,funding_allocation_id,source_payment_id,refund_reversal_id,approved_request_id,approval_reason,evidence)
  VALUES(t,p.student_id,p.id,p.unit_kind,p.currency,'refund_entitlement',-p_quantity,p.purchase_obligation_id,
@@ -279,7 +280,7 @@ BEGIN
    RAISE EXCEPTION 'ALLOCATION_CORRECTION_REQUIRED' USING ERRCODE='23514';
   END IF;
   net:=public.ccp_coaching_net_obligation(t,d.obligation_id);
-  IF net>0 THEN f:=public.ccp_coaching_append_reversal(t,'obligation_correction',d.obligation_id,net,p_reason,gen_random_uuid(),h); END IF;
+  IF net>0 THEN f:=public.ccp_coaching_append_reversal(t,'obligation_correction',d.obligation_id,net,p_reason,gen_random_uuid(),h,clock_timestamp(),p_request); END IF;
  END IF;
  FOR r IN SELECT * FROM public.credit_redemptions WHERE teacher_id=t AND decision_id=d.id ORDER BY package_id LOOP
   INSERT INTO public.credit_redemption_returns(redemption_id,teacher_id,request_id,request_hash,reason)
@@ -302,7 +303,7 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_adjust_package(uuid,text,bigint,date,
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_adjust_package(uuid,text,bigint,date,bigint,text,uuid,boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_transfer_package_units(uuid,uuid,bigint,bigint,bigint,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_transfer_package_units(uuid,uuid,bigint,bigint,bigint,text,uuid,boolean) TO authenticated;
-REVOKE ALL ON FUNCTION public.ccp_coaching_record_package_refund(uuid,uuid,bigint,bigint,bigint,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_record_package_refund(uuid,uuid,bigint,bigint,bigint,text,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_record_package_refund(uuid,uuid,bigint,bigint,bigint,text,uuid,boolean,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_record_package_refund(uuid,uuid,bigint,bigint,bigint,text,uuid,boolean,timestamptz) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_reverse_participant_settlement(uuid,uuid,uuid,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_reverse_participant_settlement(uuid,uuid,uuid,text,uuid,boolean) TO authenticated;

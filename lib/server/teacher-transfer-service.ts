@@ -9,7 +9,7 @@ const fail=(s:number,c:string,m:string)=>new TeacherTransferError(s,c,m);
 export const MAX_MCP_EXPORT_BYTES=512*1024;
 export const MAX_MCP_IMPORT_BYTES=2*1024*1024;
 export async function teacherExport(db:Db,teacherId:string){return buildStudioExport(db,teacherId);}
-const privateFields=/^(email|phone|parent_contact|bcc_email|business_contact|address|private_location_note|recipient_email|recipient|recipients|recipient_snapshot|checkout_url|checkout_session_id|meeting_url|transport_reference|provider_account|provider_refund_account|provider_refund_id|external_reference|stripe_session_id|stripe_payment_intent_id|payment_intent_id|token_digest|issued_at|access_token|refresh_token|password|client_secret|api_key|.*_secret_key|.*_webhook_secret|.*_publishable_key)$/i;
+const privateFields=/^(email|phone|parent_contact|bcc_email|business_contact|address|private_location_note|recipient_email|recipient|recipients|recipient_snapshot|checkout_url|checkout_session_id|meeting_url|transport_reference|pdf_base64|paymentQrCode|payment_qr_code|provider_account|provider_refund_account|provider_refund_id|external_reference|stripe_session_id|stripe_payment_intent_id|payment_intent_id|token_digest|issued_at|access_token|refresh_token|password|client_secret|api_key|.*_secret_key|.*_webhook_secret|.*_publishable_key)$/i;
 // Bulk model-visible data is a redacted analysis projection, not a
 // restorable exact backup. Suppress provider/capability and contact fields.
 export function safeExportValue(value:unknown):unknown{

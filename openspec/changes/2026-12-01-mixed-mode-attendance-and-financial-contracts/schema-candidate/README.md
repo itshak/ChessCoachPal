@@ -546,3 +546,9 @@ contract periods, split coverage/liabilities, issued documents and broader
 provenance) are not accepted by this batch. Do not activate the draft or
 change the protected baseline/lock. All full-stack and strict parity gates
 remain required.
+
+### Correction dates and exact delivery artifacts (construction)
+
+Manual cash refunds require the actual confirmed economic timestamp, distinct from the immutable recording time. Provider refunds use the verified provider timestamp. All reversals of one package refund retain the same operation request ID and effective time; ordinary reviewed corrections without a supplied date take the server's recording instant. The cash CSV filters by economic date (UTC) and emits both event and recording timestamps. Existing obligation reports remain explicitly current-settlement projections, not historical as-of reports.
+
+The trusted sender stages the exact PDF bytes and SHA-256 under its one-use delivery claim before attempting SMTP or Resend. Staging is replay-safe and immutable; an unresolved send keeps its bytes. Delivered claims must bind the same hash. The authenticated owner download reads the original bytes, not a newly rendered document, while current balances are independently projected. A single archive is bounded to 2 MiB decoded; the existing MCP inline limit is 512 KiB, above which the owner uses the authenticated website. Exact backup/erasure includes staged bytes; model analysis export strips them. This is candidate implementation evidence, not final approval or provider acceptance.

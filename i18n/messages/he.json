@@ -3710,6 +3710,7 @@
     "failed": "לא ניתן לטעון או לשמור ברירות מחדל"
   },
   "nativeTerms": {
+    "refundAt": "תאריך ושעת ההחזר בפועל",
     "continueComponent": "המשך רכיב קיים",
     "newComponentStream": "רכיב חדש",
     "instructorWork": "תשלום עבור עבודת מדריך מאומתת",
@@ -3801,6 +3802,7 @@
     "preview": "תצוגה מקדימה"
   },
   "nativeFinance": {
+    "effectiveAt": "תאריך ושעת תחולה (ריק = כעת לתיקונים)",
     "listRefunds": "איתור החזרי Stripe מאומתים",
     "noRefundsOnPage": "אין החזרים שהצליחו בדף זה.",
     "refundReconciled": "הותאם",

@@ -3710,6 +3710,7 @@
     "failed": "Unable to load or save defaults"
   },
   "nativeTerms": {
+    "refundAt": "Actual refund date and time",
     "continueComponent": "Continue existing component",
     "newComponentStream": "New component stream",
     "instructorWork": "Pay for verified instructor work",
@@ -3801,6 +3802,7 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "effectiveAt": "Effective date and time (blank = now for corrections)",
     "listRefunds": "Find verified Stripe refunds",
     "noRefundsOnPage": "No succeeded refunds on this provider page.",
     "refundReconciled": "Reconciled",

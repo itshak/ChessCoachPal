@@ -247,6 +247,24 @@ BEGIN
  IF result->'recipient'->>'email'<>'office@example.test' OR (result->'balance'->>'outstanding')::bigint<>0 THEN
   RAISE EXCEPTION 'DELIVERY_CLAIM_RECIPIENT_OR_BALANCE_WRONG'; END IF;
  PERFORM set_config('ccp.test_delivery_attempt',attempt::text,true);
+ BEGIN
+  PERFORM public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,attempt,'delivered','not-staged',repeat('a',64));
+  RAISE EXCEPTION 'DELIVERY_WITHOUT_BYTES_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%DELIVERY_PDF_NOT_STAGED_OR_MISMATCHED%' THEN RAISE; END IF;
+ END;
+ PERFORM public.ccp_coaching_stage_invoice_pdf(t,current_setting('ccp.test_delivery_claim')::uuid,attempt,
+  encode(convert_to('%PDF-1.7 synthetic invoice A','UTF8'),'base64'),encode(extensions.digest(convert_to('%PDF-1.7 synthetic invoice A','UTF8'),'sha256'),'hex'));
+ IF (public.ccp_coaching_stage_invoice_pdf(t,current_setting('ccp.test_delivery_claim')::uuid,attempt,
+  encode(convert_to('%PDF-1.7 synthetic invoice A','UTF8'),'base64'),encode(extensions.digest(convert_to('%PDF-1.7 synthetic invoice A','UTF8'),'sha256'),'hex'))->>'replayed')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'PDF_STAGE_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_stage_invoice_pdf(t,current_setting('ccp.test_delivery_claim')::uuid,attempt,
+   encode(convert_to('%PDF-1.7 changed','UTF8'),'base64'),encode(extensions.digest(convert_to('%PDF-1.7 changed','UTF8'),'sha256'),'hex'));
+  RAISE EXCEPTION 'STAGED_PDF_CHANGED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%DELIVERY_PDF_ALREADY_STAGED%' THEN RAISE; END IF;
+ END;
  PERFORM public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,attempt,'uncertain',NULL);
 END;
 $claim$;
@@ -274,7 +292,7 @@ DO $resolve$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; result jsonb;
 BEGIN
  result:=public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,
-  current_setting('ccp.test_delivery_attempt')::uuid,'delivered','synthetic-message-reference',repeat('a',64));
+  current_setting('ccp.test_delivery_attempt')::uuid,'delivered','synthetic-message-reference',encode(extensions.digest(convert_to('%PDF-1.7 synthetic invoice A','UTF8'),'sha256'),'hex'));
  IF result->>'state'<>'delivered' OR NOT EXISTS(SELECT 1 FROM public.invoices i WHERE i.teacher_id=t
   AND i.id=current_setting('ccp.test_delivery_invoice')::uuid AND i.document_status='sent' AND i.sent_at IS NOT NULL)
  THEN RAISE EXCEPTION 'VERIFIED_DELIVERY_NOT_RECORDED'; END IF;
@@ -384,7 +402,9 @@ BEGIN
  WHERE teacher_id=t AND id=g;
  IF public.ccp_coaching_portal_invoices(secret)<>'[]'::jsonb THEN RAISE EXCEPTION 'UNSENT_OR_COACH_ONLY_INVOICE_DISCLOSED'; END IF;
  PERFORM public.ccp_coaching_claim_invoice_delivery(t,claim,attempt);
- PERFORM public.ccp_coaching_resolve_invoice_delivery(t,claim,attempt,'delivered','synthetic-portal-message',repeat('b',64));
+ PERFORM public.ccp_coaching_stage_invoice_pdf(t,claim,attempt,
+  encode(convert_to('%PDF-1.7 synthetic invoice B','UTF8'),'base64'),encode(extensions.digest(convert_to('%PDF-1.7 synthetic invoice B','UTF8'),'sha256'),'hex'));
+ PERFORM public.ccp_coaching_resolve_invoice_delivery(t,claim,attempt,'delivered','synthetic-portal-message',encode(extensions.digest(convert_to('%PDF-1.7 synthetic invoice B','UTF8'),'sha256'),'hex'));
  result:=public.ccp_coaching_portal_invoices(secret);
  IF jsonb_array_length(result)<>1 OR result->0->>'id' IS DISTINCT FROM inv::text
  OR result->0->>'kind'<>'prepaid_purchase' OR (result->0->>'subtotalCents')::bigint<>4800
@@ -408,7 +428,7 @@ BEGIN
  END;
  result:=public.ccp_coaching_reconcile_verified_refund(t,cash,'acct_synthetic','pi_refund_fixture', 're_refund_fixture',1200,'USD',refund_at,
   pkg,allocation,1,4,'Synthetic reviewed provider refund',refund_request);
- IF result->'refund'->>'provider_refund_id'<>'re_refund_fixture' OR (result->>'replayed')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'PROVIDER_REFUND_NOT_RECORDED'; END IF;
+ IF (SELECT count(*) FROM public.financial_reversals WHERE teacher_id=t AND operation_request_id=refund_request AND effective_at=refund_at)<>3 OR result->'refund'->>'provider_refund_id'<>'re_refund_fixture' OR (result->>'replayed')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'PROVIDER_REFUND_NOT_RECORDED'; END IF;
  result:=public.ccp_coaching_reconcile_verified_refund(t,cash,'acct_synthetic','pi_refund_fixture','re_refund_fixture',1200,'USD',refund_at,
   pkg,allocation,1,4,'Synthetic reviewed provider refund',gen_random_uuid());
  IF (result->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'PROVIDER_REFUND_DUPLICATE'; END IF;
@@ -673,7 +693,8 @@ BEGIN
  SELECT r.render_payload,r.snapshot->>'renderHash' INTO approved,prior_hash
  FROM public.invoice_delivery_claims c JOIN public.invoice_document_revisions r ON r.teacher_id=c.teacher_id
   AND r.invoice_id=c.invoice_id AND r.revision=c.document_revision AND r.snapshot_hash=c.document_hash
- WHERE c.invoice_id=inv AND c.teacher_id=auth.uid() AND c.state='delivered' AND c.pdf_sha256=repeat('a',64);
+ WHERE c.invoice_id=inv AND c.teacher_id=auth.uid() AND c.state='delivered' AND c.pdf_sha256=encode(extensions.digest(convert_to('%PDF-1.7 synthetic invoice A','UTF8'),'sha256'),'hex')
+ AND decode(c.pdf_base64,'base64')=convert_to('%PDF-1.7 synthetic invoice A','UTF8');
  IF approved IS NULL OR approved->>'currencyExponent' IS DISTINCT FROM '2' OR approved ?| ARRAY['stripe_secret_key','ai_api_key','email'] THEN
   RAISE EXCEPTION 'ISSUED_RENDER_EVIDENCE_MISSING_OR_PRIVATE'; END IF;
  UPDATE public.teacher_settings SET business_name='Changed after issue',payment_instructions='Changed after issue' WHERE teacher_id=auth.uid();
@@ -719,6 +740,51 @@ BEGIN
  THEN RAISE EXCEPTION 'MULTI_CREDIT_RETURN_FAILED'; END IF;
 END;
 $multi_credit$;
+DO $dated_reversals$
+DECLARE t uuid:=auth.uid(); payer uuid:='00000000-0000-4000-8000-000000000004';
+ w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000071';
+ received timestamptz:=clock_timestamp()-interval '4 days'; effective timestamptz:=clock_timestamp()-interval '2 days';
+ r jsonb; cash uuid; pkg uuid; debt uuid; alloc uuid; req uuid:=gen_random_uuid(); group_req uuid:=gen_random_uuid();
+BEGIN
+ r:=public.ccp_coaching_record_receipt(payer,'USD',4000,received,'cash',NULL,NULL,'Synthetic dated receipt',gen_random_uuid(),true);
+ cash:=(r->'payment'->>'id')::uuid;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_finance('payment_refund',cash,100,'Synthetic missing date',gen_random_uuid(),true);
+  RAISE EXCEPTION 'UNDATED_MANUAL_REFUND_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_finance('payment_refund',cash,100,'Synthetic before receipt',gen_random_uuid(),true,received-interval '1 day');
+  RAISE EXCEPTION 'REFUND_BEFORE_RECEIPT_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%REFUND_PRECEDES_RECEIPT%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_finance('payment_refund',cash,100,'Synthetic future refund',gen_random_uuid(),true,clock_timestamp()+interval '1 day');
+  RAISE EXCEPTION 'FUTURE_REFUND_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+ r:=public.ccp_coaching_reverse_finance('payment_refund',cash,1000,'Synthetic backdated refund',req,true,effective);
+ IF (r->'reversal'->>'effective_at')::timestamptz IS DISTINCT FROM effective OR
+  (r->'reversal'->>'created_at')::timestamptz<=effective OR (r->'reversal'->>'operation_request_id')::uuid IS DISTINCT FROM req THEN
+  RAISE EXCEPTION 'REFUND_EFFECTIVE_DATE_NOT_PRESERVED'; END IF;
+ IF (public.ccp_coaching_reverse_finance('payment_refund',cash,1000,'Synthetic backdated refund',req,true,effective)->>'replayed')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'REFUND_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_finance('payment_refund',cash,1000,'Synthetic backdated refund',req,true,effective+interval '1 hour');
+  RAISE EXCEPTION 'CHANGED_REFUND_DATE_REPLAY_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN NULL;
+ END;
+ r:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',3,1,NULL,NULL,NULL,NULL,'USD',3000,current_date-4,current_date-4,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ pkg:=(r->'package'->>'id')::uuid;debt:=(r->'purchaseObligation'->>'id')::uuid;
+ r:=public.ccp_coaching_allocate_receipt(cash,debt,3000,gen_random_uuid(),true);
+ alloc:=(r->'allocation'->>'id')::uuid;
+ r:=public.ccp_coaching_record_package_refund(pkg,alloc,1,1000,3,'Synthetic dated package refund',group_req,true,effective);
+ IF (SELECT count(*) FROM public.financial_reversals WHERE teacher_id=t AND operation_request_id=group_req AND effective_at=effective)<>3
+ OR (public.ccp_coaching_credit_preview(pkg)->>'remainingQuantity')::int<>2 THEN
+  RAISE EXCEPTION 'PACKAGE_REFUND_GROUP_NOT_PRESERVED'; END IF;
+END;
+$dated_reversals$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

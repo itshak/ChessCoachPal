@@ -600,6 +600,8 @@ CREATE TABLE public.financial_reversals (
  request_id uuid NOT NULL,
  request_hash text NOT NULL CHECK(request_hash ~ '^[0-9a-f]{64}$'),
  reason text NOT NULL CHECK(length(btrim(reason)) BETWEEN 3 AND 1000),
+ effective_at timestamptz NOT NULL CHECK(isfinite(effective_at)),
+ operation_request_id uuid NOT NULL,
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  UNIQUE(id,teacher_id),
  UNIQUE(id,teacher_id,received_payment_id,kind),
@@ -611,6 +613,8 @@ CREATE TABLE public.financial_reversals (
    OR (kind='payment_refund' AND received_payment_id IS NOT NULL AND num_nonnulls(allocation_id,obligation_id)=0)
    OR (kind='obligation_correction' AND obligation_id IS NOT NULL AND num_nonnulls(allocation_id,received_payment_id)=0))
 );
+CREATE INDEX financial_reversals_owner_operation_idx ON public.financial_reversals(teacher_id,operation_request_id);
+CREATE INDEX financial_reversals_owner_effective_idx ON public.financial_reversals(teacher_id,effective_at);
 CREATE INDEX financial_reversals_owner_allocation_idx ON public.financial_reversals(teacher_id,allocation_id) WHERE allocation_id IS NOT NULL;
 CREATE INDEX financial_reversals_owner_payment_idx ON public.financial_reversals(teacher_id,received_payment_id) WHERE received_payment_id IS NOT NULL;
 CREATE INDEX financial_reversals_owner_obligation_idx ON public.financial_reversals(teacher_id,obligation_id) WHERE obligation_id IS NOT NULL;

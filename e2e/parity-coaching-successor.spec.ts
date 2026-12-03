@@ -1,8 +1,9 @@
-import {randomUUID,createHmac} from "node:crypto";
+import {randomUUID,createHmac,createHash} from "node:crypto";
 import {createServer} from "node:http";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {mailpitMessagesTo} from "./helpers/mailpit";
 
 // This exact suite runs against the successor installed on a disposable
 // GitHub runner. The protected predecessor E2E suite is not suppressed.
@@ -217,9 +218,15 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const allocation={paymentId,obligationId,amountMinor:2500,...key()};
   const applied=await mcp("receipt.allocate",allocation);
   expect(await web("receipt.allocate",allocation,201,"/api/finance-ledger/allocations")).toMatchObject({replayed:true,allocation:{id:applied.allocation.id}});
-  const correction={kind:"allocation_reversal",targetId:applied.allocation.id,amountMinor:500,reason:"Synthetic allocation correction",...key()};
-  expect(await web("finance.reverse",correction,201,"/api/finance-ledger/reversals")).toMatchObject({replayed:false});
-  expect(await mcp("finance.reverse",correction)).toMatchObject({replayed:true});
+  const correction={kind:"allocation_reversal",targetId:applied.allocation.id,amountMinor:500,reason:"Synthetic allocation correction",effectiveAt:receipt.receivedAt,...key()};
+  const reversal=await web("finance.reverse",correction,201,"/api/finance-ledger/reversals");
+  expect(reversal).toMatchObject({replayed:false});
+  expect(await mcp("finance.reverse",correction)).toMatchObject({...reversal,replayed:true});
+  const storedReversal=await admin.from("financial_reversals").select("effective_at,operation_request_id,created_at").eq("teacher_id",teacher.id).eq("id",reversal.reversal.id).single();
+  expect(storedReversal.error).toBeNull();
+  expect(new Date(storedReversal.data!.effective_at).toISOString()).toBe(correction.effectiveAt);
+  expect(storedReversal.data!.operation_request_id).toBe(correction.idempotencyKey);
+  expect(Date.parse(storedReversal.data!.created_at)).toBeGreaterThanOrEqual(Date.parse(correction.effectiveAt));
   for(const [operation,path,input] of [
    ["occurrence.post","obligations",approved],
    ["receipt.record","payments",receipt],
@@ -456,7 +463,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const checkouts=new Map<string,Checkout>(),keys=new Map<string,string>();
   const account="acct_successor_fixture",refundId="re_successor_fixture",intentId="pi_successor_fixture";
   let paid:Checkout|undefined,expiredCount=0;
-  const refundCreated=Math.floor(Date.now()/1000);
+  let refundCreated=0;
   const refund=()=>({id:refundId,object:"refund",status:"succeeded",amount:500,currency:"usd",payment_intent:intentId,created:refundCreated});
   const provider=createServer(async(req,res)=>{
    const respond=(body:unknown,status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(body));};
@@ -534,6 +541,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    expect(pdf.status()).toBe(200);expect((await pdf.body()).subarray(0,5).toString()).toBe("%PDF-");
    const remotePdf=await call("ccp_billing_invoice_pdf",{invoiceId,confirmed:true});
    expect(remotePdf.error).toBeUndefined();expect(Buffer.from(remotePdf.data.base64,"base64").subarray(0,5).toString()).toBe("%PDF-");
+   refundCreated=Math.ceil(Date.now()/1000);
    expect(await notify("refund.created",refund())).toMatchObject({reviewRequired:true});
    const reviewInput={paymentId:verifiedId,refundId};
    const refundPath="/api/finance-ledger/provider-refunds";
@@ -549,7 +557,52 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    expect((await call("ccp_coaching_reconcile_provider_refund",refundCommit)).data).toMatchObject({replayed:true});
    expect(await web("refund",{operation:"list",...refundList},200,refundPath)).toMatchObject({items:[{refundId,reconciled:true}]});
    expect((await web("invoice.preview",{invoiceId})).balance.outstanding).toBe(500);
+   const refundDate=new Date(refundCreated*1000).toISOString().slice(0,10);
+   const refundExportArgs={from:refundDate,to:refundDate};
+   const refundCsv=await page.request.get("/api/billing/export?"+new URLSearchParams(refundExportArgs));
+   expect(refundCsv.status()).toBe(200);
+   const refundExport=(await call("ccp_billing_payments_export",{...refundExportArgs,confirmed:true})).data;
+   expect(refundExport.csv).toBe(await refundCsv.text());
+   expect(refundExport.csv.split("\n").find((line:string)=>line.includes(",refund,"))).toContain(",500,USD,card,");
+
   }finally{await new Promise<void>(resolve=>{provider.close(()=>resolve());provider.closeAllConnections();});}
+  // A real SMTP delivery of a native invoice pins the exact original bytes.
+  // The provider is closed; this test never contacts any external transport.
+  const sendRecipient="successor-issued-"+randomUUID()+"@example.invalid",sendContact=randomUUID();
+  expect((await admin.from("contacts").insert({id:sendContact,teacher_id:teacher.id,display_name:"Synthetic invoice office",email:sendRecipient,kind:"organization",preferred_locale:"en"})).error).toBeNull();
+  expect((await admin.from("billing_accounts").update({contact_id:sendContact}).eq("teacher_id",teacher.id).eq("id",billingAccountId)).error).toBeNull();
+  const sendPath=invoicePath+"/send";
+  const sendPreviewResponse=await page.request.get(sendPath+"?includeRecipients=true");
+  expect(sendPreviewResponse.status(),await sendPreviewResponse.text()).toBe(200);
+  const sendPreview=await sendPreviewResponse.json();
+  const sendModelPreview=await call("ccp_billing_invoice_send_preview",{invoiceId,includeRecipients:true,confirmed:true});
+  expect(sendModelPreview.data).toEqual(sendPreview);
+  const sendApproval={approvalDigest:sendPreview.approvalDigest,idempotencyKey:randomUUID(),confirmed:true,confirmedEmail:true};
+  const [siteSend,modelSend]=await Promise.all([page.request.post(sendPath,{headers:{origin},data:sendApproval}),call("ccp_billing_invoice_send",{invoiceId,...sendApproval,idempotencyKey:randomUUID()})]);
+  expect(Number(siteSend.status()===200)+Number(modelSend.error===undefined)).toBe(1);
+  await expect.poll(async()=> (await mailpitMessagesTo(request,sendRecipient)).length,{timeout:10000}).toBe(1);
+  const storedPdf=await admin.from("invoice_delivery_claims").select("pdf_sha256,pdf_base64,document_hash,state").eq("teacher_id",teacher.id).eq("invoice_id",invoiceId).eq("state","delivered").single();
+  expect(storedPdf.error).toBeNull();
+  const originalBytes=Buffer.from(storedPdf.data!.pdf_base64,"base64");
+  expect(createHash("sha256").update(originalBytes).digest("hex")).toBe(storedPdf.data!.pdf_sha256);
+  const originalResponse=await page.request.get(invoicePath+"/pdf");
+  expect(originalResponse.status()).toBe(200);
+  expect((await originalResponse.body()).equals(originalBytes)).toBe(true);
+  // Later receipt and settings changes affect balance, not the issued PDF.
+  const afterIssue=await web("invoice.preview",{invoiceId});
+  expect(afterIssue).toMatchObject({status:"sent",balance:{outstanding:500}});
+  const remainingPayment={...manual,expectedHash:afterIssue.previewHash,amountMinor:500,receivedAt:new Date().toISOString(),allocations:[{lineId:afterIssue.items[0].lineId,amountMinor:500}],...key()};
+  await web("invoice.recordPayment",{invoiceId,...remainingPayment});
+  expect((await web("invoice.preview",{invoiceId})).balance.outstanding).toBe(0);
+  expect((await page.request.put("/api/settings/policy",{headers:{origin},data:{businessName:"Synthetic changed issuer",paymentInstructions:"Changed after issue"}})).status()).toBe(200);
+  expect((await admin.from("billing_accounts").update({display_name:"Changed payer name"}).eq("teacher_id",teacher.id).eq("id",billingAccountId)).error).toBeNull();
+  const historical=await page.request.get(invoicePath+"/pdf");
+  expect(historical.status()).toBe(200);expect((await historical.body()).equals(originalBytes)).toBe(true);
+  const archivedModel=await call("ccp_billing_invoice_pdf",{invoiceId,confirmed:true});
+  expect(archivedModel.error).toBeUndefined();expect(Buffer.from(archivedModel.data.base64,"base64").equals(originalBytes)).toBe(true);
+  expect((await otherPage.request.get(invoicePath+"/pdf")).status()).toBe(404);
+  expect((await foreign("ccp_billing_invoice_pdf",{invoiceId,confirmed:true})).error?.code).toBe("NOT_FOUND");
+  expect((await mailpitMessagesTo(request,sendRecipient)).length).toBe(1);
   await readonlyContext.close();
  }finally{await otherContext.close();}
  // The disposable stack is destroyed after this test, including test users.

@@ -97,7 +97,7 @@ export async function teacherPaymentsExport(db:Db,teacherId:string,opts:{from?:s
   for(let offset=0;;offset+=500){
    if(offset>100000)throw failure(413,"EXPORT_TOO_LARGE","Use a narrower accounting date range");
    if(event==="receipt"){
-    let q=db.from("received_payments").select("id,received_at,billing_account_id,amount_cents,currency,method,method_label,provenance,external_reference,note,billing_accounts(display_name)")
+    let q=db.from("received_payments").select("id,received_at,created_at,billing_account_id,amount_cents,currency,method,method_label,provenance,external_reference,note,billing_accounts(display_name)")
      .eq("teacher_id",teacherId).order("received_at").order("id").range(offset,offset+499);
     if(opts.from)q=q.gte("received_at",opts.from+"T00:00:00Z");
     if(end)q=q.lt("received_at",end);
@@ -105,14 +105,14 @@ export async function teacherPaymentsExport(db:Db,teacherId:string,opts:{from?:s
     if(error)throw failure(503,"EXPORT_UNAVAILABLE","Unable to export receipts");
     for(const p of data??[]){
      const payer=oneToOne(p.billing_accounts as {display_name:string}|{display_name:string}[]|null);
-     records.push({at:p.received_at,id:p.id,cells:[p.received_at,"receipt",p.id,p.id,p.billing_account_id,payer?.display_name??"",p.amount_cents,p.currency,p.method,p.method_label,p.provenance,p.external_reference,p.note]});
+     records.push({at:p.received_at,id:p.id,cells:[p.received_at,"receipt",p.id,p.id,p.billing_account_id,payer?.display_name??"",p.amount_cents,p.currency,p.method,p.method_label,p.provenance,p.external_reference,p.note,p.created_at]});
     }
     if((data?.length??0)<500)break;
    }else{
-    let q=db.from("financial_reversals").select("id,created_at,amount_cents,reason,received_payment_id")
-     .eq("teacher_id",teacherId).eq("kind","payment_refund").order("created_at").order("id").range(offset,offset+499);
-    if(opts.from)q=q.gte("created_at",opts.from+"T00:00:00Z");
-    if(end)q=q.lt("created_at",end);
+    let q=db.from("financial_reversals").select("id,effective_at,created_at,amount_cents,reason,received_payment_id")
+     .eq("teacher_id",teacherId).eq("kind","payment_refund").order("effective_at").order("id").range(offset,offset+499);
+    if(opts.from)q=q.gte("effective_at",opts.from+"T00:00:00Z");
+    if(end)q=q.lt("effective_at",end);
     const {data,error}=await q;
     if(error)throw failure(503,"EXPORT_UNAVAILABLE","Unable to export refund evidence");
     const ids=[...new Set((data??[]).map(r=>r.received_payment_id as string))];
@@ -124,14 +124,14 @@ export async function teacherPaymentsExport(db:Db,teacherId:string,opts:{from?:s
      if(!p)throw failure(503,"EXPORT_UNAVAILABLE","Missing refund source");
      const payer=oneToOne(p.billing_accounts as {display_name:string}|{display_name:string}[]|null);
      // Positive magnitude plus explicit event kind avoids misleading sign or
-     // spreadsheet formula execution. created_at is record time, not inferred refund time.
-     records.push({at:r.created_at,id:r.id,cells:[r.created_at,"refund_recorded",r.id,r.received_payment_id,p.billing_account_id,payer?.display_name??"",r.amount_cents,p.currency,p.method,p.method_label,p.provenance,"",r.reason]});
+     // spreadsheet formula execution. Economic time is separate from record time.
+     records.push({at:r.effective_at,id:r.id,cells:[r.effective_at,"refund",r.id,r.received_payment_id,p.billing_account_id,payer?.display_name??"",r.amount_cents,p.currency,p.method,p.method_label,p.provenance,"",r.reason,r.created_at]});
     }
     if((data?.length??0)<500)break;
    }
   }
  }
  records.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||a.id.localeCompare(b.id));
- const header="event_at,event_kind,event_id,receipt_id,billing_account_id,billing_account,amount_minor,currency,method,method_label,receipt_provenance,external_reference,note";
+ const header="event_at,event_kind,event_id,receipt_id,billing_account_id,billing_account,amount_minor,currency,method,method_label,receipt_provenance,external_reference,note,recorded_at";
  return {csv:[header,...records.map(r=>r.cells.map(csvValue).join(","))].join("\n")+"\n",rowCount:records.length};
 }

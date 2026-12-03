@@ -50,6 +50,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const [receivedAt,setReceivedAt]=useState(""),[paymentId,setPaymentId]=useState(initialRefund?.paymentId??""),[obligationId,setObligationId]=useState("");
  const [refundId,setRefundId]=useState(initialRefund?.refundId??""),[refundReview,setRefundReview]=useState<RefundReview|null>(null),[refundPackage,setRefundPackage]=useState(false),[refundPackageId,setRefundPackageId]=useState(""),[refundAllocationId,setRefundAllocationId]=useState(""),[refundQuantity,setRefundQuantity]=useState(""),[refundBalance,setRefundBalance]=useState("");
  const [refundList,setRefundList]=useState<RefundList|null>(null);
+ const [effectiveAt,setEffectiveAt]=useState("");
  const [kind,setKind]=useState("allocation_reversal"),[targetId,setTargetId]=useState(""),[reason,setReason]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [review,setReview]=useState<{key:string;preview:Preview}|null>(null);
@@ -127,7 +128,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     const payload=action==="payment"?{billingAccountId:accountId,currency,amountMinor:amount,
       receivedAt:new Date(receivedAt).toISOString(),method,methodLabel:methodLabel.trim()||null,reference:reference.trim()||null,note}
      :action==="allocate"?{paymentId,obligationId,amountMinor:amount}
-     :{kind,targetId,amountMinor:amount,reason:reason.trim()};
+     :{kind,targetId,amountMinor:amount,reason:reason.trim(),effectiveAt:effectiveAt?new Date(effectiveAt).toISOString():null};
     if(!(await confirmAction({message:t("confirm")})))return;
     await post("/api/finance-ledger/"+endpoint,{...payload,idempotencyKey:requestKey({action,payload}),confirmed:true});
    }
@@ -232,6 +233,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     <label className="block text-sm">{t("reason")}<ArkTextarea className={field} required minLength={8} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label></div>}
    </>}
    {action==="reverse"&&<>
+    <label className="block text-sm">{t("effectiveAt")}<ArkInput required={kind==="payment_refund"} type="datetime-local" className={field} value={effectiveAt} onChange={e=>setEffectiveAt(e.target.value)}/></label>
     <label className="block text-sm">{t("kind")}<ArkSelect className={field} value={kind} onChange={e=>{setKind(e.target.value);setTargetId("");}}><option value="allocation_reversal">{t("allocationReversal")}</option><option value="payment_refund">{t("refund")}</option><option value="obligation_correction">{t("correction")}</option></ArkSelect></label>
     <label className="block text-sm">{t("target")}<ArkSelect required className={field} value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">{t("select")}</option>{targets.map(x=><option key={x.id} value={x.id}>{x.id.slice(0,8)} · {x.amount_cents}</option>)}</ArkSelect></label>
     <label className="block text-sm">{t("reason")}<ArkTextarea required minLength={8} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>

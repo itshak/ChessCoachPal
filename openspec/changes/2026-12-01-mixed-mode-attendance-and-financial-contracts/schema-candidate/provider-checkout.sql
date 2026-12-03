@@ -207,7 +207,7 @@ ALTER TABLE public.financial_reversals ADD COLUMN provider_refund_id text,
   OR (num_nonnulls(provider_refund_id,provider_refund_account,provider_refunded_at)=3
    AND kind='payment_refund' AND provider_refund_id ~ '^re_[A-Za-z0-9_]+$' AND length(provider_refund_id)<=240
    AND provider_refund_account ~ '^acct_[A-Za-z0-9_]+$' AND length(provider_refund_account)<=240
-   AND isfinite(provider_refunded_at)));
+   AND isfinite(provider_refunded_at) AND effective_at=provider_refunded_at));
 CREATE UNIQUE INDEX coaching_provider_refund_once ON public.financial_reversals(teacher_id,provider_refund_account,provider_refund_id)
  WHERE provider_refund_id IS NOT NULL;
 
@@ -259,15 +259,15 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'EXACT_PACKAGE_FUNDING_REQUIRED' USING ERRCODE='23514'; END IF;
   IF (SELECT quantity_remaining FROM public.ccp_coaching_credit_balance(p_teacher,pkg.id)) IS DISTINCT FROM p_expected_balance THEN
    RAISE EXCEPTION 'STALE_CREDIT_BALANCE' USING ERRCODE='23514'; END IF;
-  INSERT INTO public.financial_reversals(teacher_id,kind,allocation_id,amount_cents,request_id,request_hash,reason)
-   VALUES(p_teacher,'allocation_reversal',alloc.id,p_amount,gen_random_uuid(),h,p_reason) RETURNING id INTO unalloc;
-  INSERT INTO public.financial_reversals(teacher_id,kind,obligation_id,amount_cents,request_id,request_hash,reason)
-   VALUES(p_teacher,'obligation_correction',pkg.purchase_obligation_id,p_amount,gen_random_uuid(),h,p_reason) RETURNING id INTO correction;
+  INSERT INTO public.financial_reversals(teacher_id,kind,allocation_id,amount_cents,request_id,request_hash,reason,effective_at,operation_request_id)
+   VALUES(p_teacher,'allocation_reversal',alloc.id,p_amount,gen_random_uuid(),h,p_reason,p_refunded_at,p_request) RETURNING id INTO unalloc;
+  INSERT INTO public.financial_reversals(teacher_id,kind,obligation_id,amount_cents,request_id,request_hash,reason,effective_at,operation_request_id)
+   VALUES(p_teacher,'obligation_correction',pkg.purchase_obligation_id,p_amount,gen_random_uuid(),h,p_reason,p_refunded_at,p_request) RETURNING id INTO correction;
  END IF;
  -- The normal reversal guard rejects a refund against still-allocated cash.
  INSERT INTO public.financial_reversals(teacher_id,kind,received_payment_id,amount_cents,request_id,request_hash,reason,
-  provider_refund_id,provider_refund_account,provider_refunded_at)
- VALUES(p_teacher,'payment_refund',cash.id,p_amount,p_request,h,p_reason,p_refund,p_provider_account,p_refunded_at) RETURNING * INTO refund;
+  provider_refund_id,provider_refund_account,provider_refunded_at,effective_at,operation_request_id)
+ VALUES(p_teacher,'payment_refund',cash.id,p_amount,p_request,h,p_reason,p_refund,p_provider_account,p_refunded_at,p_refunded_at,p_request) RETURNING * INTO refund;
  IF p_package IS NOT NULL THEN
   INSERT INTO public.credit_adjustment_events(teacher_id,student_id,package_id,unit_kind,currency,kind,quantity_delta,
    purchase_obligation_id,funding_allocation_id,source_payment_id,refund_reversal_id,approved_request_id,approval_reason,evidence)
