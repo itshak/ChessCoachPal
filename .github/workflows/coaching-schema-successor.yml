@@ -1,0 +1,48 @@
+name: Coaching schema successor (disposable)
+on:
+  push:
+    branches: [implementation/2026-12-02-coaching-schema-successor]
+  pull_request:
+    paths:
+      - 'openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/**'
+      - '.github/workflows/coaching-schema-successor.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: coaching-successor-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fresh-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "true"
+      CCP_SYNTHETIC_SCHEMA: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Verify deterministic source assembly
+        run: |
+          set -euo pipefail
+          candidate=openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate
+          python -m pip install -r "$candidate/source-assembly-requirements.txt"
+          python "$candidate/assemble_successor.py" --draft
+          git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
+      - name: Install inactive successor in isolated fresh Supabase
+        run: |
+          bash scripts/verify-coaching-successor-candidate.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coaching-successor-evidence
+          path: ${{ runner.temp }}/coaching-successor-evidence/
+          if-no-files-found: warn

@@ -1,0 +1,266 @@
+-- All fixtures are synthetic, isolated and rolled back. Do not use live data.
+BEGIN;
+DO $catalog$
+DECLARE name text;
+BEGIN
+ IF to_regclass('public.payments') IS NOT NULL THEN RAISE EXCEPTION 'LEGACY_PAYMENT_AUTHORITY'; END IF;
+ FOREACH name IN ARRAY ARRAY['lesson_slots','teaching_sessions','session_participants','session_attendance',
+ 'compensation_agreements','compensation_agreement_versions','financial_obligations','received_payments',
+ 'payment_allocations','financial_reversals','credit_packages','credit_entitlement_lots','credit_redemptions',
+ 'invoices','invoice_items','invoice_draft_sources','invoice_delivery_claims','session_financial_terms_snapshots'] LOOP
+  IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=to_regclass('public.'||name) AND relrowsecurity)
+   OR NOT has_table_privilege('authenticated','public.'||name,'SELECT')
+   OR has_table_privilege('authenticated','public.'||name,'INSERT,UPDATE,DELETE,TRUNCATE')
+   OR has_table_privilege('anon','public.'||name,'SELECT,INSERT,UPDATE,DELETE') THEN
+   RAISE EXCEPTION 'UNSAFE_OR_MISSING_RELATION: %',name;
+  END IF;
+ END LOOP;
+END;
+$catalog$;
+INSERT INTO auth.users(id,email,aud,role,raw_app_meta_data,raw_user_meta_data)
+ VALUES ('00000000-0000-4000-8000-000000000001','successor-ci@example.test','authenticated','authenticated','{}','{}');
+INSERT INTO public.teachers(id,email,display_name)
+ VALUES ('00000000-0000-4000-8000-000000000001','successor-ci@example.test','Synthetic coach');
+INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
+ VALUES ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','Synthetic venue','UTC','USD');
+INSERT INTO public.students(id,teacher_id,name)
+ VALUES ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000001','Synthetic learner');
+INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+ VALUES ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',current_date-30,'manual');
+INSERT INTO public.contacts(id,teacher_id,display_name,email,kind)
+ VALUES ('00000000-0000-4000-8000-000000000005','00000000-0000-4000-8000-000000000001','Synthetic office','office@example.test','organization');
+INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind,contact_id)
+ VALUES ('00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000001','Synthetic payer','organization','00000000-0000-4000-8000-000000000005');
+-- Two independent teachers, each with parent-owned child records.
+INSERT INTO auth.users(id,email,aud,role,raw_app_meta_data,raw_user_meta_data)
+ VALUES ('00000000-0000-4000-8000-000000000099','other-ci@example.test','authenticated','authenticated','{}','{}');
+INSERT INTO public.teachers(id,email,display_name)
+ VALUES ('00000000-0000-4000-8000-000000000099','other-ci@example.test','Other synthetic coach');
+INSERT INTO public.students(id,teacher_id,name)
+ VALUES ('00000000-0000-4000-8000-000000000098','00000000-0000-4000-8000-000000000099','Other learner');
+INSERT INTO public.events(id,teacher_id,title,starts_at)
+ VALUES ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000001','Own event',now()),
+ ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000099','Other event',now());
+INSERT INTO public.event_students(id,event_id,student_id)
+ VALUES ('00000000-0000-4000-8000-000000000013','00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000003'),
+ ('00000000-0000-4000-8000-000000000014','00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000098');
+INSERT INTO public.skill_dimensions(id,teacher_id,name)
+ VALUES ('00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000001','Synthetic own dimension'),
+ ('00000000-0000-4000-8000-000000000016','00000000-0000-4000-8000-000000000099','Synthetic other dimension');
+INSERT INTO public.skill_assessments(id,dimension_id,student_id,rating,assessed_on)
+ VALUES ('00000000-0000-4000-8000-000000000017','00000000-0000-4000-8000-000000000015','00000000-0000-4000-8000-000000000003',3,current_date),
+ ('00000000-0000-4000-8000-000000000018','00000000-0000-4000-8000-000000000016','00000000-0000-4000-8000-000000000098',4,current_date);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $behavior$
+DECLARE
+ t uuid:=auth.uid();
+ w uuid:='00000000-0000-4000-8000-000000000002';
+ st uuid:='00000000-0000-4000-8000-000000000003';
+ payer uuid:='00000000-0000-4000-8000-000000000004';
+ req uuid:=gen_random_uuid();
+ ctx jsonb; result jsonb; replay jsonb; v_session_id uuid; v_payment_id uuid;
+ v_package_id uuid; v_obligation_id uuid; v_invoice_id uuid; v_line_id uuid;
+ recipe jsonb; payment_selection jsonb;
+ starts timestamptz:=clock_timestamp()-interval '2 days';
+ observed timestamptz:=clock_timestamp()-interval '3 days';
+BEGIN
+ result:=public.ccp_coaching_save_defaults('workplace',w,1,
+  ROW('online','video','Synthetic video',NULL,NULL,NULL)::public.coaching_location,'specified',60,req,true);
+ IF (result->>'revision')::int<>2 THEN RAISE EXCEPTION 'DEFAULT_REVISION_WRONG'; END IF;
+ replay:=public.ccp_coaching_save_defaults('workplace',w,1,
+  ROW('online','video','Synthetic video',NULL,NULL,NULL)::public.coaching_location,'specified',60,req,true);
+ IF (replay->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'DEFAULT_REPLAY_FAILED'; END IF;
+ ctx:=public.ccp_coaching_preview_context(w,st,NULL,NULL,current_date,NULL,'inherit',NULL);
+ IF (ctx->>'duration_minutes')::int<>60 OR ctx->'location'->>'kind'<>'online' THEN
+  RAISE EXCEPTION 'DEFAULT_RESOLUTION_FAILED: %',ctx; END IF;
+ req:=gen_random_uuid();
+ result:=public.ccp_coaching_create_session(w,st,NULL,NULL,starts,'Synthetic private lesson',NULL,'inherit',NULL,req,true);
+ v_session_id:=(result->'session'->>'id')::uuid;
+ IF (result->'session'->>'duration_minutes')::int<>60 OR
+  NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.session_id=v_session_id AND sp.student_id=st)
+ THEN RAISE EXCEPTION 'SESSION_OR_ROSTER_FAILED'; END IF;
+ replay:=public.ccp_coaching_create_session(w,st,NULL,NULL,starts,'Synthetic private lesson',NULL,'inherit',NULL,req,true);
+ IF (replay->>'replayed')::boolean IS DISTINCT FROM true OR replay->'session'->>'id'<>v_session_id::text THEN
+  RAISE EXCEPTION 'SESSION_REPLAY_FAILED'; END IF;
+ result:=public.ccp_coaching_commit_lesson_observations(v_session_id,(result->'session'->>'updated_at')::timestamptz,
+  jsonb_build_object('status','completed','actualStart',starts,'actualStartOrigin','teacher_observed',
+   'actualDuration',55,'actualDurationOrigin','teacher_observed'),
+  jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','present','note','',
+   'actualMode','video','deliveryOrigin','teacher_observed','attendedMinutes',50,'durationOrigin','teacher_observed')),
+  gen_random_uuid(),true);
+ IF result->'session'->>'status'<>'completed' OR
+  (result->'attendance'->0->>'actual_attended_minutes')::int<>50 THEN RAISE EXCEPTION 'OBSERVATION_FAILED'; END IF;
+ IF (SELECT count(*) FROM public.session_financial_terms_snapshots s WHERE s.session_id=v_session_id)<>2 THEN
+  RAISE EXCEPTION 'CLOSE_TIME_TERMS_NOT_CAPTURED'; END IF;
+ result:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',
+  4,1,NULL,NULL,NULL,NULL,'USD',4000,current_date,current_date,NULL,NULL,
+  false,false,false,false,false,gen_random_uuid(),true);
+ v_package_id:=(result->'package'->>'id')::uuid;
+ v_obligation_id:=(result->'purchaseObligation'->>'id')::uuid;
+ IF (result->'balance'->>'spendable_quantity')::bigint<>0 THEN RAISE EXCEPTION 'UNFUNDED_CREDIT_SPENDABLE'; END IF;
+ req:=gen_random_uuid();
+ result:=public.ccp_coaching_record_receipt(payer,'USD',4000,observed,'bank_transfer',NULL,NULL,'Synthetic receipt',req,true);
+ v_payment_id:=(result->'payment'->>'id')::uuid;
+ replay:=public.ccp_coaching_record_receipt(payer,'USD',4000,observed,'bank_transfer',NULL,NULL,'Synthetic receipt',req,true);
+ IF (replay->>'replayed')::boolean IS DISTINCT FROM true OR replay->'payment'->>'id'<>v_payment_id::text THEN
+  RAISE EXCEPTION 'RECEIPT_REPLAY_FAILED'; END IF;
+ PERFORM public.ccp_coaching_allocate_receipt(v_payment_id,v_obligation_id,4000,gen_random_uuid(),true);
+ result:=public.ccp_coaching_credit_preview(v_package_id);
+ IF (result->>'remainingQuantity')::bigint<>4 OR (result->>'fundedQuantity')::bigint<>4
+  OR (result->>'fullyFunded')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'FUNDED_PACKAGE_WRONG: %',result; END IF;
+ result:=public.ccp_coaching_obligation_read(w,current_date,current_date,'USD',payer);
+ IF (result->'totals'->>'grossPostedMinor')::bigint<>4000 OR
+  (result->'totals'->>'netAllocatedMinor')::bigint<>4000 OR
+  (result->'totals'->>'outstandingMinor')::bigint<>0 THEN RAISE EXCEPTION 'LEDGER_TOTALS_WRONG: %',result; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_allocate_receipt(v_payment_id,v_obligation_id,1,gen_random_uuid(),true);
+  RAISE EXCEPTION 'OVERALLOCATION_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ -- An unposted source preview is not a debt. The first approved partial
+ -- payment must post and allocate in one transaction, leaving the draft private.
+ result:=public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,NULL,NULL,NULL,
+  'coach_earning','coach_counterparty',payer,'USD','coach_compensation',current_date-30,NULL,NULL,NULL,
+  '',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','per_session','role','standalone','eligibility','all_qualifying',
+   'amountMinor',6000,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ ctx:=public.ccp_coaching_preview_terms_review(v_session_id,NULL,'coach_earning');
+ PERFORM public.ccp_coaching_commit_terms_review(v_session_id,NULL,'coach_earning',ctx->>'previewHash',
+  'Synthetic explicit terms review',gen_random_uuid(),true);
+ recipe:=jsonb_build_object('kind','occurrence','sessionId',v_session_id,'studentId',NULL,'role','coach_earning','selectedExtras','[]'::jsonb);
+ ctx:=public.ccp_coaching_preview_invoice_source(recipe);
+ IF (ctx->>'amountMinor')::bigint<>6000 THEN RAISE EXCEPTION 'SOURCE_PREVIEW_AMOUNT_WRONG'; END IF;
+ result:=public.ccp_coaching_save_invoice_draft(NULL,NULL,payer,'USD',current_date-3,current_date,
+  ARRAY[]::uuid[],jsonb_build_array(jsonb_build_object('recipe',recipe,'previewHash',ctx->>'previewHash')),
+  'Synthetic pending draft',gen_random_uuid(),true);
+ v_invoice_id:=(result->>'invoiceId')::uuid;
+ v_line_id:=(result->'pendingSources'->0->>'lineId')::uuid;
+ IF result->>'status'<>'draft' OR (result->>'previewTotalMinor')::bigint<>6000
+  OR (result->'balance'->>'net_due')::bigint<>0
+  OR EXISTS(SELECT 1 FROM public.financial_obligations WHERE session_id=v_session_id) THEN RAISE EXCEPTION 'SAVED_DRAFT_CREATED_DEBT'; END IF;
+ ctx:=public.ccp_coaching_preview_invoice(v_invoice_id);
+ req:=gen_random_uuid();
+ payment_selection:=jsonb_build_array(jsonb_build_object('lineId',v_line_id,'amountMinor',2500));
+ result:=public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',2500,observed,
+  'bank_transfer',NULL,NULL,'Synthetic partial payment',payment_selection,req,true);
+ IF result->'invoice'->>'status'<>'draft' OR result->'invoice'->>'sentAt' IS NOT NULL
+  OR (result->'invoice'->'balance'->>'net_due')::bigint<>6000
+  OR (result->'invoice'->'balance'->>'net_allocated')::bigint<>2500
+  OR (result->'invoice'->'balance'->>'outstanding')::bigint<>3500
+  OR jsonb_array_length(result->'invoice'->'pendingSources')<>0
+  OR (SELECT count(*) FROM public.financial_obligations WHERE session_id=v_session_id)<>1 THEN
+  RAISE EXCEPTION 'INVOICE_PAYMENT_PROMOTION_FAILED: %',result; END IF;
+ replay:=public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',2500,observed,
+  'bank_transfer',NULL,NULL,'Synthetic partial payment',payment_selection,req,true);
+ IF (replay->>'replayed')::boolean IS DISTINCT FROM true OR replay->'payment'->>'id'<>result->'payment'->>'id' THEN
+  RAISE EXCEPTION 'INVOICE_PAYMENT_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',2500,observed,
+   'bank_transfer',NULL,NULL,'Synthetic stale preview',payment_selection,gen_random_uuid(),true);
+  RAISE EXCEPTION 'STALE_INVOICE_PAYMENT_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ ctx:=public.ccp_coaching_preview_invoice(v_invoice_id);
+ v_line_id:=(ctx->'items'->0->>'lineId')::uuid;
+ BEGIN
+  PERFORM public.ccp_coaching_save_invoice_draft(v_invoice_id,ctx->>'previewHash',payer,'USD',current_date-3,current_date,
+   ARRAY[v_obligation_id], '[]'::jsonb,'Would discard paid line',gen_random_uuid(),true);
+  RAISE EXCEPTION 'PAID_FLOOR_BYPASSED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ result:=public.ccp_coaching_record_invoice_payment(v_invoice_id,ctx->>'previewHash',3500,observed,
+  'bank_transfer',NULL,NULL,'Synthetic final payment',jsonb_build_array(jsonb_build_object('lineId',v_line_id,'amountMinor',3500)),gen_random_uuid(),true);
+ IF result->'invoice'->>'status'<>'draft' OR result->'invoice'->>'sentAt' IS NOT NULL
+  OR (result->'invoice'->'balance'->>'settled')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'PAID_UNSENT_PRIVACY_FAILED'; END IF;
+ ctx:=public.ccp_coaching_preview_invoice(v_invoice_id);
+ result:=public.ccp_coaching_issue_invoice(v_invoice_id,ctx->>'previewHash',gen_random_uuid(),true);
+ IF result->>'deliveryState'<>'approved' OR result->'invoice'->>'status'<>'draft' OR result->'invoice'->>'sentAt' IS NOT NULL
+  THEN RAISE EXCEPTION 'APPROVAL_EXPOSED_UNSENT_DRAFT'; END IF;
+ PERFORM set_config('ccp.test_delivery_claim',result->>'deliveryClaimId',true);
+ PERFORM set_config('ccp.test_delivery_invoice',v_invoice_id::text,true);
+ BEGIN
+  PERFORM public.ccp_coaching_claim_invoice_delivery(t,(result->>'deliveryClaimId')::uuid,gen_random_uuid());
+  RAISE EXCEPTION 'UNTRUSTED_DELIVERY_CLAIM_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
+ IF EXISTS(SELECT 1 FROM public.received_payments WHERE id=v_payment_id) THEN RAISE EXCEPTION 'CROSS_OWNER_READ'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_credit_preview(v_package_id);
+  RAISE EXCEPTION 'CROSS_OWNER_CREDIT_READ';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ PERFORM set_config('request.jwt.claim.sub',t::text,true);
+END;
+$behavior$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $claim$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; attempt uuid:=gen_random_uuid(); result jsonb;
+BEGIN
+ result:=public.ccp_coaching_claim_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,attempt);
+ IF result->'recipient'->>'email'<>'office@example.test' OR (result->'balance'->>'outstanding')::bigint<>0 THEN
+  RAISE EXCEPTION 'DELIVERY_CLAIM_RECIPIENT_OR_BALANCE_WRONG'; END IF;
+ PERFORM set_config('ccp.test_delivery_attempt',attempt::text,true);
+ PERFORM public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,attempt,'uncertain',NULL);
+END;
+$claim$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $fence$
+DECLARE inv uuid:=current_setting('ccp.test_delivery_invoice')::uuid; snap jsonb; obs uuid[];
+BEGIN
+ snap:=public.ccp_coaching_preview_invoice(inv);
+ SELECT array_agg(i.obligation_id) INTO obs FROM public.invoice_items i WHERE i.invoice_id=inv AND i.released_at IS NULL;
+ BEGIN
+  PERFORM public.ccp_coaching_save_invoice_draft(inv,snap->>'previewHash',(snap->>'accountId')::uuid,snap->>'currency',
+   (snap->>'periodStart')::date,(snap->>'periodEnd')::date,obs,'[]'::jsonb,'Blocked while delivery uncertain',gen_random_uuid(),true);
+  RAISE EXCEPTION 'UNRESOLVED_DELIVERY_NOT_FENCED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%INVOICE_DELIVERY_RECONCILIATION_REQUIRED%' THEN RAISE; END IF;
+ END;
+END;
+$fence$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $resolve$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; result jsonb;
+BEGIN
+ result:=public.ccp_coaching_resolve_invoice_delivery(t,current_setting('ccp.test_delivery_claim')::uuid,
+  current_setting('ccp.test_delivery_attempt')::uuid,'delivered','synthetic-message-reference');
+ IF result->>'state'<>'delivered' OR NOT EXISTS(SELECT 1 FROM public.invoices i WHERE i.teacher_id=t
+  AND i.id=current_setting('ccp.test_delivery_invoice')::uuid AND i.document_status='sent' AND i.sent_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'VERIFIED_DELIVERY_NOT_RECORDED'; END IF;
+END;
+$resolve$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $export$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
+BEGIN
+ b:=public.ccp_successor_teacher_backup_export(t);
+ IF jsonb_array_length(b->'tables'->'event_students')<>1
+  OR b->'tables'->'event_students'->0->>'id'<>'00000000-0000-4000-8000-000000000013'
+  OR jsonb_array_length(b->'tables'->'skill_assessments')<>1
+  OR b->'tables'->'skill_assessments'->0->>'id'<>'00000000-0000-4000-8000-000000000017'
+ THEN RAISE EXCEPTION 'PARENT_OWNED_BACKUP_SCOPE_FAILED'; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(b->'tables'->'teacher_settings') r
+  WHERE r ?| ARRAY['stripe_secret_key','stripe_publishable_key','stripe_webhook_secret','ai_api_key'])
+ THEN RAISE EXCEPTION 'BACKUP_EXPOSED_SETTINGS_SECRETS'; END IF;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_export('00000000-0000-4000-8000-000000000099');
+  RAISE EXCEPTION 'FOREIGN_BACKUP_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END;
+$export$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+ROLLBACK;
+SELECT 'COACHING_SUCCESSOR_TARGETED_ACCEPTANCE_OK';

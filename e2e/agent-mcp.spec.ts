@@ -1336,6 +1336,8 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   expect(acctIError).toBeNull();
   const {error:acctPError}=await admin.from("payments").insert({
     invoice_id:acctInvoice!.id,amount_cents:2500,method:"manual",note:"=2+2",
+    // The export filters payment recording time, not the invoice period.
+    recorded_at:"2026-11-15T12:00:00.000Z",
   });
   expect(acctPError).toBeNull();
   const websiteBill=await page.request.get("/api/billing/invoices/"+acctInvoice!.id);

@@ -1,0 +1,226 @@
+-- Construction input for the single clean baseline. All amounts are
+-- integer currency minor units. Preview and commit share the same evaluator;
+-- no posted amount is accepted merely because a caller supplies it.
+-- Assemble after teaching-writers.sql.
+
+CREATE FUNCTION public.ccp_coaching_billable_attendance(
+ p_terms public.compensation_agreement_versions,p_attendance public.session_attendance,
+ p_session public.teaching_sessions
+) RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $billable$
+ SELECT coalesce((p_attendance).status_origin='teacher_observed'
+   AND ((p_session).makeup_for_session_id IS NULL OR (p_terms).bill_makeup)
+   AND CASE (p_attendance).status
+    WHEN 'present' THEN (p_session).status='completed' AND (p_terms).bill_attended
+    WHEN 'late' THEN (p_session).status='completed' AND (p_terms).bill_attended
+    WHEN 'absent' THEN (p_terms).bill_no_show
+    WHEN 'student_cancelled' THEN
+     (p_attendance).cancellation_policy_snapshot_origin='observed' AND
+     CASE WHEN (p_attendance).cancellation_was_timely_snapshot
+      THEN (p_terms).bill_timely_student_cancel
+      WHEN (p_attendance).cancellation_was_timely_snapshot IS FALSE THEN (p_terms).bill_late_student_cancel
+      ELSE false END
+    WHEN 'teacher_cancelled' THEN (p_terms).bill_teacher_cancel
+    ELSE false END,false)
+$billable$;
+
+CREATE FUNCTION public.ccp_coaching_calculate_occurrence(
+ p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role,
+ p_selected_extras uuid[]
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $occurrence$
+DECLARE s public.teaching_sessions%ROWTYPE; v public.compensation_agreement_versions%ROWTYPE;
+ snap public.session_financial_terms_snapshots%ROWTYPE; c public.compensation_agreement_components%ROWTYPE;
+ att public.session_attendance%ROWTYPE; earlier record; roster_count bigint; marked_count bigint;
+ qualifying bigint; attended bigint; minutes bigint; prior_minutes bigint; prior_sessions bigint;
+ remaining_minutes bigint; period_from date; selected uuid[]:=ARRAY[]::uuid[];
+ payer uuid; amount numeric:=0; component_amount numeric; units bigint;
+ breakdown jsonb:='[]'::jsonb; evidence jsonb; prior_evidence jsonb; chosen boolean;
+BEGIN
+ IF p_role IS NULL OR p_selected_extras IS NULL OR array_position(p_selected_extras,NULL) IS NOT NULL
+    OR cardinality(p_selected_extras)>12 OR cardinality(p_selected_extras)<>(SELECT count(DISTINCT x) FROM unnest(p_selected_extras) x)
+    OR ((p_role='coach_earning')<>(p_student IS NULL)) THEN
+  RAISE EXCEPTION 'INVALID_OCCURRENCE_CALCULATION' USING ERRCODE='22023';
+ END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
+ IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
+ SELECT * INTO snap FROM public.session_financial_terms_snapshots
+ WHERE teacher_id=p_teacher AND session_id=s.id AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
+ ORDER BY review_revision DESC LIMIT 1;
+ IF NOT FOUND OR snap.version_id IS NULL OR snap.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s) THEN
+  RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514';
+ END IF;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=snap.version_id;
+ IF NOT FOUND OR v.agreement_role<>p_role THEN RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF p_role='coach_earning' THEN
+  SELECT count(*),count(a.id),count(*) FILTER(WHERE public.ccp_coaching_billable_attendance(v,a,s)),
+   count(*) FILTER(WHERE a.status IN ('present','late') AND public.ccp_coaching_billable_attendance(v,a,s)),
+   jsonb_agg(jsonb_build_object('studentId',sp.student_id,'attendanceId',a.id,'revision',a.updated_at,'status',a.status,
+    'billable',public.ccp_coaching_billable_attendance(v,a,s)) ORDER BY sp.student_id)
+  INTO roster_count,marked_count,qualifying,attended,evidence
+  FROM public.session_participants sp LEFT JOIN public.session_attendance a
+   ON a.teacher_id=sp.teacher_id AND a.session_id=sp.session_id AND a.student_id=sp.student_id
+  WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id;
+  IF roster_count=0 OR marked_count<>roster_count OR EXISTS(
+   SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=s.id
+    AND a.status_origin<>'teacher_observed') THEN
+   RAISE EXCEPTION 'VERIFIED_COMPLETE_ROSTER_REQUIRED' USING ERRCODE='23514';
+  END IF;
+  payer:=snap.billing_account_id;
+ ELSE
+  SELECT * INTO att FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=s.id AND student_id=p_student;
+  IF NOT FOUND OR att.status_origin<>'teacher_observed' THEN
+   RAISE EXCEPTION 'VERIFIED_PARTICIPANT_ATTENDANCE_REQUIRED' USING ERRCODE='23514'; END IF;
+  qualifying:=CASE WHEN public.ccp_coaching_billable_attendance(v,att,s) THEN 1 ELSE 0 END;
+  attended:=CASE WHEN qualifying=1 AND att.status IN ('present','late') THEN 1 ELSE 0 END;
+  evidence:=jsonb_build_array(jsonb_build_object('studentId',p_student,'attendanceId',att.id,'revision',att.updated_at,
+    'status',att.status,'billable',qualifying=1));
+  IF v.model<>'waived' AND qualifying>0 THEN payer:=snap.billing_account_id; END IF;
+ END IF;
+ minutes:=CASE WHEN s.actual_duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN s.actual_duration_minutes END;
+ period_from:=date_trunc('month',snap.service_on::timestamp)::date;
+ FOR c IN SELECT * FROM public.compensation_agreement_components WHERE teacher_id=p_teacher AND version_id=v.id ORDER BY ordinal LOOP
+  -- Period base/revenue components never generate a per-occurrence debt.
+  IF c.kind IN ('fixed_period','fixed_course','revenue_share') THEN CONTINUE; END IF;
+  IF c.eligibility='teacher_selected' THEN
+   IF NOT c.id=ANY(p_selected_extras) THEN CONTINUE; END IF;
+   selected:=array_append(selected,c.id);
+  END IF;
+  IF qualifying=0 THEN CONTINUE; END IF;
+  remaining_minutes:=CASE c.hourly_basis
+   WHEN 'participant_actual' THEN CASE WHEN att.duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN att.actual_attended_minutes END
+   WHEN 'contracted_duration' THEN s.duration_minutes
+   ELSE minutes END; prior_minutes:=0; prior_sessions:=0; prior_evidence:='[]'::jsonb;
+  IF c.eligibility IN ('after_period_minutes','after_period_sessions') THEN
+   -- Thresholds use qualifying earlier occurrences of this exact immutable
+   -- version in the workplace civil month. No guessed time or later rates.
+   FOR earlier IN
+    SELECT es.*,q.id AS terms_snapshot_id FROM public.teaching_sessions es
+    JOIN LATERAL (SELECT x.id,x.version_id FROM public.session_financial_terms_snapshots x
+      WHERE x.teacher_id=es.teacher_id AND x.session_id=es.id AND x.role=p_role
+        AND x.student_id IS NOT DISTINCT FROM p_student ORDER BY x.review_revision DESC LIMIT 1) q ON q.version_id=v.id
+    WHERE es.teacher_id=p_teacher AND es.status='completed' AND es.id<>s.id
+     AND public.ccp_coaching_service_date(es) BETWEEN period_from AND snap.service_on
+     AND (es.starts_at,es.id)<(s.starts_at,s.id)
+    ORDER BY es.starts_at,es.id
+   LOOP
+    IF EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id AND a.status_origin<>'teacher_observed') THEN
+     RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_HISTORY' USING ERRCODE='23514'; END IF;
+    IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
+     AND a.status IN ('present','late') AND (earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND v.bill_attended) THEN CONTINUE; END IF;
+    prior_sessions:=prior_sessions+1;
+    IF c.eligibility='after_period_minutes' THEN
+     IF earlier.actual_duration_minutes IS NULL OR earlier.actual_duration_origin NOT IN ('teacher_observed','teacher_confirmed_planned') THEN
+      RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_DURATION' USING ERRCODE='23514'; END IF;
+     prior_minutes:=prior_minutes+earlier.actual_duration_minutes;
+    END IF;
+    prior_evidence:=prior_evidence||jsonb_build_array(jsonb_build_object('sessionId',earlier.id,'revision',earlier.updated_at,
+     'termsSnapshotId',earlier.terms_snapshot_id,'actualMinutes',earlier.actual_duration_minutes));
+   END LOOP;
+   IF c.eligibility='after_period_sessions' AND prior_sessions<c.threshold_quantity THEN CONTINUE; END IF;
+   IF c.eligibility='after_period_minutes' THEN
+    IF minutes IS NULL THEN RAISE EXCEPTION 'VERIFIED_DURATION_REQUIRED' USING ERRCODE='23514'; END IF;
+    remaining_minutes:=greatest(0,minutes-greatest(0,c.threshold_quantity-prior_minutes));
+    IF remaining_minutes=0 THEN CONTINUE; END IF;
+   END IF;
+  END IF;
+  IF c.kind='hourly' THEN
+   IF remaining_minutes IS NULL THEN RAISE EXCEPTION 'VERIFIED_DURATION_REQUIRED' USING ERRCODE='23514'; END IF;
+   units:=remaining_minutes; component_amount:=c.amount_minor::numeric*units/60;
+  ELSIF c.kind='per_student' THEN
+   units:=attended;component_amount:=c.amount_minor::numeric*units;
+  ELSE
+   units:=1;component_amount:=c.amount_minor;
+  END IF;
+  amount:=amount+component_amount;
+  breakdown:=breakdown||jsonb_build_array(jsonb_build_object('componentId',c.id,'kind',c.kind,'eligibility',c.eligibility,
+   'units',units,'hourlyBasis',c.hourly_basis,'rateMinor',c.amount_minor,'unroundedMinor',component_amount,'priorMinutes',prior_minutes,
+   'priorSessions',prior_sessions,'thresholdEvidence',prior_evidence));
+ END LOOP;
+ IF cardinality(selected)<>cardinality(p_selected_extras) THEN RAISE EXCEPTION 'INVALID_EXPLICIT_EXTRA_SELECTION' USING ERRCODE='23514'; END IF;
+ IF round(amount)>1000000000 THEN RAISE EXCEPTION 'AMOUNT_OUT_OF_RANGE' USING ERRCODE='22023'; END IF;
+ RETURN jsonb_build_object('format',1,'sessionId',s.id,'sessionRevision',s.updated_at,'studentId',p_student,
+  'role',p_role,'termsSnapshotId',snap.id,'versionId',v.id,'model',v.model,'workplaceId',s.workplace_id,
+  'accountId',payer,'currency',v.currency,'serviceOn',snap.service_on,'billable',qualifying>0,
+  'actualMinutes',minutes,'attendance',evidence,'components',breakdown,'amountMinor',round(amount)::bigint);
+END;
+$occurrence$;
+
+CREATE FUNCTION public.ccp_coaching_preview_occurrence(
+ p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[]
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $preview$
+DECLARE t uuid:=auth.uid(); result jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ result:=public.ccp_coaching_calculate_occurrence(t,p_session,p_student,p_role,p_selected_extras);
+ RETURN result||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(result));
+END;
+$preview$;
+
+-- Reuse the same calculator under the owner lock. A changed preview
+-- (including a different attendance revision or terms snapshot) is rejected.
+CREATE FUNCTION public.ccp_coaching_post_occurrence(
+ p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[],
+ p_expected_hash text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $post_occurrence$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; calculation jsonb; f public.financial_obligations%ROWTYPE;
+ d public.participant_financial_decisions%ROWTYPE; account_id uuid; amount bigint; version_id uuid; service_day date;
+ origin public.financial_obligations%ROWTYPE; key text; kind public.coaching_obligation_kind; replaced_id uuid;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' THEN
+  RAISE EXCEPTION 'FINANCIAL_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'student',p_student,'role',p_role,
+   'extras',p_selected_extras,'preview',p_expected_hash));
+ prior:=public.ccp_coaching_begin_command('coaching.occurrence.post',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ calculation:=public.ccp_coaching_calculate_occurrence(t,p_session,p_student,p_role,p_selected_extras);
+ IF public.ccp_coaching_command_hash(calculation)<>p_expected_hash THEN RAISE EXCEPTION 'STALE_FINANCIAL_PREVIEW' USING ERRCODE='23514'; END IF;
+ IF p_role='participant_charge' AND calculation->>'model' NOT IN ('per_lesson','waived')
+  AND NOT (calculation->>'model'='prepaid' AND (calculation->>'billable')::boolean IS FALSE) THEN
+  RAISE EXCEPTION 'ARRANGEMENT_REQUIRES_COVERAGE_COMMAND' USING ERRCODE='23514'; END IF;
+ IF p_student IS NOT NULL AND EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=t AND session_id=p_session AND student_id=p_student AND current_financial_decision_id IS NOT NULL) THEN
+  RAISE EXCEPTION 'PARTICIPANT_ALREADY_SETTLED' USING ERRCODE='23514'; END IF;
+ amount:=(calculation->>'amountMinor')::bigint;account_id:=(calculation->>'accountId')::uuid;
+ version_id:=(calculation->>'versionId')::uuid;service_day:=(calculation->>'serviceOn')::date;
+ IF amount>0 THEN
+  IF account_id IS NULL THEN RAISE EXCEPTION 'EXPLICIT_PAYER_REQUIRED' USING ERRCODE='23514'; END IF;
+  kind:=CASE WHEN p_role='coach_earning' THEN 'coach_earning'::public.coaching_obligation_kind ELSE 'participant_charge'::public.coaching_obligation_kind END;
+  key:=CASE WHEN p_role='coach_earning' THEN 'coach:'||p_session::text ELSE 'participant:'||p_session::text||':'||p_student::text END;
+  SELECT * INTO origin FROM public.financial_obligations WHERE teacher_id=t AND source_key=key;
+  IF FOUND THEN
+   -- Full reversal before replacement. An adjustment preserves original
+   -- source identity, never creates a second original receivable.
+   IF EXISTS(SELECT 1 FROM public.financial_obligations old WHERE old.teacher_id=t AND (old.id=origin.id OR old.adjusts_obligation_id=origin.id)
+      AND public.ccp_coaching_net_obligation(t,old.id)>0) THEN RAISE EXCEPTION 'OCCURRENCE_ALREADY_POSTED' USING ERRCODE='23514'; END IF;
+   IF (origin.billing_account_id,origin.currency,origin.period_start) IS DISTINCT FROM (account_id,calculation->>'currency',service_day) THEN
+    RAISE EXCEPTION 'REPLACEMENT_COUNTERPARTY_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+   replaced_id:=origin.id;kind:='adjustment';key:='adjustment:'||p_request::text;
+  END IF;
+  INSERT INTO public.financial_obligations(teacher_id,workplace_id,billing_account_id,agreement_version_id,session_id,
+   student_id,adjusts_obligation_id,period_start,period_end,kind,amount_cents,currency,source_key,source_hash,calculation_snapshot,approval_request_id)
+  VALUES(t,(calculation->>'workplaceId')::uuid,account_id,version_id,p_session,p_student,replaced_id,service_day,service_day,kind,
+   amount,calculation->>'currency',key,p_expected_hash,calculation,p_request) RETURNING * INTO f;
+ END IF;
+ IF p_role='participant_charge' THEN
+  INSERT INTO public.participant_financial_decisions(teacher_id,session_id,student_id,agreement_version_id,kind,service_amount_minor,
+    obligation_id,request_id,request_hash,calculation_snapshot)
+  VALUES(t,p_session,p_student,version_id,
+    CASE WHEN amount>0 THEN 'charge'::public.coaching_settlement_kind
+      WHEN calculation->>'model'='waived' THEN 'waived'::public.coaching_settlement_kind
+      ELSE 'not_billable'::public.coaching_settlement_kind END,
+    CASE WHEN amount>0 THEN amount END,f.id,p_request,h,calculation) RETURNING * INTO d;
+  UPDATE public.session_participants SET current_financial_decision_id=d.id
+    WHERE teacher_id=t AND session_id=p_session AND student_id=p_student;
+ END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.occurrence.post',p_request,h,jsonb_build_object('calculation',calculation,
+  'obligation',CASE WHEN f.id IS NOT NULL THEN to_jsonb(f) END,'decision',CASE WHEN d.id IS NOT NULL THEN to_jsonb(d) END));
+END;
+$post_occurrence$;
+
+REVOKE ALL ON FUNCTION public.ccp_coaching_billable_attendance(public.compensation_agreement_versions,public.session_attendance,public.teaching_sessions) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_occurrence(uuid,uuid,uuid,public.coaching_agreement_role,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean) TO authenticated;
