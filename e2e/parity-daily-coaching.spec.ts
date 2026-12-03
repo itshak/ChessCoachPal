@@ -6,12 +6,11 @@ import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlemen
 
 test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testInfo)=>{
   const origin=new URL(baseURL!).origin;
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const options={auth:{persistSession:false,autoRefreshToken:false}};
   const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
   const identities:{id:string;email:string}[]=[];
-  const planned={planned_location:{kind:"unspecified",delivery_mode:"unspecified",label:null,address:null,remote_platform:null,meeting_url:null},planned_location_source:"unspecified",planned_duration_source:"occurrence"};
   const password="SyntheticDailyQueue456!";
   async function teacher(){
     const email="daily-coaching-"+randomUUID()+"@example.invalid";
@@ -46,17 +45,44 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
     const date=year+"-03-"+String(sunday).padStart(2,"0");
     const tomorrow=year+"-03-"+String(sunday+1).padStart(2,"0");
     const prefix="Daily queue ";
-    const lesson=(title:string,starts_at:string,opts:Record<string,unknown>={})=>row("teaching_sessions",{
-      teacher_id,workplace_id:a,group_id:group,title:prefix+title,starts_at,duration_minutes:45,
-      status:"scheduled",local_timezone:"UTC",...planned,...opts,
-    });
+    // Protected session tables are written only through signed owner commands.
+    const signedOwners=new Map<string,ReturnType<typeof createClient>>();
+    for(const identity of [owner,foreign]){
+      const db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
+      expect((await db.auth.signInWithPassword({email:identity.email,password})).error).toBeNull();
+      signedOwners.set(identity.id,db);
+    }
+    const cancellationStudent=await row("students",{teacher_id,name:"Synthetic cancellation participant"});
+    expect((await admin.from("workplace_enrollments").insert({teacher_id,workplace_id:a,student_id:cancellationStudent,starts_on:new Date(Date.now()-2*86400000).toISOString().slice(0,10),source:"manual"})).error).toBeNull();
+    expect((await admin.from("group_enrollments").insert({teacher_id,workplace_id:a,group_id:group,student_id:cancellationStudent})).error).toBeNull();
+    type FixtureScope={teacher_id?:string;workplace_id?:string;group_id?:string|null;student_id?:string;duration_minutes?:number;status?:"scheduled"|"cancelled"};
+    const lesson=async(title:string,starts_at:string,opts:FixtureScope={})=>{
+      const db=signedOwners.get(opts.teacher_id??teacher_id)!;
+      const created=await db.rpc("ccp_coaching_create_session",{
+        p_workplace:opts.workplace_id??a,p_student:opts.student_id??null,
+        p_group:opts.group_id===undefined?group:opts.group_id,p_ad_hoc:null,p_start:starts_at,
+        p_title:prefix+title,p_location:null,p_duration_resolution:"specified",
+        p_duration:opts.duration_minutes??45,p_request:randomUUID(),p_confirmed:true,
+      });
+      expect(created.error,title).toBeNull();
+      const session=created.data.session;
+      if(opts.status==="cancelled"){
+        const cancelled=await db.rpc("ccp_coaching_commit_lesson_observations",{
+          p_session:session.id,p_expected_revision:session.updated_at,p_changes:{status:"cancelled"},
+          p_attendance:[{studentId:cancellationStudent,expectedUpdatedAt:null,status:"teacher_cancelled",note:"Synthetic cancellation",cancelReason:"Synthetic fixture cancellation"}],
+          p_request:randomUUID(),p_confirmed:true,
+        });
+        expect(cancelled.error,title).toBeNull();
+      }
+      return session.id as string;
+    };
     const earliest=await lesson("before midnight",date+"T04:00:00Z");
     const first=await lesson("first local instant",date+"T05:00:00Z");
     const middle1=await lesson("first morning",date+"T09:00:00Z");
     const middle2=await lesson("second morning",date+"T10:00:00Z");
     const last=await lesson("last local hour",tomorrow+"T03:00:00Z");
     await lesson("next midnight",tomorrow+"T04:00:00Z");
-    await lesson("canceled",date+"T10:30:00Z",{status:"cancelled"});
+    await lesson("canceled",date+"T11:00:00Z",{status:"cancelled"});
     const oldInstant=new Date(Date.now()-86400000).toISOString();
     const old=await lesson("old start",oldInstant);
     const other=await lesson("other school",date+"T12:00:00Z",{workplace_id:b,group_id:otherGroup});
@@ -70,9 +96,8 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
     })).error).toBeUndefined();
     // Prove the exact next read does not depend on the descending 100-row
     // discovery cap or the first six future records of arbitrary status.
-    const earlyCancelled=Array.from({length:7},(_,i)=>({teacher_id,workplace_id:a,group_id:group,title:prefix+"earlier cancelled "+i,local_timezone:zone,duration_minutes:20,...planned,status:"cancelled",starts_at:new Date(Date.parse(date+"T04:00:00Z")-(i+1)*86400000).toISOString()}));
-    const laterScheduled=Array.from({length:101},(_,i)=>({teacher_id,workplace_id:a,group_id:group,title:prefix+"later "+i,local_timezone:zone,duration_minutes:20,...planned,status:"scheduled",starts_at:new Date(Date.parse(date+"T04:00:00Z")+(i+50)*86400000).toISOString()}));
-    expect((await admin.from("teaching_sessions").insert([...earlyCancelled,...laterScheduled])).error).toBeNull();
+    for(let i=0;i<7;i++)await lesson("earlier cancelled "+i,new Date(Date.parse(date+"T04:00:00Z")-(i+1)*86400000).toISOString(),{duration_minutes:20,status:"cancelled"});
+    for(let i=0;i<101;i++)await lesson("later "+i,new Date(Date.parse(date+"T04:00:00Z")+(i+50)*86400000).toISOString(),{duration_minutes:20});
     const api="/api/dashboard/summary";
     const read=async(query:string,args:Record<string,unknown>)=>{
       const response=await page.request.get(api+query);
@@ -260,12 +285,12 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
     expect(ids(await read("?date="+tomorrow,{date:tomorrow}))).not.toContain(movedId);
 
     const capDate=year+"-04-15";
-    const cap=await admin.from("teaching_sessions").insert(Array.from({length:25},(_,i)=>({
-      teacher_id,workplace_id:a,group_id:group,title:prefix+"limit "+i,local_timezone:zone,
-      duration_minutes:20,...planned,status:"scheduled",
-      starts_at:new Date(Date.parse(capDate+"T08:00:00Z")+i*30*60_000).toISOString()
-        .replace(".000Z",i===23?".123456Z":".000Z"),
-    }))).select("id,starts_at");
+    const capIds:string[]=[];
+    for(let i=0;i<25;i++){
+      const start=new Date(Date.parse(capDate+"T08:00:00Z")+i*30*60_000).toISOString().replace(".000Z",i===23?".123456Z":".000Z");
+      capIds.push(await lesson("limit "+i,start,{duration_minutes:20}));
+    }
+    const cap=await signed.from("teaching_sessions").select("id,starts_at").in("id",capIds);
     expect(cap.error).toBeNull();
     const capped=await read("?date="+capDate,{date:capDate});
     expect(capped.daily).toMatchObject({date:capDate,limit:24,truncated:true});
