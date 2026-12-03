@@ -103,6 +103,9 @@ const pay={amountMinor:f("p_amount_minor",positive),receivedAt:f("p_received_at"
 const account={billingAccountId:f("p_account",id),currency:f("p_currency",currency)};
 const invoice={invoiceId:f("p_invoice",id)};
 const packageRef={packageId:f("p_package",id)};
+const moveFields={slotId:f("p_slot_id",id),originalOccurrenceOn:f("p_original_occurrence_on",day),
+ revisedDate:f("p_revised_date",day),revisedTime:f("p_revised_time",time),
+ expectedUpdatedAt:f("p_expected_updated_at",instant),reason:f("p_reason",z.string().trim().min(4).max(500))};
 const cancel={noShow:f("p_no_show",cancellations.noShow),timelyCancel:f("p_timely_cancel",cancellations.timelyCancel),lateCancel:f("p_late_cancel",cancellations.lateCancel),teacherCancel:f("p_teacher_cancel",cancellations.teacherCancel),makeup:f("p_makeup",cancellations.makeup)};
 
 export const successorCommands={
@@ -124,6 +127,8 @@ export const successorCommands={
  "series.create":command("ccp_coaching_create_series",false,{...who,weekday:f("p_weekday",z.number().int().min(0).max(6)),localTime:f("p_time",time),from:f("p_from",day),to:f("p_to",day.nullable()),...dur,...req}),
  "series.materialize":command("ccp_coaching_materialize_occurrence",false,{seriesId:f("p_series",id),on:f("p_on",day),expectedSlotRevision:f("p_expected_slot_revision",instant),idempotencyKey:req.idempotencyKey}),
  "series.changeOccurrence":command("ccp_coaching_change_occurrence",false,{seriesId:f("p_series",id),on:f("p_on",day),...updated,action:f("p_action",z.enum(["cancel","reschedule","override"])),newStart:f("p_new_start",instant.nullable()),...dur,reason:f("p_reason",z.string().trim().min(4).max(500)),...req}),
+ "series.previewMove":command("ccp_coaching_preview_occurrence_move",true,moveFields),
+ "series.commitMove":command("ccp_coaching_commit_occurrence_move",false,{...moveFields,reviewDigest:f("p_review_digest",hash),...req}),
  "series.revokeCancellation":command("ccp_coaching_revoke_cancelled_occurrence",false,{exceptionId:f("p_exception",id),expectedRevision:f("p_expected_revision",rev),...req}),
  "series.split":command("ccp_coaching_split_series",false,{slotId:f("p_slot",id),cutoff:f("p_cutoff",day),...updated,localTime:f("p_time",time.nullable()),...dur,retire:f("p_retire",z.boolean()),...req}),
  "makeup.create":command("ccp_coaching_create_makeup",false,{sourceSessionId:f("p_source_session",id),...oneStudent,expectedSourceRevision:f("p_expected_source_revision",instant),expectedAttendanceRevision:f("p_expected_attendance_revision",instant),startsAt:f("p_start",instant),...dur,...req}),

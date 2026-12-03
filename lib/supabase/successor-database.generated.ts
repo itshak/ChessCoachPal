@@ -3604,6 +3604,9 @@ isOneToOne: false
 "ccp_coaching_commit_lesson_observations":
 { Args: { "p_attendance": Json,"p_changes": Json,"p_confirmed": boolean,"p_expected_revision": string,"p_request": string,"p_session": string }; Returns: Json
                            },
+"ccp_coaching_commit_occurrence_move":
+{ Args: { "p_confirmed": boolean,"p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_request": string,"p_review_digest": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
+                           },
 "ccp_coaching_commit_terms_review":
 { Args: { "p_confirmed": boolean,"p_expected_hash": string,"p_reason": string,"p_request": string,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_session": string,"p_student": string }; Returns: Json
                            },
@@ -3765,6 +3768,9 @@ isOneToOne: false
 "ccp_coaching_obligation_read":
 { Args: { "p_account"?: string,"p_currency": string,"p_from": string,"p_to": string,"p_workplace": string }; Returns: Json
                            },
+"ccp_coaching_occurrence_move_review_internal":
+{ Args: { "p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
+                           },
 "ccp_coaching_portal_invoices":
 { Args: { "p_secret": string }; Returns: Json
                            },
@@ -3791,6 +3797,9 @@ isOneToOne: false
                            },
 "ccp_coaching_preview_occurrence":
 { Args: { "p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
+                           },
+"ccp_coaching_preview_occurrence_move":
+{ Args: { "p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
                            },
 "ccp_coaching_preview_period":
 { Args: { "p_end": string,"p_group": string,"p_start": string,"p_student": string,"p_version": string }; Returns: Json

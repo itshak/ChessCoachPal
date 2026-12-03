@@ -298,6 +298,8 @@ const catalogue = [
   {name:"ccp_coaching_create_series",description:"Confirm a private or group recurrence with local time, weekday, date range and typed defaults.",schema:successorCommands["series.create"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_materialize_occurrence",description:"Materialize one exact recurrence date using reviewed slot revision and replay key. This is a write, not observed attendance.",schema:successorCommands["series.materialize"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_change_occurrence",description:"Confirm cancel, move or override for one original recurring date, with revision and reason.",schema:successorCommands["series.changeOccurrence"].schema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_preview_occurrence_move",description:"Review exact original and revised local dates, DST validity, resolved context and conflict-free move. No writes.",schema:successorCommands["series.previewMove"].schema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_commit_occurrence_move",description:"Confirm the exact reviewed one-date move by digest and request ID; preserve the original recurrence key.",schema:successorCommands["series.commitMove"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_revoke_cancelled_occurrence",description:"Revoke a reviewed cancellation exception with exact revision; preserve its original approval.",schema:successorCommands["series.revokeCancellation"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_split_series",description:"Confirm future segment change or retirement with explicit cutoff; preserve materialized history.",schema:successorCommands["series.split"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_create_makeup",description:"Confirm scheduling a make-up for one eligible source session and learner using source revisions; never double-charge.",schema:successorCommands["makeup.create"].schema,scope:"coach:write",readOnly:false},
@@ -2440,6 +2442,10 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await coachingSuccessorCall(db,"series.materialize",args)};
       case "ccp_coaching_change_occurrence":
         return {data:await coachingSuccessorCall(db,"series.changeOccurrence",args)};
+      case "ccp_coaching_preview_occurrence_move":
+        return {data:await coachingSuccessorCall(db,"series.previewMove",args)};
+      case "ccp_coaching_commit_occurrence_move":
+        return {data:await coachingSuccessorCall(db,"series.commitMove",args)};
       case "ccp_coaching_revoke_cancelled_occurrence":
         return {data:await coachingSuccessorCall(db,"series.revokeCancellation",args)};
       case "ccp_coaching_split_series":

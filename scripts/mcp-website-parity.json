@@ -2224,6 +2224,8 @@
         "ccp_coaching_create_series",
         "ccp_coaching_materialize_occurrence",
         "ccp_coaching_change_occurrence",
+        "ccp_coaching_preview_occurrence_move",
+        "ccp_coaching_commit_occurrence_move",
         "ccp_coaching_revoke_cancelled_occurrence",
         "ccp_coaching_split_series",
         "ccp_coaching_create_makeup",
@@ -2267,7 +2269,7 @@
         "ccp_coaching_list_defaults",
         "ccp_coaching_preview_calendar"
       ],
-      "explanation": "53 native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Full acceptance remains incomplete.",
+      "explanation": "55 native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Full acceptance remains incomplete.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {

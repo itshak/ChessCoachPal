@@ -341,11 +341,17 @@ BEGIN
  SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND series_id=p_series AND active AND start_date<=p_on AND (end_date IS NULL OR end_date>=p_on);
  IF NOT FOUND OR rule.updated_at IS DISTINCT FROM p_expected_revision THEN RAISE EXCEPTION 'STALE_SERIES_REVISION' USING ERRCODE='23514'; END IF;
  original:=public.ccp_coaching_rule_start(rule,p_on);
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=rule.workplace_id AND archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+ IF cardinality(public.ccp_canonical_wall_instants(p_on+rule.start_time,w.timezone))<>1
+  OR (p_action<>'cancel' AND cardinality(public.ccp_canonical_wall_instants(p_new_start AT TIME ZONE w.timezone,w.timezone))<>1) THEN
+  RAISE EXCEPTION 'AMBIGUOUS_OCCURRENCE_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+ IF p_action='reschedule' AND p_new_start=original THEN
+  RAISE EXCEPTION 'INVALID_OCCURRENCE_CHANGE' USING ERRCODE='22023'; END IF;
  IF original<=clock_timestamp() THEN RAISE EXCEPTION 'OCCURRENCE_NOT_FUTURE' USING ERRCODE='23514'; END IF;
  IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=p_series AND slot_occurrence_date=p_on)
   OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=p_series AND original_occurrence_on=p_on AND revoked_at IS NULL) THEN
   RAISE EXCEPTION 'OCCURRENCE_ALREADY_HAS_RECORD' USING ERRCODE='23514'; END IF;
- SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=rule.workplace_id;
  IF p_action<>'cancel' THEN
   s:=public.ccp_coaching_create_schedule_session(t,rule.workplace_id,rule.student_id,rule.group_id,NULL,rule.id,p_on,p_new_start,
     CASE WHEN rule.group_id IS NULL THEN 'Private lesson' ELSE 'Group lesson' END,p_location,p_duration_resolution,p_duration,p_request);
@@ -370,7 +376,8 @@ BEGIN
  prior:=public.ccp_coaching_begin_command('coaching.series.revokeCancel',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  SELECT * INTO ex FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND id=p_exception;
- IF NOT FOUND OR ex.revoked_at IS NOT NULL OR ex.action<>'cancel' OR ex.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_OR_NONCANCEL_EXCEPTION' USING ERRCODE='23514'; END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CANCELLATION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF ex.revoked_at IS NOT NULL OR ex.action<>'cancel' OR ex.revision<>p_expected_revision THEN RAISE EXCEPTION 'STALE_OR_NONCANCEL_EXCEPTION' USING ERRCODE='23514'; END IF;
  SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND series_id=ex.series_id AND active
   AND start_date<=ex.original_occurrence_on AND (end_date IS NULL OR end_date>=ex.original_occurrence_on);
  IF NOT FOUND THEN RAISE EXCEPTION 'NO_ACTIVE_RULE_FOR_OCCURRENCE' USING ERRCODE='23514'; END IF;
@@ -439,3 +446,105 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_revoke_cancelled_occurrence(uuid,bigi
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_revoke_cancelled_occurrence(uuid,bigint,uuid,boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_split_series(uuid,date,timestamptz,time,public.coaching_location,public.coaching_default_resolution,integer,boolean,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_split_series(uuid,date,timestamptz,time,public.coaching_location,public.coaching_default_resolution,integer,boolean,uuid,boolean) TO authenticated;
+
+-- Preview exact local dates for an unmaterialized occurrence move. The
+-- owner-scoped commit re-evaluates this digest while holding the same lock.
+CREATE FUNCTION public.ccp_coaching_occurrence_move_review_internal(
+ p_slot_id uuid,p_original_occurrence_on date,p_revised_date date,p_revised_time time,
+ p_expected_updated_at timestamptz,p_reason text
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $move_review$
+DECLARE t uuid:=auth.uid(); rule public.lesson_slots%ROWTYPE; w public.workplaces%ROWTYPE;
+ original_instants timestamptz[]; revised_instants timestamptz[]; ctx record; digest text;
+BEGIN
+ IF p_slot_id IS NULL OR p_expected_updated_at IS NULL OR NOT isfinite(p_expected_updated_at)
+  OR p_original_occurrence_on IS NULL OR NOT isfinite(p_original_occurrence_on)
+  OR p_revised_date IS NULL OR NOT isfinite(p_revised_date)
+  OR p_revised_time IS NULL OR p_revised_time>=time '24:00'
+  OR length(btrim(coalesce(p_reason,''))) NOT BETWEEN 4 AND 500 THEN
+  RAISE EXCEPTION 'INVALID_SLOT_RESCHEDULE' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(t);
+ SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND id=p_slot_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CANONICAL_SLOT_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF rule.updated_at IS DISTINCT FROM p_expected_updated_at THEN
+  RAISE EXCEPTION 'CANONICAL_SLOT_REVISION_CONFLICT' USING ERRCODE='23505'; END IF;
+ IF NOT rule.active OR p_original_occurrence_on<rule.start_date OR
+  (rule.end_date IS NOT NULL AND p_original_occurrence_on>rule.end_date) OR
+  extract(dow FROM p_original_occurrence_on)<>rule.day_of_week THEN
+  RAISE EXCEPTION 'SLOT_RESCHEDULE_NOT_A_RULE_DATE' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=rule.series_id
+    AND slot_occurrence_date=p_original_occurrence_on) THEN
+  RAISE EXCEPTION 'SLOT_OCCURRENCE_ALREADY_MATERIALIZED' USING ERRCODE='23514'; END IF;
+ IF EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=rule.series_id
+    AND original_occurrence_on=p_original_occurrence_on AND revoked_at IS NULL) THEN
+  RAISE EXCEPTION 'SLOT_OCCURRENCE_ALREADY_HAS_EXCEPTION' USING ERRCODE='23505'; END IF;
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=rule.workplace_id AND archived_at IS NULL FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CANONICAL_SLOT_WORKPLACE_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ original_instants:=public.ccp_canonical_wall_instants(p_original_occurrence_on+rule.start_time,w.timezone);
+ revised_instants:=public.ccp_canonical_wall_instants(p_revised_date+p_revised_time,w.timezone);
+ IF cardinality(original_instants)<>1 OR cardinality(revised_instants)<>1 THEN
+  RAISE EXCEPTION 'SLOT_RESCHEDULE_AMBIGUOUS_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+ IF original_instants[1]<=clock_timestamp() OR revised_instants[1]<=clock_timestamp()
+    OR original_instants[1]=revised_instants[1] THEN
+  RAISE EXCEPTION 'SLOT_RESCHEDULE_INVALID_TIME' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_validate_schedule_scope(t,rule.workplace_id,rule.student_id,rule.group_id,p_original_occurrence_on);
+ PERFORM public.ccp_coaching_validate_schedule_scope(t,rule.workplace_id,rule.student_id,rule.group_id,p_revised_date);
+ SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,rule.workplace_id,rule.student_id,
+  rule.group_id,rule.id,p_revised_date,NULL,'inherit',NULL,30);
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=t AND s.status='completed'
+  AND tstzrange(s.starts_at,s.starts_at+s.duration_minutes*interval '1 minute','[)')
+    && tstzrange(revised_instants[1],revised_instants[1]+ctx.duration_minutes*interval '1 minute','[)')) THEN
+  RAISE EXCEPTION 'SESSION_CONFLICT' USING ERRCODE='23P01'; END IF;
+ PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,rule.series_id,p_original_occurrence_on,
+  revised_instants[1],ctx.duration_minutes);
+ digest:=public.ccp_coaching_command_hash(jsonb_build_array(t,to_jsonb(rule),w.timezone,
+  p_original_occurrence_on,original_instants[1],p_revised_date,p_revised_time,revised_instants[1],to_jsonb(ctx),btrim(p_reason)));
+ RETURN jsonb_build_object('slotId',rule.id,'seriesId',rule.series_id,
+  'originalOccurrenceOn',p_original_occurrence_on,'originalStartsAt',original_instants[1],
+  'revisedStartsAt',revised_instants[1],'timezone',w.timezone,'durationMinutes',ctx.duration_minutes,
+  'slotRevision',rule.updated_at,'reviewDigest',digest);
+END;
+$move_review$;
+
+CREATE FUNCTION public.ccp_coaching_preview_occurrence_move(
+ p_slot_id uuid,p_original_occurrence_on date,p_revised_date date,p_revised_time time,
+ p_expected_updated_at timestamptz,p_reason text
+) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $preview_move$
+ SELECT public.ccp_coaching_occurrence_move_review_internal(p_slot_id,p_original_occurrence_on,
+  p_revised_date,p_revised_time,p_expected_updated_at,p_reason);
+$preview_move$;
+
+CREATE FUNCTION public.ccp_coaching_commit_occurrence_move(
+ p_slot_id uuid,p_original_occurrence_on date,p_revised_date date,p_revised_time time,
+ p_expected_updated_at timestamptz,p_reason text,p_review_digest text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $commit_move$
+DECLARE h text; prior jsonb; reviewed jsonb; moved jsonb; child uuid;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_review_digest IS NULL OR p_review_digest !~ '^[0-9a-f]{64}$' THEN
+  RAISE EXCEPTION 'INVALID_SLOT_RESCHEDULE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_array(p_slot_id,p_original_occurrence_on,p_revised_date,
+  p_revised_time,p_expected_updated_at,btrim(p_reason),p_review_digest));
+ prior:=public.ccp_coaching_begin_command('coaching.series.reviewedMove',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ reviewed:=public.ccp_coaching_occurrence_move_review_internal(p_slot_id,p_original_occurrence_on,
+  p_revised_date,p_revised_time,p_expected_updated_at,p_reason);
+ IF reviewed->>'reviewDigest' IS DISTINCT FROM p_review_digest THEN
+  RAISE EXCEPTION 'SLOT_RESCHEDULE_REVIEW_CONFLICT' USING ERRCODE='23505'; END IF;
+ child:=md5(p_request::text||':move-occurrence')::uuid;
+ moved:=public.ccp_coaching_change_occurrence((reviewed->>'seriesId')::uuid,p_original_occurrence_on,
+  p_expected_updated_at,'reschedule',(reviewed->>'revisedStartsAt')::timestamptz,NULL,'inherit',NULL,p_reason,child,true);
+ RETURN public.ccp_coaching_finish_command('coaching.series.reviewedMove',p_request,h,
+  reviewed||jsonb_build_object('sessionId',moved->'session'->>'id','exceptionId',moved->'exception'->>'id',
+   'idempotencyKey',p_request));
+END;
+$commit_move$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_occurrence_move_review_internal(uuid,date,date,time,timestamptz,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_occurrence_move(uuid,date,date,time,timestamptz,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_occurrence_move(uuid,date,date,time,timestamptz,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_commit_occurrence_move(uuid,date,date,time,timestamptz,text,text,uuid,boolean)
+ FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_occurrence_move(uuid,date,date,time,timestamptz,text,text,uuid,boolean) TO authenticated;
