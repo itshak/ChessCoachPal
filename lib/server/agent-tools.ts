@@ -663,20 +663,20 @@ const catalogue = [
   {
     name:"ccp_billing_invoices_list",
     description:"List scoped invoices and their balances for this teacher, paginated. No portal tokens, checkout URLs or billing-contact email addresses.",
-    schema:z.object({status:z.enum(["draft","sent","paid","void"]).optional(),
+    schema:z.object({status:z.enum(["draft","sent","void"]).optional(),
       offset:z.number().int().min(0).max(100000).default(0),
       limit:z.number().int().min(1).max(100).default(50)}).strict(),
     scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_billing_invoice_detail",
-    description:"Read one owned invoice with item and payment history. Billing-account contact details and payment notes require includePrivate=true plus confirmation; portal tokens and Stripe secrets never returned.",
+    description:"Read one owned invoice with posted lines, pending proposals, document status and exact native settlement balances. Contact identity and private document notes require includePrivate=true plus confirmation; provider identifiers and secrets are excluded.",
     schema:z.object({invoiceId:uuid,includePrivate:z.boolean().default(false),
       confirmed:z.literal(true).optional()}).strict(),scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_billing_payments_export",
-    description:"Export accountant-facing CSV of teacher-owned payments in an optional YYYY-MM-DD period, including billing-account names and payment notes. Requires explicit teacher confirmation; safely escapes CSV formulas.",
+    description:"Export teacher-owned actual receipts and recorded refunds as distinct cash events in an optional UTC YYYY-MM-DD range. Amounts are exact minor units, not invoice totals. Includes private notes, requires explicit confirmation and escapes spreadsheet formulas.",
     schema:z.object({from:z.string().date().optional(),to:z.string().date().optional(),
       confirmed:z.literal(true)}).strict(),scope:"coach:read",readOnly:true,
   },

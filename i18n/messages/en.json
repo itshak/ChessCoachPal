@@ -2441,6 +2441,8 @@
     "createInvoice": "Create invoice"
   },
   "invoiceList": {
+    "unpostedPreview": "Unposted proposals: {amount}",
+    "settled": "Settled",
     "notSendable": "Some invoices are no longer sendable. Refresh and review them.",
     "noEmail": "NO EMAIL",
     "recipientsFailed": "Unable to load all recipients. No invoices were sent.",
@@ -3082,6 +3084,8 @@
     "back": "Back to account settings"
   },
   "billingPage": {
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
     "title": "Billing",
     "description": "For a typical month, generate drafts for the previous month, review them, then send the ones you approve. Configure rates, billing rules and payment instructions in Settings.",
     "empty": "No invoices yet. Mark attendance for a period, then generate drafts.",

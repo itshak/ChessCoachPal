@@ -6,7 +6,7 @@ vi.mock("@/lib/server/scheduling",()=>({
  getPolicy:async()=>({payment_provider:"stripe",stripe_secret_key:"synthetic-secret",business_name:"Chess Studio"}),
 }));
 vi.mock("@/lib/payments",()=>({
- createStripeClient:()=>({accounts:{retrieve:async()=>{throw new Error("Provider internal synthetic-secret");}}}),
+ createStripeClient:()=>({accounts:{retrieveCurrent:async()=>{throw new Error("Provider internal synthetic-secret");}}}),
 }));
 import {teacherBillingCheckout} from "@/lib/server/teacher-billing-operations";
 import {verifiedCheckoutReceipt} from "@/lib/server/successor-stripe";

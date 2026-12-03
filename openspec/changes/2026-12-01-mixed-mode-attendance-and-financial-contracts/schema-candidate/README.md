@@ -141,3 +141,23 @@ independent parity/backup/freeze evidence. The parity inventory deliberately
 records migrated but unverified endpoints as partial. Do not activate the
 candidate or deploy the construction branch against the predecessor database.
 No protected baseline or lock change is authorized by this checkpoint.
+
+### CI-driven integration follow-up (2026-12-03)
+
+Run 47008401113 reached the Next.js build after passing its SQL and HTTP
+steps, then reported two Stripe SDK signature errors and one translated
+category-key type error. The standard CI strict parity gate correctly
+reported seven partial surfaces. The security history audit passed
+(47008421555); predecessor backup smoke failed because the test incorrectly
+assumed a seeded occurrence existed. The new fixture constructs both exact
+occurrences and their enrollment, within rollback.
+
+This batch corrects those build errors, migrates invoice list and detail
+readback to the owner-checked successor snapshot, and exports canonical
+receipt and recorded refund events in minor units rather than treating
+allocations or invoice totals as cash. List rendering distinguishes
+unposted proposals from posted debt and document state from settlement.
+Successor browser/MCP evidence now includes invoice detail and export.
+The existing invoice mutation and delivery UI, full portal and other
+domain migrations are still outstanding; strict parity remains blocked.
+No production or protected schema changes.

@@ -11,9 +11,7 @@ export async function GET(_req:NextRequest,{params}:{params:Promise<{id:string}>
   if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});
   try{
     const invoice=await teacherInvoiceDetail(db,user.id,id);
-    // Keep established website fields while providing the canonical payer
-    // projection shared with the MCP invoice detail response.
-    return NextResponse.json({...invoice,billingAccount:safeInvoice(invoice,true).billingAccount});
+    return NextResponse.json(safeInvoice(invoice,true),{headers:{"Cache-Control":"no-store"}});
   }
   catch(error){return NextResponse.json({error:error instanceof TeacherBillingError?error.message:"Invoice unavailable"},{
     status:error instanceof TeacherBillingError?error.status:500,

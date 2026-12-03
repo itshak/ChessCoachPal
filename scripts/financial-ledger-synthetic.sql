@@ -21,17 +21,28 @@ DECLARE
   other_received uuid:='fa000000-0000-4000-8000-000000000018';
   allocations_count integer;
 BEGIN
-  SELECT workplace_id,(starts_at AT TIME ZONE local_timezone)::date,starts_at+interval '1 day',
-    ((starts_at+interval '1 day') AT TIME ZONE local_timezone)::date,local_timezone
-  INTO school,first_day,second_start,second_day,lesson_zone
-  FROM public.teaching_sessions WHERE teacher_id=t AND id='70000000-0000-4000-8000-000000000001';
-  IF school IS NULL THEN RAISE EXCEPTION 'Synthetic coach has no workplace'; END IF;
+  -- A self-contained pair of lessons; no dependence on the seeded
+  -- lesson's ID, workplace, date, duration or enrollment.
+  school:='fa000000-0000-4000-8000-000000000010';
+  lesson_zone:='UTC';
+  first_day:=current_date-3;
+  second_day:=first_day+1;
+  second_start:=(second_day+time '10:00') AT TIME ZONE lesson_zone;
+  INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
+    VALUES(school,t,'Synthetic finance smoke venue',lesson_zone,'USD');
+  INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+    VALUES(t,school,'10000000-0000-0000-0000-000000000001',first_day-1,'manual');
+  INSERT INTO public.teaching_sessions(id,teacher_id,workplace_id,student_id,title,starts_at,duration_minutes,status,local_timezone)
+    VALUES('fa000000-0000-4000-8000-000000000030',t,school,'10000000-0000-0000-0000-000000000001',
+      'Synthetic first coaching occurrence',(first_day+time '10:00') AT TIME ZONE lesson_zone,90,'completed',lesson_zone);
+  INSERT INTO public.session_attendance(teacher_id,session_id,student_id,status,marked_at,updated_at)
+    VALUES(t,'fa000000-0000-4000-8000-000000000030','10000000-0000-0000-0000-000000000001','present',now(),now());
   INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
   VALUES(payer,t,'Synthetic school payer','organization'),
     (foreign_payer,t,'Synthetic unrelated payer','organization');
   INSERT INTO public.compensation_agreements(id,teacher_id,workplace_id,
     billing_account_id,agreement_role,model,rate_cents,currency,effective_from)
-  VALUES(agreement,t,school,payer,'coach_earning','hourly',12000,'USD','2026-01-01');
+  VALUES(agreement,t,school,payer,'coach_earning','hourly',12000,'USD',first_day-1);
   INSERT INTO public.teaching_sessions(id,teacher_id,workplace_id,
     student_id,title,starts_at,duration_minutes,status,local_timezone)
   VALUES('fa000000-0000-4000-8000-000000000031',t,school,

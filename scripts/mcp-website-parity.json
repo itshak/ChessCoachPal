@@ -206,11 +206,11 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_payments_export"
       ],
-      "explanation": "Shared owner-scoped accountant CSV is accessible on signed-in website and only through confirmed MCP export, with HTML/CSV formula prefix escaping and Hebrew content; independent website/MCP E2E passed at bf7c205.",
+      "explanation": "Shared owner-scoped accountant CSV is accessible on signed-in website and only through confirmed MCP export, with HTML/CSV formula prefix escaping and Hebrew content; independent website/MCP E2E passed at bf7c205. Successor read and export migration added; pending independent successor E2E and remaining invoice mutations.",
       "evidenceTest": "e2e/parity-accounting-export.spec.ts"
     },
     {
@@ -300,13 +300,13 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_invoice_detail",
         "ccp_billing_invoice_draft_update",
         "ccp_billing_invoice_delete"
       ],
-      "explanation": "Owned invoice GET, strict draft edit and reviewed draft/void deletion share one website/MCP domain service. The SQL draft writer atomically replaces lines with current invoice revision and idempotency receipt; E2E verifies rollback, cross-client replay, changed-key conflict, and deleted readback. Whole billing generation and old calendar occurrence cutover remain separate OpenSpec tasks.",
+      "explanation": "Owned invoice GET, strict draft edit and reviewed draft/void deletion share one website/MCP domain service. The SQL draft writer atomically replaces lines with current invoice revision and idempotency receipt; E2E verifies rollback, cross-client replay, changed-key conflict, and deleted readback. Whole billing generation and old calendar occurrence cutover remain separate OpenSpec tasks. Successor read and export migration added; pending independent successor E2E and remaining invoice mutations.",
       "evidenceTest": "e2e/parity-invoice-draft.spec.ts"
     },
     {

@@ -23,7 +23,8 @@ type Action="approve"|"period"|"payment"|"allocate"|"reverse"|"report";
 type Preview={previewHash:string;amountMinor:number;currency:string;accountId:string|null;
  components:Array<{componentId:string;kind:string;unroundedMinor:number}>;
  actualMinutes?:number;serviceOn?:string;periodStart?:string;periodEnd?:string;billable?:boolean};
-type Balance={kind:string;obligationCount:number;correctedPostedMinor:number;netAllocatedMinor:number;outstandingMinor:number};
+type Category='coach_earning'|'period_compensation'|'participant_charge'|'participant_period'|'package_purchase'|'total';
+type Balance={kind:Category;obligationCount:number;correctedPostedMinor:number;netAllocatedMinor:number;outstandingMinor:number};
 type Report={currency:string;categories:Balance[];totals:Omit<Balance,"kind">};
 const empty:Ledger={obligations:[],receivedPayments:[],allocations:[],reversals:[],versions:[],sessions:[],students:[],groups:[],workplaces:[],participants:[],terms:[],components:[],limitPerCategory:100};
 const field="mt-1 w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
@@ -198,7 +199,7 @@ export function NativeFinanceLedgerPanel(){
    </ArkButton>
   </form>
   {report&&action==="report"&&<section aria-label={t("report")} className="space-y-2 rounded-lg border border-border p-3">
-   {[...report.categories,{kind:"total",...report.totals}].map(row=><div key={row.kind} className="border-b border-border py-2">
+   {[...report.categories,{kind:"total" as const,...report.totals}].map(row=><div key={row.kind} className="border-b border-border py-2">
     <h3 className="font-medium">{t("category."+row.kind)}</h3>
     <div className="grid grid-cols-3 gap-2 text-sm"><span>{t("posted")}<br/>{formatMoney(row.correctedPostedMinor,report.currency)}</span><span>{t("allocated")}<br/>{formatMoney(row.netAllocatedMinor,report.currency)}</span><span>{t("outstanding")}<br/>{formatMoney(row.outstandingMinor,report.currency)}</span></div>
    </div>)}

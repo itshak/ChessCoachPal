@@ -129,18 +129,34 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const snapshot=await web("invoice.preview",{invoiceId});
   expect(await mcp("invoice.preview",{invoiceId})).toEqual(snapshot);
   expect(snapshot).toMatchObject({status:"draft",sentAt:null,balance:{net_due:6000,net_allocated:2000,outstanding:4000}});
+  const listed=(await call("ccp_billing_invoices_list",{status:"draft",offset:0,limit:50})).data;
+  expect(listed.invoices).toEqual(expect.arrayContaining([expect.objectContaining({id:invoiceId,status:"draft",balance:{net_due:6000,net_allocated:2000,outstanding:4000,settled:false}})]));
+  const detail=await page.request.get("/api/billing/invoices/"+invoiceId);
+  expect(detail.status()).toBe(200);
+  expect((await call("ccp_billing_invoice_detail",{invoiceId,includePrivate:true,confirmed:true})).data).toEqual(await detail.json());
+  const exportArgs={from:day,to:scope.to};
+  const csv=await page.request.get("/api/billing/export?"+new URLSearchParams(exportArgs));
+  expect(csv.status()).toBe(200);
+  const exported=(await call("ccp_billing_payments_export",{...exportArgs,confirmed:true})).data;
+  expect(exported.csv).toEqual(await csv.text());
+  expect(exported.rowCount).toBe(1);
+  expect(exported.csv).toContain(paymentId);
+  expect(exported.csv).toContain(",4000,USD,wallet,Bit,teacher_confirmed,");
+  expect(exported.csv).not.toContain(",6000,USD,");
   const ledger=await page.request.get("/api/finance-ledger");
   expect(ledger.status(),await ledger.text()).toBe(200);
   expect((await call("ccp_finance_ledger_list",{})).data).toEqual(await ledger.json());
   const independent=await admin.from("session_attendance").select("actual_delivery_mode,actual_attended_minutes,status").eq("session_id",sessionId).single();
   expect(independent.error).toBeNull();expect(independent.data).toEqual({actual_delivery_mode:"video",actual_attended_minutes:40,status:"late"});
-  const readOnly=await delegatedTool(page,request,"coach:read",teacher);
+  const readonlyContext=await browser.newContext({baseURL});
+  const readOnly=await delegatedTool(await readonlyContext.newPage(),request,"coach:read",teacher);
   const visible=(await readOnly.listTools()).map(x=>x.name);
   for(const operation of Object.keys(map)){
    const isRead=operation.endsWith(".preview")||operation==="finance.read"||operation==="invoice.sourcePreview";
    expect(visible.includes(map[operation]),operation).toBe(isRead);
   }
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();
+  await readonlyContext.close();
  }finally{await otherContext.close();}
  // The disposable stack is destroyed after this test, including test users.
 });

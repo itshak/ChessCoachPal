@@ -24,7 +24,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{teacherId:s
  const retry=()=>NextResponse.json({error:"Provider reconciliation required"},{status:503});
  try{
   const stripe=createStripeClient(policy.stripe_secret_key);
-  const account=(await stripe.accounts.retrieve()).id;
+  const account=(await stripe.accounts.retrieveCurrent()).id;
   if(!account.startsWith("acct_")||(event.account&&event.account!==account))return retry();
   const attempt=await db.from("invoice_checkout_attempts").select("checkout_session_id,expected_amount_minor,currency,state")
    .eq("teacher_id",teacherId).eq("invoice_id",invoiceId).eq("provider_account",account)

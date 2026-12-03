@@ -21,6 +21,8 @@ export interface InvoiceListRow {
   subtotalCents: number;
   /** Sum of recorded payments. */
   paidCents: number;
+  pendingMinor?:number;
+  settled?:boolean;
   currency: string;
 }
 
@@ -248,10 +250,12 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
               <div className="ccp-invoice-amount">
                 <InvoiceStatusBadge
                   status={inv.status}
-                  partiallyPaid={inv.paidCents > 0}
+                  partiallyPaid={inv.paidCents > 0&&!inv.settled}
                 />
                 <span className="text-sm font-semibold tabular-nums text-end">
                   {formatMoney(inv.subtotalCents, inv.currency)}
+                  {!!inv.pendingMinor&&<span className="block text-xs font-normal text-muted">{t("unpostedPreview",{amount:formatMoney(inv.pendingMinor,inv.currency)})}</span>}
+                  {inv.settled&&<span className="block text-xs font-normal">{t("settled")}</span>}
                   {inv.status === "sent" &&
                     inv.paidCents > 0 &&
                     inv.paidCents < inv.subtotalCents && (

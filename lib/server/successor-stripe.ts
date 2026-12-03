@@ -49,7 +49,7 @@ export async function successorCheckout(db:SupabaseClient,teacherId:string,invoi
  if(payer.error||!payer.data)return failure(409,"Billing account unavailable");
  try{
   const stripe=createStripeClient(policy.stripe_secret_key);
-  const account=(await stripe.accounts.retrieve()).id;
+  const account=(await stripe.accounts.retrieveCurrent()).id;
   if(!account.startsWith("acct_"))return failure(502,"Checkout provider unavailable");
   const service=createServiceClient();
   const list=await db.from("invoice_checkout_attempts").select("id,provider_account,checkout_session_id,checkout_url,expected_amount_minor,invoice_revision,currency,state").eq("teacher_id",teacherId).eq("invoice_id",invoiceId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(1);
