@@ -67,7 +67,7 @@ ROUTINE_REPLACEMENTS = {
     "ccp_backup_upsert_protected": ["ccp_successor_teacher_backup_restore"],
     "ccp_capture_cancellation_policy_snapshot": ["ccp_coaching_capture_cancellation_snapshot"],
     "ccp_audit_canonical_attendance": ["ccp_coaching_audit_attendance"],
-    "ccp_teacher_completed_group_lesson_create": ["ccp_coaching_create_session", "ccp_coaching_commit_lesson_observations"],
+    "ccp_teacher_completed_group_lesson_create": ["ccp_coaching_capture_completed_group"],
     "ccp_compensation_agreement_no_overlap": ["ccp_coaching_validate_agreement_version"],
     "ccp_payment_allocation_guard": ["ccp_coaching_allocation_guard"],
     "ccp_compensation_posted_history_guard": ["ccp_coaching_immutable_guard"],

@@ -237,14 +237,16 @@ CREATE FUNCTION public.ccp_coaching_archived_student_recovery(
  p_workplace uuid,p_student_ids uuid[],p_reactivations jsonb,p_mode text,
  p_title text,p_starts_at timestamptz,p_duration_resolution public.coaching_default_resolution,
  p_duration integer,p_location public.coaching_location,p_attendance jsonb,
- p_observation_changes jsonb,p_request uuid,p_reason text,p_confirmed boolean
+ p_observation_changes jsonb,p_request uuid,p_reason text,p_confirmed boolean,
+ p_calendar_review jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $archived_recovery$
 DECLARE
  t uuid:=auth.uid(); h text; prior jsonb; w public.workplaces%ROWTYPE;
- teacher_zone text; now_at timestamptz:=clock_timestamp(); end_at timestamptz;
+ teacher_zone text; now_at timestamptz; end_at timestamptz;
+ teacher_day date; venue_day date; reviewed_local timestamp; instants timestamptz[];
  ids uuid[]; archived_ids uuid[]; reviewed_ids uuid[]:='{}'::uuid[];
- row_value jsonb; normalized jsonb:='[]'::jsonb; student_id uuid;
+ row_value jsonb; normalized jsonb:='[]'::jsonb; v_student uuid;
  student_row public.students%ROWTYPE; expected_revision timestamptz;
  attendance_ids uuid[]:='{}'::uuid[]; attended_count integer:=0;
  session_row public.teaching_sessions%ROWTYPE; close_result jsonb; receipt jsonb;
@@ -268,10 +270,26 @@ BEGIN
  IF cardinality(ids)<>(SELECT count(DISTINCT u.id) FROM unnest(ids) AS u(id)) THEN
   RAISE EXCEPTION 'DUPLICATE_RECOVERY_STUDENT' USING ERRCODE='22023';
  END IF;
- IF (p_observation_changes-ARRAY['actualStart','actualStartOrigin','actualDuration',
+ IF (p_observation_changes-ARRAY['lessonNote','actualStart','actualStartOrigin','actualDuration',
    'actualDurationOrigin','actualLocation','actualLocationOrigin'])<>'{}'::jsonb
-  OR (p_mode='schedule' AND (jsonb_array_length(p_attendance)<>0 OR p_observation_changes<>'{}'::jsonb))
-  OR (p_mode='complete' AND jsonb_array_length(p_attendance)<>cardinality(ids)) THEN
+  OR (p_observation_changes ? 'lessonNote' AND
+      (jsonb_typeof(p_observation_changes->'lessonNote') IS DISTINCT FROM 'string'
+       OR length(p_observation_changes->>'lessonNote')>10000))
+  OR (p_mode='schedule' AND (jsonb_array_length(p_attendance)<>0 OR
+      (p_observation_changes-'lessonNote')<>'{}'::jsonb))
+  OR (p_mode='schedule' AND p_calendar_review IS NOT NULL)
+  OR (p_mode='complete' AND (jsonb_array_length(p_attendance)<>cardinality(ids)
+    OR p_duration_resolution IS DISTINCT FROM 'specified'::public.coaching_default_resolution
+    OR p_duration IS NULL OR jsonb_typeof(p_calendar_review) IS DISTINCT FROM 'object'
+    OR (p_calendar_review-ARRAY['teacherDay','teacherTimezone','venueDay','venueTimezone','localStart','offsetMinutes'])<>'{}'::jsonb
+    OR jsonb_typeof(p_calendar_review->'teacherDay') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_calendar_review->'teacherTimezone') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_calendar_review->'venueDay') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_calendar_review->'venueTimezone') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_calendar_review->'localStart') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(p_calendar_review->'offsetMinutes') IS DISTINCT FROM 'number'
+    OR (p_calendar_review->>'offsetMinutes') !~ '^-?[0-9]{1,3}$'
+    OR (p_calendar_review->>'offsetMinutes')::integer NOT BETWEEN -840 AND 840)) THEN
   RAISE EXCEPTION 'INVALID_RECOVERY_OUTCOME' USING ERRCODE='22023';
  END IF;
  IF p_mode='complete' THEN
@@ -284,11 +302,11 @@ BEGIN
     OR (row_value ? 'expectedUpdatedAt' AND jsonb_typeof(row_value->'expectedUpdatedAt') NOT IN ('null','string')) THEN
     RAISE EXCEPTION 'INVALID_RECOVERY_ATTENDANCE' USING ERRCODE='22023';
    END IF;
-   student_id:=(row_value->>'studentId')::uuid;
-   IF student_id=ANY(attendance_ids) OR NOT student_id=ANY(ids) THEN
+   v_student:=(row_value->>'studentId')::uuid;
+   IF v_student=ANY(attendance_ids) OR NOT v_student=ANY(ids) THEN
     RAISE EXCEPTION 'RECOVERY_ATTENDANCE_ROSTER_MISMATCH' USING ERRCODE='23514';
    END IF;
-   attendance_ids:=array_append(attendance_ids,student_id);
+   attendance_ids:=array_append(attendance_ids,v_student);
    IF row_value->>'status' IN ('present','late') THEN attended_count:=attended_count+1; END IF;
    IF row_value ? 'expectedUpdatedAt' AND row_value->'expectedUpdatedAt'<>'null'::jsonb THEN
     RAISE EXCEPTION 'RECOVERY_ATTENDANCE_ALREADY_MARKED' USING ERRCODE='23514';
@@ -303,22 +321,41 @@ BEGIN
  h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'students',to_jsonb(ids),
   'reactivations',p_reactivations,'mode',p_mode,'title',btrim(p_title),'startsAt',p_starts_at,
   'durationResolution',p_duration_resolution,'duration',p_duration,'location',to_jsonb(p_location),
-  'attendance',normalized,'observations',p_observation_changes,'reason',btrim(p_reason)));
+  'attendance',normalized,'observations',p_observation_changes,'calendarReview',p_calendar_review,'reason',btrim(p_reason)));
  prior:=public.ccp_coaching_begin_command('coaching.student.archivedRecovery',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=p_workplace AND archived_at IS NULL;
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=p_workplace AND archived_at IS NULL FOR SHARE;
  IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name=w.timezone) THEN
   RAISE EXCEPTION 'INVALID_WORKPLACE_TIMEZONE' USING ERRCODE='22023';
  END IF;
- SELECT timezone INTO teacher_zone FROM public.teacher_settings WHERE teacher_id=t;
+ SELECT timezone INTO teacher_zone FROM public.teacher_settings WHERE teacher_id=t FOR SHARE;
  IF teacher_zone IS NULL OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name=teacher_zone) THEN
   RAISE EXCEPTION 'RECOVERY_CALENDAR_UNAVAILABLE' USING ERRCODE='23514';
  END IF;
+ now_at:=clock_timestamp();
+ teacher_day:=(now_at AT TIME ZONE teacher_zone)::date;
+ venue_day:=(now_at AT TIME ZONE w.timezone)::date;
  IF p_mode='schedule' THEN
   IF p_starts_at<=now_at THEN RAISE EXCEPTION 'RECOVERY_SESSION_MUST_BE_FUTURE' USING ERRCODE='23514'; END IF;
  ELSE
   end_at:=p_starts_at+p_duration*interval '1 minute';
+  IF (p_calendar_review->>'teacherDay',p_calendar_review->>'teacherTimezone',
+      p_calendar_review->>'venueDay',p_calendar_review->>'venueTimezone')
+   IS DISTINCT FROM (teacher_day::text,teacher_zone,venue_day::text,w.timezone) THEN
+   RAISE EXCEPTION 'COMPLETED_RECOVERY_PREVIEW_CHANGED' USING ERRCODE='23505';
+  END IF;
+  reviewed_local:=(p_calendar_review->>'localStart')::timestamp;
+  IF NOT isfinite(reviewed_local) THEN
+   RAISE EXCEPTION 'COMPLETED_RECOVERY_UNREVIEWED_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+  instants:=public.ccp_canonical_wall_instants(reviewed_local,w.timezone);
+  IF cardinality(instants)<>1 OR instants[1] IS DISTINCT FROM p_starts_at
+   OR reviewed_local-(p_starts_at AT TIME ZONE 'UTC') IS DISTINCT FROM
+       make_interval(mins=>(p_calendar_review->>'offsetMinutes')::integer)
+   OR cardinality(public.ccp_canonical_wall_instants(end_at AT TIME ZONE w.timezone,w.timezone))<>1
+   OR extract(epoch FROM ((end_at AT TIME ZONE w.timezone)-reviewed_local))<>p_duration*60 THEN
+   RAISE EXCEPTION 'COMPLETED_RECOVERY_UNREVIEWED_LOCAL_TIME' USING ERRCODE='22023';
+  END IF;
   IF end_at>now_at OR (p_starts_at AT TIME ZONE w.timezone)::date<>
     (now_at AT TIME ZONE w.timezone)::date OR (end_at AT TIME ZONE w.timezone)::date<>
     (now_at AT TIME ZONE w.timezone)::date OR (p_starts_at AT TIME ZONE teacher_zone)::date<>
@@ -343,6 +380,8 @@ BEGIN
  IF cardinality(archived_ids)=0 OR jsonb_array_length(p_reactivations)<>cardinality(archived_ids) THEN
   RAISE EXCEPTION 'RECOVERY_REQUIRES_EXACT_ARCHIVED_STUDENT_REVIEW' USING ERRCODE='23514';
  END IF;
+ IF p_mode='complete' AND cardinality(ids)>1 AND cardinality(archived_ids)=cardinality(ids) THEN
+  RAISE EXCEPTION 'COMPLETED_RECOVERY_REQUIRES_MIXED_ROSTER' USING ERRCODE='22023'; END IF;
  FOR row_value IN SELECT value FROM jsonb_array_elements(p_reactivations) LOOP
   IF jsonb_typeof(row_value) IS DISTINCT FROM 'object'
    OR (row_value-ARRAY['studentId','expectedUpdatedAt'])<>'{}'::jsonb
@@ -350,27 +389,33 @@ BEGIN
    OR jsonb_typeof(row_value->'expectedUpdatedAt') IS DISTINCT FROM 'string' THEN
    RAISE EXCEPTION 'INVALID_REACTIVATION_REVIEW' USING ERRCODE='22023';
   END IF;
-  student_id:=(row_value->>'studentId')::uuid;
+  v_student:=(row_value->>'studentId')::uuid;
   expected_revision:=(row_value->>'expectedUpdatedAt')::timestamptz;
-  IF student_id<>ALL(archived_ids) OR student_id=ANY(reviewed_ids) OR NOT isfinite(expected_revision) THEN
+  IF v_student<>ALL(archived_ids) OR v_student=ANY(reviewed_ids) OR NOT isfinite(expected_revision) THEN
    RAISE EXCEPTION 'UNREVIEWED_REACTIVATION' USING ERRCODE='22023';
   END IF;
-  SELECT * INTO student_row FROM public.students WHERE teacher_id=t AND id=student_id;
+  SELECT * INTO student_row FROM public.students WHERE teacher_id=t AND id=v_student;
   IF student_row.archived_at IS NULL OR student_row.updated_at IS DISTINCT FROM expected_revision THEN
    RAISE EXCEPTION 'LIFECYCLE_REVISION_CONFLICT' USING ERRCODE='23505';
   END IF;
   IF p_mode='complete' AND p_starts_at<student_row.archived_at THEN
    RAISE EXCEPTION 'COMPLETED_RECOVERY_PRE_ARCHIVE_HISTORY' USING ERRCODE='23514';
   END IF;
-  reviewed_ids:=array_append(reviewed_ids,student_id);
+  IF p_mode='complete' AND NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e
+   WHERE e.teacher_id=t AND e.student_id=student_row.id AND e.workplace_id=p_workplace
+    AND e.cancelled_at IS NULL AND e.starts_on IS NOT NULL
+    AND e.starts_on<=(student_row.archived_at AT TIME ZONE teacher_zone)::date
+    AND e.ends_on IS NOT NULL AND e.ends_on<=teacher_day) THEN
+   RAISE EXCEPTION 'WORKPLACE_NOT_PREVIOUSLY_VERIFIED' USING ERRCODE='42501'; END IF;
+  reviewed_ids:=array_append(reviewed_ids,v_student);
  END LOOP;
  IF ARRAY(SELECT u.id FROM unnest(reviewed_ids) AS u(id) ORDER BY u.id) IS DISTINCT FROM archived_ids THEN
   RAISE EXCEPTION 'RECOVERY_REACTIVATION_SET_MISMATCH' USING ERRCODE='23514';
  END IF;
- FOR student_id IN SELECT unnest(ids) LOOP
-  IF NOT student_id=ANY(archived_ids) AND NOT EXISTS(
+ FOR v_student IN SELECT unnest(ids) LOOP
+  IF NOT v_student=ANY(archived_ids) AND NOT EXISTS(
    SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=t AND e.workplace_id=p_workplace
-    AND e.student_id=student_id AND e.cancelled_at IS NULL
+    AND e.student_id=v_student AND e.cancelled_at IS NULL
     AND (e.starts_on IS NULL OR e.starts_on<=local_day) AND (e.ends_on IS NULL OR e.ends_on>=local_day)) THEN
    RAISE EXCEPTION 'ACTIVE_RECOVERY_STUDENT_NOT_ENROLLED' USING ERRCODE='23514';
   END IF;
@@ -388,26 +433,33 @@ BEGIN
   session_row:=public.ccp_coaching_create_schedule_session(t,p_workplace,NULL,NULL,ids,NULL,NULL,
    p_starts_at,btrim(p_title),p_location,p_duration_resolution,p_duration,p_request);
  END IF;
+ IF p_mode='schedule' AND p_observation_changes ? 'lessonNote' THEN
+  UPDATE public.teaching_sessions SET lesson_note=p_observation_changes->>'lessonNote',updated_at=clock_timestamp()
+   WHERE teacher_id=t AND id=session_row.id RETURNING * INTO session_row;
+ END IF;
  IF p_mode='complete' THEN
   close_result:=public.ccp_coaching_commit_lesson_observations(session_row.id,session_row.updated_at,
    p_observation_changes||jsonb_build_object('status','completed'),normalized,gen_random_uuid(),true);
   SELECT * INTO STRICT session_row FROM public.teaching_sessions
    WHERE teacher_id=t AND id=session_row.id;
+  IF (clock_timestamp() AT TIME ZONE teacher_zone)::date<>teacher_day OR
+     (clock_timestamp() AT TIME ZONE w.timezone)::date<>venue_day THEN
+   RAISE EXCEPTION 'COMPLETED_RECOVERY_PREVIEW_CHANGED' USING ERRCODE='23505'; END IF;
  END IF;
  receipt:=jsonb_build_object('session',to_jsonb(session_row),'mode',p_mode,
   'reactivatedStudentIds',to_jsonb(archived_ids),'attendance',CASE WHEN p_mode='complete' THEN normalized ELSE NULL END,
   'creditPolicy','existing_entitlements_retained_no_automatic_spend_or_expiry_change',
-  'oneTransaction',true,'close',close_result);
+  'oneTransaction',true,'close',close_result,'calendarReview',p_calendar_review);
  RETURN public.ccp_coaching_finish_command('coaching.student.archivedRecovery',p_request,h,receipt);
 END;
 $archived_recovery$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_archived_student_recovery(
  uuid,uuid[],jsonb,text,text,timestamptz,public.coaching_default_resolution,integer,
- public.coaching_location,jsonb,jsonb,uuid,text,boolean)
+ public.coaching_location,jsonb,jsonb,uuid,text,boolean,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_archived_student_recovery(
  uuid,uuid[],jsonb,text,text,timestamptz,public.coaching_default_resolution,integer,
- public.coaching_location,jsonb,jsonb,uuid,text,boolean)
+ public.coaching_location,jsonb,jsonb,uuid,text,boolean,jsonb)
  TO authenticated;
 
 -- Combined close plus existing material-use writer. Child requests are
@@ -668,4 +720,62 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_reschedule_scheduled_session(
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_reschedule_scheduled_session(
  uuid,timestamptz,timestamptz,timestamp,integer,public.coaching_location,
  public.coaching_default_resolution,integer,text,uuid,boolean)
+ TO authenticated;
+
+
+-- One completed ad-hoc group: freeze the exact owner roster, capture the
+-- explicit observations, snapshot terms, and commit a single request receipt.
+-- No inferred delivery mode, actual duration, mastery, or financial posting.
+CREATE FUNCTION public.ccp_coaching_capture_completed_group(
+ p_workplace uuid,p_student_ids uuid[],p_start timestamptz,p_title text,
+ p_location public.coaching_location,p_duration integer,p_lesson_note text,
+ p_attendance jsonb,p_observation_changes jsonb,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $completed_group$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE;
+ closed jsonb; ids uuid[];
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_student_ids IS NULL
+  OR cardinality(p_student_ids) NOT BETWEEN 2 AND 50
+  OR array_position(p_student_ids,NULL) IS NOT NULL
+  OR cardinality(p_student_ids)<>(SELECT count(DISTINCT x) FROM unnest(p_student_ids) x)
+  OR p_lesson_note IS NULL OR length(p_lesson_note)>10000
+  OR p_duration IS NULL OR p_duration NOT BETWEEN 15 AND 480
+  OR jsonb_typeof(p_attendance) IS DISTINCT FROM 'array'
+  OR jsonb_array_length(p_attendance)<>cardinality(p_student_ids)
+  OR jsonb_typeof(p_observation_changes) IS DISTINCT FROM 'object'
+  OR (p_observation_changes-ARRAY['actualStart','actualStartOrigin','actualDuration',
+    'actualDurationOrigin','actualLocation','actualLocationOrigin'])<>'{}'::jsonb THEN
+  RAISE EXCEPTION 'INVALID_COMPLETED_GROUP_REVIEW' USING ERRCODE='22023';
+ END IF;
+ ids:=ARRAY(SELECT x FROM unnest(p_student_ids) x ORDER BY x);
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,
+  'students',ids,'start',p_start,'title',p_title,'location',to_jsonb(p_location),
+  'duration',p_duration,'note',p_lesson_note,'attendance',p_attendance,
+  'observations',p_observation_changes));
+ prior:=public.ccp_coaching_begin_command('coaching.session.captureCompletedGroup',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions sess
+   WHERE sess.teacher_id=t AND sess.status='completed'
+    AND sess.starts_at<p_start+make_interval(mins=>p_duration)
+    AND sess.starts_at+make_interval(mins=>sess.duration_minutes)>p_start
+    AND EXISTS(SELECT 1 FROM public.agent_tool_receipts rr
+      WHERE rr.teacher_id=t AND rr.operation='coaching.student.archivedRecovery'
+       AND rr.receipt->>'mode'='complete' AND rr.receipt->'session'->>'id'=sess.id::text)) THEN
+  RAISE EXCEPTION 'COMPLETED_ARCHIVED_RECOVERY_SCHEDULE_OVERLAP' USING ERRCODE='23P01';
+ END IF;
+ s:=public.ccp_coaching_create_schedule_session(t,p_workplace,NULL,NULL,ids,NULL,NULL,p_start,
+  p_title,p_location,'specified',p_duration,p_request);
+ closed:=public.ccp_coaching_commit_lesson_observations(s.id,s.updated_at,
+  p_observation_changes||jsonb_build_object('status','completed','lessonNote',p_lesson_note),
+  p_attendance,gen_random_uuid(),true);
+ RETURN public.ccp_coaching_finish_command('coaching.session.captureCompletedGroup',p_request,h,
+  jsonb_build_object('session',closed->'session','attendance',closed->'attendance','oneTransaction',true));
+END;
+$completed_group$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_capture_completed_group(
+ uuid,uuid[],timestamptz,text,public.coaching_location,integer,text,jsonb,jsonb,uuid,boolean)
+ FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_capture_completed_group(
+ uuid,uuid[],timestamptz,text,public.coaching_location,integer,text,jsonb,jsonb,uuid,boolean)
  TO authenticated;

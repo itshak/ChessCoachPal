@@ -3545,7 +3545,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "ccp_coaching_archived_student_recovery":
-{ Args: { "p_attendance": Json,"p_confirmed": boolean,"p_duration": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_mode": string,"p_observation_changes": Json,"p_reactivations": Json,"p_reason": string,"p_request": string,"p_starts_at": string,"p_student_ids": (string)[],"p_title": string,"p_workplace": string }; Returns: Json
+{ Args: { "p_attendance": Json,"p_calendar_review"?: Json,"p_confirmed": boolean,"p_duration": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_mode": string,"p_observation_changes": Json,"p_reactivations": Json,"p_reason": string,"p_request": string,"p_starts_at": string,"p_student_ids": (string)[],"p_title": string,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_assert_materialized_schedule_clear":
 { Args: { "p_ignore": string,"p_minutes": number,"p_start": string,"p_teacher": string }; Returns: undefined
@@ -3567,6 +3567,9 @@ isOneToOne: false
                            },
 "ccp_coaching_calculate_period":
 { Args: { "p_end": string,"p_group": string,"p_start": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: Json
+                           },
+"ccp_coaching_capture_completed_group":
+{ Args: { "p_attendance": Json,"p_confirmed": boolean,"p_duration": number,"p_lesson_note": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_observation_changes": Json,"p_request": string,"p_start": string,"p_student_ids": (string)[],"p_title": string,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_capture_initial_terms":
 { Args: { "p_request": string,"p_session": string,"p_teacher": string }; Returns: undefined

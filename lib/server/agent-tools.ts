@@ -286,6 +286,7 @@ const catalogue = [
   {name:"ccp_coaching_list_defaults",description:"Read exact revisioned location/duration defaults for owned workplace, group, student or enrollment. Null means inherit, explicit unspecified stops fallback. Paginated.",schema:successorCommands["defaults.list"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_save_defaults",description:"Confirm a versioned location and duration default for an owned scope without rewriting existing lessons.",schema:successorCommands["defaults.save"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_create_session",description:"Confirm a planned lesson with exact scope, start and inherited or reviewed duration/location; never infer attendance.",schema:successorCommands["session.create"].schema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_capture_completed_group",description:"Confirm one completed ad-hoc group with exact learner roster, planned interval and explicit independently observed attendance and duration. Atomic, no inferred mastery.",schema:successorCommands["session.captureCompletedGroup"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_commit_lesson_observations",description:"Record reviewed observed lesson and participant facts, independent delivery and duration, with explicit provenance; closing freezes terms, not receipts.",schema:successorCommands["lesson.observe"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_correct_roster",description:"Correct a frozen roster using exact revision, reviewed participants, reason and confirmation; preserve financial evidence.",schema:successorCommands["roster.correct"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_clear_attendance",description:"Confirm clearing one exact attendance mark with both revisions; missing attendance remains unknown and audit survives.",schema:successorCommands["attendance.clear"].schema,scope:"coach:write",readOnly:false},
@@ -2415,6 +2416,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await coachingSuccessorCall(db,"defaults.save",args)};
       case "ccp_coaching_create_session":
         return {data:await coachingSuccessorCall(db,"session.create",args)};
+      case "ccp_coaching_capture_completed_group":
+        return {data:await coachingSuccessorCall(db,"session.captureCompletedGroup",args)};
       case "ccp_coaching_commit_lesson_observations":
         return {data:await coachingSuccessorCall(db,"lesson.observe",args)};
       case "ccp_coaching_correct_roster":

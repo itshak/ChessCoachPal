@@ -39,7 +39,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const map:Record<string,string>={
    "agreement.list":"ccp_coaching_list_agreements","package.list":"ccp_coaching_list_packages","finance.options":"ccp_coaching_finance_options",
    "context.preview":"ccp_coaching_preview_context","defaults.list":"ccp_coaching_list_defaults","defaults.save":"ccp_coaching_save_defaults",
-   "session.create":"ccp_coaching_create_session","lesson.observe":"ccp_coaching_commit_lesson_observations",
+   "session.create":"ccp_coaching_create_session","session.captureCompletedGroup":"ccp_coaching_capture_completed_group","lesson.observe":"ccp_coaching_commit_lesson_observations",
    "roster.correct":"ccp_coaching_correct_roster","attendance.clear":"ccp_coaching_clear_attendance",
    "calendar.preview":"ccp_coaching_preview_calendar","session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
    "series.materialize":"ccp_coaching_materialize_occurrence","series.changeOccurrence":"ccp_coaching_change_occurrence",
@@ -59,7 +59,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(52);
+  expect(Object.keys(map)).toHaveLength(53);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});

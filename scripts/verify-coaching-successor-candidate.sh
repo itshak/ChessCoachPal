@@ -121,11 +121,14 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 curl -fsS http://localhost:3000/login >/dev/null
+export CCP_COMPLETED_RECOVERY_FIXTURE="$scratch/completed-recovery.json"
+docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/completed-archived-recovery-app-fixture.sql" > "$CCP_COMPLETED_RECOVERY_FIXTURE"
 if [[ "$mode" == targeted ]]; then
   # Keep the existing focused acceptance and add the ported recurrence/Home contracts.
   npm exec -- playwright test e2e/parity-coaching-successor.spec.ts \
     e2e/canonical-slot-materialization.spec.ts e2e/canonical-recurring-slots-parity.spec.ts \
-    e2e/parity-daily-coaching.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+    e2e/parity-daily-coaching.spec.ts e2e/parity-successor-capture.spec.ts \
+    e2e/parity-completed-archived-recovery.spec.ts 2>&1 | tee "$out/browser-behavior.log"
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true
   app_pid=""
@@ -133,7 +136,5 @@ if [[ "$mode" == targeted ]]; then
   echo 'Candidate SQL, HTTP, browser/MCP and independent restore passed. Not release acceptance.'
 else
   export PWA_E2E=1
-  export CCP_COMPLETED_RECOVERY_FIXTURE="$scratch/completed-recovery.json"
-  docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/completed-archived-recovery-app-fixture.sql" > "$CCP_COMPLETED_RECOVERY_FIXTURE"
   npm run test:e2e 2>&1 | tee "$out/full-regression.log"
 fi

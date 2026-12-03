@@ -110,6 +110,12 @@ export const successorCommands={
  "defaults.list":command("ccp_coaching_list_defaults",true,{scope:f("p_scope",z.enum(["workplace","group","student","student_workplace"])),studentId:f("p_student",nullableId),workplaceId:f("p_workplace",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "defaults.save":command("ccp_coaching_save_defaults",false,{scope:f("p_scope",z.enum(["workplace","group","student","student_workplace"])),scopeId:f("p_scope_id",id),expectedRevision:f("p_expected_revision",rev),...durDefault,...req}),
  "session.create":command("ccp_coaching_create_session",false,{...who,adHocStudents:f("p_ad_hoc",roster.nullable()),startsAt:f("p_start",instant),title:f("p_title",z.string().trim().min(1).max(160)),lessonNote:f("p_lesson_note",z.string().max(10000).default("")),...dur,...req}),
+ "session.captureCompletedGroup":command("ccp_coaching_capture_completed_group",false,{
+  workplaceId:who.workplaceId,studentIds:f("p_student_ids",roster.refine(v=>v.length>=2,"At least two learners")),
+  startsAt:f("p_start",instant),title:f("p_title",z.string().trim().min(1).max(160)),
+  location:f("p_location",location.nullable()),durationMinutes:f("p_duration",z.number().int().min(15).max(480)),
+  lessonNote:f("p_lesson_note",z.string().max(10000)),attendance:f("p_attendance",attendanceList),
+  observations:f("p_observation_changes",observations),...req}),
  "lesson.observe":command("ccp_coaching_commit_lesson_observations",false,{...sess,...updated,changes:f("p_changes",observations),attendance:f("p_attendance",attendanceList),...req}),
  "roster.correct":command("ccp_coaching_correct_roster",false,{...sess,studentIds:f("p_student_ids",ids.refine(v=>v.length>=1&&v.length<=100,"Roster size must be 1–100")),...updated,idempotencyKey:req.idempotencyKey,reason:f("p_reason",reason),confirmed:f("p_approved",z.literal(true))}),
  "attendance.clear":command("ccp_coaching_clear_attendance",false,{...sess,...oneStudent,expectedSessionUpdatedAt:f("p_expected_session_revision",instant),expectedAttendanceUpdatedAt:f("p_expected_attendance_revision",instant),...req}),
@@ -157,7 +163,11 @@ export const successorCommands={
  "student.archivedRecovery":command("ccp_coaching_archived_student_recovery",false,{
  workplaceId:who.workplaceId,studentIds:f("p_student_ids",roster),reactivations:f("p_reactivations",z.array(z.object({studentId:id,expectedUpdatedAt:instant}).strict()).min(1).max(50)),
  mode:f("p_mode",z.enum(["schedule","complete"])),title:f("p_title",z.string().trim().min(1).max(160)),startsAt:f("p_starts_at",instant),...dur,
- attendance:f("p_attendance",attendanceList),observationChanges:f("p_observation_changes",observations),reason:f("p_reason",reason),...req}),
+ attendance:f("p_attendance",attendanceList),observationChanges:f("p_observation_changes",observations),
+ calendarReview:f("p_calendar_review",z.object({teacherDay:day,teacherTimezone:z.string().min(1).max(80),
+  venueDay:day,venueTimezone:z.string().min(1).max(80),localStart:localInstant,
+  offsetMinutes:z.number().int().min(-840).max(840)}).strict().optional()),
+ reason:f("p_reason",reason),...req}),
  "daily.completeWithMaterial":command("ccp_coaching_daily_complete_with_material",false,{
  ...sess,workplaceId:who.workplaceId,contextWorkplaceId:f("p_context_workplace",nullableId),...updated,lessonNote:f("p_lesson_note",z.string().max(10000).nullable()),
  attendance:f("p_attendance",attendanceList),materialId:f("p_material",id),materialRevision:f("p_material_revision",rev),taughtStudents:f("p_taught_students",roster),occurredOn:f("p_occurred_on",day),...req}),

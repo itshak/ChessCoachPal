@@ -201,12 +201,12 @@ export async function teacherArchivedLessonRecoveryCommit(
  void teacherId; // SQL uses auth.uid() and enforces tenant isolation.
  const args=archivedLessonRecoveryCommitSchema.parse(input);
  assertSessionSchedule(args.startsAt,args.durationMinutes);
- const {data,error}=await db.rpc("ccp_teacher_archived_lesson_recovery_commit",{
-  p_workplace_id:args.workplaceId,p_student_ids:args.studentIds,
-  p_reactivations:args.reactivations,p_title:args.title,
-  p_starts_at:args.startsAt,p_duration_minutes:args.durationMinutes,
-  p_lesson_note:args.lessonNote,p_request_id:args.requestId,
-  p_reason:args.reason,p_confirmed:true,
+ const {data,error}=await db.rpc("ccp_coaching_archived_student_recovery",{
+  p_workplace:args.workplaceId,p_student_ids:args.studentIds,
+  p_reactivations:args.reactivations,p_mode:"schedule",p_title:args.title,
+  p_starts_at:args.startsAt,p_duration_resolution:"specified",p_duration:args.durationMinutes,
+  p_location:null,p_attendance:[],p_observation_changes:{lessonNote:args.lessonNote},
+  p_request:args.requestId,p_reason:args.reason,p_confirmed:true,
  });
  if(error){
   const message=error.message??"";
@@ -225,5 +225,8 @@ export async function teacherArchivedLessonRecoveryCommit(
    throw new CoachError("VALIDATION_ERROR",400,"Invalid reviewed archived lesson request");
   throw new CoachError("DATABASE_ERROR",500,"Combined lesson and reactivation failed atomically");
  }
- return data;
+ if(!data?.session?.id||!Array.isArray(data.reactivatedStudentIds)||data.oneTransaction!==true)
+  throw new CoachError("DATABASE_ERROR",503,"Incomplete native recovery receipt");
+ return {...data.session,reactivatedStudentIds:data.reactivatedStudentIds,
+  reactivatedCount:data.reactivatedStudentIds.length,replayed:data.replayed};
 }

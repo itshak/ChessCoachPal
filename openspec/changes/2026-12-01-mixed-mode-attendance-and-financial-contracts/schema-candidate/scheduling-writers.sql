@@ -75,6 +75,8 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=p_teacher AND id=p_workplace AND archived_at IS NULL) THEN
   RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
  IF p_student IS NOT NULL THEN
+  IF NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=p_teacher AND id=p_student) THEN
+   RAISE EXCEPTION 'STUDENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=p_teacher AND id=p_student AND archived_at IS NULL) THEN
    RAISE EXCEPTION 'STUDENT_REACTIVATION_OR_SELECTION_REQUIRED' USING ERRCODE='23514'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=p_teacher AND e.workplace_id=p_workplace

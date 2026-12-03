@@ -1687,6 +1687,7 @@
             "ccp_coaching_preview_context",
             "ccp_coaching_save_defaults",
             "ccp_coaching_create_session",
+            "ccp_coaching_capture_completed_group",
             "ccp_coaching_commit_lesson_observations",
             "ccp_coaching_correct_roster",
             "ccp_coaching_clear_attendance",
