@@ -636,7 +636,7 @@ DECLARE
  learner uuid; receipt jsonb; new_revision timestamptz;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL
-  OR p_new_start IS NULL OR NOT isfinite(p_new_start) OR p_new_start<=clock_timestamp()
+  OR p_new_start IS NULL OR NOT isfinite(p_new_start)
   OR p_reviewed_local_start IS NULL OR NOT isfinite(p_reviewed_local_start)
   OR p_reviewed_offset_minutes NOT BETWEEN -840 AND 840
   OR NOT public.ccp_coaching_duration_default_valid(p_duration_resolution,p_duration)
@@ -650,6 +650,7 @@ BEGIN
   'duration',p_duration,'reason',btrim(p_reason)));
  prior:=public.ccp_coaching_begin_command('coaching.session.reschedule',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
+ IF p_new_start<=clock_timestamp() THEN RAISE EXCEPTION 'RESCHEDULE_REQUIRES_FUTURE_START' USING ERRCODE='23514'; END IF;
  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=p_session FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
  IF s.updated_at IS DISTINCT FROM p_expected_revision OR s.status<>'scheduled'

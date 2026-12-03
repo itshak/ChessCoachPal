@@ -36,7 +36,7 @@ async function rows<T>(
  return all;
 }
 /** Frozen-participant make-up eligibility. The exact same policy and source
- * identifiers are revalidated inside ccp_canonical_private_session_create
+ * identifiers are revalidated inside ccp_coaching_create_makeup
  * under a row lock; this list is advisory, not an authorization token.
  */
 export async function canonicalMakeupCreditsList(

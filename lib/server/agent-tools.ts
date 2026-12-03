@@ -906,7 +906,7 @@ const catalogue = [
   },
   {
     name:"ccp_canonical_makeup_credits_list",
-    description:"Read unredeemed make-up credits and the source lesson timezone from frozen attendance; New student cancellations retain the recorded source workplace window and make-up flags; older unknown and portable-unverified decisions are distinguished. Other attendance and expiry rules are unchanged. To redeem, use ccp_coaching_create_makeup with sourceSessionId, studentId, sourceRevision and attendanceRevision, and the confirmed UTC instant in the source workplace.",
+    description:"Read unredeemed make-up credits and the source lesson timezone from frozen attendance; New student cancellations retain the recorded source workplace window and make-up flags; older unknown and portable-unverified decisions are distinguished. Other attendance and expiry rules are unchanged. To redeem, use ccp_coaching_create_makeup with sourceSessionId, studentId, expectedSourceRevision and expectedAttendanceRevision, and the confirmed UTC instant in the source workplace.",
     schema:z.object({}).strict(),
     scope:"coach:read",readOnly:true,
   },

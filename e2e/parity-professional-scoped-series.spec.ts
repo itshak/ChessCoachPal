@@ -31,7 +31,9 @@ test("PARITY:PARITY-professional-scoped-series reviews and edits linked future r
   expect((await call("ccp_workplaces_enroll",{workplaceId:workplace_id,studentId:student_id,idempotencyKey:randomUUID()})).error)
    .toBeUndefined();
   const today=Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z");
-  const day=(offset:number)=>new Date(today+offset*86400000).toISOString().slice(0,10);
+  // The schedule page generates its normal 56-day horizon. Beyond that horizon,
+  // exactly the two explicitly materialized lessons are protected evidence.
+  const day=(offset:number)=>new Date(today+(offset+70)*86400000).toISOString().slice(0,10);
   const initial=await createNativeSeries(call,{studentId:student_id,workplaceId:workplace_id,weekday:new Date(today).getUTCDay(),
    from:day(7),to:day(42),localTime:"08:00"});
   const slotId=initial.id as string;
@@ -72,8 +74,8 @@ test("PARITY:PARITY-professional-scoped-series reviews and edits linked future r
    idempotencyKey:randomUUID(),confirmed:false}})).status()).toBe(400);
   expect(await snapshot()).toEqual(before);
 
-  const buttons=page.getByRole("button",{name:"Review a recurring series edit"});
-  await buttons.first().press("Enter");
+  const button=page.locator('[data-recurring-slot-id="'+slotId+'"]').getByRole("button",{name:"Review a recurring series edit"});
+  await button.press("Enter");
   const panel=page.getByRole("region",{name:"Review a recurring series edit"});
   await panel.getByLabel("Original occurrence date").fill(day(14));
   await panel.getByLabel("Review through date").fill(day(42));
@@ -105,7 +107,8 @@ test("PARITY:PARITY-professional-scoped-series reviews and edits linked future r
   expect(replay.data).toMatchObject({replayed:true,removedFutureDrafts:0,preservedHistory:1});
   const kept=await admin.from("teaching_sessions").select("*").eq("teacher_id",teacher_id).order("id");
   expect(kept.error).toBeNull();
-  expect(kept.data).toEqual([protectedEarlier,protectedFuture].sort((a,b)=>a.id.localeCompare(b.id)));
+  expect(kept.data).toEqual(before[1]);
+  expect(kept.data?.map(s=>s.id).sort()).toEqual([protectedEarlier.id,protectedFuture.id].sort());
   const after=await admin.from("lesson_slots").select("id,series_id,start_time,end_date").eq("teacher_id",teacher_id);
   expect(after.error).toBeNull();
   expect(after.data).toEqual(expect.arrayContaining([

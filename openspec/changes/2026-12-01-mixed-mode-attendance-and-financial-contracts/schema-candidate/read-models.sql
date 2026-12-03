@@ -424,7 +424,14 @@ BEGIN
    END;
   END LOOP;
  END LOOP;
- RETURN jsonb_build_object('occurrences',rows,'blocked',blocked);
+ -- Stable chronological ordering across segments; UUID order is not calendar order.
+ RETURN jsonb_build_object('occurrences',(
+  SELECT coalesce(jsonb_agg(v ORDER BY (v->>'startsAt')::timestamptz,v->>'seriesId',v->>'slotId',v->>'on'),'[]'::jsonb)
+  FROM jsonb_array_elements(rows) v
+ ),'blocked',(
+  SELECT coalesce(jsonb_agg(v ORDER BY v->>'on',v->>'seriesId',v->>'reason'),'[]'::jsonb)
+  FROM jsonb_array_elements(blocked) v
+ ));
 END;
 $project_calendar$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_project_calendar(uuid,uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
