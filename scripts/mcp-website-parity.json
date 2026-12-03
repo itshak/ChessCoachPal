@@ -165,11 +165,11 @@
         "PATCH"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_credits_package_expiry"
       ],
-      "explanation": "142-pass authenticated E2E on PR commit 12ec30b verifies website PATCH ↔ MCP confirmed expiry edit, cleared/extended expiry, redeemed lesson prohibition, foreign-tenant denial and direct database trigger refusal. Package UPDATE row locking serializes against redemption INSERT locks so historical paid lessons cannot be invalidated by racing direct writes.",
+      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
       "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
     },
     {
@@ -179,12 +179,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_credits_packages_list",
         "ccp_credits_package_create"
       ],
-      "explanation": "142-pass authenticated E2E on PR commit 12ec30b verifies website↔MCP prepaid package GET and transactional POST, durable requestId replay and changed-payload conflict, invalid/foreign student isolation, no phantom draft invoice and shared balances. Listing and the student card distinguish invoice workflow, invoice-mapped payment amounts and issued entitlement without exposing payer or payment records or changing sent/paid usability; both clients use atomic owner-scoped ccp_credit_package_create SQL transaction.",
+      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
       "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
     },
     {
@@ -193,11 +193,11 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_credits_redemption_return"
       ],
-      "explanation": "Teacher-owned credit redemption returns use one authenticated atomic SQL transaction and a durable replay receipt. Delegated MCP approval and website DELETE race on the same redeemed credit; exactly one first-return and one replay result are accepted, balances are read back from both surfaces, and unknown IDs are denied. All five PR-head workflows passed on ac60c348; no external side effect.",
+      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
       "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
     },
     {
@@ -889,11 +889,11 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_professional_credit_expiry_get"
       ],
-      "explanation": "The optional Dashboard expiry review and delegated read share a scoped current workplace calendar and bounded candidate paths for base expiry and approved extensions. It shows already-issued packages with positive recorded unredeemed units, without implying spending eligibility, funding or estimated use. The signed case compares exact output, excludes other and archived scopes, verifies the effective date and confirms no writes.",
+      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
       "evidenceTest": "e2e/parity-professional-credit-expiry.spec.ts"
     },
     {
@@ -2377,9 +2377,12 @@
         "ccp_coaching_save_invoice_draft",
         "ccp_coaching_record_invoice_payment",
         "ccp_coaching_issue_invoice",
-        "ccp_coaching_void_invoice_document"
+        "ccp_coaching_void_invoice_document",
+        "ccp_coaching_list_agreements",
+        "ccp_coaching_list_packages",
+        "ccp_coaching_finance_options"
       ],
-      "explanation": "Successor command gateway shares all 43 root schemas and owner JWT operations with browser and named delegated MCP dispatch. Complete per-operation authenticated behavior and existing UI migration remain unverified.",
+      "explanation": "Successor command gateway shares all 46 root schemas and owner JWT operations. Dedicated native editor, replay, funding and cross-owner evidence are being expanded; full parity remains unverified.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],

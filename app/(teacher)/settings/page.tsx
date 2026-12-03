@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
-import {CompensationAgreementsPanel} from "@/components/teacher/CompensationAgreementsPanel";
+import {NativeAgreementEditor} from "@/components/teacher/NativeTermsEditors";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
@@ -55,7 +55,7 @@ export default async function TeacherSettingsPage() {
 <BillingSettingsForm policy={clientPolicy}/>
 </>},
 {id:"workplace-policy",label:coach("workplaces"),content:<Link className="ccp-primary-action" href="/coaching#manage-workplaces">{coach("workplaces")}</Link>},
-{id:"compensation",label:compensation("title"),content:<CompensationAgreementsPanel initialWorkplaceId={context.selectedWorkplaceId}/>}
+{id:"compensation",label:compensation("title"),content:<NativeAgreementEditor initialWorkplaceId={context.selectedWorkplaceId}/>}
 ]}/>
     </div>
   );

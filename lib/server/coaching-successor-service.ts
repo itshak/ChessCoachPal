@@ -125,6 +125,9 @@ export const successorCommands={
  "series.revokeCancellation":command("ccp_coaching_revoke_cancelled_occurrence",false,{exceptionId:f("p_exception",id),expectedRevision:f("p_expected_revision",rev),...req}),
  "series.split":command("ccp_coaching_split_series",false,{slotId:f("p_slot",id),cutoff:f("p_cutoff",day),...updated,localTime:f("p_time",time.nullable()),...dur,retire:f("p_retire",z.boolean()),...req}),
  "makeup.create":command("ccp_coaching_create_makeup",false,{sourceSessionId:f("p_source_session",id),...oneStudent,expectedSourceRevision:f("p_expected_source_revision",instant),expectedAttendanceRevision:f("p_expected_attendance_revision",instant),startsAt:f("p_start",instant),...dur,...req}),
+ "agreement.list":command("ccp_coaching_list_agreements",true,{workplaceId:f("p_workplace",nullableId),agreementId:f("p_agreement",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
+ "package.list":command("ccp_coaching_list_packages",true,{studentId:f("p_student",nullableId),workplaceId:f("p_workplace",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
+ "finance.options":command("ccp_coaching_finance_options",true,{workplaceId:f("p_workplace",nullableId),studentId:f("p_student",nullableId)}),
  "agreement.saveVersion":command("ccp_coaching_save_agreement_version",false,{
  agreementId:f("p_agreement",nullableId),expectedRevision:f("p_expected_revision",nonnegative),...who,seriesId:f("p_series",nullableId),sessionId:f("p_session",nullableId),
  role:f("p_role",role),payerMode:f("p_payer_mode",z.enum(["assignment","coach_counterparty","exact","collective","none"])),billingAccountId:f("p_account",nullableId),currency:account.currency,

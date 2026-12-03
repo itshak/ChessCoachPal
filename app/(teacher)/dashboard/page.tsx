@@ -235,7 +235,7 @@ export default async function DashboardPage({ searchParams }: {
                   {creditExpiry.packages.map(row => <li key={row.packageId}>
                     <div className="border-b border-border py-3 min-w-0 [overflow-wrap:anywhere]">
                       <p className="font-medium"><bdi dir="auto">{row.studentName}</bdi></p>
-                      <p>{t("creditExpiryUnits",{count:row.unredeemedUnits,date:row.expiresOn})}</p>
+                      <p>{t("creditExpiryUnits",{count:row.unredeemedUnits,date:row.expiresOn,unit:row.unitKind.replaceAll("_"," ")+(row.unitKind==="monetary_minor_unit"?" "+row.currency:"")})}</p>
                       <Link href={row.learnerHref+"#student-finance"} className="text-primary underline">
                         {t("creditExpiryLearner",{name:row.studentName})}</Link>
                     </div>

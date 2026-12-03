@@ -18405,10 +18405,122 @@ BEGIN
   'purchaseDueMinor',b.purchase_due,'allocatedFundingMinor',b.allocated_funding,'fullyFunded',b.fully_funded,
   'startsOn',p.starts_on,'expiresOn',b.effective_expires_on,'durationBasis',p.duration_basis,'blockMinutes',p.block_minutes,
   'studentArchived',EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p.student_id AND archived_at IS NOT NULL),
-  'fundingPolicy',p.funding_policy);
+  'fundingPolicy',p.funding_policy,'deductionQuantity',p.deduction_quantity,
+  'requiredDurationMinutes',p.required_duration_minutes,'rounding',p.block_rounding,
+  'cancellationDeduction',p.cancellation_deduction_quantity,
+  'noShow',p.consume_no_show,'timelyCancel',p.consume_timely_cancel,'lateCancel',p.consume_late_cancel,
+  'teacherCancel',p.consume_teacher_cancel,'makeup',p.consume_makeup,
+  'fundingAllocations',coalesce((SELECT jsonb_agg(jsonb_build_object('id',a.id,'paymentId',a.received_payment_id,
+   'netMinor',a.amount_cents-coalesce((SELECT sum(r.amount_cents) FROM public.financial_reversals r
+    WHERE r.teacher_id=t AND r.kind='allocation_reversal' AND r.allocation_id=a.id),0),
+   'provenance',cash.provenance) ORDER BY a.created_at,a.id)
+   FROM public.payment_allocations a JOIN public.received_payments cash ON cash.teacher_id=a.teacher_id AND cash.id=a.received_payment_id
+   WHERE a.teacher_id=t AND a.obligation_id=p.purchase_obligation_id),'[]'::jsonb));
  RETURN result||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(result));
 END;
 $credit_preview$;
+
+-- source: read-models.sql:7
+-- Consistent owner-scoped inventories for native finance editors and MCP.
+CREATE FUNCTION public.ccp_coaching_list_agreements(p_workplace uuid,p_agreement uuid,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $list_agreements$
+DECLARE t uuid:=auth.uid(); total bigint; items jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+  RAISE EXCEPTION 'INVALID_PAGE' USING ERRCODE='22023'; END IF;
+ IF p_workplace IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace)
+  OR p_agreement IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.compensation_agreements WHERE teacher_id=t AND id=p_agreement) THEN
+  RAISE EXCEPTION 'AGREEMENT_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT count(*) INTO total FROM public.compensation_agreements a WHERE a.teacher_id=t
+  AND (p_workplace IS NULL OR a.workplace_id=p_workplace) AND (p_agreement IS NULL OR a.id=p_agreement);
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',a.id,'workplaceId',a.workplace_id,'studentId',a.student_id,
+  'groupId',a.group_id,'seriesId',a.series_id,'sessionId',a.exact_session_id,'role',a.agreement_role,'revision',a.revision,'status',a.status,
+  'versions',coalesce((SELECT jsonb_agg((to_jsonb(v)-ARRAY['teacher_id','approval_request_id','request_hash'])||
+   jsonb_build_object('closedOn',cl.ends_on,'components',coalesce((SELECT jsonb_agg(to_jsonb(c)-'teacher_id' ORDER BY c.ordinal)
+    FROM public.compensation_agreement_components c WHERE c.teacher_id=t AND c.version_id=v.id),'[]'::jsonb)) ORDER BY v.revision DESC)
+   FROM public.compensation_agreement_versions v LEFT JOIN public.compensation_version_closures cl
+    ON cl.teacher_id=v.teacher_id AND cl.version_id=v.id WHERE v.teacher_id=t AND v.agreement_id=a.id),'[]'::jsonb)) ORDER BY a.created_at DESC,a.id),'[]'::jsonb)
+ INTO items FROM (SELECT * FROM public.compensation_agreements a WHERE a.teacher_id=t
+  AND (p_workplace IS NULL OR a.workplace_id=p_workplace) AND (p_agreement IS NULL OR a.id=p_agreement)
+  ORDER BY a.created_at DESC,a.id OFFSET p_offset LIMIT p_limit) a;
+ RETURN jsonb_build_object('agreements',items,'total',total,'offset',p_offset,'limit',p_limit);
+END;
+$list_agreements$;
+
+-- source: read-models.sql:8
+CREATE FUNCTION public.ccp_coaching_list_packages(p_student uuid,p_workplace uuid,p_offset integer,p_limit integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $list_packages$
+DECLARE t uuid:=auth.uid(); total bigint; items jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+  RAISE EXCEPTION 'INVALID_PAGE' USING ERRCODE='22023'; END IF;
+ IF p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student)
+  OR p_workplace IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace) THEN
+  RAISE EXCEPTION 'PACKAGE_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT count(*) INTO total FROM public.credit_packages p WHERE p.teacher_id=t
+  AND (p_student IS NULL OR p.student_id=p_student) AND (p_workplace IS NULL OR p.workplace_id=p_workplace);
+ SELECT coalesce(jsonb_agg(public.ccp_coaching_credit_preview(p.id) ORDER BY p.created_at DESC,p.id),'[]'::jsonb) INTO items
+ FROM (SELECT * FROM public.credit_packages p WHERE p.teacher_id=t
+  AND (p_student IS NULL OR p.student_id=p_student) AND (p_workplace IS NULL OR p.workplace_id=p_workplace)
+  ORDER BY p.created_at DESC,p.id OFFSET p_offset LIMIT p_limit) p;
+ RETURN jsonb_build_object('packages',items,'total',total,'offset',p_offset,'limit',p_limit);
+END;
+$list_packages$;
+
+-- source: read-models.sql:9
+CREATE FUNCTION public.ccp_coaching_finance_options(p_workplace uuid,p_student uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $finance_options$
+DECLARE t uuid:=auth.uid(); result jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_workplace IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace)
+ OR p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student) THEN
+  RAISE EXCEPTION 'FINANCE_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT jsonb_build_object(
+  'workplaces',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.name,x.id) FROM
+    (SELECT id,name,currency,timezone FROM public.workplaces WHERE teacher_id=t AND archived_at IS NULL
+     AND (p_workplace IS NULL OR id=p_workplace) ORDER BY name,id LIMIT 1001) x),'[]'::jsonb),
+  'students',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.name,x.id) FROM
+    (SELECT id,name,archived_at FROM public.students WHERE teacher_id=t AND (p_student IS NULL OR id=p_student)
+     ORDER BY name,id LIMIT 1001) x),'[]'::jsonb),
+  'groups',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.name,x.id) FROM
+    (SELECT id,name,workplace_id FROM public.class_groups WHERE teacher_id=t
+     AND (p_workplace IS NULL OR workplace_id=p_workplace) ORDER BY name,id LIMIT 1001) x),'[]'::jsonb),
+  'accounts',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.display_name,x.id) FROM
+    (SELECT id,display_name FROM public.billing_accounts WHERE teacher_id=t AND status='active'
+     ORDER BY display_name,id LIMIT 1001) x),'[]'::jsonb),
+  'series',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.start_date,x.id) FROM
+    (SELECT id,workplace_id,student_id,group_id,day_of_week,start_time,start_date FROM public.lesson_slots
+     WHERE teacher_id=t AND series_id=id AND (p_workplace IS NULL OR workplace_id=p_workplace)
+     ORDER BY start_date,id LIMIT 1001) x),'[]'::jsonb),
+  'sessions',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.starts_at DESC,x.id) FROM
+    (SELECT s.id,s.workplace_id,s.title,s.starts_at,s.local_timezone,s.status,
+      (SELECT sp.current_financial_decision_id FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=s.id AND sp.student_id=p_student) AS current_decision_id,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'kind',c.kind,'amountMinor',c.amount_minor) ORDER BY c.ordinal)
+       FROM public.compensation_agreement_components c WHERE c.teacher_id=t AND c.eligibility='teacher_selected'
+       AND c.version_id=(SELECT f.version_id FROM public.session_financial_terms_snapshots f
+        WHERE f.teacher_id=t AND f.session_id=s.id AND f.student_id=p_student AND f.role='participant_charge'
+        ORDER BY f.review_revision DESC LIMIT 1)),'[]'::jsonb) AS extras
+     FROM public.teaching_sessions s
+     WHERE s.teacher_id=t AND (p_workplace IS NULL OR s.workplace_id=p_workplace)
+     AND s.status IN ('completed','cancelled')
+     AND (p_student IS NULL OR EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=s.id AND sp.student_id=p_student))
+     ORDER BY s.starts_at DESC,s.id LIMIT 1001) x),'[]'::jsonb),
+  'periodObligations',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.period_start DESC,x.id) FROM
+    (SELECT f.id,f.workplace_id,f.student_id,f.group_id,f.period_start,f.period_end,f.currency,
+      public.ccp_coaching_net_obligation(t,f.id) AS amount_minor
+     FROM public.financial_obligations f WHERE f.teacher_id=t AND f.kind='participant_period'
+      AND p_student IS NOT NULL AND (f.student_id=p_student OR f.group_id IS NOT NULL)
+      AND (p_workplace IS NULL OR f.workplace_id=p_workplace)
+      AND public.ccp_coaching_net_obligation(t,f.id)>0 ORDER BY f.period_start DESC,f.id LIMIT 1001) x),'[]'::jsonb)
+ ) INTO result;
+ IF EXISTS(SELECT 1 FROM jsonb_each(result) j WHERE jsonb_array_length(j.value)>1000) THEN
+  RAISE EXCEPTION 'FINANCE_SELECTION_SCOPE_TOO_LARGE' USING ERRCODE='22023'; END IF;
+ RETURN result;
+END;
+$finance_options$;
 
 -- source: default-writers.sql:1
 -- Default context changes are one reviewed command with owner/revision
@@ -20848,6 +20960,18 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_credit_preview(uuid) FROM PUBLIC,anon
 
 -- source: read-models.sql:6
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_credit_preview(uuid) TO authenticated;
+
+-- source: read-models.sql:10
+REVOKE ALL ON FUNCTION public.ccp_coaching_list_agreements(uuid,uuid,integer,integer),public.ccp_coaching_list_packages(uuid,uuid,integer,integer),public.ccp_coaching_finance_options(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: read-models.sql:11
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_list_agreements(uuid,uuid,integer,integer) TO authenticated;
+
+-- source: read-models.sql:12
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_list_packages(uuid,uuid,integer,integer) TO authenticated;
+
+-- source: read-models.sql:13
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_finance_options(uuid,uuid) TO authenticated;
 
 -- source: default-writers.sql:3
 REVOKE ALL ON FUNCTION public.ccp_coaching_save_defaults(text,uuid,bigint,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;

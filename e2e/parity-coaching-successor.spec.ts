@@ -36,6 +36,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const otherPage=await otherContext.newPage(),foreign=await delegatedTool(otherPage,request,"coach:read coach:write",neighbor);
   const registered=(await call.listTools()).map(t=>t.name);
   const map:Record<string,string>={
+   "agreement.list":"ccp_coaching_list_agreements","package.list":"ccp_coaching_list_packages","finance.options":"ccp_coaching_finance_options",
    "context.preview":"ccp_coaching_preview_context","defaults.save":"ccp_coaching_save_defaults",
    "session.create":"ccp_coaching_create_session","lesson.observe":"ccp_coaching_commit_lesson_observations",
    "roster.correct":"ccp_coaching_correct_roster","attendance.clear":"ccp_coaching_clear_attendance",
@@ -56,7 +57,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(43);
+  expect(Object.keys(map)).toHaveLength(46);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -91,6 +92,28 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const terms=await mcp("agreement.saveVersion",agreement);
   expect(await web("agreement.saveVersion",agreement)).toMatchObject({replayed:true});
   expect(terms.replayed).toBe(false);
+  const agreementList={workplaceId,agreementId:null,offset:0,limit:30};
+  const listedTerms=await web("agreement.list",agreementList);
+  expect(await mcp("agreement.list",agreementList)).toEqual(listedTerms);
+  expect(listedTerms).toMatchObject({total:1,agreements:[{id:terms.agreement.id,revision:1,versions:[{id:terms.version.id,components:[{amount_minor:6000}]}]}]});
+  expect((await foreign(map["agreement.list"],agreementList)).error?.code).toBe("42501");
+  const optionsInput={workplaceId,studentId};
+  const choices=await web("finance.options",optionsInput);
+  expect(await mcp("finance.options",optionsInput)).toEqual(choices);
+  expect(choices.students).toMatchObject([{id:studentId}]);
+  const pkg={workplaceId,studentId,groupId:null,billingAccountId,currency:"USD",scope:"private",unit:"lesson_count",quantity:4,deduction:1,blockMinutes:null,requiredDuration:null,durationBasis:null,rounding:null,priceMinor:0,purchaseOn:null,startsOn:day,expiresOn:null,cancellationDeduction:null,noShow:false,timelyCancel:false,lateCancel:false,teacherCancel:false,makeup:false,...key()};
+  const made=await web("package.create",pkg);
+  expect(await mcp("package.create",pkg)).toMatchObject({replayed:true,package:{id:made.package.id}});
+  const packageList={studentId,workplaceId,offset:0,limit:30};
+  const listedPackages=await web("package.list",packageList);
+  expect(await mcp("package.list",packageList)).toEqual(listedPackages);
+  expect(listedPackages).toMatchObject({total:1,packages:[{packageId:made.package.id,originalQuantity:4,remainingQuantity:4,fundedQuantity:4,fundingPolicy:"free_grant",fundingAllocations:[]}]});
+  expect((await foreign(map["package.list"],packageList)).error?.code).toBe("42501");
+  const adjustment={packageId:made.package.id,kind:"manual_grant",quantity:2,newExpiry:null,expectedBalance:4,reason:"Synthetic reviewed grant",...key()};
+  expect(await mcp("package.adjust",adjustment)).toMatchObject({replayed:false});
+  expect(await web("package.adjust",adjustment)).toMatchObject({replayed:true});
+  expect(await web("package.preview",{packageId:made.package.id})).toMatchObject({remainingQuantity:6,fundedQuantity:6});
+
   const creation={workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:start,title:"Synthetic completed lesson",location:null,durationResolution:"inherit",durationMinutes:null,...key()};
   const created=await web("session.create",creation);
   expect(await mcp("session.create",creation)).toMatchObject({replayed:true,session:{id:created.session.id}});
@@ -152,7 +175,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const readOnly=await delegatedTool(await readonlyContext.newPage(),request,"coach:read",teacher);
   const visible=(await readOnly.listTools()).map(x=>x.name);
   for(const operation of Object.keys(map)){
-   const isRead=operation.endsWith(".preview")||operation==="finance.read"||operation==="invoice.sourcePreview";
+   const isRead=operation.endsWith(".preview")||operation.endsWith(".list")||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview";
    expect(visible.includes(map[operation]),operation).toBe(isRead);
   }
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();

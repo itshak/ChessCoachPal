@@ -227,7 +227,6 @@ import {
  teacherInvoiceDelete,teacherInvoiceVoid,teacherInvoiceDraftUpdate,teacherInvoiceSend,InvoiceActionError,
 } from "@/lib/server/teacher-invoice-actions";
 import {teacherConnectionsList,teacherConnectionRevoke,ConnectionError} from "@/lib/server/teacher-connections-service";
-import {creditPackageCreateSchema} from "@/lib/server/api-schemas";
 import {
  teacherCreditPackagesList,teacherCreditPackageCreate,teacherCreditPackageExpiry,
  teacherCreditRedemptionReturn,CreditServiceError,
@@ -321,6 +320,9 @@ const catalogue = [
   {name:"ccp_coaching_revoke_cancelled_occurrence",description:"Revoke a reviewed cancellation exception with exact revision; preserve its original approval.",schema:successorCommands["series.revokeCancellation"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_split_series",description:"Confirm future segment change or retirement with explicit cutoff; preserve materialized history.",schema:successorCommands["series.split"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_create_makeup",description:"Confirm scheduling a make-up for one eligible source session and learner using source revisions; never double-charge.",schema:successorCommands["makeup.create"].schema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_list_agreements",description:"Read paginated immutable agreement versions, components and explicit closures.",schema:successorCommands["agreement.list"].schema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_list_packages",description:"Read paginated native credit quantities, funding, dates, rules and exact refund allocation choices.",schema:successorCommands["package.list"].schema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_finance_options",description:"Read exact owned workplace, learner, group, payer, series and completed lesson choices.",schema:successorCommands["finance.options"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_save_agreement_version",description:"Confirm a new immutable effective agreement version with explicit payer, components, dates and cancellation terms.",schema:successorCommands["agreement.saveVersion"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_preview_terms_review",description:"Review frozen financial terms and possible replacement for one lesson and role. No write.",schema:successorCommands["terms.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_commit_terms_review",description:"Confirm exact reviewed terms correction by hash and reason after conflicting settlement is resolved.",schema:successorCommands["terms.commit"].schema,scope:"coach:write",readOnly:false},
@@ -592,13 +594,13 @@ const catalogue = [
   },
   {
     name:"ccp_credits_packages_list",
-    description:"Read owned prepaid packages, expiry, invoice workflow status, separately recorded invoice-mapped funding, and issued entitlement. Student-specific results include pending lesson balances. A sent unpaid invoice may authorize eligible credits under the existing policy without proving payment.",
-    schema:z.object({studentId:uuid.optional()}).strict(),scope:"coach:read",readOnly:true,
+    description:"Read native prepaid balances, funding and rules for an owned student, with explicit pagination. A sent invoice does not authorize spending.",
+    schema:z.object({studentId:uuid.optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(100).default(30)}).strict(),scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_credits_package_create",
-    description:"Sell prepaid credits for one student in one explicitly selected workplace and a verified effective-dated Billing Account, creating one draft invoice. No payment or email is sent. No payment or email is sent by this tool.",
-    schema:creditPackageCreateSchema.extend({confirmed:z.literal(true)}).strict(),
+    description:"Confirm typed prepaid package terms and exact payer. Paid packages create purchase obligations, not payment or invoice delivery.",
+    schema:successorCommands["package.create"].schema,
     scope:"coach:write",readOnly:false,
   },
   {
@@ -611,8 +613,8 @@ const catalogue = [
   },
   {
     name:"ccp_credits_redemption_return",
-    description:"Return one identified used lesson credit to its prepaid package; changes what can be billed next. Teacher confirmation required.",
-    schema:z.object({redemptionId:uuid,confirmed:z.literal(true)}).strict(),
+    description:"Reverse the reviewed current participant settlement for an exact redemption, including session, learner, decision revision, reason and replay key. Never delete redemption evidence.",
+    schema:successorCommands["settlement.reverse"].schema.extend({redemptionId:uuid}).strict(),
     scope:"coach:write",readOnly:false,
   },
   {
@@ -2304,8 +2306,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await teacherManualPaymentDelete(db,teacherId,a.invoiceId,a.paymentId)};
       }
       case "ccp_credits_packages_list": {
-        const a=args as {studentId?:string};
-        return {data:await teacherCreditPackagesList(db,teacherId,a.studentId)};
+        const a=args as {studentId?:string;offset:number;limit:number};
+        return {data:await teacherCreditPackagesList(db,teacherId,a.studentId,a.offset,a.limit)};
       }
       case "ccp_credits_package_create": {
         const a=args as Parameters<typeof teacherCreditPackageCreate>[2];
@@ -2318,8 +2320,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         })};
       }
       case "ccp_credits_redemption_return": {
-        const a=args as {redemptionId:string};
-        return {data:await teacherCreditRedemptionReturn(db,teacherId,a.redemptionId)};
+        const {redemptionId,...review}=args as Parameters<typeof teacherCreditRedemptionReturn>[3]&{redemptionId:string};
+        return {data:await teacherCreditRedemptionReturn(db,teacherId,redemptionId,review)};
       }
       case "ccp_connections_list":
         return {data:await teacherConnectionsList(teacherId)};
@@ -2559,6 +2561,12 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await coachingSuccessorCall(db,"series.split",args)};
       case "ccp_coaching_create_makeup":
         return {data:await coachingSuccessorCall(db,"makeup.create",args)};
+      case "ccp_coaching_list_agreements":
+        return {data:await coachingSuccessorCall(db,"agreement.list",args)};
+      case "ccp_coaching_list_packages":
+        return {data:await coachingSuccessorCall(db,"package.list",args)};
+      case "ccp_coaching_finance_options":
+        return {data:await coachingSuccessorCall(db,"finance.options",args)};
       case "ccp_coaching_save_agreement_version":
         return {data:await coachingSuccessorCall(db,"agreement.saveVersion",args)};
       case "ccp_coaching_preview_terms_review":

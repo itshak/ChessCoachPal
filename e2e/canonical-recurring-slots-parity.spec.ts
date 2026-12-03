@@ -4,7 +4,7 @@ import {expect,test} from "@playwright/test";
 import {SEED_TEACHER} from "./helpers/auth";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {planCanonicalOccurrences,type CanonicalSlot}
- from "../lib/server/canonical-calendar-service";
+ from "./helpers/predecessor-occurrence-fixture";
 
 test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and deletes are atomic, tenant-scoped and protect attended history",
  async({page,request})=>{

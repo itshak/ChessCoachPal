@@ -276,6 +276,42 @@ $resolve$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $native_credit$
+DECLARE w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000003';
+ payer uuid:='00000000-0000-4000-8000-000000000004'; start_at timestamptz:=clock_timestamp()-interval '10 days';
+ day_on date:=(start_at AT TIME ZONE 'UTC')::date; lesson uuid; pkg uuid; dst uuid; decision uuid; result jsonb; snap jsonb;
+BEGIN
+ result:=public.ccp_coaching_create_session(w,st,NULL,NULL,start_at,'Synthetic prepaid lesson',NULL,'inherit',NULL,gen_random_uuid(),true);
+ lesson:=(result->'session'->>'id')::uuid;
+ PERFORM public.ccp_coaching_save_agreement_version(NULL,0,w,st,NULL,NULL,lesson,'participant_charge','exact',payer,'USD','prepaid',
+  day_on,day_on,NULL,NULL,'Synthetic prepaid terms','explicit',true,false,false,false,false,false,'[]'::jsonb,NULL,gen_random_uuid(),true);
+ PERFORM public.ccp_coaching_commit_lesson_observations(lesson,(result->'session'->>'updated_at')::timestamptz,
+  '{"status":"completed"}'::jsonb,jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','present','note','')),gen_random_uuid(),true);
+ result:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',4,1,NULL,NULL,NULL,NULL,'USD',0,NULL,day_on,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ pkg:=(result->'package'->>'id')::uuid;
+ snap:=public.ccp_coaching_preview_coverage(lesson,st,pkg,NULL,ARRAY[]::uuid[],false);
+ result:=public.ccp_coaching_commit_coverage(lesson,st,pkg,NULL,ARRAY[]::uuid[],false,snap->>'previewHash',gen_random_uuid(),true);
+ decision:=(result->'decision'->>'id')::uuid;
+ IF (result->'redemption'->>'quantity')::int IS DISTINCT FROM 1 OR result->'redemption'->>'covered_amount_minor' IS NOT NULL
+  OR (public.ccp_coaching_credit_preview(pkg)->>'remainingQuantity')::int IS DISTINCT FROM 3 THEN
+  RAISE EXCEPTION 'NATIVE_LESSON_CREDIT_DEDUCTION_FAILED'; END IF;
+ PERFORM public.ccp_coaching_reverse_participant_settlement(lesson,st,decision,'Synthetic reviewed return',gen_random_uuid(),true);
+ IF (public.ccp_coaching_credit_preview(pkg)->>'remainingQuantity')::int IS DISTINCT FROM 4
+ OR (public.ccp_coaching_credit_preview(pkg)->>'returnedQuantity')::int IS DISTINCT FROM 1 THEN
+  RAISE EXCEPTION 'NATIVE_CREDIT_RETURN_FAILED'; END IF;
+ result:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',1,1,NULL,NULL,NULL,NULL,'USD',0,NULL,day_on,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ dst:=(result->'package'->>'id')::uuid;
+ PERFORM public.ccp_coaching_transfer_package_units(pkg,dst,2,4,1,'Synthetic reviewed transfer',gen_random_uuid(),true);
+ IF (public.ccp_coaching_credit_preview(pkg)->>'remainingQuantity')::int IS DISTINCT FROM 2
+ OR (public.ccp_coaching_credit_preview(dst)->>'remainingQuantity')::int IS DISTINCT FROM 3 THEN RAISE EXCEPTION 'NATIVE_CREDIT_TRANSFER_FAILED'; END IF;
+ result:=public.ccp_coaching_list_packages(st,w,0,1);
+ IF (result->>'total')::int<>3 OR jsonb_array_length(result->'packages')<>1 THEN RAISE EXCEPTION 'NATIVE_PACKAGE_PAGE_FAILED'; END IF;
+ result:=public.ccp_coaching_list_agreements(w,NULL,0,1);
+ IF (result->>'total')::int<>2 OR jsonb_array_length(result->'agreements')<>1 THEN RAISE EXCEPTION 'NATIVE_AGREEMENT_PAGE_FAILED'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.ccp_coaching_finance_options(w,st)->'sessions') s WHERE s->>'id'=lesson::text) THEN
+  RAISE EXCEPTION 'NATIVE_FINANCE_SELECTION_FAILED'; END IF;
+END;
+$native_credit$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

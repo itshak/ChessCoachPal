@@ -3,7 +3,7 @@ import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {planCanonicalOccurrences, type CanonicalSlot}
-  from "../lib/server/canonical-calendar-service";
+  from "./helpers/predecessor-occurrence-fixture";
 
 test("SCHEMA: one canonical session per recurrence identity, no teacher-owned duplicate on replay",async({page,request})=>{
  // A fresh authenticated owner is the isolation boundary, not a randomly

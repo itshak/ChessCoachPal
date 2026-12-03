@@ -194,3 +194,34 @@ erasure evidence, and separately approved exact schema freeze. Existing
 materialized occurrences must be reviewed individually before recurrence
 splits. Parity stays partial until authenticated evidence exists. The protected
 baseline and schema lock remain unchanged.
+
+### Native finance terms, prepaid packages and settlement batch
+
+Previous run 47069259144 passed 32 shared-contract tests, targeted SQL
+acceptance and authenticated HTTP smoke. The production build failed because
+four predecessor E2E fixtures still imported the removed production planner.
+This batch keeps that pure seed planner under e2e/helpers only; it does not
+restore a legacy production writer. Standard strict parity remained failed;
+Compose, predecessor backup/restore and security history passed.
+
+Adds paginated native agreement/version/component and credit/funding inventories
+and scoped finance selection reads, with the same SQL owner authorization and
+schemas for browser and MCP. Settings now edits immutable dated compensation
+and participant terms, including component eligibility, payer resolution, and
+explicit prior-version closure. Student finance creates typed package units,
+reads lot-backed balances, records reviewed grants, forfeitures, transfers,
+expiry extensions and teacher-confirmed refunds, and previews/commits exact
+package or period coverage, terms review and settlement reversals. Dashboard
+credit expiry uses funded quantities, not invoice state or row counts.
+Package read/write and return API/MCP aliases use native semantics.
+New synthetic SQL covers a complete lesson-count redemption/return and
+transfer; authenticated browser/delegated MCP tests cover the new inventory,
+free package creation and reviewed adjustment.
+
+This remains a construction checkpoint. Prior agreement-specific forecast/
+sponsor/series APIs, invoice mutation and provider reconciliation, portal
+finance, defaults editors, calendar feed expansion, exact type/object
+manifests, independent successor restore and complete E2E still require
+integration/acceptance. Selector reads have explicit bounded inventories,
+with error rather than silent truncation; some enum labels remain technical.
+No protected baseline, schema lock, main or deployment change.

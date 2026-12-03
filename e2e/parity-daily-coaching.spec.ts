@@ -3,7 +3,7 @@ import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
-import {planCanonicalOccurrences,type CanonicalSlot} from "../lib/server/canonical-calendar-service";
+import {planCanonicalOccurrences,type CanonicalSlot} from "./helpers/predecessor-occurrence-fixture";
 
 test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
   test.setTimeout(180_000);
