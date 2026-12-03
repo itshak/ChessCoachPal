@@ -3080,13 +3080,9 @@ export async function runTool(db: SupabaseClient, teacherId: string,
               ({ id: s.id, title: s.title, startsAt: s.starts_at })),
           } };
         }
-        const ids = filtered.map((s: {id:string}) => s.id);
-        const { data: revisions, error } = ids.length
-          ? await db.from("teaching_sessions").select("id,updated_at").eq("teacher_id", teacherId).in("id", ids)
-          : { data: [], error: null };
-        if (error) throw new Error("revision read failed");
-        const revisionById = new Map((revisions ?? []).map((r: {id:string;updated_at:string}) => [r.id,r.updated_at]));
-        return { data: filtered.map((s: {id:string}) => ({ ...s, revision: revisionById.get(s.id) })) };
+        // The shared read contains the revision of the exact returned row.
+        // A second revision read could falsely authorize edits to a changed record.
+        return {data:filtered};
       }
       case "ccp_sessions_participants":
         return { data: await sessionsParticipants(db, teacherId, (args as {sessionId:string}).sessionId) };
