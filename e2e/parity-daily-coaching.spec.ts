@@ -46,7 +46,7 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
     const tomorrow=year+"-03-"+String(sunday+1).padStart(2,"0");
     const prefix="Daily queue ";
     // Protected session tables are written only through signed owner commands.
-    const signedOwners=new Map<string,ReturnType<typeof createClient>>();
+    const signedOwners=new Map<string,typeof admin>();
     for(const identity of [owner,foreign]){
       const db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
       expect((await db.auth.signInWithPassword({email:identity.email,password})).error).toBeNull();
