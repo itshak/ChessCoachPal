@@ -5,16 +5,12 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useRef, useState } from "react";
 import {useTranslations} from "next-intl";
-import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export function DataTransferSettings() {
-  const router = useRouter();
   const t=useTranslations("dataTransfer");
   const toUserError=useLocalizedApiError();
-  const confirm = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -70,34 +66,7 @@ export function DataTransferSettings() {
       const warnings = Array.isArray(preview.warnings)
         ? (preview.warnings as string[])
         : [];
-      const reviewed = await confirm({
-        title:t("reviewTitle"),
-        message:
-          t("reviewWarning",{total,bytes:preview.bytes,filename:file.name,warnings:warnings.join(" "),digest:preview.sha256}),
-        confirmLabel:t("confirmImport"),
-      });
-      if (!reviewed) return;
-
-      const response = await fetch("/api/settings/import", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          payload: raw,
-          expectedSha256: preview.sha256,
-          confirmed: true,
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(toUserError(data, t("importFailed")));
-      }
-      if (data.sha256 !== preview.sha256) {
-        throw new Error(t("digestMismatch"));
-      }
-      const imported = Object.values(data.counts as Record<string, number>)
-        .reduce((a, b) => a + b, 0);
-      setMessage(t("imported",{count:imported}));
-      router.refresh();
+      setMessage(t("operatorReview",{total,bytes:preview.bytes,filename:file.name,digest:preview.sha256,warnings:warnings.join(" ")}));
     } catch (e) {
       setError(toUserError(e, t("importFailed")));
     } finally {

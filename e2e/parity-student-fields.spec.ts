@@ -137,31 +137,26 @@ test("PARITY:PARITY-students-private-notes redacts default MCP read and permits 
   expect(after.data.teacher_notes).toBe("");
 });
 
-test("PARITY:PARITY-students-rate-fee corrects money fields bidirectionally with scoped access",async({page,request})=>{
-  const callTool=await delegatedTool(page,request);
-  const id=await student(callTool),initial=await profile(page,id);
-  const mcp=await callTool("ccp_students_profile_edit",{
-    studentId:id,expectedUpdatedAt:initial.updated_at,confirmed:true,
-    changes:{defaultRateCents:4800,travelFeeCents:900},
-  });
-  expect(mcp.error).toBeUndefined();
-  expect((await profile(page,id))).toMatchObject({
-    default_rate_cents:4800,travel_fee_cents:900,
-  });
-  const browser=await page.request.put("/api/students/"+id,{
-    data:{defaultRateCents:4200,travelFeeCents:0},
-  });
-  expect(browser.status(),await browser.text()).toBe(200);
-  const normal=await callTool("ccp_students_profile",{studentId:id});
-  expect(normal.data.default_rate_cents).toBeUndefined();
-  const privateRead=await callTool("ccp_students_profile",{
-    studentId:id,includePrivate:true,confirmed:true,
-  });
-  expect(privateRead.error).toBeUndefined();
-  expect(privateRead.data.default_rate_cents).toBe(4200);
-  expect(privateRead.data.travel_fee_cents).toBe(0);
+test("PARITY:PARITY-students-rate-fee rejects retired mutable pricing and keeps ordinary profile scope",async({page,request})=>{
+ const callTool=await delegatedTool(page,request);
+ const id=await student(callTool),initial=await profile(page,id);
+ const mcp=await callTool("ccp_students_profile_edit",{
+  studentId:id,expectedUpdatedAt:initial.updated_at,confirmed:true,
+  changes:{defaultRateCents:4800,travelFeeCents:900},
+ });
+ expect(mcp.error?.code).toBe("VALIDATION_ERROR");
+ const browser=await page.request.put("/api/students/"+id,{data:{defaultRateCents:4200,travelFeeCents:0}});
+ expect(browser.status(),await browser.text()).toBe(400);
+ expect((await profile(page,id)).updated_at).toBe(initial.updated_at);
+ const normal=await callTool("ccp_students_profile",{studentId:id});
+ expect(normal.data.default_rate_cents).toBeUndefined();
+ const privateRead=await callTool("ccp_students_profile",{studentId:id,includePrivate:true,confirmed:true});
+ expect(privateRead.error).toBeUndefined();
+ // On the successor neither private nor public learner profile has a
+ // mutable rate. Terms are tested through native agreement commands.
+ expect(privateRead.data.default_rate_cents).toBeUndefined();
+ expect(privateRead.data.travel_fee_cents).toBeUndefined();
 });
-
 
 test("PARITY:PARITY-students-invalid-cents reject bad monetary edits on website and MCP without changing stored fields",async({page,request})=>{
  const call=await delegatedTool(page,request);

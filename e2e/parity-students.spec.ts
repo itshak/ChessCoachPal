@@ -168,7 +168,6 @@ test("PARITY:PARITY-students-profile-fields correctly updates name level and pri
    lichessUsername:"study_chess",chesscomUsername:"practiceChess",
    lichessRating:1700,chesscomRating:1820,
    teacherNotes:"Synthetic confidential instruction notes",
-   defaultRateCents:4500,travelFeeCents:700,
  });
  expect(after).toMatchObject({
    name:rename,level:"Student-selected anchor",name_aliases:[alias],
@@ -176,7 +175,6 @@ test("PARITY:PARITY-students-profile-fields correctly updates name level and pri
    lichess_username:"study_chess",chesscom_username:"practiceChess",
    lichess_rating:1700,chesscom_rating:1820,
    teacher_notes:"Synthetic confidential instruction notes",
-   default_rate_cents:4500,travel_fee_cents:700,
  });
  const redacted=(await callTool("ccp_students_profile",{studentId:id})).data as Record<string,unknown>;
  expect(redacted.teacher_notes).toBeUndefined();
@@ -186,7 +184,6 @@ test("PARITY:PARITY-students-profile-fields correctly updates name level and pri
    studentId:id,includePrivate:true,confirmed:true,
  })).data as Record<string,unknown>;
  expect(confirmed.teacher_notes).toBe(after.teacher_notes);
- expect(confirmed.default_rate_cents).toBe(after.default_rate_cents);
  const siteEdit=await page.request.put("/api/students/"+id,{data:{
    nameAliases:[],lichessRating:null,chesscomRating:null,
  }});

@@ -160,8 +160,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         initialBirthdate={student.birthdate ?? null}
         initialPracticeStartDate={student.practice_start_date ?? null}
         createdAt={student.created_at}
-        initialDefaultRateCents={student.default_rate_cents ?? null}
-        initialTravelFeeCents={student.travel_fee_cents ?? null}
+
+
       />
 </>},
 {id:"student-learning",label:history("title"),content:<>

@@ -355,3 +355,37 @@ New tests cover forecast identity, scope, materialization and verified
 refund validation/replay and purchase ledger/portal readback. Full parity,
 remaining default fields, predecessor source removal, exact generated
 contracts and final freeze remain outstanding.
+
+### Retired pricing removal and exact backup integration
+
+Candidate 185be478119eddc5337e30a4f3f01b7444764b1d passed the
+fresh-schema successor suite (45 unit tests, SQL, authenticated HTTP,
+production build and delegated browser/MCP integration), Compose,
+backup/restore smoke and security audit. Strict parity was incomplete
+and the separate standard E2E run was cancelled; no release acceptance.
+
+This batch removes mutable global/student rate and travel-fee writes,
+duration-rate maps, global financial attendance flags, the obsolete
+invoice generator UI and predecessor money/credit derivation modules.
+Document currency/cadence and nonfinancial scheduling rules remain.
+Current agreement versions are the only source of rates and billing
+eligibility. Native acceptance covers funded lots, actual attendance,
+reviewed terms and immutable money rather than testing obsolete pure
+pricing functions. Existing policy/profile tests assert retired fields
+are rejected even when formerly valid. No compatibility layer added.
+
+Owner backup now reads the exact native SQL snapshot and verifies the
+complete table inventory, owner and capability exclusions. The web JSON
+download is the trusted-source recovery artifact; model/CSV analysis
+projection redacts provider/capability fields. Uploaded backups are
+preview-only in ordinary web/MCP: the old untrusted merge restore is
+removed. Exact full restore remains service-only with independently
+verified source provenance and an empty same-owner target. The former
+teacher merge-import behavior is intentionally unavailable; a complete
+operator-facing recovery workflow and replacement portable teaching
+import UX still require acceptance. No upload digest confers authority.
+Added a candidate CI artifact for actual generated PostgreSQL type
+contracts, to be reviewed against the exact candidate before activation.
+Full E2E fixtures, inventory/typed contract promotion, other planned
+defaults, complete parity and protected schema approval remain open.
+No changes to active baseline, schema lock, main or deployment.

@@ -2179,12 +2179,14 @@
     "retryChoices": "Reload students and workplaces"
   },
   "ratesSettings": {
+    "documentSettings": "Invoice document defaults",
+    "nativeTermsHint": "Rates, travel extras and cancellation billing belong to reviewed compensation and student payment agreements, not global invoice settings. Configure them in the Compensation view.",
     "rateError": "Enter a valid default rate (e.g. 45.00)",
     "travelFeeError": "Enter a valid travel fee (e.g. 10.00)",
     "durationRateError": "Enter a valid rate for {minutes} min lessons",
     "saved": "Saved",
     "saveError": "Failed to save",
-    "title": "Rates",
+    "title": "Invoice document defaults",
     "hourly": "Hourly rate (pro-rated)",
     "hourlyHint": "The default rate scales with lesson length (e.g. $60/hr → $30 for 30 min, $45 for 45 min). Use this for a proportional rate.",
     "defaultRate": "Default rate / hour",
@@ -2208,7 +2210,7 @@
     "teacherCancel": "Teacher cancellations",
     "makeup": "Make-up lessons (redeeming a credit)",
     "saving": "Saving...",
-    "save": "Save Rates"
+    "save": "Save settings"
   },
   "paymentSettings": {
     "chooseImage": "Choose an image file",
@@ -2976,13 +2978,14 @@
     "digestMismatch": "Import receipt digest did not match the reviewed backup.",
     "imported": "Import complete ({count} rows upserted; reviewed digest verified).",
     "title": "Export & Import all ChessCoachPal data",
-    "description": "Download a full JSON backup of students, families, schedules, coaching sessions, attendance, learning observations, study links, skills, invoices, events, RSVPs and settings. Payment keys, AI keys, OAuth credentials and uploaded files are excluded. Import restores matching IDs; the CSV ZIP is for spreadsheet analysis, not lossless restore. Portal credentials are excluded from CSV.",
+    "description": "Download the exact native JSON backup for trusted same-owner recovery, or CSV for analysis. Credentials, portal secrets and uploaded files are excluded. Full restore requires verified operator authorization and an empty target; it never merges records.",
     "exporting": "Exporting…",
     "export": "Export all data",
     "importing": "Importing…",
-    "import": "Import from file…",
+    "import": "Review backup file…",
     "exportJson": "Export JSON backup",
-    "exportCsv": "Export all data as CSV ZIP"
+    "exportCsv": "Export all data as CSV ZIP",
+    "operatorReview": "Reviewed {filename}: {total} rows ({bytes} bytes). Digest: {digest}. {warnings}"
   },
   "paymentModal": {
     "title": "Payment settings",

@@ -85,6 +85,19 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await page.request.post("/api/coaching/defaults.save",{headers:{origin},data:invalid})).status()).toBe(400);
   expect((await call(map["defaults.save"],invalid)).error).toBeDefined();
 
+  const profile=await call("ccp_students_profile",{studentId,includePrivate:true,confirmed:true});
+  expect(profile.error).toBeUndefined();
+  expect(profile.data).not.toHaveProperty("default_rate_cents");
+  expect(profile.data).not.toHaveProperty("travel_fee_cents");
+  const stalePricing={studentId,expectedUpdatedAt:profile.data.updated_at,confirmed:true,changes:{defaultRateCents:5000}};
+  expect((await call("ccp_students_profile_edit",stalePricing)).error?.code).toBe("VALIDATION_ERROR");
+  expect((await page.request.put("/api/students/"+studentId,{headers:{origin},data:stalePricing.changes})).status()).toBe(400);
+  const policy=await call("ccp_teacher_settings_get",{});
+  expect(policy.error).toBeUndefined();
+  expect(policy.data).not.toHaveProperty("default_rate_cents");
+  expect(policy.data).not.toHaveProperty("rate_basis");
+  expect((await call("ccp_teacher_settings_update",{changes:{defaultRateCents:5000},confirmed:true})).error?.code).toBe("VALIDATION_ERROR");
+  expect((await page.request.put("/api/settings/policy",{headers:{origin},data:{defaultRateCents:5000}})).status()).toBe(400);
   const defaultsList={scope:"workplace",workplaceId,studentId:null,offset:0,limit:30};
   const listedDefaults=await web("defaults.list",defaultsList);
   expect(await mcp("defaults.list",defaultsList)).toEqual(listedDefaults);
@@ -219,6 +232,27 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    const isRead=operation.endsWith(".preview")||operation.endsWith(".list")||operation==="period.review"||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
    expect(visible.includes(map[operation]),operation).toBe(isRead);
   }
+  const backupRes=await page.request.get("/api/settings/export");
+  expect(backupRes.status(),await backupRes.text()).toBe(200);
+  const backup=await backupRes.json();
+  expect(backup.contract).toBe("chesscoachpal-clean-successor-2026-12-03");
+  expect(backup.tables).not.toHaveProperty("payments");
+  expect(backup.tables.compensation_agreement_versions).not.toHaveLength(0);
+  expect(backup.tables.received_payments).not.toHaveLength(0);
+  const backupProjection=await call("ccp_settings_export",{confirmed:true});
+  expect(backupProjection.error).toBeUndefined();
+  expect(backupProjection.data.restorable).toBe(false);
+  const review=await page.request.put("/api/settings/import",{headers:{origin},data:{payload:backup}});
+  expect(review.status(),await review.text()).toBe(200);
+  const preview=await review.json();
+  expect(preview.operatorRestoreRequired).toBe(true);
+  const reviewed=await call("ccp_settings_import_preview",{payload:backup});
+  expect(reviewed.error).toBeUndefined();
+  expect(reviewed.data.sha256).toBe(preview.sha256);
+  const rejected=await page.request.post("/api/settings/import",{headers:{origin},data:{payload:backup,expectedSha256:preview.sha256,confirmed:true}});
+  expect(rejected.status()).toBe(409);
+  expect((await rejected.json()).code).toBe("OPERATOR_RESTORE_REQUIRED");
+  expect((await call("ccp_settings_import_apply",{payload:backup,expectedSha256:preview.sha256,confirmed:true})).error?.code).toBe("OPERATOR_RESTORE_REQUIRED");
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();
   await readonlyContext.close();
  }finally{await otherContext.close();}

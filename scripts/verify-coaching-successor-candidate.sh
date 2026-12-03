@@ -73,6 +73,12 @@ http_status=0
 (cd "$root" && npm exec -- vitest run lib/server/coaching-successor-http.test.ts) 2>&1 | tee "$out/http-behavior.log" || http_status=$?
 
 docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/schema-freeze-metadata.sql" > "$out/catalog.json"
+# Capture the actual complete generated tables, RPC, enums and composites.
+supabase gen types typescript --local --schema public > "$out/generated-database.ts"
+test -s "$out/generated-database.ts"
+grep -q "ccp_coaching_save_agreement_version" "$out/generated-database.ts"
+grep -q "coaching_location" "$out/generated-database.ts"
+sha256sum "$out/generated-database.ts" > "$out/generated-database.sha256"
 (( sql_status == 0 && http_status == 0 ))
 # Run the production Next application, signed-in browser route and real
 # delegated OAuth MCP transport against this exact disposable successor.

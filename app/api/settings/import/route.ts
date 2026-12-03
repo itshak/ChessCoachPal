@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
+import {browserApiOrigin} from "@/lib/server/http";
 import {createClient} from "@/lib/supabase/server";
 import {
  teacherImportApply,teacherImportPreview,TeacherTransferError,
@@ -19,6 +20,7 @@ function input(value:unknown):Record<string,unknown>|null {
 }
 /** The signed-in website and MCP use the same non-mutating SHA-256 preview. */
 export async function PUT(req:NextRequest){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const db=await createClient();
  const {data:{user}}=await db.auth.getUser();
  if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});
@@ -32,6 +34,7 @@ export async function PUT(req:NextRequest){
 }
 /** Refuse unreviewed direct writes, including old raw-backup POSTs. */
 export async function POST(req:NextRequest){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const db=await createClient();
  const {data:{user}}=await db.auth.getUser();
  if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});

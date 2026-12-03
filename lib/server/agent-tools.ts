@@ -248,14 +248,6 @@ const studioPolicyPatch=z.object({
  noShowEarnsMakeup:z.boolean().optional(),
  teacherCancelEarnsMakeup:z.boolean().optional(),
  makeupCreditExpiryDays:z.number().int().min(0).max(3650).nullable().optional(),
- billAttended:z.boolean().optional(),billNoShow:z.boolean().optional(),
- billTeacherCancel:z.boolean().optional(),
- billTimelyStudentCancel:z.boolean().optional(),billLateStudentCancel:z.boolean().optional(),
- billMakeup:z.boolean().optional(),
- defaultRateCents:z.number().int().min(0).max(10000000).nullable().optional(),
- travelFeeCents:z.number().int().min(0).max(10000000).nullable().optional(),
- durationRateCents:z.record(z.string(),z.number().int().min(0).max(10000000)).optional(),
- rateBasis:z.enum(["per_lesson","per_hour"]).optional(),
  currency:z.string().trim().min(3).max(3).optional(),
  invoiceCadence:z.enum(["monthly","manual"]).optional(),
  paymentInstructions:z.string().max(2000).optional(),
@@ -542,7 +534,7 @@ const catalogue = [
   },
   {
     name:"ccp_settings_export",
-    description:"Export teacher-owned chess academy data as portable JSON after explicit approval. Guardian portal credentials and provider secrets are NOT returned. Large backups require a secure browser download.",
+    description:"Export a redacted analysis projection of native teacher-owned data after explicit approval. This is not a restorable backup. Exact owner backups require secure browser download.",
     schema:z.object({confirmed:z.literal(true)}).strict(),
     scope:"coach:read",readOnly:true,
   },
@@ -556,13 +548,13 @@ const catalogue = [
   },
   {
     name:"ccp_settings_import_preview",
-    description:"Preview a ChessCoachPal export without writing any data. Returns SHA-256, table counts, size and warnings. Review before any import.",
+    description:"Inspect an exact current owner backup without writing. Returns uploaded JSON digest, table counts, size and trusted-operator restore requirement.",
     schema:z.object({payload:z.unknown()}).strict(),
     scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_settings_import_apply",
-    description:"High-impact merge import into the teacher account. Require explicit confirmation and the exact SHA-256 digest from a reviewed preview. Existing records with matching IDs may be modified and some guardian portal links rotated.",
+    description:"Check exact reviewed native backup digest and owner. Full account restoration requires verified operator authorization and an empty same-owner target. Never merges or overwrites live account records.",
     schema:z.object({payload:z.unknown(),
       expectedSha256:z.string().regex(/^[a-f0-9]{64}$/),confirmed:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
@@ -669,7 +661,7 @@ const catalogue = [
   },
   {
     name:"ccp_teacher_settings_get",
-    description:"Read teacher-owned studio rules, rates and billing settings with secrets redacted. Payment QR image bytes require includePaymentQrCode=true and explicit confirmation; Stripe credentials are never returned.",
+    description:"Read teacher-owned studio scheduling rules and invoice document settings with secrets redacted. Payment QR image bytes require includePaymentQrCode=true and explicit confirmation; Stripe credentials are never returned.",
     schema:z.object({
       includePaymentQrCode:z.boolean().default(false),
       confirmed:z.literal(true).optional(),
@@ -683,7 +675,7 @@ const catalogue = [
   },
   {
     name:"ccp_teacher_settings_update",
-    description:"Edit studio rates, payment provider, approved payment QR and optional AI provider, or clear stored credentials with confirmation. New API keys and Stripe secrets remain browser-only secure inputs, never accepted through MCP.",
+    description:"Edit studio scheduling and invoice document settings, payment provider, approved payment QR and optional AI provider, or clear stored credentials with confirmation. New API keys and Stripe secrets remain browser-only secure inputs, never accepted through MCP.",
     schema:z.object({changes:studioPolicyPatch,confirmed:z.literal(true)}).strict()
       .refine(v=>Object.keys(v.changes).length>0,"Changes required"),
     scope:"coach:write",readOnly:false,
@@ -1314,7 +1306,7 @@ const catalogue = [
   },
   {
     name: "ccp_students_profile_edit",
-    description: "Edit one student's chess handles, aliases, strength (1-10), teacher-entered ratings, lesson rates, private notes and birthdate. Set changes.fideId to a validated ID or null to unlink; unlinking keeps immutable observations. Archiving/reactivation requires the separate reviewed ccp_students_lifecycle_preview and ccp_students_lifecycle_commit; this general profile tool cannot change lifecycle state. Reload after conflicts; never blindly retry.",
+    description: "Edit one student's chess handles, aliases, strength (1-10), teacher-entered ratings, private notes and birthdate. Set changes.fideId to a validated ID or null to unlink; unlinking keeps immutable observations. Archiving/reactivation requires the separate reviewed ccp_students_lifecycle_preview and ccp_students_lifecycle_commit; this general profile tool cannot change lifecycle state. Reload after conflicts; never blindly retry.",
     schema:z.object({studentId:uuid,expectedUpdatedAt:instant,changes:studentUpdateSchema,
       confirmed:z.literal(true)}).strict().refine(v=>Object.keys(v.changes).length>0,"Changes required"),
     scope:"coach:write",readOnly:false,

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {z} from "zod";
+import {studentUpdateSchema} from "@/lib/server/api-schemas";
 import type {Database} from "@/lib/supabase/types";
 import {resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/teacher-workplace-context";
 import {workplaceRosterDate} from "@/lib/server/workplace-student-scope";
@@ -10,26 +11,7 @@ type Db = SupabaseClient;
 export class StudentProfileError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
-export type StudentProfilePatch = {
-  name?: string;
-  nameAliases?: string[];
-  strength?: number | null;
-  lichessUsername?: string | null;
-  chesscomUsername?: string | null;
-  lichessRating?: number | null;
-  chesscomRating?: number | null;
-  fideId?:string|null;
-  fideFederationCode?:string|null;
-  nationalFederationPreference?:string|null;
-  chessGoals?: string | null;
-  chessRatings?: Record<string,Record<string,number|null>>;
-  teacherNotes?: string | null;
-  level?: string | null;
-  birthdate?: string | null;
-  practiceStartDate?: string | null;
-  defaultRateCents?: number | string | null;
-  travelFeeCents?: number | string | null;
-};
+export type StudentProfilePatch = z.infer<typeof studentUpdateSchema>;
 export const studentRosterWorkplaceFilter=z.union([z.string().uuid(),z.literal("context"),z.null()]).optional();
 /** Bounded, navigable roster. Archived students remain accessible via explicit filter. */
 export async function teacherStudentsRoster(db: Db, teacherId: string,
@@ -160,24 +142,12 @@ export async function teacherStudentArchivePreview(db: Db, teacherId: string, st
 /** Website and MCP execute this exact code with the same RLS-bound teacher database client. */
 export async function teacherStudentPatch(db: Db, teacherId: string, studentId: string,
   patch: StudentProfilePatch, expectedUpdatedAt?: string) {
+  const validated=studentUpdateSchema.safeParse(patch);
+  if(!validated.success)throw new StudentProfileError(400,"VALIDATION_ERROR","Invalid student profile changes");
+  patch=validated.data;
   const existing = await teacherStudentProfile(db, teacherId, studentId);
   if (expectedUpdatedAt && existing.updated_at !== expectedUpdatedAt)
     throw new StudentProfileError(409,"CONFLICT","Student was modified; reload before editing");
-  // Never round, clamp, or silently coerce malformed monetary inputs.
-  // Shared website/MCP service enforces the same integer-cent invariant.
-  const cents = (value:number|string|null) => {
-    if(value===null)return null;
-    if(typeof value==="string"){
-      const normalized=value.trim();
-      if(normalized==="")return null;
-      if(!/^\d{1,8}$/.test(normalized))
-        throw new StudentProfileError(400,"VALIDATION_ERROR","Rate/fee must be whole cents");
-      value=Number(normalized);
-    }
-    if(!Number.isSafeInteger(value)||value<0||value>10_000_000)
-      throw new StudentProfileError(400,"VALIDATION_ERROR","Rate/fee must be 0–10,000,000 whole cents");
-    return value;
-  };
   const update: Record<string,unknown> = {};
   if (patch.name !== undefined) update.name = patch.name;
   if (patch.nameAliases !== undefined) update.name_aliases = [...new Set(patch.nameAliases.map(x=>x.trim()).filter(Boolean))];
@@ -205,8 +175,6 @@ export async function teacherStudentPatch(db: Db, teacherId: string, studentId: 
   if (patch.level !== undefined) update.level = patch.level?.trim() || null;
   if (patch.birthdate !== undefined) update.birthdate = patch.birthdate || null;
   if (patch.practiceStartDate !== undefined) update.practice_start_date = patch.practiceStartDate || null;
-  if (patch.defaultRateCents !== undefined) update.default_rate_cents = cents(patch.defaultRateCents);
-  if (patch.travelFeeCents !== undefined) update.travel_fee_cents = cents(patch.travelFeeCents);
   if (!Object.keys(update).length) throw new StudentProfileError(400,"VALIDATION_ERROR","No profile changes specified");
   let request = db.from("students").update(update).eq("teacher_id",teacherId).eq("id",studentId);
   if (expectedUpdatedAt) request = request.eq("updated_at",expectedUpdatedAt);
@@ -224,7 +192,7 @@ export async function teacherStudentPatch(db: Db, teacherId: string, studentId: 
 export async function teacherStudentDeleteImpact(db: Db, teacherId: string, studentId: string) {
   const student=await teacherStudentProfile(db,teacherId,studentId);
   const references=[
-    ["privateLessons","lessons",true],["recurringSlots","lesson_slots",true],
+    ["recurringSlots","lesson_slots",true],
     ["directSessions","teaching_sessions",true],["sessionParticipants","session_participants",true],
     ["groupMemberships","group_enrollments",true],["workplaceMemberships","workplace_enrollments",true],
     ["skills","skill_assessments",false],["materialLinks","material_links",true],
@@ -236,6 +204,11 @@ export async function teacherStudentDeleteImpact(db: Db, teacherId: string, stud
     ["trainingPlans","student_training_plans",true],
     ["historicalAttendance","ccp_historical_attendance_evidence",true],
     ["studentContactLinks","student_contacts",true],
+    ["agreements","compensation_agreements",true],
+    ["financialObligations","financial_obligations",true],
+    ["financialDecisions","participant_financial_decisions",true],
+    ["studentBillingAssignments","student_billing_assignments",true],
+    ["portalGrants","portal_access_grants",true],
   ] as const;
   const counts=await Promise.all(references.map(([,table,scope])=>{
     let query=db.from(table).select("student_id",{count:"exact",head:true}).eq("student_id",studentId);

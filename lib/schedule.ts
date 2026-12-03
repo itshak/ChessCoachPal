@@ -10,7 +10,6 @@ import type { AttendanceStatus } from "@/lib/supabase/types";
 
 export type InvoiceCadence = "monthly" | "manual";
 export type PaymentProvider = "manual" | "stripe";
-export type RateBasis = "per_lesson" | "per_hour";
 
 export interface TeacherPolicy {
   business_name: string;
@@ -27,22 +26,6 @@ export interface TeacherPolicy {
   no_show_earns_makeup: boolean;
   teacher_cancel_earns_makeup: boolean;
   makeup_credit_expiry_days: number | null;
-  // Billing (Phase 3)
-  bill_attended: boolean;
-  bill_no_show: boolean;
-  bill_teacher_cancel: boolean;
-  bill_timely_student_cancel: boolean;
-  bill_late_student_cancel: boolean;
-  bill_makeup: boolean;
-  default_rate_cents: number | null;
-  /**
-   * Optional flat charge by lesson length (minutes → cents).
-   * Used when no slot rate is set; amounts are not pro-rated by the hour.
-   */
-  duration_rate_cents: Record<number, number>;
-  /** Studio default flat travel fee for home visits (cents). */
-  travel_fee_cents: number | null;
-  rate_basis: RateBasis;
   currency: string;
   invoice_cadence: InvoiceCadence;
   payment_instructions: string;
@@ -82,16 +65,6 @@ export const DEFAULT_POLICY: TeacherPolicy = {
   no_show_earns_makeup: false,
   teacher_cancel_earns_makeup: true,
   makeup_credit_expiry_days: null,
-  bill_attended: true,
-  bill_no_show: true,
-  bill_teacher_cancel: false,
-  bill_timely_student_cancel: false,
-  bill_late_student_cancel: true,
-  bill_makeup: false,
-  default_rate_cents: null,
-  duration_rate_cents: {},
-  travel_fee_cents: null,
-  rate_basis: "per_hour",
   currency: "USD",
   invoice_cadence: "monthly",
   payment_instructions: "",
@@ -297,40 +270,6 @@ export function computeOccurrences(
     });
   }
   return occurrences;
-}
-
-/** Normalize jsonb duration→cents maps from the DB into Record<number, number>. */
-export function normalizeDurationRates(raw: unknown): Record<number, number> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  const out: Record<number, number> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    const minutes = Number(key);
-    const cents = Number(value);
-    if (
-      !Number.isInteger(minutes) ||
-      minutes < 5 ||
-      minutes > 240 ||
-      !Number.isFinite(cents) ||
-      cents < 0
-    ) {
-      continue;
-    }
-    out[minutes] = Math.round(cents);
-  }
-  return out;
-}
-
-/** Serialize duration rates for jsonb storage (string keys). */
-export function serializeDurationRates(
-  rates: Record<number, number>
-): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [minutes, cents] of Object.entries(rates)) {
-    const m = Number(minutes);
-    if (!Number.isInteger(m) || m < 5 || cents < 0) continue;
-    out[String(m)] = Math.round(cents);
-  }
-  return out;
 }
 
 /**
