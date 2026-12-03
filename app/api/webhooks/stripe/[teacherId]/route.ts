@@ -4,6 +4,7 @@ import {getPolicy} from "@/lib/server/scheduling";
 import {constructWebhookEvent,createStripeClient} from "@/lib/payments";
 import {verifiedCheckoutReceipt} from "@/lib/server/successor-stripe";
 import type Stripe from "stripe";
+import {reviewRefundEvent,storeProviderNotice} from "@/lib/server/provider-payment-notices";
 
 /** A signed event is a notification, not proof of cash. Re-read the exact
  * claimed provider session and succeeded intent before posting one receipt. */
@@ -16,12 +17,19 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{teacherId:s
  let event:Stripe.Event;
  try{event=constructWebhookEvent(await req.text(),signature,policy.stripe_webhook_secret,policy.stripe_secret_key);}
  catch{return NextResponse.json({error:"Invalid signature"},{status:400});}
+ const retry=()=>NextResponse.json({error:"Provider reconciliation required"},{status:503});
+ if(event.type==="refund.created"||event.type==="refund.updated"){
+  try{
+   const stripe=createStripeClient(policy.stripe_secret_key),account=(await stripe.accounts.retrieveCurrent()).id;
+   if(!account.startsWith("acct_")||(event.account&&event.account!==account))return retry();
+   return NextResponse.json({received:true,...await reviewRefundEvent(db,stripe,teacherId,account,event.data.object.id,event.livemode,policy.notify_in_app)});
+  }catch{return retry();}
+ }
  if(event.type!=="checkout.session.completed"&&event.type!=="checkout.session.async_payment_succeeded"&&event.type!=="checkout.session.expired")
   return NextResponse.json({received:true,ignored:true});
  const announced=event.data.object;
  const invoiceId=announced.metadata?.invoice_id;
  if(!invoiceId||announced.metadata?.teacher_id!==teacherId)return NextResponse.json({received:true,ignored:true});
- const retry=()=>NextResponse.json({error:"Provider reconciliation required"},{status:503});
  try{
   const stripe=createStripeClient(policy.stripe_secret_key);
   const account=(await stripe.accounts.retrieveCurrent()).id;
@@ -50,6 +58,9 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{teacherId:s
    p_payment_intent:receipt.paymentIntent,p_amount_minor:receipt.amountMinor,p_currency:receipt.currency,
    p_received_at:new Date(event.created*1000).toISOString(),
   });
-  return result.error?retry():NextResponse.json({received:true});
+  if(result.error||typeof result.data?.paymentId!=="string")return retry();
+  await storeProviderNotice(db,{teacherId,kind:"invoice_paid",identity:account+":"+receipt.paymentIntent,
+   amountMinor:receipt.amountMinor,currency:receipt.currency,href:"/billing/"+invoiceId},policy.notify_in_app);
+  return NextResponse.json({received:true});
  }catch{return retry();}
 }

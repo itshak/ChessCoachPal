@@ -2250,7 +2250,7 @@
     "stepWebhookB": "(or Developers → Webhooks), add an endpoint with the URL below, and subscribe only to",
     "stepWebhookC": "Paste the signing secret",
     "stepWebhookD": "here.",
-    "stepRisk": "If the webhook is missing or wrong, families may still pay (Stripe collects the money), but ChessCoachPal cannot automatically mark the invoice paid. You can mark it paid manually.",
+    "stepRisk": "If the webhook is missing, check the provider and reconcile the original verified receipt. Never record an online payment twice. Refunds require explicit review.",
     "moreDetail": "More detail:",
     "billingHelp": "Help → Billing & Payments",
     "secretKey": "Standard secret key",
@@ -3772,6 +3772,10 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "listRefunds": "Find verified Stripe refunds",
+    "noRefundsOnPage": "No succeeded refunds on this provider page.",
+    "refundReconciled": "Reconciled",
+    "refundNeedsReview": "Review required",
     "providerRefund": "Reconcile verified Stripe refund",
     "providerRefundIntro": "Record a refund already succeeded in Stripe. This does not initiate a refund. First reverse ordinary allocations as needed; for a funded package review the exact purchase allocation and unused units.",
     "refundId": "Stripe refund ID (re_…)",

@@ -64,6 +64,7 @@ export function buildCheckoutSessionParams(
         },
       },
     ],
+    payment_intent_data:{metadata:{invoice_id:args.invoiceId,teacher_id:args.teacherId}},
     metadata: {
       invoice_id: args.invoiceId,
       teacher_id: args.teacherId,

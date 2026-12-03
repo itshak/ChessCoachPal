@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@/lib/supabase/server";
 import {browserApiOrigin} from "@/lib/server/http";
-import {providerRefundPreview,providerRefundCommit} from "@/lib/server/successor-provider-refund";
+import {providerRefundPreview,providerRefundCommit,providerRefundList} from "@/lib/server/successor-provider-refund";
 import {SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 export async function POST(req:NextRequest){
  const headers={"Cache-Control":"no-store"};
@@ -12,6 +12,7 @@ export async function POST(req:NextRequest){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return NextResponse.json({error:"Invalid input"},{status:400,headers});
  const {operation,...input}=raw;
  try{
+  if(operation==="list")return NextResponse.json(await providerRefundList(db,user.id,input),{headers});
   if(operation==="preview")return NextResponse.json(await providerRefundPreview(db,user.id,input),{headers});
   if(operation==="commit")return NextResponse.json(await providerRefundCommit(db,user.id,input),{headers});
   return NextResponse.json({error:"Unknown refund operation"},{status:400,headers});

@@ -148,13 +148,25 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const changed=await page.request.patch("/api/billing/credit-packages/"+datedPackage.package.id,{headers:{origin},data:reviewedExtension});
   expect(changed.status(),await changed.text()).toBe(200);
   expect((await call("ccp_credits_package_expiry",{packageId:datedPackage.package.id,...reviewedExtension})).data).toMatchObject({replayed:true});
+  const expiring=await mcp("package.create",{...pkg,expiresOn:new Date(Date.now()+7*86400000).toISOString().slice(0,10),...key()});
+  const expiryRoute=await page.request.get("/api/dashboard/credit-expiry?workplaceId="+workplaceId);
+  expect(expiryRoute.status()).toBe(200);
+  const expiryList=await expiryRoute.json();
+  expect((await call("ccp_professional_credit_expiry_get",{workplaceId})).data).toEqual(expiryList);
+  expect(expiryList).toMatchObject({status:"ready",packages:[{packageId:expiring.package.id,studentId,unredeemedUnits:4}]});
 
 
+
+  expect(registered).toContain("ccp_coaching_list_provider_refunds");
   expect(registered).toContain("ccp_coaching_preview_provider_refund");
   expect(registered).toContain("ccp_coaching_reconcile_provider_refund");
   const refundProbe={paymentId:randomUUID(),refundId:"re_synthetic"};
   expect((await page.request.post("/api/finance-ledger/provider-refunds",{headers:{origin},data:{operation:"preview",...refundProbe}})).status()).toBe(404);
   expect((await call("ccp_coaching_preview_provider_refund",refundProbe)).error?.code).toBe("NOT_FOUND");
+  const listProbe={paymentId:refundProbe.paymentId,after:null,limit:30};
+  expect((await page.request.post("/api/finance-ledger/provider-refunds",{headers:{origin},data:{operation:"list",...listProbe}})).status()).toBe(404);
+  expect((await call("ccp_coaching_list_provider_refunds",listProbe)).error?.code).toBe("NOT_FOUND");
+
   const creation={workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:start,title:"Synthetic completed lesson",location:null,durationResolution:"inherit",durationMinutes:null,...key()};
   const created=await web("session.create",creation);
   expect(await mcp("session.create",creation)).toMatchObject({replayed:true,session:{id:created.session.id}});

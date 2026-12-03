@@ -13122,6 +13122,12 @@ ALTER TABLE public.financial_reversals ADD COLUMN provider_refund_id text, ADD C
 CREATE UNIQUE INDEX coaching_provider_refund_once ON public.financial_reversals(teacher_id,provider_refund_account,provider_refund_id)
  WHERE provider_refund_id IS NOT NULL;
 
+-- source: provider-checkout.sql:30
+ALTER TABLE public.notifications DROP CONSTRAINT notifications_type_check;
+
+-- source: provider-checkout.sql:31
+ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check CHECK (type IN ('portal_cancel', 'invoice_paid', 'event_rsvp', 'welcome', 'provider_refund_review'));
+
 -- source: invoice-documents.sql:1
 ALTER TABLE public.invoice_items DROP CONSTRAINT invoice_items_invoice_id_obligation_id_key;
 
@@ -15724,7 +15730,9 @@ BEGIN
   RAISE EXCEPTION 'INVALID_OCCURRENCE_CALCULATION' USING ERRCODE='22023';
  END IF;
  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
- IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND sp.student_id=p_student) THEN RAISE EXCEPTION 'PARTICIPANT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
  SELECT * INTO snap FROM public.session_financial_terms_snapshots
  WHERE teacher_id=p_teacher AND session_id=s.id AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
  ORDER BY review_revision DESC LIMIT 1;

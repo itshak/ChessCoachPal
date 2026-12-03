@@ -1,9 +1,9 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "3cb4f1331a4531126ef7cd9a867099aebb48720d0f0f8b36fc470c724c6cec0f",
+  "draft_sha256": "91447fab28863f37a028eed4ef442dc0a45eb2dba149cfe17e34d870d809c54a",
   "baseline_statements": 1819,
-  "candidate_statements": 730,
+  "candidate_statements": 732,
   "replacement_tables": [
     "compensation_agreements",
     "credit_adjustment_events",
@@ -3655,7 +3655,7 @@
       "source": "occurrence-posting.sql",
       "index": 2,
       "line": 24,
-      "source_sha256": "cccb631a9c9743e7f5ff5baac1632e639d62249cd1c197f3efd887bf9147532b",
+      "source_sha256": "c6284ee50f878f969c0fdf0535516ad42428206801e710783431c00b7f215291",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3663,7 +3663,7 @@
     "occurrence-posting.sql:3": {
       "source": "occurrence-posting.sql",
       "index": 3,
-      "line": 146,
+      "line": 148,
       "source_sha256": "eb72be17a5e5dbe44c181e653e3138d8c6ab052369abf59230e1092d38cabea4",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3672,7 +3672,7 @@
     "occurrence-posting.sql:4": {
       "source": "occurrence-posting.sql",
       "index": 4,
-      "line": 158,
+      "line": 160,
       "source_sha256": "946b83f6b8df5de3120a3c9e9b1c6a8deb4e6223f165fff6eebbb3c217fac505",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3681,7 +3681,7 @@
     "occurrence-posting.sql:5": {
       "source": "occurrence-posting.sql",
       "index": 5,
-      "line": 219,
+      "line": 221,
       "source_sha256": "3a36da7ae621bf28a92c75592f2530d903472fdc3b5a2034e11a1b4675caa6de",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3690,7 +3690,7 @@
     "occurrence-posting.sql:6": {
       "source": "occurrence-posting.sql",
       "index": 6,
-      "line": 221,
+      "line": 223,
       "source_sha256": "e732d8b7ebb233e77a72edc1e669f4b66ab4304172b341e203e40b8f36f2716e",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3699,7 +3699,7 @@
     "occurrence-posting.sql:7": {
       "source": "occurrence-posting.sql",
       "index": 7,
-      "line": 222,
+      "line": 224,
       "source_sha256": "bf0d04f5b9072ad5a1f05357aa016e5a61311b73e005b9bd4342f9fbad7301d6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3708,7 +3708,7 @@
     "occurrence-posting.sql:8": {
       "source": "occurrence-posting.sql",
       "index": 8,
-      "line": 223,
+      "line": 225,
       "source_sha256": "1cc0e30d5f7c3416cac7f8b2597217ddd391e5bdab436fe9d11ca215968ebbc6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3717,7 +3717,7 @@
     "occurrence-posting.sql:9": {
       "source": "occurrence-posting.sql",
       "index": 9,
-      "line": 224,
+      "line": 226,
       "source_sha256": "7526aa0c4b1aee879a8f17b4bc93ad0a43f73b4eb1fdc4b9fcae7f3ea87459ae",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3726,7 +3726,7 @@
     "occurrence-posting.sql:10": {
       "source": "occurrence-posting.sql",
       "index": 10,
-      "line": 225,
+      "line": 227,
       "source_sha256": "8efcd7a2f67635d17c812f9baf1cf8bdd2088825a945237010383703b20cce50",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4630,6 +4630,24 @@
       "source_sha256": "74cf6533eb77ea23312731716804262838174c800fdd36c11fcc9ada5ccf8ca5",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "provider-checkout.sql:30": {
+      "source": "provider-checkout.sql",
+      "index": 30,
+      "line": 284,
+      "source_sha256": "7f709e1b49480475f39e99be2dac18c2c54892a7564d16d0963e5cdf3baa300f",
+      "action": "emit",
+      "reason": "physical amendments before FK checks",
+      "emitted": 1
+    },
+    "provider-checkout.sql:31": {
+      "source": "provider-checkout.sql",
+      "index": 31,
+      "line": 289,
+      "source_sha256": "d62c08ef604b2c31506ab248d6c530ab742e4567b4f85ca6d51cb0bde7cd1978",
+      "action": "emit",
+      "reason": "physical amendments before FK checks",
       "emitted": 1
     },
     "invoice-documents.sql:1": {

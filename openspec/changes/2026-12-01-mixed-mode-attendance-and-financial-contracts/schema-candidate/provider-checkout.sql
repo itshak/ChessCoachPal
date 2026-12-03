@@ -282,3 +282,10 @@ END;
 $provider_refund$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_reconcile_verified_refund(uuid,uuid,text,text,text,bigint,text,timestamptz,uuid,uuid,bigint,bigint,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_reconcile_verified_refund(uuid,uuid,text,text,text,bigint,text,timestamptz,uuid,uuid,bigint,bigint,text,uuid) TO service_role;
+
+
+-- Advisory provider review notice; the provider and immutable reversal
+-- ledger remain the only evidence. No new financial status/table.
+ALTER TABLE public.notifications DROP CONSTRAINT notifications_type_check;
+ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check
+ CHECK(type IN ('portal_cancel','invoice_paid','event_rsvp','welcome','provider_refund_review'));

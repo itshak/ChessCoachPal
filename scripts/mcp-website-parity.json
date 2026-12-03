@@ -2273,9 +2273,10 @@
       "parity": "partial",
       "existingTools": [
         "ccp_coaching_preview_provider_refund",
-        "ccp_coaching_reconcile_provider_refund"
+        "ccp_coaching_reconcile_provider_refund",
+        "ccp_coaching_list_provider_refunds"
       ],
-      "explanation": "Review and record already succeeded Stripe refund using exact provider evidence and shared owner-scoped service; native ledger and package reversal are atomic. Provider mock and database acceptance required; no live provider calls in CI."
+      "explanation": "Native exact receipt refund discovery, preview and reviewed commit share owner-scoped provider verification. Signed webhook adds a deduplicated advisory notice; no external money movement initiated. Provider mocks and real delegated authorization still require acceptance."
     }
   ],
   "teacherPages": [

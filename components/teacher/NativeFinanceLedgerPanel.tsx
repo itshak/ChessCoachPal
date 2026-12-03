@@ -20,6 +20,7 @@ type Ledger={obligations:Obligation[];receivedPayments:Payment[];allocations:All
  terms:Terms[];components:Component[];limitPerCategory:number};
 type Account={id:string;displayName:string;status:string};
 type Action="approve"|"period"|"periodReview"|"payment"|"allocate"|"reverse"|"report"|"providerRefund";
+type RefundList={paymentId:string;items:(RefundReview&{reconciled:boolean})[];nextAfter:string|null;providerPageCount:number};
 type RefundReview={paymentId:string;refundId:string;amountMinor:number;currency:string;refundedAt:string};
 type PeriodReview={total:number;offset:number;limit:number;items:{versionId:string;agreementId:string;revision:number;billingAccountId:string;groupId:string|null;status:string;blockedReason:string|null;amountMinor:number|null;previewHash:string|null}[]};
 type Preview={previewHash:string;amountMinor:number;currency:string;accountId:string|null;
@@ -36,18 +37,19 @@ async function getJson<T>(url:string,init?:RequestInit):Promise<T>{
  return value as T;
 }
 const post=<T,>(url:string,input:unknown)=>getJson<T>(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
-export function NativeFinanceLedgerPanel(){
+export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{paymentId:string;refundId:string}|null}){
  const confirmAction=useConfirm(),t=useTranslations("nativeFinance"),apiError=useLocalizedApiError();
  const [ledger,setLedger]=useState<Ledger>(empty),[accounts,setAccounts]=useState<Account[]>([]);
- const [action,setAction]=useState<Action>("approve");
+ const [action,setAction]=useState<Action>(initialRefund?"providerRefund":"approve");
  const [versionId,setVersionId]=useState(""),[accountId,setAccountId]=useState("");
  const [sessionId,setSessionId]=useState(""),[studentId,setStudentId]=useState(""),[groupId,setGroupId]=useState("");
  const [role,setRole]=useState("coach_earning"),[selectedExtras,setSelectedExtras]=useState<string[]>([]);
  const [workplaceId,setWorkplaceId]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState("");
  const [currency,setCurrency]=useState("ILS"),[amount,setAmount]=useState(0);
  const [method,setMethod]=useState("bank_transfer"),[methodLabel,setMethodLabel]=useState(""),[reference,setReference]=useState(""),[note,setNote]=useState("");
- const [receivedAt,setReceivedAt]=useState(""),[paymentId,setPaymentId]=useState(""),[obligationId,setObligationId]=useState("");
- const [refundId,setRefundId]=useState(""),[refundReview,setRefundReview]=useState<RefundReview|null>(null),[refundPackage,setRefundPackage]=useState(false),[refundPackageId,setRefundPackageId]=useState(""),[refundAllocationId,setRefundAllocationId]=useState(""),[refundQuantity,setRefundQuantity]=useState(""),[refundBalance,setRefundBalance]=useState("");
+ const [receivedAt,setReceivedAt]=useState(""),[paymentId,setPaymentId]=useState(initialRefund?.paymentId??""),[obligationId,setObligationId]=useState("");
+ const [refundId,setRefundId]=useState(initialRefund?.refundId??""),[refundReview,setRefundReview]=useState<RefundReview|null>(null),[refundPackage,setRefundPackage]=useState(false),[refundPackageId,setRefundPackageId]=useState(""),[refundAllocationId,setRefundAllocationId]=useState(""),[refundQuantity,setRefundQuantity]=useState(""),[refundBalance,setRefundBalance]=useState("");
+ const [refundList,setRefundList]=useState<RefundList|null>(null);
  const [kind,setKind]=useState("allocation_reversal"),[targetId,setTargetId]=useState(""),[reason,setReason]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [review,setReview]=useState<{key:string;preview:Preview}|null>(null);
@@ -73,7 +75,7 @@ export function NativeFinanceLedgerPanel(){
  const reviewInput=action==="period"?period:occurrence;
  const reviewKey=JSON.stringify({action,input:reviewInput});
  const activeReview=review?.key===reviewKey?review.preview:null;
- function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setPeriodReview(null);setRefundReview(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);retry.current=null;}
+ function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setPeriodReview(null);setRefundReview(null);setRefundList(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);retry.current=null;}
  function requestKey(payload:unknown){
   const encoded=JSON.stringify(payload);
   if(retry.current?.payload!==encoded)retry.current={payload:encoded,request:crypto.randomUUID()};
@@ -84,6 +86,12 @@ export function NativeFinanceLedgerPanel(){
  async function loadPeriods(offset=0){
   setBusy(true);setError("");
   try{setPeriodReview({key:periodKey,value:await post<PeriodReview>("/api/coaching/period.review",{...periodScope,offset,limit:30})});}
+  catch(e){setError(apiError(e,t("loadFailed")));}finally{setBusy(false);}
+ }
+ async function listRefunds(after:string|null=null){
+  if(!paymentId||busy)return;
+  setBusy(true);setError("");
+  try{setRefundList(await post<RefundList>("/api/finance-ledger/provider-refunds",{operation:"list",paymentId,after,limit:30}));}
   catch(e){setError(apiError(e,t("loadFailed")));}finally{setBusy(false);}
  }
  async function submit(event:FormEvent){
@@ -97,7 +105,7 @@ export function NativeFinanceLedgerPanel(){
     const payload={...input,amountMinor:refundReview.amountMinor,currency:refundReview.currency,package:refundPackage?{packageId:refundPackageId,allocationId:refundAllocationId,quantity:Number(refundQuantity),expectedBalance:Number(refundBalance)}:null,reason:reason.trim(),confirmed:true};
     if(!await confirmAction({message:t("confirmProviderRefund",{amount:formatMoney(payload.amountMinor,payload.currency)})}))return;
     await post("/api/finance-ledger/provider-refunds",{operation:"commit",...payload,idempotencyKey:requestKey(payload)});
-    setRefundReview(null);setRefundId("");setNotice(t("saved"));await refresh();return;
+    setRefundReview(null);setRefundList(null);setRefundId("");setNotice(t("saved"));await refresh();return;
    }
    if(action==="periodReview"){await loadPeriods();return;}
    if(action==="report"){
@@ -205,7 +213,13 @@ export function NativeFinanceLedgerPanel(){
    </>}
    {action==="providerRefund"&&<>
     <p className="text-sm text-muted">{t("providerRefundIntro")}</p>
-    <label className="block text-sm">{t("paymentId")}<ArkSelect required className={field} value={paymentId} onChange={e=>{setPaymentId(e.target.value);setRefundReview(null);setRefundAllocationId("");}}><option value="">{t("select")}</option>{ledger.receivedPayments.filter(x=>x.provenance==="provider_verified").map(x=><option key={x.id} value={x.id}>{formatMoney(x.amount_cents,x.currency)} · {x.id}</option>)}</ArkSelect></label>
+    <label className="block text-sm">{t("paymentId")}<ArkSelect required className={field} value={paymentId} onChange={e=>{setPaymentId(e.target.value);setRefundReview(null);setRefundList(null);setRefundAllocationId("");}}><option value="">{t("select")}</option>{ledger.receivedPayments.filter(x=>x.provenance==="provider_verified").map(x=><option key={x.id} value={x.id}>{formatMoney(x.amount_cents,x.currency)} · {x.id}</option>)}</ArkSelect></label>
+    <ArkButton type="button" disabled={busy||!paymentId} onClick={()=>void listRefunds()}>{t("listRefunds")}</ArkButton>
+    {refundList?.paymentId===paymentId&&<section className="space-y-2 border border-border rounded-lg p-3" aria-label={t("listRefunds")}>
+     {!refundList.items.length&&<p className="text-sm">{t("noRefundsOnPage")}</p>}
+     {refundList.items.map(r=><div key={r.refundId} className="flex flex-wrap items-center gap-2 text-sm"><span>{formatMoney(r.amountMinor,r.currency)} · {new Date(r.refundedAt).toLocaleDateString()}</span><span>{r.reconciled?t("refundReconciled"):t("refundNeedsReview")}</span>{!r.reconciled&&<ArkButton type="button" disabled={busy} onClick={()=>{setRefundId(r.refundId);setRefundReview(null);}}>{t("preview")}</ArkButton>}</div>)}
+     {refundList.nextAfter&&<ArkButton type="button" disabled={busy} onClick={()=>void listRefunds(refundList.nextAfter)}>{t("nextPage")}</ArkButton>}
+    </section>}
     <label className="block text-sm">{t("refundId")}<ArkInput className={field} required pattern="re_[A-Za-z0-9_]+" maxLength={240} value={refundId} onChange={e=>{setRefundId(e.target.value);setRefundReview(null);}}/></label>
     {refundReview&&<div className="space-y-2 border border-border rounded-lg p-3"><p>{formatMoney(refundReview.amountMinor,refundReview.currency)} · {new Date(refundReview.refundedAt).toLocaleString()}</p>
     <label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={refundPackage} onChange={e=>setRefundPackage(e.target.checked)}/>{t("refundPackage")}</label>

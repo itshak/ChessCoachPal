@@ -42,7 +42,9 @@ BEGIN
   RAISE EXCEPTION 'INVALID_OCCURRENCE_CALCULATION' USING ERRCODE='22023';
  END IF;
  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
- IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND sp.student_id=p_student) THEN RAISE EXCEPTION 'PARTICIPANT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
  SELECT * INTO snap FROM public.session_financial_terms_snapshots
  WHERE teacher_id=p_teacher AND session_id=s.id AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
  ORDER BY review_revision DESC LIMIT 1;

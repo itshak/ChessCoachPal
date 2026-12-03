@@ -20,13 +20,14 @@ export async function generateMetadata(){const t=await getTranslations("billingP
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paymentSettings?: string; offset?: string }>;
+  searchParams: Promise<{ paymentSettings?: string; offset?: string; reviewReceipt?:string; reviewRefund?:string }>;
 }) {
   const t=await getTranslations("billingPage");
   const v=await getTranslations("workspaceViews");
   const billingList=await getTranslations("billingList");
   const params=await searchParams;
   const showPaymentCredentials=params.paymentSettings==="1";
+  const refundReview=typeof params.reviewReceipt==="string"&&/^[0-9a-f-]{36}$/i.test(params.reviewReceipt)&&typeof params.reviewRefund==="string"&&/^re_[A-Za-z0-9_]{1,237}$/.test(params.reviewRefund)?{paymentId:params.reviewReceipt,refundId:params.reviewRefund}:null;
   const offset=/^\d{1,5}$/.test(params.offset??"")?Number(params.offset):0;
   const supabase = await createClient();
   const {
@@ -74,7 +75,7 @@ export default async function BillingPage({
         </div>
       </div>
 
-<WorkspaceViews label={t("title")} views={[
+<WorkspaceViews label={t("title")} initialView={refundReview?"ledger":undefined} views={[
 {id:"invoices",label:v("invoice"),content:<>
 <NativeInvoiceDraftEditor defaultStart={period.start} defaultEnd={period.end} defaultCurrency={policy.currency}/>
 <Card padding="sm">
@@ -92,7 +93,7 @@ export default async function BillingPage({
       </nav>
 </>},
 {id:"ledger",label:v("ledger"),content:<>
-<NativeFinanceLedgerPanel/>
+<NativeFinanceLedgerPanel initialRefund={refundReview}/>
 </>}
 ]}/>    </div>
   );
