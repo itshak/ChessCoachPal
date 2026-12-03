@@ -272,11 +272,11 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_invoice_pdf"
       ],
-      "explanation": "Website and explicitly approved MCP PDF export use the same owner-scoped invoice builder and data source. All 150 line items and long notes paginate instead of truncating. Authenticated E2E verifies same page count, a genuinely foreign teacher's invoice denied, no portal-token leak, sent/draft retrieval, and separate 512 KiB MCP inline limit with authenticated browser fallback. Accepted candidate source 3325b0, 207 authenticated E2E passed (5 skipped). Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
+      "explanation": "Website and explicitly approved MCP PDF export use the same owner-scoped invoice builder and data source. All 150 line items and long notes paginate instead of truncating. Authenticated E2E verifies same page count, a genuinely foreign teacher's invoice denied, no portal-token leak, sent/draft retrieval, and separate 512 KiB MCP inline limit with authenticated browser fallback. Accepted candidate source 3325b0, 207 authenticated E2E passed (5 skipped). Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E. Native PDF and reviewed transport migrated; successor browser/MCP acceptance and exact external delivery reconciliation remain unverified.",
       "evidenceTest": "e2e/parity-invoice-pdf-pages.spec.ts"
     },
     {
@@ -316,12 +316,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_invoice_send_preview",
         "ccp_billing_invoice_send"
       ],
-      "explanation": "Identical teacher-scoped PDF, amount and recipient preview plus confirmed invoice delivery in website and MCP. Authenticated Mailpit E2E runs a real synthetic SMTP delivery race, verifies exactly one claimed send across clients, and blocks duplicate retries. Crash-safe provider outbox/live external delivery remain independent C8 release requirements. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
+      "explanation": "Identical teacher-scoped PDF, amount and recipient preview plus confirmed invoice delivery in website and MCP. Authenticated Mailpit E2E runs a real synthetic SMTP delivery race, verifies exactly one claimed send across clients, and blocks duplicate retries. Crash-safe provider outbox/live external delivery remain independent C8 release requirements. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E. Native PDF and reviewed transport migrated; successor browser/MCP acceptance and exact external delivery reconciliation remain unverified.",
       "evidenceTest": "e2e/parity-invoice-send-race.spec.ts"
     },
     {
@@ -343,12 +343,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Shared website/MCP bulk invoice preview with owner-scoped actual email recipients, amount, invoice revision and SHA-256 fingerprint. Approved send requires confirmedEmail plus a still-current recipient-visible preview; an anonymized preview cannot mint send permission. Synthetic Mailpit E2E tests changed recipient and competing cross-client send give exactly one delivery, missing owner/duplicate guards, and full readback. Accepted candidate source 3325b0, 207 E2E passed (5 skipped).",
+      "explanation": "Shared website/MCP bulk invoice preview with owner-scoped actual email recipients, amount, invoice revision and SHA-256 fingerprint. Approved send requires confirmedEmail plus a still-current recipient-visible preview; an anonymized preview cannot mint send permission. Synthetic Mailpit E2E tests changed recipient and competing cross-client send give exactly one delivery, missing owner/duplicate guards, and full readback. Accepted candidate source 3325b0, 207 E2E passed (5 skipped). Native PDF and reviewed transport migrated; successor browser/MCP acceptance and exact external delivery reconciliation remain unverified.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {

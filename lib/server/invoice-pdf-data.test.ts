@@ -1,156 +1,58 @@
-import { describe, it, expect } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { loadInvoicePdf } from "@/lib/server/invoice-pdf-data";
-
-const TEACHER_ID = "00000000-0000-0000-0000-000000000001";
-
-function baseInvoice(overrides: Record<string, unknown> = {}) {
-  return {
-    id: "invoice-1",
-    status: "sent",
-    currency: "USD",
-    period_start: "2026-08-01",
-    period_end: "2026-08-31",
-    subtotal_cents: 5000,
-    notes: "Thanks",
-    stripe_checkout_url: null,
-    stripe_checkout_session_id: null,
-    sent_at: "2026-09-01T00:00:00Z",
-    billing_accounts: {
-      id: "billing-1",
-      display_name: "Jordan Lee",
-      account_kind: "person",
-      contact_id: "contact-1",
-      contacts: {id:"contact-1",display_name:"Jordan",
-        email:"jordan@example.com",preferred_locale:"en",status:"active"},
-    },
-    invoice_items: [
-      {
-        description: "Lesson",
-        quantity: 1,
-        unit_cents: 5000,
-        amount_cents: 5000,
-        sort_order: 0,
-      },
-    ],
-    ...overrides,
-  };
+import {describe,it,expect,vi} from "vitest";
+import type {SupabaseClient} from "@supabase/supabase-js";
+import {loadInvoicePdf} from "@/lib/server/invoice-pdf-data";
+const teacherId="00000000-0000-4000-8000-000000000001";
+const invoiceId="00000000-0000-4000-8000-000000000002";
+const accountId="00000000-0000-4000-8000-000000000003";
+const lineId="00000000-0000-4000-8000-000000000004";
+const obligationId="00000000-0000-4000-8000-000000000005";
+const contactId="00000000-0000-4000-8000-000000000006";
+const account={id:accountId,display_name:"Synthetic payer",account_kind:"person",contact_id:contactId,
+ contacts:{id:contactId,display_name:"Synthetic recipient",email:"recipient@example.invalid",preferred_locale:"en",status:"active"}};
+const snapshot={invoiceId,accountId,status:"sent",revision:2,currency:"USD",periodStart:"2026-08-01",periodEnd:"2026-08-31",
+ notes:"Thanks",sentAt:"2026-09-01T00:00:00Z",voidedAt:null,previewHash:"a".repeat(64),
+ balance:{net_due:5000,net_allocated:2000,outstanding:3000,settled:false},previewTotalMinor:5000,previewOutstandingMinor:3000,
+ items:[{lineId,obligationId,description:"Lesson",displayMinor:5000,netDue:5000,netAllocated:2000}],pendingSources:[]};
+function stub(value:unknown=snapshot,opts:{error?:{code:string;message:string};account?:unknown}={}){
+ const queries:{table:string;eq:[string,unknown][]}[]=[];
+ const rpc=vi.fn(async()=>({data:opts.error?null:value,error:opts.error??null}));
+ const client={rpc,from(table:string){
+  const log:{table:string;eq:[string,unknown][]}={table,eq:[]};queries.push(log);
+  const q={select:()=>q,eq:(k:string,v:unknown)=>{log.eq.push([k,v]);return q;},
+   maybeSingle:async()=>({data:table==="billing_accounts"?(opts.account===undefined?account:opts.account):null,error:null}),
+   single:async()=>({data:null,error:null})};
+  return q;
+ }} as unknown as SupabaseClient;
+ return {client,queries,rpc};
 }
-
-interface QueryLog {
-  table: string;
-  eq: [string, unknown][];
-}
-
-/**
- * Fluent stub that records the table and `.eq` predicates per query, so tests
- * can assert tenant scoping. Only `invoices` resolves the fixture; every other
- * table (e.g. `teacher_settings`) resolves null.
- */
-function stubSupabase(
-  invoice: unknown,
-  opts: { error?: { message: string } | null } = {}
-): { client: SupabaseClient; queries: QueryLog[] } {
-  const queries: QueryLog[] = [];
-  const client = {
-    from(table: string) {
-      const log: QueryLog = { table, eq: [] };
-      queries.push(log);
-      const builder = {
-        select: () => builder,
-        eq: (column: string, value: unknown) => {
-          log.eq.push([column, value]);
-          return builder;
-        },
-        maybeSingle: () =>
-          Promise.resolve(
-            table === "invoices"
-              ? { data: opts.error ? null : invoice, error: opts.error ?? null }
-              : { data: null, error: null }
-          ),
-      };
-      return builder;
-    },
-  } as unknown as SupabaseClient;
-  return { client, queries };
-}
-
-describe("loadInvoicePdf", () => {
-  it("builds a downloadable PDF for a sent invoice", async () => {
-    const { client } = stubSupabase(baseInvoice());
-    const result = await loadInvoicePdf(client, {
-      invoiceId: "invoice-1",
-      teacherId: TEACHER_ID,
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.data.filename).toBe("invoice-2026-08-01.pdf");
-    expect(result.data.pdfBytes.byteLength).toBeGreaterThan(500);
-    expect(String.fromCharCode(...result.data.pdfBytes.slice(0, 4))).toBe(
-      "%PDF"
-    );
-  });
-
-  it("scopes the invoice query to the signed-in teacher", async () => {
-    const { client, queries } = stubSupabase(baseInvoice());
-    await loadInvoicePdf(client, {
-      invoiceId: "invoice-1",
-      teacherId: TEACHER_ID,
-    });
-
-    expect(queries[0].table).toBe("invoices");
-    expect(queries[0].eq).toEqual([
-      ["id", "invoice-1"],
-      ["teacher_id", TEACHER_ID],
-    ]);
-  });
-
-  it("rejects an invoice with no line items", async () => {
-    const { client } = stubSupabase(baseInvoice({ invoice_items: [] }));
-    const result = await loadInvoicePdf(client, {
-      invoiceId: "invoice-1",
-      teacherId: TEACHER_ID,
-    });
-    expect(result).toEqual({ ok: false, code: "no_items" });
-  });
-
-  it("rejects non-draft invoices when requireDraft is set", async () => {
-    const { client } = stubSupabase(baseInvoice());
-    const result = await loadInvoicePdf(client, {
-      invoiceId: "invoice-1",
-      teacherId: TEACHER_ID,
-      requireDraft: true,
-    });
-    expect(result).toEqual({ ok: false, code: "not_draft" });
-  });
-
-  it("reports a missing invoice", async () => {
-    const { client } = stubSupabase(null);
-    const result = await loadInvoicePdf(client, {
-      invoiceId: "nope",
-      teacherId: TEACHER_ID,
-    });
-    expect(result).toEqual({ ok: false, code: "not_found" });
-  });
-
-  it("reports a missing Billing Account", async () => {
-    const { client } = stubSupabase(baseInvoice({ billing_accounts: null }));
-    const result = await loadInvoicePdf(client, {
-      invoiceId: "invoice-1",
-      teacherId: TEACHER_ID,
-    });
-    expect(result).toEqual({ ok: false, code: "no_billing_account" });
-  });
-
-  it("reports a database error distinctly from not found", async () => {
-    const { client } = stubSupabase(baseInvoice(), {
-      error: { message: "boom" },
-    });
-    const result = await loadInvoicePdf(client, {
-      invoiceId: "invoice-1",
-      teacherId: TEACHER_ID,
-    });
-    expect(result).toEqual({ ok: false, code: "db_error" });
-  });
+describe("native invoice PDF",()=>{
+ it("renders exact native posted and allocated balances for a sent invoice",async()=>{
+  const {client,rpc,queries}=stub();
+  const result=await loadInvoicePdf(client,{invoiceId,teacherId});
+  expect(result.ok).toBe(true);
+  if(!result.ok)return;
+  expect(result.data.filename).toBe("invoice-2026-08-01.pdf");
+  expect(result.data.pdfBytes.byteLength).toBeGreaterThan(500);
+  expect(String.fromCharCode(...result.data.pdfBytes.slice(0,4))).toBe("%PDF");
+  expect(result.data.invoice).toMatchObject({subtotal_cents:5000,paidCents:2000,balanceCents:3000,obligationIds:[obligationId]});
+  expect(rpc).toHaveBeenCalledWith("ccp_coaching_preview_invoice",{p_invoice:invoiceId});
+  expect(queries[0]).toEqual({table:"billing_accounts",eq:[["teacher_id",teacherId],["id",accountId]]});
+ });
+ it("rejects unposted sources instead of requesting money against a proposal",async()=>{
+  const pending={lineId,displayMinor:1000,previewHash:"b".repeat(64),recipe:{kind:"occurrence"}};
+  const {client}=stub({...snapshot,status:"draft",sentAt:null,pendingSources:[pending],previewTotalMinor:6000,previewOutstandingMinor:4000});
+  expect(await loadInvoicePdf(client,{invoiceId,teacherId})).toEqual({ok:false,code:"no_items"});
+ });
+ it("rejects empty and inconsistent documents and enforces draft-only sending",async()=>{
+  const {client}=stub({...snapshot,items:[],balance:{net_due:0,net_allocated:0,outstanding:0,settled:false},previewTotalMinor:0,previewOutstandingMinor:0});
+  expect(await loadInvoicePdf(client,{invoiceId,teacherId})).toEqual({ok:false,code:"no_items"});
+  expect(await loadInvoicePdf(stub().client,{invoiceId,teacherId,requireDraft:true})).toEqual({ok:false,code:"not_draft"});
+  const bad=stub({...snapshot,items:[{...snapshot.items[0],displayMinor:6000}]});
+  expect(await loadInvoicePdf(bad.client,{invoiceId,teacherId})).toEqual({ok:false,code:"db_error"});
+ });
+ it("distinguishes missing/foreign invoice, missing account, and database failure",async()=>{
+  expect(await loadInvoicePdf(stub(null,{error:{code:"42501",message:"denied"}}).client,{invoiceId,teacherId})).toEqual({ok:false,code:"not_found"});
+  expect(await loadInvoicePdf(stub(snapshot,{account:null}).client,{invoiceId,teacherId})).toEqual({ok:false,code:"no_billing_account"});
+  expect(await loadInvoicePdf(stub(null,{error:{code:"42P01",message:"synthetic failure"}}).client,{invoiceId,teacherId})).toEqual({ok:false,code:"db_error"});
+ });
 });

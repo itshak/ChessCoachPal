@@ -161,3 +161,7 @@ Successor browser/MCP evidence now includes invoice detail and export.
 The existing invoice mutation and delivery UI, full portal and other
 domain migrations are still outstanding; strict parity remains blocked.
 No production or protected schema changes.
+
+### Native PDF and transport follow-up
+
+CI 47058807227 reached the production build after targeted SQL acceptance. This batch fixes the remaining category translation type and two stale fixture foreign keys. PDF rendering now uses posted native obligations and allocation balances; pending proposals and stale line amounts are rejected. Recipient scope checks exact complete active obligation evidence. Single and bulk send require reviewed destination/message digests and the native approval/claim/resolve path. SMTP or Resend acceptance is transport evidence, not proof of inbox delivery. Ambiguous outcomes stay fenced; BCC and checkout are not inferred. Pending-source promotion through send preview, contact-change race fencing, provider reconciliation, actual browser delivery acceptance and lesson/credit UI migration remain open. Strict parity is not yet accepted. No protected schema or deployment change.
