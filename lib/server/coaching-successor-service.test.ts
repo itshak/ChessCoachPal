@@ -64,6 +64,17 @@ describe("successor shared RPC contracts",()=>{
   await coachingSuccessorCall({rpc} as unknown as SupabaseClient,"finance.reverse",{kind:"payment_refund",targetId:id,amountMinor:100,reason:"Reviewed manual refund",effectiveAt:at,idempotencyKey:request,confirmed:true});
   expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_reverse_finance",{p_kind:"payment_refund",p_target:id,p_amount_minor:100,p_reason:"Reviewed manual refund",p_effective_at:at,p_request:request,p_confirmed:true});
  });
+ it("forwards the exact historical reporting cutoff without an economic-date inference",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{settlementBasis:"recorded_as_of"},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const scope={workplaceId:id,from:"2026-11-01",to:"2026-11-30",currency:"ILS",billingAccountId:null};
+  await coachingSuccessorCall(db,"finance.read",{...scope,recordedAsOf:at});
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_obligation_read",{p_workplace:id,p_from:scope.from,p_to:scope.to,p_currency:"ILS",p_account:null,p_recorded_as_of:at});
+  await coachingSuccessorCall(db,"finance.read",scope);
+  expect(rpc).toHaveBeenLastCalledWith("ccp_coaching_obligation_read",{p_workplace:id,p_from:scope.from,p_to:scope.to,p_currency:"ILS",p_account:null,p_recorded_as_of:null});
+  await expect(coachingSuccessorCall(db,"finance.read",{...scope,recordedAsOf:"2026-11-15"})).rejects.toMatchObject({code:"INVALID_INPUT"});
+  expect(rpc).toHaveBeenCalledTimes(2);
+ });
  it("rejects arbitrary operations and redacts unexpected database failures",async()=>{
   expect(isSuccessorOperation("__proto__")).toBe(false);
   expect(isSuccessorOperation("ccp_coaching_claim_invoice_delivery")).toBe(false);

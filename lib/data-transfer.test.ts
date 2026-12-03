@@ -8,7 +8,7 @@ function backup():StudioDataExport{
  const tables:StudioDataExport["tables"]=Object.fromEntries(BACKUP_TABLES.map(t=>[t,[]]));
  tables.contacts=[{teacher_id:owner,id:other,email:"synthetic@example.invalid",phone:"synthetic"}];
  tables.invoice_checkout_attempts=[{teacher_id:owner,id:other,checkout_url:"https://checkout.stripe.com/c/pay/cs_test_synthetic"}];
- tables.invoice_delivery_claims=[{teacher_id:owner,id:other,recipient_snapshot:{email:"synthetic@example.invalid"}}];
+ tables.invoice_delivery_claims=[{teacher_id:owner,id:other,recipient_snapshot:{email:"synthetic@example.invalid"},pdf_base64:"synthetic-original-pdf"}];
  return {contract:BACKUP_CONTRACT,owner_id:owner,exported_at:"2026-12-03T10:00:00Z",
  teacher_profile:{display_name:"Coach",preferred_locale:"en",created_at:"2026-12-03T10:00:00Z",selected_workplace_id:null,onboarding_tour_completed_at:null,default_national_federation_code:null},tables};
 }
@@ -43,7 +43,7 @@ describe("exact native account backup",()=>{
   const result=await teacherSafeExport(db,owner);
   expect(result.restorable).toBe(false);
   const json=JSON.stringify(result);
-  expect(json).not.toContain("synthetic@example.invalid");expect(json).not.toContain("cs_test_synthetic");
+  expect(json).not.toContain("synthetic@example.invalid");expect(json).not.toContain("cs_test_synthetic");expect(json).not.toContain("synthetic-original-pdf");
  });
  it("never grants operator authority by uploading or approving arbitrary financial data",async()=>{
   const b=backup(),preview=teacherImportPreview(b);

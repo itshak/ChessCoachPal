@@ -740,8 +740,12 @@ BEGIN
  THEN RAISE EXCEPTION 'MULTI_CREDIT_RETURN_FAILED'; END IF;
 END;
 $multi_credit$;
+RESET ROLE;
+INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
+VALUES('00000000-0000-4000-8000-000000000072','00000000-0000-4000-8000-000000000001','Synthetic historical reporting payer','organization');
+SET LOCAL ROLE authenticated;
 DO $dated_reversals$
-DECLARE t uuid:=auth.uid(); payer uuid:='00000000-0000-4000-8000-000000000004';
+DECLARE t uuid:=auth.uid(); payer uuid:='00000000-0000-4000-8000-000000000072';
  w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000071';
  received timestamptz:=clock_timestamp()-interval '4 days'; effective timestamptz:=clock_timestamp()-interval '2 days';
  r jsonb; cash uuid; pkg uuid; debt uuid; alloc uuid; req uuid:=gen_random_uuid(); group_req uuid:=gen_random_uuid();
@@ -783,8 +787,45 @@ BEGIN
  IF (SELECT count(*) FROM public.financial_reversals WHERE teacher_id=t AND operation_request_id=group_req AND effective_at=effective)<>3
  OR (public.ccp_coaching_credit_preview(pkg)->>'remainingQuantity')::int<>2 THEN
   RAISE EXCEPTION 'PACKAGE_REFUND_GROUP_NOT_PRESERVED'; END IF;
+ PERFORM set_config('ccp.test_historical_operation',group_req::text,true);
 END;
 $dated_reversals$;
+DO $historical_reports$
+DECLARE w uuid:='00000000-0000-4000-8000-000000000002';payer uuid:='00000000-0000-4000-8000-000000000072';
+ r jsonb; first_recorded timestamptz; last_recorded timestamptz;
+BEGIN
+ r:=public.ccp_coaching_obligation_read(w,current_date-4,current_date-4,'USD',payer,transaction_timestamp()-interval '1 microsecond');
+ IF r->>'settlementBasis' IS DISTINCT FROM 'recorded_as_of' OR (r->'totals'->>'grossPostedMinor')::int IS DISTINCT FROM 0 THEN
+  RAISE EXCEPTION 'HISTORICAL_REPORT_INCLUDES_LATER_POSTING: %',r; END IF;
+ r:=public.ccp_coaching_obligation_read(w,current_date-4,current_date-4,'USD',payer,transaction_timestamp());
+ IF (r->'totals'->>'grossPostedMinor')::int IS DISTINCT FROM 3000 OR
+  (r->'totals'->>'netAllocatedMinor')::int IS DISTINCT FROM 3000 OR
+  (r->'totals'->>'correctedPostedMinor')::int IS DISTINCT FROM 3000 THEN
+  RAISE EXCEPTION 'HISTORICAL_REPORT_REINTERPRETED_BACKDATED_REFUND: %',r; END IF;
+ SELECT min(created_at),max(created_at) INTO first_recorded,last_recorded FROM public.financial_reversals
+ WHERE teacher_id=auth.uid() AND operation_request_id=current_setting('ccp.test_historical_operation')::uuid;
+ IF first_recorded IS NULL OR last_recorded IS NULL THEN RAISE EXCEPTION 'REFUND_GROUP_MISSING'; END IF;
+ IF first_recorded<last_recorded THEN
+  r:=public.ccp_coaching_obligation_read(w,current_date-4,current_date-4,'USD',payer,first_recorded);
+  IF (r->'totals'->>'netAllocatedMinor')::int IS DISTINCT FROM 3000 OR
+     (r->'totals'->>'correctedPostedMinor')::int IS DISTINCT FROM 3000 THEN
+   RAISE EXCEPTION 'HISTORICAL_REPORT_PARTIAL_REFUND_GROUP: %',r; END IF;
+ END IF;
+ r:=public.ccp_coaching_obligation_read(w,current_date-4,current_date-4,'USD',payer,last_recorded);
+ IF (r->'totals'->>'netAllocatedMinor')::int IS DISTINCT FROM 2000 OR
+    (r->'totals'->>'correctedPostedMinor')::int IS DISTINCT FROM 2000 OR
+    (r->'totals'->>'outstandingMinor')::int IS DISTINCT FROM 0 THEN
+  RAISE EXCEPTION 'HISTORICAL_REPORT_COMPLETED_REFUND_GROUP_WRONG: %',r; END IF;
+ r:=public.ccp_coaching_obligation_read(w,current_date-4,current_date-4,'USD',payer);
+ IF r->>'settlementBasis' IS DISTINCT FROM 'current' OR (r->'totals'->>'netAllocatedMinor')::int IS DISTINCT FROM 2000 THEN
+  RAISE EXCEPTION 'CURRENT_REPORT_CHANGED: %',r; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_obligation_read(w,current_date-4,current_date-4,'USD',payer,statement_timestamp()+interval '1 day');
+  RAISE EXCEPTION 'FUTURE_REPORT_CUTOFF_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+END;
+$historical_reports$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

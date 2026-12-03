@@ -279,6 +279,14 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const totals=await web("finance.read",scope);
   expect(await mcp("finance.read",scope)).toEqual(totals);
   expect(totals.totals).toMatchObject({grossPostedMinor:6000,netAllocatedMinor:2000,outstandingMinor:4000});
+  const historicalScope={...scope,recordedAsOf:applied.allocation.created_at};
+  const historicalTotals=await web("finance.read",historicalScope);
+  expect(await mcp("finance.read",historicalScope)).toEqual(historicalTotals);
+  expect(historicalTotals.settlementBasis).toBe("recorded_as_of");
+  expect(historicalTotals.totals).toMatchObject({grossPostedMinor:6000,netAllocatedMinor:2500,outstandingMinor:3500});
+  expect((await foreign(map["finance.read"],historicalScope)).error?.code).toBe("42501");
+  const beforePosting={...scope,recordedAsOf:"2000-01-01T00:00:00Z"};
+  expect((await web("finance.read",beforePosting)).totals).toMatchObject({grossPostedMinor:0,netAllocatedMinor:0,outstandingMinor:0});
   const choicesInput={invoiceId:null,billingAccountId,currency:"USD",periodStart:day,periodEnd:scope.to,offset:0,limit:30};
   const payable=await web("invoice.choices",choicesInput);
   expect(await mcp("invoice.choices",choicesInput)).toEqual(payable);

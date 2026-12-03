@@ -28,7 +28,7 @@ type Preview={previewHash:string;amountMinor:number;currency:string;accountId:st
  actualMinutes?:number;serviceOn?:string;periodStart?:string;periodEnd?:string;billable?:boolean};
 type Category='coach_earning'|'period_compensation'|'participant_charge'|'participant_period'|'package_purchase'|'total';
 type Balance={kind:Category;obligationCount:number;correctedPostedMinor:number;netAllocatedMinor:number;outstandingMinor:number};
-type Report={currency:string;categories:Balance[];totals:Omit<Balance,"kind">};
+type Report={currency:string;settlementBasis:"current"|"recorded_as_of";recordedAsOf:string|null;categories:Balance[];totals:Omit<Balance,"kind">};
 const empty:Ledger={obligations:[],receivedPayments:[],allocations:[],reversals:[],versions:[],sessions:[],students:[],groups:[],workplaces:[],participants:[],terms:[],components:[],limitPerCategory:100};
 const field="mt-1 w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 async function getJson<T>(url:string,init?:RequestInit):Promise<T>{
@@ -51,6 +51,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const [refundId,setRefundId]=useState(initialRefund?.refundId??""),[refundReview,setRefundReview]=useState<RefundReview|null>(null),[refundPackage,setRefundPackage]=useState(false),[refundPackageId,setRefundPackageId]=useState(""),[refundAllocationId,setRefundAllocationId]=useState(""),[refundQuantity,setRefundQuantity]=useState(""),[refundBalance,setRefundBalance]=useState("");
  const [refundList,setRefundList]=useState<RefundList|null>(null);
  const [effectiveAt,setEffectiveAt]=useState("");
+ const [recordedAsOf,setRecordedAsOf]=useState("");
  const [kind,setKind]=useState("allocation_reversal"),[targetId,setTargetId]=useState(""),[reason,setReason]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [review,setReview]=useState<{key:string;preview:Preview}|null>(null);
@@ -110,8 +111,8 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    }
    if(action==="periodReview"){await loadPeriods();return;}
    if(action==="report"){
-    const filters={workplaceId,from,to,currency,billingAccountId:accountId||null};
-    setReport({key:JSON.stringify(filters),value:await post<Report>("/api/coaching/finance.read",filters)});
+    const filters={workplaceId,from,to,currency,billingAccountId:accountId||null,recordedAsOf:recordedAsOf?new Date(recordedAsOf).toISOString():null};
+    setReport({key:reportKey,value:await post<Report>("/api/coaching/finance.read",filters)});
     return;
    }
    if(action==="approve"||action==="period"){
@@ -138,7 +139,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
   }catch(e){setError(apiError(e,t("saveFailed")));}
   finally{setBusy(false);}
  }
- const reportKey=JSON.stringify({workplaceId,from,to,currency,billingAccountId:accountId||null});
+ const reportKey=JSON.stringify({workplaceId,from,to,currency,billingAccountId:accountId||null,recordedAsOf});
  const report=reportResult?.key===reportKey?reportResult.value:null;
  const moneyAction=action==="payment"||action==="allocate"||action==="reverse";
  return <section aria-label={t("title")} className="mb-8 space-y-4 rounded-xl border border-border bg-surface p-5">
@@ -199,6 +200,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     </label>
     <label className="text-sm">{t("currency")}<ArkInput required pattern="[A-Z]{3}" maxLength={3} className={field} value={currency} onChange={e=>setCurrency(e.target.value.toUpperCase())}/></label>
    </>}
+   {action==="report"&&<label className="block text-sm">{t("recordedAsOf")}<ArkInput type="datetime-local" step={1} className={field} value={recordedAsOf} onChange={e=>setRecordedAsOf(e.target.value)}/><span className="block text-xs text-muted">{t("recordedAsOfHelp")}</span></label>}
    {action==="payment"&&<>
     <label className="text-sm">{t("receivedAt")}<ArkInput required type="datetime-local" className={field} value={receivedAt} onChange={e=>setReceivedAt(e.target.value)}/></label>
     <label className="block text-sm">{t("method")}<ArkSelect className={field} value={method} onChange={e=>{setMethod(e.target.value);setMethodLabel("");}}>
@@ -260,6 +262,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    <div className="flex gap-2"><ArkButton type="button" disabled={busy||reviewPage.offset===0} onClick={()=>void loadPeriods(Math.max(0,reviewPage.offset-30))}>{t("previousPage")}</ArkButton><ArkButton type="button" disabled={busy||reviewPage.offset+reviewPage.limit>=reviewPage.total} onClick={()=>void loadPeriods(reviewPage.offset+30)}>{t("nextPage")}</ArkButton></div>
   </section>}
   {report&&action==="report"&&<section aria-label={t("report")} className="space-y-2 rounded-lg border border-border p-3">
+   <p className="text-sm text-muted">{report.recordedAsOf?t("historicalBalance",{date:new Date(report.recordedAsOf).toLocaleString()}):t("currentBalance")}</p>
    {[...report.categories,{kind:"total" as const,...report.totals}].map(row=><div key={row.kind} className="border-b border-border py-2">
     <h3 className="font-medium">{t(`category.${row.kind}` as const)}</h3>
     <div className="grid grid-cols-3 gap-2 text-sm"><span>{t("posted")}<br/>{formatMoney(row.correctedPostedMinor,report.currency)}</span><span>{t("allocated")}<br/>{formatMoney(row.netAllocatedMinor,report.currency)}</span><span>{t("outstanding")}<br/>{formatMoney(row.outstandingMinor,report.currency)}</span></div>

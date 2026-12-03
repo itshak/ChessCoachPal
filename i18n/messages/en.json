@@ -3802,6 +3802,10 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "recordedAsOf": "Recorded as of (optional, local time)",
+    "recordedAsOfHelp": "Includes facts recorded by this time. Leave blank for current balances. This is not a cash-flow report by economic date.",
+    "historicalBalance": "Recorded balances as of {date}",
+    "currentBalance": "Current recorded balances",
     "effectiveAt": "Effective date and time (blank = now for corrections)",
     "listRefunds": "Find verified Stripe refunds",
     "noRefundsOnPage": "No succeeded refunds on this provider page.",

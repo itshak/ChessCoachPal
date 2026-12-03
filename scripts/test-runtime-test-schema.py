@@ -44,7 +44,7 @@ else
  printf 'seed:%s\n' "$(cat)" >> "$FAKE_LOG"
 fi
 """)
-        self.fake("supabase", """#!/bin/bash
+        self.fake("supabase", r"""#!/bin/bash
 set -eu
 printf '%s:%s\n' "$*" "$(cat supabase/migrations/*.sql)" >> "$FAKE_LOG"
 grep -A1 '^\[db.seed\]' supabase/config.toml | tail -1 >> "$FAKE_LOG"

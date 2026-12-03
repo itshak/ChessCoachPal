@@ -2271,7 +2271,7 @@
         "ccp_coaching_list_defaults",
         "ccp_coaching_preview_calendar"
       ],
-      "explanation": "55 native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Full acceptance remains incomplete.",
+      "explanation": "55 native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Financial balances now support an explicit recorded-as-of cutoff, with cross-interface historical readback and foreign-owner rejection tests. Full acceptance remains incomplete.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {

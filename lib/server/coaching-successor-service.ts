@@ -181,7 +181,7 @@ export const successorCommands={
  "receipt.record":command("ccp_coaching_record_receipt",false,{...account,...pay,...req}),
  "receipt.allocate":command("ccp_coaching_allocate_receipt",false,{paymentId:f("p_payment",id),obligationId:f("p_obligation",id),amountMinor:pay.amountMinor,...req}),
  "finance.reverse":command("ccp_coaching_reverse_finance",false,{kind:f("p_kind",z.enum(["allocation_reversal","payment_refund","obligation_correction"])),targetId:f("p_target",id),amountMinor:pay.amountMinor,reason:f("p_reason",reason),effectiveAt:f("p_effective_at",instant.nullable().default(null)),...req}),
- "finance.read":command("ccp_coaching_obligation_read",true,{workplaceId:who.workplaceId,from:f("p_from",day),to:f("p_to",day),currency:account.currency,billingAccountId:f("p_account",nullableId)}),
+ "finance.read":command("ccp_coaching_obligation_read",true,{workplaceId:who.workplaceId,from:f("p_from",day),to:f("p_to",day),currency:account.currency,billingAccountId:f("p_account",nullableId),recordedAsOf:f("p_recorded_as_of",instant.nullable().default(null))}),
  "package.preview":command("ccp_coaching_credit_preview",true,packageRef),
  "package.create":command("ccp_coaching_create_credit_package",false,{...who,...oneStudent,...account,scope:f("p_scope",z.enum(["any","private","group"])),unit:f("p_unit",z.enum(["lesson_count","group_seat","duration_block","monetary_minor_unit"])),quantity:f("p_quantity",positive),
  deduction:f("p_deduction",positive.nullable()),blockMinutes:f("p_block_minutes",z.number().int().min(1).max(480).nullable()),requiredDuration:f("p_required_duration",duration),durationBasis:f("p_duration_basis",basis.nullable()),rounding:f("p_rounding",z.enum(["exact","round_up"]).nullable()),

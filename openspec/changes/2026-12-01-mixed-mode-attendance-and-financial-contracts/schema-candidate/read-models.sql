@@ -2,15 +2,16 @@
 -- reporting and lifecycle RPCs are replaced, not retained as legacy readers.
 -- No cash/entitlement/obligation mutation occurs in any of these functions.
 CREATE FUNCTION public.ccp_coaching_obligation_read(
- p_workplace uuid,p_from date,p_to date,p_currency text,p_account uuid DEFAULT NULL
+ p_workplace uuid,p_from date,p_to date,p_currency text,p_account uuid DEFAULT NULL,p_recorded_as_of timestamptz DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
-SET search_path=pg_catalog,public,pg_temp AS $obligation_read$
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $obligation_read$
 DECLARE t uuid:=auth.uid(); result jsonb; valid boolean;
 BEGIN
  IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
  IF p_workplace IS NULL OR p_from IS NULL OR p_to IS NULL OR
   NOT isfinite(p_from) OR NOT isfinite(p_to) OR p_from>p_to OR p_to-p_from>366
-  OR p_currency IS NULL OR p_currency !~ '^[A-Z]{3}$' THEN
+  OR public.ccp_currency_exponent(p_currency) IS NULL
+  OR (p_recorded_as_of IS NOT NULL AND (NOT isfinite(p_recorded_as_of) OR p_recorded_as_of>statement_timestamp())) THEN
   RAISE EXCEPTION 'INVALID_FINANCIAL_REPORT_SCOPE' USING ERRCODE='22023'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace)
   OR (p_account IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.billing_accounts WHERE teacher_id=t AND id=p_account)) THEN
@@ -26,11 +27,38 @@ BEGIN
    WHERE f.teacher_id=t AND f.workplace_id=p_workplace AND f.currency=p_currency
     AND f.period_start>=p_from AND f.period_end<=p_to
     AND (p_account IS NULL OR f.billing_account_id=p_account)
+    AND (p_recorded_as_of IS NULL OR f.created_at<=p_recorded_as_of)
+ ), recorded_reversals AS MATERIALIZED (
+  -- A grouped correction/refund is one logical recorded operation, not
+  -- independently visible rows. Include it only when the entire group
+  -- is recorded by the requested cutoff. Economic dates are a separate
+  -- cash-flow dimension, not a historical recording-time filter.
+  SELECT r.* FROM public.financial_reversals r
+  WHERE r.teacher_id=t AND (p_recorded_as_of IS NULL OR
+   (r.created_at<=p_recorded_as_of AND NOT EXISTS(
+    SELECT 1 FROM public.financial_reversals later WHERE later.teacher_id=t
+     AND later.operation_request_id=r.operation_request_id AND later.created_at>p_recorded_as_of)))
+ ), corrections AS (
+  SELECT r.obligation_id,sum(r.amount_cents)::numeric AS amount
+  FROM recorded_reversals r JOIN roots f ON f.id=r.obligation_id
+  WHERE r.kind='obligation_correction' GROUP BY r.obligation_id
+ ), allocation_reversals AS (
+  SELECT r.allocation_id,sum(r.amount_cents)::numeric AS amount
+  FROM recorded_reversals r WHERE r.kind='allocation_reversal' GROUP BY r.allocation_id
+ ), allocated AS (
+  SELECT a.obligation_id,sum(a.amount_cents-coalesce(rv.amount,0))::numeric AS amount,
+   bool_and(a.amount_cents>=coalesce(rv.amount,0)) AS valid
+  FROM roots f JOIN public.payment_allocations a ON a.teacher_id=f.teacher_id AND a.obligation_id=f.id
+  JOIN public.received_payments p ON p.teacher_id=a.teacher_id AND p.id=a.received_payment_id
+  LEFT JOIN allocation_reversals rv ON rv.allocation_id=a.id
+  WHERE p_recorded_as_of IS NULL OR (a.created_at<=p_recorded_as_of AND p.created_at<=p_recorded_as_of)
+  GROUP BY a.obligation_id
  ), balances AS (
   SELECT r.source_kind,r.private_earning,r.amount_cents::numeric AS gross,
-   public.ccp_coaching_net_obligation(t,r.id)::numeric AS net,
-   public.ccp_coaching_obligation_allocated(t,r.id)::numeric AS allocated
-   FROM roots r
+   r.amount_cents-coalesce(c.amount,0) AS net,
+   coalesce(a.amount,0) AS allocated,coalesce(a.valid,true) AS valid
+   FROM roots r LEFT JOIN corrections c ON c.obligation_id=r.id
+    LEFT JOIN allocated a ON a.obligation_id=r.id
  ), totals AS (
   SELECT source_kind,count(*) AS n,sum(gross) AS gross,sum(net) AS net,sum(allocated) AS allocated
   FROM balances GROUP BY source_kind
@@ -51,13 +79,14 @@ BEGIN
  ), all_totals AS (
   SELECT count(*) AS n,coalesce(sum(gross),0) AS gross,coalesce(sum(net),0) AS net,
     coalesce(sum(allocated),0) AS allocated,
-    coalesce(bool_and(net BETWEEN 0 AND gross AND allocated BETWEEN 0 AND net
+    coalesce(bool_and(b.valid AND net BETWEEN 0 AND gross AND allocated BETWEEN 0 AND net
       AND source_kind<>'adjustment'),true) AS valid
-  FROM balances
+  FROM balances b
  )
  SELECT a.valid AND a.gross<=9007199254740991 AND a.n<=9007199254740991,
  jsonb_build_object('workplaceId',p_workplace,'from',p_from,'to',p_to,'currency',p_currency,'billingAccountId',p_account,
-  'settlementBasis','current','categories',c.items,
+  'settlementBasis',CASE WHEN p_recorded_as_of IS NULL THEN 'current' ELSE 'recorded_as_of' END,
+  'recordedAsOf',p_recorded_as_of,'categories',c.items,
   'totals',jsonb_build_object('obligationCount',a.n,'grossPostedMinor',a.gross,'correctionMinor',a.gross-a.net,
    'correctedPostedMinor',a.net,'netAllocatedMinor',a.allocated,'outstandingMinor',a.net-a.allocated),
   'teachingEarnings',jsonb_build_object('obligationCount',e.n,'grossPostedMinor',e.gross,
@@ -109,8 +138,8 @@ BEGIN
 END;
 $credit_preview$;
 
-REVOKE ALL ON FUNCTION public.ccp_coaching_obligation_read(uuid,date,date,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_obligation_read(uuid,date,date,text,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_obligation_read(uuid,date,date,text,uuid,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_obligation_read(uuid,date,date,text,uuid,timestamptz) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_credit_preview(uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_credit_preview(uuid) TO authenticated;
 
