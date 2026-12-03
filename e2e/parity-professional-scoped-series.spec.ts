@@ -2,10 +2,12 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {createNativeSeries,splitNativeSeries,readNativeRule,materializeNativeSeries,eraseNativeSeriesFixture} from "./helpers/native-series";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
-test("PARITY:PARITY-professional-scoped-series reviews and edits linked future rules without rewriting evidence",async({page,request})=>{
+test("PARITY:PARITY-professional-scoped-series reviews and edits linked future rules without rewriting evidence",async({page,request,baseURL})=>{
  test.setTimeout(150_000);
+ const origin=new URL(baseURL!).origin;
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["127.0.0.1","localhost","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -30,20 +32,17 @@ test("PARITY:PARITY-professional-scoped-series reviews and edits linked future r
    .toBeUndefined();
   const today=Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z");
   const day=(offset:number)=>new Date(today+offset*86400000).toISOString().slice(0,10);
-  const fields={teacher_id,student_id,workplace_id,day_of_week:new Date(today).getUTCDay(),
-   duration_minutes:45,active:true};
-  const root=await admin.from("lesson_slots").insert({...fields,start_date:day(7),end_date:day(21),start_time:"08:00"}).select("*").single();
-  expect(root.error).toBeNull();
-  const slotId=root.data!.id as string;
-  const later=await admin.from("lesson_slots").insert({...fields,series_id:slotId,
-   start_date:day(35),end_date:day(42),start_time:"10:00"}).select("*").single();
-  expect(later.error).toBeNull();
-  // Populate the schedule UI before taking the no-write proof: loading that
-  // existing screen may materialize its normal bounded calendar window.
+  const initial=await createNativeSeries(call,{studentId:student_id,workplaceId:workplace_id,weekday:new Date(today).getUTCDay(),
+   from:day(7),to:day(42),localTime:"08:00"});
+  const slotId=initial.id as string;
+  const later=await splitNativeSeries(call,initial,day(35),"10:00");
+  const root=await readNativeRule(admin,teacher_id,slotId);
+  const protectedEarlier=await materializeNativeSeries(call,root,day(7));
+  const protectedFuture=await materializeNativeSeries(call,root,day(21));
   await page.goto("/schedule#recurring-slots");
   await page.waitForLoadState("networkidle");
   const base={slotId,scope:"this_and_future",originalCutoff:day(14),reviewThrough:day(42),successorId:randomUUID(),
-   expectedUpdatedAt:root.data!.updated_at,changes:{startTime:"12:30"}};
+   expectedUpdatedAt:root.updated_at,changes:{startTime:"12:30"}};
   const ep="/api/coaching/calendar/slots/scoped",
    previewTool="ccp_recurring_series_edit_preview",commitTool="ccp_recurring_series_edit_commit";
   expect((await call.listTools()).map(t=>t.name)).toEqual(expect.arrayContaining([previewTool,commitTool]));
@@ -54,18 +53,22 @@ test("PARITY:PARITY-professional-scoped-series reviews and edits linked future r
    return rows.map(r=>r.data);
   }
   const before=await snapshot();
-  const preview=await page.request.post(ep,{data:base});
+  const preview=await page.request.post(ep,{headers:{origin},data:base});
   expect(preview.status(),await preview.text()).toBe(200);
   const safe=await preview.json();
   expect(safe).toMatchObject({anchorId:slotId,scope:"this_and_future",cutoff:day(14),
    affectedSegments:2,writesPerformed:false,requiresExplicitApproval:true});
   expect((await call(previewTool,base)).data).toEqual(safe);
+  expect((await call("ccp_coaching_preview_scoped_series",base)).data).toEqual(safe);
+  expect(safe.preservedHistory).toBe(1);
+  expect(safe.occurrences.map((o:{on:string})=>o.on)).toEqual([14,28,35,42].map(day));
+  expect(safe.occurrences.every((o:{localTime:string;durationMinutes:number})=>o.localTime==="12:30:00"&&o.durationMinutes===45)).toBe(true);
   const entire={...base,scope:"entire_series",originalCutoff:null,successorId:null};
   const all=await call(previewTool,entire);
   expect(all.error).toBeUndefined();
   expect(all.data).toMatchObject({scope:"entire_series",affectedSegments:2});
   expect((await call(previewTool,{...base,slotId:randomUUID()})).error?.code).toBe("RECURRENCE_SCOPE_NOT_FOUND");
-  expect((await page.request.put(ep,{data:{...base,reviewDigest:safe.reviewDigest,
+  expect((await page.request.put(ep,{headers:{origin},data:{...base,reviewDigest:safe.reviewDigest,
    idempotencyKey:randomUUID(),confirmed:false}})).status()).toBe(400);
   expect(await snapshot()).toEqual(before);
 
@@ -97,13 +100,19 @@ test("PARITY:PARITY-professional-scoped-series reviews and edits linked future r
   expect(requests).toHaveLength(2);
   expect(requests[1]).toEqual(requests[0]);
   expect((await call(commitTool,requests[0])).data).toMatchObject({replayed:true,seriesId:slotId});
+  const replay=await call("ccp_coaching_commit_scoped_series",requests[0]);
+  expect(replay.error).toBeUndefined();
+  expect(replay.data).toMatchObject({replayed:true,removedFutureDrafts:0,preservedHistory:1});
+  const kept=await admin.from("teaching_sessions").select("*").eq("teacher_id",teacher_id).order("id");
+  expect(kept.error).toBeNull();
+  expect(kept.data).toEqual([protectedEarlier,protectedFuture].sort((a,b)=>a.id.localeCompare(b.id)));
   const after=await admin.from("lesson_slots").select("id,series_id,start_time,end_date").eq("teacher_id",teacher_id);
   expect(after.error).toBeNull();
   expect(after.data).toEqual(expect.arrayContaining([
    {id:slotId,series_id:slotId,start_time:"08:00:00",end_date:day(13)},
-   {id:requests[0].successorId,series_id:slotId,start_time:"12:30:00",end_date:day(21)},
-   {id:later.data!.id,series_id:slotId,start_time:"12:30:00",end_date:day(42)},
+   {id:requests[0].successorId,series_id:slotId,start_time:"12:30:00",end_date:day(34)},
+   {id:later.id,series_id:slotId,start_time:"12:30:00",end_date:day(42)},
   ]));
   expect(after.data).toHaveLength(3);
- }finally{expect((await admin.auth.admin.deleteUser(teacher_id,true)).error).toBeNull();}
+ }finally{await eraseNativeSeriesFixture(admin,url,teacher_id,email,password);}
 });

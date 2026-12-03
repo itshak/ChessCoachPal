@@ -106,6 +106,17 @@ const packageRef={packageId:f("p_package",id)};
 const moveFields={slotId:f("p_slot_id",id),originalOccurrenceOn:f("p_original_occurrence_on",day),
  revisedDate:f("p_revised_date",day),revisedTime:f("p_revised_time",time),
  expectedUpdatedAt:f("p_expected_updated_at",instant),reason:f("p_reason",z.string().trim().min(4).max(500))};
+const scopedFields={slotId:f("p_slot_id",id),scope:f("p_scope",z.enum(["this_and_future","entire_series"])),
+ originalCutoff:f("p_cutoff",day.nullable()),reviewThrough:f("p_to",day),successorId:f("p_tail_id",nullableId),
+ expectedUpdatedAt:f("p_expected_updated_at",instant),changes:f("p_changes",z.object({
+  startTime:time.optional(),durationMinutes:z.number().int().min(15).max(480).optional(),dayOfWeek:z.number().int().min(0).max(6).optional(),
+ }).strict().refine(v=>Object.keys(v).length>0,"Provide a changed start time, duration or weekday"))};
+function scopedInput<T extends {slotId:string;successorId:string|null;scope:string;originalCutoff:string|null;reviewThrough:string}>(v:T){
+ return v.slotId!==v.successorId&&((v.scope==="this_and_future"&&v.originalCutoff!==null&&v.originalCutoff<=v.reviewThrough)||
+  (v.scope==="entire_series"&&v.originalCutoff===null));
+}
+const scopedPreviewCommand=command("ccp_coaching_preview_scoped_series",true,scopedFields);
+const scopedCommitCommand=command("ccp_coaching_commit_scoped_series",false,{...scopedFields,reviewDigest:f("p_review_digest",hash),...req});
 const cancel={noShow:f("p_no_show",cancellations.noShow),timelyCancel:f("p_timely_cancel",cancellations.timelyCancel),lateCancel:f("p_late_cancel",cancellations.lateCancel),teacherCancel:f("p_teacher_cancel",cancellations.teacherCancel),makeup:f("p_makeup",cancellations.makeup)};
 
 export const successorCommands={
@@ -130,6 +141,8 @@ export const successorCommands={
  "series.previewMove":command("ccp_coaching_preview_occurrence_move",true,moveFields),
  "series.commitMove":command("ccp_coaching_commit_occurrence_move",false,{...moveFields,reviewDigest:f("p_review_digest",hash),...req}),
  "series.revokeCancellation":command("ccp_coaching_revoke_cancelled_occurrence",false,{exceptionId:f("p_exception",id),expectedRevision:f("p_expected_revision",rev),...req}),
+ "series.previewScopedEdit":{...scopedPreviewCommand,schema:scopedPreviewCommand.schema.refine(scopedInput,"Use an original date only with this-and-future scope")},
+ "series.commitScopedEdit":{...scopedCommitCommand,schema:scopedCommitCommand.schema.refine(scopedInput,"Use an original date only with this-and-future scope")},
  "series.split":command("ccp_coaching_split_series",false,{slotId:f("p_slot",id),cutoff:f("p_cutoff",day),...updated,localTime:f("p_time",time.nullable()),...dur,retire:f("p_retire",z.boolean()),...req}),
  "makeup.create":command("ccp_coaching_create_makeup",false,{sourceSessionId:f("p_source_session",id),...oneStudent,expectedSourceRevision:f("p_expected_source_revision",instant),expectedAttendanceRevision:f("p_expected_attendance_revision",instant),startsAt:f("p_start",instant),...dur,...req}),
  "agreement.list":command("ccp_coaching_list_agreements",true,{workplaceId:f("p_workplace",nullableId),agreementId:f("p_agreement",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),

@@ -3544,6 +3544,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"ccp_coaching_apply_occurrence_change":
+{ Args: { "p_action": string,"p_duration": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_expected_revision": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_new_start": string,"p_on": string,"p_reason": string,"p_request": string,"p_series": string,"p_teacher": string }; Returns: Json
+                           },
 "ccp_coaching_archived_student_recovery":
 { Args: { "p_attendance": Json,"p_calendar_review"?: Json,"p_confirmed": boolean,"p_duration": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_mode": string,"p_observation_changes": Json,"p_reactivations": Json,"p_reason": string,"p_request": string,"p_starts_at": string,"p_student_ids": (string)[],"p_title": string,"p_workplace": string }; Returns: Json
                            },
@@ -3606,6 +3609,9 @@ isOneToOne: false
                            },
 "ccp_coaching_commit_occurrence_move":
 { Args: { "p_confirmed": boolean,"p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_request": string,"p_review_digest": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
+                           },
+"ccp_coaching_commit_scoped_series":
+{ Args: { "p_changes": Json,"p_confirmed": boolean,"p_cutoff": string,"p_expected_updated_at": string,"p_request": string,"p_review_digest": string,"p_scope": string,"p_slot_id": string,"p_tail_id": string,"p_to": string }; Returns: Json
                            },
 "ccp_coaching_commit_terms_review":
 { Args: { "p_confirmed": boolean,"p_expected_hash": string,"p_reason": string,"p_request": string,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_session": string,"p_student": string }; Returns: Json
@@ -3804,6 +3810,9 @@ isOneToOne: false
 "ccp_coaching_preview_period":
 { Args: { "p_end": string,"p_group": string,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
                            },
+"ccp_coaching_preview_scoped_series":
+{ Args: { "p_changes": Json,"p_cutoff": string,"p_expected_updated_at": string,"p_scope": string,"p_slot_id": string,"p_tail_id": string,"p_to": string }; Returns: Json
+                           },
 "ccp_coaching_preview_terms_review":
 { Args: { "p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_session": string,"p_student": string }; Returns: Json
                            },
@@ -3856,6 +3865,9 @@ isOneToOne: false
                            },
 "ccp_coaching_review_periods":
 { Args: { "p_account": string,"p_currency": string,"p_end": string,"p_limit": number,"p_offset": number,"p_start": string,"p_workplace": string }; Returns: Json
+                           },
+"ccp_coaching_review_scoped_series_internal":
+{ Args: { "p_changes": Json,"p_cutoff": string,"p_expected_updated_at": string,"p_scope": string,"p_slot_id": string,"p_tail_id": string,"p_to": string }; Returns: Json
                            },
 "ccp_coaching_revise_invoice":
 { Args: { "p_confirmed": boolean,"p_expected_hash": string,"p_invoice": string,"p_notes": string,"p_obligations": (string)[],"p_request": string }; Returns: Json

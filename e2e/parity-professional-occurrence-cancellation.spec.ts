@@ -2,11 +2,13 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {createNativeSeries,materializeNativeSeries,eraseNativeSeriesFixture} from "./helpers/native-series";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 import {zonedTimeToUtc} from "../lib/schedule";
 
-test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exactly one original date",async({page,request})=>{
+test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exactly one original date",async({page,request,baseURL})=>{
  test.setTimeout(150_000);
+ const origin=new URL(baseURL!).origin;
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["127.0.0.1","localhost","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -33,19 +35,13 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
    idempotencyKey:randomUUID()})).error).toBeUndefined();
   const days=(n:number)=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
   const [prior,original,neighbor]=[days(70),days(77),days(84)];
-  const rows={teacher_id,student_id,workplace_id,duration_minutes:45};
-  const rule=await admin.from("lesson_slots").insert({...rows,day_of_week:new Date(original+"T12:00:00Z").getUTCDay(),
-   start_date:prior,end_date:neighbor,start_time:"00:30:00",active:true}).select("*").single();
-  expect(rule.error).toBeNull();
-  const slotId=rule.data!.id;
-  const ruleBefore=rule.data;
+  const rule=await createNativeSeries(call,{studentId:student_id,workplaceId:workplace_id,
+   weekday:new Date(original+"T12:00:00Z").getUTCDay(),from:prior,to:neighbor,localTime:"00:30"});
+  const slotId=rule.id;
+  const ruleBefore=rule;
   const at=(date:string)=>zonedTimeToUtc(date,"00:30:00",timezone).toISOString();
   expect(at(original).slice(0,10)).not.toBe(original);
-  const saved=await admin.from("teaching_sessions").insert({...rows,slot_id:slotId,slot_occurrence_date:prior,
-   starts_at:at(prior),local_timezone:timezone,status:"scheduled",title:"Protected earlier fixture",
-   lesson_note:"Keep the earlier original occurrence unchanged"}).select("*").single();
-  expect(saved.error).toBeNull();
-
+  const saved=await materializeNativeSeries(call,rule,prior);
   await page.setViewportSize({width:320,height:812});
   const expectNoHorizontalOverflow=async()=>{
    const size=await page.evaluate(()=>{
@@ -72,12 +68,12 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
   };
   const receiptIds=async()=>{
    const result=await admin.from("agent_tool_receipts").select("idempotency_key")
-    .eq("teacher_id",teacher_id).in("operation",["canonical.slot.cancel_unmaterialized","canonical.slot.revoke_unmaterialized_cancellation"])
+    .eq("teacher_id",teacher_id).in("operation",["coaching.series.changeOccurrence","coaching.series.revokeCancel"])
     .order("idempotency_key");
    expect(result.error).toBeNull();return result.data!;
   };
   const originalSessions=await read("teaching_sessions");
-  const webReview=await page.request.post(path,{data:cancel});
+  const webReview=await page.request.post(path,{headers:{origin},data:cancel});
   expect(webReview.status(),await webReview.text()).toBe(200);
   const review=await webReview.json();
   expect(review).toMatchObject({action:"cancel",slotId,originalOccurrenceOn:original,
@@ -87,7 +83,7 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
   expect((await call(preview,{...cancel,slotId:randomUUID()})).error?.code).toBe("CANONICAL_SLOT_NOT_FOUND");
   expect((await call(preview,{...cancel,expectedUpdatedAt:"2020-01-01T00:00:00Z"})).error?.code).toBe("CANONICAL_SLOT_REVISION_CONFLICT");
   expect((await call(preview,restore)).error?.code).toBe("SLOT_CANCELLATION_NOT_FOUND");
-  const denied=await page.request.put(path,{data:{...cancel,idempotencyKey:randomUUID(),confirmed:false}});
+  const denied=await page.request.put(path,{headers:{origin},data:{...cancel,idempotencyKey:randomUUID(),confirmed:false}});
   expect(denied.status()).toBe(400);
   expect(await read("teaching_sessions")).toEqual(originalSessions);
   expect(await read("slot_occurrence_exceptions")).toEqual([]);
@@ -135,18 +131,16 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
    approved_by:teacher_id,session_id:null,revision:1,revoked_at:null,reason:cancel.reason,request_id:requests[0].idempotencyKey});
   expect(await read("teaching_sessions")).toEqual(originalSessions);
 
-  const plan=[original,neighbor].map(date=>({...rows,slot_id:slotId,slot_occurrence_date:date,
-   starts_at:at(date),local_timezone:timezone,is_home_visit:false,slot_rate_cents:null}));
-  const generate=()=>admin.rpc("ccp_canonical_slot_materialize",{p_rows:plan,p_teacher_id:teacher_id});
-  const first=await generate();
-  expect(first.error).toBeNull();
-  expect(first.data).toEqual({planned:2,inserted:1});
+  const blocked=await call("ccp_coaching_materialize_occurrence",{seriesId:slotId,on:original,
+   expectedSlotRevision:rule.updated_at,idempotencyKey:randomUUID()});
+  expect(blocked.error?.code).toBe("23514");
+  await materializeNativeSeries(call,rule,neighbor);
   const skipped=await read("teaching_sessions");
   expect(skipped.filter(row=>row.slot_occurrence_date===original)).toEqual([]);
-  expect(skipped.find(row=>row.id===saved.data!.id)).toEqual(saved.data);
+  expect(skipped.find(row=>row.id===saved.id)).toEqual(saved);
   expect(skipped.filter(row=>row.slot_occurrence_date===neighbor)).toHaveLength(1);
 
-  const browserRestore=await page.request.post(path,{data:restore});
+  const browserRestore=await page.request.post(path,{headers:{origin},data:restore});
   expect(browserRestore.status(),await browserRestore.text()).toBe(200);
   const restoreFacts=await browserRestore.json();
   expect(restoreFacts).toEqual({action:"restore",exceptionId,expectedRevision:"1",originalOccurrenceOn:original,
@@ -178,9 +172,8 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
   expect(after[0].revoked_at).not.toBeNull();
   expect(await receiptIds()).toHaveLength(2);
   expect((await call(preview,restore)).error?.code).toBe("SLOT_CANCELLATION_NOT_FOUND");
-  const regenerated=await generate();
-  expect(regenerated.error).toBeNull();
-  expect(regenerated.data).toEqual({planned:2,inserted:1});
+  const regenerated=await materializeNativeSeries(call,rule,original);
+  expect(regenerated).toMatchObject({source_series_id:slotId,slot_occurrence_date:original});
   const scheduled=await read("teaching_sessions");
   expect(scheduled).toHaveLength(skipped.length+1);
   expect(scheduled.filter(row=>row.slot_occurrence_date!==original)).toEqual(skipped);
@@ -190,5 +183,5 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
   expect(unchangedRule.data).toEqual(ruleBefore);
   for(const table of ["session_attendance","financial_obligations","credit_redemptions"])
    expect(await read(table)).toEqual([]);
- }finally{expect((await admin.auth.admin.deleteUser(teacher_id,true)).error).toBeNull();}
+ }finally{await eraseNativeSeriesFixture(admin,url,teacher_id,email,password);}
 });

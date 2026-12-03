@@ -44,7 +44,8 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "calendar.preview":"ccp_coaching_preview_calendar","session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
    "series.materialize":"ccp_coaching_materialize_occurrence","series.changeOccurrence":"ccp_coaching_change_occurrence",
    "series.previewMove":"ccp_coaching_preview_occurrence_move","series.commitMove":"ccp_coaching_commit_occurrence_move",
-   "series.revokeCancellation":"ccp_coaching_revoke_cancelled_occurrence","series.split":"ccp_coaching_split_series",
+   "series.revokeCancellation":"ccp_coaching_revoke_cancelled_occurrence","series.previewScopedEdit":"ccp_coaching_preview_scoped_series","series.commitScopedEdit":"ccp_coaching_commit_scoped_series",
+   "series.split":"ccp_coaching_split_series",
    "makeup.create":"ccp_coaching_create_makeup","agreement.saveVersion":"ccp_coaching_save_agreement_version","agreement.closeVersion":"ccp_coaching_close_agreement_version",
    "terms.preview":"ccp_coaching_preview_terms_review","terms.commit":"ccp_coaching_commit_terms_review",
    "occurrence.preview":"ccp_coaching_preview_occurrence","occurrence.post":"ccp_finance_obligation_approve",
@@ -60,7 +61,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(55);
+  expect(Object.keys(map)).toHaveLength(57);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -302,7 +303,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const readOnly=await delegatedTool(await readonlyContext.newPage(),request,"coach:read",teacher);
   const visible=(await readOnly.listTools()).map(x=>x.name);
   for(const operation of Object.keys(map)){
-   const isRead=operation.endsWith(".preview")||operation.endsWith(".list")||operation==="period.review"||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
+   const isRead=operation.endsWith(".preview")||operation==="series.previewMove"||operation==="series.previewScopedEdit"||operation.endsWith(".list")||operation==="period.review"||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
    expect(visible.includes(map[operation]),operation).toBe(isRead);
   }
   const backupRes=await page.request.get("/api/settings/export");

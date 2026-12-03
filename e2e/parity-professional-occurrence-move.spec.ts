@@ -2,10 +2,12 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {createNativeSeries,materializeNativeSeries,eraseNativeSeriesFixture} from "./helpers/native-series";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
-test("PARITY:PARITY-professional-occurrence-move keeps the original Jerusalem series date across the DST boundary",async({page,request})=>{
+test("PARITY:PARITY-professional-occurrence-move keeps the original Jerusalem series date across the DST boundary",async({page,request,baseURL})=>{
  test.setTimeout(150_000);
+ const origin=new URL(baseURL!).origin;
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["127.0.0.1","localhost","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -47,28 +49,23 @@ test("PARITY:PARITY-professional-occurrence-move keeps the original Jerusalem se
   }
   expect(original).not.toBe("");
   expect(hour(destination)).toBe("15");
-  const fields={teacher_id,student_id,workplace_id,duration_minutes:45,active:true};
-  const slot=await admin.from("lesson_slots").insert({...fields,day_of_week:3,start_date:prior,end_date:plus(original,7),start_time:"15:00"}).select("*").single();
-  expect(slot.error).toBeNull();
-  const slotId=slot.data!.id as string;
-  const other=await admin.from("lesson_slots").insert({...fields,workplace_id:otherPlace,day_of_week:1,
-   start_date:plus(prior,-2),end_date:plus(original,7),start_time:"13:00"}).select("*").single();
-  expect(other.error).toBeNull();
-  // Preserve a separately attested prior original occurrence before the offset
-  // changes. It is still a schedule row here, not fabricated future teaching.
-  const recorded=await admin.from("teaching_sessions").insert({teacher_id,student_id,workplace_id,duration_minutes:45,slot_id:slotId,slot_occurrence_date:prior,
-   starts_at:prior+"T13:00:00Z",local_timezone:zone,title:"Protected existing rule occurrence",
-   lesson_note:"Keep this explicit schedule note",status:"scheduled"}).select("*").single();
-  expect(recorded.error).toBeNull();
+  const slot=await createNativeSeries(call,{studentId:student_id,workplaceId:workplace_id,weekday:3,
+   from:prior,to:plus(original,7),localTime:"15:00"});
+  const slotId=slot.id as string;
+  const other=await createNativeSeries(call,{studentId:student_id,workplaceId:otherPlace,weekday:1,
+   from:plus(prior,-2),to:plus(original,7),localTime:"13:00"});
+  // Materialize through the same protected owner command, with no invented
+  // future attendance or privileged fixture writes.
+  const recorded=await materializeNativeSeries(call,slot,prior);
   await page.goto("/schedule#recurring-slots");
   await page.waitForLoadState("networkidle");
   const ep="/api/coaching/calendar/slots/occurrence-move", preview="ccp_recurring_occurrence_move_preview",
    commit="ccp_recurring_occurrence_move_commit";
   const arg={slotId,originalOccurrenceOn:original,revisedDate:destination,revisedTime:"15:00",
-   expectedUpdatedAt:slot.data!.updated_at,reason:"Reviewed synthetic daylight-saving exception"};
+   expectedUpdatedAt:slot.updated_at,reason:"Reviewed synthetic daylight-saving exception"};
   const before=await admin.from("teaching_sessions").select("*").eq("teacher_id",teacher_id).order("id");
   expect(before.error).toBeNull();
-  const p=await page.request.post(ep,{data:arg});
+  const p=await page.request.post(ep,{headers:{origin},data:arg});
   expect(p.status(),await p.text()).toBe(200);
   const review=await p.json();
   expect(review).toMatchObject({slotId,originalOccurrenceOn:original,timezone:zone,
@@ -76,9 +73,12 @@ test("PARITY:PARITY-professional-occurrence-move keeps the original Jerusalem se
   expect(new Date(review.originalStartsAt).toISOString()).toBe(original+"T12:00:00.000Z");
   expect(new Date(review.revisedStartsAt).toISOString()).toBe(destination+"T12:00:00.000Z");
   expect((await call(preview,arg)).data).toEqual(review);
+  expect((await call("ccp_coaching_preview_occurrence_move",arg)).data).toEqual(review);
+  expect((await page.request.post(ep,{headers:{origin:"https://example.invalid"},data:arg})).status()).toBe(403);
+  expect((await call(commit,{...arg,reviewDigest:"0".repeat(64),idempotencyKey:randomUUID(),confirmed:true})).error?.code).toBe("SLOT_RESCHEDULE_REVIEW_CONFLICT");
   expect((await call(preview,{...arg,originalOccurrenceOn:prior})).error?.code).toBe("SLOT_OCCURRENCE_ALREADY_MATERIALIZED");
   expect((await call(preview,{...arg,slotId:randomUUID()})).error?.code).toBe("CANONICAL_SLOT_NOT_FOUND");
-  const noConsent=await page.request.put(ep,{data:{...arg,reviewDigest:review.reviewDigest,idempotencyKey:randomUUID(),confirmed:false}});
+  const noConsent=await page.request.put(ep,{headers:{origin},data:{...arg,reviewDigest:review.reviewDigest,idempotencyKey:randomUUID(),confirmed:false}});
   expect(noConsent.status()).toBe(400);
   const afterReview=await admin.from("teaching_sessions").select("*").eq("teacher_id",teacher_id).order("id");
   expect(afterReview.data).toEqual(before.data);
@@ -116,18 +116,19 @@ test("PARITY:PARITY-professional-occurrence-move keeps the original Jerusalem se
   const replay=await call(commit,requests[0]);
   expect(replay.error).toBeUndefined();
   expect(replay.data).toMatchObject({originalOccurrenceOn:original,slotId,replayed:true});
+  expect((await call("ccp_coaching_commit_occurrence_move",requests[0])).data).toEqual(replay.data);
   const after=await admin.from("teaching_sessions").select("*").eq("teacher_id",teacher_id).order("id");
   expect(after.error).toBeNull();
-  expect(after.data!.find(r=>r.id===recorded.data!.id)).toEqual(recorded.data);
+  expect(after.data!.find(r=>r.id===recorded.id)).toEqual(recorded);
   const moved=after.data!.filter(r=>r.slot_occurrence_date===original&&r.slot_id===slotId);
   expect(moved).toHaveLength(1);
-  expect(moved[0]).toMatchObject({id:replay.data.sessionId,rescheduled_from_date:original,status:"scheduled",workplace_id});
+  expect(moved[0]).toMatchObject({id:replay.data.sessionId,rescheduled_from_date:original,status:"scheduled",workplace_id,request_id:requests[0].idempotencyKey,source_series_id:slotId});
   expect(new Date(moved[0].starts_at).toISOString()).toBe(destination+"T12:00:00.000Z");
-  const otherAfter=await admin.from("lesson_slots").select("*").eq("id",other.data!.id).single();
-  expect(otherAfter.data).toEqual(other.data);
+  const otherAfter=await admin.from("lesson_slots").select("*").eq("id",other.id).single();
+  expect(otherAfter.data).toEqual(other);
   for(const table of ["session_attendance","financial_obligations","credit_redemptions"]){
    const check=await admin.from(table).select("id").eq("teacher_id",teacher_id);
    expect(check.error).toBeNull();expect(check.data).toEqual([]);
   }
- }finally{expect((await admin.auth.admin.deleteUser(teacher_id,true)).error).toBeNull();}
+ }finally{await eraseNativeSeriesFixture(admin,url,teacher_id,email,password);}
 });

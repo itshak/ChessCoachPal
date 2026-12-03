@@ -580,7 +580,7 @@
     "freeLimit": "Free plan allows {count} active students. Archive one, upgrade to Pro, or export and self-host."
   },
   "nativeSeries": {
-    "intro": "Private and group rules keep their original occurrence identity. Terms belong to versioned agreements. Review materialized lessons individually before changing a rule.",
+    "moveWithOverride": "Move occurrence with custom defaults",    "intro": "Private and group rules keep their original occurrence identity. Terms belong to versioned agreements. Review materialized lessons individually before changing a rule.",
     "chooseWorkplace": "Choose workplace",
     "chooseScope": "Choose exactly one learner or group.",
     "chooseException": "Choose a reviewed cancellation",
@@ -1049,7 +1049,10 @@
     "weekdayRange": "Review through the end of each affected finite segment. An open-ended segment cannot change weekday here.",
     "weekdayEvidence": "An affected original date has protected evidence. Use the one-date actions or choose a different scope.",
     "review": "Preview series changes",
-    "reviewCounts": "From {from} through {to}: {segments} segments, {planned} planned lessons, {drafts} replaceable drafts, {protected} protected records.",
+    "reviewCounts": "From {from} through {to}: {segments} segments, {planned} unmaterialized planned lessons, {protected} existing lesson records retained.",
+    "reviewOccurrences": "Review planned occurrences",
+    "noUnmaterialized": "No unmaterialized occurrences in the review window.",
+    "occurrenceLine": "{when} ({zone}) · {minutes} min",
     "confirm": "I approve this exact reviewed edit.",
     "save": "Apply reviewed edit",
     "retry": "Retry the same approved edit",

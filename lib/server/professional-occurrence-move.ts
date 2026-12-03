@@ -5,14 +5,8 @@ import {successorCommands} from "@/lib/server/coaching-successor-service";
 
 const uuid=z.string().uuid(), date=z.string().date(), instant=z.string().datetime({offset:true});
 const digest=z.string().regex(/^[0-9a-f]{64}$/);
-export const occurrenceMovePreviewSchema=z.object({
- slotId:uuid,originalOccurrenceOn:date,revisedDate:date,
- revisedTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/),
- expectedUpdatedAt:instant,reason:z.string().trim().min(4).max(500),
-}).strict();
-export const occurrenceMoveCommitSchema=occurrenceMovePreviewSchema.extend({
- reviewDigest:digest,idempotencyKey:uuid,confirmed:z.literal(true),
-});
+export const occurrenceMovePreviewSchema=successorCommands["series.previewMove"].schema;
+export const occurrenceMoveCommitSchema=successorCommands["series.commitMove"].schema;
 const review=z.object({slotId:uuid,seriesId:uuid,originalOccurrenceOn:date,originalStartsAt:instant,
  revisedStartsAt:instant,timezone:z.string().min(1).max(100),durationMinutes:z.number().int().positive(),
  slotRevision:instant,reviewDigest:digest});

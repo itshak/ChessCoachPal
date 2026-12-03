@@ -7,6 +7,9 @@ import {useConfirm} from "@/components/ui/confirm-dialog";
 import {useToast} from "@/components/ui/toast";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {addDays,zonedTimeToUtc} from "@/lib/schedule";
+import {ScopedSeriesEditor} from "./ScopedSeriesEditor";
+import {OriginalOccurrenceMove} from "./OriginalOccurrenceMove";
+import {OriginalOccurrenceCancellation} from "./OriginalOccurrenceCancellation";
 
 type Location={kind:string;delivery_mode:string;label:string|null;address:string|null;remote_platform:string|null;meeting_url:string|null};
 export type Slot={
@@ -42,6 +45,11 @@ export function CanonicalSlotManager({slots,students,groups=[],workplaces,today,
  const t=useTranslations("scheduling"),n=useTranslations("nativeSeries"),locale=useLocale();
  const router=useRouter(),{showToast}=useToast(),confirm=useConfirm(),apiError=useLocalizedApiError();
  const [active,setActive]=useState<{action:Action;slot?:Slot}|null>(null);
+ const [reviewPanel,setReviewPanel]=useState<{kind:"scoped"|"move"|"cancel";slot:Slot}|null>(null);
+ const scopedLabel=useTranslations("scopedRecurrence"),moveLabel=useTranslations("occurrenceMove"),cancelLabel=useTranslations("occurrenceCancellation");
+ const learnerLabel=(slot:Slot)=>slot.student_id?names.get(slot.student_id)??t("studentFallback"):groups.find(g=>g.id===slot.group_id)?.name??slot.group_id??t("studentFallback");
+ const openReview=(kind:"scoped"|"move"|"cancel",slot:Slot)=>{setActive(null);setDraft(null);retry.current=null;setReviewPanel({kind,slot});};
+ const closeReview=()=>{setReviewPanel(null);router.refresh();};
  const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false);
  const retry=useRef<{payload:string;id:string}|null>(null);
  const names=new Map(students.map(x=>[x.id,x.name]));
@@ -104,14 +112,24 @@ export function CanonicalSlotManager({slots,students,groups=[],workplaces,today,
  const editDefaults=active?.action==="create"||active?.action==="split"||active?.action==="move";
  return <section className="rounded-xl border border-border bg-surface p-4 space-y-4">
   <div className="flex justify-between gap-3"><div><h2 className="font-semibold">{t("recurringTitle")}</h2><p className="text-xs text-muted">{n("intro")}</p></div>
-   <ArkButton className="border border-primary px-3 py-2 rounded-lg text-primary text-sm" disabled={busy} onClick={()=>open("create")}>{t("addWeekly")}</ArkButton>
+   <ArkButton className="border border-primary px-3 py-2 rounded-lg text-primary text-sm" disabled={busy||!!reviewPanel} onClick={()=>open("create")}>{t("addWeekly")}</ArkButton>
   </div>
   {slots.length===0?<p className="text-sm text-muted">{t("noneRecurring")}</p>:slots.map(s=><div key={s.id} data-recurring-slot-id={s.id} className="border border-border rounded-lg px-3 py-2 space-y-2">
    <div className="text-sm font-medium">{s.student_id?names.get(s.student_id)??t("studentFallback"):groups.find(g=>g.id===s.group_id)?.name??s.group_id}</div>
    <div className="text-xs text-muted">{workplaces.find(w=>w.id===s.workplace_id)?.name??s.workplace_id} · {dayLabel(s.day_of_week)} {s.start_time.slice(0,5)} · {s.duration_minutes===null?n(`duration.${s.duration_resolution}` as const):t("minutes",{count:s.duration_minutes})} · {s.start_date} – {s.end_date??"∞"}</div>
-   <div className="flex flex-wrap gap-3 text-sm">{s.active&&(["split","retire","move","cancel","revoke"] as const).map(action=><ArkButton key={action} disabled={busy} className="text-primary hover:underline" onClick={()=>open(action,s)}>{n(`action.${action}` as const)}</ArkButton>)}</div>
+   <div className="flex flex-wrap gap-3 text-sm">{s.active&&<>
+    {(["split","retire","move"] as const).map(action=><ArkButton key={action} disabled={busy||!!reviewPanel} className="text-primary hover:underline" onClick={()=>open(action,s)}>{action==="move"?n("moveWithOverride"):n(`action.${action}` as const)}</ArkButton>)}
+    <ArkButton disabled={busy||!!reviewPanel} className="text-primary hover:underline" onClick={()=>openReview("scoped",s)}>{scopedLabel("heading")}</ArkButton>
+    <ArkButton disabled={busy||!!reviewPanel} className="text-primary hover:underline" onClick={()=>openReview("move",s)}>{moveLabel("heading")}</ArkButton>
+    <ArkButton disabled={busy||!!reviewPanel} className="text-primary hover:underline" onClick={()=>openReview("cancel",s)}>{cancelLabel("heading")}</ArkButton>
+   </>}</div>
    {!!s.exceptions?.length&&<div className="text-xs text-muted">{s.exceptions.filter(e=>!e.revoked_at).map(e=><div key={e.id}>{e.original_occurrence_on} · {e.action}</div>)}</div>}
   </div>)}
+  {reviewPanel&&<div key={reviewPanel.kind+reviewPanel.slot.id}>
+   {reviewPanel.kind==="scoped"?<ScopedSeriesEditor slot={reviewPanel.slot} learner={learnerLabel(reviewPanel.slot)} onClose={closeReview}/>:
+    reviewPanel.kind==="move"?<OriginalOccurrenceMove slot={reviewPanel.slot} learner={learnerLabel(reviewPanel.slot)} onClose={closeReview}/>:
+     <OriginalOccurrenceCancellation slot={reviewPanel.slot} learner={learnerLabel(reviewPanel.slot)} onClose={closeReview}/>}
+  </div>}
   {active&&draft&&<div className="border-t border-border pt-4 space-y-3">
    <h3 className="font-semibold">{n(`action.${active.action}` as const)}</h3>
    <p className="text-sm text-muted">{n("reviewHint")}</p>

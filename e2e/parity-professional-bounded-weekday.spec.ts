@@ -2,11 +2,13 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {createNativeSeries,splitNativeSeries,readNativeRule,materializeNativeSeries,eraseNativeSeriesFixture} from "./helpers/native-series";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 import {dayOfWeek} from "../lib/schedule";
 
-test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates before editing the series",async({page,request})=>{
+test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates before editing the series",async({page,request,baseURL})=>{
  test.setTimeout(150_000);
+ const origin=new URL(baseURL!).origin;
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["127.0.0.1","localhost","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -32,25 +34,16 @@ test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates b
   const now=Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z");
   const day=(n:number)=>new Date(now+n*86400000).toISOString().slice(0,10);
   const weekday=dayOfWeek(day(72)),oldWeekday=dayOfWeek(day(70));
-  const scope={teacher_id,student_id,workplace_id};
-  const common={...scope,day_of_week:oldWeekday,duration_minutes:45,rate_cents:1900,active:true};
-  const make=async(n:number,end:number|null,time:string,series_id?:string)=>{
-   const r=await admin.from("lesson_slots").insert({...common,start_date:day(n),end_date:end===null?null:day(end),
-    start_time:time,...(series_id?{series_id}:{})}).select("*").single();
-   expect(r.error).toBeNull();return r.data!;
-  };
-  const root=await make(70,91,"09:00:00");
-  const later=await make(105,121,"10:00:00",root.id);
-  const unbounded=await make(140,null,"15:00:00");
-  const blocked=await make(126,139,"12:00:00");
-  const kept=await admin.from("teaching_sessions").insert({...scope,slot_id:root.id,slot_occurrence_date:day(70),
-    starts_at:day(70)+"T09:00:00Z",duration_minutes:45,local_timezone:"UTC",title:"Earlier fixture lesson",
-    lesson_note:"Existing original date is protected",status:"scheduled"}).select("*").single();
-  expect(kept.error).toBeNull();
-  const plan=[[root,day(84)],[later,day(112)]].map(([slot,date])=>({...scope,slot_id:slot.id,slot_occurrence_date:date,
-   starts_at:date+"T"+slot.start_time+"Z",local_timezone:"UTC",duration_minutes:45,slot_rate_cents:1900,is_home_visit:false}));
-  const drafts=await admin.rpc("ccp_canonical_slot_materialize",{p_rows:plan,p_teacher_id:teacher_id});
-  expect(drafts.error).toBeNull();expect(drafts.data).toEqual({planned:2,inserted:2});
+  const make=(n:number,end:number|null,time:string)=>createNativeSeries(call,{studentId:student_id,workplaceId:workplace_id,
+   weekday:oldWeekday,from:day(n),to:end===null?null:day(end),localTime:time});
+  const initial=await make(70,121,"09:00");
+  const later=await splitNativeSeries(call,initial,day(105),"10:00");
+  const root=await readNativeRule(admin,teacher_id,initial.id);
+  const unbounded=await make(140,null,"15:00");
+  const blocked=await make(126,139,"12:00");
+  const kept=await materializeNativeSeries(call,root,day(70));
+  const protectedRule=await make(154,175,"17:00");
+  const protectedLesson=await materializeNativeSeries(call,protectedRule,day(154));
   const approvedCancellation=await call("ccp_recurring_occurrence_cancellation_commit",{
    action:"cancel",slotId:blocked.id,originalOccurrenceOn:day(126),expectedUpdatedAt:blocked.updated_at,
    reason:"Synthetic approved exception on original date",idempotencyKey:randomUUID(),confirmed:true,
@@ -77,11 +70,11 @@ test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates b
   };
   const receipts=async()=>{
    const r=await admin.from("agent_tool_receipts").select("receipt").eq("teacher_id",teacher_id)
-    .eq("operation","canonical.slot.edit.scoped").order("idempotency_key");
+    .eq("operation","coaching.series.scopedEdit").order("idempotency_key");
    expect(r.error).toBeNull();return r.data!;
   };
   const beforeRules=await read("lesson_slots"),beforeLessons=await read("teaching_sessions"),exceptions=await read("slot_occurrence_exceptions");
-  const earlier=await page.request.post(ep,{data:{...input,reviewThrough:day(108)}});
+  const earlier=await page.request.post(ep,{headers:{origin},data:{...input,reviewThrough:day(108)}});
   expect(earlier.status()).toBe(400);
   expect((await earlier.json()).code).toBe("RECURRENCE_SCOPE_WEEKDAY_COMPLETE_FINITE_RANGE_REQUIRED");
   expect((await call(preview,{...input,slotId:unbounded.id,expectedUpdatedAt:unbounded.updated_at,
@@ -90,16 +83,18 @@ test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates b
   expect((await call(preview,{...input,slotId:blocked.id,expectedUpdatedAt:blocked.updated_at,
    successorId:null,originalCutoff:day(126),reviewThrough:day(139)})).error?.code)
    .toBe("RECURRENCE_SCOPE_WEEKDAY_ORIGINAL_EVIDENCE");
-  const response=await page.request.post(ep,{data:input});
+  expect((await call(preview,{...input,slotId:protectedRule.id,expectedUpdatedAt:protectedRule.updated_at,
+   successorId:null,originalCutoff:day(154),reviewThrough:day(175)})).error?.code).toBe("RECURRENCE_SCOPE_WEEKDAY_ORIGINAL_EVIDENCE");
+  const response=await page.request.post(ep,{headers:{origin},data:input});
   expect(response.status(),await response.text()).toBe(200);
   const correct=await response.json();
-  expect(correct).toMatchObject({planned:5,affectedSegments:2,replaceableDrafts:2,
+  expect(correct).toMatchObject({planned:7,affectedSegments:2,replaceableDrafts:0,
    requiresExplicitApproval:true,writesPerformed:false,weekdayDateChanges:[
-    {sourceSlotId:root.id,targetSlotId:input.successorId,oldOriginalDates:[77,84,91].map(day),newOriginalDates:[79,86].map(day)},
+    {sourceSlotId:root.id,targetSlotId:input.successorId,oldOriginalDates:[77,84,91,98].map(day),newOriginalDates:[79,86,93,100].map(day)},
     {sourceSlotId:later.id,targetSlotId:later.id,oldOriginalDates:[105,112,119].map(day),newOriginalDates:[107,114,121].map(day)},
    ]});
   expect((await call(preview,input)).data).toEqual(correct);
-  const denied=await page.request.put(ep,{data:{...input,reviewDigest:correct.reviewDigest,idempotencyKey:key,confirmed:false}});
+  const denied=await page.request.put(ep,{headers:{origin},data:{...input,reviewDigest:correct.reviewDigest,idempotencyKey:key,confirmed:false}});
   expect(denied.status()).toBe(400);
   const changed=await call(commit,{...input,changes:{dayOfWeek:(weekday+1)%7},reviewDigest:correct.reviewDigest,idempotencyKey:key,confirmed:true});
   expect(changed.error?.code).toBe("RECURRENCE_SCOPE_REVIEW_CONFLICT");
@@ -136,23 +131,24 @@ test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates b
   expect(approved).toBeDefined();
   const replay=await call(commit,approved!);
   expect(replay.error).toBeUndefined();
-  expect(replay.data).toMatchObject({replayed:true,removedFutureDrafts:2,weekdayDateChanges:[
+  expect(replay.data).toMatchObject({replayed:true,removedFutureDrafts:0,weekdayDateChanges:[
    {...correct.weekdayDateChanges[0],targetSlotId:approved!.successorId},
    correct.weekdayDateChanges[1],
   ]});
   const after=await read("teaching_sessions");
-  expect(after.find(row=>row.id===kept.data!.id)).toEqual(kept.data);
-  const datesFor=(id:unknown)=>after.filter(row=>row.slot_id===id).map(row=>row.slot_occurrence_date).sort();
-  expect(datesFor(root.id)).toEqual([day(70)]);
-  expect(datesFor(approved!.successorId)).toEqual([79,86].map(day));
-  expect(datesFor(later.id)).toEqual([107,114,121].map(day));
+  expect(after).toEqual(beforeLessons);
+  expect(after.find(row=>row.id===kept.id)).toEqual(kept);
+  expect(after.find(row=>row.id===protectedLesson.id)).toEqual(protectedLesson);
+  const forecast=await call("ccp_coaching_preview_calendar",{workplaceId:workplace_id,studentId:student_id,from:day(77),to:day(121)});
+  expect(forecast.error).toBeUndefined();
+  expect(forecast.data.occurrences.map((o:{on:string})=>o.on)).toEqual([79,86,93,100,107,114,121].map(day));
   const finalRules=await read("lesson_slots");
   expect(finalRules.find(row=>row.id===root.id)).toMatchObject({day_of_week:oldWeekday,end_date:day(76)});
-  expect(finalRules.find(row=>row.id===approved!.successorId)).toMatchObject({day_of_week:weekday,start_date:day(77),end_date:day(91),workplace_id,rate_cents:1900});
+  expect(finalRules.find(row=>row.id===approved!.successorId)).toMatchObject({day_of_week:weekday,start_date:day(77),end_date:day(104),workplace_id,duration_minutes:45,duration_resolution:"specified"});
   expect(finalRules.find(row=>row.id===unbounded.id)).toEqual(unbounded);
   expect(finalRules.find(row=>row.id===blocked.id)).toEqual(blocked);
   expect(await read("slot_occurrence_exceptions")).toEqual(exceptions);
   expect(await receipts()).toHaveLength(1);
   for(const table of ["session_attendance","financial_obligations","credit_redemptions"])expect(await read(table)).toEqual([]);
- }finally{expect((await admin.auth.admin.deleteUser(teacher_id,true)).error).toBeNull();}
+ }finally{await eraseNativeSeriesFixture(admin,url,teacher_id,email,password);}
 });

@@ -211,7 +211,7 @@ BEGIN
  VALUES(p_teacher,p_workplace,p_student,p_group,CASE WHEN p_ad_hoc IS NULL THEN 'standard' ELSE 'ad_hoc' END,btrim(p_title),p_start,ctx.duration_minutes,w.timezone,
   ctx.location,ctx.location_source,ctx.location_source_id,ctx.location_source_revision,
   ctx.duration_source,ctx.duration_source_id,ctx.duration_source_revision,p_request,p_slot,rule.series_id,p_on,
-  CASE WHEN p_on IS DISTINCT FROM d THEN p_on END) RETURNING * INTO s;
+  CASE WHEN p_on IS DISTINCT FROM d OR (p_slot IS NOT NULL AND p_start IS DISTINCT FROM public.ccp_coaching_rule_start(rule,p_on)) THEN p_on END) RETURNING * INTO s;
  IF p_ad_hoc IS NOT NULL THEN
   INSERT INTO public.session_participants(teacher_id,session_id,student_id) SELECT p_teacher,s.id,x FROM unnest(p_ad_hoc) x;
  END IF;
@@ -319,32 +319,27 @@ BEGIN
 END;
 $create_series$;
 
-CREATE FUNCTION public.ccp_coaching_change_occurrence(
- p_series uuid,p_on date,p_expected_revision timestamptz,p_action text,p_new_start timestamptz,
+CREATE FUNCTION public.ccp_coaching_apply_occurrence_change(
+ p_teacher uuid,p_series uuid,p_on date,p_expected_revision timestamptz,p_action text,p_new_start timestamptz,
  p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,
- p_reason text,p_request uuid,p_confirmed boolean
+ p_reason text,p_request uuid
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $change_occurrence$
-DECLARE t uuid:=auth.uid(); h text; prior jsonb; rule public.lesson_slots%ROWTYPE;
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $apply_occurrence$
+DECLARE t uuid:=p_teacher; rule public.lesson_slots%ROWTYPE;
  ex public.slot_occurrence_exceptions%ROWTYPE; s public.teaching_sessions%ROWTYPE; original timestamptz; w public.workplaces%ROWTYPE;
 BEGIN
- IF p_confirmed IS DISTINCT FROM true OR p_series IS NULL OR p_on IS NULL OR NOT isfinite(p_on)
-  OR p_expected_revision IS NULL OR p_action IS NULL OR p_action NOT IN ('cancel','reschedule','override')
-  OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 4 AND 500
-  OR (p_action='cancel' AND (p_new_start IS NOT NULL OR p_location IS DISTINCT FROM NULL OR p_duration_resolution IS DISTINCT FROM 'inherit' OR p_duration IS NOT NULL))
-  OR (p_action<>'cancel' AND (p_new_start IS NULL OR NOT isfinite(p_new_start) OR p_new_start<=clock_timestamp())) THEN
+ IF t IS DISTINCT FROM auth.uid() OR t IS NULL OR p_request IS NULL THEN
+  RAISE EXCEPTION 'OWNER_REQUIRED' USING ERRCODE='42501'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(t);
+ IF p_action<>'cancel' AND p_new_start<=clock_timestamp() THEN
   RAISE EXCEPTION 'INVALID_OCCURRENCE_CHANGE' USING ERRCODE='22023'; END IF;
- h:=public.ccp_coaching_command_hash(jsonb_build_object('series',p_series,'on',p_on,'revision',p_expected_revision,'action',p_action,
-  'newStart',p_new_start,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'reason',p_reason));
- prior:=public.ccp_coaching_begin_command('coaching.series.changeOccurrence',p_request,h);
- IF prior IS NOT NULL THEN RETURN prior; END IF;
  SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND series_id=p_series AND active AND start_date<=p_on AND (end_date IS NULL OR end_date>=p_on);
  IF NOT FOUND OR rule.updated_at IS DISTINCT FROM p_expected_revision THEN RAISE EXCEPTION 'STALE_SERIES_REVISION' USING ERRCODE='23514'; END IF;
  original:=public.ccp_coaching_rule_start(rule,p_on);
  SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=rule.workplace_id AND archived_at IS NULL;
  IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
- IF cardinality(public.ccp_canonical_wall_instants(p_on+rule.start_time,w.timezone))<>1
-  OR (p_action<>'cancel' AND cardinality(public.ccp_canonical_wall_instants(p_new_start AT TIME ZONE w.timezone,w.timezone))<>1) THEN
+ IF p_action<>'cancel' AND (cardinality(public.ccp_canonical_wall_instants(p_on+rule.start_time,w.timezone))<>1
+  OR cardinality(public.ccp_canonical_wall_instants(p_new_start AT TIME ZONE w.timezone,w.timezone))<>1) THEN
   RAISE EXCEPTION 'AMBIGUOUS_OCCURRENCE_LOCAL_TIME' USING ERRCODE='22023'; END IF;
  IF p_action='reschedule' AND p_new_start=original THEN
   RAISE EXCEPTION 'INVALID_OCCURRENCE_CHANGE' USING ERRCODE='22023'; END IF;
@@ -353,6 +348,7 @@ BEGIN
   OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=p_series AND original_occurrence_on=p_on AND revoked_at IS NULL) THEN
   RAISE EXCEPTION 'OCCURRENCE_ALREADY_HAS_RECORD' USING ERRCODE='23514'; END IF;
  IF p_action<>'cancel' THEN
+  PERFORM public.ccp_coaching_validate_schedule_scope(t,rule.workplace_id,rule.student_id,rule.group_id,p_on);
   s:=public.ccp_coaching_create_schedule_session(t,rule.workplace_id,rule.student_id,rule.group_id,NULL,rule.id,p_on,p_new_start,
     CASE WHEN rule.group_id IS NULL THEN 'Private lesson' ELSE 'Group lesson' END,p_location,p_duration_resolution,p_duration,p_request);
  END IF;
@@ -360,7 +356,32 @@ BEGIN
   revised_duration_minutes,revised_location,session_id,approved_by,reason,request_id)
  VALUES(t,p_series,rule.id,p_on,p_action,p_new_start,CASE WHEN p_action<>'cancel' THEN w.timezone END,
   CASE WHEN p_action<>'cancel' THEN s.duration_minutes END,p_location,s.id,t,btrim(p_reason),p_request) RETURNING * INTO ex;
- RETURN public.ccp_coaching_finish_command('coaching.series.changeOccurrence',p_request,h,jsonb_build_object('exception',to_jsonb(ex),'session',CASE WHEN s.id IS NOT NULL THEN to_jsonb(s) END));
+ RETURN jsonb_build_object('exception',to_jsonb(ex),'session',CASE WHEN s.id IS NOT NULL THEN to_jsonb(s) END);
+END;
+$apply_occurrence$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_apply_occurrence_change(uuid,uuid,date,timestamptz,text,timestamptz,public.coaching_location,public.coaching_default_resolution,integer,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_coaching_change_occurrence(
+ p_series uuid,p_on date,p_expected_revision timestamptz,p_action text,p_new_start timestamptz,
+ p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,
+ p_reason text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $change_occurrence$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; result jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_series IS NULL OR p_on IS NULL OR NOT isfinite(p_on)
+  OR p_expected_revision IS NULL OR p_action IS NULL OR p_action NOT IN ('cancel','reschedule','override')
+  OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 4 AND 500
+  OR (p_action='cancel' AND (p_new_start IS NOT NULL OR p_location IS DISTINCT FROM NULL OR p_duration_resolution IS DISTINCT FROM 'inherit' OR p_duration IS NOT NULL))
+  OR (p_action<>'cancel' AND (p_new_start IS NULL OR NOT isfinite(p_new_start))) THEN
+  RAISE EXCEPTION 'INVALID_OCCURRENCE_CHANGE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('series',p_series,'on',p_on,'revision',p_expected_revision,'action',p_action,
+  'newStart',p_new_start,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'reason',p_reason));
+ prior:=public.ccp_coaching_begin_command('coaching.series.changeOccurrence',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ result:=public.ccp_coaching_apply_occurrence_change(t,p_series,p_on,p_expected_revision,p_action,p_new_start,
+  p_location,p_duration_resolution,p_duration,p_reason,p_request);
+ RETURN public.ccp_coaching_finish_command('coaching.series.changeOccurrence',p_request,h,result);
 END;
 $change_occurrence$;
 
@@ -512,7 +533,7 @@ CREATE FUNCTION public.ccp_coaching_preview_occurrence_move(
 ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $preview_move$
  SELECT public.ccp_coaching_occurrence_move_review_internal(p_slot_id,p_original_occurrence_on,
-  p_revised_date,p_revised_time,p_expected_updated_at,p_reason);
+  p_revised_date,p_revised_time,p_expected_updated_at,p_reason)||jsonb_build_object('requiresExplicitApproval',true,'writesPerformed',false);
 $preview_move$;
 
 CREATE FUNCTION public.ccp_coaching_commit_occurrence_move(
@@ -520,7 +541,7 @@ CREATE FUNCTION public.ccp_coaching_commit_occurrence_move(
  p_expected_updated_at timestamptz,p_reason text,p_review_digest text,p_request uuid,p_confirmed boolean
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $commit_move$
-DECLARE h text; prior jsonb; reviewed jsonb; moved jsonb; child uuid;
+DECLARE h text; prior jsonb; reviewed jsonb; moved jsonb;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_review_digest IS NULL OR p_review_digest !~ '^[0-9a-f]{64}$' THEN
   RAISE EXCEPTION 'INVALID_SLOT_RESCHEDULE' USING ERRCODE='22023'; END IF;
@@ -532,9 +553,8 @@ BEGIN
   p_revised_date,p_revised_time,p_expected_updated_at,p_reason);
  IF reviewed->>'reviewDigest' IS DISTINCT FROM p_review_digest THEN
   RAISE EXCEPTION 'SLOT_RESCHEDULE_REVIEW_CONFLICT' USING ERRCODE='23505'; END IF;
- child:=md5(p_request::text||':move-occurrence')::uuid;
- moved:=public.ccp_coaching_change_occurrence((reviewed->>'seriesId')::uuid,p_original_occurrence_on,
-  p_expected_updated_at,'reschedule',(reviewed->>'revisedStartsAt')::timestamptz,NULL,'inherit',NULL,p_reason,child,true);
+ moved:=public.ccp_coaching_apply_occurrence_change(auth.uid(),(reviewed->>'seriesId')::uuid,p_original_occurrence_on,
+  p_expected_updated_at,'reschedule',(reviewed->>'revisedStartsAt')::timestamptz,NULL,'inherit',NULL,p_reason,p_request);
  RETURN public.ccp_coaching_finish_command('coaching.series.reviewedMove',p_request,h,
   reviewed||jsonb_build_object('sessionId',moved->'session'->>'id','exceptionId',moved->'exception'->>'id',
    'idempotencyKey',p_request));
@@ -548,3 +568,228 @@ GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_occurrence_move(uuid,date,
 REVOKE ALL ON FUNCTION public.ccp_coaching_commit_occurrence_move(uuid,date,date,time,timestamptz,text,text,uuid,boolean)
  FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_occurrence_move(uuid,date,date,time,timestamptz,text,text,uuid,boolean) TO authenticated;
+
+-- Scoped future edits are review-bound native series operations, not a
+-- materialization request. An existing session keeps its immutable original
+-- date, frozen roster and planned/observed snapshots. No record is deleted.
+CREATE FUNCTION public.ccp_coaching_review_scoped_series_internal(
+ p_slot_id uuid,p_scope text,p_cutoff date,p_tail_id uuid,p_changes jsonb,p_to date,
+ p_expected_updated_at timestamptz
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $scoped_review$
+DECLARE
+ t uuid:=auth.uid(); anchor public.lesson_slots%ROWTYPE; rule public.lesson_slots%ROWTYPE;
+ earlier public.lesson_slots%ROWTYPE; w public.workplaces%ROWTYPE; ctx record;
+ previous_ctx record; today date; bound date; from_on date; old_first date; new_first date;
+ d date; nearby date; through_on date; wall timestamptz[]; previous_wall timestamptz[];
+ start_at timestamptz; previous_at timestamptz; now_at timestamptz;
+ new_weekday integer; new_time time; new_duration integer;
+ new_resolution public.coaching_default_resolution; changing_weekday boolean;
+ target_id uuid; edits jsonb:='[]'; plan jsonb:='[]'; date_changes jsonb:='[]';
+ retained jsonb; exceptions jsonb; review jsonb; digest text; used_tail boolean:=false;
+ old_dates jsonb; new_dates jsonb; evidence_count integer;
+BEGIN
+ IF p_slot_id IS NULL OR p_expected_updated_at IS NULL OR NOT isfinite(p_expected_updated_at)
+  OR p_scope IS NULL OR p_scope NOT IN ('this_and_future','entire_series')
+  OR (p_scope='this_and_future' AND (p_cutoff IS NULL OR NOT isfinite(p_cutoff)))
+  OR (p_scope='entire_series' AND p_cutoff IS NOT NULL) OR p_slot_id=p_tail_id
+  OR p_to IS NULL OR NOT isfinite(p_to)
+  OR jsonb_typeof(p_changes) IS DISTINCT FROM 'object' OR p_changes='{}'::jsonb
+  OR p_changes-ARRAY['startTime','durationMinutes','dayOfWeek']<>'{}'::jsonb
+  OR (p_changes?'startTime' AND (jsonb_typeof(p_changes->'startTime') IS DISTINCT FROM 'string'
+   OR (p_changes->>'startTime') !~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$'))
+  OR (p_changes?'durationMinutes' AND CASE WHEN jsonb_typeof(p_changes->'durationMinutes')='number'
+    AND (p_changes->>'durationMinutes')~'^[0-9]{1,3}$'
+    THEN (p_changes->>'durationMinutes')::integer NOT BETWEEN 15 AND 480 ELSE true END)
+  OR (p_changes?'dayOfWeek' AND (jsonb_typeof(p_changes->'dayOfWeek') IS DISTINCT FROM 'number'
+    OR (p_changes->>'dayOfWeek') !~ '^[0-6]$')) THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_INVALID_FIELDS' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(t);
+ SELECT * INTO anchor FROM public.lesson_slots WHERE teacher_id=t AND id=p_slot_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF anchor.updated_at IS DISTINCT FROM p_expected_updated_at THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_REVISION_CONFLICT' USING ERRCODE='23505'; END IF;
+ IF p_tail_id IS NOT NULL AND EXISTS(SELECT 1 FROM public.lesson_slots WHERE teacher_id=t AND id=p_tail_id) THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_TAIL_CONFLICT' USING ERRCODE='23505'; END IF;
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=anchor.workplace_id AND archived_at IS NULL FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_WORKPLACE_REQUIRED' USING ERRCODE='42501'; END IF;
+ now_at:=clock_timestamp(); today:=(now_at AT TIME ZONE w.timezone)::date; bound:=today+1;
+ IF p_scope='this_and_future' THEN
+  IF NOT anchor.active OR p_cutoff<today OR p_cutoff<anchor.start_date
+    OR (anchor.end_date IS NOT NULL AND p_cutoff>anchor.end_date)
+    OR extract(dow FROM p_cutoff)<>anchor.day_of_week THEN
+   RAISE EXCEPTION 'RECURRENCE_SCOPE_INVALID_CUTOFF' USING ERRCODE='22023'; END IF;
+  wall:=public.ccp_canonical_wall_instants(p_cutoff+anchor.start_time,w.timezone);
+  IF cardinality(wall)<>1 THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_AMBIGUOUS_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+  IF wall[1]<=now_at THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_INVALID_CUTOFF' USING ERRCODE='22023'; END IF;
+  bound:=p_cutoff;
+ ELSE
+  SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=t AND series_id=anchor.series_id AND active
+   AND start_date<=today AND (end_date IS NULL OR end_date>=today) AND day_of_week=extract(dow FROM today);
+  IF FOUND THEN
+   wall:=public.ccp_canonical_wall_instants(today+rule.start_time,w.timezone);
+   IF cardinality(wall)<>1 THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_AMBIGUOUS_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+   IF wall[1]>now_at THEN bound:=today; END IF;
+  END IF;
+ END IF;
+ IF p_changes?'dayOfWeek' AND bound<=today THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_WEEKDAY_SAME_DAY_UNSUPPORTED' USING ERRCODE='22023'; END IF;
+ IF p_to<bound OR p_to>bound+366 THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_INVALID_RANGE' USING ERRCODE='22023'; END IF;
+ -- The digest pins the complete affected original-date evidence, even beyond
+ -- the bounded preview horizon. This is deliberately not a replacement scan.
+ SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.slot_occurrence_date,s.id),'[]'::jsonb)
+ INTO retained FROM (SELECT * FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=anchor.series_id
+   AND slot_occurrence_date>=bound ORDER BY slot_occurrence_date,id LIMIT 2001) s;
+ SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.original_occurrence_on,e.id),'[]'::jsonb)
+ INTO exceptions FROM (SELECT * FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=anchor.series_id
+   AND original_occurrence_on>=bound ORDER BY original_occurrence_on,id LIMIT 2001) e;
+ IF jsonb_array_length(retained)>2000 OR jsonb_array_length(exceptions)>2000 THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_REVIEW_RANGE_INCOMPLETE' USING ERRCODE='22023'; END IF;
+ FOR rule IN SELECT * FROM public.lesson_slots WHERE teacher_id=t AND series_id=anchor.series_id AND active
+  AND (end_date IS NULL OR end_date>=bound) ORDER BY start_date,id
+ LOOP
+  from_on:=greatest(bound,rule.start_date);
+  old_first:=from_on+((rule.day_of_week-extract(dow FROM from_on)::integer+7)%7);
+  IF rule.end_date IS NOT NULL AND old_first>rule.end_date THEN CONTINUE; END IF;
+  new_weekday:=coalesce((p_changes->>'dayOfWeek')::integer,rule.day_of_week);
+  new_time:=coalesce((p_changes->>'startTime')::time,rule.start_time);
+  new_resolution:=CASE WHEN p_changes?'durationMinutes' THEN 'specified'::public.coaching_default_resolution ELSE rule.duration_resolution END;
+  new_duration:=coalesce((p_changes->>'durationMinutes')::integer,rule.duration_minutes);
+  changing_weekday:=new_weekday<>rule.day_of_week;
+  new_first:=from_on+((new_weekday-extract(dow FROM from_on)::integer+7)%7);
+  IF changing_weekday AND (rule.end_date IS NULL OR NOT isfinite(rule.end_date)
+    OR rule.end_date>p_to OR new_first>rule.end_date) THEN
+   RAISE EXCEPTION 'RECURRENCE_SCOPE_WEEKDAY_COMPLETE_FINITE_RANGE_REQUIRED' USING ERRCODE='22023'; END IF;
+  IF old_first>p_to OR new_first>p_to OR jsonb_array_length(edits)>=64 THEN
+   RAISE EXCEPTION 'RECURRENCE_SCOPE_REVIEW_RANGE_INCOMPLETE' USING ERRCODE='22023'; END IF;
+  IF rule.start_date<from_on THEN
+   IF p_tail_id IS NULL THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_TAIL_ID_REQUIRED' USING ERRCODE='22023'; END IF;
+   IF used_tail THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_INVALID_TARGET' USING ERRCODE='22023'; END IF;
+   target_id:=p_tail_id; used_tail:=true;
+  ELSE target_id:=rule.id; END IF;
+  IF changing_weekday THEN
+   IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=anchor.series_id
+     AND slot_occurrence_date BETWEEN from_on AND rule.end_date)
+    OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=anchor.series_id
+     AND original_occurrence_on BETWEEN from_on AND rule.end_date AND revoked_at IS NULL) THEN
+    RAISE EXCEPTION 'RECURRENCE_SCOPE_WEEKDAY_ORIGINAL_EVIDENCE' USING ERRCODE='23514'; END IF;
+   old_dates:='[]'; new_dates:='[]';
+   FOR d IN SELECT old_first+7*n FROM generate_series(0,(rule.end_date-old_first)/7) n LOOP
+    wall:=public.ccp_canonical_wall_instants(d+rule.start_time,w.timezone);
+    IF cardinality(wall)<>1 THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_AMBIGUOUS_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+    old_dates:=old_dates||jsonb_build_array(d);
+   END LOOP;
+   FOR d IN SELECT new_first+7*n FROM generate_series(0,(rule.end_date-new_first)/7) n LOOP
+    new_dates:=new_dates||jsonb_build_array(d);
+   END LOOP;
+   date_changes:=date_changes||jsonb_build_array(jsonb_build_object('sourceSlotId',rule.id,'targetSlotId',target_id,
+    'oldOriginalDates',old_dates,'newOriginalDates',new_dates));
+  END IF;
+  edits:=edits||jsonb_build_array(jsonb_build_object('before',to_jsonb(rule),'targetId',target_id,
+   'from',from_on,'weekday',new_weekday,'startTime',new_time,'durationResolution',new_resolution,'durationMinutes',new_duration));
+  through_on:=least(coalesce(rule.end_date,p_to),p_to);
+  -- Avoid negative division truncating toward zero when no date is eligible.
+  IF new_first>through_on THEN CONTINUE; END IF;
+  FOR d IN SELECT new_first+7*n FROM generate_series(0,(through_on-new_first)/7) n LOOP
+   IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=anchor.series_id AND slot_occurrence_date=d)
+    OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=anchor.series_id
+     AND original_occurrence_on=d AND revoked_at IS NULL) THEN CONTINUE; END IF;
+   wall:=public.ccp_canonical_wall_instants(d+new_time,w.timezone);
+   IF cardinality(wall)<>1 THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_AMBIGUOUS_LOCAL_TIME' USING ERRCODE='22023'; END IF;
+   start_at:=wall[1];
+   IF start_at<=now_at THEN RAISE EXCEPTION 'RECURRENCE_SCOPE_PROPOSED_START_PASSED' USING ERRCODE='22023'; END IF;
+   PERFORM public.ccp_coaching_validate_schedule_scope(t,rule.workplace_id,rule.student_id,rule.group_id,d);
+   SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(t,rule.workplace_id,rule.student_id,rule.group_id,rule.id,d,
+    NULL,CASE WHEN p_changes?'durationMinutes' THEN 'specified'::public.coaching_default_resolution ELSE 'inherit'::public.coaching_default_resolution END,
+    CASE WHEN p_changes?'durationMinutes' THEN new_duration END,30);
+   PERFORM public.ccp_coaching_assert_schedule_clear(t,NULL,anchor.series_id,NULL,start_at,ctx.duration_minutes);
+   -- Do not ignore the untouched earlier portion of the same series near a
+   -- segment boundary, or another proposed occurrence in this review.
+   FOR earlier IN SELECT * FROM public.lesson_slots WHERE teacher_id=t AND series_id=anchor.series_id AND active
+     AND start_date<bound AND (end_date IS NULL OR end_date>=d-1) LOOP
+    FOR nearby IN SELECT d+i FROM generate_series(-1,1) i WHERE d+i<bound AND d+i>=earlier.start_date
+      AND (earlier.end_date IS NULL OR d+i<=earlier.end_date) AND extract(dow FROM d+i)=earlier.day_of_week LOOP
+     IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=anchor.series_id AND slot_occurrence_date=nearby)
+      OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions WHERE teacher_id=t AND series_id=anchor.series_id
+        AND original_occurrence_on=nearby AND revoked_at IS NULL) THEN CONTINUE; END IF;
+     previous_wall:=public.ccp_canonical_wall_instants(nearby+earlier.start_time,w.timezone);
+     SELECT * INTO previous_ctx FROM public.ccp_coaching_resolve_context(t,earlier.workplace_id,earlier.student_id,earlier.group_id,earlier.id,nearby,NULL,'inherit',NULL,30);
+     FOREACH previous_at IN ARRAY previous_wall LOOP
+      IF tstzrange(previous_at,previous_at+previous_ctx.duration_minutes*interval '1 minute','[)')
+       && tstzrange(start_at,start_at+ctx.duration_minutes*interval '1 minute','[)') THEN
+       RAISE EXCEPTION 'SESSION_CONFLICT' USING ERRCODE='23P01'; END IF;
+     END LOOP;
+    END LOOP;
+   END LOOP;
+   IF EXISTS(SELECT 1 FROM jsonb_array_elements(plan) proposed
+    WHERE tstzrange((proposed->>'startsAt')::timestamptz,(proposed->>'startsAt')::timestamptz+(proposed->>'durationMinutes')::integer*interval '1 minute','[)')
+     && tstzrange(start_at,start_at+ctx.duration_minutes*interval '1 minute','[)')) THEN
+    RAISE EXCEPTION 'SESSION_CONFLICT' USING ERRCODE='23P01'; END IF;
+   plan:=plan||jsonb_build_array(jsonb_build_object('on',d,'startsAt',start_at,'localTime',new_time,
+    'timezone',w.timezone,'durationMinutes',ctx.duration_minutes,'targetSlotId',target_id,'context',to_jsonb(ctx)));
+  END LOOP;
+ END LOOP;
+ IF edits='[]'::jsonb OR (p_tail_id IS NOT NULL AND NOT used_tail) THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_INVALID_TARGET' USING ERRCODE='22023'; END IF;
+ digest:=public.ccp_coaching_command_hash(jsonb_build_array(t,to_jsonb(anchor),w.timezone,p_scope,bound,
+   p_tail_id,p_changes,p_to,edits,plan,retained,exceptions,date_changes));
+ evidence_count:=jsonb_array_length(retained);
+ review:=jsonb_build_object('seriesId',anchor.series_id,'anchorId',anchor.id,'scope',p_scope,'successorId',p_tail_id,
+  'cutoff',bound,'reviewThrough',p_to,'reviewDigest',digest,'sourceRevision',anchor.updated_at,
+  'planned',jsonb_array_length(plan),'affectedSegments',jsonb_array_length(edits),
+  'replaceableDrafts',0,'preservedHistory',evidence_count,'occurrences',plan);
+ IF p_changes?'dayOfWeek' THEN review:=review||jsonb_build_object('weekdayDateChanges',date_changes); END IF;
+ RETURN jsonb_build_object('review',review,'edits',edits);
+END;
+$scoped_review$;
+
+CREATE FUNCTION public.ccp_coaching_preview_scoped_series(
+ p_slot_id uuid,p_scope text,p_cutoff date,p_tail_id uuid,p_changes jsonb,p_to date,p_expected_updated_at timestamptz
+) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $scoped_preview$
+ SELECT public.ccp_coaching_review_scoped_series_internal(p_slot_id,p_scope,p_cutoff,p_tail_id,p_changes,p_to,p_expected_updated_at)->'review'||jsonb_build_object('changes',p_changes,'requiresExplicitApproval',true,'writesPerformed',false);
+$scoped_preview$;
+
+CREATE FUNCTION public.ccp_coaching_commit_scoped_series(
+ p_slot_id uuid,p_scope text,p_cutoff date,p_tail_id uuid,p_changes jsonb,p_to date,p_expected_updated_at timestamptz,
+ p_review_digest text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $scoped_commit$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; reviewed jsonb; edit jsonb;
+ original public.lesson_slots%ROWTYPE; target_id uuid; from_on date;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_review_digest IS NULL OR p_review_digest !~ '^[0-9a-f]{64}$' THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_INVALID_FIELDS' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_array(p_slot_id,p_scope,p_cutoff,p_tail_id,p_changes,p_to,p_expected_updated_at,p_review_digest));
+ prior:=public.ccp_coaching_begin_command('coaching.series.scopedEdit',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ reviewed:=public.ccp_coaching_review_scoped_series_internal(p_slot_id,p_scope,p_cutoff,p_tail_id,p_changes,p_to,p_expected_updated_at);
+ IF reviewed->'review'->>'reviewDigest' IS DISTINCT FROM p_review_digest THEN
+  RAISE EXCEPTION 'RECURRENCE_SCOPE_REVIEW_CONFLICT' USING ERRCODE='23505'; END IF;
+ FOR edit IN SELECT * FROM jsonb_array_elements(reviewed->'edits') LOOP
+  original:=jsonb_populate_record(NULL::public.lesson_slots,edit->'before');
+  target_id:=(edit->>'targetId')::uuid; from_on:=(edit->>'from')::date;
+  IF target_id<>original.id THEN
+   UPDATE public.lesson_slots SET end_date=from_on-1,updated_at=clock_timestamp()
+    WHERE teacher_id=t AND id=original.id;
+   INSERT INTO public.lesson_slots(id,teacher_id,workplace_id,student_id,group_id,series_id,day_of_week,
+    start_time,duration_resolution,duration_minutes,default_location,start_date,end_date)
+   VALUES(target_id,t,original.workplace_id,original.student_id,original.group_id,original.series_id,
+    (edit->>'weekday')::integer,(edit->>'startTime')::time,(edit->>'durationResolution')::public.coaching_default_resolution,
+    (edit->>'durationMinutes')::integer,original.default_location,from_on,original.end_date);
+  ELSE
+   UPDATE public.lesson_slots SET day_of_week=(edit->>'weekday')::integer,start_time=(edit->>'startTime')::time,
+    duration_resolution=(edit->>'durationResolution')::public.coaching_default_resolution,
+    duration_minutes=(edit->>'durationMinutes')::integer,updated_at=clock_timestamp()
+   WHERE teacher_id=t AND id=original.id;
+  END IF;
+ END LOOP;
+ RETURN public.ccp_coaching_finish_command('coaching.series.scopedEdit',p_request,h,
+  (reviewed->'review')||jsonb_build_object('idempotencyKey',p_request,'removedFutureDrafts',0));
+END;
+$scoped_commit$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_review_scoped_series_internal(uuid,text,date,uuid,jsonb,date,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_scoped_series(uuid,text,date,uuid,jsonb,date,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_scoped_series(uuid,text,date,uuid,jsonb,date,timestamptz) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_commit_scoped_series(uuid,text,date,uuid,jsonb,date,timestamptz,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_scoped_series(uuid,text,date,uuid,jsonb,date,timestamptz,text,uuid,boolean) TO authenticated;
