@@ -180,6 +180,26 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const observationReceipt=await mcp("lesson.observe",observed);
   expect(observationReceipt).toMatchObject({replayed:false,session:{status:"completed",actual_duration_minutes:50,actual_location:actualLocation,actual_location_origin:"teacher_observed"}});
   expect(await web("lesson.observe",observed)).toEqual({...observationReceipt,replayed:true});
+  // Discovery and the inspector must expose the exact new fields, not
+  // just a successful mutation receipt. Both read the same row revision.
+  const listRequest={action:"sessions.list",workplaceId};
+  const listWeb=await page.request.post("/api/agent/v1",{headers:{origin},data:listRequest});
+  expect(listWeb.status(),await listWeb.text()).toBe(200);
+  const webSessions=(await listWeb.json()).data;
+  const listed=await call("ccp_sessions_list",{workplaceId});
+  expect(listed.error).toBeUndefined();
+  expect(listed.data).toEqual(webSessions);
+  const readback=webSessions.find((row:{id:string})=>row.id===sessionId);
+  expect(readback).toMatchObject({id:sessionId,revision:observationReceipt.session.updated_at,
+   actual_start_origin:"teacher_observed",actual_duration_origin:"teacher_observed",actual_location_origin:"teacher_observed",
+   actual_duration_minutes:50,actual_location:actualLocation,planned_location_source:"workplace",
+   planned_duration_source:"workplace"});
+  const details=await call("ccp_sessions_details",{sessionId});
+  expect(details.error).toBeUndefined();
+  expect(details.data).toMatchObject({id:sessionId,revision:readback.revision,actual_location:actualLocation,
+   actual_location_origin:"teacher_observed",actual_duration_origin:"teacher_observed"});
+  expect((await foreign("ccp_sessions_details",{sessionId})).error?.code).toBe("NOT_FOUND");
+
   const source={sessionId,studentId:null,role:"coach_earning",selectedExtras:[]};
   const preview=await web("occurrence.preview",source);
   expect(await mcp("occurrence.preview",source)).toEqual(preview);
