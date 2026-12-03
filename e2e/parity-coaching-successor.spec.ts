@@ -7,7 +7,7 @@ import {delegatedTool} from "./helpers/delegated-mcp";
 // GitHub runner. The protected predecessor E2E suite is not suppressed.
 test.skip(process.env.CCP_SUCCESSOR_BROWSER_TEST!=="1","Requires isolated successor schema");
 test("successor: real browser and OAuth MCP share defaults, observed attendance, native ledger and private invoice drafts",async({page,request,browser,baseURL})=>{
- test.setTimeout(240000);
+ test.setTimeout(480000);
  const origin=new URL(baseURL!).origin;
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  if(process.env.CI!=="true"||process.env.GITHUB_ACTIONS!=="true"||!/^http:\/\/127\.0\.0\.1:\d+$/.test(url))
@@ -294,6 +294,72 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(rejected.status()).toBe(409);
   expect((await rejected.json()).code).toBe("OPERATOR_RESTORE_REQUIRED");
   expect((await call("ccp_settings_import_apply",{payload:backup,expectedSha256:backupPreview.sha256,confirmed:true})).error?.code).toBe("OPERATOR_RESTORE_REQUIRED");
+  // Dedicated adapters are exercised, not just the generic command gateway.
+  const invoicePath="/api/billing/invoices/"+invoiceId;
+  const manual={amountMinor:1000,receivedAt:new Date().toISOString(),method:"cash",methodLabel:null,reference:null,note:"Synthetic received cash",allocations:[{lineId:snapshot.items[0].lineId,amountMinor:1000}],expectedHash:snapshot.previewHash,...key()};
+  const received=await web("invoice.recordPayment",manual,200,invoicePath+"/mark-paid");
+  expect(received.invoice.balance).toMatchObject({net_allocated:3000,outstanding:3000});
+  expect((await call("ccp_billing_manual_payment_record",{invoiceId,...manual})).data).toMatchObject({replayed:true,payment:{id:received.payment.id}});
+  const undo={allocationId:received.allocations[0].allocation.id,amountMinor:1000,reason:"Synthetic correction of invoice allocation",...key()};
+  const undoPath=invoicePath+"/payments/"+received.payment.id;
+  const corrected=await page.request.delete(undoPath,{headers:{origin},data:undo});
+  expect(corrected.status(),await corrected.text()).toBe(200);
+  expect((await call("ccp_billing_manual_payment_delete",{invoiceId,paymentId:received.payment.id,...undo})).data).toMatchObject({replayed:true});
+  const revised=await web("invoice.preview",{invoiceId});
+  expect(revised.balance).toMatchObject({net_allocated:2000,outstanding:4000});
+  const draftEdit={...draftInput,sources:[],expectedHash:revised.previewHash,notes:"Reviewed synthetic invoice",...key()};
+  const edited=await page.request.put(invoicePath,{headers:{origin},data:draftEdit});
+  expect(edited.status(),await edited.text()).toBe(200);
+  expect((await call("ccp_billing_invoice_draft_update",{invoiceId,...draftEdit})).data).toMatchObject({replayed:true});
+  const current=await web("invoice.preview",{invoiceId});
+  const regeneration={...draftEdit,expectedHash:current.previewHash,notes:"Revised synthetic invoice",...key()};
+  expect((await page.request.post(invoicePath+"/regenerate",{headers:{origin},data:regeneration})).status()).toBe(200);
+  expect((await call("ccp_billing_invoice_regenerate",{invoiceId,...regeneration})).data).toMatchObject({replayed:true});
+  expect((await page.request.delete(invoicePath,{headers:{origin}})).status()).toBe(409);
+  expect((await call("ccp_billing_invoice_delete",{invoiceId,confirmed:true})).error).toBeDefined();
+
+  const venueContact=randomUUID();
+  expect((await admin.from("contacts").insert({id:venueContact,teacher_id:teacher.id,display_name:"Synthetic venue contact"})).error).toBeNull();
+  const places=(await call("ccp_workplaces_list",{})).data;
+  const workplace=places.find((p:{id:string})=>p.id===workplaceId);
+  const metadata={workplaceId,expectedUpdatedAt:workplace.updated_at,operationalType:"club",coachingContactId:venueContact,coachingNotes:"Synthetic venue notes",idempotencyKey:randomUUID()};
+  const metadataWrite=await page.request.post("/api/agent/v1",{headers:{origin},data:{action:"workplaces.update",...metadata}});
+  expect(metadataWrite.status(),await metadataWrite.text()).toBe(200);
+  expect((await call("ccp_workplaces_update",metadata)).error).toBeUndefined();
+  expect((await call("ccp_workplaces_list",{})).data).toEqual(expect.arrayContaining([expect.objectContaining({id:workplaceId,operational_type:"club",coaching_contact_id:venueContact,coaching_notes:"Synthetic venue notes"})]));
+
+  const nextDate=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
+  const privateInput={studentId,workplaceId,date:nextDate,time:"11:00",location:null,durationResolution:"inherit",durationMinutes:null,...key()};
+  const privateLesson=await web("session.create",privateInput,200,"/api/coaching/calendar/private-sessions");
+  expect((await call("ccp_private_sessions_create",privateInput)).data).toMatchObject({replayed:true,session:{id:privateLesson.session.id}});
+  const privateId=privateLesson.session.id;
+  const attendancePath="/api/coaching/sessions/"+privateId+"/attendance";
+  const attendanceRes=await page.request.get(attendancePath);
+  expect(attendanceRes.status()).toBe(200);
+  const unmarked=await attendanceRes.json();
+  expect((await call("ccp_session_attendance_list",{sessionId:privateId})).data).toEqual(unmarked);
+  expect(unmarked).toMatchObject([{studentId,status:"unmarked"}]);
+  const rosterPath="/api/coaching/sessions/"+privateId+"/roster";
+  const frozen=await page.request.get(rosterPath);
+  expect(frozen.status()).toBe(200);
+  const frozenRoster=await frozen.json();
+  expect((await call("ccp_sessions_roster_preview",{sessionId:privateId})).data).toEqual(frozenRoster);
+  expect((await page.request.post(rosterPath,{headers:{origin:"https://example.invalid"},data:{}})).status()).toBe(403);
+  const revisions=await page.request.get(rosterPath+"?revisions=true");
+  expect(revisions.status()).toBe(200);
+  expect((await call("ccp_sessions_roster_revisions_list",{sessionId:privateId})).data).toEqual(await revisions.json());
+  const slotsPath="/api/coaching/calendar/slots";
+  const later=new Date(Date.now()+28*86400000);
+  const newRule={...rule,from:later.toISOString().slice(0,10),to:new Date(later.getTime()+7*86400000).toISOString().slice(0,10),weekday:later.getUTCDay(),...key()};
+  const nativeSlot=await web("series.create",newRule,200,slotsPath);
+  expect((await call("ccp_recurring_slots_create",newRule)).data).toMatchObject({replayed:true,series:{id:nativeSlot.series.id}});
+  const listedSlots=await page.request.get(slotsPath+"?studentId="+studentId);
+  expect(listedSlots.status()).toBe(200);
+  expect((await call("ccp_recurring_slots_list",{studentId})).data).toEqual(await listedSlots.json());
+  const retirement={cutoff:newRule.to,expectedUpdatedAt:nativeSlot.series.updated_at,...key()};
+  const retired=await page.request.delete(slotsPath+"/"+nativeSlot.series.id,{headers:{origin},data:retirement});
+  expect(retired.status(),await retired.text()).toBe(200);
+  expect((await call("ccp_recurring_slots_delete",{slotId:nativeSlot.series.id,...retirement})).data).toMatchObject({replayed:true});
   expect((await readOnly(map["receipt.record"],{...receipt,idempotencyKey:randomUUID()})).error).toBeDefined();
   await readonlyContext.close();
  }finally{await otherContext.close();}

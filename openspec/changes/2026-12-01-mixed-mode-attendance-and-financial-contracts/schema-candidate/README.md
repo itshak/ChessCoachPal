@@ -455,3 +455,31 @@ when inaccessible. Current generated type contract must regenerate
 unchanged; full CI will verify. Strict parity, remaining regression
 fixtures, recovery UX, complete default/observed-context and final freeze
 acceptance still open. No main merge or live deployment.
+
+### Consolidated integration and acceptance batch
+
+Previous candidate commit 0b84ad946208fee7647588ee7a2fef097a1f4d1b:
+successor workflow 47115676406 passed SQL, authenticated HTTP, generated
+contracts, production build and signed-in browser/MCP slice. Compose
+47115690472 and predecessor backup/restore 47115695360 passed. Strict parity
+47115681925 failed (33 partial routes), predecessor E2E 47115686108 was
+cancelled, and security history audit 47115701487 could not enumerate runs
+because GitHub returned HTTP 403. Nine exact dedicated route pairs now have
+that successful browser/MCP evidence recorded; remaining routes stay partial.
+
+This batch adds operational workplace metadata with owner-active contact
+validation and shared revision-checked browser/MCP mutation; exact currency
+minor-unit rendering; expanded completion observation validation; roster
+CSRF protection; broader redaction; dedicated invoice/calendar parity
+assertions; synthetic successor seed; independent fresh-target native
+owner restoration and Storage byte round-trip; and separate full successor
+regression and source-regression jobs. The disposable restore copies only
+synthetic data, never connects to a deployed target and checks actual
+catalog equality and complete domain readback. Credential-bearing install
+and restore logs are kept in ephemeral scratch, not uploaded.
+
+These additions require fresh CI evidence. The full regression suite still
+contains predecessor-era expectations and fixtures; no test is declared
+passed solely because it is scheduled. The protected baseline and approved
+schema lock are intentionally unchanged pending complete release acceptance.
+Do not deploy or claim final functional parity while required gates are red.

@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {coachingLocationSchema} from "@/lib/coaching-location";
 
 const uuid=z.string().uuid();
 const attendance=z.object({
@@ -10,6 +11,8 @@ const attendance=z.object({
  expectedUpdatedAt:z.string().datetime({offset:true}).nullable(),
  actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
  attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
+ provider:z.string().max(120).nullable().optional(),
+ privateLocationNote:z.string().max(1000).nullable().optional(),
  leftEarly:z.boolean().nullable().optional(),
  deliveryOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
  durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
@@ -36,7 +39,9 @@ export const lessonCompletionSchema=z.object({
   actualStartOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
   actualDuration:z.number().int().min(1).max(480).nullable().optional(),
   actualDurationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
- }).strict().optional(),
+  actualLocation:coachingLocationSchema.nullable().optional(),
+  actualLocationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
+ }).strict().refine(v=>["Start","Duration","Location"].every(k=>Object.hasOwn(v,"actual"+k)===Object.hasOwn(v,"actual"+k+"Origin")),"Observed value requires provenance").optional(),
  confirmed:z.literal(true),
 }).strict().refine(v=>new Set(v.attendance.map(x=>x.studentId)).size===v.attendance.length,{
  message:"Every learner must appear once",

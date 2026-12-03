@@ -163,12 +163,12 @@
         "PATCH"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_credits_package_expiry"
       ],
-      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
-      "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: revision-checked expiry extension and refusal to shorten non-expiring credit. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/credit-packages/route.ts",
@@ -177,13 +177,13 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_credits_packages_list",
         "ccp_credits_package_create"
       ],
-      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
-      "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: native package creation, replay and owned/foreign list. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/credit-redemptions/[id]/route.ts",
@@ -204,12 +204,12 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_payments_export"
       ],
-      "explanation": "Shared owner-scoped accountant CSV is accessible on signed-in website and only through confirmed MCP export, with HTML/CSV formula prefix escaping and Hebrew content; independent website/MCP E2E passed at bf7c205. Successor read and export migration added; pending independent successor E2E and remaining invoice mutations.",
-      "evidenceTest": "e2e/parity-accounting-export.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: exact native receipt CSV equality. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/generate/route.ts",
@@ -668,7 +668,8 @@
       "kind": "teacher",
       "parity": "partial",
       "existingTools": [
-        "ccp_sessions_edit"
+        "ccp_sessions_edit",
+        "ccp_sessions_reschedule"
       ],
       "explanation": "Successor native command/read integration in construction; exact browser and delegated MCP acceptance evidence remains required before strict parity.",
       "evidenceTest": "e2e/canonical-session-lifecycle-parity.spec.ts"
@@ -801,12 +802,12 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_professional_credit_expiry_get"
       ],
-      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
-      "evidenceTest": "e2e/parity-professional-credit-expiry.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: owned expiry list equality. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/dashboard/homework-focus/route.ts",
@@ -926,12 +927,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_finance_allocation_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: native allocation replay and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/obligations/route.ts",
@@ -939,12 +940,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_finance_obligation_approve"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Shared approval refuses protected private-series agreement IDs pending a dedicated reviewed workflow. On a frozen group occurrence, a lower workplace rate or overlapping applicable group terms require review without posting; signed evidence: e2e/parity-compensation-group-precedence.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: approved obligation replay and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/payments/route.ts",
@@ -952,12 +953,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_finance_payment_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: receipt replay, wallet method preservation and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/reversals/route.ts",
@@ -965,12 +966,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_finance_reversal_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: allocation correction replay and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/route.ts",
@@ -978,12 +979,12 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_finance_ledger_list"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Successor shared service migrated; existing predecessor evidence does not establish successor acceptance.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: native ledger equality. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/hosted-billing/checkout/route.ts",

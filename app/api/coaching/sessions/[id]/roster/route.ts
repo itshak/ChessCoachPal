@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {z} from "zod";
+import {browserApiOrigin} from "@/lib/server/http";
 import {dailyCloseRosterInput,DailyCloseError,teacherDailyClosePreview} from "@/lib/server/daily-lesson-close";
 import {createClient} from "@/lib/supabase/server";
 import {
@@ -59,6 +60,7 @@ export async function GET(request:NextRequest,{
 export async function POST(request:NextRequest,{
  params,
 }:{params:Promise<{id:string}>}){
+ if(request.headers.get("origin")!==browserApiOrigin(request))return NextResponse.json({error:"Forbidden"},{status:403});
  const actor=await teacher();
  if(!actor)return NextResponse.json({error:"Unauthorized"},{status:401});
  const parsed=input.safeParse(await request.json().catch(()=>null));

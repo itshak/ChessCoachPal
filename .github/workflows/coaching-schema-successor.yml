@@ -18,9 +18,14 @@ concurrency:
 jobs:
   fresh-schema:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [targeted, regression]
     env:
       CI: "true"
+      CCP_SUCCESSOR_CI_MODE: ${{ matrix.mode }}
       CCP_SYNTHETIC_SCHEMA: "1"
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -56,6 +61,23 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: coaching-successor-evidence
+          name: coaching-successor-evidence-${{ matrix.mode }}
           path: ${{ runner.temp }}/coaching-successor-evidence/
           if-no-files-found: warn
+  source-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+        if: success() || failure()
+      - run: npm run mcp:parity:strict
+        if: success() || failure()

@@ -1,7 +1,7 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "91447fab28863f37a028eed4ef442dc0a45eb2dba149cfe17e34d870d809c54a",
+  "draft_sha256": "fddc872a6d4aa0cfadf2733a39be6faaa393312f097bfa5e96be4da1a9a92b42",
   "baseline_statements": 1819,
   "candidate_statements": 732,
   "replacement_tables": [
@@ -5959,7 +5959,7 @@
       "source": "lifecycle-integration.sql",
       "index": 1,
       "line": 1,
-      "source_sha256": "6dfe0762796e173ed58b539bd45f8561131a22956ed9d19fc90a711aeed5980f",
+      "source_sha256": "0e379d7f4520c16e782e378d42fa150d1e96b7bf92915903eb87f4534a18c806",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5967,7 +5967,7 @@
     "lifecycle-integration.sql:2": {
       "source": "lifecycle-integration.sql",
       "index": 2,
-      "line": 163,
+      "line": 173,
       "source_sha256": "8c848248c88decad379074a12a27d63328232c7ea7081c1fda9ca4616e36b74d",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5976,7 +5976,7 @@
     "lifecycle-integration.sql:3": {
       "source": "lifecycle-integration.sql",
       "index": 3,
-      "line": 236,
+      "line": 246,
       "source_sha256": "de266c6ea515f946b727789f630e9e29f26ab843753f99d25d91f0718313f957",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5985,7 +5985,7 @@
     "lifecycle-integration.sql:4": {
       "source": "lifecycle-integration.sql",
       "index": 4,
-      "line": 372,
+      "line": 382,
       "source_sha256": "78e7401ca9921032ad3c5263a89eb609e125d2e9530c0706372d28c5b5c0934d",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5994,7 +5994,7 @@
     "lifecycle-integration.sql:5": {
       "source": "lifecycle-integration.sql",
       "index": 5,
-      "line": 420,
+      "line": 430,
       "source_sha256": "b02238438c965b08e57e9d5ee8c9f8481cb7228294dcd97c9d7e319307a14e5d",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -6003,7 +6003,7 @@
     "lifecycle-integration.sql:6": {
       "source": "lifecycle-integration.sql",
       "index": 6,
-      "line": 500,
+      "line": 510,
       "source_sha256": "ac9d8491ee9eaf860fb8a4a829c9c5a77ab2370b984d2f59fe71b25a5317ece2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6012,7 +6012,7 @@
     "lifecycle-integration.sql:7": {
       "source": "lifecycle-integration.sql",
       "index": 7,
-      "line": 501,
+      "line": 511,
       "source_sha256": "b40f2e8cbefb2c6302ab97472adf88164a375df86a6b3ec80d26b598061165f3",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6021,7 +6021,7 @@
     "lifecycle-integration.sql:8": {
       "source": "lifecycle-integration.sql",
       "index": 8,
-      "line": 502,
+      "line": 512,
       "source_sha256": "347e461644fe72f8cf66e8fc8170e9f9d9528ea6dda8c13b8e7ce5d65c2ab9ef",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6030,7 +6030,7 @@
     "lifecycle-integration.sql:9": {
       "source": "lifecycle-integration.sql",
       "index": 9,
-      "line": 503,
+      "line": 513,
       "source_sha256": "906350713d7d575ff5007227c5ebabd9d95560f0b651bb8faa0f41970e4af8cb",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6039,7 +6039,7 @@
     "lifecycle-integration.sql:10": {
       "source": "lifecycle-integration.sql",
       "index": 10,
-      "line": 504,
+      "line": 514,
       "source_sha256": "6e543d2268d290804dd6de958974efe13560239acc6cd6110a51c549336f24f1",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6048,7 +6048,7 @@
     "lifecycle-integration.sql:11": {
       "source": "lifecycle-integration.sql",
       "index": 11,
-      "line": 505,
+      "line": 515,
       "source_sha256": "151dd425de69986c55c898f75907864fd70773a49f71659e4249a8d369b93975",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6057,7 +6057,7 @@
     "lifecycle-integration.sql:12": {
       "source": "lifecycle-integration.sql",
       "index": 12,
-      "line": 506,
+      "line": 516,
       "source_sha256": "f13b676377f4f633ab5b93b936451fcd41b5c3ff8b86ca1b90927f888ce46f2f",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6066,7 +6066,7 @@
     "lifecycle-integration.sql:13": {
       "source": "lifecycle-integration.sql",
       "index": 13,
-      "line": 507,
+      "line": 517,
       "source_sha256": "13081088d367f5b55eaa23e31d612cc23ce8ae6e15eebe8295791b8f92629366",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6075,7 +6075,7 @@
     "lifecycle-integration.sql:14": {
       "source": "lifecycle-integration.sql",
       "index": 14,
-      "line": 508,
+      "line": 518,
       "source_sha256": "23b0140fa278a9020a4fd93d20271a5049422ef353bb0bb2ba6a9093a594a7be",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -6084,7 +6084,7 @@
     "lifecycle-integration.sql:15": {
       "source": "lifecycle-integration.sql",
       "index": 15,
-      "line": 509,
+      "line": 519,
       "source_sha256": "4972b5ff5b2cbaa92593fa76198b89d14531d51e1b753166f0f4857d5aeb8916",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",

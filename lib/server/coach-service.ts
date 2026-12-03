@@ -31,7 +31,7 @@ export async function workplacesList(db: Db, teacherId: string) {
   // A 100-row cap silently hid recently created workplaces (and broke all
   // reporting/lesson selectors) after a realistic long-lived teacher history.
   const { data, error } = await db.from("workplaces")
-    .select("id,name,timezone,currency,locale,policy,updated_at,cancellation_window_hours")
+    .select("id,name,timezone,currency,locale,policy,updated_at,cancellation_window_hours,operational_type,coaching_contact_id,coaching_notes")
     .eq("teacher_id", teacherId).order("name").order("id").limit(1000);
   if (error) throw problem();
   if ((data?.length ?? 0) >= 1000)

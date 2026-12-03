@@ -19200,12 +19200,22 @@ BEGIN
     RETURNING id,updated_at INTO v_id,v_revision;
 
   ELSIF p_operation = 'workplaces.update' THEN
+    IF (p_payload ? 'operationalType' AND jsonb_typeof(p_payload->'operationalType') NOT IN ('string','null'))
+       OR (p_payload ? 'coachingContactId' AND jsonb_typeof(p_payload->'coachingContactId') NOT IN ('string','null'))
+       OR (p_payload ? 'coachingNotes' AND (jsonb_typeof(p_payload->'coachingNotes') <> 'string' OR length(p_payload->>'coachingNotes') > 5000))
+    THEN RAISE EXCEPTION 'INVALID_WORKPLACE_METADATA' USING ERRCODE='22023'; END IF;
+    IF p_payload->>'coachingContactId' IS NOT NULL AND NOT EXISTS(
+      SELECT 1 FROM public.contacts WHERE id=(p_payload->>'coachingContactId')::uuid AND teacher_id=v_teacher AND status='active'
+    ) THEN RAISE EXCEPTION 'CONTACT_NOT_OWNED_OR_ACTIVE' USING ERRCODE='42501'; END IF;
     UPDATE public.workplaces SET
       name = COALESCE(p_payload->>'name',name),
       timezone = COALESCE(p_payload->>'timezone',timezone),
       currency = COALESCE(p_payload->>'currency',currency),
       locale = COALESCE(p_payload->>'locale',locale),
       policy = COALESCE(p_payload->'policy',policy),
+      operational_type = CASE WHEN p_payload ? 'operationalType' THEN btrim(p_payload->>'operationalType') ELSE operational_type END,
+      coaching_contact_id = CASE WHEN p_payload ? 'coachingContactId' THEN (p_payload->>'coachingContactId')::uuid ELSE coaching_contact_id END,
+      coaching_notes = CASE WHEN p_payload ? 'coachingNotes' THEN p_payload->>'coachingNotes' ELSE coaching_notes END,
       cancellation_window_hours = CASE WHEN p_payload ? 'cancellationWindowHours'
         THEN (p_payload->>'cancellationWindowHours')::integer ELSE cancellation_window_hours END
     WHERE id = (p_payload->>'workplaceId')::uuid AND teacher_id = v_teacher

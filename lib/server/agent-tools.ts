@@ -4,7 +4,7 @@ import {libraryCollectionCreateSchema,libraryCollectionRenameSchema,libraryMembe
 import {materialLibraryByName} from "@/lib/material-library-operations";
 import {dispatchMaterialLibrary} from "@/lib/server/material-library-dispatch";
 import {professionalCreditExpiryInput,teacherProfessionalCreditExpiry} from "@/lib/server/professional-credit-expiry";
-import {workplaceCancellationWindowInput} from "@/lib/server/workplace-cancellation-policy";
+import {workplaceCancellationWindowInput,workplaceOperationalFields} from "@/lib/server/workplace-cancellation-policy";
 import "server-only";
 import { z } from "zod";
 import {onlineRatingConsentReadSchema,teacherOnlineRatingConsentRead,
@@ -1526,12 +1526,12 @@ const catalogue = [
   },
   {
     name:"ccp_workplaces_update",
-    description:"Edit an identified workplace using its latest revision from workplaces_list. Set cancellationWindowHours to whole hours (including 0) or null to inherit. Applies to new student cancellations only and does not set invoice policy. No silent overwrite.",
+    description:"Edit an identified workplace using its latest revision from workplaces_list. Set cancellationWindowHours to whole hours (including 0) or null to inherit. Cancellation applies to new student cancellations only and does not set invoice policy. Operational type, owned contact ID, and coaching notes are independently editable. Use null to clear type/contact. No silent overwrite.",
     schema:z.object({workplaceId:uuid,name:shortName.optional(),timezone:z.string().min(1).max(80).optional(),
       currency:currency.optional(),locale:locale.optional(),policy:resourcePolicy.optional(),
-      cancellationWindowHours:workplaceCancellationWindowInput.optional(),...revision}).strict()
+      cancellationWindowHours:workplaceCancellationWindowInput.optional(),...workplaceOperationalFields,...revision}).strict()
       .refine(v => v.name!==undefined || v.timezone!==undefined || v.currency!==undefined ||
-        v.locale!==undefined || v.policy!==undefined || v.cancellationWindowHours!==undefined,"At least one change is required"),
+        v.locale!==undefined || v.policy!==undefined || v.cancellationWindowHours!==undefined || v.operationalType!==undefined || v.coachingContactId!==undefined || v.coachingNotes!==undefined,"At least one change is required"),
     scope:"coach:write",readOnly:false,
   },
   {

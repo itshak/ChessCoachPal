@@ -6,6 +6,8 @@ umask 077
 [[ -z "${SUPABASE_DB_URL:-}" && -z "${DATABASE_URL:-}" && -z "${SUPABASE_ACCESS_TOKEN:-}" ]]
 root="$(pwd)"
 candidate="$root/openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate"
+mode="${CCP_SUCCESSOR_CI_MODE:-targeted}"
+[[ "$mode" == targeted || "$mode" == regression ]]
 out="$RUNNER_TEMP/coaching-successor-evidence"
 scratch="$(mktemp -d "$RUNNER_TEMP/ccp-successor.XXXXXX")"
 mkdir -p "$out" "$scratch/public"
@@ -54,7 +56,10 @@ project_ready=1
 # Old seed uses retired fields. Only successor-specific synthetic data is used.
 sed -i '/^\[db.seed\]/,/^\[/ s/^enabled = true$/enabled = false/' "$scratch/supabase/config.toml"
 cd "$scratch"
-supabase start 2>&1 | tee "$out/install.log"
+if ! supabase start > "$scratch/install.log" 2>&1; then
+  echo "Disposable Supabase installation failed"; exit 1
+fi
+echo "Disposable successor installed" > "$out/install.log"
 db="supabase_db_$CCP_CI_PROJECT"
 docker exec "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'SHOW server_version;' | tee "$out/server-version.txt"
 sql_status=0
@@ -70,7 +75,9 @@ export CCP_SUCCESSOR_HTTP_SERVICE_KEY="${SERVICE_ROLE_KEY:-${SECRET_KEY:-}}"
 echo "::add-mask::$CCP_SUCCESSOR_HTTP_ANON_KEY"
 echo "::add-mask::$CCP_SUCCESSOR_HTTP_SERVICE_KEY"
 http_status=0
-(cd "$root" && npm exec -- vitest run lib/server/coaching-successor-http.test.ts) 2>&1 | tee "$out/http-behavior.log" || http_status=$?
+if [[ "$mode" == targeted ]]; then
+  (cd "$root" && npm exec -- vitest run lib/server/coaching-successor-http.test.ts) 2>&1 | tee "$out/http-behavior.log" || http_status=$?
+fi
 
 docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/schema-freeze-metadata.sql" > "$out/catalog.json"
 # Capture the actual complete generated tables, RPC, enums and composites.
@@ -93,6 +100,17 @@ echo "::add-mask::$TOKEN_ENCRYPTION_KEY"
 export MCP_PUBLIC_ORIGIN=http://localhost:3000
 export PLAYWRIGHT_BASE_URL=http://localhost:3000
 export CCP_SUCCESSOR_BROWSER_TEST=1
+export LICHESS_API_ORIGIN=http://127.0.0.1:3999
+export CCP_SYNTHETIC_VISION_ORIGIN=http://127.0.0.1:3998
+export CCP_SYNTHETIC_RATINGS_ORIGIN=http://127.0.0.1:3995
+export CCP_SYNTHETIC_STRIPE_ORIGIN=http://127.0.0.1:3997
+export CCP_SYNTHETIC_AI_ORIGIN=http://127.0.0.1:3996
+export EMAIL_PROVIDER=smtp SMTP_HOST=127.0.0.1 EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test
+export SMTP_PORT="$(python3 -c 'import tomllib; print(tomllib.load(open("supabase/config.toml","rb"))["local_smtp"]["smtp_port"])')"
+export CCP_MAIL_TEST_ORIGIN="http://127.0.0.1:$(python3 -c 'import tomllib; print(tomllib.load(open("supabase/config.toml","rb"))["local_smtp"]["port"])')"
+if [[ "$mode" == regression ]]; then
+  docker exec -i "$db" psql -Xq -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/coaching-successor-synthetic-seed.sql"
+fi
 cd "$root"
 npm run build 2>&1 | tee "$out/app-build.log"
 ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3000 > "$out/app-runtime.log" 2>&1 &
@@ -103,5 +121,16 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 curl -fsS http://localhost:3000/login >/dev/null
-npm exec -- playwright test e2e/parity-coaching-successor.spec.ts 2>&1 | tee "$out/browser-behavior.log"
-echo 'Candidate installation, SQL, authenticated HTTP and browser/MCP parity slice passed. Not release or schema-freeze acceptance.'
+if [[ "$mode" == targeted ]]; then
+  npm exec -- playwright test e2e/parity-coaching-successor.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+  kill "$app_pid" 2>/dev/null || true
+  wait "$app_pid" 2>/dev/null || true
+  app_pid=""
+  bash "$root/scripts/verify-successor-independent-restore.sh" "$root" "$scratch" "$db" "$out"
+  echo 'Candidate SQL, HTTP, browser/MCP and independent restore passed. Not release acceptance.'
+else
+  export PWA_E2E=1
+  export CCP_COMPLETED_RECOVERY_FIXTURE="$scratch/completed-recovery.json"
+  docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/completed-archived-recovery-app-fixture.sql" > "$CCP_COMPLETED_RECOVERY_FIXTURE"
+  npm run test:e2e 2>&1 | tee "$out/full-regression.log"
+fi

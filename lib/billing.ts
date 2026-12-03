@@ -11,11 +11,12 @@ export function formatCalendarDate(dateStr: string): string {
 }
 
 /** e.g. formatMoney(4500, "USD") → "$45.00" */
-export function formatMoney(cents: number, currency = "USD",locale:AppLocale="en"): string {
-  return new Intl.NumberFormat(localeDetails[locale].intl, {
+export function formatMoney(minor: number, currency = "USD",locale:AppLocale="en"): string {
+  const formatter = new Intl.NumberFormat(localeDetails[locale].intl, {
     style: "currency",
     currency,
-  }).format(cents / 100);
+  });
+  return formatter.format(minor / 10 ** (formatter.resolvedOptions().maximumFractionDigits ?? 2));
 }
 
 /** Parse a dollars string like "45" or "45.00" into cents. */

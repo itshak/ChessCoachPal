@@ -32,7 +32,7 @@ import {archivedLessonRecoveryPreviewSchema,archivedLessonRecoveryCommitSchema,
 import {studentLifecyclePreview,studentLifecycleCommit}
  from "@/lib/server/student-lifecycle-service";
 
-import {workplaceCancellationWindowInput} from "@/lib/server/workplace-cancellation-policy";
+import {workplaceCancellationWindowInput,workplaceOperationalFields} from "@/lib/server/workplace-cancellation-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -51,10 +51,10 @@ const calls = z.discriminatedUnion("action", [
     currency: z.string().regex(/^[A-Z]{3}$/).optional(),
     locale: z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).optional(),
     policy: z.record(z.string(), z.unknown()).optional(),
-    cancellationWindowHours:workplaceCancellationWindowInput.optional(),
+    cancellationWindowHours:workplaceCancellationWindowInput.optional(),...workplaceOperationalFields,
     expectedUpdatedAt:z.string().datetime({offset:true}),idempotencyKey:uuid,
   }).strict().refine(v=>v.name!==undefined||v.timezone!==undefined||
-    v.currency!==undefined||v.locale!==undefined||v.policy!==undefined||v.cancellationWindowHours!==undefined,{
+    v.currency!==undefined||v.locale!==undefined||v.policy!==undefined||v.cancellationWindowHours!==undefined||v.operationalType!==undefined||v.coachingContactId!==undefined||v.coachingNotes!==undefined,{
     message:"At least one workplace field must change",
   }),
   z.object({ action: z.literal("workplaces.enroll"), workplaceId: uuid, studentId: uuid }),
@@ -272,6 +272,9 @@ export async function POST(req: NextRequest) {
           ...(call.locale!==undefined?{locale:call.locale}:{}),
           ...(call.policy!==undefined?{policy:call.policy}:{}),
           ...(call.cancellationWindowHours!==undefined?{cancellationWindowHours:call.cancellationWindowHours}:{}),
+          ...(call.operationalType!==undefined?{operationalType:call.operationalType}:{}),
+          ...(call.coachingContactId!==undefined?{coachingContactId:call.coachingContactId}:{}),
+          ...(call.coachingNotes!==undefined?{coachingNotes:call.coachingNotes}:{}),
           expectedUpdatedAt:call.expectedUpdatedAt,idempotencyKey:call.idempotencyKey,
         },call.expectedUpdatedAt,call.idempotencyKey);
         break;

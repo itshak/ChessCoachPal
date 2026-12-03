@@ -7,6 +7,11 @@ describe("money helpers", () => {
     expect(formatMoney(0, "USD")).toBe("$0.00");
   });
 
+  it("formats zero and three decimal currencies in native minor units", () => {
+    expect(formatMoney(4500, "JPY")).toBe(new Intl.NumberFormat("en-US",{style:"currency",currency:"JPY"}).format(4500));
+    expect(formatMoney(4500, "KWD")).toBe(new Intl.NumberFormat("en-US",{style:"currency",currency:"KWD"}).format(4.5));
+  });
+
   it("parses dollars to cents", () => {
     expect(dollarsToCents("45")).toBe(4500);
     expect(dollarsToCents("45.50")).toBe(4550);

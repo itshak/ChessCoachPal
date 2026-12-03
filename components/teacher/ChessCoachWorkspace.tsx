@@ -15,7 +15,7 @@ import {WorkspaceViews} from "@/components/ui/workspace-views";
 import { workplaceLocalToUtc } from "@/lib/coaching-time";
 import {WorkplaceMembershipEndPanel} from "@/components/teacher/WorkplaceMembershipEndPanel";
 
-type Workplace = { id: string; name: string; timezone: string; currency: string; locale: string; policy: Record<string, unknown>; updated_at:string; cancellation_window_hours:number|null };
+type Workplace = { id: string; name: string; timezone: string; currency: string; locale: string; policy: Record<string, unknown>; updated_at:string; cancellation_window_hours:number|null; operational_type:string|null; coaching_contact_id:string|null; coaching_notes:string };
 type Student = { id: string; name: string; level: string | null; updated_at:string };
 type Group = { id: string; name: string; workplace_id: string; updated_at:string };
 type Session = {
@@ -89,6 +89,21 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const [editWorkplacePolicy, setEditWorkplacePolicy] = useState("{}");
   const [newCancellationWindow, setNewCancellationWindow] = useState("");
   const [editCancellationWindow, setEditCancellationWindow] = useState("");
+  const [operationalType,setOperationalType]=useState("");
+  const [coachingNotes,setCoachingNotes]=useState("");
+  const [coachingContactId,setCoachingContactId]=useState("");
+  const [contactOptions,setContactOptions]=useState<{id:string;displayName:string;status:string}[]>([]);
+  const [contactsReady,setContactsReady]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    fetch("/api/contacts",{cache:"no-store"}).then(async r=>{
+      if(!r.ok)throw Error("Contacts unavailable");
+      const rows=await r.json();
+      if(!Array.isArray(rows))throw Error("Invalid contacts");
+      if(active){setContactOptions(rows);setContactsReady(true);}
+    }).catch(()=>{if(active)setContactsReady(false);});
+    return ()=>{active=false;};
+  },[]);
   const createNoticeHint=useId(),editNoticeHint=useId();
   const noticeHours=(value:string)=>value===""?null:Number(value);
   const [newStudentName, setNewStudentName] = useState("");
@@ -258,6 +273,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
         workplaceId, name: editWorkplaceName.trim(), timezone: editTimezone,
         currency: editCurrency, locale: editLocale, policy,
         cancellationWindowHours:noticeHours(editCancellationWindow),
+        operationalType:operationalType.trim()||null,coachingNotes,
+        ...(contactsReady&&coachingContactId!==(current.coaching_contact_id??"")?{coachingContactId:coachingContactId||null}:{}),
         expectedUpdatedAt:current.updated_at,idempotencyKey:crypto.randomUUID(),
       });
     }, t("workplaceSaved"));
@@ -450,6 +467,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
       setEditCurrency(w.currency); setEditLocale(w.locale);
       setEditWorkplacePolicy(JSON.stringify(w.policy ?? {}, null, 2));
       setEditCancellationWindow(w.cancellation_window_hours==null?"":String(w.cancellation_window_hours));
+      setOperationalType(w.operational_type??"");setCoachingNotes(w.coaching_notes??"");setCoachingContactId(w.coaching_contact_id??"");
     }
     void reloadEnrollments(workplaceId).catch(e => setError(toUserError(e,t("operationFailed"))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -548,6 +566,19 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                 value={editCancellationWindow} onChange={e=>setEditCancellationWindow(e.target.value)} />
             </label>
             <p id={editNoticeHint} className="text-xs text-muted">{t("workplaceMakeupNoticeHelp")}</p>
+            <label className="block text-sm">{t("workplaceOperationalType")}
+              <ArkInput className={field} value={operationalType} maxLength={80} onChange={e=>setOperationalType(e.target.value)} />
+            </label>
+            <label className="block text-sm">{t("workplaceCoachingContact")}
+              <ArkSelect className={field} value={coachingContactId} disabled={!contactsReady} onChange={e=>setCoachingContactId(e.target.value)}>
+                <option value="">{t("workplaceNoContact")}</option>
+                {coachingContactId&&!contactOptions.some(c=>c.id===coachingContactId)&&<option value={coachingContactId}>{t("workplaceCurrentContact")}</option>}
+                {contactOptions.filter(c=>c.status==="active"||c.id===coachingContactId).map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}
+              </ArkSelect>
+            </label>
+            <label className="block text-sm">{t("workplaceCoachingNotes")}
+              <ArkTextarea className={field} rows={3} maxLength={5000} value={coachingNotes} onChange={e=>setCoachingNotes(e.target.value)} />
+            </label>
             <label className="block text-sm">{t("workplacePolicy")}
               <ArkTextarea className={field} rows={4} value={editWorkplacePolicy}
                 onChange={e => setEditWorkplacePolicy(e.target.value)} spellCheck={false} />

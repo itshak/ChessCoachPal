@@ -24,14 +24,8 @@ const role=z.enum(["coach_earning","participant_charge"]);
 const method=z.enum(["cash","bank_transfer","card","wallet","other"]);
 const origin=z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]);
 const basis=z.enum(["instructor_actual","participant_actual","contracted_duration"]);
-export const coachingLocationSchema=z.object({
- kind:z.enum(["physical_venue","student_home","coach_home","online","telephone","other","unspecified"]),
- delivery_mode:z.enum(["in_person","video","telephone","hybrid","other","unspecified"]),
- label:z.string().trim().min(1).max(160).nullable(),
- address:z.string().trim().min(1).max(1000).nullable(),
- remote_platform:z.string().trim().min(1).max(120).nullable(),
- meeting_url:z.url().max(2048).refine(v=>v.startsWith("https://")).nullable(),
-}).strict();
+export {coachingLocationSchema} from "@/lib/coaching-location";
+import {coachingLocationSchema} from "@/lib/coaching-location";
 const location=coachingLocationSchema;
 const durationResolution=z.enum(["inherit","specified","unspecified"]);
 const duration=z.number().int().min(15).max(480).nullable();
