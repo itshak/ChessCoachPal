@@ -122,7 +122,10 @@ for attempt in $(seq 1 60); do
 done
 curl -fsS http://localhost:3000/login >/dev/null
 if [[ "$mode" == targeted ]]; then
-  npm exec -- playwright test e2e/parity-coaching-successor.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+  # Keep the existing focused acceptance and add the ported recurrence/Home contracts.
+  npm exec -- playwright test e2e/parity-coaching-successor.spec.ts \
+    e2e/canonical-slot-materialization.spec.ts e2e/canonical-recurring-slots-parity.spec.ts \
+    e2e/parity-daily-coaching.spec.ts 2>&1 | tee "$out/browser-behavior.log"
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true
   app_pid=""
