@@ -735,17 +735,23 @@ isOneToOne: false
                   ]
                 },"compensation_agreement_components": {
                   Row: {
-                    "amount_minor": number | null,"component_role": Database["public"]['Enums']["coaching_component_role"],"eligibility": Database["public"]['Enums']["coaching_component_eligibility"],"extra_all_qualifying_confirmed": boolean,"hourly_basis": Database["public"]['Enums']["coaching_hourly_basis"] | null,"id": string,"kind": Database["public"]['Enums']["coaching_component_kind"],"ordinal": number,"period_cadence": Database["public"]['Enums']["coaching_period_cadence"] | null,"rate_basis_points": number | null,"revenue_basis": Database["public"]['Enums']["coaching_revenue_basis"] | null,"teacher_id": string,"threshold_quantity": number | null,"version_id": string
+                    "amount_minor": number | null,"component_key": string,"component_role": Database["public"]['Enums']["coaching_component_role"],"eligibility": Database["public"]['Enums']["coaching_component_eligibility"],"extra_all_qualifying_confirmed": boolean,"hourly_basis": Database["public"]['Enums']["coaching_hourly_basis"] | null,"id": string,"kind": Database["public"]['Enums']["coaching_component_kind"],"ordinal": number,"period_cadence": Database["public"]['Enums']["coaching_period_cadence"] | null,"previous_component_id": string | null,"rate_basis_points": number | null,"revenue_basis": Database["public"]['Enums']["coaching_revenue_basis"] | null,"teacher_id": string,"threshold_quantity": number | null,"version_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_minor"?: number | null,"component_role": Database["public"]['Enums']["coaching_component_role"],"eligibility"?: Database["public"]['Enums']["coaching_component_eligibility"],"extra_all_qualifying_confirmed"?: boolean,"hourly_basis"?: Database["public"]['Enums']["coaching_hourly_basis"] | null,"id"?: string,"kind": Database["public"]['Enums']["coaching_component_kind"],"ordinal": number,"period_cadence"?: Database["public"]['Enums']["coaching_period_cadence"] | null,"rate_basis_points"?: number | null,"revenue_basis"?: Database["public"]['Enums']["coaching_revenue_basis"] | null,"teacher_id": string,"threshold_quantity"?: number | null,"version_id": string
+                    "amount_minor"?: number | null,"component_key"?: string,"component_role": Database["public"]['Enums']["coaching_component_role"],"eligibility"?: Database["public"]['Enums']["coaching_component_eligibility"],"extra_all_qualifying_confirmed"?: boolean,"hourly_basis"?: Database["public"]['Enums']["coaching_hourly_basis"] | null,"id"?: string,"kind": Database["public"]['Enums']["coaching_component_kind"],"ordinal": number,"period_cadence"?: Database["public"]['Enums']["coaching_period_cadence"] | null,"previous_component_id"?: string | null,"rate_basis_points"?: number | null,"revenue_basis"?: Database["public"]['Enums']["coaching_revenue_basis"] | null,"teacher_id": string,"threshold_quantity"?: number | null,"version_id": string
                   }
                   Update: {
-                    "amount_minor"?: number | null,"component_role"?: Database["public"]['Enums']["coaching_component_role"],"eligibility"?: Database["public"]['Enums']["coaching_component_eligibility"],"extra_all_qualifying_confirmed"?: boolean,"hourly_basis"?: Database["public"]['Enums']["coaching_hourly_basis"] | null,"id"?: string,"kind"?: Database["public"]['Enums']["coaching_component_kind"],"ordinal"?: number,"period_cadence"?: Database["public"]['Enums']["coaching_period_cadence"] | null,"rate_basis_points"?: number | null,"revenue_basis"?: Database["public"]['Enums']["coaching_revenue_basis"] | null,"teacher_id"?: string,"threshold_quantity"?: number | null,"version_id"?: string
+                    "amount_minor"?: number | null,"component_key"?: string,"component_role"?: Database["public"]['Enums']["coaching_component_role"],"eligibility"?: Database["public"]['Enums']["coaching_component_eligibility"],"extra_all_qualifying_confirmed"?: boolean,"hourly_basis"?: Database["public"]['Enums']["coaching_hourly_basis"] | null,"id"?: string,"kind"?: Database["public"]['Enums']["coaching_component_kind"],"ordinal"?: number,"period_cadence"?: Database["public"]['Enums']["coaching_period_cadence"] | null,"previous_component_id"?: string | null,"rate_basis_points"?: number | null,"revenue_basis"?: Database["public"]['Enums']["coaching_revenue_basis"] | null,"teacher_id"?: string,"threshold_quantity"?: number | null,"version_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "compensation_agreement_compon_previous_component_id_teache_fkey"
+      columns: ["previous_component_id","teacher_id"]
+isOneToOne: false
+      referencedRelation: "compensation_agreement_components"
+      referencedColumns: ["id","teacher_id"]
+    },{
       foreignKeyName: "compensation_agreement_components_teacher_id_fkey"
       columns: ["teacher_id"]
 isOneToOne: false
@@ -761,14 +767,14 @@ isOneToOne: false
                   ]
                 },"compensation_agreement_versions": {
                   Row: {
-                    "agreement_id": string,"agreement_role": Database["public"]['Enums']["coaching_agreement_role"],"approval_request_id": string,"bill_attended": boolean,"bill_late_student_cancel": boolean,"bill_makeup": boolean,"bill_no_show": boolean,"bill_teacher_cancel": boolean,"bill_timely_student_cancel": boolean,"billing_account_id": string | null,"created_at": string,"credit_selection_policy": string | null,"currency": string,"effective_from": string,"effective_to": string | null,"id": string,"model": Database["public"]['Enums']["coaching_agreement_model"],"payer_mode": Database["public"]['Enums']["coaching_payer_mode"],"period_end": string | null,"period_start": string | null,"request_hash": string,"revision": number,"teacher_id": string,"terms_note": string,"workplace_id": string
+                    "agreement_id": string,"agreement_role": Database["public"]['Enums']["coaching_agreement_role"],"approval_request_id": string,"bill_attended": boolean,"bill_instructor_availability": boolean,"bill_instructor_work": boolean,"bill_late_student_cancel": boolean,"bill_makeup": boolean,"bill_no_show": boolean,"bill_teacher_cancel": boolean,"bill_timely_student_cancel": boolean,"billing_account_id": string | null,"created_at": string,"credit_selection_policy": string | null,"currency": string,"currency_exponent": number,"effective_from": string,"effective_to": string | null,"id": string,"model": Database["public"]['Enums']["coaching_agreement_model"],"payer_mode": Database["public"]['Enums']["coaching_payer_mode"],"period_end": string | null,"period_start": string | null,"request_hash": string,"revision": number,"teacher_id": string,"terms_note": string,"workplace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "agreement_id": string,"agreement_role": Database["public"]['Enums']["coaching_agreement_role"],"approval_request_id": string,"bill_attended"?: boolean,"bill_late_student_cancel"?: boolean,"bill_makeup"?: boolean,"bill_no_show"?: boolean,"bill_teacher_cancel"?: boolean,"bill_timely_student_cancel"?: boolean,"billing_account_id"?: string | null,"created_at"?: string,"credit_selection_policy"?: string | null,"currency": string,"effective_from": string,"effective_to"?: string | null,"id"?: string,"model": Database["public"]['Enums']["coaching_agreement_model"],"payer_mode": Database["public"]['Enums']["coaching_payer_mode"],"period_end"?: string | null,"period_start"?: string | null,"request_hash": string,"revision": number,"teacher_id": string,"terms_note"?: string,"workplace_id": string
+                    "agreement_id": string,"agreement_role": Database["public"]['Enums']["coaching_agreement_role"],"approval_request_id": string,"bill_attended"?: boolean,"bill_instructor_availability"?: boolean,"bill_instructor_work"?: boolean,"bill_late_student_cancel"?: boolean,"bill_makeup"?: boolean,"bill_no_show"?: boolean,"bill_teacher_cancel"?: boolean,"bill_timely_student_cancel"?: boolean,"billing_account_id"?: string | null,"created_at"?: string,"credit_selection_policy"?: string | null,"currency": string,"currency_exponent"?: never,"effective_from": string,"effective_to"?: string | null,"id"?: string,"model": Database["public"]['Enums']["coaching_agreement_model"],"payer_mode": Database["public"]['Enums']["coaching_payer_mode"],"period_end"?: string | null,"period_start"?: string | null,"request_hash": string,"revision": number,"teacher_id": string,"terms_note"?: string,"workplace_id": string
                   }
                   Update: {
-                    "agreement_id"?: string,"agreement_role"?: Database["public"]['Enums']["coaching_agreement_role"],"approval_request_id"?: string,"bill_attended"?: boolean,"bill_late_student_cancel"?: boolean,"bill_makeup"?: boolean,"bill_no_show"?: boolean,"bill_teacher_cancel"?: boolean,"bill_timely_student_cancel"?: boolean,"billing_account_id"?: string | null,"created_at"?: string,"credit_selection_policy"?: string | null,"currency"?: string,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"model"?: Database["public"]['Enums']["coaching_agreement_model"],"payer_mode"?: Database["public"]['Enums']["coaching_payer_mode"],"period_end"?: string | null,"period_start"?: string | null,"request_hash"?: string,"revision"?: number,"teacher_id"?: string,"terms_note"?: string,"workplace_id"?: string
+                    "agreement_id"?: string,"agreement_role"?: Database["public"]['Enums']["coaching_agreement_role"],"approval_request_id"?: string,"bill_attended"?: boolean,"bill_instructor_availability"?: boolean,"bill_instructor_work"?: boolean,"bill_late_student_cancel"?: boolean,"bill_makeup"?: boolean,"bill_no_show"?: boolean,"bill_teacher_cancel"?: boolean,"bill_timely_student_cancel"?: boolean,"billing_account_id"?: string | null,"created_at"?: string,"credit_selection_policy"?: string | null,"currency"?: string,"currency_exponent"?: never,"effective_from"?: string,"effective_to"?: string | null,"id"?: string,"model"?: Database["public"]['Enums']["coaching_agreement_model"],"payer_mode"?: Database["public"]['Enums']["coaching_payer_mode"],"period_end"?: string | null,"period_start"?: string | null,"request_hash"?: string,"revision"?: number,"teacher_id"?: string,"terms_note"?: string,"workplace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1065,14 +1071,14 @@ isOneToOne: false
                   ]
                 },"credit_packages": {
                   Row: {
-                    "billing_account_id": string,"block_minutes": number | null,"block_rounding": Database["public"]['Enums']["coaching_credit_rounding"] | null,"cancellation_deduction_quantity": number | null,"consume_late_cancel": boolean,"consume_makeup": boolean,"consume_no_show": boolean,"consume_teacher_cancel": boolean,"consume_timely_cancel": boolean,"created_at": string,"currency": string,"deduction_quantity": number | null,"duration_basis": Database["public"]['Enums']["coaching_credit_duration_basis"] | null,"expires_on": string | null,"funding_policy": string,"group_id": string | null,"id": string,"lesson_scope": Database["public"]['Enums']["coaching_credit_scope"],"purchase_obligation_id": string | null,"quantity": number,"request_hash": string,"request_id": string,"required_duration_minutes": number | null,"starts_on": string,"student_id": string,"teacher_id": string,"unit_kind": Database["public"]['Enums']["coaching_credit_unit"],"workplace_id": string
+                    "billing_account_id": string,"block_minutes": number | null,"block_rounding": Database["public"]['Enums']["coaching_credit_rounding"] | null,"cancellation_deduction_quantity": number | null,"consume_late_cancel": boolean,"consume_makeup": boolean,"consume_no_show": boolean,"consume_teacher_cancel": boolean,"consume_timely_cancel": boolean,"created_at": string,"currency": string,"currency_exponent": number,"deduction_quantity": number | null,"duration_basis": Database["public"]['Enums']["coaching_credit_duration_basis"] | null,"expires_on": string | null,"funding_policy": string,"group_id": string | null,"id": string,"lesson_scope": Database["public"]['Enums']["coaching_credit_scope"],"purchase_obligation_id": string | null,"quantity": number,"request_hash": string,"request_id": string,"required_duration_minutes": number | null,"starts_on": string,"student_id": string,"teacher_id": string,"unit_kind": Database["public"]['Enums']["coaching_credit_unit"],"workplace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_account_id": string,"block_minutes"?: number | null,"block_rounding"?: Database["public"]['Enums']["coaching_credit_rounding"] | null,"cancellation_deduction_quantity"?: number | null,"consume_late_cancel"?: boolean,"consume_makeup"?: boolean,"consume_no_show"?: boolean,"consume_teacher_cancel"?: boolean,"consume_timely_cancel"?: boolean,"created_at"?: string,"currency": string,"deduction_quantity"?: number | null,"duration_basis"?: Database["public"]['Enums']["coaching_credit_duration_basis"] | null,"expires_on"?: string | null,"funding_policy": string,"group_id"?: string | null,"id"?: string,"lesson_scope"?: Database["public"]['Enums']["coaching_credit_scope"],"purchase_obligation_id"?: string | null,"quantity": number,"request_hash": string,"request_id": string,"required_duration_minutes"?: number | null,"starts_on": string,"student_id": string,"teacher_id": string,"unit_kind": Database["public"]['Enums']["coaching_credit_unit"],"workplace_id": string
+                    "billing_account_id": string,"block_minutes"?: number | null,"block_rounding"?: Database["public"]['Enums']["coaching_credit_rounding"] | null,"cancellation_deduction_quantity"?: number | null,"consume_late_cancel"?: boolean,"consume_makeup"?: boolean,"consume_no_show"?: boolean,"consume_teacher_cancel"?: boolean,"consume_timely_cancel"?: boolean,"created_at"?: string,"currency": string,"currency_exponent"?: never,"deduction_quantity"?: number | null,"duration_basis"?: Database["public"]['Enums']["coaching_credit_duration_basis"] | null,"expires_on"?: string | null,"funding_policy": string,"group_id"?: string | null,"id"?: string,"lesson_scope"?: Database["public"]['Enums']["coaching_credit_scope"],"purchase_obligation_id"?: string | null,"quantity": number,"request_hash": string,"request_id": string,"required_duration_minutes"?: number | null,"starts_on": string,"student_id": string,"teacher_id": string,"unit_kind": Database["public"]['Enums']["coaching_credit_unit"],"workplace_id": string
                   }
                   Update: {
-                    "billing_account_id"?: string,"block_minutes"?: number | null,"block_rounding"?: Database["public"]['Enums']["coaching_credit_rounding"] | null,"cancellation_deduction_quantity"?: number | null,"consume_late_cancel"?: boolean,"consume_makeup"?: boolean,"consume_no_show"?: boolean,"consume_teacher_cancel"?: boolean,"consume_timely_cancel"?: boolean,"created_at"?: string,"currency"?: string,"deduction_quantity"?: number | null,"duration_basis"?: Database["public"]['Enums']["coaching_credit_duration_basis"] | null,"expires_on"?: string | null,"funding_policy"?: string,"group_id"?: string | null,"id"?: string,"lesson_scope"?: Database["public"]['Enums']["coaching_credit_scope"],"purchase_obligation_id"?: string | null,"quantity"?: number,"request_hash"?: string,"request_id"?: string,"required_duration_minutes"?: number | null,"starts_on"?: string,"student_id"?: string,"teacher_id"?: string,"unit_kind"?: Database["public"]['Enums']["coaching_credit_unit"],"workplace_id"?: string
+                    "billing_account_id"?: string,"block_minutes"?: number | null,"block_rounding"?: Database["public"]['Enums']["coaching_credit_rounding"] | null,"cancellation_deduction_quantity"?: number | null,"consume_late_cancel"?: boolean,"consume_makeup"?: boolean,"consume_no_show"?: boolean,"consume_teacher_cancel"?: boolean,"consume_timely_cancel"?: boolean,"created_at"?: string,"currency"?: string,"currency_exponent"?: never,"deduction_quantity"?: number | null,"duration_basis"?: Database["public"]['Enums']["coaching_credit_duration_basis"] | null,"expires_on"?: string | null,"funding_policy"?: string,"group_id"?: string | null,"id"?: string,"lesson_scope"?: Database["public"]['Enums']["coaching_credit_scope"],"purchase_obligation_id"?: string | null,"quantity"?: number,"request_hash"?: string,"request_id"?: string,"required_duration_minutes"?: number | null,"starts_on"?: string,"student_id"?: string,"teacher_id"?: string,"unit_kind"?: Database["public"]['Enums']["coaching_credit_unit"],"workplace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1283,14 +1289,14 @@ isOneToOne: false
                   ]
                 },"financial_obligations": {
                   Row: {
-                    "adjusts_obligation_id": string | null,"agreement_version_id": string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at": string,"currency": string,"group_id": string | null,"id": string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"period_end": string,"period_start": string,"session_id": string | null,"source_hash": string,"source_key": string,"source_package_id": string | null,"student_id": string | null,"teacher_id": string,"workplace_id": string
+                    "adjusts_obligation_id": string | null,"agreement_version_id": string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at": string,"currency": string,"currency_exponent": number,"group_id": string | null,"id": string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"period_end": string,"period_start": string,"session_id": string | null,"source_hash": string,"source_key": string,"source_package_id": string | null,"student_id": string | null,"teacher_id": string,"workplace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at"?: string,"currency": string,"group_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"period_end": string,"period_start": string,"session_id"?: string | null,"source_hash": string,"source_key": string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id": string,"workplace_id": string
+                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at"?: string,"currency": string,"currency_exponent"?: never,"group_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"period_end": string,"period_start": string,"session_id"?: string | null,"source_hash": string,"source_key": string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id": string,"workplace_id": string
                   }
                   Update: {
-                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents"?: number,"approval_request_id"?: string,"billing_account_id"?: string,"calculation_snapshot"?: NonNullable<Json>,"created_at"?: string,"currency"?: string,"group_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["coaching_obligation_kind"],"period_end"?: string,"period_start"?: string,"session_id"?: string | null,"source_hash"?: string,"source_key"?: string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id"?: string,"workplace_id"?: string
+                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents"?: number,"approval_request_id"?: string,"billing_account_id"?: string,"calculation_snapshot"?: NonNullable<Json>,"created_at"?: string,"currency"?: string,"currency_exponent"?: never,"group_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["coaching_obligation_kind"],"period_end"?: string,"period_start"?: string,"session_id"?: string | null,"source_hash"?: string,"source_key"?: string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id"?: string,"workplace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1357,14 +1363,14 @@ isOneToOne: false
                   ]
                 },"financial_reversals": {
                   Row: {
-                    "allocation_id": string | null,"amount_cents": number,"created_at": string,"id": string,"kind": string,"obligation_id": string | null,"provider_refund_account": string | null,"provider_refund_id": string | null,"provider_refunded_at": string | null,"reason": string,"received_payment_id": string | null,"request_hash": string,"request_id": string,"teacher_id": string
+                    "allocation_id": string | null,"amount_cents": number,"created_at": string,"effective_at": string,"id": string,"kind": string,"obligation_id": string | null,"operation_request_id": string,"provider_refund_account": string | null,"provider_refund_id": string | null,"provider_refunded_at": string | null,"reason": string,"received_payment_id": string | null,"request_hash": string,"request_id": string,"teacher_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "allocation_id"?: string | null,"amount_cents": number,"created_at"?: string,"id"?: string,"kind": string,"obligation_id"?: string | null,"provider_refund_account"?: string | null,"provider_refund_id"?: string | null,"provider_refunded_at"?: string | null,"reason": string,"received_payment_id"?: string | null,"request_hash": string,"request_id": string,"teacher_id": string
+                    "allocation_id"?: string | null,"amount_cents": number,"created_at"?: string,"effective_at": string,"id"?: string,"kind": string,"obligation_id"?: string | null,"operation_request_id": string,"provider_refund_account"?: string | null,"provider_refund_id"?: string | null,"provider_refunded_at"?: string | null,"reason": string,"received_payment_id"?: string | null,"request_hash": string,"request_id": string,"teacher_id": string
                   }
                   Update: {
-                    "allocation_id"?: string | null,"amount_cents"?: number,"created_at"?: string,"id"?: string,"kind"?: string,"obligation_id"?: string | null,"provider_refund_account"?: string | null,"provider_refund_id"?: string | null,"provider_refunded_at"?: string | null,"reason"?: string,"received_payment_id"?: string | null,"request_hash"?: string,"request_id"?: string,"teacher_id"?: string
+                    "allocation_id"?: string | null,"amount_cents"?: number,"created_at"?: string,"effective_at"?: string,"id"?: string,"kind"?: string,"obligation_id"?: string | null,"operation_request_id"?: string,"provider_refund_account"?: string | null,"provider_refund_id"?: string | null,"provider_refunded_at"?: string | null,"reason"?: string,"received_payment_id"?: string | null,"request_hash"?: string,"request_id"?: string,"teacher_id"?: string
                   }
                   Relationships: [
                     {
@@ -1395,17 +1401,23 @@ isOneToOne: false
                   ]
                 },"group_enrollments": {
                   Row: {
-                    "created_at": string,"group_id": string,"id": string,"student_id": string,"teacher_id": string,"workplace_id": string
+                    "cancel_reason": string | null,"cancelled_at": string | null,"created_at": string,"end_reason": string | null,"ends_on": string | null,"group_id": string,"id": string,"revision": number,"source": string,"start_date_unknown": boolean,"starts_on": string | null,"student_id": string,"teacher_id": string,"updated_at": string,"workplace_enrollment_id": string | null,"workplace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"group_id": string,"id"?: string,"student_id": string,"teacher_id": string,"workplace_id": string
+                    "cancel_reason"?: string | null,"cancelled_at"?: string | null,"created_at"?: string,"end_reason"?: string | null,"ends_on"?: string | null,"group_id": string,"id"?: string,"revision"?: number,"source"?: string,"start_date_unknown"?: boolean,"starts_on"?: string | null,"student_id": string,"teacher_id": string,"updated_at"?: string,"workplace_enrollment_id"?: string | null,"workplace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"group_id"?: string,"id"?: string,"student_id"?: string,"teacher_id"?: string,"workplace_id"?: string
+                    "cancel_reason"?: string | null,"cancelled_at"?: string | null,"created_at"?: string,"end_reason"?: string | null,"ends_on"?: string | null,"group_id"?: string,"id"?: string,"revision"?: number,"source"?: string,"start_date_unknown"?: boolean,"starts_on"?: string | null,"student_id"?: string,"teacher_id"?: string,"updated_at"?: string,"workplace_enrollment_id"?: string | null,"workplace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "coaching_group_membership_parent_fk"
+      columns: ["workplace_enrollment_id","teacher_id"]
+isOneToOne: false
+      referencedRelation: "workplace_enrollments"
+      referencedColumns: ["id","teacher_id"]
+    },{
       foreignKeyName: "group_enrollments_group_id_teacher_id_workplace_id_fkey"
       columns: ["group_id","teacher_id","workplace_id"]
 isOneToOne: false
@@ -1423,6 +1435,26 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "teachers"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"group_membership_events": {
+                  Row: {
+                    "action": string,"actor_id": string,"after_state": NonNullable<Json>,"before_state": Json | null,"id": string,"membership_id": string,"recorded_at": string,"revision": number,"teacher_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_id": string,"after_state": NonNullable<Json>,"before_state"?: Json | null,"id"?: string,"membership_id": string,"recorded_at"?: string,"revision": number,"teacher_id": string
+                  }
+                  Update: {
+                    "action"?: string,"actor_id"?: string,"after_state"?: NonNullable<Json>,"before_state"?: Json | null,"id"?: string,"membership_id"?: string,"recorded_at"?: string,"revision"?: number,"teacher_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_membership_events_membership_id_teacher_id_fkey"
+      columns: ["membership_id","teacher_id"]
+isOneToOne: false
+      referencedRelation: "group_enrollments"
+      referencedColumns: ["id","teacher_id"]
     }
                   ]
                 },"invoice_checkout_attempts": {
@@ -1459,17 +1491,23 @@ isOneToOne: false
                   ]
                 },"invoice_delivery_claims": {
                   Row: {
-                    "attempt_id": string | null,"claimed_at": string | null,"created_at": string,"document_hash": string,"document_revision": number,"id": string,"invoice_id": string,"recipient_contact_id": string,"recipient_hash": string,"recipient_revision": number,"request_id": string,"resolved_at": string | null,"state": string,"teacher_id": string,"transport_reference": string | null
+                    "attempt_id": string | null,"claimed_at": string | null,"created_at": string,"document_hash": string,"document_revision": number,"id": string,"invoice_id": string,"pdf_base64": string | null,"pdf_sha256": string | null,"recipient_contact_id": string,"recipient_hash": string,"recipient_revision": number,"request_id": string,"resolved_at": string | null,"state": string,"teacher_id": string,"transport_reference": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempt_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"document_hash": string,"document_revision": number,"id"?: string,"invoice_id": string,"recipient_contact_id": string,"recipient_hash": string,"recipient_revision": number,"request_id": string,"resolved_at"?: string | null,"state"?: string,"teacher_id": string,"transport_reference"?: string | null
+                    "attempt_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"document_hash": string,"document_revision": number,"id"?: string,"invoice_id": string,"pdf_base64"?: string | null,"pdf_sha256"?: string | null,"recipient_contact_id": string,"recipient_hash": string,"recipient_revision": number,"request_id": string,"resolved_at"?: string | null,"state"?: string,"teacher_id": string,"transport_reference"?: string | null
                   }
                   Update: {
-                    "attempt_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"document_hash"?: string,"document_revision"?: number,"id"?: string,"invoice_id"?: string,"recipient_contact_id"?: string,"recipient_hash"?: string,"recipient_revision"?: number,"request_id"?: string,"resolved_at"?: string | null,"state"?: string,"teacher_id"?: string,"transport_reference"?: string | null
+                    "attempt_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"document_hash"?: string,"document_revision"?: number,"id"?: string,"invoice_id"?: string,"pdf_base64"?: string | null,"pdf_sha256"?: string | null,"recipient_contact_id"?: string,"recipient_hash"?: string,"recipient_revision"?: number,"request_id"?: string,"resolved_at"?: string | null,"state"?: string,"teacher_id"?: string,"transport_reference"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "invoice_delivery_claims_invoice_id_document_revision_teach_fkey"
+      columns: ["invoice_id","document_revision","teacher_id","document_hash"]
+isOneToOne: false
+      referencedRelation: "invoice_document_revisions"
+      referencedColumns: ["invoice_id","revision","teacher_id","snapshot_hash"]
+    },{
       foreignKeyName: "invoice_delivery_claims_invoice_id_teacher_id_fkey"
       columns: ["invoice_id","teacher_id"]
 isOneToOne: false
@@ -1491,14 +1529,14 @@ isOneToOne: false
                   ]
                 },"invoice_document_revisions": {
                   Row: {
-                    "created_at": string,"document_status": string,"id": string,"invoice_id": string,"request_id": string,"revision": number,"snapshot": NonNullable<Json>,"snapshot_hash": string,"teacher_id": string
+                    "created_at": string,"document_status": string,"id": string,"invoice_id": string,"render_payload": NonNullable<Json>,"request_id": string,"revision": number,"snapshot": NonNullable<Json>,"snapshot_hash": string,"teacher_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"document_status": string,"id"?: string,"invoice_id": string,"request_id": string,"revision": number,"snapshot": NonNullable<Json>,"snapshot_hash": string,"teacher_id": string
+                    "created_at"?: string,"document_status": string,"id"?: string,"invoice_id": string,"render_payload": NonNullable<Json>,"request_id": string,"revision": number,"snapshot": NonNullable<Json>,"snapshot_hash": string,"teacher_id": string
                   }
                   Update: {
-                    "created_at"?: string,"document_status"?: string,"id"?: string,"invoice_id"?: string,"request_id"?: string,"revision"?: number,"snapshot"?: NonNullable<Json>,"snapshot_hash"?: string,"teacher_id"?: string
+                    "created_at"?: string,"document_status"?: string,"id"?: string,"invoice_id"?: string,"render_payload"?: NonNullable<Json>,"request_id"?: string,"revision"?: number,"snapshot"?: NonNullable<Json>,"snapshot_hash"?: string,"teacher_id"?: string
                   }
                   Relationships: [
                     {
@@ -1581,14 +1619,14 @@ isOneToOne: false
                   ]
                 },"invoices": {
                   Row: {
-                    "billing_account_id": string,"created_at": string,"currency": string,"document_status": string,"id": string,"notes": string,"period_end": string,"period_start": string,"revision": number,"sent_at": string | null,"teacher_id": string,"updated_at": string,"voided_at": string | null
+                    "billing_account_id": string,"created_at": string,"currency": string,"currency_exponent": number,"document_status": string,"id": string,"notes": string,"period_end": string,"period_start": string,"revision": number,"sent_at": string | null,"teacher_id": string,"updated_at": string,"voided_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "billing_account_id": string,"created_at"?: string,"currency": string,"document_status"?: string,"id"?: string,"notes"?: string,"period_end": string,"period_start": string,"revision"?: number,"sent_at"?: string | null,"teacher_id": string,"updated_at"?: string,"voided_at"?: string | null
+                    "billing_account_id": string,"created_at"?: string,"currency": string,"currency_exponent"?: never,"document_status"?: string,"id"?: string,"notes"?: string,"period_end": string,"period_start": string,"revision"?: number,"sent_at"?: string | null,"teacher_id": string,"updated_at"?: string,"voided_at"?: string | null
                   }
                   Update: {
-                    "billing_account_id"?: string,"created_at"?: string,"currency"?: string,"document_status"?: string,"id"?: string,"notes"?: string,"period_end"?: string,"period_start"?: string,"revision"?: number,"sent_at"?: string | null,"teacher_id"?: string,"updated_at"?: string,"voided_at"?: string | null
+                    "billing_account_id"?: string,"created_at"?: string,"currency"?: string,"currency_exponent"?: never,"document_status"?: string,"id"?: string,"notes"?: string,"period_end"?: string,"period_start"?: string,"revision"?: number,"sent_at"?: string | null,"teacher_id"?: string,"updated_at"?: string,"voided_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -1607,17 +1645,23 @@ isOneToOne: false
                   ]
                 },"learning_material_edit_receipts": {
                   Row: {
-                    "created_at": string,"material_id": string,"request_hash": string,"request_id": string,"resulting_revision": number,"teacher_id": string
+                    "created_at": string,"material_id": string,"request_hash": string,"request_id": string,"resulting_content_revision": number,"resulting_revision": number,"teacher_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"material_id": string,"request_hash": string,"request_id": string,"resulting_revision": number,"teacher_id": string
+                    "created_at"?: string,"material_id": string,"request_hash": string,"request_id": string,"resulting_content_revision": number,"resulting_revision": number,"teacher_id": string
                   }
                   Update: {
-                    "created_at"?: string,"material_id"?: string,"request_hash"?: string,"request_id"?: string,"resulting_revision"?: number,"teacher_id"?: string
+                    "created_at"?: string,"material_id"?: string,"request_hash"?: string,"request_id"?: string,"resulting_content_revision"?: number,"resulting_revision"?: number,"teacher_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "coaching_edit_content_fk"
+      columns: ["teacher_id","material_id","resulting_content_revision"]
+isOneToOne: false
+      referencedRelation: "material_content_revisions"
+      referencedColumns: ["teacher_id","material_id","revision"]
+    },{
       foreignKeyName: "learning_material_edit_receipts_teacher_id_material_id_fkey"
       columns: ["teacher_id","material_id"]
 isOneToOne: false
@@ -1681,17 +1725,23 @@ isOneToOne: false
                   ]
                 },"learning_materials": {
                   Row: {
-                    "archived_at": string | null,"created_at": string,"description": string,"id": string,"kind": string,"request_hash": string,"request_id": string,"revision": number,"source_url": string | null,"teacher_id": string,"title": string,"updated_at": string
+                    "archived_at": string | null,"created_at": string,"current_content_revision": number,"description": string,"external_content_digest": string | null,"external_content_version": string | null,"id": string,"kind": string,"request_hash": string,"request_id": string,"revision": number,"source_url": string | null,"teacher_id": string,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"kind": string,"request_hash": string,"request_id": string,"revision"?: number,"source_url"?: string | null,"teacher_id": string,"title": string,"updated_at"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"current_content_revision"?: number,"description"?: string,"external_content_digest"?: string | null,"external_content_version"?: string | null,"id"?: string,"kind": string,"request_hash": string,"request_id": string,"revision"?: number,"source_url"?: string | null,"teacher_id": string,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "archived_at"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"kind"?: string,"request_hash"?: string,"request_id"?: string,"revision"?: number,"source_url"?: string | null,"teacher_id"?: string,"title"?: string,"updated_at"?: string
+                    "archived_at"?: string | null,"created_at"?: string,"current_content_revision"?: number,"description"?: string,"external_content_digest"?: string | null,"external_content_version"?: string | null,"id"?: string,"kind"?: string,"request_hash"?: string,"request_id"?: string,"revision"?: number,"source_url"?: string | null,"teacher_id"?: string,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "coaching_material_current_content_fk"
+      columns: ["teacher_id","id","current_content_revision"]
+isOneToOne: false
+      referencedRelation: "material_content_revisions"
+      referencedColumns: ["teacher_id","material_id","revision"]
+    }
                   ]
                 },"lesson_slots": {
                   Row: {
@@ -1777,6 +1827,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"material_content_revisions": {
+                  Row: {
+                    "kind": string,"material_id": string,"payload": NonNullable<Json>,"payload_hash": string,"recorded_at": string,"representation": string,"request_id": string,"revision": number,"source_digest": string | null,"source_provenance": string,"source_version": string | null,"teacher_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "kind": string,"material_id": string,"payload": NonNullable<Json>,"payload_hash": string,"recorded_at"?: string,"representation": string,"request_id": string,"revision": number,"source_digest"?: string | null,"source_provenance": string,"source_version"?: string | null,"teacher_id": string
+                  }
+                  Update: {
+                    "kind"?: string,"material_id"?: string,"payload"?: NonNullable<Json>,"payload_hash"?: string,"recorded_at"?: string,"representation"?: string,"request_id"?: string,"revision"?: number,"source_digest"?: string | null,"source_provenance"?: string,"source_version"?: string | null,"teacher_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "material_content_revisions_teacher_id_material_id_fkey"
+      columns: ["teacher_id","material_id"]
+isOneToOne: false
+      referencedRelation: "learning_materials"
+      referencedColumns: ["teacher_id","id"]
+    }
+                  ]
                 },"material_library_collections": {
                   Row: {
                     "archived_at": string | null,"archived_batch_id": string | null,"created_at": string,"description": string,"id": string,"name": string,"name_key": string,"parent_id": string | null,"revision": number,"sort_order": number,"teacher_id": string,"updated_at": string
@@ -1853,17 +1923,23 @@ isOneToOne: false
                   ]
                 },"material_links": {
                   Row: {
-                    "created_at": string,"id": string,"material_id": string,"request_id": string,"revision": number,"session_id": string | null,"student_id": string | null,"teacher_id": string,"updated_at": string
+                    "content_revision_origin": string,"created_at": string,"id": string,"material_content_revision": number | null,"material_id": string,"request_id": string,"revision": number,"session_id": string | null,"student_id": string | null,"teacher_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"material_id": string,"request_id": string,"revision"?: number,"session_id"?: string | null,"student_id"?: string | null,"teacher_id": string,"updated_at"?: string
+                    "content_revision_origin"?: string,"created_at"?: string,"id"?: string,"material_content_revision"?: number | null,"material_id": string,"request_id": string,"revision"?: number,"session_id"?: string | null,"student_id"?: string | null,"teacher_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"material_id"?: string,"request_id"?: string,"revision"?: number,"session_id"?: string | null,"student_id"?: string | null,"teacher_id"?: string,"updated_at"?: string
+                    "content_revision_origin"?: string,"created_at"?: string,"id"?: string,"material_content_revision"?: number | null,"material_id"?: string,"request_id"?: string,"revision"?: number,"session_id"?: string | null,"student_id"?: string | null,"teacher_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "coaching_link_content_fk"
+      columns: ["teacher_id","material_id","material_content_revision"]
+isOneToOne: false
+      referencedRelation: "material_content_revisions"
+      referencedColumns: ["teacher_id","material_id","revision"]
+    },{
       foreignKeyName: "material_links_material_owner"
       columns: ["teacher_id","material_id"]
 isOneToOne: false
@@ -1897,17 +1973,23 @@ isOneToOne: false
                   ]
                 },"material_teaching_evidence": {
                   Row: {
-                    "created_at": string,"id": string,"learning_stage": string | null,"material_id": string,"note": string,"occurred_on": string,"request_id": string,"session_id": string | null,"stage": string,"stage_verified_at": string | null,"stage_verified_by": string | null,"student_id": string,"teacher_id": string,"updated_at": string,"void_reason": string | null,"voided_at": string | null,"workplace_id": string | null
+                    "content_revision_origin": string,"created_at": string,"id": string,"learning_stage": string | null,"material_content_revision": number | null,"material_id": string,"note": string,"occurred_on": string,"request_id": string,"session_id": string | null,"stage": string,"stage_verified_at": string | null,"stage_verified_by": string | null,"student_id": string,"teacher_id": string,"updated_at": string,"void_reason": string | null,"voided_at": string | null,"workplace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"learning_stage"?: string | null,"material_id": string,"note"?: string,"occurred_on": string,"request_id": string,"session_id"?: string | null,"stage": string,"stage_verified_at"?: string | null,"stage_verified_by"?: string | null,"student_id": string,"teacher_id": string,"updated_at"?: string,"void_reason"?: string | null,"voided_at"?: string | null,"workplace_id"?: string | null
+                    "content_revision_origin"?: string,"created_at"?: string,"id"?: string,"learning_stage"?: string | null,"material_content_revision"?: number | null,"material_id": string,"note"?: string,"occurred_on": string,"request_id": string,"session_id"?: string | null,"stage": string,"stage_verified_at"?: string | null,"stage_verified_by"?: string | null,"student_id": string,"teacher_id": string,"updated_at"?: string,"void_reason"?: string | null,"voided_at"?: string | null,"workplace_id"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"learning_stage"?: string | null,"material_id"?: string,"note"?: string,"occurred_on"?: string,"request_id"?: string,"session_id"?: string | null,"stage"?: string,"stage_verified_at"?: string | null,"stage_verified_by"?: string | null,"student_id"?: string,"teacher_id"?: string,"updated_at"?: string,"void_reason"?: string | null,"voided_at"?: string | null,"workplace_id"?: string | null
+                    "content_revision_origin"?: string,"created_at"?: string,"id"?: string,"learning_stage"?: string | null,"material_content_revision"?: number | null,"material_id"?: string,"note"?: string,"occurred_on"?: string,"request_id"?: string,"session_id"?: string | null,"stage"?: string,"stage_verified_at"?: string | null,"stage_verified_by"?: string | null,"student_id"?: string,"teacher_id"?: string,"updated_at"?: string,"void_reason"?: string | null,"voided_at"?: string | null,"workplace_id"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "coaching_evidence_content_fk"
+      columns: ["teacher_id","material_id","material_content_revision"]
+isOneToOne: false
+      referencedRelation: "material_content_revisions"
+      referencedColumns: ["teacher_id","material_id","revision"]
+    },{
       foreignKeyName: "material_evidence_material_owner_fk"
       columns: ["teacher_id","material_id"]
 isOneToOne: false
@@ -2353,14 +2435,14 @@ isOneToOne: false
                   ]
                 },"received_payments": {
                   Row: {
-                    "amount_cents": number,"billing_account_id": string,"created_at": string,"currency": string,"external_reference": string | null,"id": string,"method": Database["public"]['Enums']["coaching_payment_method"],"method_label": string | null,"note": string,"provenance": string,"provider": string | null,"provider_account": string | null,"received_at": string,"request_hash": string,"request_id": string,"teacher_id": string
+                    "amount_cents": number,"billing_account_id": string,"created_at": string,"currency": string,"currency_exponent": number,"external_reference": string | null,"id": string,"method": Database["public"]['Enums']["coaching_payment_method"],"method_label": string | null,"note": string,"provenance": string,"provider": string | null,"provider_account": string | null,"received_at": string,"request_hash": string,"request_id": string,"teacher_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_cents": number,"billing_account_id": string,"created_at"?: string,"currency": string,"external_reference"?: string | null,"id"?: string,"method": Database["public"]['Enums']["coaching_payment_method"],"method_label"?: string | null,"note"?: string,"provenance": string,"provider"?: string | null,"provider_account"?: string | null,"received_at": string,"request_hash": string,"request_id": string,"teacher_id": string
+                    "amount_cents": number,"billing_account_id": string,"created_at"?: string,"currency": string,"currency_exponent"?: never,"external_reference"?: string | null,"id"?: string,"method": Database["public"]['Enums']["coaching_payment_method"],"method_label"?: string | null,"note"?: string,"provenance": string,"provider"?: string | null,"provider_account"?: string | null,"received_at": string,"request_hash": string,"request_id": string,"teacher_id": string
                   }
                   Update: {
-                    "amount_cents"?: number,"billing_account_id"?: string,"created_at"?: string,"currency"?: string,"external_reference"?: string | null,"id"?: string,"method"?: Database["public"]['Enums']["coaching_payment_method"],"method_label"?: string | null,"note"?: string,"provenance"?: string,"provider"?: string | null,"provider_account"?: string | null,"received_at"?: string,"request_hash"?: string,"request_id"?: string,"teacher_id"?: string
+                    "amount_cents"?: number,"billing_account_id"?: string,"created_at"?: string,"currency"?: string,"currency_exponent"?: never,"external_reference"?: string | null,"id"?: string,"method"?: Database["public"]['Enums']["coaching_payment_method"],"method_label"?: string | null,"note"?: string,"provenance"?: string,"provider"?: string | null,"provider_account"?: string | null,"received_at"?: string,"request_hash"?: string,"request_id"?: string,"teacher_id"?: string
                   }
                   Relationships: [
                     {
@@ -2603,17 +2685,29 @@ isOneToOne: false
                   ]
                 },"session_participants": {
                   Row: {
-                    "current_financial_decision_id": string | null,"session_id": string,"sponsor_billing_review_required": boolean,"student_id": string,"teacher_id": string
+                    "current_financial_decision_id": string | null,"group_membership_id": string | null,"group_membership_revision": number | null,"session_id": string,"sponsor_billing_review_required": boolean,"student_id": string,"teacher_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "current_financial_decision_id"?: string | null,"session_id": string,"sponsor_billing_review_required"?: boolean,"student_id": string,"teacher_id": string
+                    "current_financial_decision_id"?: string | null,"group_membership_id"?: string | null,"group_membership_revision"?: number | null,"session_id": string,"sponsor_billing_review_required"?: boolean,"student_id": string,"teacher_id": string
                   }
                   Update: {
-                    "current_financial_decision_id"?: string | null,"session_id"?: string,"sponsor_billing_review_required"?: boolean,"student_id"?: string,"teacher_id"?: string
+                    "current_financial_decision_id"?: string | null,"group_membership_id"?: string | null,"group_membership_revision"?: number | null,"session_id"?: string,"sponsor_billing_review_required"?: boolean,"student_id"?: string,"teacher_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "coaching_participant_group_event_fk"
+      columns: ["teacher_id","group_membership_id","group_membership_revision"]
+isOneToOne: false
+      referencedRelation: "group_membership_events"
+      referencedColumns: ["teacher_id","membership_id","revision"]
+    },{
+      foreignKeyName: "coaching_participant_group_membership_fk"
+      columns: ["group_membership_id","teacher_id","student_id"]
+isOneToOne: false
+      referencedRelation: "group_enrollments"
+      referencedColumns: ["id","teacher_id","student_id"]
+    },{
       foreignKeyName: "session_participants_current_financial_decision_fk"
       columns: ["current_financial_decision_id","teacher_id","session_id","student_id"]
 isOneToOne: false
@@ -3339,14 +3433,14 @@ isOneToOne: false
                   ]
                 },"teaching_sessions": {
                   Row: {
-                    "actual_duration_minutes": number | null,"actual_duration_origin": Database["public"]['Enums']["coaching_observation_origin"],"actual_location": Database["public"]['CompositeTypes']["coaching_location"] | null,"actual_location_origin": Database["public"]['Enums']["coaching_observation_origin"],"actual_start_origin": Database["public"]['Enums']["coaching_observation_origin"],"actual_starts_at": string | null,"created_at": string,"duration_minutes": number,"group_id": string | null,"id": string,"lesson_note": string,"local_timezone": string,"makeup_for_session_id": string | null,"makeup_for_student_id": string | null,"planned_duration_source": Database["public"]['Enums']["coaching_context_source"],"planned_duration_source_id": string | null,"planned_duration_source_revision": number | null,"planned_location": Database["public"]['CompositeTypes']["coaching_location"],"planned_location_source": Database["public"]['Enums']["coaching_context_source"],"planned_location_source_id": string | null,"planned_location_source_revision": number | null,"request_id": string | null,"rescheduled_from_date": string | null,"roster_mode": string,"slot_id": string | null,"slot_occurrence_date": string | null,"source_series_id": string | null,"starts_at": string,"status": string,"student_id": string | null,"teacher_id": string,"title": string,"updated_at": string,"workplace_id": string,"ccp_coaching_service_date": string | null
+                    "actual_duration_minutes": number | null,"actual_duration_origin": Database["public"]['Enums']["coaching_observation_origin"],"actual_location": Database["public"]['CompositeTypes']["coaching_location"] | null,"actual_location_origin": Database["public"]['Enums']["coaching_observation_origin"],"actual_start_origin": Database["public"]['Enums']["coaching_observation_origin"],"actual_starts_at": string | null,"created_at": string,"duration_minutes": number,"financial_service_date_basis": string | null,"group_id": string | null,"id": string,"instructor_outcome": string,"instructor_outcome_note": string,"instructor_outcome_origin": string,"instructor_outcome_recorded_at": string | null,"instructor_outcome_recorded_by": string | null,"lesson_note": string,"local_timezone": string,"makeup_for_session_id": string | null,"makeup_for_student_id": string | null,"planned_duration_source": Database["public"]['Enums']["coaching_context_source"],"planned_duration_source_id": string | null,"planned_duration_source_revision": number | null,"planned_location": Database["public"]['CompositeTypes']["coaching_location"],"planned_location_source": Database["public"]['Enums']["coaching_context_source"],"planned_location_source_id": string | null,"planned_location_source_revision": number | null,"request_id": string | null,"rescheduled_from_date": string | null,"roster_mode": string,"slot_id": string | null,"slot_occurrence_date": string | null,"source_series_id": string | null,"starts_at": string,"status": string,"student_id": string | null,"teacher_id": string,"title": string,"updated_at": string,"workplace_id": string,"ccp_coaching_service_date": string | null,"ccp_coaching_threshold_history_fenced": boolean | null
                   }
-                  ComputedFields: "ccp_coaching_service_date"
+                  ComputedFields: "ccp_coaching_service_date" | "ccp_coaching_threshold_history_fenced"
                   Insert: {
-                    "actual_duration_minutes"?: number | null,"actual_duration_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_location"?: Database["public"]['CompositeTypes']["coaching_location"] | null,"actual_location_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_start_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_starts_at"?: string | null,"created_at"?: string,"duration_minutes": number,"group_id"?: string | null,"id"?: string,"lesson_note"?: string,"local_timezone": string,"makeup_for_session_id"?: string | null,"makeup_for_student_id"?: string | null,"planned_duration_source": Database["public"]['Enums']["coaching_context_source"],"planned_duration_source_id"?: string | null,"planned_duration_source_revision"?: number | null,"planned_location": Database["public"]['CompositeTypes']["coaching_location"],"planned_location_source": Database["public"]['Enums']["coaching_context_source"],"planned_location_source_id"?: string | null,"planned_location_source_revision"?: number | null,"request_id"?: string | null,"rescheduled_from_date"?: string | null,"roster_mode"?: string,"slot_id"?: string | null,"slot_occurrence_date"?: string | null,"source_series_id"?: string | null,"starts_at": string,"status"?: string,"student_id"?: string | null,"teacher_id": string,"title": string,"updated_at"?: string,"workplace_id": string
+                    "actual_duration_minutes"?: number | null,"actual_duration_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_location"?: Database["public"]['CompositeTypes']["coaching_location"] | null,"actual_location_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_start_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_starts_at"?: string | null,"created_at"?: string,"duration_minutes": number,"financial_service_date_basis"?: string | null,"group_id"?: string | null,"id"?: string,"instructor_outcome"?: string,"instructor_outcome_note"?: string,"instructor_outcome_origin"?: string,"instructor_outcome_recorded_at"?: string | null,"instructor_outcome_recorded_by"?: string | null,"lesson_note"?: string,"local_timezone": string,"makeup_for_session_id"?: string | null,"makeup_for_student_id"?: string | null,"planned_duration_source": Database["public"]['Enums']["coaching_context_source"],"planned_duration_source_id"?: string | null,"planned_duration_source_revision"?: number | null,"planned_location": Database["public"]['CompositeTypes']["coaching_location"],"planned_location_source": Database["public"]['Enums']["coaching_context_source"],"planned_location_source_id"?: string | null,"planned_location_source_revision"?: number | null,"request_id"?: string | null,"rescheduled_from_date"?: string | null,"roster_mode"?: string,"slot_id"?: string | null,"slot_occurrence_date"?: string | null,"source_series_id"?: string | null,"starts_at": string,"status"?: string,"student_id"?: string | null,"teacher_id": string,"title": string,"updated_at"?: string,"workplace_id": string
                   }
                   Update: {
-                    "actual_duration_minutes"?: number | null,"actual_duration_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_location"?: Database["public"]['CompositeTypes']["coaching_location"] | null,"actual_location_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_start_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_starts_at"?: string | null,"created_at"?: string,"duration_minutes"?: number,"group_id"?: string | null,"id"?: string,"lesson_note"?: string,"local_timezone"?: string,"makeup_for_session_id"?: string | null,"makeup_for_student_id"?: string | null,"planned_duration_source"?: Database["public"]['Enums']["coaching_context_source"],"planned_duration_source_id"?: string | null,"planned_duration_source_revision"?: number | null,"planned_location"?: Database["public"]['CompositeTypes']["coaching_location"],"planned_location_source"?: Database["public"]['Enums']["coaching_context_source"],"planned_location_source_id"?: string | null,"planned_location_source_revision"?: number | null,"request_id"?: string | null,"rescheduled_from_date"?: string | null,"roster_mode"?: string,"slot_id"?: string | null,"slot_occurrence_date"?: string | null,"source_series_id"?: string | null,"starts_at"?: string,"status"?: string,"student_id"?: string | null,"teacher_id"?: string,"title"?: string,"updated_at"?: string,"workplace_id"?: string
+                    "actual_duration_minutes"?: number | null,"actual_duration_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_location"?: Database["public"]['CompositeTypes']["coaching_location"] | null,"actual_location_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_start_origin"?: Database["public"]['Enums']["coaching_observation_origin"],"actual_starts_at"?: string | null,"created_at"?: string,"duration_minutes"?: number,"financial_service_date_basis"?: string | null,"group_id"?: string | null,"id"?: string,"instructor_outcome"?: string,"instructor_outcome_note"?: string,"instructor_outcome_origin"?: string,"instructor_outcome_recorded_at"?: string | null,"instructor_outcome_recorded_by"?: string | null,"lesson_note"?: string,"local_timezone"?: string,"makeup_for_session_id"?: string | null,"makeup_for_student_id"?: string | null,"planned_duration_source"?: Database["public"]['Enums']["coaching_context_source"],"planned_duration_source_id"?: string | null,"planned_duration_source_revision"?: number | null,"planned_location"?: Database["public"]['CompositeTypes']["coaching_location"],"planned_location_source"?: Database["public"]['Enums']["coaching_context_source"],"planned_location_source_id"?: string | null,"planned_location_source_revision"?: number | null,"request_id"?: string | null,"rescheduled_from_date"?: string | null,"roster_mode"?: string,"slot_id"?: string | null,"slot_occurrence_date"?: string | null,"source_series_id"?: string | null,"starts_at"?: string,"status"?: string,"student_id"?: string | null,"teacher_id"?: string,"title"?: string,"updated_at"?: string,"workplace_id"?: string
                   }
                   Relationships: [
                     {
@@ -3395,17 +3489,23 @@ isOneToOne: false
                   ]
                 },"training_assignments": {
                   Row: {
-                    "batch_request_id": string,"created_at": string,"due_on": string | null,"id": string,"instructions": string,"material_id": string,"request_hash": string,"student_id": string,"teacher_id": string,"updated_at": string
+                    "batch_request_id": string,"content_revision_origin": string,"created_at": string,"due_on": string | null,"id": string,"instructions": string,"material_content_revision": number | null,"material_id": string,"request_hash": string,"student_id": string,"teacher_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "batch_request_id": string,"created_at"?: string,"due_on"?: string | null,"id"?: string,"instructions"?: string,"material_id": string,"request_hash": string,"student_id": string,"teacher_id": string,"updated_at"?: string
+                    "batch_request_id": string,"content_revision_origin"?: string,"created_at"?: string,"due_on"?: string | null,"id"?: string,"instructions"?: string,"material_content_revision"?: number | null,"material_id": string,"request_hash": string,"student_id": string,"teacher_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "batch_request_id"?: string,"created_at"?: string,"due_on"?: string | null,"id"?: string,"instructions"?: string,"material_id"?: string,"request_hash"?: string,"student_id"?: string,"teacher_id"?: string,"updated_at"?: string
+                    "batch_request_id"?: string,"content_revision_origin"?: string,"created_at"?: string,"due_on"?: string | null,"id"?: string,"instructions"?: string,"material_content_revision"?: number | null,"material_id"?: string,"request_hash"?: string,"student_id"?: string,"teacher_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "coaching_assignment_content_fk"
+      columns: ["teacher_id","material_id","material_content_revision"]
+isOneToOne: false
+      referencedRelation: "material_content_revisions"
+      referencedColumns: ["teacher_id","material_id","revision"]
+    },{
       foreignKeyName: "training_assignments_student_id_teacher_id_fkey"
       columns: ["student_id","teacher_id"]
 isOneToOne: false
@@ -3522,13 +3622,15 @@ isOneToOne: false
 { Args: { "p_amount_minor": number,"p_confirmed": boolean,"p_obligation": string,"p_payment": string,"p_request": string }; Returns: Json
                            },
 "ccp_coaching_append_reversal":
-{ Args: { "p_amount_minor": number,"p_hash": string,"p_kind": string,"p_reason": string,"p_request": string,"p_target": string,"p_teacher": string }; Returns: {
+{ Args: { "p_amount_minor": number,"p_effective_at": string,"p_hash": string,"p_kind": string,"p_operation_request": string,"p_reason": string,"p_request": string,"p_target": string,"p_teacher": string }; Returns: {
               "allocation_id": string | null,
 "amount_cents": number,
 "created_at": string,
+"effective_at": string,
 "id": string,
 "kind": string,
 "obligation_id": string | null,
+"operation_request_id": string,
 "provider_refund_account": string | null,
 "provider_refund_id": string | null,
 "provider_refunded_at": string | null,
@@ -3563,13 +3665,19 @@ isOneToOne: false
 { Args: { "p_attendance": Omit<Database["public"]['Tables']["session_attendance"]['Row'], Database["public"]['Tables']["session_attendance"]['ComputedFields']>,"p_session": Omit<Database["public"]['Tables']["teaching_sessions"]['Row'], Database["public"]['Tables']["teaching_sessions"]['ComputedFields']>,"p_terms": Omit<Database["public"]['Tables']["compensation_agreement_versions"]['Row'], Database["public"]['Tables']["compensation_agreement_versions"]['ComputedFields']> }; Returns: boolean
                            },
 "ccp_coaching_calculate_coverage":
-{ Args: { "p_allow_residual": boolean,"p_package": string,"p_period_obligation": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
+{ Args: { "p_allow_residual": boolean,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_requested_quantity"?: number,"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
+                           },
+"ccp_coaching_calculate_fixed_period_slices":
+{ Args: { "p_end": string,"p_group": string,"p_slices": Json,"p_start": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_calculate_occurrence":
 { Args: { "p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
                            },
+"ccp_coaching_calculate_package_portions":
+{ Args: { "p_allow_residual": boolean,"p_portions": Json,"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
+                           },
 "ccp_coaching_calculate_period":
-{ Args: { "p_end": string,"p_group": string,"p_start": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: Json
+{ Args: { "p_end": string,"p_group": string,"p_slices"?: Json,"p_start": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_capture_completed_group":
 { Args: { "p_attendance": Json,"p_confirmed": boolean,"p_duration": number,"p_lesson_note": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_observation_changes": Json,"p_request": string,"p_start": string,"p_student_ids": (string)[],"p_title": string,"p_workplace": string }; Returns: Json
@@ -3579,6 +3687,9 @@ isOneToOne: false
                            },
 "ccp_coaching_capture_invoice_revision":
 { Args: { "p_invoice": string,"p_request": string,"p_teacher": string }; Returns: string
+                           },
+"ccp_coaching_capture_material_revision":
+{ Args: { "p_material": string,"p_request": string,"p_teacher": string }; Returns: number
                            },
 "ccp_coaching_change_occurrence":
 { Args: { "p_action": string,"p_confirmed": boolean,"p_duration": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_expected_revision": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_new_start": string,"p_on": string,"p_reason": string,"p_request": string,"p_series": string }; Returns: Json
@@ -3598,11 +3709,36 @@ isOneToOne: false
 "ccp_coaching_close_agreement_version":
 { Args: { "p_agreement": string,"p_confirmed": boolean,"p_ends_on": string,"p_expected_revision": number,"p_reason": string,"p_request": string,"p_version": string }; Returns: Json
                            },
+"ccp_coaching_close_group":
+{ Args: { "p_end": string,"p_member": string,"p_mode": string,"p_reason": string,"p_revision": number,"p_teacher": string }; Returns: {
+              "cancel_reason": string | null,
+"cancelled_at": string | null,
+"created_at": string,
+"end_reason": string | null,
+"ends_on": string | null,
+"group_id": string,
+"id": string,
+"revision": number,
+"source": string,
+"start_date_unknown": boolean,
+"starts_on": string | null,
+"student_id": string,
+"teacher_id": string,
+"updated_at": string,
+"workplace_enrollment_id": string | null,
+"workplace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "group_enrollments"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "ccp_coaching_command_hash":
 { Args: { "p_payload": Json }; Returns: string
                            },
 "ccp_coaching_commit_coverage":
-{ Args: { "p_allow_residual": boolean,"p_confirmed": boolean,"p_expected_hash": string,"p_package": string,"p_period_obligation": string,"p_request": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
+{ Args: { "p_allow_residual": boolean,"p_confirmed": boolean,"p_expected_hash": string,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_request": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_commit_lesson_observations":
 { Args: { "p_attendance": Json,"p_changes": Json,"p_confirmed": boolean,"p_expected_revision": string,"p_request": string,"p_session": string }; Returns: Json
@@ -3641,8 +3777,14 @@ isOneToOne: false
 "actual_starts_at": string | null,
 "created_at": string,
 "duration_minutes": number,
+"financial_service_date_basis": string | null,
 "group_id": string | null,
 "id": string,
+"instructor_outcome": string,
+"instructor_outcome_note": string,
+"instructor_outcome_origin": string,
+"instructor_outcome_recorded_at": string | null,
+"instructor_outcome_recorded_by": string | null,
 "lesson_note": string,
 "local_timezone": string,
 "makeup_for_session_id": string | null,
@@ -3715,6 +3857,12 @@ isOneToOne: false
 "ccp_coaching_finish_command":
 { Args: { "p_hash": string,"p_operation": string,"p_receipt": Json,"p_request": string }; Returns: Json
                            },
+"ccp_coaching_group_closure_plan":
+{ Args: { "p_parent": string,"p_teacher": string,"p_today": string }; Returns: Json
+                           },
+"ccp_coaching_instructor_payable":
+{ Args: { "p_session": Omit<Database["public"]['Tables']["teaching_sessions"]['Row'], Database["public"]['Tables']["teaching_sessions"]['ComputedFields']>,"p_terms": Omit<Database["public"]['Tables']["compensation_agreement_versions"]['Row'], Database["public"]['Tables']["compensation_agreement_versions"]['ComputedFields']> }; Returns: boolean
+                           },
 "ccp_coaching_invoice_balance":
 { Args: { "p_invoice": string,"p_teacher": string }; Returns: {
               "net_allocated": number,"net_due": number,"outstanding": number,"settled": boolean
@@ -3726,6 +3874,9 @@ isOneToOne: false
 "ccp_coaching_invoice_recipient":
 { Args: { "p_invoice": string,"p_teacher": string }; Returns: Json
                            },
+"ccp_coaching_invoice_render_payload":
+{ Args: { "p_invoice": string,"p_teacher": string }; Returns: Json
+                           },
 "ccp_coaching_invoice_snapshot":
 { Args: { "p_invoice": string,"p_teacher": string }; Returns: Json
                            },
@@ -3735,11 +3886,39 @@ isOneToOne: false
 "ccp_coaching_issue_invoice":
 { Args: { "p_confirmed": boolean,"p_expected_hash": string,"p_invoice": string,"p_request": string }; Returns: Json
                            },
+"ccp_coaching_join_group":
+{ Args: { "p_end": string,"p_group": string,"p_start": string,"p_student": string,"p_teacher": string }; Returns: {
+              "cancel_reason": string | null,
+"cancelled_at": string | null,
+"created_at": string,
+"end_reason": string | null,
+"ends_on": string | null,
+"group_id": string,
+"id": string,
+"revision": number,
+"source": string,
+"start_date_unknown": boolean,
+"starts_on": string | null,
+"student_id": string,
+"teacher_id": string,
+"updated_at": string,
+"workplace_enrollment_id": string | null,
+"workplace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "group_enrollments"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "ccp_coaching_list_agreements":
 { Args: { "p_agreement": string,"p_limit": number,"p_offset": number,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_list_defaults":
 { Args: { "p_limit": number,"p_offset": number,"p_scope": string,"p_student": string,"p_workplace": string }; Returns: Json
+                           },
+"ccp_coaching_list_group_memberships":
+{ Args: { "p_group": string,"p_include_history": boolean,"p_on": string }; Returns: Json
                            },
 "ccp_coaching_list_packages":
 { Args: { "p_limit": number,"p_offset": number,"p_student": string,"p_workplace": string }; Returns: Json
@@ -3755,6 +3934,9 @@ isOneToOne: false
                            },
 "ccp_coaching_makeup_eligible":
 { Args: { "p_session": string,"p_student": string,"p_teacher": string }; Returns: boolean
+                           },
+"ccp_coaching_material_payload":
+{ Args: { "p_material": string,"p_teacher": string }; Returns: Json
                            },
 "ccp_coaching_materialize_occurrence":
 { Args: { "p_expected_slot_revision": string,"p_on": string,"p_request": string,"p_series": string }; Returns: Json
@@ -3777,6 +3959,9 @@ isOneToOne: false
 "ccp_coaching_occurrence_move_review_internal":
 { Args: { "p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
                            },
+"ccp_coaching_period_covers_version":
+{ Args: { "p_obligation": Omit<Database["public"]['Tables']["financial_obligations"]['Row'], Database["public"]['Tables']["financial_obligations"]['ComputedFields']>,"p_on": string,"p_version": string }; Returns: boolean
+                           },
 "ccp_coaching_portal_invoices":
 { Args: { "p_secret": string }; Returns: Json
                            },
@@ -3784,7 +3969,7 @@ isOneToOne: false
 { Args: { "p_confirmed": boolean,"p_expected_hash": string,"p_request": string,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_post_period":
-{ Args: { "p_confirmed": boolean,"p_end": string,"p_expected_hash": string,"p_group": string,"p_request": string,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
+{ Args: { "p_confirmed": boolean,"p_end": string,"p_expected_hash": string,"p_group": string,"p_request": string,"p_slices"?: Json,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_preview_calendar":
 { Args: { "p_from": string,"p_student": string,"p_to": string,"p_workplace": string }; Returns: Json
@@ -3793,7 +3978,7 @@ isOneToOne: false
 { Args: { "p_duration_minutes": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_group": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_on": string,"p_slot": string,"p_student": string,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_preview_coverage":
-{ Args: { "p_allow_residual": boolean,"p_package": string,"p_period_obligation": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
+{ Args: { "p_allow_residual": boolean,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_preview_invoice":
 { Args: { "p_invoice": string }; Returns: Json
@@ -3808,7 +3993,7 @@ isOneToOne: false
 { Args: { "p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
                            },
 "ccp_coaching_preview_period":
-{ Args: { "p_end": string,"p_group": string,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
+{ Args: { "p_end": string,"p_group": string,"p_slices"?: Json,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_preview_scoped_series":
 { Args: { "p_changes": Json,"p_cutoff": string,"p_expected_updated_at": string,"p_scope": string,"p_slot_id": string,"p_tail_id": string,"p_to": string }; Returns: Json
@@ -3817,7 +4002,7 @@ isOneToOne: false
 { Args: { "p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_project_calendar":
-{ Args: { "p_from": string,"p_student": string,"p_teacher": string,"p_to": string,"p_workplace": string }; Returns: Json
+{ Args: { "p_from": string,"p_student": string,"p_teacher": string,"p_teacher_details"?: boolean,"p_to": string,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_promote_invoice_sources":
 { Args: { "p_invoice": string,"p_teacher": string }; Returns: undefined
@@ -3832,7 +4017,7 @@ isOneToOne: false
 { Args: { "p_allocations": Json,"p_amount": number,"p_confirmed": boolean,"p_expected_hash": string,"p_invoice": string,"p_method": Database["public"]['Enums']["coaching_payment_method"],"p_method_label": string,"p_note": string,"p_received_at": string,"p_reference": string,"p_request": string }; Returns: Json
                            },
 "ccp_coaching_record_package_refund":
-{ Args: { "p_amount_minor": number,"p_confirmed": boolean,"p_expected_balance": number,"p_funding_allocation": string,"p_package": string,"p_quantity": number,"p_reason": string,"p_request": string }; Returns: Json
+{ Args: { "p_amount_minor": number,"p_confirmed": boolean,"p_effective_at"?: string,"p_expected_balance": number,"p_funding_allocation": string,"p_package": string,"p_quantity": number,"p_reason": string,"p_request": string }; Returns: Json
                            },
 "ccp_coaching_record_receipt":
 { Args: { "p_account": string,"p_amount_minor": number,"p_confirmed": boolean,"p_currency": string,"p_method": Database["public"]['Enums']["coaching_payment_method"],"p_method_label": string,"p_note": string,"p_received_at": string,"p_reference": string,"p_request": string }; Returns: Json
@@ -3849,13 +4034,13 @@ isOneToOne: false
             }[]
                            },
 "ccp_coaching_resolve_invoice_delivery":
-{ Args: { "p_attempt": string,"p_claim": string,"p_outcome": string,"p_teacher": string,"p_transport_reference": string }; Returns: Json
+{ Args: { "p_attempt": string,"p_claim": string,"p_outcome": string,"p_pdf_sha256"?: string,"p_teacher": string,"p_transport_reference": string }; Returns: Json
                            },
 "ccp_coaching_resolve_participant_payer":
 { Args: { "p_on": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: string
                            },
 "ccp_coaching_reverse_finance":
-{ Args: { "p_amount_minor": number,"p_confirmed": boolean,"p_kind": string,"p_reason": string,"p_request": string,"p_target": string }; Returns: Json
+{ Args: { "p_amount_minor": number,"p_confirmed": boolean,"p_effective_at"?: string,"p_kind": string,"p_reason": string,"p_request": string,"p_target": string }; Returns: Json
                            },
 "ccp_coaching_reverse_participant_settlement":
 { Args: { "p_confirmed": boolean,"p_expected_decision": string,"p_reason": string,"p_request": string,"p_session": string,"p_student": string }; Returns: Json
@@ -3879,7 +4064,7 @@ isOneToOne: false
 { Args: { "p_on": string,"p_slot": Omit<Database["public"]['Tables']["lesson_slots"]['Row'], Database["public"]['Tables']["lesson_slots"]['ComputedFields']> }; Returns: string
                            },
 "ccp_coaching_save_agreement_version":
-{ Args: { "p_account": string,"p_agreement": string,"p_attended": boolean,"p_close_previous": string,"p_components": Json,"p_confirmed": boolean,"p_credit_policy": string,"p_currency": string,"p_expected_revision": number,"p_from": string,"p_group": string,"p_late_cancel": boolean,"p_makeup": boolean,"p_model": Database["public"]['Enums']["coaching_agreement_model"],"p_no_show": boolean,"p_note": string,"p_payer_mode": Database["public"]['Enums']["coaching_payer_mode"],"p_period_end": string,"p_period_start": string,"p_request": string,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_series": string,"p_session": string,"p_student": string,"p_teacher_cancel": boolean,"p_timely_cancel": boolean,"p_to": string,"p_workplace": string }; Returns: Json
+{ Args: { "p_account": string,"p_agreement": string,"p_attended": boolean,"p_close_previous": string,"p_components": Json,"p_confirmed": boolean,"p_credit_policy": string,"p_currency": string,"p_expected_revision": number,"p_from": string,"p_group": string,"p_instructor_policy"?: Json,"p_late_cancel": boolean,"p_makeup": boolean,"p_model": Database["public"]['Enums']["coaching_agreement_model"],"p_no_show": boolean,"p_note": string,"p_payer_mode": Database["public"]['Enums']["coaching_payer_mode"],"p_period_end": string,"p_period_start": string,"p_request": string,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_series": string,"p_session": string,"p_student": string,"p_teacher_cancel": boolean,"p_timely_cancel": boolean,"p_to": string,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_save_defaults":
 { Args: { "p_confirmed": boolean,"p_duration_minutes": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_expected_revision": number,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_request": string,"p_scope": string,"p_scope_id": string }; Returns: Json
@@ -3898,6 +4083,12 @@ isOneToOne: false
                            },
 "ccp_coaching_split_series":
 { Args: { "p_confirmed": boolean,"p_cutoff": string,"p_duration": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_expected_revision": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_request": string,"p_retire": boolean,"p_slot": string,"p_time": string }; Returns: Json
+                           },
+"ccp_coaching_stage_invoice_pdf":
+{ Args: { "p_attempt": string,"p_claim": string,"p_pdf_base64": string,"p_pdf_sha256": string,"p_teacher": string }; Returns: Json
+                           },
+"ccp_coaching_threshold_history_fenced":
+{ Args: { "p_session": Omit<Database["public"]['Tables']["teaching_sessions"]['Row'], Database["public"]['Tables']["teaching_sessions"]['ComputedFields']> }; Returns: boolean
                            },
 "ccp_coaching_transfer_package_units":
 { Args: { "p_confirmed": boolean,"p_destination": string,"p_expected_destination": number,"p_expected_source": number,"p_quantity": number,"p_reason": string,"p_request": string,"p_source": string }; Returns: Json
@@ -3922,6 +4113,9 @@ isOneToOne: false
                            },
 "ccp_completed_archived_recovery_calendar":
 { Args: { "p_workplace_id": string }; Returns: Json
+                           },
+"ccp_currency_exponent":
+{ Args: { "p_currency": string }; Returns: number
                            },
 "ccp_effective_capability":
 { Args: { "p_at"?: string,"p_capability_key": string,"p_teacher": string }; Returns: Json
@@ -4209,7 +4403,7 @@ isOneToOne: false
 { Args: { "p_expected_revision": number,"p_purpose": string,"p_request_id": string,"p_scope": string,"p_scope_id": string,"p_study_id": string }; Returns: Json
                            },
 "ccp_workplace_enrollment_end_commit":
-{ Args: { "p_confirmed": boolean,"p_expected_revision": number,"p_reason": string,"p_request_id": string,"p_student_id": string,"p_workplace_id": string }; Returns: Json
+{ Args: { "p_confirmed": boolean,"p_expected_revision": number,"p_group_reviews"?: Json,"p_reason": string,"p_request_id": string,"p_student_id": string,"p_workplace_id": string }; Returns: Json
                            },
 "ccp_workplace_enrollment_end_preview":
 { Args: { "p_student_id": string,"p_workplace_id": string }; Returns: Json
