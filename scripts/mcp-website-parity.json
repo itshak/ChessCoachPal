@@ -653,13 +653,13 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "mcp",
+      "parity": "partial",
       "existingTools": [
         "ccp_session_attendance_list",
         "ccp_session_attendance_set",
         "ccp_session_attendance_bulk_set"
       ],
-      "explanation": "Canonical participant attendance read, revision-checked mark/correct/clear and atomic batch use identical website/MCP domain service and SQL transaction; no attendance rows represent unmarked frozen participants. Family notifications use teacher-approved deduplicated outbox intents.",
+      "explanation": "Canonical participant attendance read, revision-checked mark/correct/clear and atomic batch use identical website/MCP domain service and SQL transaction; no attendance rows represent unmarked frozen participants. Family notifications use teacher-approved deduplicated outbox intents. Successor native observed attendance, exact session revisions and shared schemas are implemented. External cancellation notification and successor behavior verification remain open.",
       "evidenceTest": "e2e/canonical-session-attendance-parity.spec.ts"
     },
     {

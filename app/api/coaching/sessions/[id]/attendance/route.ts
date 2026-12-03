@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
+import {browserApiOrigin} from "@/lib/server/http";
 import {createClient} from "@/lib/supabase/server";
 import {canonicalAttendanceList,canonicalAttendanceSet,
   canonicalAttendanceBulkSet,CanonicalAttendanceError,
@@ -23,6 +24,7 @@ export async function GET(_req:NextRequest,{params}:Context){
  catch(error){return failure(error);}
 }
 export async function PUT(req:NextRequest,{params}:Context){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const auth=await teacher();
  if(!auth)return NextResponse.json({error:"Unauthorized"},{status:401});
  const body=await req.json().catch(()=>null);
@@ -34,6 +36,7 @@ export async function PUT(req:NextRequest,{params}:Context){
  catch(error){return failure(error);}
 }
 export async function POST(req:NextRequest,{params}:Context){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const auth=await teacher();
  if(!auth)return NextResponse.json({error:"Unauthorized"},{status:401});
  const body=await req.json().catch(()=>null);

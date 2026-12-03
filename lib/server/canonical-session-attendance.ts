@@ -1,141 +1,84 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
+import {z} from "zod";
+import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 
 type Db=SupabaseClient;
-const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuid=z.string().uuid(),instant=z.iso.datetime({offset:true});
 const statuses=["present","late","absent","excused","student_cancelled","teacher_cancelled"] as const;
 export type CanonicalAttendanceStatus=(typeof statuses)[number];
-export type CanonicalAttendanceSetInput={
- studentId:string;
- status:CanonicalAttendanceStatus|null;
- note:string;
- noticeAt:string|null;
- cancelReason:string;
- expectedUpdatedAt:string|null;
- idempotencyKey:string;
- notifyFamily:boolean;
- confirmed?:boolean;
- confirmedEmail?:boolean;
+const observationFields={
+ studentId:uuid,status:z.enum(statuses).nullable(),
+ note:z.string().max(5000),noticeAt:instant.nullable(),cancelReason:z.string().max(1000),
+ expectedUpdatedAt:instant.nullable(),
+ actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable(),
+ attendedMinutes:z.number().int().min(0).max(480).nullable(),
+ provider:z.string().max(120).nullable(),privateLocationNote:z.string().max(1000).nullable(),
+ leftEarly:z.boolean().nullable(),
+ deliveryOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]),
+ durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]),
 };
+const rowSchema=z.object(observationFields).strict();
+const requestFields={expectedSessionUpdatedAt:instant,idempotencyKey:uuid,confirmed:z.literal(true)};
+export const canonicalAttendanceSetSchema=z.object({...observationFields,...requestFields}).strict();
+export const canonicalAttendanceBulkSchema=z.object({...requestFields,attendance:z.array(rowSchema.extend({status:z.enum(statuses)})).min(1).max(50)}).strict();
+export type CanonicalAttendanceSetInput=z.input<typeof canonicalAttendanceSetSchema>;
+export type CanonicalAttendanceBulkInput=z.input<typeof canonicalAttendanceBulkSchema>;
 export class CanonicalAttendanceError extends Error{
  constructor(public code:string,public status:number,message:string){super(message);}
 }
-function fail(code:string,status:number,message:string):never{
- throw new CanonicalAttendanceError(code,status,message);
+function fail(code:string,status:number,message:string):never{throw new CanonicalAttendanceError(code,status,message);}
+function mapped(error:unknown):never{
+ if(error instanceof SuccessorCommandError)fail(error.status===403?"NOT_FOUND":error.status===409?"CONFLICT":error.code,error.status===403?404:error.status,error.message);
+ throw error;
 }
 export function validateCanonicalAttendance(input:CanonicalAttendanceSetInput){
- if(!input||!uuid.test(input.studentId)||!uuid.test(input.idempotencyKey)||
-  (input.status!==null&&!statuses.includes(input.status as CanonicalAttendanceStatus))||
-  typeof input.note!=="string"||input.note.length>5000||
-  typeof input.cancelReason!=="string"||input.cancelReason.length>1000||
-  typeof input.notifyFamily!=="boolean"||
-  (input.noticeAt!==null&&(typeof input.noticeAt!=="string"||
-     !Number.isFinite(Date.parse(input.noticeAt))))||
-  (input.expectedUpdatedAt!==null&&(typeof input.expectedUpdatedAt!=="string"||
-     !Number.isFinite(Date.parse(input.expectedUpdatedAt)))))
-  fail("VALIDATION_ERROR",400,"Invalid participant attendance update");
- if(input.status==="student_cancelled"&&input.noticeAt===null)
-  fail("VALIDATION_ERROR",400,"Student cancellation needs notice time");
- if(input.status!=="student_cancelled"&&input.status!=="teacher_cancelled"&&
-   (input.noticeAt!==null||input.cancelReason!==""))
-  fail("VALIDATION_ERROR",400,"Cancellation metadata is only allowed for cancellation");
- if(input.notifyFamily&&(input.status!=="teacher_cancelled"||
-   input.confirmed!==true||input.confirmedEmail!==true))
-  fail("CONFIRMATION_REQUIRED",400,"Explicit teacher and email confirmation is required");
- return input;
+ const parsed=canonicalAttendanceSetSchema.safeParse(input);
+ if(!parsed.success)fail("VALIDATION_ERROR",400,"Review attendance, observation details and session revision");
+ return parsed.data;
 }
 export async function canonicalAttendanceList(db:Db,teacherId:string,sessionId:string){
- if(!uuid.test(sessionId))fail("VALIDATION_ERROR",400,"Invalid session ID");
- const own=await db.from("teaching_sessions").select("id")
-   .eq("id",sessionId).eq("teacher_id",teacherId).maybeSingle();
- if(own.error)fail("DATABASE_ERROR",500,"Unable to verify session ownership");
- if(!own.data)fail("NOT_FOUND",404,"Session not found");
+ if(!uuid.safeParse(sessionId).success)fail("VALIDATION_ERROR",400,"Invalid session ID");
+ const own=async()=>db.from("teaching_sessions").select("id,updated_at").eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
+ const before=await own();
+ if(before.error)fail("DATABASE_ERROR",500,"Unable to verify session ownership");
+ if(!before.data)fail("NOT_FOUND",404,"Session not found");
  const [roster,marked]=await Promise.all([
-  db.from("session_participants").select("student_id")
-   .eq("teacher_id",teacherId).eq("session_id",sessionId),
-  db.from("session_attendance")
-   .select("student_id,status,note,notice_at,cancelled_by,cancel_reason,marked_at,marked_by,updated_at")
-   .eq("teacher_id",teacherId).eq("session_id",sessionId),
+  db.from("session_participants").select("student_id",{count:"exact"}).eq("teacher_id",teacherId).eq("session_id",sessionId).order("student_id").limit(1000),
+  db.from("session_attendance").select("student_id,status,status_origin,note,notice_at,cancelled_by,cancel_reason,marked_at,marked_by,updated_at,actual_delivery_mode,actual_attended_minutes,delivery_provider,private_location_note,left_early,delivery_origin,duration_origin",{count:"exact"})
+   .eq("teacher_id",teacherId).eq("session_id",sessionId).limit(1000),
  ]);
- if(roster.error||marked.error)fail("DATABASE_ERROR",500,"Attendance register unavailable");
+ const after=await own();
+ if(roster.error||marked.error||after.error||!after.data||roster.count!==roster.data?.length||marked.count!==marked.data?.length)
+  fail("DATABASE_ERROR",500,"Attendance register unavailable or incomplete");
+ if(before.data.updated_at!==after.data.updated_at)fail("CONFLICT",409,"Lesson changed while loading attendance");
  const byId=new Map((marked.data??[]).map(x=>[x.student_id,x]));
- return (roster.data??[]).map(x=>({
-  studentId:x.student_id,status:byId.get(x.student_id)?.status??"unmarked",
-  note:byId.get(x.student_id)?.note??"",
-  noticeAt:byId.get(x.student_id)?.notice_at??null,
-  cancelledBy:byId.get(x.student_id)?.cancelled_by??null,
-  cancelReason:byId.get(x.student_id)?.cancel_reason??"",
-  markedAt:byId.get(x.student_id)?.marked_at??null,
-  markedBy:byId.get(x.student_id)?.marked_by??null,
-  updatedAt:byId.get(x.student_id)?.updated_at??null,
- }));
+ return (roster.data??[]).map(x=>{
+  const a=byId.get(x.student_id);
+  return {studentId:x.student_id,sessionUpdatedAt:before.data!.updated_at,status:a?.status??"unmarked",statusOrigin:a?.status_origin??"unknown",
+   note:a?.note??"",noticeAt:a?.notice_at??null,cancelledBy:a?.cancelled_by??null,cancelReason:a?.cancel_reason??"",
+   markedAt:a?.marked_at??null,markedBy:a?.marked_by??null,updatedAt:a?.updated_at??null,
+   actualMode:a?.actual_delivery_mode??null,attendedMinutes:a?.actual_attended_minutes??null,
+   provider:a?.delivery_provider??null,privateLocationNote:a?.private_location_note??null,leftEarly:a?.left_early??null,
+   deliveryOrigin:a?.delivery_origin??"unknown",durationOrigin:a?.duration_origin??"unknown"};
+ });
 }
-export async function canonicalAttendanceSet(
- db:Db,teacherId:string,sessionId:string,input:CanonicalAttendanceSetInput
-){
- void teacherId; // SQL auth.uid and frozen-roster FKs are authoritative.
- if(!uuid.test(sessionId))fail("VALIDATION_ERROR",400,"Invalid session ID");
- validateCanonicalAttendance(input);
- const {data,error}=await db.rpc("ccp_canonical_attendance_mutate",{
-  p_session_id:sessionId,p_student_id:input.studentId,
-  p_status:input.status,p_note:input.note,
-  p_notice_at:input.noticeAt,p_cancel_reason:input.cancelReason,
-  p_expected_updated_at:input.expectedUpdatedAt,
-  p_idempotency_key:input.idempotencyKey,
-  p_notify_family:input.notifyFamily,
- });
- if(error){
-  if(error.message.includes("CANONICAL_ATTENDANCE_NOT_FOUND")||
-     error.code==="42501")fail("NOT_FOUND",404,"Session or frozen participant not found");
-  if(error.message.includes("CANONICAL_ATTENDANCE_REVISION_CONFLICT")||
-     error.message.includes("CANONICAL_ATTENDANCE_REPLAY_CONFLICT")||
-     error.message.includes("CANONICAL_ATTENDANCE_HAS_MAKEUP")||
-     error.code==="23505"||error.code==="23514")
-    fail("CONFLICT",409,"Attendance has changed or is linked to protected teaching history");
-  if(error.message.includes("CANONICAL_ATTENDANCE_INVALID_REQUEST")||
-     error.code==="22023")fail("VALIDATION_ERROR",400,"Invalid attendance decision");
-  fail("DATABASE_ERROR",500,"Unable to update attendance");
- }
- return data;
+export async function canonicalAttendanceSet(db:Db,_teacherId:string,sessionId:string,input:CanonicalAttendanceSetInput){
+ const {expectedSessionUpdatedAt,idempotencyKey,confirmed,...row}=validateCanonicalAttendance(input);
+ try{
+  if(row.status===null){
+   if(row.expectedUpdatedAt===null)fail("VALIDATION_ERROR",400,"Attendance is already unmarked");
+   return await coachingSuccessorCall(db,"attendance.clear",{sessionId,studentId:row.studentId,
+    expectedSessionUpdatedAt,expectedAttendanceUpdatedAt:row.expectedUpdatedAt,idempotencyKey,confirmed});
+  }
+  return await coachingSuccessorCall(db,"lesson.observe",{sessionId,expectedUpdatedAt:expectedSessionUpdatedAt,
+   changes:{},attendance:[row],idempotencyKey,confirmed});
+ }catch(error){mapped(error);}
 }
-
-
-export type CanonicalAttendanceBulkInput={
- idempotencyKey:string;
- attendance:Omit<CanonicalAttendanceSetInput,"idempotencyKey">[];
-};
-export async function canonicalAttendanceBulkSet(
- db:Db,teacherId:string,sessionId:string,input:CanonicalAttendanceBulkInput
-){
- void teacherId;
- if(!uuid.test(sessionId)||!input||!uuid.test(input.idempotencyKey)||
-   !Array.isArray(input.attendance)||input.attendance.length<1||
-   input.attendance.length>50)
-  fail("VALIDATION_ERROR",400,"Invalid canonical attendance batch");
- const seen=new Set<string>();
- const attendance=input.attendance.map(row=>{
-  validateCanonicalAttendance({...row,idempotencyKey:input.idempotencyKey});
-  if(seen.has(row.studentId))fail("VALIDATION_ERROR",400,"Duplicate frozen participant");
-  seen.add(row.studentId);
-  return {
-   studentId:row.studentId,status:row.status,note:row.note,
-   noticeAt:row.noticeAt,cancelReason:row.cancelReason,
-   expectedUpdatedAt:row.expectedUpdatedAt,notifyFamily:row.notifyFamily,
-  };
- });
- const {data,error}=await db.rpc("ccp_canonical_attendance_bulk_mutate",{
-  p_session_id:sessionId,p_rows:attendance,p_idempotency_key:input.idempotencyKey,
- });
- if(error){
-  if(error.message.includes("CANONICAL_ATTENDANCE_BULK_REPLAY_CONFLICT")||
-     error.message.includes("CANONICAL_ATTENDANCE_REVISION_CONFLICT")||
-     error.code==="23505"||error.code==="23514")
-    fail("CONFLICT",409,"One or more participant decisions are stale or protected");
-  if(error.message.includes("CANONICAL_ATTENDANCE_NOT_FOUND")||
-     error.code==="42501")
-    fail("NOT_FOUND",404,"Session or participant not found");
-  if(error.code==="22023"||error.message.includes("CANONICAL_ATTENDANCE_BULK_INVALID"))
-    fail("VALIDATION_ERROR",400,"Invalid attendance batch");
-  fail("DATABASE_ERROR",500,"Unable to record attendance batch");
- }
- return data;
+export async function canonicalAttendanceBulkSet(db:Db,_teacherId:string,sessionId:string,input:CanonicalAttendanceBulkInput){
+ const parsed=canonicalAttendanceBulkSchema.safeParse(input);
+ if(!parsed.success)fail("VALIDATION_ERROR",400,"Review the complete attendance batch and exact session revision");
+ const {expectedSessionUpdatedAt,idempotencyKey,confirmed,attendance}=parsed.data;
+ try{return await coachingSuccessorCall(db,"lesson.observe",{sessionId,expectedUpdatedAt:expectedSessionUpdatedAt,
+  changes:{},attendance,idempotencyKey,confirmed});}
+ catch(error){mapped(error);}
 }

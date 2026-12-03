@@ -575,6 +575,19 @@
     "freeLimit": "Free plan allows {count} active students. Archive one, upgrade to Pro, or export and self-host."
   },
   "calendar": {
+    "actualDelivery": "Actual participation mode",
+    "actualMinutes": "Actual attended minutes (blank = unknown)",
+    "unknownObservation": "Unknown",
+    "leftEarly": "Left early",
+    "attendanceNoEmail": "Recording attendance does not send family email.",
+    "deliveryMode": {
+      "unknown": "Unknown",
+      "in_person": "In person",
+      "video": "Video",
+      "telephone": "Telephone",
+      "mixed": "Mixed",
+      "other": "Other"
+    },
     "title": "Calendar",
     "upcoming": "Upcoming lessons",
     "today": "Today",

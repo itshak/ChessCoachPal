@@ -575,6 +575,19 @@
     "freeLimit": "התוכנית החינמית מאפשרת עד {count} תלמידים פעילים. אפשר להעביר תלמיד לארכיון, לשדרג ל-Pro או לייצא ולאחסן עצמאית."
   },
   "calendar": {
+    "actualDelivery": "אופן ההשתתפות בפועל",
+    "actualMinutes": "דקות השתתפות בפועל (ריק = לא ידוע)",
+    "unknownObservation": "לא ידוע",
+    "leftEarly": "עזב מוקדם",
+    "attendanceNoEmail": "רישום נוכחות אינו שולח הודעה למשפחה.",
+    "deliveryMode": {
+      "unknown": "לא ידוע",
+      "in_person": "פנים אל פנים",
+      "video": "וידאו",
+      "telephone": "טלפון",
+      "mixed": "משולב",
+      "other": "אחר"
+    },
     "title": "יומן",
     "upcoming": "שיעורים קרובים",
     "today": "היום",

@@ -198,7 +198,7 @@ import {sessionNotesList,sessionNoteSave,SessionNoteError,
  type SaveSessionNoteInput} from "@/lib/server/canonical-session-notes";
 
 import {canonicalAttendanceList,canonicalAttendanceSet,canonicalAttendanceBulkSet,
- CanonicalAttendanceError,type CanonicalAttendanceSetInput,
+ CanonicalAttendanceError,canonicalAttendanceSetSchema,canonicalAttendanceBulkSchema,type CanonicalAttendanceSetInput,
  type CanonicalAttendanceBulkInput} from "@/lib/server/canonical-session-attendance";
 import {commitProfessionalOccurrenceMove,previewProfessionalOccurrenceMove,ProfessionalOccurrenceMoveError,
  occurrenceMoveCommitSchema,occurrenceMovePreviewSchema} from "@/lib/server/professional-occurrence-move";
@@ -964,36 +964,14 @@ const catalogue = [
   },
   {
     name:"ccp_session_attendance_set",
-    description:"Confirmed canonical per-student attendance mark, correction or clear. Owner-scoped frozen roster, expected revision and idempotency key are mandatory; family notification requires separately confirmed consent.",
-    schema:z.object({sessionId:uuid,studentId:uuid,
-      status:z.enum(["present","late","absent","excused","student_cancelled","teacher_cancelled"]).nullable(),
-      note:z.string().max(5000).default(""),
-      noticeAt:z.string().datetime({offset:true}).nullable(),
-      cancelReason:z.string().max(1000).default(""),
-      expectedUpdatedAt:z.string().datetime({offset:true}).nullable(),
-      idempotencyKey:uuid,notifyFamily:z.boolean().default(false),
-      confirmedEmail:z.literal(true).optional(),confirmed:z.literal(true),
-    }).strict().refine(x=>!x.notifyFamily||
-      (x.status==="teacher_cancelled"&&x.confirmedEmail===true),
-      "Family email requires explicit confirmation"),
+    description:"Confirm one exact participant observation or clear. Read the register first for sessionUpdatedAt and attendance updatedAt. Provide explicit actual delivery, duration and provenance; unknown facts remain unknown. No implicit family email.",
+    schema:canonicalAttendanceSetSchema.extend({sessionId:uuid}).strict(),
     scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_session_attendance_bulk_set",
-    description:"Commit 1-50 canonical participant attendance changes atomically. Any stale row rolls back the entire group and all notifications and replay receipts.",
-    schema:z.object({sessionId:uuid,idempotencyKey:uuid,
-      attendance:z.array(z.object({studentId:uuid,
-        status:z.enum(["present","late","absent","excused","student_cancelled","teacher_cancelled"]).nullable(),
-        note:z.string().max(5000).default(""),
-        noticeAt:z.string().datetime({offset:true}).nullable(),
-        cancelReason:z.string().max(1000).default(""),
-        expectedUpdatedAt:z.string().datetime({offset:true}).nullable(),
-        notifyFamily:z.boolean().default(false),
-        confirmedEmail:z.literal(true).optional(),confirmed:z.literal(true),
-      }).strict()).min(1).max(50),confirmed:z.literal(true),
-    }).strict().refine(x=>x.attendance.every(r=>!r.notifyFamily||
-      (r.status==="teacher_cancelled"&&r.confirmedEmail===true)),
-      "Every family email requires explicit confirmation"),
+    description:"Confirm an atomic 1–50 participant observation batch with the reviewed session and individual attendance revisions. Any stale row rolls back the entire batch. No implicit family email.",
+    schema:canonicalAttendanceBulkSchema.extend({sessionId:uuid}).strict(),
     scope:"coach:write",readOnly:false,
   },
   {
@@ -2718,12 +2696,12 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await canonicalAttendanceList(db,teacherId,a.sessionId)};
       }
       case "ccp_session_attendance_set": {
-        const a=args as CanonicalAttendanceSetInput&{sessionId:string};
-        return {data:await canonicalAttendanceSet(db,teacherId,a.sessionId,a)};
+        const {sessionId,...a}=args as CanonicalAttendanceSetInput&{sessionId:string};
+        return {data:await canonicalAttendanceSet(db,teacherId,sessionId,a)};
       }
       case "ccp_session_attendance_bulk_set": {
-        const a=args as CanonicalAttendanceBulkInput&{sessionId:string};
-        return {data:await canonicalAttendanceBulkSet(db,teacherId,a.sessionId,a)};
+        const {sessionId,...a}=args as CanonicalAttendanceBulkInput&{sessionId:string};
+        return {data:await canonicalAttendanceBulkSet(db,teacherId,sessionId,a)};
       }
       case "ccp_canonical_makeup_credits_list": {
         return {data:{credits:await canonicalMakeupCreditsList(db,teacherId)}};
