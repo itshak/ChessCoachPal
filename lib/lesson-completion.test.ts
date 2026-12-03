@@ -27,7 +27,7 @@ describe("explicit frozen-roster session completion contract",()=>{
   expect(lessonCompletionSchema.safeParse({...values,expectedUpdatedAt:null}).success).toBe(false);
  });
  it("requires a revisioned atomic batch with unique student IDs",()=>{
-  const input={sessionId:a,idempotencyKey:b,attendance:[
+  const input={sessionId:a,expectedUpdatedAt:revision,confirmed:true,idempotencyKey:b,attendance:[
    {...values.attendance[0],expectedUpdatedAt:null},
   ]};
   expect(attendanceBulkRecordSchema.safeParse(input).success).toBe(true);

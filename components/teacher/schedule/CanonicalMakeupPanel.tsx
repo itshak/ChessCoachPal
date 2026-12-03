@@ -1,6 +1,6 @@
 "use client";
 
-import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState} from "react";
@@ -8,7 +8,7 @@ import {useTranslations,useLocale} from "next-intl";
 import {useRouter} from "next/navigation";
 import {useToast} from "@/components/ui/toast";
 import type {CanonicalMakeupCredit} from "@/lib/server/canonical-makeup-service";
-import {formatLessonDate} from "@/lib/schedule";
+import {formatLessonDate,zonedTimeToUtc} from "@/lib/schedule";
 
 type Workplace={id:string;name:string;localToday:string};
 const field="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm";
@@ -20,16 +20,13 @@ export function CanonicalMakeupPanel({
   const toUserError=useLocalizedApiError();
  const [selected,setSelected]=useState<CanonicalMakeupCredit|null>(null);
  const [date,setDate]=useState(personalToday);
- const [dateEdited,setDateEdited]=useState(false);
  const [time,setTime]=useState("16:00");
- const [workplaceId,setWorkplaceId]=useState("");
  const [homeVisit,setHomeVisit]=useState(false);
  const [requestId,setRequestId]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  function choose(credit:CanonicalMakeupCredit){
   const venue=workplaces.find(w=>w.id===credit.workplaceId)??workplaces.find(w=>w.id===selectedWorkplaceId);
-  setSelected(credit);setDate(venue?.localToday??personalToday);setDateEdited(false);setTime("16:00");
-  setWorkplaceId(venue?.id??"");setHomeVisit(false);setRequestId(null);
+  setSelected(credit);setDate(venue?.localToday??personalToday);setTime("16:00");setHomeVisit(false);setRequestId(null);
  }
  async function save(){
   if(!selected)return;
@@ -38,13 +35,15 @@ export function CanonicalMakeupPanel({
   const idempotencyKey=requestId??crypto.randomUUID();
   setRequestId(idempotencyKey);
   try{
-   const res=await fetch("/api/coaching/calendar/private-sessions",{
+   const res=await fetch("/api/coaching/makeup.create",{
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({
-     studentId:selected.studentId,workplaceId:workplaceId||null,
-     makeupForSessionId:selected.sourceSessionId,
-     date,time,durationMinutes:selected.durationMinutes,
-     isHomeVisit:homeVisit,idempotencyKey,
+     studentId:selected.studentId,sourceSessionId:selected.sourceSessionId,
+     expectedSourceRevision:selected.sourceRevision,expectedAttendanceRevision:selected.attendanceRevision,
+     startsAt:zonedTimeToUtc(date,time,selected.sourceTimezone,"reject").toISOString(),
+     durationResolution:"specified",durationMinutes:selected.durationMinutes,
+     location:homeVisit?{kind:"student_home",delivery_mode:"in_person",label:null,address:null,remote_platform:null,meeting_url:null}:null,
+     idempotencyKey,confirmed:true,
     }),
    });
    const result=await res.json().catch(()=>({}));
@@ -82,20 +81,13 @@ export function CanonicalMakeupPanel({
    <div className="grid sm:grid-cols-2 gap-3">
     <label className="text-sm">{t("date")}
      <ArkInput type="date" className={field} value={date}
-      onChange={e=>{setDate(e.target.value);setDateEdited(true);setRequestId(null)}}/>
+      onChange={e=>{setDate(e.target.value);setRequestId(null)}}/>
     </label>
     <label className="text-sm">{t("localTime")}
      <ArkInput type="time" className={field} value={time}
       onChange={e=>{setTime(e.target.value);setRequestId(null)}}/>
     </label>
-    <label className="text-sm">{t("teachingWorkplace")}
-     <ArkSelect className={field} value={workplaceId}
-      onChange={e=>{const id=e.target.value;setWorkplaceId(id);setRequestId(null);
-       if(!dateEdited)setDate(workplaces.find(w=>w.id===id)?.localToday??personalToday);}}>
-      <option value="">{t("personal")}</option>
-      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
-     </ArkSelect>
-    </label>
+    <div className="text-sm">{t("teachingWorkplace")}: {workplaces.find(w=>w.id===selected.workplaceId)?.name??selected.sourceTimezone}</div>
     <label className="flex gap-2 items-center text-sm">
      <ArkInput type="checkbox" checked={homeVisit}
       onChange={e=>{setHomeVisit(e.target.checked);setRequestId(null)}}/>

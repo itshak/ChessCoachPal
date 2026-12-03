@@ -115,7 +115,7 @@ const calls = z.discriminatedUnion("action", [
     title: z.string().trim().min(1).max(160),
     startsAt: z.string().datetime({ offset: true }),
     durationMinutes: z.number().int().min(15).max(480),
-    lessonNote: z.string().max(10000).default(""), requestId: uuid,
+    lessonNote: z.string().max(10000).default(""), requestId: uuid,confirmed:z.literal(true),
   }).refine(v => Boolean(v.groupId) !== Boolean(v.studentId), {
     message: "Provide exactly one of groupId or studentId",
   }),
@@ -123,15 +123,10 @@ const calls = z.discriminatedUnion("action", [
     studentIds:z.array(uuid).min(2).max(50),title:z.string().trim().min(1).max(160),
     startsAt:z.string().datetime({offset:true}),
     durationMinutes:z.number().int().min(15).max(480),
-    lessonNote:z.string().max(10000).default(""),requestId:uuid,
+    lessonNote:z.string().max(10000).default(""),requestId:uuid,confirmed:z.literal(true),
   }),
-  z.object({ action: z.literal("sessions.update"), sessionId: uuid,
-    title: z.string().trim().min(1).max(160).optional(),
-    startsAt: z.string().datetime({ offset: true }).optional(),
-    durationMinutes: z.number().int().min(15).max(480).optional(),
-    lessonNote: z.string().max(10000).optional(),
-    status: z.enum(["scheduled", "cancelled"]).optional(),
-  }),
+  z.object({action:z.literal("sessions.update"),sessionId:uuid,title:z.string().trim().min(1).max(160).optional(),
+   lessonNote:z.string().max(10000).optional(),expectedUpdatedAt:z.iso.datetime({offset:true}),requestId:uuid,confirmed:z.literal(true)}).strict(),
   lessonCompletionSchema.safeExtend({action:z.literal("sessions.complete")}),
   z.object({ action: z.literal("sessions.participants"), sessionId: uuid }),
   z.object({ action: z.literal("attendance.list"), sessionId: uuid }),
@@ -164,7 +159,8 @@ const calls = z.discriminatedUnion("action", [
     note: z.string().max(5000).default(""),
     noticeAt: z.string().datetime({offset:true}).optional(),
     cancelReason: z.string().max(1000).optional(),
-  }),
+    expectedUpdatedAt:z.iso.datetime({offset:true}).nullable(),expectedSessionUpdatedAt:z.iso.datetime({offset:true}),requestId:uuid,confirmed:z.literal(true),
+  }).strict(),
 ]);
 
 const toolNames = [

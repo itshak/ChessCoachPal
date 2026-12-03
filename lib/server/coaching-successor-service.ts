@@ -24,7 +24,7 @@ const role=z.enum(["coach_earning","participant_charge"]);
 const method=z.enum(["cash","bank_transfer","card","wallet","other"]);
 const origin=z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]);
 const basis=z.enum(["instructor_actual","participant_actual","contracted_duration"]);
-const location=z.object({
+export const coachingLocationSchema=z.object({
  kind:z.enum(["physical_venue","student_home","coach_home","online","telephone","other","unspecified"]),
  delivery_mode:z.enum(["in_person","video","telephone","hybrid","other","unspecified"]),
  label:z.string().trim().min(1).max(160).nullable(),
@@ -32,6 +32,7 @@ const location=z.object({
  remote_platform:z.string().trim().min(1).max(120).nullable(),
  meeting_url:z.url().max(2048).refine(v=>v.startsWith("https://")).nullable(),
 }).strict();
+const location=coachingLocationSchema;
 const durationResolution=z.enum(["inherit","specified","unspecified"]);
 const duration=z.number().int().min(15).max(480).nullable();
 const defaults={location:location.nullable(),durationResolution,durationMinutes:duration};
@@ -40,7 +41,7 @@ const coverage={sessionId:id,studentId:id,packageId:nullableId,periodObligationI
 const period={versionId:id,studentId:nullableId,groupId:nullableId,periodStart:day,periodEnd:day};
 const status=z.enum(["present","late","absent","excused","student_cancelled","teacher_cancelled"]);
 const attendance=z.object({
- studentId:id,expectedUpdatedAt:instant.nullable(),status,note:z.string().max(10000),
+ studentId:id,expectedUpdatedAt:instant.nullable(),status,note:z.string().max(5000),
  noticeAt:instant.nullable().optional(),cancelReason:z.string().max(1000).optional(),
  actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
  attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
@@ -51,7 +52,7 @@ const attendanceList=z.array(attendance).max(50).refine(v=>new Set(v.map(x=>x.st
 const observations=z.object({
  title:z.string().trim().min(1).max(160).optional(),lessonNote:z.string().max(10000).optional(),
  status:z.enum(["completed","cancelled"]).optional(),actualStart:instant.nullable().optional(),actualStartOrigin:origin.optional(),
- actualDuration:z.number().int().min(0).max(480).nullable().optional(),actualDurationOrigin:origin.optional(),
+ actualDuration:z.number().int().min(1).max(480).nullable().optional(),actualDurationOrigin:origin.optional(),
  actualLocation:location.nullable().optional(),actualLocationOrigin:origin.optional(),
 }).strict().refine(v=>["Start","Duration","Location"].every(k=>Object.hasOwn(v,"actual"+k)===Object.hasOwn(v,"actual"+k+"Origin")),"Observed value requires provenance");
 const component=z.object({
@@ -113,7 +114,7 @@ const cancel={noShow:f("p_no_show",cancellations.noShow),timelyCancel:f("p_timel
 export const successorCommands={
  "context.preview":command("ccp_coaching_preview_context",true,{...who,slotId:f("p_slot",nullableId),on:f("p_on",day),...durDefault}),
  "defaults.save":command("ccp_coaching_save_defaults",false,{scope:f("p_scope",z.enum(["workplace","group","student","student_workplace"])),scopeId:f("p_scope_id",id),expectedRevision:f("p_expected_revision",rev),...durDefault,...req}),
- "session.create":command("ccp_coaching_create_session",false,{...who,adHocStudents:f("p_ad_hoc",roster.nullable()),startsAt:f("p_start",instant),title:f("p_title",z.string().trim().min(1).max(160)),...dur,...req}),
+ "session.create":command("ccp_coaching_create_session",false,{...who,adHocStudents:f("p_ad_hoc",roster.nullable()),startsAt:f("p_start",instant),title:f("p_title",z.string().trim().min(1).max(160)),lessonNote:f("p_lesson_note",z.string().max(10000).default("")),...dur,...req}),
  "lesson.observe":command("ccp_coaching_commit_lesson_observations",false,{...sess,...updated,changes:f("p_changes",observations),attendance:f("p_attendance",attendanceList),...req}),
  "roster.correct":command("ccp_coaching_correct_roster",false,{...sess,studentIds:f("p_student_ids",ids.refine(v=>v.length>=1&&v.length<=100,"Roster size must be 1–100")),...updated,idempotencyKey:req.idempotencyKey,reason:f("p_reason",reason),confirmed:f("p_approved",z.literal(true))}),
  "attendance.clear":command("ccp_coaching_clear_attendance",false,{...sess,...oneStudent,expectedSessionUpdatedAt:f("p_expected_session_revision",instant),expectedAttendanceUpdatedAt:f("p_expected_attendance_revision",instant),...req}),
@@ -195,6 +196,8 @@ export async function coachingSuccessorCall(db:SupabaseClient,operation:unknown,
  const {data,error}=await db.rpc(spec.rpc,spec.encode(parsed.data));
  if(error){
   const sqlState=error.code??"";
+  if(sqlState==="23514"&&error.message==="STUDENT_REACTIVATION_OR_SELECTION_REQUIRED")
+   throw new SuccessorCommandError("ARCHIVED_STUDENT_CONFIRMATION_REQUIRED",409,"Review the exact archived learner or choose another active student.");
   const status=sqlState==="42501"?403:sqlState.startsWith("22")?400:sqlState.startsWith("23")?409:503;
   throw new SuccessorCommandError(status===503?"SUCCESSOR_UNAVAILABLE":sqlState,status,safeMessages[sqlState]??"Coaching operation unavailable.");
  }

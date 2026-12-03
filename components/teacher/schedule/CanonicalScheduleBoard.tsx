@@ -76,7 +76,7 @@ export function CanonicalScheduleBoard({
  const [moveDate,setMoveDate]=useState(today);
  const [moveTime,setMoveTime]=useState("16:00");
  const [moveDuration,setMoveDuration]=useState(60);
- const [moveHomeVisit,setMoveHomeVisit]=useState(false);
+ const [moveReason,setMoveReason]=useState("");
  const [bulkDecision,setBulkDecision]=useState<"present"|"absent"|"teacher_cancelled">("present");
  const [register,setRegister]=useState<AttendanceRow[]>([]);
  const [notes,setNotes]=useState<NoteRow[]>([]);
@@ -87,7 +87,7 @@ export function CanonicalScheduleBoard({
  const [noticeAt,setNoticeAt]=useState("");
  const [actualMode,setActualMode]=useState("unknown");
  const [attendedMinutes,setAttendedMinutes]=useState("");
- const [leftEarly,setLeftEarly]=useState(false);
+ const [leftEarly,setLeftEarly]=useState<boolean|null>(null);
  const [body,setBody]=useState("");
  const [privateBody,setPrivateBody]=useState("");
  const [shareWithContacts,setShareWithContacts]=useState(false);
@@ -191,7 +191,7 @@ export function CanonicalScheduleBoard({
   setNoticeAt(item?.noticeAt??"");
   setActualMode(item?.actualMode??"unknown");
   setAttendedMinutes(item?.attendedMinutes==null?"":String(item.attendedMinutes));
-  setLeftEarly(item?.leftEarly===true);
+  setLeftEarly(item?.leftEarly??null);
  }
  function loadNote(studentId:string,rows:NoteRow[]){
   const item=rows.find(x=>x.student_id===studentId);
@@ -223,7 +223,7 @@ export function CanonicalScheduleBoard({
     setMoveTime(new Intl.DateTimeFormat("en-GB",{timeZone:zone,
       hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(session.starts_at)));
     setMoveDuration(session.duration_minutes);
-    setMoveHomeVisit(session.is_home_visit);
+    setMoveReason("");
     return;
    }
    const first=session.participants[0]?.studentId??"";
@@ -256,11 +256,11 @@ export function CanonicalScheduleBoard({
       idempotencyKey:crypto.randomUUID(),confirmed:true,
       actualMode:draftStatus==="present"||draftStatus==="late"?actualMode:null,
       attendedMinutes:draftStatus==="present"||draftStatus==="late"?(attendedMinutes===""?null:Number(attendedMinutes)):0,
-      provider:draftStatus==="present"||draftStatus==="late"?chosen.provider:null,
+      provider:(draftStatus==="present"||draftStatus==="late")&&actualMode===chosen.actualMode?chosen.provider:null,
       privateLocationNote:draftStatus==="present"||draftStatus==="late"?chosen.privateLocationNote:null,
       leftEarly:draftStatus==="present"||draftStatus==="late"?leftEarly:null,
-      deliveryOrigin:draftStatus==="present"||draftStatus==="late"?actualMode==="unknown"?"unknown":"teacher_observed":"unknown",
-      durationOrigin:draftStatus==="present"||draftStatus==="late"?attendedMinutes===""?"unknown":"teacher_observed":"unknown",
+      deliveryOrigin:draftStatus==="present"||draftStatus==="late"?actualMode==="unknown"?"unknown":actualMode===chosen.actualMode&&chosen.deliveryOrigin!=="unknown"?chosen.deliveryOrigin:"teacher_observed":"unknown",
+      durationOrigin:draftStatus==="present"||draftStatus==="late"?attendedMinutes===""?"unknown":Number(attendedMinutes)===chosen.attendedMinutes&&chosen.durationOrigin!=="unknown"?chosen.durationOrigin:"teacher_observed":"unknown",
      }),
     }));
    const fresh=await jsonResponse(await fetch(
@@ -298,7 +298,7 @@ export function CanonicalScheduleBoard({
  }
 
  async function saveSchedule(){
-  if(!open)return;
+  if(!open||moveReason.trim().length<8)return;
   let startsAt:string;
   try{
    startsAt=zonedTimeToUtc(moveDate,moveTime,open.local_timezone||workplaceTimezones[open.workplace_id]||timezone,"reject").toISOString();
@@ -306,10 +306,13 @@ export function CanonicalScheduleBoard({
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/lifecycle",{
-    method:"PATCH",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({startsAt,durationMinutes:moveDuration,
-      isHomeVisit:moveHomeVisit,
+   await jsonResponse(await fetch("/api/coaching/session.reschedule",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({sessionId:open.id,newStart:startsAt,
+      reviewedLocalStart:moveDate+"T"+moveTime+":00",
+      reviewedOffsetMinutes:(Date.parse(moveDate+"T"+moveTime+":00Z")-Date.parse(startsAt))/60000,
+      durationResolution:"specified",durationMinutes:moveDuration,location:open.planned_location??null,
+      reason:moveReason.trim(),confirmed:true,
       expectedUpdatedAt:open.updated_at,idempotencyKey:crypto.randomUUID()}),
    }));
    if(selectionSequence===readSequence.current)closeDetail();showToast(t("rescheduled"));router.refresh();
@@ -322,10 +325,13 @@ export function CanonicalScheduleBoard({
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/lifecycle",{
-    method:"PATCH",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({status:"cancelled",
-      expectedUpdatedAt:open.updated_at,idempotencyKey:crypto.randomUUID()}),
+   const rows=await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{cache:"no-store"})) as AttendanceRow[];
+   if(!rows.length||rows.some(row=>row.status!=="unmarked"))throw Error(t("cancelRequiresRosterReview"));
+   await jsonResponse(await fetch("/api/coaching/lesson.observe",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({sessionId:open.id,expectedUpdatedAt:rows[0].sessionUpdatedAt,
+     changes:{status:"cancelled"},attendance:rows.map(row=>({studentId:row.studentId,status:"teacher_cancelled",note:"",expectedUpdatedAt:null})),
+     idempotencyKey:crypto.randomUUID(),confirmed:true}),
    }));
    if(selectionSequence===readSequence.current)closeDetail();showToast(t("sessionCancelled"));router.refresh();
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
@@ -349,8 +355,8 @@ export function CanonicalScheduleBoard({
       attendedMinutes:bulkDecision==="present"&&(row.status==="present"||row.status==="late")?row.attendedMinutes:bulkDecision==="present"?null:0,
       provider:bulkDecision==="present"?row.provider:null,privateLocationNote:bulkDecision==="present"?row.privateLocationNote:null,
       leftEarly:bulkDecision==="present"?row.leftEarly:null,
-      deliveryOrigin:bulkDecision==="present"&&row.actualMode&&row.actualMode!=="unknown"?"teacher_observed":"unknown",
-      durationOrigin:bulkDecision==="present"&&(row.status==="present"||row.status==="late")&&row.attendedMinutes!==null?"teacher_observed":"unknown",
+      deliveryOrigin:bulkDecision==="present"&&row.actualMode&&row.actualMode!=="unknown"?row.deliveryOrigin:"unknown",
+      durationOrigin:bulkDecision==="present"&&(row.status==="present"||row.status==="late")&&row.attendedMinutes!==null?row.durationOrigin:"unknown",
      })),
     }),
    }));
@@ -369,8 +375,9 @@ export function CanonicalScheduleBoard({
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({
      studentId:addStudent,workplaceId:addWorkplace||null,
-     date:addDate,time:addTime,durationMinutes:addDuration,
-     isHomeVisit:addHomeVisit,idempotencyKey:crypto.randomUUID(),
+     date:addDate,time:addTime,durationResolution:"specified",durationMinutes:addDuration,
+     location:addHomeVisit?{kind:"student_home",delivery_mode:"in_person",label:null,address:null,remote_platform:null,meeting_url:null}:null,
+     confirmed:true,idempotencyKey:crypto.randomUUID(),
     }),
    }));
    setAddOpen(false);showToast(t("privateSessionScheduled"));
@@ -554,9 +561,9 @@ export function CanonicalScheduleBoard({
      <label className="block text-sm">{t("actualDelivery")}<ArkSelect className={field} value={actualMode} onChange={e=>setActualMode(e.target.value)}>
       {(["unknown","in_person","video","telephone","mixed","other"] as const).map(mode=><option key={mode} value={mode}>{t(`deliveryMode.${mode}` as const)}</option>)}
      </ArkSelect></label>
-     <label className="block text-sm">{t("actualMinutes")}<ArkInput className={field} type="number" min="0" max="480" step="1" value={attendedMinutes}
+     <label className="block text-sm">{t("actualMinutes")}<ArkInput className={field} type="number" min="1" max="480" step="1" value={attendedMinutes}
       placeholder={t("unknownObservation")} onChange={e=>setAttendedMinutes(e.target.value)}/></label>
-     <label className="flex items-center gap-2 text-sm"><ArkInput type="checkbox" checked={leftEarly} onChange={e=>setLeftEarly(e.target.checked)}/>{t("leftEarly")}</label>
+     <label className="block text-sm">{t("leftEarly")}<ArkSelect className={field} value={leftEarly===null?"unknown":leftEarly?"yes":"no"} onChange={e=>setLeftEarly(e.target.value==="unknown"?null:e.target.value==="yes")}><option value="unknown">{t("unknownObservation")}</option><option value="yes">{t("observedYes")}</option><option value="no">{t("observedNo")}</option></ArkSelect></label>
     </div>}
     {draftStatus==="teacher_cancelled"&&<p className="text-xs text-muted">{t("attendanceNoEmail")}</p>}
     <ArkButton disabled={busy} onClick={saveAttendance}
@@ -616,13 +623,9 @@ export function CanonicalScheduleBoard({
       <ArkInput type="number" className={field} min={15} max={480}
        value={moveDuration} onChange={e=>setMoveDuration(Number(e.target.value))}/></label>
     </div>
-    <label className="flex items-center gap-2 text-sm">
-     <ArkInput type="checkbox" checked={moveHomeVisit}
-      onChange={e=>setMoveHomeVisit(e.target.checked)}/>
-     {t("homeVisit")}
-    </label>
+    <label className="block text-sm">{t("rescheduleReason")}<ArkTextarea className={field} minLength={8} maxLength={1000} value={moveReason} onChange={e=>setMoveReason(e.target.value)}/></label>
     <div className="flex flex-wrap gap-3">
-     <ArkButton disabled={busy||open.status!=="scheduled"} onClick={saveSchedule}
+     <ArkButton disabled={busy||open.status!=="scheduled"||moveReason.trim().length<8} onClick={saveSchedule}
       className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
       {t("saveSessionChanges")}
      </ArkButton>

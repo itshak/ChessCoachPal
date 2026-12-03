@@ -12,21 +12,21 @@ import {RecordDialog} from "@/components/ui/record-dialog";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {Button} from "@/components/ui/button";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
-import { workplaceLocalToUtc, utcToWorkplaceLocal } from "@/lib/coaching-time";
+import { workplaceLocalToUtc } from "@/lib/coaching-time";
 import {WorkplaceMembershipEndPanel} from "@/components/teacher/WorkplaceMembershipEndPanel";
 
 type Workplace = { id: string; name: string; timezone: string; currency: string; locale: string; policy: Record<string, unknown>; updated_at:string; cancellation_window_hours:number|null };
 type Student = { id: string; name: string; level: string | null; updated_at:string };
 type Group = { id: string; name: string; workplace_id: string; updated_at:string };
 type Session = {
-  id: string; title: string; starts_at: string; duration_minutes: number;
+  id: string; title: string; starts_at: string; duration_minutes: number; updated_at: string;
   workplace_id: string; group_id: string | null; student_id: string | null;
   lesson_note: string; studentArchived?:boolean|null; status: "scheduled" | "completed" | "cancelled";
 };
 type Roster = { student_id: string; students: { name: string } | { name: string }[] };
 type Attendance = {
   student_id: string; status: "unmarked" | "present" | "absent" | "late" | "excused";
-  note: string;
+  note: string; updated_at:string|null;session_updated_at:string;
 };
 type RosterPreview = {
   sessionId:string;updatedAt:string;studentIds:string[];
@@ -123,10 +123,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const [sessionQuery,setSessionQuery]=useState("");
   const historyText=useTranslations("lessonHistory");
   const [editSessionTitle, setEditSessionTitle] = useState("");
-  const [editStart, setEditStart] = useState("");
-  const [editDuration, setEditDuration] = useState(60);
   const [editSessionNote, setEditSessionNote] = useState("");
-  const [editStatus, setEditStatus] = useState<Session["status"]>("scheduled");
   const requestRef = useRef<{ signature: string; id: string } | null>(null);
   const [roster, setRoster] = useState<Roster[]>([]);
   const [rosterSessionId, setRosterSessionId] = useState("");
@@ -365,7 +362,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
     }
     await perform(async () => {
       const created = await operation<Session>(mode==="ad_hoc"?"sessions.createAdHoc":"sessions.create",
-        { ...payload, requestId: requestRef.current!.id });
+        { ...payload, requestId: requestRef.current!.id,confirmed:true });
       requestRef.current = null;
       setSelectedSessionId(created.id);
       setTitle(""); setLessonNote(""); setStart(""); setAdHocIds([]);
@@ -374,16 +371,12 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
 
   async function updateSession(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const current = sessions.find(s => s.id === selectedSessionId);
-    const zone = workplaces.find(w => w.id === current?.workplace_id)?.timezone ?? "UTC";
-    let startsAt: string;
-    try { startsAt = workplaceLocalToUtc(editStart, zone); }
-    catch (e) { setError(toUserError(e,t("invalidLessonTime"))); return; }
+    const current=sessions.find(s=>s.id===selectedSessionId);
+    if(!current)return;
     await perform(() => operation("sessions.update", {
-      sessionId: selectedSessionId, title: editSessionTitle.trim(), startsAt,
-      durationMinutes: editDuration, lessonNote: editSessionNote,
-      ...(editStatus==="completed"?{}:{status:editStatus}),
-    }), t("sessionChangesSaved"));
+      sessionId:current.id,title:editSessionTitle.trim(),lessonNote:editSessionNote,
+      expectedUpdatedAt:current.updated_at,requestId:crypto.randomUUID(),confirmed:true,
+    }),t("sessionChangesSaved"));
   }
 
   async function correctHistoricalRoster(e:FormEvent<HTMLFormElement>){
@@ -429,9 +422,11 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   }
 
   async function record(student: string, status: AttendanceStatus, note: string) {
+    const reviewed=attendance.find(a=>a.student_id===student);
+    if(!reviewed||rosterSessionId!==selectedSessionId)return;
     await perform(async () => {
       await operation("attendance.record", {
-        sessionId: selectedSessionId, studentId: student, status, note,
+        sessionId: selectedSessionId, studentId: student, status, note,expectedUpdatedAt:reviewed.updated_at,expectedSessionUpdatedAt:reviewed.session_updated_at,requestId:crypto.randomUUID(),confirmed:true,
       });
       setAttendance(await operation<Attendance[]>("attendance.list", { sessionId: selectedSessionId }));
     }, t("attendanceSavedNotice"));
@@ -476,9 +471,6 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   useEffect(() => {
     if (!session) return;
     setEditSessionTitle(session.title); setEditSessionNote(session.lesson_note);
-    setEditDuration(session.duration_minutes); setEditStatus(session.status);
-    const zone = workplaces.find(w => w.id === session.workplace_id)?.timezone ?? "UTC";
-    setEditStart(utcToWorkplaceLocal(session.starts_at, zone));
   }, [session, workplaces]);
 
   return (
@@ -779,22 +771,10 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             <label className="block text-sm">{t("editSessionTitle")}
               <ArkInput className={field} value={editSessionTitle} onChange={e => setEditSessionTitle(e.target.value)} required maxLength={160} />
             </label>
-            <label className="block text-sm">{t("rescheduleLocal")}
-              <ArkInput className={field} type="datetime-local" value={editStart} onChange={e => setEditStart(e.target.value)} required />
-            </label>
-            <label className="block text-sm">{t("editDuration")}
-              <ArkInput className={field} type="number" min={15} max={480} value={editDuration} onChange={e => setEditDuration(Number(e.target.value))} required />
-            </label>
             <label className="block text-sm">{t("sharedNote")}
               <ArkTextarea className={field} value={editSessionNote} onChange={e => setEditSessionNote(e.target.value)} maxLength={10000} rows={3} />
             </label>
-            <label className="block text-sm">{t("sessionStatus")}
-              <ArkSelect className={field} value={editStatus} onChange={e => setEditStatus(e.target.value as Session["status"])}>
-                <option value="scheduled">{t("scheduled")}</option>
-                {editStatus==="completed"&&<option value="completed" disabled>{t("completedRecorded")}</option>}
-                <option value="cancelled">{t("cancelled")}</option>
-              </ArkSelect>
-            </label>
+            <Link href="/schedule" className="text-primary underline text-sm">{t("rescheduleLocal")}</Link>
             <p className="text-xs text-muted">{t("finishHint")}</p>
             <ArkButton className={button} disabled={busy}>{t("saveSession")}</ArkButton>
           </form>}

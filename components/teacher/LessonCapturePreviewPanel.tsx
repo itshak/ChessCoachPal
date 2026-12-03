@@ -268,7 +268,7 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
             {studentIds:payload.studentIds}),
           title:payload.title,startsAt:payload.startsAt,
           durationMinutes:payload.durationMinutes,lessonNote:payload.lessonNote,
-          requestId:requestRef.current.requestId,
+          requestId:requestRef.current.requestId,confirmed:true,
         }),cache:"no-store",
       });
       const result=await response.json() as {ok?:boolean;error?:{message?:string;code?:string};data?:{id?:string}};

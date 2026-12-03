@@ -4,25 +4,62 @@ CREATE UNIQUE INDEX teaching_sessions_one_makeup_source
  ON public.teaching_sessions(teacher_id,makeup_for_session_id,makeup_for_student_id)
  WHERE makeup_for_session_id IS NOT NULL;
 
+-- Runs after cancellation notice snapshots; an existing same-status
+-- observation keeps its historical eligibility and expiry on note correction.
+CREATE FUNCTION public.ccp_coaching_freeze_makeup_policy()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $freeze_makeup$
+DECLARE settings public.teacher_settings%ROWTYPE;
+BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
+ IF NEW.status NOT IN ('absent','student_cancelled','teacher_cancelled') THEN
+  NEW.makeup_eligible_snapshot:=NULL;NEW.makeup_expires_at_snapshot:=NULL;NEW.makeup_policy_snapshot_origin:=NULL;
+  RETURN NEW;
+ END IF;
+ IF TG_OP='UPDATE' AND OLD.status=NEW.status THEN
+  NEW.makeup_eligible_snapshot:=OLD.makeup_eligible_snapshot;
+  IF NEW.status='student_cancelled' AND NEW.notice_at IS DISTINCT FROM OLD.notice_at AND OLD.makeup_policy_snapshot_origin='observed' THEN
+   NEW.makeup_eligible_snapshot:=coalesce(NEW.cancellation_policy_snapshot_origin='observed' AND
+    CASE WHEN NEW.cancellation_session_starts_at_snapshot-NEW.notice_at>=NEW.cancellation_window_hours_snapshot*interval '1 hour'
+     THEN NEW.cancellation_timely_earns_makeup_snapshot ELSE NEW.cancellation_late_earns_makeup_snapshot END,false);
+  END IF;
+  NEW.makeup_expires_at_snapshot:=OLD.makeup_expires_at_snapshot;
+  NEW.makeup_policy_snapshot_origin:=OLD.makeup_policy_snapshot_origin;
+  RETURN NEW;
+ END IF;
+ IF NEW.status_origin='restored_unverified' OR
+  (auth.uid()=NEW.teacher_id AND current_setting('ccp.backup_import_teacher',true)=NEW.teacher_id::text) THEN
+  NEW.makeup_eligible_snapshot:=false;NEW.makeup_expires_at_snapshot:=NULL;NEW.makeup_policy_snapshot_origin:='restored_unverified';
+  RETURN NEW;
+ END IF;
+ SELECT * INTO settings FROM public.teacher_settings WHERE teacher_id=NEW.teacher_id;
+ NEW.makeup_eligible_snapshot:=coalesce(CASE NEW.status
+  WHEN 'absent' THEN coalesce(settings.no_show_earns_makeup,false)
+  WHEN 'teacher_cancelled' THEN coalesce(settings.teacher_cancel_earns_makeup,true)
+  WHEN 'student_cancelled' THEN NEW.cancellation_policy_snapshot_origin='observed' AND
+   CASE WHEN NEW.cancellation_session_starts_at_snapshot-NEW.notice_at>=NEW.cancellation_window_hours_snapshot*interval '1 hour'
+    THEN NEW.cancellation_timely_earns_makeup_snapshot ELSE NEW.cancellation_late_earns_makeup_snapshot END
+ END,false);
+ NEW.makeup_policy_snapshot_origin:='observed';
+ NEW.makeup_expires_at_snapshot:=CASE WHEN settings.makeup_credit_expiry_days IS NOT NULL THEN
+  coalesce(NEW.marked_at,clock_timestamp())+make_interval(days=>settings.makeup_credit_expiry_days) END;
+ RETURN NEW;
+END;
+$freeze_makeup$;
+CREATE TRIGGER coaching_freeze_makeup_policy BEFORE INSERT OR UPDATE ON public.session_attendance
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_freeze_makeup_policy();
+REVOKE ALL ON FUNCTION public.ccp_coaching_freeze_makeup_policy() FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION public.ccp_coaching_makeup_eligible(
  p_teacher uuid,p_session uuid,p_student uuid
-) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER
+) RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp AS $makeup_eligible$
-DECLARE a public.session_attendance%ROWTYPE; s public.teaching_sessions%ROWTYPE; policy public.teacher_settings%ROWTYPE;
-BEGIN
- SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
- IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RETURN false; END IF;
- SELECT * INTO a FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
- IF NOT FOUND OR a.status_origin<>'teacher_observed' THEN RETURN false; END IF;
- SELECT * INTO policy FROM public.teacher_settings WHERE teacher_id=p_teacher;
- RETURN coalesce(CASE a.status
-  WHEN 'teacher_cancelled' THEN policy.teacher_cancel_earns_makeup
-  WHEN 'absent' THEN policy.no_show_earns_makeup
-  WHEN 'student_cancelled' THEN a.cancellation_policy_snapshot_origin='observed' AND
-   CASE WHEN a.cancellation_was_timely_snapshot THEN a.cancellation_timely_earns_makeup_snapshot
-    WHEN a.cancellation_was_timely_snapshot IS FALSE THEN a.cancellation_late_earns_makeup_snapshot ELSE false END
-  ELSE false END,false);
-END;
+ SELECT EXISTS(SELECT 1 FROM public.teaching_sessions s JOIN public.session_attendance a
+  ON a.teacher_id=s.teacher_id AND a.session_id=s.id
+  WHERE s.teacher_id=p_teacher AND s.id=p_session AND a.student_id=p_student
+   AND s.status IN ('completed','cancelled') AND a.status_origin='teacher_observed'
+   AND a.makeup_policy_snapshot_origin='observed' AND a.makeup_eligible_snapshot IS TRUE
+   AND (a.makeup_expires_at_snapshot IS NULL OR a.makeup_expires_at_snapshot>statement_timestamp()))
 $makeup_eligible$;
 
 CREATE FUNCTION public.ccp_coaching_create_makeup(

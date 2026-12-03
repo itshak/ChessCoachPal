@@ -165,3 +165,32 @@ No production or protected schema changes.
 ### Native PDF and transport follow-up
 
 CI 47058807227 reached the production build after targeted SQL acceptance. This batch fixes the remaining category translation type and two stale fixture foreign keys. PDF rendering now uses posted native obligations and allocation balances; pending proposals and stale line amounts are rejected. Recipient scope checks exact complete active obligation evidence. Single and bulk send require reviewed destination/message digests and the native approval/claim/resolve path. SMTP or Resend acceptance is transport evidence, not proof of inbox delivery. Ambiguous outcomes stay fenced; BCC and checkout are not inferred. Pending-source promotion through send preview, contact-change race fencing, provider reconciliation, actual browser delivery acceptance and lesson/credit UI migration remain open. Strict parity is not yet accepted. No protected schema or deployment change.
+
+### Consolidated scheduling and lesson integration batch
+
+Previous candidate run 47063907925 passed targeted SQL, signed-in HTTP,
+production build and authenticated browser/delegated MCP evidence. Compose
+47063920946 and restore 47063925186 passed; standard CI 47063912418 still
+reported incomplete parity and security history 47063929544 encountered API
+HTTP 403. Those results do not verify this new batch.
+
+Native private/ad-hoc creation, attendance correction, roster correction,
+daily completion, reviewed rescheduling, cancellation and recurrence controls
+replace their predecessor write paths. Lesson notes are atomic on creation;
+omitted participant observation fields preserve prior facts. Make-up policy
+and expiry are captured with the attendance observation; corrected student
+notice uses the original policy rather than current settings. Recurrence
+materialization uses exact owner/root/local date/revision identity. Tests
+cover stable identity, incomplete inventories, note preservation and frozen
+make-up eligibility. Calendar token feeds are read-only and currently expose
+only materialized occurrences; they no longer elevate a token into a writer.
+
+This remains a nondeployable construction checkpoint. Remaining work includes
+older professional recurrence/preview consumers, compensation/credit and
+default editors, full invoice mutation and pending-source promotion, portal
+finance, cancellation notifications and provider reconciliation, generated
+type/object inventory reconciliation, complete successor E2E and restore/
+erasure evidence, and separately approved exact schema freeze. Existing
+materialized occurrences must be reviewed individually before recurrence
+splits. Parity stays partial until authenticated evidence exists. The protected
+baseline and schema lock remain unchanged.

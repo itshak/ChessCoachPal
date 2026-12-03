@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { DailyCloseError, dailyCloseScope, teacherDailyClosePreview } from "@/lib/server/daily-lesson-close";
+import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import { toLocalDateString } from "@/lib/schedule";
 
 const uuid = z.string().uuid();
@@ -106,31 +107,17 @@ const confirmedReceipt = z.object({
 
 export async function teacherDailyCombinedCommit(db: Db, input: DailyCombinedCommitInput) {
   const x = dailyCombinedCommitInput.parse(input);
-  const { data, error } = await db.rpc("ccp_teacher_daily_session_complete_with_material", {
-    p_session_id: x.sessionId, p_workplace_id: x.workplaceId, p_context_workplace_id: x.dailyWorkplaceId,
-    p_expected_updated_at: x.expectedUpdatedAt, p_lesson_note: x.lessonNote ?? null,
-    p_attendance: x.attendance, p_material_id: x.materialId, p_material_revision: x.materialRevision,
-    p_taught_students: x.taughtStudentIds, p_occurred_on: x.occurredOn,
-    p_request_id: x.requestId, p_confirmed: x.confirmed,
-  });
-  if (error) {
-    const code = error.message;
-    if (error.code === "42501") throw fail(404, "NOT_FOUND", "The exact lesson or material is not available");
-    if (error.code === "55P03") throw fail(409, "DAILY_MATERIAL_REVIEW_BUSY", "This material is being edited; review again");
-    const scopedCodes = [
-      "STALE_DAILY_MATERIAL_REVISION", "STALE_WORKPLACE_CONTEXT", "DAILY_LESSON_NOT_ACTIONABLE",
-      "LESSON_CANCELLATION_REVIEW_REQUIRED", "DAILY_COMBINED_REPLAY_CONFLICT",
-      "ATTENDANCE_REVISION_CONFLICT_OR_NOT_FOUND", "MATERIAL_ALREADY_LINKED",
-      "MATERIAL_LEARNER_NOT_PRESENT", "MATERIAL_DATE_MISMATCH",
-    ];
-    if (scopedCodes.includes(code)) {
-      throw fail(409, code, "The exact lesson or material review changed; review again before saving");
-    }
-    if (error.code === "22023" || error.code === "23514" || error.code === "22P02") {
-      throw fail(400, "VALIDATION_ERROR", "The reviewed completion is not valid");
-    }
-    throw fail(503, "DATABASE_ERROR", "Unable to verify the atomic completion result");
-  }
+  const revision=Number(x.materialRevision);
+  if(!Number.isSafeInteger(revision)||String(revision)!==x.materialRevision)throw fail(400,"VALIDATION_ERROR","Material revision exceeds exact supported range");
+  let data:unknown;
+  try{data=await coachingSuccessorCall(db,"daily.completeWithMaterial",{
+   sessionId:x.sessionId,workplaceId:x.workplaceId,contextWorkplaceId:x.dailyWorkplaceId,expectedUpdatedAt:x.expectedUpdatedAt,
+   lessonNote:x.lessonNote??null,attendance:x.attendance,materialId:x.materialId,materialRevision:revision,
+   taughtStudents:x.taughtStudentIds,occurredOn:x.occurredOn,idempotencyKey:x.requestId,confirmed:true,
+  });}
+  catch(error){if(error instanceof SuccessorCommandError)throw fail(error.status===403?404:error.status,error.code,error.message);throw error;}
+  if(data&&typeof data==="object"&&"materialRevision" in data&&data.materialRevision===revision)
+   data={...data,materialRevision:String(revision)};
   const receipt = confirmedReceipt.safeParse(data);
   if (!receipt.success || receipt.data.sessionId !== x.sessionId || receipt.data.materialId !== x.materialId ||
       receipt.data.materialRevision !== x.materialRevision || receipt.data.workplaceId !== x.workplaceId ||

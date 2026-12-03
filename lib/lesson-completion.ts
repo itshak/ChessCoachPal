@@ -8,6 +8,11 @@ const attendance=z.object({
  noticeAt:z.string().datetime({offset:true}).optional(),
  cancelReason:z.string().max(1000).optional(),
  expectedUpdatedAt:z.string().datetime({offset:true}).nullable(),
+ actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
+ attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
+ leftEarly:z.boolean().nullable().optional(),
+ deliveryOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
+ durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
 }).strict().superRefine((row,ctx)=>{
  const cancelled=row.status==="student_cancelled"||row.status==="teacher_cancelled";
  if(row.status==="student_cancelled"&&!row.noticeAt)
@@ -26,6 +31,12 @@ export const lessonCompletionSchema=z.object({
  idempotencyKey:uuid,
  attendance:z.array(attendance).min(1).max(50),
  lessonNote:z.string().max(10000).optional(),
+ observations:z.object({
+  actualStart:z.iso.datetime({offset:true}).nullable().optional(),
+  actualStartOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
+  actualDuration:z.number().int().min(1).max(480).nullable().optional(),
+  actualDurationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
+ }).strict().optional(),
  confirmed:z.literal(true),
 }).strict().refine(v=>new Set(v.attendance.map(x=>x.studentId)).size===v.attendance.length,{
  message:"Every learner must appear once",
@@ -37,6 +48,7 @@ export const lessonCompletionSchema=z.object({
  */
 export const attendanceBulkRecordSchema=z.object({
  sessionId:uuid,
+ expectedUpdatedAt:z.iso.datetime({offset:true}),confirmed:z.literal(true),
  idempotencyKey:uuid,
  attendance:z.array(attendance).min(1).max(50),
 }).strict().refine(v=>new Set(v.attendance.map(row=>row.studentId)).size===v.attendance.length,{

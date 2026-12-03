@@ -257,6 +257,12 @@ CREATE TABLE public.session_attendance (
  cancellation_timely_earns_makeup_snapshot boolean,
  cancellation_late_earns_makeup_snapshot boolean,
  cancellation_policy_snapshot_origin text,
+ makeup_eligible_snapshot boolean,
+ makeup_expires_at_snapshot timestamptz,
+ makeup_policy_snapshot_origin text CHECK(makeup_policy_snapshot_origin IN ('observed','restored_unverified')),
+ CHECK((makeup_policy_snapshot_origin IS NULL AND makeup_eligible_snapshot IS NULL AND makeup_expires_at_snapshot IS NULL)
+   OR (makeup_policy_snapshot_origin IS NOT NULL AND makeup_eligible_snapshot IS NOT NULL)),
+ CHECK(makeup_expires_at_snapshot IS NULL OR isfinite(makeup_expires_at_snapshot)),
  cancellation_was_timely_snapshot boolean GENERATED ALWAYS AS
   (CASE WHEN cancellation_policy_snapshot_origin IS NOT NULL THEN
     cancellation_session_starts_at_snapshot-notice_at >= cancellation_window_hours_snapshot*interval '1 hour'

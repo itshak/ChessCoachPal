@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
+import {browserApiOrigin} from "@/lib/server/http";
 import {createClient} from "@/lib/supabase/server";
 import {
  canonicalSlotUpdate,canonicalSlotDelete,CanonicalSlotError,
@@ -15,6 +16,7 @@ async function owner(){
  return user?{db,id:user.id}:null;
 }
 export async function PATCH(req:NextRequest,{params}:Ctx){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const auth=await owner();
  if(!auth)return NextResponse.json({error:"Unauthorized"},{status:401});
  const body=await req.json().catch(()=>null);
@@ -26,6 +28,7 @@ export async function PATCH(req:NextRequest,{params}:Ctx){
  catch(e){return failure(e);}
 }
 export async function DELETE(req:NextRequest,{params}:Ctx){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const auth=await owner();
  if(!auth)return NextResponse.json({error:"Unauthorized"},{status:401});
  const body=await req.json().catch(()=>null);

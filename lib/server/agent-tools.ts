@@ -67,7 +67,7 @@ import {teacherLichessPuzzlePreview,teacherLichessPuzzlePublish,LichessPuzzleErr
 import {teacherImageFenPropose,imageFenInputSchema,ImageFenError} from "@/lib/server/teacher-image-fen";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CoachError, attendanceList, attendanceRecord, attendanceBulkRecord, groupsList, groupsMembers,
+  CoachError, attendanceList, attendanceBulkRecord, groupsList, groupsMembers,
   sessionsList, sessionsDetails, sessionsParticipants, sessionsAdHocCreate, sessionsUpdate, sessionsComplete,
   studentsSearch, workplacesList, workplacesEnrollments, workplacesUnenroll,
   workplacesUnenrollPreview,
@@ -976,7 +976,7 @@ const catalogue = [
   },
   {
     name:"ccp_canonical_makeup_credits_list",
-    description:"Read unredeemed make-up credits and the source lesson timezone from frozen attendance; New student cancellations retain the recorded source workplace window and make-up flags; older unknown and portable-unverified decisions are distinguished. Other attendance and expiry rules are unchanged. To redeem, use ccp_private_sessions_create with the original makeupForSessionId and a separately confirmed venue-local date and time.",
+    description:"Read unredeemed make-up credits and the source lesson timezone from frozen attendance; New student cancellations retain the recorded source workplace window and make-up flags; older unknown and portable-unverified decisions are distinguished. Other attendance and expiry rules are unchanged. To redeem, use ccp_coaching_create_makeup with sourceSessionId, studentId, sourceRevision and attendanceRevision, and the confirmed UTC instant in the source workplace.",
     schema:z.object({}).strict(),
     scope:"coach:read",readOnly:true,
   },
@@ -1003,10 +1003,8 @@ const catalogue = [
   },
   {
     name:"ccp_private_sessions_create",
-    description:"Atomically schedule one canonical private/ad-hoc chess lesson or verified make-up. Optional durationMinutes (15–480) defaults to 30 minutes for ordinary sessions or the original length for make-ups; supply it to avoid surprise defaults. An explicit workplace UUID uses that venue’s local calendar, and omitted/null uses the teacher’s Personal default; pass the workplace shown by the selected browser form rather than assuming context grants it. Ownership, DST and enrollment are revalidated; retries return the original session.",
-    schema:canonicalPrivateSessionCreateSchema.extend({
-      confirmed:z.literal(true),
-    }).strict(),scope:"coach:write",readOnly:false,
+    description:"Confirm one private lesson using a workplace-local date/time, explicit location or inherited defaults and exact duration resolution. Null workplace selects the owned personal workplace. Archived learners require the reviewed archived recovery operation. For a make-up use ccp_coaching_create_makeup with both source revisions.",
+    schema:canonicalPrivateSessionCreateSchema,scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_recurring_slots_list",
@@ -1016,13 +1014,13 @@ const catalogue = [
   },
   {
     name:"ccp_recurring_slots_create",
-    description:"Create one confirmed recurring private lesson slot and materialize the existing 56-day teacher horizon; startDate and time are in the explicitly chosen workplace’s calendar, or the Personal default when omitted. The supplied idempotencyKey is also the stable slot ID for exact website/MCP replay. Teacher-owned student and workplace enrollment required.",
-    schema:canonicalSlotCreateSchema.extend({confirmed:z.literal(true)}).strict(),
+    description:"Confirm one private or group recurrence with explicit workplace, date range, weekly time and typed defaults. Pricing belongs to versioned agreements, not slots.",
+    schema:canonicalSlotCreateSchema,
     scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_recurring_slots_update",
-    description:"Atomically correct a canonical recurrence rule, preserving billed/attended/noted/moved history and reconciling future unprotected sessions. Requires exact updatedAt and idempotency key; never erase history.",
+    description:"Confirm a terminal future recurrence segment split at an exact original occurrence date and revision. Existing materialized lessons and exceptions must be reviewed separately.",
     schema:canonicalSlotEditSchema.extend({slotId:uuid,confirmed:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
   },
@@ -1058,7 +1056,7 @@ const catalogue = [
   },
   {
     name:"ccp_recurring_slots_delete",
-    description:"Atomically delete only canonical scheduling intent. Future unprotected lessons may be removed; protected teaching records remain. Requires explicit confirmation and idempotency key.",
+    description:"Retire only the future segment from the exact reviewed original occurrence cutoff; preserve historical sessions and rule identity.",
     schema:canonicalSlotDeleteSchema.extend({slotId:uuid,confirmed:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
   },
@@ -1447,16 +1445,8 @@ const catalogue = [
   },
   {
     name: "ccp_attendance_record",
-    description: "Record ONE confirmed participant status after preview. Requires the exact session/student IDs, expectedUpdatedAt from preview (null if unmarked), and a fresh idempotencyKey. Retries must reuse the same key and arguments. No bulk updates.",
-    schema: z.object({
-      sessionId: uuid, studentId: uuid,
-      status: z.enum(["present","absent","late","excused","student_cancelled","teacher_cancelled"]),
-      note: z.string().max(5000).default(""),
-      noticeAt: z.string().datetime({offset:true}).optional(),
-      cancelReason: z.string().max(1000).optional(),
-      expectedUpdatedAt: z.string().datetime({ offset: true }).nullable(),
-      idempotencyKey: uuid,
-    }).strict(), scope: "coach:write", readOnly: false,
+    description: "Confirm one observed attendance decision or clear using the exact session and participant revisions, actual participation facts and provenance.",
+    schema:canonicalAttendanceSetSchema.extend({sessionId:uuid}).strict(),scope:"coach:write",readOnly:false,
   },
   {
     name: "ccp_attendance_bulk_record",
@@ -1470,7 +1460,7 @@ const catalogue = [
     schema: z.object({
       sessionId: uuid, lessonNote: z.string().max(10000),
       expectedUpdatedAt: z.string().datetime({ offset: true }),
-      idempotencyKey: uuid,
+      idempotencyKey: uuid,confirmed:z.literal(true),
     }).strict(), scope: "coach:write", readOnly: false,
   },
   {
@@ -1774,30 +1764,13 @@ const catalogue = [
   },
   {
     name:"ccp_sessions_create",
-    description:"Schedule one identified workplace/group or student lesson at an ISO instant WITH offset; conflicts are rejected. Frozen participants at creation.",
-    schema:z.object({workplaceId:uuid,groupId:uuid.optional(),studentId:uuid.optional(),
-      title:z.string().trim().min(1).max(160),startsAt:instant,
-      durationMinutes:z.number().int().min(15).max(480),lessonNote:z.string().max(10000).default(""),
-      ...mutation}).strict().refine(v=>Boolean(v.groupId)!==Boolean(v.studentId),
-      "Choose exactly one group or student"),
-    scope:"coach:write",readOnly:false,
+    description:"Confirm one native lesson with exact scope, title, instant, typed location and duration resolution. Notes are saved atomically.",
+    schema:successorCommands["session.create"].schema,scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_sessions_edit",
-    description:"Confirmed, revision-checked edit of a teaching session's title, shared note, time, duration, home visit or scheduled/cancelled status. To mark completed use ccp_sessions_complete with every frozen learner and explicit attendance; status-only completion is prohibited.",
-    schema:z.object({
-      sessionId:uuid,
-      changes:z.object({
-        title:z.string().trim().min(1).max(160).optional(),
-        startsAt:instant.optional(),
-        durationMinutes:z.number().int().min(15).max(480).optional(),
-        isHomeVisit:z.boolean().optional(),
-        lessonNote:z.string().max(10000).optional(),
-        status:z.enum(["scheduled","cancelled"]).optional(),
-      }).strict().refine(x=>Object.keys(x).length>0,"At least one change required"),
-      ...revision,confirmed:z.literal(true),
-    }).strict(),
-    scope:"coach:write",readOnly:false,
+    description:"Confirm a native lesson observation or note correction. Include the reviewed session and attendance revisions, explicit actual provenance and complete frozen roster when closing.",
+    schema:successorCommands["lesson.observe"].schema,scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_sessions_complete",
@@ -1806,10 +1779,8 @@ const catalogue = [
   },
   {
     name:"ccp_sessions_reschedule",
-    description:"Reschedule an identified scheduled lesson; requires its latest revision, explicit offset and confirmation.",
-    schema:z.object({sessionId:uuid,startsAt:instant,
-      durationMinutes:z.number().int().min(15).max(480),...revision,confirmed:z.literal(true)}).strict(),
-    scope:"coach:write",readOnly:false,
+    description:"Confirm a future session reschedule with reviewed exact local wall time, UTC offset, revision, location, duration and reason.",
+    schema:successorCommands["session.reschedule"].schema,scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_sessions_roster_preview",
@@ -1834,9 +1805,8 @@ const catalogue = [
   },
   {
     name:"ccp_sessions_cancel",
-    description:"Cancel ONE identified scheduled lesson after confirmation. Does not delete history.",
-    schema:z.object({sessionId:uuid,...revision,confirmed:z.literal(true)}).strict(),
-    scope:"coach:write",readOnly:false,
+    description:"Confirm cancellation with the complete reviewed frozen roster and explicit non-attending decisions. Never overwrite observed attendance implicitly.",
+    schema:successorCommands["lesson.observe"].schema,scope:"coach:write",readOnly:false,
   },
 
   {
@@ -2070,8 +2040,6 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       ccp_students_create:"students.create",ccp_students_update:"students.update",
       ccp_groups_create:"groups.create",ccp_groups_update:"groups.update",
       ccp_groups_enroll:"groups.enroll",ccp_groups_unenroll:"groups.unenroll",
-      ccp_sessions_create:"sessions.create",ccp_sessions_reschedule:"sessions.reschedule",
-      ccp_sessions_cancel:"sessions.cancel",
     };
     if (name in operations) {
       // A repeated student-create idempotency key must be able to replay
@@ -2714,32 +2682,17 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const a=args as SaveSessionNoteInput&{sessionId:string};
         return {data:await sessionNoteSave(db,teacherId,a.sessionId,a)};
       }
-      case "ccp_private_sessions_create": {
-        const a=args as CanonicalPrivateSessionCreateInput&{confirmed:boolean};
-        return {data:await canonicalPrivateSessionCreate(db,teacherId,{
-          studentId:a.studentId,workplaceId:a.workplaceId,
-          date:a.date,time:a.time,durationMinutes:a.durationMinutes,
-          isHomeVisit:a.isHomeVisit,makeupForSessionId:a.makeupForSessionId,
-          idempotencyKey:a.idempotencyKey,
-        })};
-      }
+      case "ccp_private_sessions_create":
+        return {data:await canonicalPrivateSessionCreate(db,teacherId,args as CanonicalPrivateSessionCreateInput)};
       case "ccp_recurring_slots_list": {
         const a=args as {studentId?:string;activeOnly?:boolean};
         return {data:await canonicalSlotsList(db,teacherId,a)};
       }
-      case "ccp_recurring_slots_create": {
-        const a=args as Record<string,unknown>;
-        const {confirmed,...input}=a;
-        void confirmed;
-        return {data:await canonicalSlotCreate(db,teacherId,
-          input as import("@/lib/server/canonical-slot-service").CanonicalSlotCreateInput)};
-      }
+      case "ccp_recurring_slots_create":
+        return {data:await canonicalSlotCreate(db,teacherId,args as import("@/lib/server/canonical-slot-service").CanonicalSlotCreateInput)};
       case "ccp_recurring_slots_update": {
-        const a=args as {slotId:string;changes:unknown;expectedUpdatedAt:string;idempotencyKey:string};
-        return {data:await canonicalSlotUpdate(db,teacherId,a.slotId,{
-          changes:a.changes as Record<string,never>,
-          expectedUpdatedAt:a.expectedUpdatedAt,idempotencyKey:a.idempotencyKey,
-        })};
+        const {slotId,...input}=args as z.input<typeof canonicalSlotEditSchema>&{slotId:string};
+        return {data:await canonicalSlotUpdate(db,teacherId,slotId,input)};
       }
       case "ccp_recurring_series_edit_preview":
         return {data:await previewProfessionalRecurrence(db,args as z.infer<typeof recurrencePreviewSchema>)};
@@ -2754,10 +2707,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_recurring_occurrence_cancellation_commit":
         return {data:await commitProfessionalOccurrenceCancellation(db,args as z.infer<typeof occurrenceCancellationCommitSchema>)};
       case "ccp_recurring_slots_delete": {
-        const a=args as {slotId:string;idempotencyKey:string};
-        return {data:await canonicalSlotDelete(db,teacherId,a.slotId,{
-          idempotencyKey:a.idempotencyKey,
-        })};
+        const {slotId,...input}=args as z.input<typeof canonicalSlotDeleteSchema>&{slotId:string};
+        return {data:await canonicalSlotDelete(db,teacherId,slotId,input)};
       }
       case "ccp_contacts_list":
         return {data:await contactsList(db,teacherId,(args as {query?:string}).query)};
@@ -3161,19 +3112,21 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const a=args as {workplaceId:string;studentIds:string[];title:string;
           startsAt:string;durationMinutes:number;lessonNote:string;idempotencyKey:string};
         return {data:await sessionsAdHocCreate(db,teacherId,{
-          ...a,requestId:a.idempotencyKey,
+          ...a,requestId:a.idempotencyKey,confirmed:true,
         })};
       }
-      case "ccp_sessions_edit": {
-        const a=args as {sessionId:string;changes:{title?:string;startsAt?:string;
-          durationMinutes?:number;isHomeVisit?:boolean;lessonNote?:string;
-          status?:"scheduled"|"completed"|"cancelled"};
-          expectedUpdatedAt:string;idempotencyKey:string};
-        const updated=await sessionsUpdate(db,teacherId,a.sessionId,{
-          ...a.changes,expectedUpdatedAt:a.expectedUpdatedAt,requestId:a.idempotencyKey,
-        });
-        return {data:updated};
+      case "ccp_sessions_create":
+        return {data:await coachingSuccessorCall(db,"session.create",args)};
+      case "ccp_sessions_reschedule":
+        return {data:await coachingSuccessorCall(db,"session.reschedule",args)};
+      case "ccp_sessions_cancel": {
+        const a=args as {changes:{status?:string};attendance:{status:string}[]};
+        if(a.changes.status!=="cancelled"||!a.attendance.length||a.attendance.some(x=>["present","late"].includes(x.status)))
+         return {error:{code:"VALIDATION_ERROR",message:"Review cancelled lesson and complete non-attending roster"}};
+        return {data:await coachingSuccessorCall(db,"lesson.observe",args)};
       }
+      case "ccp_sessions_edit":
+        return {data:await coachingSuccessorCall(db,"lesson.observe",args)};
       case "ccp_sessions_complete": {
         return {data:await sessionsComplete(db,teacherId,args as LessonCompletionInput)};
       }
@@ -3255,11 +3208,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
           requiresConfirmation: true, bulkCommitAvailable: true } };
       }
       case "ccp_attendance_record": {
-        const a=args as {sessionId:string;studentId:string;status:string;note:string;
-          expectedUpdatedAt:string|null;idempotencyKey:string};
-        return {data:await attendanceRecord(db,teacherId,{
-          ...a,requestId:a.idempotencyKey,
-        })};
+        const {sessionId,...row}=args as CanonicalAttendanceSetInput&{sessionId:string};
+        return {data:await canonicalAttendanceSet(db,teacherId,sessionId,row)};
       }
       case "ccp_attendance_bulk_record":
         return {data:await attendanceBulkRecord(db,teacherId,
@@ -3268,7 +3218,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const a=args as {sessionId:string;lessonNote:string;expectedUpdatedAt:string;idempotencyKey:string};
         const updated=await sessionsUpdate(db,teacherId,a.sessionId,{
           lessonNote:a.lessonNote,expectedUpdatedAt:a.expectedUpdatedAt,
-          requestId:a.idempotencyKey,
+          requestId:a.idempotencyKey,confirmed:true,
         });
         return {data:{operation:"sessions.note.update",sessionId:a.sessionId,
           revision:updated.updated_at,idempotencyKey:a.idempotencyKey}};

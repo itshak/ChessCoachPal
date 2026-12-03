@@ -1,3 +1,4 @@
+import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import type {SupabaseClient} from "@supabase/supabase-js";
 
 type Db=SupabaseClient;
@@ -41,29 +42,13 @@ export async function teacherSessionRosterPreview(db:Db,teacherId:string,session
 export async function teacherSessionRosterCorrect(db:Db,teacherId:string,sessionId:string,input:{
  studentIds:string[];expectedUpdatedAt:string;reason:string;idempotencyKey:string;
 }){
- // Authenticated SQL uses auth.uid() for tenant scope and executes all roster,
- // attendance, revision and receipt changes in one transaction. teacherId
- // is retained for consistent domain-service signatures, not trusted by SQL.
  void teacherId;
- const {data,error}=await db.rpc("ccp_session_roster_correct",{
-   p_session_id:sessionId,p_student_ids:input.studentIds,
-   p_expected_updated_at:input.expectedUpdatedAt,
-   p_request_id:input.idempotencyKey,p_reason:input.reason,
- });
- if(error){
-   const message=error.message??"";
-   if(/ROSTER_REPLAY_CONFLICT|ROSTER_REVISION_CONFLICT/.test(message))
-     throw failure(409,"CONFLICT","Roster changed or this request ID was already used for different terms; re-read the session");
-   if(/ROSTER_HAS_LINKED_CHESS_EVIDENCE/.test(message))
-     throw failure(409,"CONFLICT","Cannot remove a student with linked material or chess observations; correct the linked evidence first");
-   if(/ROSTER_STUDENT_NOT_FOUND|NOT_FOUND/.test(message))
-     throw failure(404,"NOT_FOUND","Session or student not found");
-   if(/INVALID_ROSTER_CORRECTION|DUPLICATE_ROSTER_STUDENT|PRIVATE_LESSON_STUDENT_REQUIRED|ROSTER_UNCHANGED/.test(message))
-     throw failure(400,"VALIDATION_ERROR","Roster correction was rejected: check the unique student IDs, reason and lesson type");
-   throw failure(500,"DATABASE_ERROR","Session roster correction could not be committed");
+ try{return await coachingSuccessorCall(db,"roster.correct",{sessionId,studentIds:input.studentIds,
+  expectedUpdatedAt:input.expectedUpdatedAt,reason:input.reason,idempotencyKey:input.idempotencyKey,confirmed:true});}
+ catch(error){
+  if(error instanceof SuccessorCommandError)throw failure(error.status===403?404:error.status,error.code,error.message);
+  throw error;
  }
- return data as {ok:true;sessionId:string;updatedAt:string;auditId:string;
-   addedStudentIds:string[];removedStudentIds:string[]};
 }
 
 /** Model-visible corrections omit removed private attendance notes by default;

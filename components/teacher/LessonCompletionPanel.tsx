@@ -255,7 +255,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     setSessions(old=>old.map(x=>x.id===roster.sessionId?{...x,status:"completed"}:x));
    }else{
     await api("attendance.bulkRecord",{
-     sessionId:roster.sessionId,idempotencyKey:crypto.randomUUID(),attendance,
+     sessionId:roster.sessionId,expectedUpdatedAt:roster.updatedAt,idempotencyKey:crypto.randomUUID(),attendance,confirmed:true,
     },t("attendanceFailed"));
    }
    setNotice(complete?t("committed"):t("attendanceSaved"));

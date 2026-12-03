@@ -76,12 +76,12 @@ BEGIN
  IF (ctx->>'duration_minutes')::int<>60 OR ctx->'location'->>'kind'<>'online' THEN
   RAISE EXCEPTION 'DEFAULT_RESOLUTION_FAILED: %',ctx; END IF;
  req:=gen_random_uuid();
- result:=public.ccp_coaching_create_session(w,st,NULL,NULL,starts,'Synthetic private lesson',NULL,'inherit',NULL,req,true);
+ result:=public.ccp_coaching_create_session(w,st,NULL,NULL,starts,'Synthetic private lesson',NULL,'inherit',NULL,req,true,'Synthetic reviewed note');
  v_session_id:=(result->'session'->>'id')::uuid;
- IF (result->'session'->>'duration_minutes')::int<>60 OR
+ IF result->'session'->>'lesson_note' IS DISTINCT FROM 'Synthetic reviewed note' OR (result->'session'->>'duration_minutes')::int<>60 OR
   NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.session_id=v_session_id AND sp.student_id=st)
  THEN RAISE EXCEPTION 'SESSION_OR_ROSTER_FAILED'; END IF;
- replay:=public.ccp_coaching_create_session(w,st,NULL,NULL,starts,'Synthetic private lesson',NULL,'inherit',NULL,req,true);
+ replay:=public.ccp_coaching_create_session(w,st,NULL,NULL,starts,'Synthetic private lesson',NULL,'inherit',NULL,req,true,'Synthetic reviewed note');
  IF (replay->>'replayed')::boolean IS DISTINCT FROM true OR replay->'session'->>'id'<>v_session_id::text THEN
   RAISE EXCEPTION 'SESSION_REPLAY_FAILED'; END IF;
  result:=public.ccp_coaching_commit_lesson_observations(v_session_id,(result->'session'->>'updated_at')::timestamptz,
@@ -92,6 +92,13 @@ BEGIN
   gen_random_uuid(),true);
  IF result->'session'->>'status'<>'completed' OR
   (result->'attendance'->0->>'actual_attended_minutes')::int<>50 THEN RAISE EXCEPTION 'OBSERVATION_FAILED'; END IF;
+ result:=public.ccp_coaching_commit_lesson_observations(v_session_id,(result->'session'->>'updated_at')::timestamptz,
+  '{}'::jsonb,jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',result->'attendance'->0->>'updated_at',
+   'status','present','note','Note-only correction')),gen_random_uuid(),true);
+ IF result->'attendance'->0->>'actual_delivery_mode' IS DISTINCT FROM 'video'
+  OR (result->'attendance'->0->>'actual_attended_minutes')::int IS DISTINCT FROM 50
+  OR result->'attendance'->0->>'duration_origin' IS DISTINCT FROM 'teacher_observed'
+ THEN RAISE EXCEPTION 'OMITTED_OBSERVATION_FACTS_LOST: %',result; END IF;
  IF (SELECT count(*) FROM public.session_financial_terms_snapshots s WHERE s.session_id=v_session_id)<>2 THEN
   RAISE EXCEPTION 'CLOSE_TIME_TERMS_NOT_CAPTURED'; END IF;
  result:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',
@@ -195,6 +202,34 @@ BEGIN
  PERFORM set_config('request.jwt.claim.sub',t::text,true);
 END;
 $behavior$;
+DO $makeup_snapshot$
+DECLARE
+ t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002';
+ st uuid:='00000000-0000-4000-8000-000000000003';
+ lesson uuid; result jsonb; expiry timestamptz; revision timestamptz; marked timestamptz;
+BEGIN
+ INSERT INTO public.teacher_settings(teacher_id,no_show_earns_makeup,makeup_credit_expiry_days)
+ VALUES(t,true,14) ON CONFLICT(teacher_id) DO UPDATE SET no_show_earns_makeup=true,makeup_credit_expiry_days=14;
+ result:=public.ccp_coaching_create_session(w,st,NULL,NULL,clock_timestamp()-interval '5 days','Synthetic missed lesson',NULL,'inherit',NULL,gen_random_uuid(),true);
+ lesson:=(result->'session'->>'id')::uuid;
+ result:=public.ccp_coaching_commit_lesson_observations(lesson,(result->'session'->>'updated_at')::timestamptz,
+  jsonb_build_object('status','completed'),jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','absent','note','')),gen_random_uuid(),true);
+ revision:=(result->'session'->>'updated_at')::timestamptz;
+ marked:=(result->'attendance'->0->>'updated_at')::timestamptz;
+ expiry:=(result->'attendance'->0->>'makeup_expires_at_snapshot')::timestamptz;
+ IF expiry IS NULL OR (result->'attendance'->0->>'makeup_eligible_snapshot')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'MAKEUP_POLICY_NOT_CAPTURED'; END IF;
+ UPDATE public.teacher_settings SET no_show_earns_makeup=false,makeup_credit_expiry_days=1 WHERE teacher_id=t;
+ result:=public.ccp_coaching_commit_lesson_observations(lesson,revision,'{}'::jsonb,
+  jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',marked,'status','absent','note','Reviewed note')),gen_random_uuid(),true);
+ IF (result->'attendance'->0->>'makeup_eligible_snapshot')::boolean IS DISTINCT FROM true OR
+  (result->'attendance'->0->>'makeup_expires_at_snapshot')::timestamptz IS DISTINCT FROM expiry THEN
+  RAISE EXCEPTION 'HISTORICAL_MAKEUP_POLICY_CHANGED'; END IF;
+ result:=public.ccp_coaching_create_makeup(lesson,st,(result->'session'->>'updated_at')::timestamptz,
+  (result->'attendance'->0->>'updated_at')::timestamptz,clock_timestamp()+interval '7 days',NULL,'inherit',NULL,gen_random_uuid(),true);
+ IF result->'session'->>'makeup_for_session_id' IS DISTINCT FROM lesson::text THEN RAISE EXCEPTION 'FROZEN_MAKEUP_NOT_REDEEMABLE'; END IF;
+END;
+$makeup_snapshot$;
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',true);

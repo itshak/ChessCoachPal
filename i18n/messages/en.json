@@ -574,10 +574,57 @@
     "capacityUnavailable": "Active student capacity is temporarily unavailable.",
     "freeLimit": "Free plan allows {count} active students. Archive one, upgrade to Pro, or export and self-host."
   },
+  "nativeSeries": {
+    "intro": "Private and group rules keep their original occurrence identity. Terms belong to versioned agreements. Review materialized lessons individually before changing a rule.",
+    "chooseWorkplace": "Choose workplace",
+    "chooseScope": "Choose exactly one learner or group.",
+    "chooseException": "Choose a reviewed cancellation",
+    "confirm": "Confirm {action} for {date}? Existing teaching evidence is protected.",
+    "failed": "Unable to change recurrence",
+    "saved": "Recurring schedule saved",
+    "reviewHint": "Only future unmaterialized occurrences can be split, retired or moved here. A materialized lesson is edited from its calendar card.",
+    "group": "Group",
+    "originalDate": "Original occurrence date",
+    "newDate": "New date",
+    "reason": "Reason (at least 4 characters)",
+    "location": "Planned location",
+    "label": "Location label",
+    "address": "Address",
+    "platform": "Video platform",
+    "meetingUrl": "HTTPS meeting URL",
+    "review": "Review and confirm",
+    "action": {
+      "create": "Create rule",
+      "split": "Change future segment",
+      "retire": "Retire future segment",
+      "move": "Move occurrence",
+      "cancel": "Cancel occurrence",
+      "revoke": "Revoke cancellation"
+    },
+    "duration": {
+      "inherit": "Inherit duration",
+      "specified": "Specify duration",
+      "unspecified": "Clear duration default"
+    },
+    "locationKind": {
+      "inherit": "Inherit location",
+      "unspecified": "Unspecified (clear)",
+      "physical_venue": "Physical venue",
+      "student_home": "Student home",
+      "coach_home": "Coach home",
+      "online": "Online",
+      "telephone": "Telephone",
+      "other": "Other"
+    }
+  },
   "calendar": {
+    "rescheduleReason": "Reason for rescheduling",
+    "cancelRequiresRosterReview": "Review the existing attendance before cancelling this lesson.",
     "actualDelivery": "Actual participation mode",
     "actualMinutes": "Actual attended minutes (blank = unknown)",
     "unknownObservation": "Unknown",
+    "observedYes": "Yes",
+    "observedNo": "No",
     "leftEarly": "Left early",
     "attendanceNoEmail": "Recording attendance does not send family email.",
     "deliveryMode": {

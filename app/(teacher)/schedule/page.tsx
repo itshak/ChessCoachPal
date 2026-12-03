@@ -44,7 +44,7 @@ export default async function SchedulePage({
  const workplaceTimezones=Object.fromEntries((workplacesRes.data??[]).map(w=>[w.id,w.timezone]));
  const workplaceNames=Object.fromEntries((workplacesRes.data??[]).map(w=>[w.id,w.name]));
  const workplaces=(workplacesRes.data??[]).filter(w=>!w.archived_at&&(!selection||w.id===selection))
-   .map(w=>({id:w.id,name:w.name,localToday:toLocalDateString(now,w.timezone)}));
+   .map(w=>({id:w.id,name:w.name,localToday:toLocalDateString(now,w.timezone),timezone:w.timezone}));
  // Navigation only: recognize an exact owned session in the visible
  // workplace context. Invalid, missing and excluded IDs stay indistinguishable.
  let noteTarget:null|{id:string;date:string}=null;
@@ -75,7 +75,7 @@ export default async function SchedulePage({
   }catch{materializationIncomplete=true;}
  }
 
- const [calendar,slots,makeup,studentsRes,eventsRes]=
+ const [calendar,slots,makeup,studentsRes,eventsRes,groupsRes]=
   await Promise.all([
    canonicalCalendarWindow(db,user.id,weekStart,weekEnd,timezone,undefined,workplaceTimezones)
     .then(rows=>({ok:true as const,rows})).catch(()=>({ok:false as const,rows:[]})),
@@ -88,8 +88,9 @@ export default async function SchedulePage({
     .gte("starts_at",addDays(weekStart,-2)+"T00:00:00Z")
     .lt("starts_at",addDays(weekEnd,3)+"T00:00:00Z")
     .order("starts_at"),
+   db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",user.id).order("name").limit(1000),
   ]);
- if(studentsRes.error||eventsRes.error)
+ if(studentsRes.error||eventsRes.error||groupsRes.error)
   throw new Error("Unable to load the canonical teaching schedule");
 
  const students=(studentsRes.data??[]).filter(s=>!currentStudentIds||currentStudentIds.has(s.id));
@@ -119,8 +120,8 @@ export default async function SchedulePage({
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>
 </>},
 {id:"recurring-slots",label:v("slots"),content:<>
-<CanonicalSlotManager slots={scopedSlots as Slot[]}
-    students={students} workplaces={workplaces}
+<CanonicalSlotManager slots={scopedSlots as unknown as Slot[]}
+    students={students} groups={groupsRes.data??[]} workplaces={workplaces}
     today={today} personalToday={teacherToday} selectedWorkplaceId={selection} durationOptions={policy.lesson_duration_options}/>
 </>},
 {id:"makeup",label:v("makeup"),content:<>

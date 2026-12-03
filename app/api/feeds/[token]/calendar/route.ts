@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import type { EventAttributes } from "ics";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
-import {materializeCanonicalSessions} from "@/lib/server/canonical-calendar-service";
 import {canonicalCalendarWindow} from "@/lib/server/canonical-calendar-read";
 import { addDays, toLocalDateString } from "@/lib/schedule";
 import { formatEventDateKey } from "@/lib/events";
@@ -50,8 +49,7 @@ export async function GET(
   const today = toLocalDateString(new Date(), policy.timezone);
   const from = addDays(today, -7);
   const to = addDays(today, 84);
-  await materializeCanonicalSessions(supabase,teacher.id,from,to,
-    {trustedServiceRole:true});
+  // A subscription token is read-only; only a signed-in owner may materialize future sessions.
   const [lessons,eventsRes]=await Promise.all([
     canonicalCalendarWindow(supabase,teacher.id,from,to,policy.timezone),
     supabase.from("events")

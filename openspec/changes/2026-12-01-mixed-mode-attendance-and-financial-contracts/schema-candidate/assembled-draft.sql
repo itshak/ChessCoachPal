@@ -158,7 +158,7 @@ CREATE TABLE public.teaching_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uu
 CREATE TABLE public.session_participants (teacher_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, sponsor_billing_review_required boolean NOT NULL DEFAULT FALSE, current_financial_decision_id uuid, PRIMARY KEY (session_id, student_id), UNIQUE (session_id, student_id, teacher_id));
 
 -- source: relations.sql:27
-CREATE TABLE public.session_attendance (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, status text NOT NULL CHECK (status IN ('present', 'late', 'absent', 'excused', 'student_cancelled', 'teacher_cancelled')), status_origin public.coaching_observation_origin NOT NULL CHECK (status_origin IN ('teacher_observed', 'restored_unverified', 'contact_reported')), note text NOT NULL DEFAULT '' CHECK (length(note) <= 5000), actual_delivery_mode public.coaching_participation_mode, actual_attended_minutes integer CHECK (actual_attended_minutes BETWEEN 0 AND 480), delivery_provider text CHECK (delivery_provider IS NULL OR length(btrim(delivery_provider)) BETWEEN 1 AND 120), private_location_note text CHECK (private_location_note IS NULL OR length(private_location_note) <= 1000), left_early boolean, delivery_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', duration_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', notice_at timestamptz, cancelled_by text, cancel_reason text NOT NULL DEFAULT '' CHECK (length(cancel_reason) <= 1000), marked_at timestamptz, marked_by uuid, updated_at timestamptz NOT NULL DEFAULT now(), cancellation_window_hours_snapshot integer, cancellation_session_starts_at_snapshot timestamptz, cancellation_timely_earns_makeup_snapshot boolean, cancellation_late_earns_makeup_snapshot boolean, cancellation_policy_snapshot_origin text, cancellation_was_timely_snapshot boolean GENERATED ALWAYS AS (CASE WHEN cancellation_policy_snapshot_origin IS NOT NULL THEN (cancellation_session_starts_at_snapshot - notice_at) >= (cancellation_window_hours_snapshot * CAST('1 hour' AS interval)) END) STORED, UNIQUE (id, teacher_id), UNIQUE (session_id, student_id), CHECK ((status IN ('present', 'late') AND actual_delivery_mode IS NOT NULL AND (actual_attended_minutes IS NULL OR actual_attended_minutes > 0) AND (delivery_provider IS NULL OR actual_delivery_mode IN ('video', 'telephone', 'mixed', 'other'))) OR (status NOT IN ('present', 'late') AND actual_delivery_mode IS NULL AND actual_attended_minutes IS NOT NULL AND actual_attended_minutes = 0 AND delivery_provider IS NULL AND private_location_note IS NULL AND left_early IS NULL)), CHECK (delivery_origin <> 'contact_reported' AND duration_origin <> 'contact_reported'), CHECK ((status IN ('present', 'late') AND (actual_delivery_mode = 'unknown') = (delivery_origin = 'unknown') AND (actual_attended_minutes IS NULL) = (duration_origin = 'unknown')) OR (status NOT IN ('present', 'late') AND delivery_origin = 'unknown' AND duration_origin = 'unknown')), CHECK (status_origin <> 'contact_reported' OR status = 'student_cancelled'), CHECK ((status = 'student_cancelled' AND cancelled_by = 'student' AND notice_at IS NOT NULL) OR (status = 'teacher_cancelled' AND cancelled_by = 'teacher') OR (status NOT IN ('student_cancelled', 'teacher_cancelled') AND cancelled_by IS NULL AND notice_at IS NULL AND cancel_reason = '')), CHECK ((cancellation_policy_snapshot_origin IS NULL AND num_nonnulls(cancellation_window_hours_snapshot, cancellation_session_starts_at_snapshot, cancellation_timely_earns_makeup_snapshot, cancellation_late_earns_makeup_snapshot) = 0) OR (cancellation_policy_snapshot_origin IN ('observed', 'restored_unverified') AND status = 'student_cancelled' AND notice_at IS NOT NULL AND isfinite(notice_at) AND num_nonnulls(cancellation_window_hours_snapshot, cancellation_session_starts_at_snapshot, cancellation_timely_earns_makeup_snapshot, cancellation_late_earns_makeup_snapshot) = 4 AND cancellation_window_hours_snapshot >= 0 AND isfinite(cancellation_session_starts_at_snapshot))));
+CREATE TABLE public.session_attendance (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid NOT NULL, status text NOT NULL CHECK (status IN ('present', 'late', 'absent', 'excused', 'student_cancelled', 'teacher_cancelled')), status_origin public.coaching_observation_origin NOT NULL CHECK (status_origin IN ('teacher_observed', 'restored_unverified', 'contact_reported')), note text NOT NULL DEFAULT '' CHECK (length(note) <= 5000), actual_delivery_mode public.coaching_participation_mode, actual_attended_minutes integer CHECK (actual_attended_minutes BETWEEN 0 AND 480), delivery_provider text CHECK (delivery_provider IS NULL OR length(btrim(delivery_provider)) BETWEEN 1 AND 120), private_location_note text CHECK (private_location_note IS NULL OR length(private_location_note) <= 1000), left_early boolean, delivery_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', duration_origin public.coaching_observation_origin NOT NULL DEFAULT 'unknown', notice_at timestamptz, cancelled_by text, cancel_reason text NOT NULL DEFAULT '' CHECK (length(cancel_reason) <= 1000), marked_at timestamptz, marked_by uuid, updated_at timestamptz NOT NULL DEFAULT now(), cancellation_window_hours_snapshot integer, cancellation_session_starts_at_snapshot timestamptz, cancellation_timely_earns_makeup_snapshot boolean, cancellation_late_earns_makeup_snapshot boolean, cancellation_policy_snapshot_origin text, makeup_eligible_snapshot boolean, makeup_expires_at_snapshot timestamptz, makeup_policy_snapshot_origin text CHECK (makeup_policy_snapshot_origin IN ('observed', 'restored_unverified')), CHECK ((makeup_policy_snapshot_origin IS NULL AND makeup_eligible_snapshot IS NULL AND makeup_expires_at_snapshot IS NULL) OR (makeup_policy_snapshot_origin IS NOT NULL AND makeup_eligible_snapshot IS NOT NULL)), CHECK (makeup_expires_at_snapshot IS NULL OR isfinite(makeup_expires_at_snapshot)), cancellation_was_timely_snapshot boolean GENERATED ALWAYS AS (CASE WHEN cancellation_policy_snapshot_origin IS NOT NULL THEN (cancellation_session_starts_at_snapshot - notice_at) >= (cancellation_window_hours_snapshot * CAST('1 hour' AS interval)) END) STORED, UNIQUE (id, teacher_id), UNIQUE (session_id, student_id), CHECK ((status IN ('present', 'late') AND actual_delivery_mode IS NOT NULL AND (actual_attended_minutes IS NULL OR actual_attended_minutes > 0) AND (delivery_provider IS NULL OR actual_delivery_mode IN ('video', 'telephone', 'mixed', 'other'))) OR (status NOT IN ('present', 'late') AND actual_delivery_mode IS NULL AND actual_attended_minutes IS NOT NULL AND actual_attended_minutes = 0 AND delivery_provider IS NULL AND private_location_note IS NULL AND left_early IS NULL)), CHECK (delivery_origin <> 'contact_reported' AND duration_origin <> 'contact_reported'), CHECK ((status IN ('present', 'late') AND (actual_delivery_mode = 'unknown') = (delivery_origin = 'unknown') AND (actual_attended_minutes IS NULL) = (duration_origin = 'unknown')) OR (status NOT IN ('present', 'late') AND delivery_origin = 'unknown' AND duration_origin = 'unknown')), CHECK (status_origin <> 'contact_reported' OR status = 'student_cancelled'), CHECK ((status = 'student_cancelled' AND cancelled_by = 'student' AND notice_at IS NOT NULL) OR (status = 'teacher_cancelled' AND cancelled_by = 'teacher') OR (status NOT IN ('student_cancelled', 'teacher_cancelled') AND cancelled_by IS NULL AND notice_at IS NULL AND cancel_reason = '')), CHECK ((cancellation_policy_snapshot_origin IS NULL AND num_nonnulls(cancellation_window_hours_snapshot, cancellation_session_starts_at_snapshot, cancellation_timely_earns_makeup_snapshot, cancellation_late_earns_makeup_snapshot) = 0) OR (cancellation_policy_snapshot_origin IN ('observed', 'restored_unverified') AND status = 'student_cancelled' AND notice_at IS NOT NULL AND isfinite(notice_at) AND num_nonnulls(cancellation_window_hours_snapshot, cancellation_session_starts_at_snapshot, cancellation_timely_earns_makeup_snapshot, cancellation_late_earns_makeup_snapshot) = 4 AND cancellation_window_hours_snapshot >= 0 AND isfinite(cancellation_session_starts_at_snapshot))));
 
 -- source: relations.sql:30
 -- Scope identity and independently dated immutable terms. No model/rate on
@@ -15454,6 +15454,7 @@ DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWT
  a public.session_attendance%ROWTYPE; target_status text; attended boolean;
  new_mode public.coaching_participation_mode; new_minutes integer;
  new_delivery_origin public.coaching_observation_origin; new_duration_origin public.coaching_observation_origin;
+ new_provider text; new_private_location text; new_left_early boolean;
  new_notice timestamptz; new_location public.coaching_location; saved jsonb:='[]'::jsonb; full_count bigint;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL OR
@@ -15559,10 +15560,19 @@ BEGIN
   attended:=target_status IN ('present','late');
   IF s.status='cancelled' AND attended THEN RAISE EXCEPTION 'CANCELLED_LESSON_CANNOT_HAVE_ATTENDANCE' USING ERRCODE='23514'; END IF;
   IF attended THEN
-   new_mode:=coalesce(x->>'actualMode','unknown')::public.coaching_participation_mode;
-   new_minutes:=(x->>'attendedMinutes')::integer;
-   new_delivery_origin:=coalesce(x->>'deliveryOrigin','unknown')::public.coaching_observation_origin;
-   new_duration_origin:=coalesce(x->>'durationOrigin','unknown')::public.coaching_observation_origin;
+   -- Omitted actual fields retain the exact prior observation. Explicit
+   -- null/unknown is a deliberate correction, never inferred from schedule.
+   new_mode:=CASE WHEN x ? 'actualMode' THEN coalesce(x->>'actualMode','unknown')::public.coaching_participation_mode
+    WHEN old_a.status IN ('present','late') THEN old_a.actual_delivery_mode ELSE 'unknown' END;
+   new_minutes:=CASE WHEN x ? 'attendedMinutes' THEN (x->>'attendedMinutes')::integer
+    WHEN old_a.status IN ('present','late') THEN old_a.actual_attended_minutes ELSE NULL END;
+   new_delivery_origin:=CASE WHEN x ? 'actualMode' OR x ? 'deliveryOrigin' THEN coalesce(x->>'deliveryOrigin','unknown')::public.coaching_observation_origin
+    WHEN old_a.status IN ('present','late') THEN old_a.delivery_origin ELSE 'unknown' END;
+   new_duration_origin:=CASE WHEN x ? 'attendedMinutes' OR x ? 'durationOrigin' THEN coalesce(x->>'durationOrigin','unknown')::public.coaching_observation_origin
+    WHEN old_a.status IN ('present','late') THEN old_a.duration_origin ELSE 'unknown' END;
+   new_provider:=CASE WHEN x ? 'provider' THEN x->>'provider' WHEN old_a.status IN ('present','late') THEN old_a.delivery_provider END;
+   new_private_location:=CASE WHEN x ? 'privateLocationNote' THEN x->>'privateLocationNote' WHEN old_a.status IN ('present','late') THEN old_a.private_location_note END;
+   new_left_early:=CASE WHEN x ? 'leftEarly' THEN (x->>'leftEarly')::boolean WHEN old_a.status IN ('present','late') THEN old_a.left_early END;
    IF new_delivery_origin='restored_unverified' OR new_duration_origin='restored_unverified' OR
     (new_delivery_origin='teacher_confirmed_planned' AND new_mode::text IS DISTINCT FROM (s.planned_location).delivery_mode::text) OR
     (new_duration_origin='teacher_confirmed_planned' AND new_minutes IS DISTINCT FROM s.duration_minutes) THEN
@@ -15574,6 +15584,7 @@ BEGIN
       OR coalesce(x->>'deliveryOrigin','unknown')<>'unknown' OR coalesce(x->>'durationOrigin','unknown')<>'unknown' THEN
     RAISE EXCEPTION 'NONATTENDEE_HAS_ACTUAL_DELIVERY' USING ERRCODE='23514'; END IF;
    new_mode:=NULL;new_minutes:=0;new_delivery_origin:='unknown';new_duration_origin:='unknown';
+   new_provider:=NULL;new_private_location:=NULL;new_left_early:=NULL;
   END IF;
   new_notice:=(x->>'noticeAt')::timestamptz;
   IF (target_status='student_cancelled' AND (new_notice IS NULL OR NOT isfinite(new_notice))) OR
@@ -15583,8 +15594,8 @@ BEGIN
   INSERT INTO public.session_attendance(teacher_id,session_id,student_id,status,status_origin,note,actual_delivery_mode,
    actual_attended_minutes,delivery_provider,private_location_note,left_early,delivery_origin,duration_origin,
    notice_at,cancelled_by,cancel_reason,marked_at,marked_by,updated_at)
-  VALUES(t,s.id,learner,target_status,'teacher_observed',x->>'note',new_mode,new_minutes,x->>'provider',x->>'privateLocationNote',
-   (x->>'leftEarly')::boolean,new_delivery_origin,new_duration_origin,new_notice,
+  VALUES(t,s.id,learner,target_status,'teacher_observed',x->>'note',new_mode,new_minutes,new_provider,new_private_location,
+   new_left_early,new_delivery_origin,new_duration_origin,new_notice,
    CASE WHEN target_status='student_cancelled' THEN 'student' WHEN target_status='teacher_cancelled' THEN 'teacher' END,
    coalesce(x->>'cancelReason',''),clock_timestamp(),t,clock_timestamp())
   ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,status_origin=excluded.status_origin,note=excluded.note,reported_contact_id=NULL,reported_grant_id=NULL,
@@ -16389,17 +16400,21 @@ $create_session$;
 -- source: scheduling-writers.sql:19
 CREATE FUNCTION public.ccp_coaching_create_session(
  p_workplace uuid,p_student uuid,p_group uuid,p_ad_hoc uuid[],p_start timestamptz,p_title text,
- p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_request uuid,p_confirmed boolean
+ p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_request uuid,p_confirmed boolean,p_lesson_note text DEFAULT ''
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $create_session_command$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE;
 BEGIN
- IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'SESSION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_confirmed IS DISTINCT FROM true OR p_lesson_note IS NULL OR length(p_lesson_note)>10000 THEN RAISE EXCEPTION 'SESSION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'student',p_student,'group',p_group,'roster',p_ad_hoc,
-   'start',p_start,'title',p_title,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration));
+   'start',p_start,'title',p_title,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'lessonNote',p_lesson_note));
  prior:=public.ccp_coaching_begin_command('coaching.session.create',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  s:=public.ccp_coaching_create_schedule_session(t,p_workplace,p_student,p_group,p_ad_hoc,NULL,NULL,p_start,p_title,p_location,p_duration_resolution,p_duration,p_request);
+ IF p_lesson_note<>'' THEN
+  UPDATE public.teaching_sessions SET lesson_note=p_lesson_note,updated_at=clock_timestamp()
+   WHERE teacher_id=t AND id=s.id RETURNING * INTO s;
+ END IF;
  RETURN public.ccp_coaching_finish_command('coaching.session.create',p_request,h,jsonb_build_object('session',to_jsonb(s)));
 END;
 $create_session_command$;
@@ -18468,28 +18483,63 @@ END;
 $context_preview$;
 
 -- source: makeup-writers.sql:2
+-- Runs after cancellation notice snapshots; an existing same-status
+-- observation keeps its historical eligibility and expiry on note correction.
+CREATE FUNCTION public.ccp_coaching_freeze_makeup_policy()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $freeze_makeup$
+DECLARE settings public.teacher_settings%ROWTYPE;
+BEGIN
+ IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
+ IF NEW.status NOT IN ('absent','student_cancelled','teacher_cancelled') THEN
+  NEW.makeup_eligible_snapshot:=NULL;NEW.makeup_expires_at_snapshot:=NULL;NEW.makeup_policy_snapshot_origin:=NULL;
+  RETURN NEW;
+ END IF;
+ IF TG_OP='UPDATE' AND OLD.status=NEW.status THEN
+  NEW.makeup_eligible_snapshot:=OLD.makeup_eligible_snapshot;
+  IF NEW.status='student_cancelled' AND NEW.notice_at IS DISTINCT FROM OLD.notice_at AND OLD.makeup_policy_snapshot_origin='observed' THEN
+   NEW.makeup_eligible_snapshot:=coalesce(NEW.cancellation_policy_snapshot_origin='observed' AND
+    CASE WHEN NEW.cancellation_session_starts_at_snapshot-NEW.notice_at>=NEW.cancellation_window_hours_snapshot*interval '1 hour'
+     THEN NEW.cancellation_timely_earns_makeup_snapshot ELSE NEW.cancellation_late_earns_makeup_snapshot END,false);
+  END IF;
+  NEW.makeup_expires_at_snapshot:=OLD.makeup_expires_at_snapshot;
+  NEW.makeup_policy_snapshot_origin:=OLD.makeup_policy_snapshot_origin;
+  RETURN NEW;
+ END IF;
+ IF NEW.status_origin='restored_unverified' OR
+  (auth.uid()=NEW.teacher_id AND current_setting('ccp.backup_import_teacher',true)=NEW.teacher_id::text) THEN
+  NEW.makeup_eligible_snapshot:=false;NEW.makeup_expires_at_snapshot:=NULL;NEW.makeup_policy_snapshot_origin:='restored_unverified';
+  RETURN NEW;
+ END IF;
+ SELECT * INTO settings FROM public.teacher_settings WHERE teacher_id=NEW.teacher_id;
+ NEW.makeup_eligible_snapshot:=coalesce(CASE NEW.status
+  WHEN 'absent' THEN coalesce(settings.no_show_earns_makeup,false)
+  WHEN 'teacher_cancelled' THEN coalesce(settings.teacher_cancel_earns_makeup,true)
+  WHEN 'student_cancelled' THEN NEW.cancellation_policy_snapshot_origin='observed' AND
+   CASE WHEN NEW.cancellation_session_starts_at_snapshot-NEW.notice_at>=NEW.cancellation_window_hours_snapshot*interval '1 hour'
+    THEN NEW.cancellation_timely_earns_makeup_snapshot ELSE NEW.cancellation_late_earns_makeup_snapshot END
+ END,false);
+ NEW.makeup_policy_snapshot_origin:='observed';
+ NEW.makeup_expires_at_snapshot:=CASE WHEN settings.makeup_credit_expiry_days IS NOT NULL THEN
+  coalesce(NEW.marked_at,clock_timestamp())+make_interval(days=>settings.makeup_credit_expiry_days) END;
+ RETURN NEW;
+END;
+$freeze_makeup$;
+
+-- source: makeup-writers.sql:5
 CREATE FUNCTION public.ccp_coaching_makeup_eligible(
  p_teacher uuid,p_session uuid,p_student uuid
-) RETURNS boolean LANGUAGE plpgsql STABLE SECURITY INVOKER
+) RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp AS $makeup_eligible$
-DECLARE a public.session_attendance%ROWTYPE; s public.teaching_sessions%ROWTYPE; policy public.teacher_settings%ROWTYPE;
-BEGIN
- SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
- IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RETURN false; END IF;
- SELECT * INTO a FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
- IF NOT FOUND OR a.status_origin<>'teacher_observed' THEN RETURN false; END IF;
- SELECT * INTO policy FROM public.teacher_settings WHERE teacher_id=p_teacher;
- RETURN coalesce(CASE a.status
-  WHEN 'teacher_cancelled' THEN policy.teacher_cancel_earns_makeup
-  WHEN 'absent' THEN policy.no_show_earns_makeup
-  WHEN 'student_cancelled' THEN a.cancellation_policy_snapshot_origin='observed' AND
-   CASE WHEN a.cancellation_was_timely_snapshot THEN a.cancellation_timely_earns_makeup_snapshot
-    WHEN a.cancellation_was_timely_snapshot IS FALSE THEN a.cancellation_late_earns_makeup_snapshot ELSE false END
-  ELSE false END,false);
-END;
+ SELECT EXISTS(SELECT 1 FROM public.teaching_sessions s JOIN public.session_attendance a
+  ON a.teacher_id=s.teacher_id AND a.session_id=s.id
+  WHERE s.teacher_id=p_teacher AND s.id=p_session AND a.student_id=p_student
+   AND s.status IN ('completed','cancelled') AND a.status_origin='teacher_observed'
+   AND a.makeup_policy_snapshot_origin='observed' AND a.makeup_eligible_snapshot IS TRUE
+   AND (a.makeup_expires_at_snapshot IS NULL OR a.makeup_expires_at_snapshot>statement_timestamp()))
 $makeup_eligible$;
 
--- source: makeup-writers.sql:3
+-- source: makeup-writers.sql:6
 CREATE FUNCTION public.ccp_coaching_create_makeup(
  p_source_session uuid,p_student uuid,p_expected_source_revision timestamptz,
  p_expected_attendance_revision timestamptz,p_start timestamptz,p_location public.coaching_location,
@@ -18526,7 +18576,7 @@ BEGIN
 END;
 $create_makeup$;
 
--- source: makeup-writers.sql:4
+-- source: makeup-writers.sql:7
 -- Validate immutable root attribution and cancellation evidence on the
 -- exceptional write boundary as well as on the reviewed command.
 CREATE FUNCTION public.ccp_coaching_makeup_guard()
@@ -20464,10 +20514,10 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_freeze_roster() FROM PUBLIC,anon,auth
 REVOKE ALL ON FUNCTION public.ccp_coaching_create_schedule_session(uuid,uuid,uuid,uuid,uuid[],uuid,date,timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: scheduling-writers.sql:27
-REVOKE ALL ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean,text) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: scheduling-writers.sql:28
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean,text) TO authenticated;
 
 -- source: scheduling-writers.sql:29
 REVOKE ALL ON FUNCTION public.ccp_coaching_materialize_occurrence(uuid,date,timestamptz,uuid) FROM PUBLIC,anon,authenticated,service_role;
@@ -20811,20 +20861,27 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_preview_context(uuid,uuid,uuid,uuid,d
 -- source: default-writers.sql:6
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_context(uuid,uuid,uuid,uuid,date,public.coaching_location,public.coaching_default_resolution,integer) TO authenticated;
 
--- source: makeup-writers.sql:5
+-- source: makeup-writers.sql:3
+CREATE TRIGGER coaching_freeze_makeup_policy BEFORE INSERT OR UPDATE ON public.session_attendance
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_freeze_makeup_policy();
+
+-- source: makeup-writers.sql:4
+REVOKE ALL ON FUNCTION public.ccp_coaching_freeze_makeup_policy() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: makeup-writers.sql:8
 CREATE TRIGGER coaching_makeup_guard BEFORE INSERT OR UPDATE OF makeup_for_session_id,makeup_for_student_id ON public.teaching_sessions
  FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_makeup_guard();
 
--- source: makeup-writers.sql:6
+-- source: makeup-writers.sql:9
 REVOKE ALL ON FUNCTION public.ccp_coaching_makeup_eligible(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
--- source: makeup-writers.sql:7
+-- source: makeup-writers.sql:10
 REVOKE ALL ON FUNCTION public.ccp_coaching_makeup_guard() FROM PUBLIC,anon,authenticated,service_role;
 
--- source: makeup-writers.sql:8
+-- source: makeup-writers.sql:11
 REVOKE ALL ON FUNCTION public.ccp_coaching_create_makeup(uuid,uuid,timestamptz,timestamptz,timestamptz,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 
--- source: makeup-writers.sql:9
+-- source: makeup-writers.sql:12
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_makeup(uuid,uuid,timestamptz,timestamptz,timestamptz,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) TO authenticated;
 
 -- source: lifecycle-integration.sql:6

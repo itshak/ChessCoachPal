@@ -160,6 +160,7 @@ DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWT
  a public.session_attendance%ROWTYPE; target_status text; attended boolean;
  new_mode public.coaching_participation_mode; new_minutes integer;
  new_delivery_origin public.coaching_observation_origin; new_duration_origin public.coaching_observation_origin;
+ new_provider text; new_private_location text; new_left_early boolean;
  new_notice timestamptz; new_location public.coaching_location; saved jsonb:='[]'::jsonb; full_count bigint;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL OR
@@ -265,10 +266,19 @@ BEGIN
   attended:=target_status IN ('present','late');
   IF s.status='cancelled' AND attended THEN RAISE EXCEPTION 'CANCELLED_LESSON_CANNOT_HAVE_ATTENDANCE' USING ERRCODE='23514'; END IF;
   IF attended THEN
-   new_mode:=coalesce(x->>'actualMode','unknown')::public.coaching_participation_mode;
-   new_minutes:=(x->>'attendedMinutes')::integer;
-   new_delivery_origin:=coalesce(x->>'deliveryOrigin','unknown')::public.coaching_observation_origin;
-   new_duration_origin:=coalesce(x->>'durationOrigin','unknown')::public.coaching_observation_origin;
+   -- Omitted actual fields retain the exact prior observation. Explicit
+   -- null/unknown is a deliberate correction, never inferred from schedule.
+   new_mode:=CASE WHEN x ? 'actualMode' THEN coalesce(x->>'actualMode','unknown')::public.coaching_participation_mode
+    WHEN old_a.status IN ('present','late') THEN old_a.actual_delivery_mode ELSE 'unknown' END;
+   new_minutes:=CASE WHEN x ? 'attendedMinutes' THEN (x->>'attendedMinutes')::integer
+    WHEN old_a.status IN ('present','late') THEN old_a.actual_attended_minutes ELSE NULL END;
+   new_delivery_origin:=CASE WHEN x ? 'actualMode' OR x ? 'deliveryOrigin' THEN coalesce(x->>'deliveryOrigin','unknown')::public.coaching_observation_origin
+    WHEN old_a.status IN ('present','late') THEN old_a.delivery_origin ELSE 'unknown' END;
+   new_duration_origin:=CASE WHEN x ? 'attendedMinutes' OR x ? 'durationOrigin' THEN coalesce(x->>'durationOrigin','unknown')::public.coaching_observation_origin
+    WHEN old_a.status IN ('present','late') THEN old_a.duration_origin ELSE 'unknown' END;
+   new_provider:=CASE WHEN x ? 'provider' THEN x->>'provider' WHEN old_a.status IN ('present','late') THEN old_a.delivery_provider END;
+   new_private_location:=CASE WHEN x ? 'privateLocationNote' THEN x->>'privateLocationNote' WHEN old_a.status IN ('present','late') THEN old_a.private_location_note END;
+   new_left_early:=CASE WHEN x ? 'leftEarly' THEN (x->>'leftEarly')::boolean WHEN old_a.status IN ('present','late') THEN old_a.left_early END;
    IF new_delivery_origin='restored_unverified' OR new_duration_origin='restored_unverified' OR
     (new_delivery_origin='teacher_confirmed_planned' AND new_mode::text IS DISTINCT FROM (s.planned_location).delivery_mode::text) OR
     (new_duration_origin='teacher_confirmed_planned' AND new_minutes IS DISTINCT FROM s.duration_minutes) THEN
@@ -280,6 +290,7 @@ BEGIN
       OR coalesce(x->>'deliveryOrigin','unknown')<>'unknown' OR coalesce(x->>'durationOrigin','unknown')<>'unknown' THEN
     RAISE EXCEPTION 'NONATTENDEE_HAS_ACTUAL_DELIVERY' USING ERRCODE='23514'; END IF;
    new_mode:=NULL;new_minutes:=0;new_delivery_origin:='unknown';new_duration_origin:='unknown';
+   new_provider:=NULL;new_private_location:=NULL;new_left_early:=NULL;
   END IF;
   new_notice:=(x->>'noticeAt')::timestamptz;
   IF (target_status='student_cancelled' AND (new_notice IS NULL OR NOT isfinite(new_notice))) OR
@@ -289,8 +300,8 @@ BEGIN
   INSERT INTO public.session_attendance(teacher_id,session_id,student_id,status,status_origin,note,actual_delivery_mode,
    actual_attended_minutes,delivery_provider,private_location_note,left_early,delivery_origin,duration_origin,
    notice_at,cancelled_by,cancel_reason,marked_at,marked_by,updated_at)
-  VALUES(t,s.id,learner,target_status,'teacher_observed',x->>'note',new_mode,new_minutes,x->>'provider',x->>'privateLocationNote',
-   (x->>'leftEarly')::boolean,new_delivery_origin,new_duration_origin,new_notice,
+  VALUES(t,s.id,learner,target_status,'teacher_observed',x->>'note',new_mode,new_minutes,new_provider,new_private_location,
+   new_left_early,new_delivery_origin,new_duration_origin,new_notice,
    CASE WHEN target_status='student_cancelled' THEN 'student' WHEN target_status='teacher_cancelled' THEN 'teacher' END,
    coalesce(x->>'cancelReason',''),clock_timestamp(),t,clock_timestamp())
   ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,status_origin=excluded.status_origin,note=excluded.note,reported_contact_id=NULL,reported_grant_id=NULL,

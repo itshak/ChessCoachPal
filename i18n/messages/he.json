@@ -574,10 +574,57 @@
     "capacityUnavailable": "מגבלת התלמידים הפעילים אינה זמינה כרגע.",
     "freeLimit": "התוכנית החינמית מאפשרת עד {count} תלמידים פעילים. אפשר להעביר תלמיד לארכיון, לשדרג ל-Pro או לייצא ולאחסן עצמאית."
   },
+  "nativeSeries": {
+    "intro": "כללים לתלמידים ולקבוצות שומרים על זהות המועד המקורי. תנאי התשלום נשמרים בגרסאות הסכמים. יש לבדוק שיעורים שכבר נוצרו לפני שינוי כלל.",
+    "chooseWorkplace": "בחרו מקום עבודה",
+    "chooseScope": "בחרו תלמיד אחד או קבוצה אחת.",
+    "chooseException": "בחרו ביטול שנבדק",
+    "confirm": "לאשר {action} לתאריך {date}? היסטוריית השיעורים מוגנת.",
+    "failed": "לא ניתן לעדכן סדרה",
+    "saved": "הסדרה נשמרה",
+    "reviewHint": "כאן ניתן לשנות, לסיים או להעביר מופעים עתידיים שטרם נוצרו. שיעור שכבר נוצר נערך בכרטיס בלוח השנה.",
+    "group": "קבוצה",
+    "originalDate": "תאריך המופע המקורי",
+    "newDate": "תאריך חדש",
+    "reason": "סיבה (לפחות 4 תווים)",
+    "location": "מיקום מתוכנן",
+    "label": "שם המיקום",
+    "address": "כתובת",
+    "platform": "פלטפורמת וידאו",
+    "meetingUrl": "קישור HTTPS לפגישה",
+    "review": "סקירה ואישור",
+    "action": {
+      "create": "יצירת כלל",
+      "split": "שינוי מקטע עתידי",
+      "retire": "סיום מקטע עתידי",
+      "move": "העברת מופע",
+      "cancel": "ביטול מופע",
+      "revoke": "ביטול החלטת ביטול"
+    },
+    "duration": {
+      "inherit": "משך בירושה",
+      "specified": "משך מוגדר",
+      "unspecified": "ניקוי ברירת מחדל"
+    },
+    "locationKind": {
+      "inherit": "מיקום בירושה",
+      "unspecified": "לא מוגדר (ניקוי)",
+      "physical_venue": "מקום פיזי",
+      "student_home": "בית התלמיד",
+      "coach_home": "בית המאמן",
+      "online": "מקוון",
+      "telephone": "טלפון",
+      "other": "אחר"
+    }
+  },
   "calendar": {
+    "rescheduleReason": "סיבת שינוי מועד",
+    "cancelRequiresRosterReview": "יש לבדוק את הנוכחות הקיימת לפני ביטול השיעור.",
     "actualDelivery": "אופן ההשתתפות בפועל",
     "actualMinutes": "דקות השתתפות בפועל (ריק = לא ידוע)",
     "unknownObservation": "לא ידוע",
+    "observedYes": "כן",
+    "observedNo": "לא",
     "leftEarly": "עזב מוקדם",
     "attendanceNoEmail": "רישום נוכחות אינו שולח הודעה למשפחה.",
     "deliveryMode": {

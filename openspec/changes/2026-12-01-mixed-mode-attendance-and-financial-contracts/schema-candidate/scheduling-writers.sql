@@ -219,17 +219,21 @@ $create_session$;
 
 CREATE FUNCTION public.ccp_coaching_create_session(
  p_workplace uuid,p_student uuid,p_group uuid,p_ad_hoc uuid[],p_start timestamptz,p_title text,
- p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_request uuid,p_confirmed boolean
+ p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_request uuid,p_confirmed boolean,p_lesson_note text DEFAULT ''
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $create_session_command$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE;
 BEGIN
- IF p_confirmed IS DISTINCT FROM true THEN RAISE EXCEPTION 'SESSION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_confirmed IS DISTINCT FROM true OR p_lesson_note IS NULL OR length(p_lesson_note)>10000 THEN RAISE EXCEPTION 'SESSION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'student',p_student,'group',p_group,'roster',p_ad_hoc,
-   'start',p_start,'title',p_title,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration));
+   'start',p_start,'title',p_title,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'lessonNote',p_lesson_note));
  prior:=public.ccp_coaching_begin_command('coaching.session.create',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  s:=public.ccp_coaching_create_schedule_session(t,p_workplace,p_student,p_group,p_ad_hoc,NULL,NULL,p_start,p_title,p_location,p_duration_resolution,p_duration,p_request);
+ IF p_lesson_note<>'' THEN
+  UPDATE public.teaching_sessions SET lesson_note=p_lesson_note,updated_at=clock_timestamp()
+   WHERE teacher_id=t AND id=s.id RETURNING * INTO s;
+ END IF;
  RETURN public.ccp_coaching_finish_command('coaching.session.create',p_request,h,jsonb_build_object('session',to_jsonb(s)));
 END;
 $create_session_command$;
@@ -264,8 +268,8 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_assert_materialized_schedule_clear(uu
 REVOKE ALL ON FUNCTION public.ccp_coaching_assert_schedule_clear(uuid,uuid,uuid,date,timestamptz,integer) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_freeze_roster() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_create_schedule_session(uuid,uuid,uuid,uuid,uuid[],uuid,date,timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean,text) TO authenticated;
 REVOKE ALL ON FUNCTION public.ccp_coaching_materialize_occurrence(uuid,date,timestamptz,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_materialize_occurrence(uuid,date,timestamptz,uuid) TO authenticated;
 

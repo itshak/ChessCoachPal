@@ -1,3 +1,5 @@
+import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
+import {canonicalAttendanceList,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {Database} from "@/lib/supabase/types";
 import {workplaceRosterDate} from "@/lib/server/workplace-student-scope";
@@ -128,13 +130,13 @@ export async function groupsMembers(db: Db, teacherId: string, groupId: string) 
 // The composite session-to-venue foreign key returns one related object.
 type SessionDiscoveryRow=Pick<Database["public"]["Tables"]["teaching_sessions"]["Row"],
   "id"|"title"|"starts_at"|"duration_minutes"|"lesson_note"|"status"|
-  "workplace_id"|"group_id"|"student_id"|"local_timezone"> & {venue:{timezone:string}|null};
+  "workplace_id"|"group_id"|"student_id"|"local_timezone"|"updated_at"> & {venue:{timezone:string}|null;actual_starts_at:string|null;actual_duration_minutes:number|null;planned_location:unknown;actual_location:unknown};
 
 /** Exact owned lesson record, shared by the browser inspector and MCP. */
 export async function sessionsDetails(db:Db,teacherId:string,sessionId:string){
  const {data,error}=await db.from("teaching_sessions")
   .select("id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
-   "local_timezone,venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)")
+   "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)")
   .eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle()
   .overrideTypes<(SessionDiscoveryRow & {updated_at:string})|null,{merge:false}>();
  if(error)throw new CoachError("DATABASE_ERROR",500,"Lesson lookup failed");
@@ -151,8 +153,8 @@ export async function sessionsList(db: Db, teacherId: string, workplaceId?:strin
     if(!owned.data)throw notFound();
   }
   let query=db.from("teaching_sessions")
-    .select("id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,"+
-     "local_timezone,venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)")
+    .select("id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
+     "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)")
     .eq("teacher_id", teacherId)
     .order("starts_at", { ascending: false })
     .order("id", { ascending: true }).limit(100);
@@ -187,110 +189,37 @@ export function assertSessionSchedule(startsAt: string, durationMinutes: number)
   }
 }
 
-export async function sessionsCreate(
-  db: Db,
-  teacherId: string,
-  payload: {
-    workplaceId: string; groupId?: string; studentId?: string;
-    title: string; startsAt: string; durationMinutes: number;
-    lessonNote?: string; requestId: string;
+async function nativeCommand(db:Db,operation:string,input:unknown){
+ try{return await coachingSuccessorCall(db,operation,input);}
+ catch(error){
+  if(error instanceof SuccessorCommandError){
+   if(error.code==="ARCHIVED_STUDENT_CONFIRMATION_REQUIRED")throw new CoachError(error.code,409,error.message);
+   if(error.status===403)throw notFound();
+   if(error.status===409)throw new CoachError("CONFLICT",409,error.message);
+   if(error.status===400)throw new CoachError("VALIDATION_ERROR",400,error.message);
+   throw problem(error.message);
   }
-) {
-  assertSessionSchedule(payload.startsAt, payload.durationMinutes);
-  if (Boolean(payload.groupId) === Boolean(payload.studentId)) {
-    throw new CoachError("VALIDATION_ERROR", 400, "Specify exactly one group or student");
-  }
-  const { data: workplace } = await db.from("workplaces")
-    .select("id").eq("id", payload.workplaceId).eq("teacher_id", teacherId).maybeSingle();
-  if (!workplace) throw notFound();
-  if (payload.groupId) {
-    const { data: group } = await db.from("class_groups").select("id")
-      .eq("id", payload.groupId).eq("workplace_id", payload.workplaceId)
-      .eq("teacher_id", teacherId).maybeSingle();
-    if (!group) throw notFound();
-  } else {
-    const { data: student } = await db.from("students").select("id,archived_at")
-      .eq("id", payload.studentId!).eq("teacher_id", teacherId).maybeSingle();
-    if (!student) throw notFound();
-    if (student.archived_at !== null) throw new CoachError(
-      "ARCHIVED_STUDENT_CONFIRMATION_REQUIRED",409,
-      "This student is archived; review and explicitly approve reactivation and the lesson before writing");
-    const { data: enrolled } = await db.from("workplace_enrollments")
-      .select("id").eq("teacher_id", teacherId)
-      .eq("workplace_id", payload.workplaceId).eq("student_id", payload.studentId!)
-      .is("cancelled_at",null).limit(1).maybeSingle();
-    if (!enrolled) throw notFound();
-  }
-  const values = {
-    teacher_id: teacherId, workplace_id: payload.workplaceId,
-    group_id: payload.groupId ?? null, student_id: payload.studentId ?? null,
-    title: payload.title, starts_at: payload.startsAt,
-    duration_minutes: payload.durationMinutes,
-    lesson_note: payload.lessonNote ?? "", request_id: payload.requestId,
-  };
-  const { data, error } = await db.from("teaching_sessions")
-    .insert(values)
-    .select("id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id").single();
-  // The DB schedule guard runs before the unique request-id constraint, so
-  // a valid retry can surface as exclusion conflict (23P01), not just 23505.
-  // Compare the persisted request before deciding whether this is a replay.
-  if (error?.code === "23505" || error?.code === "23P01") {
-    const { data: previous } = await db.from("teaching_sessions")
-      .select("id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id")
-      .eq("teacher_id", teacherId).eq("request_id", payload.requestId).maybeSingle();
-    if (!previous) throw conflict();
-    const same = previous.workplace_id === values.workplace_id &&
-      previous.group_id === values.group_id &&
-      previous.student_id === values.student_id &&
-      previous.title === values.title &&
-      new Date(previous.starts_at).getTime() === new Date(values.starts_at).getTime() &&
-      previous.duration_minutes === values.duration_minutes &&
-      previous.lesson_note === values.lesson_note;
-    if (!same) throw conflict();
-    return previous;
-  }
-  if (error) throw problem();
-  return data;
+  throw error;
+ }
 }
-
-
-/** Atomically create a one-off lesson for 2–50 distinct workplace students.
- * The owner-scoped RPC freezes the approved participants, attendance and
- * session in the same transaction, and provides request-UUID replay safety.
- */
-export async function sessionsAdHocCreate(db:Db,teacherId:string,payload:{
-  workplaceId:string;studentIds:string[];title:string;startsAt:string;
-  durationMinutes:number;lessonNote?:string;requestId:string;
-}){
-  assertSessionSchedule(payload.startsAt,payload.durationMinutes);
-  if(payload.studentIds.length<2||payload.studentIds.length>50||
-    new Set(payload.studentIds).size!==payload.studentIds.length)
-    throw new CoachError("VALIDATION_ERROR",400,"Choose 2–50 distinct students");
-  // Give an actionable owner-scoped lifecycle error for direct-ID MCP calls.
-  // This is advisory only; the RPC remains the authoritative concurrency guard.
-  const {data:ownedStudents,error:lookupError}=await db.from("students")
-    .select("id,archived_at").eq("teacher_id",teacherId)
-    .in("id",payload.studentIds);
-  if(lookupError)throw problem();
-  if(ownedStudents?.some(student=>student.archived_at!==null))
-    throw new CoachError("ARCHIVED_STUDENT_CONFIRMATION_REQUIRED",409,
-      "One or more selected students are archived; review the exact identities and approve a combined reactivation and lesson");
-  const {data,error}=await db.rpc("ccp_teacher_ad_hoc_session_create",{
-    p_workplace_id:payload.workplaceId,p_student_ids:payload.studentIds,
-    p_title:payload.title,p_starts_at:payload.startsAt,
-    p_duration_minutes:payload.durationMinutes,
-    p_lesson_note:payload.lessonNote??"",p_request_id:payload.requestId,
-  });
-  if(error){
-    if(/CONFLICT|23P01|23505/.test(error.message))
-      throw new CoachError("CONFLICT",409,"Session conflicts with an existing lesson or changed replay");
-    if(/NOT_FOUND|42501/.test(error.message))
-      throw new CoachError("NOT_FOUND",404,"Workplace or student enrollment not found");
-    if(/INVALID|DUPLICATE|22023/.test(error.message))
-      throw new CoachError("VALIDATION_ERROR",400,"Invalid ad-hoc session");
-    throw problem();
-  }
-  return data;
+type SessionCreate={workplaceId:string;groupId?:string;studentId?:string;title:string;startsAt:string;durationMinutes:number;lessonNote?:string;requestId:string;confirmed?:boolean};
+export async function sessionsCreate(db:Db,_teacherId:string,payload:SessionCreate){
+ assertSessionSchedule(payload.startsAt,payload.durationMinutes);
+ if(Boolean(payload.groupId)===Boolean(payload.studentId)||payload.confirmed!==true)
+  throw new CoachError("VALIDATION_ERROR",400,"Confirm exactly one group or student lesson");
+ const result=await nativeCommand(db,"session.create",{workplaceId:payload.workplaceId,studentId:payload.studentId??null,
+  groupId:payload.groupId??null,adHocStudents:null,title:payload.title,startsAt:payload.startsAt,lessonNote:payload.lessonNote??"",
+  location:null,durationResolution:"specified",durationMinutes:payload.durationMinutes,idempotencyKey:payload.requestId,confirmed:true}) as {session:Record<string,unknown>};
+ return result.session;
+}
+export async function sessionsAdHocCreate(db:Db,_teacherId:string,payload:Omit<SessionCreate,"groupId"|"studentId">&{studentIds:string[]}){
+ assertSessionSchedule(payload.startsAt,payload.durationMinutes);
+ if(payload.confirmed!==true||payload.studentIds.length<2||payload.studentIds.length>50||new Set(payload.studentIds).size!==payload.studentIds.length)
+  throw new CoachError("VALIDATION_ERROR",400,"Confirm 2–50 distinct students");
+ const result=await nativeCommand(db,"session.create",{workplaceId:payload.workplaceId,studentId:null,groupId:null,
+  adHocStudents:payload.studentIds,title:payload.title,startsAt:payload.startsAt,lessonNote:payload.lessonNote??"",
+  location:null,durationResolution:"specified",durationMinutes:payload.durationMinutes,idempotencyKey:payload.requestId,confirmed:true}) as {session:Record<string,unknown>};
+ return result.session;
 }
 
 export async function sessionsParticipants(db: Db, teacherId: string, sessionId: string) {
@@ -304,134 +233,33 @@ export async function sessionsParticipants(db: Db, teacherId: string, sessionId:
   return data;
 }
 
-export async function attendanceList(db: Db, teacherId: string, sessionId: string) {
-  const { data: session } = await db.from("teaching_sessions")
-    .select("id").eq("teacher_id", teacherId).eq("id", sessionId).maybeSingle();
-  if (!session) throw notFound();
-  const [{data:roster,error:rosterError},{data:decisions,error:decisionError}]=await Promise.all([
-    db.from("session_participants").select("student_id")
-      .eq("teacher_id",teacherId).eq("session_id",sessionId).limit(100),
-    db.from("session_attendance")
-      .select("student_id,status,note,notice_at,cancelled_by,cancel_reason,marked_at,marked_by,updated_at")
-      .eq("teacher_id",teacherId).eq("session_id",sessionId).limit(100),
-  ]);
-  if(rosterError||decisionError)throw problem();
-  const indexed=new Map((decisions??[]).map(row=>[row.student_id,row]));
-  return (roster??[]).map(member=>indexed.get(member.student_id)??{
-    student_id:member.student_id,status:"unmarked",note:"",
-    notice_at:null,cancelled_by:null,cancel_reason:"",
-    marked_at:null,marked_by:null,updated_at:null,
-  });
-}
-
-/** One current coaching attendance writer for website and delegated MCP.
- * The SQL transaction owns authorization, frozen-roster membership, revision,
- * request receipts and rollback. No web-only direct UPDATE survives.
- */
-export async function attendanceRecord(
-  db: Db, teacherId: string,
-  payload:{sessionId:string;studentId:string;status:string;note?:string;
-    noticeAt?:string;cancelReason?:string;
-    expectedUpdatedAt?:string|null;requestId?:string}
-) {
- const cancelled=["student_cancelled","teacher_cancelled"].includes(payload.status);
- if(!["present","absent","late","excused","student_cancelled","teacher_cancelled"].includes(payload.status)||
-    (payload.note??"").length>5000||
-    (payload.cancelReason??"").length>1000||
-    (payload.status==="student_cancelled"&&!payload.noticeAt)||
-    (!cancelled&&(payload.noticeAt!==undefined||payload.cancelReason!==undefined))||
-    (payload.noticeAt!==undefined&&
-       (!/^(?:\d{4}-\d{2}-\d{2}T)/.test(payload.noticeAt)||!Number.isFinite(Date.parse(payload.noticeAt)))))
-   throw new CoachError("VALIDATION_ERROR",400,"Invalid attendance status or cancellation evidence");
- if((payload.requestId===undefined)!==(payload.expectedUpdatedAt===undefined))
-   throw new CoachError("VALIDATION_ERROR",400,
-    "Provide both the revision (null if unmarked) and idempotency key");
- let expected=payload.expectedUpdatedAt;
- if(expected===undefined){
-   const {data,error}=await db.from("session_attendance")
-    .select("updated_at").eq("teacher_id",teacherId)
-    .eq("session_id",payload.sessionId).eq("student_id",payload.studentId).maybeSingle();
-   if(error)throw problem();
-   expected=data?.updated_at??null;
- }
- const requestId=payload.requestId??crypto.randomUUID();
- const {data:receipt,error}=await db.rpc("ccp_teacher_session_commit",{
-   p_session_id:payload.sessionId,p_changes:{},
-   p_attendance:[{
-     studentId:payload.studentId,status:payload.status,
-     note:payload.note??"",expectedUpdatedAt:expected,
-     ...(payload.noticeAt!==undefined?{noticeAt:payload.noticeAt}:{}),
-     ...(payload.cancelReason!==undefined?{cancelReason:payload.cancelReason}:{}),
-   }],
-   p_expected_updated_at:null,p_idempotency_key:requestId,
+export async function attendanceList(db:Db,teacherId:string,sessionId:string){
+ const register=await canonicalAttendanceList(db,teacherId,sessionId).catch(error=>{
+  if(error instanceof CanonicalAttendanceError)throw new CoachError(error.status===404?"NOT_FOUND":error.status===409?"CONFLICT":error.status===400?"VALIDATION_ERROR":"DATABASE_ERROR",error.status,error.message);
+  throw error;
  });
- if(error){
-   if(error.code==="23505"||/CONFLICT|REVISION/.test(error.message))
-     throw conflict();
-   if(error.code==="42501"||/NOT_FOUND/.test(error.message))
-     throw notFound();
-   if(error.code==="22023")throw new CoachError("VALIDATION_ERROR",400,
-     "Invalid attendance correction");
-   throw problem();
- }
- // MCP callers receive the immutable SQL receipt for replay; website callers
- // retain the ordinary row shape used by the teaching workspace.
- if(payload.requestId)return receipt;
- const {data,error:readError}=await db.from("session_attendance")
-   .select("student_id,status,note,notice_at,cancelled_by,cancel_reason,marked_at,marked_by,updated_at").eq("teacher_id",teacherId)
-   .eq("session_id",payload.sessionId).eq("student_id",payload.studentId).maybeSingle();
- if(readError)throw problem();
- if(!data)throw notFound();
- return data;
+ return register.map(row=>({student_id:row.studentId,status:row.status,note:row.note,notice_at:row.noticeAt,
+  cancelled_by:row.cancelledBy,cancel_reason:row.cancelReason,marked_at:row.markedAt,marked_by:row.markedBy,updated_at:row.updatedAt,
+  session_updated_at:row.sessionUpdatedAt,status_origin:row.statusOrigin,actual_delivery_mode:row.actualMode,
+  actual_attended_minutes:row.attendedMinutes,delivery_origin:row.deliveryOrigin,duration_origin:row.durationOrigin,left_early:row.leftEarly}));
 }
-
-/** Website and delegated MCP bulk marks use the SAME atomic SQL transaction
- * as a single attendance correction and confirmed session completion.
- */
-export async function attendanceBulkRecord(
- db:Db,teacherId:string,input:import("@/lib/lesson-completion").AttendanceBulkRecordInput
-){
- void teacherId; // RLS/Auth identity is resolved by the SQL RPC itself.
- const {data,error}=await db.rpc("ccp_teacher_session_commit",{
-  p_session_id:input.sessionId,p_changes:{},p_attendance:input.attendance,
-  p_expected_updated_at:null,p_idempotency_key:input.idempotencyKey,
- });
- if(error){
-  if(error.code==="23505"||/CONFLICT|REVISION/.test(error.message))
-   throw conflict();
-  if(error.code==="42501"||/NOT_FOUND/.test(error.message))
-   throw notFound();
-  if(error.code==="22023")throw new CoachError("VALIDATION_ERROR",400,
-   "Invalid or duplicate frozen participant attendance");
-  throw problem();
- }
- return data;
+export async function attendanceRecord(db:Db,_teacherId:string,payload:{
+ sessionId:string;studentId:string;status:string;note?:string;noticeAt?:string;cancelReason?:string;
+ expectedUpdatedAt?:string|null;expectedSessionUpdatedAt?:string;requestId?:string;confirmed?:boolean;
+}){
+ return nativeCommand(db,"lesson.observe",{sessionId:payload.sessionId,expectedUpdatedAt:payload.expectedSessionUpdatedAt,
+  changes:{},attendance:[{studentId:payload.studentId,status:payload.status,note:payload.note??"",expectedUpdatedAt:payload.expectedUpdatedAt,
+   ...(payload.noticeAt!==undefined?{noticeAt:payload.noticeAt}:{}),...(payload.cancelReason!==undefined?{cancelReason:payload.cancelReason}:{})}],
+  idempotencyKey:payload.requestId,confirmed:payload.confirmed});
 }
-
-export async function sessionsComplete(
-  db:Db,teacherId:string,input:import("@/lib/lesson-completion").LessonCompletionInput
-){
- void teacherId; // Authoritative transaction uses auth.uid() for all rows.
- if(input.attendance.length<1||input.attendance.length>50)
-   throw new CoachError("VALIDATION_ERROR",400,"Complete the frozen roster for this session");
- const {data,error}=await db.rpc("ccp_teacher_session_commit",{
-   p_session_id:input.sessionId,
-   p_changes:{status:"completed",...(input.lessonNote!==undefined?{lessonNote:input.lessonNote}:{})},
-   p_attendance:input.attendance,
-   p_expected_updated_at:input.expectedUpdatedAt,
-   p_idempotency_key:input.idempotencyKey,
- });
- if(error){
-   if(error.code==="23505"||/CONFLICT|REVISION/.test(error.message))
-     throw conflict();
-   if(error.code==="42501"||/NOT_FOUND/.test(error.message))
-     throw notFound();
-   if(error.code==="22023"||/INCOMPLETE_SESSION_ROSTER/.test(error.message))
-     throw new CoachError("VALIDATION_ERROR",400,
-       "Every frozen participant needs one explicit status and current revision");
-   throw problem();
- }
- return data;
+export async function attendanceBulkRecord(db:Db,_teacherId:string,input:import("@/lib/lesson-completion").AttendanceBulkRecordInput){
+ return nativeCommand(db,"lesson.observe",{sessionId:input.sessionId,expectedUpdatedAt:input.expectedUpdatedAt,changes:{},
+  attendance:input.attendance,idempotencyKey:input.idempotencyKey,confirmed:input.confirmed});
+}
+export async function sessionsComplete(db:Db,_teacherId:string,input:import("@/lib/lesson-completion").LessonCompletionInput){
+ return nativeCommand(db,"lesson.observe",{sessionId:input.sessionId,expectedUpdatedAt:input.expectedUpdatedAt,
+  changes:{status:"completed",...(input.lessonNote!==undefined?{lessonNote:input.lessonNote}:{}),...input.observations},
+  attendance:input.attendance,idempotencyKey:input.idempotencyKey,confirmed:input.confirmed});
 }
 
 /** Strict IANA validation. The database retains the requested zone, not the server's zone. */
@@ -583,59 +411,14 @@ export async function workplacesEnrollments(db: Db, teacherId: string, workplace
       a.student_id.localeCompare(b.student_id)||a.membership_id.localeCompare(b.membership_id));
 }
 
-export async function sessionsUpdate(
-  db: Db, teacherId: string, sessionId: string,
-  updates: {
-    title?: string; startsAt?: string; durationMinutes?: number;
-    isHomeVisit?: boolean; lessonNote?: string; status?: "scheduled" | "completed" | "cancelled";
-    expectedUpdatedAt?: string; requestId?: string;
-  }
-) {
-  if (updates.startsAt !== undefined || updates.durationMinutes !== undefined) {
-    if (updates.startsAt !== undefined && (typeof updates.startsAt !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(updates.startsAt) || !Number.isFinite(Date.parse(updates.startsAt)))) {
-      throw new CoachError("VALIDATION_ERROR", 400, "Start time must be a valid ISO 8601 instant with an explicit UTC offset");
-    }
-    if (updates.durationMinutes !== undefined && (!Number.isInteger(updates.durationMinutes) || updates.durationMinutes < 15 || updates.durationMinutes > 480)) {
-      throw new CoachError("VALIDATION_ERROR", 400, "Duration must be an integer between 15 and 480 minutes");
-    }
-  }
-  if(updates.status==="completed")
-    throw new CoachError("VALIDATION_ERROR",400,
-      "Complete this lesson with explicit attendance for its entire frozen roster");
-  const changes: Record<string,unknown> = {};
-  if (updates.title !== undefined) changes.title = updates.title;
-  if (updates.startsAt !== undefined) changes.startsAt = updates.startsAt;
-  if (updates.durationMinutes !== undefined) changes.durationMinutes = updates.durationMinutes;
-  if (updates.isHomeVisit !== undefined) changes.isHomeVisit = updates.isHomeVisit;
-  if (updates.lessonNote !== undefined) changes.lessonNote = updates.lessonNote;
-  if (updates.status !== undefined) changes.status = updates.status;
-  if (!Object.keys(changes).length)
-    throw new CoachError("VALIDATION_ERROR",400,"At least one session change is required");
-  const {data: existing,error: lookupError}=await db.from("teaching_sessions")
-    .select("id,updated_at").eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
-  if (lookupError) throw problem();
-  if (!existing) throw notFound();
-  // Ordinary website edits observe a fresh revision and new request key.
-  // MCP always supplies both; either transport goes through the SAME SQL transaction.
-  const {error}=await db.rpc("ccp_teacher_session_commit",{
-    p_session_id:sessionId,p_changes:changes,p_attendance:[],
-    p_expected_updated_at:updates.expectedUpdatedAt ?? existing.updated_at,
-    p_idempotency_key:updates.requestId ?? crypto.randomUUID(),
-  });
-  if (error?.message.includes("SESSION_SCHEDULE_HISTORY_CONFLICT")) {
-    throw new CoachError("CONFLICT",409,
-      "This change would rewrite closed or recorded lesson history. Use the attendance or note correction workflow instead.");
-  }
-  if (error?.code==="23P01" || error?.code==="23505" ||
-      /SESSION_REPLAY_CONFLICT|SESSION_REVISION_CONFLICT/.test(error?.message??""))
-    throw conflict();
-  if (error?.code==="22023") throw new CoachError("VALIDATION_ERROR",400,
-    "Invalid session correction");
-  if (error) throw problem();
-  const {data, error: readError}=await db.from("teaching_sessions")
-    .select("id,title,starts_at,duration_minutes,is_home_visit,lesson_note,status,workplace_id,group_id,student_id,updated_at")
-    .eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
-  if (readError) throw problem();
-  if (!data) throw notFound();
-  return data;
+export async function sessionsUpdate(db:Db,_teacherId:string,sessionId:string,updates:{
+ title?:string;startsAt?:string;durationMinutes?:number;isHomeVisit?:boolean;lessonNote?:string;status?:"scheduled"|"completed"|"cancelled";
+ expectedUpdatedAt?:string;requestId?:string;confirmed?:boolean;
+}){
+ if(updates.startsAt!==undefined||updates.durationMinutes!==undefined||updates.isHomeVisit!==undefined||updates.status!==undefined)
+  throw new CoachError("VALIDATION_ERROR",400,"Review schedule changes with the reschedule command and close or cancel with an explicit frozen roster");
+ const changes={...(updates.title!==undefined?{title:updates.title}:{}),...(updates.lessonNote!==undefined?{lessonNote:updates.lessonNote}:{})};
+ const result=await nativeCommand(db,"lesson.observe",{sessionId,expectedUpdatedAt:updates.expectedUpdatedAt,changes,attendance:[],
+  idempotencyKey:updates.requestId,confirmed:updates.confirmed}) as {session:{updated_at:string}};
+ return result.session;
 }
