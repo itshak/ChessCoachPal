@@ -133,7 +133,9 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const adjustment={packageId:made.package.id,kind:"manual_grant",quantity:2,newExpiry:null,expectedBalance:4,reason:"Synthetic reviewed grant",...key()};
   expect(await mcp("package.adjust",adjustment)).toMatchObject({replayed:false});
   expect(await web("package.adjust",adjustment)).toMatchObject({replayed:true});
-  expect(await web("package.preview",{packageId:made.package.id})).toMatchObject({remainingQuantity:6,fundedQuantity:6});
+  const packageBalance=await web("package.preview",{packageId:made.package.id});
+  expect(await mcp("package.preview",{packageId:made.package.id})).toEqual(packageBalance);
+  expect(packageBalance).toMatchObject({remainingQuantity:6,fundedQuantity:6});
   const listedRoute=await page.request.get("/api/billing/credit-packages?"+new URLSearchParams({studentId,offset:"0",limit:"30"}));
   expect(listedRoute.status()).toBe(200);
   expect((await call("ccp_credits_packages_list",{studentId,offset:0,limit:30})).data).toEqual(await listedRoute.json());
@@ -172,10 +174,12 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const created=await web("session.create",creation);
   expect(await mcp("session.create",creation)).toMatchObject({replayed:true,session:{id:created.session.id}});
   const sessionId=created.session.id as string;
-  const observed={sessionId,expectedUpdatedAt:created.session.updated_at,changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed"},
+  const actualLocation={...location,label:"Observed video venue"};
+  const observed={sessionId,expectedUpdatedAt:created.session.updated_at,changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed",actualLocation,actualLocationOrigin:"teacher_observed"},
    attendance:[{studentId,expectedUpdatedAt:null,status:"late",note:"Synthetic observed late arrival",actualMode:"video",attendedMinutes:40,leftEarly:true,deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed"}],...key()};
-  expect(await mcp("lesson.observe",observed)).toMatchObject({replayed:false,session:{status:"completed",actual_duration_minutes:50}});
-  expect(await web("lesson.observe",observed)).toMatchObject({replayed:true});
+  const observationReceipt=await mcp("lesson.observe",observed);
+  expect(observationReceipt).toMatchObject({replayed:false,session:{status:"completed",actual_duration_minutes:50,actual_location:actualLocation,actual_location_origin:"teacher_observed"}});
+  expect(await web("lesson.observe",observed)).toEqual({...observationReceipt,replayed:true});
   const source={sessionId,studentId:null,role:"coach_earning",selectedExtras:[]};
   const preview=await web("occurrence.preview",source);
   expect(await mcp("occurrence.preview",source)).toEqual(preview);
@@ -222,7 +226,13 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await foreign(map["calendar.preview"],calendar)).error?.code).toBe("42501");
   const before=await admin.from("teaching_sessions").select("id").eq("teacher_id",teacher.id).eq("source_series_id",series.series.id);
   expect(before.data).toEqual([]);
-  await mcp("series.materialize",{seriesId:series.series.id,on,expectedSlotRevision:series.series.updated_at,idempotencyKey:randomUUID()});
+  const materialization={seriesId:series.series.id,on,expectedSlotRevision:series.series.updated_at,idempotencyKey:randomUUID()};
+  const materialized=await mcp("series.materialize",materialization);
+  expect(materialized).toMatchObject({replayed:false,existing:false});
+  expect(await web("series.materialize",materialization)).toEqual({...materialized,replayed:true});
+  const occurrences=await admin.from("teaching_sessions").select("id").eq("teacher_id",teacher.id).eq("source_series_id",series.series.id);
+  expect(occurrences.error).toBeNull();
+  expect(occurrences.data).toEqual([{id:materialized.session.id}]);
   expect(await web("calendar.preview",calendar)).toMatchObject({occurrences:[]});
   const scope={workplaceId,from:day,to:new Date().toISOString().slice(0,10),currency:"USD",billingAccountId};
   const periodReview={workplaceId,periodStart:day,periodEnd:scope.to,currency:"USD",billingAccountId,offset:0,limit:30};
@@ -401,7 +411,14 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const batch={expectedSessionUpdatedAt:afterMark.sessionUpdatedAt,attendance:[{...row,expectedUpdatedAt:afterMark.updatedAt,attendedMinutes:40}],...key()};
   expect((await page.request.post(markPath,{headers:{origin},data:batch})).status()).toBe(200);
   expect((await call("ccp_session_attendance_bulk_set",{sessionId:extra.session.id,...batch})).data).toMatchObject({replayed:true});
-  expect(await (await page.request.get(markPath)).json()).toMatchObject([{actualMode:"video",attendedMinutes:40,provider:"Synthetic video"}]);
+  const latestMarkResponse=await page.request.get(markPath);
+  expect(latestMarkResponse.status()).toBe(200);
+  const latestMark=(await latestMarkResponse.json())[0];
+  expect(latestMark).toMatchObject({actualMode:"video",attendedMinutes:40,provider:"Synthetic video"});
+  const clear={sessionId:extra.session.id,studentId,expectedSessionUpdatedAt:latestMark.sessionUpdatedAt,expectedAttendanceUpdatedAt:latestMark.updatedAt,...key()};
+  expect(await web("attendance.clear",clear)).toMatchObject({cleared:true,replayed:false});
+  expect(await mcp("attendance.clear",clear)).toMatchObject({cleared:true,replayed:true});
+  expect(await (await page.request.get(markPath)).json()).toMatchObject([{studentId,status:"unmarked",updatedAt:null}]);
 
   // Verify actual hosted checkout/refund adapters using only the CI loopback
   // provider. This is a real signed webhook, not a direct ledger fixture.
