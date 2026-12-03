@@ -7,7 +7,7 @@ type Location={kind:string;delivery_mode:string;label:string|null;address:string
 export type CanonicalCalendarRow={
  id:string;title:string;starts_at:string;duration_minutes:number;updated_at:string;
  status:string;workplace_id:string;local_timezone:string|null;
- slot_id:string|null;slot_occurrence_date:string|null;
+ slot_id:string|null;source_series_id:string|null;slot_occurrence_date:string|null;
  is_home_visit:boolean;makeup_for_session_id:string|null;
  planned_location?:Location;actual_starts_at?:string|null;actual_duration_minutes?:number|null;
  participants:{studentId:string;name:string;attendanceStatus:string|null;
@@ -15,7 +15,7 @@ export type CanonicalCalendarRow={
 };
 type Session={
  id:string;title:string;starts_at:string;duration_minutes:number;updated_at:string;status:string;
- workplace_id:string;local_timezone:string|null;slot_id:string|null;
+ workplace_id:string;local_timezone:string|null;slot_id:string|null;source_series_id:string|null;
  slot_occurrence_date:string|null;planned_location:Location;actual_starts_at:string|null;actual_duration_minutes:number|null;
  makeup_for_session_id:string|null;
 };
@@ -63,7 +63,7 @@ export async function canonicalCalendarWindow(
  const exact=options?{count:"exact" as const}:undefined;
  const sessions=await pages<Session>(offset=>{
   let q=db.from("teaching_sessions")
-   .select("id,title,starts_at,duration_minutes,updated_at,status,workplace_id,local_timezone,slot_id,slot_occurrence_date,planned_location,actual_starts_at,actual_duration_minutes,makeup_for_session_id",exact)
+   .select("id,title,starts_at,duration_minutes,updated_at,status,workplace_id,local_timezone,slot_id,source_series_id,slot_occurrence_date,planned_location,actual_starts_at,actual_duration_minutes,makeup_for_session_id",exact)
    .eq("teacher_id",teacherId).gte("starts_at",earliest).lt("starts_at",latest);
   if(options)q=q.eq("workplace_id",options.strictWorkplaceId);
   return q.order("starts_at").order("id").range(offset,offset+PAGE-1);

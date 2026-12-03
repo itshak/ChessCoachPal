@@ -13115,6 +13115,13 @@ ALTER TABLE public.slot_occurrence_exceptions ADD CONSTRAINT coaching_exception_
 -- source: provider-checkout.sql:2
 CREATE UNIQUE INDEX invoice_one_open_checkout ON public.invoice_checkout_attempts(teacher_id,invoice_id) WHERE state='open';
 
+-- source: provider-checkout.sql:25
+ALTER TABLE public.financial_reversals ADD COLUMN provider_refund_id text, ADD COLUMN provider_refund_account text, ADD COLUMN provider_refunded_at timestamptz, ADD CONSTRAINT coaching_provider_refund_shape CHECK (num_nonnulls(provider_refund_id, provider_refund_account, provider_refunded_at) = 0 OR (num_nonnulls(provider_refund_id, provider_refund_account, provider_refunded_at) = 3 AND kind = 'payment_refund' AND provider_refund_id ~ '^re_[A-Za-z0-9_]+$' AND length(provider_refund_id) <= 240 AND provider_refund_account ~ '^acct_[A-Za-z0-9_]+$' AND length(provider_refund_account) <= 240 AND isfinite(provider_refunded_at)));
+
+-- source: provider-checkout.sql:26
+CREATE UNIQUE INDEX coaching_provider_refund_once ON public.financial_reversals(teacher_id,provider_refund_account,provider_refund_id)
+ WHERE provider_refund_id IS NOT NULL;
+
 -- source: invoice-documents.sql:1
 ALTER TABLE public.invoice_items DROP CONSTRAINT invoice_items_invoice_id_obligation_id_key;
 
@@ -15152,7 +15159,7 @@ CREATE FUNCTION public.ccp_coaching_debit_credit_lots(
 SET search_path=pg_catalog,public,pg_temp AS $debit_lots$
 DECLARE l public.credit_entitlement_lots%ROWTYPE; remaining bigint:=p_quantity; available bigint; take bigint;
 BEGIN
- IF p_teacher IS DISTINCT FROM auth.uid() OR p_quantity IS NULL OR p_quantity<1 OR
+ IF (p_teacher IS DISTINCT FROM auth.uid() AND NOT (current_setting('role',true)='service_role' AND auth.role()='service_role')) OR p_quantity IS NULL OR p_quantity<1 OR
     num_nonnulls(p_redemption,p_adjustment)<>1 OR p_funded_only IS NULL OR p_paid_origin_only IS NULL THEN
   RAISE EXCEPTION 'INVALID_LOT_DEBIT' USING ERRCODE='22023';
  END IF;
@@ -16872,6 +16879,77 @@ BEGIN
  RETURN NEW;
 END;
 $checkout_fence$;
+
+-- source: provider-checkout.sql:27
+CREATE FUNCTION public.ccp_coaching_reconcile_verified_refund(
+ p_teacher uuid,p_payment uuid,p_provider_account text,p_intent text,p_refund text,p_amount bigint,p_currency text,p_refunded_at timestamptz,
+ p_package uuid,p_allocation uuid,p_quantity bigint,p_expected_balance bigint,p_reason text,p_request uuid
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $provider_refund$
+DECLARE cash public.received_payments%ROWTYPE; prior public.financial_reversals%ROWTYPE;
+ refund public.financial_reversals%ROWTYPE; pkg public.credit_packages%ROWTYPE; alloc public.payment_allocations%ROWTYPE;
+ adj public.credit_adjustment_events%ROWTYPE; unalloc uuid; correction uuid; h text;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR auth.role() IS DISTINCT FROM 'service_role' OR p_teacher IS NULL THEN
+  RAISE EXCEPTION 'TRUSTED_PROVIDER_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
+ IF p_payment IS NULL OR p_provider_account IS NULL OR p_intent IS NULL OR p_refund IS NULL OR p_amount IS NULL OR p_amount NOT BETWEEN 1 AND 1000000000
+ OR p_currency IS NULL OR p_refunded_at IS NULL OR NOT isfinite(p_refunded_at)
+ OR p_request IS NULL OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000
+ OR num_nonnulls(p_package,p_allocation,p_quantity,p_expected_balance) NOT IN (0,4)
+ OR (p_package IS NOT NULL AND (p_quantity NOT BETWEEN 1 AND 1000000000 OR p_expected_balance<0))
+ THEN RAISE EXCEPTION 'INVALID_VERIFIED_REFUND' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO cash FROM public.received_payments WHERE teacher_id=p_teacher AND id=p_payment
+  AND provenance='provider_verified' AND provider='stripe' AND provider_account=p_provider_account
+  AND external_reference=p_intent AND currency=p_currency;
+ IF NOT FOUND THEN RAISE EXCEPTION 'PROVIDER_RECEIPT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_array(p_payment,p_provider_account,p_intent,p_refund,p_amount,p_currency,p_refunded_at,
+  p_package,p_allocation,p_quantity,p_expected_balance,btrim(p_reason)));
+ IF EXISTS(SELECT 1 FROM public.financial_reversals WHERE teacher_id=p_teacher AND request_id=p_request
+  AND (provider_refund_account,provider_refund_id,request_hash) IS DISTINCT FROM (p_provider_account,p_refund,h)) THEN
+  RAISE EXCEPTION 'PROVIDER_REFUND_REPLAY_CONFLICT' USING ERRCODE='23505'; END IF;
+ SELECT * INTO prior FROM public.financial_reversals WHERE teacher_id=p_teacher
+  AND provider_refund_account=p_provider_account AND provider_refund_id=p_refund;
+ IF FOUND THEN
+  IF prior.request_hash IS DISTINCT FROM h OR prior.provider_refund_id IS DISTINCT FROM p_refund THEN
+   RAISE EXCEPTION 'PROVIDER_REFUND_REPLAY_CONFLICT' USING ERRCODE='23505'; END IF;
+  RETURN jsonb_build_object('refund',to_jsonb(prior),'adjustmentId',(SELECT id FROM public.credit_adjustment_events WHERE teacher_id=p_teacher AND refund_reversal_id=prior.id),'replayed',true);
+ END IF;
+ IF p_amount>public.ccp_coaching_net_receipt(p_teacher,cash.id) THEN RAISE EXCEPTION 'REFUND_EXCEEDS_RECEIPT' USING ERRCODE='23514'; END IF;
+ IF p_package IS NULL THEN
+  -- A package-funded receipt must use its explicit package reconciliation,
+  -- never a generic cash reversal that leaves spendable units behind.
+  IF EXISTS(SELECT 1 FROM public.payment_allocations a JOIN public.financial_obligations f ON f.teacher_id=a.teacher_id AND f.id=a.obligation_id
+   WHERE a.teacher_id=p_teacher AND a.received_payment_id=cash.id AND f.kind='package_purchase') THEN
+   RAISE EXCEPTION 'PACKAGE_FUNDING_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
+ ELSE
+  SELECT * INTO pkg FROM public.credit_packages WHERE teacher_id=p_teacher AND id=p_package AND currency=p_currency;
+  IF NOT FOUND OR pkg.purchase_obligation_id IS NULL THEN RAISE EXCEPTION 'PAID_PACKAGE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+  SELECT * INTO alloc FROM public.payment_allocations WHERE teacher_id=p_teacher AND id=p_allocation
+   AND obligation_id=pkg.purchase_obligation_id AND received_payment_id=cash.id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'EXACT_PACKAGE_FUNDING_REQUIRED' USING ERRCODE='23514'; END IF;
+  IF (SELECT quantity_remaining FROM public.ccp_coaching_credit_balance(p_teacher,pkg.id)) IS DISTINCT FROM p_expected_balance THEN
+   RAISE EXCEPTION 'STALE_CREDIT_BALANCE' USING ERRCODE='23514'; END IF;
+  INSERT INTO public.financial_reversals(teacher_id,kind,allocation_id,amount_cents,request_id,request_hash,reason)
+   VALUES(p_teacher,'allocation_reversal',alloc.id,p_amount,gen_random_uuid(),h,p_reason) RETURNING id INTO unalloc;
+  INSERT INTO public.financial_reversals(teacher_id,kind,obligation_id,amount_cents,request_id,request_hash,reason)
+   VALUES(p_teacher,'obligation_correction',pkg.purchase_obligation_id,p_amount,gen_random_uuid(),h,p_reason) RETURNING id INTO correction;
+ END IF;
+ -- The normal reversal guard rejects a refund against still-allocated cash.
+ INSERT INTO public.financial_reversals(teacher_id,kind,received_payment_id,amount_cents,request_id,request_hash,reason,
+  provider_refund_id,provider_refund_account,provider_refunded_at)
+ VALUES(p_teacher,'payment_refund',cash.id,p_amount,p_request,h,p_reason,p_refund,p_provider_account,p_refunded_at) RETURNING * INTO refund;
+ IF p_package IS NOT NULL THEN
+  INSERT INTO public.credit_adjustment_events(teacher_id,student_id,package_id,unit_kind,currency,kind,quantity_delta,
+   purchase_obligation_id,funding_allocation_id,source_payment_id,refund_reversal_id,approved_request_id,approval_reason,evidence)
+  VALUES(p_teacher,pkg.student_id,pkg.id,pkg.unit_kind,pkg.currency,'refund_entitlement',-p_quantity,pkg.purchase_obligation_id,
+   alloc.id,cash.id,refund.id,p_request,p_reason,jsonb_build_object('unallocation',unalloc,'obligationCorrection',correction,'amount',p_amount))
+  RETURNING * INTO adj;
+  PERFORM public.ccp_coaching_debit_credit_lots(p_teacher,pkg.id,p_quantity,NULL,adj.id,false,true);
+  PERFORM public.ccp_coaching_validate_credit_lots(p_teacher,pkg.id);
+ END IF;
+ RETURN jsonb_build_object('refund',to_jsonb(refund),'adjustmentId',adj.id,'replayed',false);
+END;
+$provider_refund$;
 
 -- source: invoice-documents.sql:8
 CREATE FUNCTION public.ccp_coaching_invoice_line_immutable()
@@ -18711,6 +18789,105 @@ BEGIN
  RETURN result;
 END;
 $portal_invoices$;
+
+-- source: read-models.sql:23
+-- A recurring intent is not a materialized lesson. Forecast only future
+-- unoccupied dates, using the same local-time/default/roster rules as the writer.
+-- No private address, meeting secret, notes or finance appears in this projection.
+CREATE FUNCTION public.ccp_coaching_project_calendar(p_teacher uuid,p_workplace uuid,p_student uuid,p_from date,p_to date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $project_calendar$
+DECLARE rule public.lesson_slots%ROWTYPE; on_date date; start_at timestamptz; zone text; ctx record; learners jsonb;
+ rows jsonb:='[]'::jsonb; blocked jsonb:='[]'::jsonb; n int:=0;
+BEGIN
+ IF p_from IS NULL OR p_to IS NULL OR NOT isfinite(p_from) OR NOT isfinite(p_to) OR p_to<p_from OR p_to-p_from>366 THEN
+  RAISE EXCEPTION 'INVALID_CALENDAR_WINDOW' USING ERRCODE='22023'; END IF;
+ FOR rule IN SELECT r.* FROM public.lesson_slots r JOIN public.workplaces w ON w.teacher_id=r.teacher_id AND w.id=r.workplace_id
+  WHERE r.teacher_id=p_teacher AND r.active AND w.archived_at IS NULL AND (p_workplace IS NULL OR r.workplace_id=p_workplace)
+  AND r.start_date<=p_to AND (r.end_date IS NULL OR r.end_date>=p_from)
+  AND (p_student IS NULL OR r.student_id=p_student OR EXISTS(SELECT 1 FROM public.group_enrollments g
+   WHERE g.teacher_id=p_teacher AND g.group_id=r.group_id AND g.student_id=p_student))
+  ORDER BY r.id
+ LOOP
+  SELECT w.timezone INTO zone FROM public.workplaces w WHERE w.teacher_id=p_teacher AND w.id=rule.workplace_id;
+  FOR on_date IN SELECT greatest(p_from,rule.start_date,(statement_timestamp() AT TIME ZONE zone)::date)+i
+   FROM generate_series(0,least(p_to,coalesce(rule.end_date,p_to))-greatest(p_from,rule.start_date,(statement_timestamp() AT TIME ZONE zone)::date)) i
+  LOOP
+   IF extract(dow FROM on_date)<>rule.day_of_week OR EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=p_teacher
+    AND s.source_series_id=rule.series_id AND s.slot_occurrence_date=on_date)
+    OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions e WHERE e.teacher_id=p_teacher AND e.series_id=rule.series_id
+    AND e.original_occurrence_on=on_date AND e.revoked_at IS NULL) THEN CONTINUE; END IF;
+   n:=n+1;
+   IF n>5000 THEN RAISE EXCEPTION 'CALENDAR_PROJECTION_LIMIT' USING ERRCODE='22023'; END IF;
+   BEGIN
+    start_at:=public.ccp_coaching_rule_start(rule,on_date);
+    IF start_at<=statement_timestamp() THEN CONTINUE; END IF;
+    PERFORM public.ccp_coaching_validate_schedule_scope(p_teacher,rule.workplace_id,rule.student_id,rule.group_id,on_date);
+    SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(p_teacher,rule.workplace_id,rule.student_id,rule.group_id,rule.id,on_date,NULL,'inherit',NULL,30);
+    PERFORM public.ccp_coaching_assert_schedule_clear(p_teacher,NULL,rule.series_id,on_date,start_at,ctx.duration_minutes);
+    SELECT coalesce(jsonb_agg(jsonb_build_object('studentId',st.id,'name',st.name) ORDER BY st.id),'[]'::jsonb) INTO learners
+    FROM public.students st WHERE st.teacher_id=p_teacher AND st.archived_at IS NULL AND (p_student IS NULL OR st.id=p_student)
+    AND (st.id=rule.student_id OR EXISTS(SELECT 1 FROM public.group_enrollments g WHERE g.teacher_id=p_teacher
+     AND g.workplace_id=rule.workplace_id AND g.group_id=rule.group_id AND g.student_id=st.id))
+    AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=p_teacher AND e.workplace_id=rule.workplace_id
+     AND e.student_id=st.id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=on_date) AND (e.ends_on IS NULL OR e.ends_on>=on_date));
+    IF jsonb_array_length(learners)=0 THEN CONTINUE; END IF;
+    rows:=rows||jsonb_build_array(jsonb_build_object('seriesId',rule.series_id,'slotId',rule.id,'on',on_date,
+     'startsAt',start_at,'durationMinutes',ctx.duration_minutes,'workplaceId',rule.workplace_id,'timezone',zone,
+     'projected',true,'participants',learners));
+   EXCEPTION WHEN check_violation OR invalid_parameter_value OR insufficient_privilege OR exclusion_violation THEN
+    IF p_student IS NULL THEN
+     blocked:=blocked||jsonb_build_array(jsonb_build_object('seriesId',rule.series_id,'on',on_date,'reason',SQLERRM));
+    END IF;
+   END;
+  END LOOP;
+ END LOOP;
+ RETURN jsonb_build_object('occurrences',rows,'blocked',blocked);
+END;
+$project_calendar$;
+
+-- source: read-models.sql:25
+CREATE FUNCTION public.ccp_coaching_preview_calendar(p_workplace uuid,p_student uuid,p_from date,p_to date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $preview_calendar$
+DECLARE t uuid:=auth.uid();
+BEGIN
+ IF t IS NULL OR (p_workplace IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace))
+ OR (p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student)) THEN
+  RAISE EXCEPTION 'CALENDAR_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ RETURN public.ccp_coaching_project_calendar(t,p_workplace,p_student,p_from,p_to);
+END;
+$preview_calendar$;
+
+-- source: read-models.sql:28
+-- Bearer feeds can expand future rules but never impersonate the teacher or
+-- materialize a lesson. Recheck the token within the projection snapshot.
+CREATE FUNCTION public.ccp_coaching_feed_projection(p_secret text,p_portal boolean,p_from date,p_to date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $feed_projection$
+DECLARE t uuid; g public.portal_access_grants%ROWTYPE; today date;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR auth.role() IS DISTINCT FROM 'service_role'
+ OR p_portal IS NULL OR p_secret IS NULL THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF NOT p_portal THEN
+  SELECT id INTO t FROM public.teachers WHERE calendar_token=p_secret;
+  IF NOT FOUND THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+  RETURN public.ccp_coaching_project_calendar(t,NULL,NULL,p_from,p_to);
+ END IF;
+ IF p_secret !~ '^[A-Za-z0-9_-]{43}$' THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
+  AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'calendar'=ANY(permissions);
+ IF NOT FOUND THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today FROM public.workplaces w
+ WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
+ OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')
+ OR NOT EXISTS(SELECT 1 FROM public.student_contacts c WHERE c.teacher_id=g.teacher_id AND c.student_id=g.student_id AND c.contact_id=g.contact_id
+  AND c.active_to IS NULL AND (c.active_from IS NULL OR c.active_from<=today))
+ OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=g.teacher_id AND e.student_id=g.student_id
+  AND e.workplace_id=g.workplace_id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=today) AND (e.ends_on IS NULL OR e.ends_on>=today))
+ OR (g.billing_account_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=g.teacher_id AND b.id=g.billing_account_id AND b.status='active'))
+ THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ RETURN public.ccp_coaching_project_calendar(g.teacher_id,g.workplace_id,g.student_id,p_from,p_to);
+END;
+$feed_projection$;
 
 -- source: default-writers.sql:1
 -- Default context changes are one reviewed command with owner/revision
@@ -20998,6 +21175,12 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_expire_verified_checkout(uuid,text,te
 -- source: provider-checkout.sql:24
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_expire_verified_checkout(uuid,text,text) TO service_role;
 
+-- source: provider-checkout.sql:28
+REVOKE ALL ON FUNCTION public.ccp_coaching_reconcile_verified_refund(uuid,uuid,text,text,text,bigint,text,timestamptz,uuid,uuid,bigint,bigint,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: provider-checkout.sql:29
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_reconcile_verified_refund(uuid,uuid,text,text,text,bigint,text,timestamptz,uuid,uuid,bigint,bigint,text,uuid) TO service_role;
+
 -- source: invoice-documents.sql:3
 ALTER TABLE public.invoice_document_revisions ENABLE ROW LEVEL SECURITY;
 
@@ -21261,6 +21444,21 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_portal_invoices(text) FROM PUBLIC,ano
 
 -- source: read-models.sql:22
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_portal_invoices(text) TO service_role;
+
+-- source: read-models.sql:24
+REVOKE ALL ON FUNCTION public.ccp_coaching_project_calendar(uuid,uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: read-models.sql:26
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_calendar(uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: read-models.sql:27
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_calendar(uuid,uuid,date,date) TO authenticated;
+
+-- source: read-models.sql:29
+REVOKE ALL ON FUNCTION public.ccp_coaching_feed_projection(text,boolean,date,date) FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: read-models.sql:30
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_feed_projection(text,boolean,date,date) TO service_role;
 
 -- source: default-writers.sql:3
 REVOKE ALL ON FUNCTION public.ccp_coaching_save_defaults(text,uuid,bigint,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;

@@ -80,7 +80,7 @@ CREATE FUNCTION public.ccp_coaching_debit_credit_lots(
 SET search_path=pg_catalog,public,pg_temp AS $debit_lots$
 DECLARE l public.credit_entitlement_lots%ROWTYPE; remaining bigint:=p_quantity; available bigint; take bigint;
 BEGIN
- IF p_teacher IS DISTINCT FROM auth.uid() OR p_quantity IS NULL OR p_quantity<1 OR
+ IF (p_teacher IS DISTINCT FROM auth.uid() AND NOT (current_setting('role',true)='service_role' AND auth.role()='service_role')) OR p_quantity IS NULL OR p_quantity<1 OR
     num_nonnulls(p_redemption,p_adjustment)<>1 OR p_funded_only IS NULL OR p_paid_origin_only IS NULL THEN
   RAISE EXCEPTION 'INVALID_LOT_DEBIT' USING ERRCODE='22023';
  END IF;

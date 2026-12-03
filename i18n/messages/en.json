@@ -3764,6 +3764,16 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "providerRefund": "Reconcile verified Stripe refund",
+    "providerRefundIntro": "Record a refund already succeeded in Stripe. This does not initiate a refund. First reverse ordinary allocations as needed; for a funded package review the exact purchase allocation and unused units.",
+    "refundId": "Stripe refund ID (re_…)",
+    "refundPackage": "Refund funded package entitlement",
+    "refundPackageId": "Exact package ID",
+    "refundAllocationId": "Exact funding allocation",
+    "refundQuantity": "Units to return",
+    "refundBalance": "Reviewed current remaining quantity",
+    "reviewRefund": "Confirm reviewed refund",
+    "confirmProviderRefund": "Record the verified refund of {amount}? No new external refund will be initiated.",
     "reviewPeriods": "Find unposted period compensation",
     "reviewPeriodCount": "{count} candidate terms versions",
     "periodBlocked": "Evidence or scope requires review",

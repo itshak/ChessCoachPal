@@ -2258,10 +2258,24 @@
         "ccp_coaching_review_invoice_delivery",
         "ccp_coaching_close_agreement_version",
         "ccp_coaching_review_periods",
-        "ccp_coaching_list_defaults"
+        "ccp_coaching_list_defaults",
+        "ccp_coaching_preview_calendar"
       ],
       "explanation": "51 native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Full acceptance remains incomplete.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
+    },
+    {
+      "path": "app/api/finance-ledger/provider-refunds/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "partial",
+      "existingTools": [
+        "ccp_coaching_preview_provider_refund",
+        "ccp_coaching_reconcile_provider_refund"
+      ],
+      "explanation": "Review and record already succeeded Stripe refund using exact provider evidence and shared owner-scoped service; native ledger and package reversal are atomic. Provider mock and database acceptance required; no live provider calls in CI."
     }
   ],
   "teacherPages": [
@@ -2294,7 +2308,6 @@
     "components/teacher/ChessLearningPanel.tsx",
     "components/teacher/CoachBriefingPanel.tsx",
     "components/teacher/CoachingReportPanel.tsx",
-    "components/teacher/CompensationAgreementsPanel.tsx",
     "components/teacher/CompletedArchivedRecoveryPanel.tsx",
     "components/teacher/ContactsManager.tsx",
     "components/teacher/CopyLinkClient.tsx",
@@ -2315,12 +2328,11 @@
     "components/teacher/LichessStudyExplorer.tsx",
     "components/teacher/MaterialHistoryPanel.tsx",
     "components/teacher/MaterialLibraryNavigation.tsx",
+    "components/teacher/NativeDefaultsEditor.tsx",
     "components/teacher/NativeFinanceLedgerPanel.tsx",
+    "components/teacher/NativeTermsEditors.tsx",
     "components/teacher/NotificationBell.tsx",
     "components/teacher/OnboardingTour.tsx",
-    "components/teacher/PeriodEndActuals.tsx",
-    "components/teacher/PostedEarningsSummary.tsx",
-    "components/teacher/PrivateSeriesCompensationPanel.tsx",
     "components/teacher/PushOwnership.tsx",
     "components/teacher/PuzzleSeriesPanel.tsx",
     "components/teacher/RemoveStudentButton.tsx",
@@ -2345,10 +2357,9 @@
     "components/teacher/WorkplaceMembershipEndPanel.tsx",
     "components/teacher/WorkplaceSwitcher.tsx",
     "components/teacher/billing/BillingList.tsx",
-    "components/teacher/billing/CreditAdjustmentPanel.tsx",
-    "components/teacher/billing/CreditPackagesCard.tsx",
     "components/teacher/billing/InvoiceDetailClient.tsx",
     "components/teacher/billing/InvoiceList.tsx",
+    "components/teacher/billing/NativeInvoiceEditor.tsx",
     "components/teacher/billing/PaymentSettingsButton.tsx",
     "components/teacher/events/EventDetailClient.tsx",
     "components/teacher/events/EventForm.tsx",

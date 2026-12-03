@@ -3764,6 +3764,16 @@
     "preview": "תצוגה מקדימה"
   },
   "nativeFinance": {
+    "providerRefund": "התאמת החזר מאומת ב־Stripe",
+    "providerRefundIntro": "רישום החזר שכבר הצליח ב־Stripe, ללא ביצוע החזר נוסף. יש לבטל הקצאות רגילות לפי הצורך; בחבילה ממומנת בדקו הקצאת רכישה מדויקת ויחידות שלא נוצלו.",
+    "refundId": "מזהה החזר Stripe (re_…)",
+    "refundPackage": "החזר זכאות חבילה ממומנת",
+    "refundPackageId": "מזהה חבילה מדויק",
+    "refundAllocationId": "הקצאת מימון מדויקת",
+    "refundQuantity": "יחידות להחזרה",
+    "refundBalance": "יתרה נוכחית שנבדקה",
+    "reviewRefund": "אישור החזר שנבדק",
+    "confirmProviderRefund": "לרשום החזר מאומת בסך {amount}? לא יבוצע החזר חיצוני נוסף.",
     "reviewPeriods": "איתור תגמול תקופתי שטרם נרשם",
     "reviewPeriodCount": "{count} גרסאות תנאים מתאימות",
     "periodBlocked": "נדרשת בדיקת ראיות או היקף",

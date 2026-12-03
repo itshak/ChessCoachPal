@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { EventAttributes } from "ics";
 import { createServiceClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
+import {feedProjection,mergeFeedLessons} from "@/lib/server/calendar-feed-projection";
 import {canonicalCalendarWindow} from "@/lib/server/canonical-calendar-read";
 import { addDays, toLocalDateString } from "@/lib/schedule";
 import { formatEventDateKey } from "@/lib/events";
@@ -49,7 +50,8 @@ export async function GET(
   const today = toLocalDateString(new Date(), policy.timezone);
   const from = addDays(today, -7);
   const to = addDays(today, 84);
-  // A subscription token is read-only; only a signed-in owner may materialize future sessions.
+  // Forecast first, then read persisted rows. Actual occurrence identities override projections.
+  const projected=await feedProjection(supabase,token,false,from,to);
   const [lessons,eventsRes]=await Promise.all([
     canonicalCalendarWindow(supabase,teacher.id,from,to,policy.timezone),
     supabase.from("events")
@@ -62,15 +64,10 @@ export async function GET(
 
   const calName = policy.business_name || "Lessons";
 
-  const lessonEvents:EventAttributes[]=lessons.filter(l=>
-    l.status!=="cancelled"&&l.participants.some(p=>
-      p.attendanceStatus!=="student_cancelled"&&
-      p.attendanceStatus!=="teacher_cancelled")
-  ).map(l=>lessonEvent({
-    id:l.id,starts_at:l.starts_at,duration_minutes:l.duration_minutes,
-    studentName:l.participants.map(p=>p.name).join(", "),
-  },calName,policy.lesson_label));
-
+  const lessonEvents:EventAttributes[]=mergeFeedLessons(projected,lessons).map(l=>lessonEvent(l,calName,policy.lesson_label));
+  // Revalidate token after the read to avoid responding after a rotation.
+  const current=await supabase.from("teachers").select("id").eq("id",teacher.id).eq("calendar_token",token).maybeSingle();
+  if(current.error||!current.data)return NextResponse.json({error:"Not found"},{status:404,headers:{"Cache-Control":"no-store"}});
   // The events window is padded by a day either side because starts_at is a
   // timestamp while `from`/`to` are studio-local dates; filter on the local
   // day, exactly as the Schedule week view does.
@@ -81,8 +78,11 @@ export async function GET(
     })
     .map((e) => studioEvent(e, calName));
 
-  return icsResponse(
+  const response=icsResponse(
     [...lessonEvents, ...studioEvents],
     icsFilename(teacher.display_name, "schedule")
   );
+  response.headers.set("Cache-Control","no-store, private");
+  response.headers.set("Referrer-Policy","no-referrer");
+  return response;
 }

@@ -319,3 +319,39 @@ calendar feed expansion, exact source selectors, complete predecessor
 test migration, generated DB contracts and full green release acceptance
 remain open. No compatibility routes, protected baseline change, main
 merge or deployment. All verification is dispatched through GitHub Actions.
+
+### Recurring feed projection and verified refund reconciliation
+
+Prior f4afdfc candidate acceptance passed fresh SQL (target marker),
+39 shared-contract tests, authenticated HTTP and browser/delegated MCP
+slice, production Docker, Compose and predecessor backup smoke. Standard
+CI still rejected 30 partial route surfaces and stale component/import
+inventory; this batch updates the reviewed component inventory and
+actual invoice-generator shared imports, not the strict release threshold.
+The security history scan's reachable-Git job passed; the Actions archive
+job got a GitHub API HTTP 403. Full E2E was cancelled, not accepted.
+
+Adds future-only recurrence projection with local civil dates, exact rule
+identity, native planned duration, current eligible roster, overlap and
+exception checks, and no session writes. The owner command is available
+through website and MCP; trusted token feeds reauthorize the token and
+expand with no private location or meeting URL. A stable series/date UID
+survives materialization; persisted rows, including cancellations, take
+precedence. Portal forecasts are learner/workplace filtered. The separate
+forecast and recorded read are not one atomic snapshot; a simultaneous
+schedule change can require the next subscription refresh.
+
+Adds owner-reviewed, provider-retrieved succeeded Stripe refund evidence
+and exact account/intent/currency/amount validation. Provider refund ID
+deduplicates across retries. Trusted service-only SQL records the actual
+refund in financial_reversals; ordinary receipts require sufficient
+unallocated money. Exact paid package reconciliation atomically reverses
+funding, purchase obligation and cash, and debits unused originating lots.
+The website and named MCP commands use the same service; neither initiates
+a new external refund. CI uses synthetic provider evidence and mock API
+reads, never a live refund. Automatic webhook notification/reconciliation
+queue for unreviewed refunds remains open; no automatic package selection.
+New tests cover forecast identity, scope, materialization and verified
+refund validation/replay and purchase ledger/portal readback. Full parity,
+remaining default fields, predecessor source removal, exact generated
+contracts and final freeze remain outstanding.

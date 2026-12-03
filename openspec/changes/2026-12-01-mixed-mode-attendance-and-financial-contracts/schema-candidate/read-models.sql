@@ -372,3 +372,105 @@ END;
 $portal_invoices$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_portal_invoices(text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_portal_invoices(text) TO service_role;
+
+
+-- A recurring intent is not a materialized lesson. Forecast only future
+-- unoccupied dates, using the same local-time/default/roster rules as the writer.
+-- No private address, meeting secret, notes or finance appears in this projection.
+CREATE FUNCTION public.ccp_coaching_project_calendar(p_teacher uuid,p_workplace uuid,p_student uuid,p_from date,p_to date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $project_calendar$
+DECLARE rule public.lesson_slots%ROWTYPE; on_date date; start_at timestamptz; zone text; ctx record; learners jsonb;
+ rows jsonb:='[]'::jsonb; blocked jsonb:='[]'::jsonb; n int:=0;
+BEGIN
+ IF p_from IS NULL OR p_to IS NULL OR NOT isfinite(p_from) OR NOT isfinite(p_to) OR p_to<p_from OR p_to-p_from>366 THEN
+  RAISE EXCEPTION 'INVALID_CALENDAR_WINDOW' USING ERRCODE='22023'; END IF;
+ FOR rule IN SELECT r.* FROM public.lesson_slots r JOIN public.workplaces w ON w.teacher_id=r.teacher_id AND w.id=r.workplace_id
+  WHERE r.teacher_id=p_teacher AND r.active AND w.archived_at IS NULL AND (p_workplace IS NULL OR r.workplace_id=p_workplace)
+  AND r.start_date<=p_to AND (r.end_date IS NULL OR r.end_date>=p_from)
+  AND (p_student IS NULL OR r.student_id=p_student OR EXISTS(SELECT 1 FROM public.group_enrollments g
+   WHERE g.teacher_id=p_teacher AND g.group_id=r.group_id AND g.student_id=p_student))
+  ORDER BY r.id
+ LOOP
+  SELECT w.timezone INTO zone FROM public.workplaces w WHERE w.teacher_id=p_teacher AND w.id=rule.workplace_id;
+  FOR on_date IN SELECT greatest(p_from,rule.start_date,(statement_timestamp() AT TIME ZONE zone)::date)+i
+   FROM generate_series(0,least(p_to,coalesce(rule.end_date,p_to))-greatest(p_from,rule.start_date,(statement_timestamp() AT TIME ZONE zone)::date)) i
+  LOOP
+   IF extract(dow FROM on_date)<>rule.day_of_week OR EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=p_teacher
+    AND s.source_series_id=rule.series_id AND s.slot_occurrence_date=on_date)
+    OR EXISTS(SELECT 1 FROM public.slot_occurrence_exceptions e WHERE e.teacher_id=p_teacher AND e.series_id=rule.series_id
+    AND e.original_occurrence_on=on_date AND e.revoked_at IS NULL) THEN CONTINUE; END IF;
+   n:=n+1;
+   IF n>5000 THEN RAISE EXCEPTION 'CALENDAR_PROJECTION_LIMIT' USING ERRCODE='22023'; END IF;
+   BEGIN
+    start_at:=public.ccp_coaching_rule_start(rule,on_date);
+    IF start_at<=statement_timestamp() THEN CONTINUE; END IF;
+    PERFORM public.ccp_coaching_validate_schedule_scope(p_teacher,rule.workplace_id,rule.student_id,rule.group_id,on_date);
+    SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(p_teacher,rule.workplace_id,rule.student_id,rule.group_id,rule.id,on_date,NULL,'inherit',NULL,30);
+    PERFORM public.ccp_coaching_assert_schedule_clear(p_teacher,NULL,rule.series_id,on_date,start_at,ctx.duration_minutes);
+    SELECT coalesce(jsonb_agg(jsonb_build_object('studentId',st.id,'name',st.name) ORDER BY st.id),'[]'::jsonb) INTO learners
+    FROM public.students st WHERE st.teacher_id=p_teacher AND st.archived_at IS NULL AND (p_student IS NULL OR st.id=p_student)
+    AND (st.id=rule.student_id OR EXISTS(SELECT 1 FROM public.group_enrollments g WHERE g.teacher_id=p_teacher
+     AND g.workplace_id=rule.workplace_id AND g.group_id=rule.group_id AND g.student_id=st.id))
+    AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=p_teacher AND e.workplace_id=rule.workplace_id
+     AND e.student_id=st.id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=on_date) AND (e.ends_on IS NULL OR e.ends_on>=on_date));
+    IF jsonb_array_length(learners)=0 THEN CONTINUE; END IF;
+    rows:=rows||jsonb_build_array(jsonb_build_object('seriesId',rule.series_id,'slotId',rule.id,'on',on_date,
+     'startsAt',start_at,'durationMinutes',ctx.duration_minutes,'workplaceId',rule.workplace_id,'timezone',zone,
+     'projected',true,'participants',learners));
+   EXCEPTION WHEN check_violation OR invalid_parameter_value OR insufficient_privilege OR exclusion_violation THEN
+    IF p_student IS NULL THEN
+     blocked:=blocked||jsonb_build_array(jsonb_build_object('seriesId',rule.series_id,'on',on_date,'reason',SQLERRM));
+    END IF;
+   END;
+  END LOOP;
+ END LOOP;
+ RETURN jsonb_build_object('occurrences',rows,'blocked',blocked);
+END;
+$project_calendar$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_project_calendar(uuid,uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_coaching_preview_calendar(p_workplace uuid,p_student uuid,p_from date,p_to date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $preview_calendar$
+DECLARE t uuid:=auth.uid();
+BEGIN
+ IF t IS NULL OR (p_workplace IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace))
+ OR (p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student)) THEN
+  RAISE EXCEPTION 'CALENDAR_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ RETURN public.ccp_coaching_project_calendar(t,p_workplace,p_student,p_from,p_to);
+END;
+$preview_calendar$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_calendar(uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_calendar(uuid,uuid,date,date) TO authenticated;
+
+-- Bearer feeds can expand future rules but never impersonate the teacher or
+-- materialize a lesson. Recheck the token within the projection snapshot.
+CREATE FUNCTION public.ccp_coaching_feed_projection(p_secret text,p_portal boolean,p_from date,p_to date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $feed_projection$
+DECLARE t uuid; g public.portal_access_grants%ROWTYPE; today date;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR auth.role() IS DISTINCT FROM 'service_role'
+ OR p_portal IS NULL OR p_secret IS NULL THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF NOT p_portal THEN
+  SELECT id INTO t FROM public.teachers WHERE calendar_token=p_secret;
+  IF NOT FOUND THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+  RETURN public.ccp_coaching_project_calendar(t,NULL,NULL,p_from,p_to);
+ END IF;
+ IF p_secret !~ '^[A-Za-z0-9_-]{43}$' THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
+  AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'calendar'=ANY(permissions);
+ IF NOT FOUND THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today FROM public.workplaces w
+ WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
+ OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')
+ OR NOT EXISTS(SELECT 1 FROM public.student_contacts c WHERE c.teacher_id=g.teacher_id AND c.student_id=g.student_id AND c.contact_id=g.contact_id
+  AND c.active_to IS NULL AND (c.active_from IS NULL OR c.active_from<=today))
+ OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=g.teacher_id AND e.student_id=g.student_id
+  AND e.workplace_id=g.workplace_id AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=today) AND (e.ends_on IS NULL OR e.ends_on>=today))
+ OR (g.billing_account_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.billing_accounts b WHERE b.teacher_id=g.teacher_id AND b.id=g.billing_account_id AND b.status='active'))
+ THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ RETURN public.ccp_coaching_project_calendar(g.teacher_id,g.workplace_id,g.student_id,p_from,p_to);
+END;
+$feed_projection$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_feed_projection(text,boolean,date,date) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_feed_projection(text,boolean,date,date) TO service_role;

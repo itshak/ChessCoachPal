@@ -40,7 +40,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "context.preview":"ccp_coaching_preview_context","defaults.list":"ccp_coaching_list_defaults","defaults.save":"ccp_coaching_save_defaults",
    "session.create":"ccp_coaching_create_session","lesson.observe":"ccp_coaching_commit_lesson_observations",
    "roster.correct":"ccp_coaching_correct_roster","attendance.clear":"ccp_coaching_clear_attendance",
-   "session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
+   "calendar.preview":"ccp_coaching_preview_calendar","session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
    "series.materialize":"ccp_coaching_materialize_occurrence","series.changeOccurrence":"ccp_coaching_change_occurrence",
    "series.revokeCancellation":"ccp_coaching_revoke_cancelled_occurrence","series.split":"ccp_coaching_split_series",
    "makeup.create":"ccp_coaching_create_makeup","agreement.saveVersion":"ccp_coaching_save_agreement_version","agreement.closeVersion":"ccp_coaching_close_agreement_version",
@@ -58,7 +58,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(51);
+  expect(Object.keys(map)).toHaveLength(52);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -120,6 +120,11 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(await web("package.adjust",adjustment)).toMatchObject({replayed:true});
   expect(await web("package.preview",{packageId:made.package.id})).toMatchObject({remainingQuantity:6,fundedQuantity:6});
 
+  expect(registered).toContain("ccp_coaching_preview_provider_refund");
+  expect(registered).toContain("ccp_coaching_reconcile_provider_refund");
+  const refundProbe={paymentId:randomUUID(),refundId:"re_synthetic"};
+  expect((await page.request.post("/api/finance-ledger/provider-refunds",{headers:{origin},data:{operation:"preview",...refundProbe}})).status()).toBe(404);
+  expect((await call("ccp_coaching_preview_provider_refund",refundProbe)).error?.code).toBe("NOT_FOUND");
   const creation={workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:start,title:"Synthetic completed lesson",location:null,durationResolution:"inherit",durationMinutes:null,...key()};
   const created=await web("session.create",creation);
   expect(await mcp("session.create",creation)).toMatchObject({replayed:true,session:{id:created.session.id}});
@@ -151,6 +156,19 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(await mcp("agreement.closeVersion",close)).toMatchObject({revision:2,replayed:true});
   expect((await foreign(map["agreement.closeVersion"],{...close,idempotencyKey:randomUUID()})).error?.code).toBe("42501");
   expect(await web("agreement.list",{workplaceId,agreementId:terms.agreement.id,offset:0,limit:30})).toMatchObject({agreements:[{revision:2,versions:[{closedOn:close.endsOn}]}]});
+  const future=new Date(Date.now()+14*86400000),on=future.toISOString().slice(0,10);
+  const rule={workplaceId,studentId,groupId:null,weekday:future.getUTCDay(),localTime:"10:00",from:on,to:on,location:null,durationResolution:"inherit",durationMinutes:null,...key()};
+  const series=await web("series.create",rule);
+  expect(await mcp("series.create",rule)).toMatchObject({replayed:true,series:{id:series.series.id}});
+  const calendar={workplaceId,studentId,from:on,to:on};
+  const forecast=await web("calendar.preview",calendar);
+  expect(await mcp("calendar.preview",calendar)).toEqual(forecast);
+  expect(forecast.occurrences).toMatchObject([{seriesId:series.series.id,on,durationMinutes:60,projected:true,participants:[{studentId}]}]);
+  expect((await foreign(map["calendar.preview"],calendar)).error?.code).toBe("42501");
+  const before=await admin.from("teaching_sessions").select("id").eq("teacher_id",teacher.id).eq("source_series_id",series.series.id);
+  expect(before.data).toEqual([]);
+  await mcp("series.materialize",{seriesId:series.series.id,on,expectedSlotRevision:series.series.updated_at,idempotencyKey:randomUUID()});
+  expect(await web("calendar.preview",calendar)).toMatchObject({occurrences:[]});
   const scope={workplaceId,from:day,to:new Date().toISOString().slice(0,10),currency:"USD",billingAccountId};
   const periodReview={workplaceId,periodStart:day,periodEnd:scope.to,currency:"USD",billingAccountId,offset:0,limit:30};
   const periods=await web("period.review",periodReview);

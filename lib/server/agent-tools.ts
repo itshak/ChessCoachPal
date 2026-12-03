@@ -221,9 +221,10 @@ import {
  teacherSpreadsheetCommit,SpreadsheetImportError,MAX_SPREADSHEET_BYTES,
 } from "@/lib/server/teacher-spreadsheet-import";
 import {
- teacherBillingRegenerate,teacherBillingCheckout,teacherBillingBulk,
+ teacherBillingGenerate,teacherBillingRegenerate,teacherBillingCheckout,teacherBillingBulk,
  teacherBillingBulkPreview,
 } from "@/lib/server/teacher-billing-operations";
+import {providerRefundPreview,providerRefundCommit,providerRefundPreviewSchema,providerRefundCommitSchema} from "@/lib/server/successor-provider-refund";
 import {loadInvoicePdf} from "@/lib/server/invoice-pdf-data";
 import {invoicePdfMcpPayload} from "@/lib/server/invoice-pdf-transfer";
 async function billingActionResponse(result:Response){
@@ -296,6 +297,9 @@ const catalogue = [
   {name:"ccp_coaching_correct_roster",description:"Correct a frozen roster using exact revision, reviewed participants, reason and confirmation; preserve financial evidence.",schema:successorCommands["roster.correct"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_clear_attendance",description:"Confirm clearing one exact attendance mark with both revisions; missing attendance remains unknown and audit survives.",schema:successorCommands["attendance.clear"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_reschedule_scheduled_session",description:"Confirm rescheduling with reviewed local wall time, UTC offset and reason; preserve completed history.",schema:successorCommands["session.reschedule"].schema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_preview_provider_refund",description:"Verify a succeeded Stripe refund against the exact original owned receipt. Read only; never initiates a refund.",schema:providerRefundPreviewSchema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_reconcile_provider_refund",description:"Record an already succeeded verified Stripe refund after teacher review. For package funding supply exact allocation, quantity and reviewed balance. Ordinary receipts must first have sufficient unallocated cash. Does not initiate external refunds.",schema:providerRefundCommitSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_preview_calendar",description:"Read future unmaterialized recurrence dates and prospective rosters. No writes or private meeting details. Distinguish projected dates from recorded lessons.",schema:successorCommands["calendar.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_create_series",description:"Confirm a private or group recurrence with local time, weekday, date range and typed defaults.",schema:successorCommands["series.create"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_materialize_occurrence",description:"Materialize one exact recurrence date using reviewed slot revision and replay key. This is a write, not observed attendance.",schema:successorCommands["series.materialize"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_change_occurrence",description:"Confirm cancel, move or override for one original recurring date, with revision and reason.",schema:successorCommands["series.changeOccurrence"].schema,scope:"coach:write",readOnly:false},
@@ -2086,9 +2090,9 @@ export async function runTool(db: SupabaseClient, teacherId: string,
           createdContactId:result.createdContactId}};
       }
       case "ccp_billing_generation_preview":
-        return {data:await coachingSuccessorCall(db,"invoice.choices",args)};
+        return await billingActionResponse(await teacherBillingGenerate(db,teacherId,{...(args as Record<string,unknown>),operation:"choices"}));
       case "ccp_billing_generation_commit":
-        return {data:await coachingSuccessorCall(db,"invoice.saveDraft",args)};
+        return await billingActionResponse(await teacherBillingGenerate(db,teacherId,{...(args as Record<string,unknown>),operation:"saveDraft"}));
       case "ccp_billing_invoice_regenerate": {
         const {invoiceId,...review}=args as {invoiceId:string}&Record<string,unknown>;
         return await billingActionResponse(await teacherBillingRegenerate(db,teacherId,invoiceId,review));
@@ -2407,6 +2411,12 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await coachingSuccessorCall(db,"attendance.clear",args)};
       case "ccp_coaching_reschedule_scheduled_session":
         return {data:await coachingSuccessorCall(db,"session.reschedule",args)};
+      case "ccp_coaching_preview_provider_refund":
+        return {data:await providerRefundPreview(db,teacherId,args)};
+      case "ccp_coaching_reconcile_provider_refund":
+        return {data:await providerRefundCommit(db,teacherId,args)};
+      case "ccp_coaching_preview_calendar":
+        return {data:await coachingSuccessorCall(db,"calendar.preview",args)};
       case "ccp_coaching_create_series":
         return {data:await coachingSuccessorCall(db,"series.create",args)};
       case "ccp_coaching_materialize_occurrence":

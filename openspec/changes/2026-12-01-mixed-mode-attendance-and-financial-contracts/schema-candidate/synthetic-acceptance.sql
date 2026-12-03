@@ -376,6 +376,7 @@ SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',true);
 DO $portal_read$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; attempt uuid:=gen_random_uuid(); result jsonb;
+ cash uuid; pkg uuid; allocation uuid; refund_request uuid:=gen_random_uuid(); refund_at timestamptz:=clock_timestamp();
  g uuid:=current_setting('ccp.test_finance_grant')::uuid; inv uuid:=current_setting('ccp.test_portal_invoice')::uuid;
  claim uuid:=current_setting('ccp.test_portal_delivery')::uuid; secret text:=repeat('A',43);
 BEGIN
@@ -389,6 +390,30 @@ BEGIN
  OR result->0->>'kind'<>'prepaid_purchase' OR (result->0->>'subtotalCents')::bigint<>4800
  OR (result->0->>'paidCents')::bigint<>0 OR result->0->>'checkoutUrl' IS NOT NULL THEN
   RAISE EXCEPTION 'PORTAL_NATIVE_BALANCE_OR_SCOPE_FAILED'; END IF;
+ -- A synthetic provider claim and succeeded intent, never real provider traffic.
+ PERFORM public.ccp_coaching_claim_verified_checkout(t,inv,(SELECT revision FROM public.invoices WHERE id=inv),4800,
+  'acct_synthetic','cs_test_refund_fixture','https://checkout.stripe.com/c/pay/cs_test_refund_fixture');
+ result:=public.ccp_coaching_complete_verified_checkout(t,inv,'acct_synthetic','cs_test_refund_fixture','pi_refund_fixture',4800,'USD',refund_at);
+ cash:=(result->>'paymentId')::uuid;allocation:=(result->'allocations'->0->>'id')::uuid;
+ SELECT f.source_package_id INTO pkg FROM public.payment_allocations a JOIN public.financial_obligations f ON f.teacher_id=a.teacher_id AND f.id=a.obligation_id
+  WHERE a.teacher_id=t AND a.id=allocation;
+ IF pkg IS NULL THEN RAISE EXCEPTION 'PROVIDER_PACKAGE_FIXTURE_MISSING'; END IF;
+ result:=public.ccp_coaching_portal_invoices(secret);
+ IF result->0->>'status'<>'paid' OR (result->0->>'paidCents')::bigint<>4800 THEN RAISE EXCEPTION 'PROVIDER_PAYMENT_PORTAL_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_reconcile_verified_refund(t,cash,'acct_synthetic','pi_refund_fixture','re_refund_fixture',1200,'USD',refund_at,
+   NULL,NULL,NULL,NULL,'Synthetic incorrect generic refund',gen_random_uuid());
+  RAISE EXCEPTION 'GENERIC_PACKAGE_REFUND_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ result:=public.ccp_coaching_reconcile_verified_refund(t,cash,'acct_synthetic','pi_refund_fixture', 're_refund_fixture',1200,'USD',refund_at,
+  pkg,allocation,1,4,'Synthetic reviewed provider refund',refund_request);
+ IF result->'refund'->>'provider_refund_id'<>'re_refund_fixture' OR (result->>'replayed')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'PROVIDER_REFUND_NOT_RECORDED'; END IF;
+ result:=public.ccp_coaching_reconcile_verified_refund(t,cash,'acct_synthetic','pi_refund_fixture','re_refund_fixture',1200,'USD',refund_at,
+  pkg,allocation,1,4,'Synthetic reviewed provider refund',gen_random_uuid());
+ IF (result->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'PROVIDER_REFUND_DUPLICATE'; END IF;
+ result:=public.ccp_coaching_portal_invoices(secret);
+ IF result->0->>'status'<>'paid' OR (result->0->>'paidCents')::bigint<>3600 OR (result->0->>'subtotalCents')::bigint<>3600 THEN RAISE EXCEPTION 'PROVIDER_REFUND_PORTAL_FAILED'; END IF;
  UPDATE public.portal_access_grants SET revoked_at=clock_timestamp(),token_digest=NULL WHERE teacher_id=t AND id=g;
  BEGIN
   PERFORM public.ccp_coaching_portal_invoices(secret);

@@ -194,3 +194,91 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_complete_verified_checkout(uuid,uuid,
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_complete_verified_checkout(uuid,uuid,text,text,text,bigint,text,timestamptz) TO service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_expire_verified_checkout(uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_expire_verified_checkout(uuid,text,text) TO service_role;
+
+
+-- Verified refund evidence belongs to the single reversal ledger. Never
+-- mutate Stripe from this command; the trusted server retrieves a succeeded
+-- refund and its exact original intent/account before invoking the RPC.
+ALTER TABLE public.financial_reversals ADD COLUMN provider_refund_id text,
+ ADD COLUMN provider_refund_account text,
+ ADD COLUMN provider_refunded_at timestamptz,
+ ADD CONSTRAINT coaching_provider_refund_shape CHECK (
+  num_nonnulls(provider_refund_id,provider_refund_account,provider_refunded_at)=0
+  OR (num_nonnulls(provider_refund_id,provider_refund_account,provider_refunded_at)=3
+   AND kind='payment_refund' AND provider_refund_id ~ '^re_[A-Za-z0-9_]+$' AND length(provider_refund_id)<=240
+   AND provider_refund_account ~ '^acct_[A-Za-z0-9_]+$' AND length(provider_refund_account)<=240
+   AND isfinite(provider_refunded_at)));
+CREATE UNIQUE INDEX coaching_provider_refund_once ON public.financial_reversals(teacher_id,provider_refund_account,provider_refund_id)
+ WHERE provider_refund_id IS NOT NULL;
+
+CREATE FUNCTION public.ccp_coaching_reconcile_verified_refund(
+ p_teacher uuid,p_payment uuid,p_provider_account text,p_intent text,p_refund text,p_amount bigint,p_currency text,p_refunded_at timestamptz,
+ p_package uuid,p_allocation uuid,p_quantity bigint,p_expected_balance bigint,p_reason text,p_request uuid
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $provider_refund$
+DECLARE cash public.received_payments%ROWTYPE; prior public.financial_reversals%ROWTYPE;
+ refund public.financial_reversals%ROWTYPE; pkg public.credit_packages%ROWTYPE; alloc public.payment_allocations%ROWTYPE;
+ adj public.credit_adjustment_events%ROWTYPE; unalloc uuid; correction uuid; h text;
+BEGIN
+ IF current_setting('role',true) IS DISTINCT FROM 'service_role' OR auth.role() IS DISTINCT FROM 'service_role' OR p_teacher IS NULL THEN
+  RAISE EXCEPTION 'TRUSTED_PROVIDER_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
+ IF p_payment IS NULL OR p_provider_account IS NULL OR p_intent IS NULL OR p_refund IS NULL OR p_amount IS NULL OR p_amount NOT BETWEEN 1 AND 1000000000
+ OR p_currency IS NULL OR p_refunded_at IS NULL OR NOT isfinite(p_refunded_at)
+ OR p_request IS NULL OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000
+ OR num_nonnulls(p_package,p_allocation,p_quantity,p_expected_balance) NOT IN (0,4)
+ OR (p_package IS NOT NULL AND (p_quantity NOT BETWEEN 1 AND 1000000000 OR p_expected_balance<0))
+ THEN RAISE EXCEPTION 'INVALID_VERIFIED_REFUND' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO cash FROM public.received_payments WHERE teacher_id=p_teacher AND id=p_payment
+  AND provenance='provider_verified' AND provider='stripe' AND provider_account=p_provider_account
+  AND external_reference=p_intent AND currency=p_currency;
+ IF NOT FOUND THEN RAISE EXCEPTION 'PROVIDER_RECEIPT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_array(p_payment,p_provider_account,p_intent,p_refund,p_amount,p_currency,p_refunded_at,
+  p_package,p_allocation,p_quantity,p_expected_balance,btrim(p_reason)));
+ IF EXISTS(SELECT 1 FROM public.financial_reversals WHERE teacher_id=p_teacher AND request_id=p_request
+  AND (provider_refund_account,provider_refund_id,request_hash) IS DISTINCT FROM (p_provider_account,p_refund,h)) THEN
+  RAISE EXCEPTION 'PROVIDER_REFUND_REPLAY_CONFLICT' USING ERRCODE='23505'; END IF;
+ SELECT * INTO prior FROM public.financial_reversals WHERE teacher_id=p_teacher
+  AND provider_refund_account=p_provider_account AND provider_refund_id=p_refund;
+ IF FOUND THEN
+  IF prior.request_hash IS DISTINCT FROM h OR prior.provider_refund_id IS DISTINCT FROM p_refund THEN
+   RAISE EXCEPTION 'PROVIDER_REFUND_REPLAY_CONFLICT' USING ERRCODE='23505'; END IF;
+  RETURN jsonb_build_object('refund',to_jsonb(prior),'adjustmentId',(SELECT id FROM public.credit_adjustment_events WHERE teacher_id=p_teacher AND refund_reversal_id=prior.id),'replayed',true);
+ END IF;
+ IF p_amount>public.ccp_coaching_net_receipt(p_teacher,cash.id) THEN RAISE EXCEPTION 'REFUND_EXCEEDS_RECEIPT' USING ERRCODE='23514'; END IF;
+ IF p_package IS NULL THEN
+  -- A package-funded receipt must use its explicit package reconciliation,
+  -- never a generic cash reversal that leaves spendable units behind.
+  IF EXISTS(SELECT 1 FROM public.payment_allocations a JOIN public.financial_obligations f ON f.teacher_id=a.teacher_id AND f.id=a.obligation_id
+   WHERE a.teacher_id=p_teacher AND a.received_payment_id=cash.id AND f.kind='package_purchase') THEN
+   RAISE EXCEPTION 'PACKAGE_FUNDING_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
+ ELSE
+  SELECT * INTO pkg FROM public.credit_packages WHERE teacher_id=p_teacher AND id=p_package AND currency=p_currency;
+  IF NOT FOUND OR pkg.purchase_obligation_id IS NULL THEN RAISE EXCEPTION 'PAID_PACKAGE_NOT_OWNED' USING ERRCODE='42501'; END IF;
+  SELECT * INTO alloc FROM public.payment_allocations WHERE teacher_id=p_teacher AND id=p_allocation
+   AND obligation_id=pkg.purchase_obligation_id AND received_payment_id=cash.id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'EXACT_PACKAGE_FUNDING_REQUIRED' USING ERRCODE='23514'; END IF;
+  IF (SELECT quantity_remaining FROM public.ccp_coaching_credit_balance(p_teacher,pkg.id)) IS DISTINCT FROM p_expected_balance THEN
+   RAISE EXCEPTION 'STALE_CREDIT_BALANCE' USING ERRCODE='23514'; END IF;
+  INSERT INTO public.financial_reversals(teacher_id,kind,allocation_id,amount_cents,request_id,request_hash,reason)
+   VALUES(p_teacher,'allocation_reversal',alloc.id,p_amount,gen_random_uuid(),h,p_reason) RETURNING id INTO unalloc;
+  INSERT INTO public.financial_reversals(teacher_id,kind,obligation_id,amount_cents,request_id,request_hash,reason)
+   VALUES(p_teacher,'obligation_correction',pkg.purchase_obligation_id,p_amount,gen_random_uuid(),h,p_reason) RETURNING id INTO correction;
+ END IF;
+ -- The normal reversal guard rejects a refund against still-allocated cash.
+ INSERT INTO public.financial_reversals(teacher_id,kind,received_payment_id,amount_cents,request_id,request_hash,reason,
+  provider_refund_id,provider_refund_account,provider_refunded_at)
+ VALUES(p_teacher,'payment_refund',cash.id,p_amount,p_request,h,p_reason,p_refund,p_provider_account,p_refunded_at) RETURNING * INTO refund;
+ IF p_package IS NOT NULL THEN
+  INSERT INTO public.credit_adjustment_events(teacher_id,student_id,package_id,unit_kind,currency,kind,quantity_delta,
+   purchase_obligation_id,funding_allocation_id,source_payment_id,refund_reversal_id,approved_request_id,approval_reason,evidence)
+  VALUES(p_teacher,pkg.student_id,pkg.id,pkg.unit_kind,pkg.currency,'refund_entitlement',-p_quantity,pkg.purchase_obligation_id,
+   alloc.id,cash.id,refund.id,p_request,p_reason,jsonb_build_object('unallocation',unalloc,'obligationCorrection',correction,'amount',p_amount))
+  RETURNING * INTO adj;
+  PERFORM public.ccp_coaching_debit_credit_lots(p_teacher,pkg.id,p_quantity,NULL,adj.id,false,true);
+  PERFORM public.ccp_coaching_validate_credit_lots(p_teacher,pkg.id);
+ END IF;
+ RETURN jsonb_build_object('refund',to_jsonb(refund),'adjustmentId',adj.id,'replayed',false);
+END;
+$provider_refund$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_reconcile_verified_refund(uuid,uuid,text,text,text,bigint,text,timestamptz,uuid,uuid,bigint,bigint,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_reconcile_verified_refund(uuid,uuid,text,text,text,bigint,text,timestamptz,uuid,uuid,bigint,bigint,text,uuid) TO service_role;
