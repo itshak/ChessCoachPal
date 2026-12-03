@@ -3,21 +3,22 @@ import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
-import {planCanonicalOccurrences,type CanonicalSlot} from "./helpers/predecessor-occurrence-fixture";
 
-test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
+test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testInfo)=>{
+  const origin=new URL(baseURL!).origin;
   test.setTimeout(180_000);
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const options={auth:{persistSession:false,autoRefreshToken:false}};
   const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
-  const identities:string[]=[];
+  const identities:{id:string;email:string}[]=[];
+  const planned={planned_location:{kind:"unspecified",delivery_mode:"unspecified",label:null,address:null,remote_platform:null,meeting_url:null},planned_location_source:"unspecified",planned_duration_source:"occurrence"};
   const password="SyntheticDailyQueue456!";
   async function teacher(){
     const email="daily-coaching-"+randomUUID()+"@example.invalid";
     const user=await admin.auth.admin.createUser({email,password,email_confirm:true});
     expect(user.error).toBeNull();
     const id=user.data.user!.id;
-    identities.push(id);
+    identities.push({id,email});
     expect((await admin.from("teachers").insert({id,email,display_name:"Coaching today fixture",
       preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
     return {id,email};
@@ -47,7 +48,7 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
     const prefix="Daily queue ";
     const lesson=(title:string,starts_at:string,opts:Record<string,unknown>={})=>row("teaching_sessions",{
       teacher_id,workplace_id:a,group_id:group,title:prefix+title,starts_at,duration_minutes:45,
-      status:"scheduled",local_timezone:"UTC",...opts,
+      status:"scheduled",local_timezone:"UTC",...planned,...opts,
     });
     const earliest=await lesson("before midnight",date+"T04:00:00Z");
     const first=await lesson("first local instant",date+"T05:00:00Z");
@@ -69,8 +70,8 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
     })).error).toBeUndefined();
     // Prove the exact next read does not depend on the descending 100-row
     // discovery cap or the first six future records of arbitrary status.
-    const earlyCancelled=Array.from({length:7},(_,i)=>({teacher_id,workplace_id:a,group_id:group,title:prefix+"earlier cancelled "+i,local_timezone:zone,duration_minutes:20,status:"cancelled",starts_at:new Date(Date.parse(date+"T04:00:00Z")-(i+1)*86400000).toISOString()}));
-    const laterScheduled=Array.from({length:101},(_,i)=>({teacher_id,workplace_id:a,group_id:group,title:prefix+"later "+i,local_timezone:zone,duration_minutes:20,status:"scheduled",starts_at:new Date(Date.parse(date+"T04:00:00Z")+(i+50)*86400000).toISOString()}));
+    const earlyCancelled=Array.from({length:7},(_,i)=>({teacher_id,workplace_id:a,group_id:group,title:prefix+"earlier cancelled "+i,local_timezone:zone,duration_minutes:20,...planned,status:"cancelled",starts_at:new Date(Date.parse(date+"T04:00:00Z")-(i+1)*86400000).toISOString()}));
+    const laterScheduled=Array.from({length:101},(_,i)=>({teacher_id,workplace_id:a,group_id:group,title:prefix+"later "+i,local_timezone:zone,duration_minutes:20,...planned,status:"scheduled",starts_at:new Date(Date.parse(date+"T04:00:00Z")+(i+50)*86400000).toISOString()}));
     expect((await admin.from("teaching_sessions").insert([...earlyCancelled,...laterScheduled])).error).toBeNull();
     const api="/api/dashboard/summary";
     const read=async(query:string,args:Record<string,unknown>)=>{
@@ -144,25 +145,30 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
     const pupil=await row("students",{teacher_id,name:"Daily schedule pupil"});
     expect((await tool("ccp_workplaces_enroll",{workplaceId:a,studentId:pupil,idempotencyKey:randomUUID()})).error)
       .toBeUndefined();
-    const slotId=randomUUID();
-    const slotResult=await page.request.post("/api/coaching/calendar/slots",{data:{
-      workplaceId:a,studentId:pupil,startDate:date,endDate:date,dayOfWeek:0,startTime:"13:00",
-      durationMinutes:30,rateCents:0,isHomeVisit:false,idempotencyKey:slotId,
-    }});
+    const rule={workplaceId:a,studentId:pupil,groupId:null,from:date,to:date,weekday:0,localTime:"13:00",
+      durationMinutes:30,durationResolution:"specified",location:null,idempotencyKey:randomUUID(),confirmed:true};
+    const slotResult=await page.request.post("/api/coaching/calendar/slots",{headers:{origin},data:rule});
     expect(slotResult.status(),await slotResult.text()).toBe(200);
+    const createdRule=await slotResult.json(),slotId=createdRule.series.id as string;
+    expect((await tool("ccp_recurring_slots_create",rule)).data).toEqual({...createdRule,replayed:true});
     expect(ids(await read("?date="+date,{date}))).toEqual(ids(web));
-    const before=await admin.from("teaching_sessions").select("id").eq("slot_id",slotId);
+    const before=await admin.from("teaching_sessions").select("id").eq("source_series_id",slotId);
     expect(before.error).toBeNull();
     expect(before.data).toEqual([]);
     const signed=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
     expect((await signed.auth.signInWithPassword({email:owner.email,password})).error).toBeNull();
-    const slot=await signed.from("lesson_slots").select("*").eq("id",slotId).single();
-    expect(slot.error).toBeNull();
-    const planned=planCanonicalOccurrences(teacher_id,[slot.data as CanonicalSlot],[
-      {id:a,timezone:zone},
-    ],a,zone,date,date);
-    expect(planned).toHaveLength(1);
-    expect((await signed.rpc("ccp_canonical_slot_materialize",{p_rows:planned})).error).toBeNull();
+    const previewInput={workplaceId:a,studentId:pupil,from:date,to:date};
+    const projected=await page.request.post("/api/coaching/calendar.preview",{headers:{origin},data:previewInput});
+    expect(projected.status(),await projected.text()).toBe(200);
+    const forecast=await projected.json();
+    expect(forecast.occurrences).toMatchObject([{seriesId:slotId,on:date,durationMinutes:30,projected:true}]);
+    expect((await tool("ccp_coaching_preview_calendar",previewInput)).data).toEqual(forecast);
+    const materialize={seriesId:slotId,on:date,expectedSlotRevision:createdRule.series.updated_at,idempotencyKey:randomUUID()};
+    const materialized=await tool("ccp_coaching_materialize_occurrence",materialize);
+    expect(materialized.error).toBeUndefined();
+    const materializeReplay=await page.request.post("/api/coaching/series.materialize",{headers:{origin},data:materialize});
+    expect(materializeReplay.status(),await materializeReplay.text()).toBe(200);
+    expect(await materializeReplay.json()).toEqual({...materialized.data,replayed:true});
     const occurrence=await signed.from("teaching_sessions").select("id").eq("slot_id",slotId).single();
     expect(occurrence.error).toBeNull();
     expect(ids(await read("?date="+date,{date}))).toEqual([first,middle1,middle2,occurrence.data!.id,last]);
@@ -241,18 +247,22 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
     const movedId=await lesson("moved actual",tomorrow+"T12:00:00Z",{group_id:null,student_id:pupil});
     const revision=await signed.from("teaching_sessions").select("updated_at").eq("id",movedId).single();
     expect(revision.error).toBeNull();
-    const moved=await tool("ccp_sessions_edit",{
-      sessionId:movedId,changes:{startsAt:date+"T19:00:00.000Z"},
-      expectedUpdatedAt:revision.data!.updated_at,idempotencyKey:randomUUID(),confirmed:true,
-    });
+    const move={sessionId:movedId,newStart:date+"T19:00:00.000Z",
+      reviewedLocalStart:date+"T15:00:00",reviewedOffsetMinutes:-240,location:null,
+      durationResolution:"specified",durationMinutes:45,reason:"Synthetic reviewed DST reschedule",
+      expectedUpdatedAt:revision.data!.updated_at,idempotencyKey:randomUUID(),confirmed:true};
+    const moved=await tool("ccp_sessions_reschedule",move);
     expect(moved.error).toBeUndefined();
+    const moveReplay=await page.request.post("/api/coaching/session.reschedule",{headers:{origin},data:move});
+    expect(moveReplay.status(),await moveReplay.text()).toBe(200);
+    expect(await moveReplay.json()).toEqual({...moved.data,replayed:true});
     expect(ids(await read("?date="+date,{date}))).toEqual([first,middle1,middle2,occurrence.data!.id,movedId,last]);
     expect(ids(await read("?date="+tomorrow,{date:tomorrow}))).not.toContain(movedId);
 
     const capDate=year+"-04-15";
     const cap=await admin.from("teaching_sessions").insert(Array.from({length:25},(_,i)=>({
       teacher_id,workplace_id:a,group_id:group,title:prefix+"limit "+i,local_timezone:zone,
-      duration_minutes:20,status:"scheduled",
+      duration_minutes:20,...planned,status:"scheduled",
       starts_at:new Date(Date.parse(capDate+"T08:00:00Z")+i*30*60_000).toISOString()
         .replace(".000Z",i===23?".123456Z":".000Z"),
     }))).select("id,starts_at");
@@ -296,6 +306,15 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request},testInfo)=>{
     expect(afterRead.error).toBeNull();
     expect(afterRead.data?.map(r=>r.id).sort()).toEqual([...ordered].sort());
   }finally{
-    for(const id of identities) expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+    // This is an isolated synthetic fixture, but its cleanup uses the same
+    // explicit owner-confirmed erasure boundary as a real account deletion.
+    for(const {id,email} of identities){
+      const ownerDb=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
+      expect((await ownerDb.auth.signInWithPassword({email,password})).error).toBeNull();
+      const requestId=randomUUID();
+      expect((await ownerDb.rpc("ccp_teacher_account_erasure_request",{p_request_id:requestId,p_confirmed:true,p_confirmation:"DELETE MY ACCOUNT"})).error).toBeNull();
+      expect((await admin.rpc("ccp_teacher_account_erase",{p_owner:id,p_request_id:requestId})).error).toBeNull();
+      expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+    }
   }
 });
