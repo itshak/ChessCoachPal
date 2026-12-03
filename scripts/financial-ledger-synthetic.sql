@@ -58,7 +58,7 @@ BEGIN
     source_hash,approval_request_id)
   VALUES(earned,t,school,payer,agreement,1,
     '{"model":"hourly","rateCents":12000}'::jsonb,
-    '70000000-0000-0000-0000-000000000001',
+    'fa000000-0000-4000-8000-000000000030',
     first_day,first_day,'coach_earning',18000,'USD',
     'synthetic-session-earning-one',repeat('a',64),
     'fa000000-0000-4000-8000-000000000021'),
@@ -91,7 +91,7 @@ BEGIN
       source_key,source_hash,approval_request_id)
     VALUES('fa000000-0000-4000-8000-000000000034',t,school,
       payer,agreement,1,'{}'::jsonb,
-      '70000000-0000-0000-0000-000000000001',
+      'fa000000-0000-4000-8000-000000000030',
       first_day,first_day,'coach_earning',18000,'USD',
       'different-key-same-session',repeat('f',64),
       'fa000000-0000-4000-8000-000000000035');

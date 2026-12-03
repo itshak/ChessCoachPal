@@ -200,7 +200,7 @@ export function NativeFinanceLedgerPanel(){
   </form>
   {report&&action==="report"&&<section aria-label={t("report")} className="space-y-2 rounded-lg border border-border p-3">
    {[...report.categories,{kind:"total" as const,...report.totals}].map(row=><div key={row.kind} className="border-b border-border py-2">
-    <h3 className="font-medium">{t("category."+row.kind)}</h3>
+    <h3 className="font-medium">{t(`category.${row.kind}` as const)}</h3>
     <div className="grid grid-cols-3 gap-2 text-sm"><span>{t("posted")}<br/>{formatMoney(row.correctedPostedMinor,report.currency)}</span><span>{t("allocated")}<br/>{formatMoney(row.netAllocatedMinor,report.currency)}</span><span>{t("outstanding")}<br/>{formatMoney(row.outstandingMinor,report.currency)}</span></div>
    </div>)}
   </section>}
