@@ -100,8 +100,8 @@ export async function teacherInvoiceDraftUpdate(db:Db,teacherId:string,id:string
    idempotencyKey:string;replayed:boolean};
 }
 export async function teacherInvoiceSend(db:Db,teacherId:string,id:string,
- teacherEmail:string|undefined,origin:string){
- const result=await sendInvoice(db,{invoiceId:id,teacherId,teacherEmail,origin});
+ teacherEmail:string|undefined,origin:string,approval?:unknown){
+ const result=await sendInvoice(db,{invoiceId:id,teacherId,teacherEmail,origin,approval});
  if(!result.ok)throw fail(result.error==="Not found"?404:409,
   result.error==="Not found"?"NOT_FOUND":"CONFLICT",result.error??"Unable to send invoice");
  return result;

@@ -656,8 +656,8 @@ const catalogue = [
   },
   {
     name:"ccp_billing_invoice_send",
-    description:"Explicitly send an unsent saved draft or a fully paid never-sent invoice PDF. An already-paid invoice stays paid; no further payment is requested. Partial invoices offer only the outstanding Stripe balance. Teacher email confirmation is required; never retry without checking delivery.",
-    schema:z.object({invoiceId:uuid,confirmed:z.literal(true),confirmedEmail:z.literal(true)}).strict(),
+    description:"Send a reviewed posted draft using the exact approvalDigest from the confirmed recipient preview, and a stable idempotency key. Only verified transport acceptance marks it sent. Do not retry uncertain delivery. No checkout or BCC is created.",
+    schema:z.object({invoiceId:uuid,approvalDigest:z.string().regex(/^[a-f0-9]{64}$/),idempotencyKey:uuid,confirmed:z.literal(true),confirmedEmail:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
   },
   {
@@ -2399,9 +2399,9 @@ export async function runTool(db: SupabaseClient, teacherId: string,
           db,teacherId,a.invoiceId,a.includeRecipients&&a.confirmed===true)};
       }
       case "ccp_billing_invoice_send": {
-        const a=args as {invoiceId:string};
+        const {invoiceId,...approval}=args as {invoiceId:string;approvalDigest:string;idempotencyKey:string;confirmed:true;confirmedEmail:true};
         const user=(await db.auth.getUser()).data.user;
-        const result=await teacherInvoiceSend(db,teacherId,a.invoiceId,user?.email,oauthOrigin());
+        const result=await teacherInvoiceSend(db,teacherId,invoiceId,user?.email,oauthOrigin(),approval);
         const {checkoutUrl,...safe}=result;
         return {data:{...safe,checkoutCreated:Boolean(checkoutUrl)}};
       }

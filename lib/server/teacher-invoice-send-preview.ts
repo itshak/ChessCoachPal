@@ -3,7 +3,7 @@ import {loadInvoicePdf} from "@/lib/server/invoice-pdf-data";
 import {approvedInvoiceRecipient} from "@/lib/server/invoice-contact-authorization";
 import {buildInvoiceEmailContent} from "@/lib/server/invoice-email-content";
 import {isValidPaymentQrDataUrl} from "@/lib/payment-qr";
-import {summarizePayments} from "@/lib/billing";
+import {createHash} from "node:crypto";
 
 /** Safe, non-mutating preview for the same draft/PDF gate used by sendInvoice.
  * Neither the PDF, provider keys, Stripe URLs nor guardian portal tokens
@@ -24,10 +24,9 @@ export async function teacherInvoiceSendPreview(
      "Invoice cannot be sent: "+loaded.code.replaceAll("_"," "));
  }
  const {invoice,billingAccount,policy,items}=loaded.data;
- const approved=await approvedInvoiceRecipient(db,teacherId,invoiceId,billingAccount);
+ const approved=await approvedInvoiceRecipient(db,teacherId,invoiceId,billingAccount,policy.timezone,invoice.obligationIds);
  const recipients=approved?[approved.email]:[];
- const {paidCents,balanceCents}=summarizePayments(invoice.subtotal_cents,
-   (invoice.payments??[]).map(payment=>({amountCents:payment.amount_cents})));
+ const {paidCents,balanceCents}=invoice;
  const locale=approved?.locale??"en";
  const content=buildInvoiceEmailContent({
    locale,familyGreetingName:approved?.displayName??billingAccount.display_name,
@@ -41,7 +40,9 @@ export async function teacherInvoiceSendPreview(
    checkoutUrl:null,
  });
  return {
-   invoiceId:invoice.id,invoiceRevision:invoice.updated_at,
+   invoiceId:invoice.id,invoiceRevision:invoice.revision,
+   previewHash:invoice.previewHash,
+   approvalDigest:includeRecipients&&approved?createHash("sha256").update(JSON.stringify([invoice.previewHash,approved.email,content.subject,content.text])).digest("hex"):null,
    periodStart:invoice.period_start,periodEnd:invoice.period_end,
    currency:invoice.currency,subtotalCents:invoice.subtotal_cents,
    paidCents,balanceCents,

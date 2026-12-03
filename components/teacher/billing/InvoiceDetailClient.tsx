@@ -222,9 +222,9 @@ export function InvoiceDetailClient({
       const preview = await response.json() as {
         messageSubject: string; messagePreview: string; subtotalCents: number;
         currency: string; recipientCount: number; recipients?: string[];
-        pdfReady: boolean;
+        pdfReady: boolean; approvalDigest:string|null;
       };
-      if (!preview.pdfReady) throw new Error(t("pdfNotReady"));
+      if (!preview.pdfReady||!preview.approvalDigest) throw new Error(t("pdfNotReady"));
       const recipients = preview.recipients?.length
         ? preview.recipients.join(", ")
         :t("noEmail");
@@ -243,7 +243,8 @@ export function InvoiceDetailClient({
       });
       if (!approved) return;
       const res = await fetch("/api/billing/invoices/" + invoiceId + "/send", {
-        method: "POST",
+        method: "POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({approvalDigest:preview.approvalDigest,idempotencyKey:crypto.randomUUID(),confirmed:true,confirmedEmail:true}),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(toUserError(data, t("sendFailed")));

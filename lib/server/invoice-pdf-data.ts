@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {readInvoiceSnapshot,TeacherBillingError} from "@/lib/server/teacher-billing-read-service";
 import { getPolicy } from "@/lib/server/scheduling";
 import { buildInvoicePdf } from "@/lib/server/invoice-pdf";
 import { oneToOne } from "@/lib/schedule";
@@ -25,18 +26,19 @@ export interface InvoicePdfItemRow {
 export interface InvoicePdfInvoiceRow {
   id: string;
   status: string;
-  updated_at: string;
+  revision: number;
+  previewHash:string;
+  obligationIds:string[];
+  paidCents:number;
+  balanceCents:number;
   currency: string;
   period_start: string;
   period_end: string;
   subtotal_cents: number;
   notes: string | null;
-  stripe_checkout_url: string | null;
-  stripe_checkout_session_id: string | null;
   sent_at: string | null;
   billing_accounts: InvoiceBillingContact | InvoiceBillingContact[] | null;
   invoice_items: InvoicePdfItemRow[] | null;
-  payments: { amount_cents: number }[] | null;
 }
 
 export interface InvoicePdfBundle {
@@ -98,48 +100,32 @@ export async function loadInvoicePdf(
 ): Promise<LoadInvoicePdfResult> {
   const { invoiceId, teacherId, requireDraft = false } = opts;
 
-  const { data, error } = await supabase
-    .from("invoices")
-    .select(
-      `
-      *,
-      billing_accounts (
-        id, display_name, account_kind, contact_id,
-        contacts ( id, display_name, email, preferred_locale, status )
-      ),
-      invoice_items ( * ),
-      payments ( amount_cents )
-    `
-    )
-    .eq("id", invoiceId)
-    .eq("teacher_id", teacherId)
-    .maybeSingle();
-
-  if (error) {
-    console.error("loadInvoicePdf query failed:", error.message);
-    return { ok: false, code: "db_error" };
-  }
-
-  const invoice = data as unknown as InvoicePdfInvoiceRow | null;
-  if (!invoice) return { ok: false, code: "not_found" };
-  // Already-paid but never-sent invoices must still be explicitly deliverable.
-  if (requireDraft && !(invoice.status === "draft" ||
-    (invoice.status === "paid" && invoice.sent_at === null))) {
-    return { ok: false, code: "not_draft" };
-  }
-
-  const items = (invoice.invoice_items ?? [])
-    .slice()
-    .sort((a, b) => a.sort_order - b.sort_order);
-
-  if (items.length === 0) return { ok: false, code: "no_items" };
-
-  const policy = await getPolicy(supabase, teacherId);
-  const billingAccount = oneToOne(invoice.billing_accounts);
-  if (!billingAccount) return {ok:false,code:"no_billing_account"};
-
-  const alreadyPaidCents = (invoice.payments ?? [])
-    .reduce((sum, payment) => sum + payment.amount_cents, 0);
+  let snapshot:Awaited<ReturnType<typeof readInvoiceSnapshot>>;
+  try{snapshot=await readInvoiceSnapshot(supabase,invoiceId);}
+  catch(error){return {ok:false,code:error instanceof TeacherBillingError&&error.status===404?"not_found":"db_error"};}
+  if(requireDraft&&snapshot.status!=="draft")return {ok:false,code:"not_draft"};
+  // A payable PDF is a document of posted obligations, not a proposal.
+  // Pending recipes must be reviewed and promoted separately.
+  if(snapshot.pendingSources.length||!snapshot.items.length)return {ok:false,code:"no_items"};
+  if(snapshot.status==="void"||snapshot.items.some(i=>i.displayMinor!==i.netDue))return {ok:false,code:"db_error"};
+  const {data,error}=await supabase.from("billing_accounts")
+    .select("id,display_name,account_kind,contact_id,contacts(id,display_name,email,preferred_locale,status)")
+    .eq("teacher_id",teacherId).eq("id",snapshot.accountId).maybeSingle();
+  if(error)return {ok:false,code:"db_error"};
+  if(!data)return {ok:false,code:"no_billing_account"};
+  const billingAccount=data as unknown as InvoiceBillingContact;
+  const items=snapshot.items.map((i,index)=>({
+   description:i.description,quantity:1,unit_cents:i.netDue,amount_cents:i.netDue,sort_order:index,
+  }));
+  const invoice:InvoicePdfInvoiceRow={
+   id:snapshot.invoiceId,status:snapshot.status,revision:snapshot.revision,previewHash:snapshot.previewHash,
+   currency:snapshot.currency,period_start:snapshot.periodStart,period_end:snapshot.periodEnd,
+   subtotal_cents:snapshot.balance.net_due,paidCents:snapshot.balance.net_allocated,balanceCents:snapshot.balance.outstanding,
+   notes:snapshot.notes,sent_at:snapshot.sentAt,billing_accounts:billingAccount,invoice_items:items,
+   obligationIds:snapshot.items.map(i=>i.obligationId),
+  };
+  const policy=await getPolicy(supabase,teacherId);
+  const alreadyPaidCents=invoice.paidCents;
   let pdfBytes: Uint8Array;
   try {
     pdfBytes = await buildInvoicePdf({

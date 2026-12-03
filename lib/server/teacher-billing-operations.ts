@@ -379,6 +379,7 @@ export async function teacherBillingBulk(supabase:SupabaseClient,teacherId:strin
     return Response.json({error:"Invalid invoice bulk request"},{status:400});
   const action=body.action as BulkAction;
   const ids=body.ids;
+  const approvals=new Map<string,string>();
   if(action==="send"){
     if(body.confirmedEmail!==true||
        typeof body.previewDigest!=="string"||
@@ -391,12 +392,13 @@ export async function teacherBillingBulk(supabase:SupabaseClient,teacherId:strin
     if(!previewResponse.ok)
       return Response.json({error:"Unable to verify invoice recipients"},{status:409});
     const preview=await previewResponse.json() as {
-      ok:boolean;previewDigest:string,
+      ok:boolean;previewDigest:string;results:Array<{id:string;ok:boolean;preview?:{approvalDigest:string|null}}>,
     };
     if(!preview.ok||preview.previewDigest!==body.previewDigest)
       return Response.json({
        error:"Invoice, amount or recipient list changed; review again before sending",
       },{status:409});
+    for(const row of preview.results)if(row.ok&&row.preview?.approvalDigest)approvals.set(row.id,row.preview.approvalDigest);
   }
   const results: { id: string; ok: boolean; error?: string }[] = [];
 
@@ -406,7 +408,7 @@ export async function teacherBillingBulk(supabase:SupabaseClient,teacherId:strin
         invoiceId: id,
         teacherId: teacherId,
         teacherEmail: teacherEmail,
-        origin,
+        origin,approval:{approvalDigest:approvals.get(id),idempotencyKey:randomUUID(),confirmed:true,confirmedEmail:true},
       });
       results.push({
         id,
