@@ -32,7 +32,11 @@ const duration=z.number().int().min(15).max(480).nullable();
 const defaults={location:location.nullable(),durationResolution,durationMinutes:duration};
 const occurrence={sessionId:id,studentId:nullableId,role,selectedExtras:ids};
 const coverage={sessionId:id,studentId:id,packageId:nullableId,periodObligationId:nullableId,selectedExtras:ids,allowResidual:z.boolean()};
-const period={versionId:id,studentId:nullableId,groupId:nullableId,periodStart:day,periodEnd:day};
+const periodSlice=z.object({versionId:id,serviceFrom:day,serviceTo:day,
+ mode:z.enum(["fixed_reviewed","calendar_prorate"]),amountMinor:nonnegative.nullable(),
+ reason}).strict();
+const periodSlices=z.array(periodSlice).min(1).max(64).nullable();
+const period={versionId:id,studentId:nullableId,groupId:nullableId,periodStart:day,periodEnd:day,slices:periodSlices.optional()};
 const status=z.enum(["present","late","absent","excused","student_cancelled","teacher_cancelled"]);
 const attendance=z.object({
  studentId:id,expectedUpdatedAt:instant.nullable(),status,note:z.string().max(5000),
@@ -48,6 +52,9 @@ const observations=z.object({
  status:z.enum(["completed","cancelled"]).optional(),actualStart:instant.nullable().optional(),actualStartOrigin:origin.optional(),
  actualDuration:z.number().int().min(1).max(480).nullable().optional(),actualDurationOrigin:origin.optional(),
  actualLocation:location.nullable().optional(),actualLocationOrigin:origin.optional(),
+ instructorOutcome:z.enum(["unknown","worked","available","not_performed"]).optional(),
+ instructorOutcomeNote:z.string().max(1000).optional(),
+ financialServiceDateBasis:z.enum(["planned","actual"]).nullable().optional(),
 }).strict().refine(v=>["Start","Duration","Location"].every(k=>Object.hasOwn(v,"actual"+k)===Object.hasOwn(v,"actual"+k+"Origin")),"Observed value requires provenance");
 const component=z.object({
  kind:z.enum(["hourly","per_session","per_student","fixed_period","fixed_course","revenue_share","travel_fee"]),
@@ -98,7 +105,7 @@ const updated={expectedUpdatedAt:f("p_expected_revision",instant)};
 const occurred={...sess,studentId:f("p_student",nullableId),role:f("p_role",role),selectedExtras:f("p_selected_extras",ids)};
 const cover={...sess,...oneStudent,packageId:f("p_package",nullableId),periodObligationId:f("p_period_obligation",nullableId),selectedExtras:f("p_selected_extras",ids),allowResidual:f("p_allow_residual",z.boolean())};
 const range={periodStart:f("p_start",day),periodEnd:f("p_end",day)};
-const termPeriod={versionId:f("p_version",id),studentId:f("p_student",nullableId),groupId:f("p_group",nullableId),...range};
+const termPeriod={versionId:f("p_version",id),studentId:f("p_student",nullableId),groupId:f("p_group",nullableId),...range,slices:f("p_slices",periodSlices.default(null))};
 const pay={amountMinor:f("p_amount_minor",positive),receivedAt:f("p_received_at",instant),method:f("p_method",method),methodLabel:f("p_method_label",paymentFields.methodLabel),reference:f("p_reference",paymentFields.reference),note:f("p_note",paymentFields.note)};
 const account={billingAccountId:f("p_account",id),currency:f("p_currency",currency)};
 const invoice={invoiceId:f("p_invoice",id)};
@@ -134,6 +141,7 @@ export const successorCommands={
  "roster.correct":command("ccp_coaching_correct_roster",false,{...sess,studentIds:f("p_student_ids",ids.refine(v=>v.length>=1&&v.length<=100,"Roster size must be 1–100")),...updated,idempotencyKey:req.idempotencyKey,reason:f("p_reason",reason),confirmed:f("p_approved",z.literal(true))}),
  "attendance.clear":command("ccp_coaching_clear_attendance",false,{...sess,...oneStudent,expectedSessionUpdatedAt:f("p_expected_session_revision",instant),expectedAttendanceUpdatedAt:f("p_expected_attendance_revision",instant),...req}),
  "session.reschedule":command("ccp_coaching_reschedule_scheduled_session",false,{...sess,...updated,newStart:f("p_new_start",instant),reviewedLocalStart:f("p_reviewed_local_start",localInstant),reviewedOffsetMinutes:f("p_reviewed_offset_minutes",z.number().int().min(-840).max(840)),...dur,reason:f("p_reason",reason),...req}),
+ "group.memberships":command("ccp_coaching_list_group_memberships",true,{groupId:f("p_group",id),on:f("p_on",day.nullable()),includeHistory:f("p_include_history",z.boolean())}),
  "calendar.preview":command("ccp_coaching_preview_calendar",true,{workplaceId:f("p_workplace",nullableId),studentId:f("p_student",nullableId),from:f("p_from",day),to:f("p_to",day)}),
  "series.create":command("ccp_coaching_create_series",false,{...who,weekday:f("p_weekday",z.number().int().min(0).max(6)),localTime:f("p_time",time),from:f("p_from",day),to:f("p_to",day.nullable()),...dur,...req}),
  "series.materialize":command("ccp_coaching_materialize_occurrence",false,{seriesId:f("p_series",id),on:f("p_on",day),expectedSlotRevision:f("p_expected_slot_revision",instant),idempotencyKey:req.idempotencyKey}),
@@ -155,6 +163,7 @@ export const successorCommands={
  model:f("p_model",z.enum(["coach_compensation","per_lesson","prepaid","monthly","term","waived","custom_fixed","unpaid"])),
  from:f("p_from",day),to:f("p_to",day.nullable()),periodStart:f("p_period_start",day.nullable()),periodEnd:f("p_period_end",day.nullable()),
  note:f("p_note",note),creditPolicy:f("p_credit_policy",z.string().max(80).nullable()),attended:f("p_attended",z.boolean()),...cancel,
+ instructorPolicy:f("p_instructor_policy",z.object({worked:z.boolean(),availability:z.boolean()}).strict().default({worked:true,availability:false})),
  components:f("p_components",z.array(component).max(12)),closePrevious:f("p_close_previous",nullableId),...req}),
  "terms.preview":command("ccp_coaching_preview_terms_review",true,{...sess,studentId:f("p_student",nullableId),role:f("p_role",role)}),
  "terms.commit":command("ccp_coaching_commit_terms_review",false,{...sess,studentId:f("p_student",nullableId),role:f("p_role",role),reason:f("p_reason",reason),...expected}),
@@ -165,7 +174,7 @@ export const successorCommands={
  "period.review":command("ccp_coaching_review_periods",true,{workplaceId:who.workplaceId,...range,currency:account.currency,billingAccountId:f("p_account",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "period.preview":command("ccp_coaching_preview_period",true,termPeriod),
  "period.post":command("ccp_coaching_post_period",false,{...termPeriod,...expected}),
- "revenue.record":command("ccp_coaching_record_revenue_evidence",false,{componentId:f("p_component",id),...range,allocationId:f("p_allocation",nullableId),externalReference:f("p_external_reference",z.string().max(240).nullable()),amountMinor:f("p_amount_minor",positive.nullable()),note:f("p_note",note),...req}),
+ "revenue.record":command("ccp_coaching_record_revenue_evidence",false,{componentId:f("p_component",id),...range,allocationId:f("p_allocation",nullableId),externalReference:f("p_external_reference",z.string().max(240).nullable()),amountMinor:f("p_amount_minor",nonnegative.nullable()),note:f("p_note",note),...req}),
  "receipt.record":command("ccp_coaching_record_receipt",false,{...account,...pay,...req}),
  "receipt.allocate":command("ccp_coaching_allocate_receipt",false,{paymentId:f("p_payment",id),obligationId:f("p_obligation",id),amountMinor:pay.amountMinor,...req}),
  "finance.reverse":command("ccp_coaching_reverse_finance",false,{kind:f("p_kind",z.enum(["allocation_reversal","payment_refund","obligation_correction"])),targetId:f("p_target",id),amountMinor:pay.amountMinor,reason:f("p_reason",reason),...req}),

@@ -104,10 +104,10 @@ BEGIN
   IF learner IS NOT NULL AND EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=p_teacher AND session_id=sid
    AND student_id=learner AND current_financial_decision_id IS NOT NULL) THEN RAISE EXCEPTION 'PARTICIPANT_ALREADY_SETTLED' USING ERRCODE='23514'; END IF;
  ELSIF typ='period' THEN
-  IF (p_recipe-ARRAY['kind','versionId','studentId','groupId','periodStart','periodEnd'])<>'{}'::jsonb THEN RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
+  IF (p_recipe-ARRAY['kind','versionId','studentId','groupId','periodStart','periodEnd','slices'])<>'{}'::jsonb THEN RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
   first_on:=(p_recipe->>'periodStart')::date;last_on:=(p_recipe->>'periodEnd')::date;
   calc:=public.ccp_coaching_calculate_period(p_teacher,(p_recipe->>'versionId')::uuid,(p_recipe->>'studentId')::uuid,
-   (p_recipe->>'groupId')::uuid,first_on,last_on);
+   (p_recipe->>'groupId')::uuid,first_on,last_on,p_recipe->'slices');
   v_source_key:=calc->>'sourceKey';amount:=(calc->>'amountMinor')::bigint;
  ELSE RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
  IF amount IS NULL OR amount NOT BETWEEN 1 AND 1000000000 OR calc->>'accountId' IS NULL OR v_source_key IS NULL THEN
@@ -221,7 +221,7 @@ BEGIN
     result:=jsonb_build_object('obligation',result->'residualObligation');
    WHEN 'period' THEN
     result:=public.ccp_coaching_post_period((recipe->>'versionId')::uuid,(recipe->>'studentId')::uuid,
-      (recipe->>'groupId')::uuid,(recipe->>'periodStart')::date,(recipe->>'periodEnd')::date,d.source_hash,gen_random_uuid(),true);
+      (recipe->>'groupId')::uuid,(recipe->>'periodStart')::date,(recipe->>'periodEnd')::date,d.source_hash,gen_random_uuid(),true,recipe->'slices');
    ELSE RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='23514';
   END CASE;
   SELECT * INTO o FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=(result->'obligation'->>'id')::uuid;

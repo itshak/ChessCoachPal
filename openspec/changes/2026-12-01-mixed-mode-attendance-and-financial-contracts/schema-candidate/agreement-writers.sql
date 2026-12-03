@@ -8,7 +8,8 @@ CREATE FUNCTION public.ccp_coaching_save_agreement_version(
  p_currency text,p_model public.coaching_agreement_model,p_from date,p_to date,p_period_start date,p_period_end date,
  p_note text,p_credit_policy text,p_attended boolean,p_no_show boolean,p_timely_cancel boolean,
  p_late_cancel boolean,p_teacher_cancel boolean,p_makeup boolean,p_components jsonb,
- p_close_previous uuid,p_request uuid,p_confirmed boolean
+ p_close_previous uuid,p_request uuid,p_confirmed boolean,
+ p_instructor_policy jsonb DEFAULT '{"worked":true,"availability":false}'::jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $save_agreement$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; a public.compensation_agreements%ROWTYPE;
@@ -22,7 +23,11 @@ BEGIN
   OR (p_to IS NOT NULL AND (NOT isfinite(p_to) OR p_to<p_from))
   OR (p_period_start IS NOT NULL AND NOT isfinite(p_period_start)) OR (p_period_end IS NOT NULL AND NOT isfinite(p_period_end))
   OR p_note IS NULL OR length(p_note)>5000 OR num_nonnulls(p_attended,p_no_show,p_timely_cancel,p_late_cancel,p_teacher_cancel,p_makeup)<>6
-  OR p_components IS NULL OR jsonb_typeof(p_components)<>'array' THEN
+  OR p_components IS NULL OR jsonb_typeof(p_components)<>'array'
+  OR jsonb_typeof(p_instructor_policy) IS DISTINCT FROM 'object'
+  OR (p_instructor_policy-ARRAY['worked','availability'])<>'{}'::jsonb
+  OR jsonb_typeof(p_instructor_policy->'worked') IS DISTINCT FROM 'boolean'
+  OR jsonb_typeof(p_instructor_policy->'availability') IS DISTINCT FROM 'boolean' THEN
   RAISE EXCEPTION 'INVALID_AGREEMENT_CONFIRMATION' USING ERRCODE='22023';
  END IF;
  IF jsonb_array_length(p_components)>12 OR (p_agreement IS NULL AND p_close_previous IS NOT NULL) THEN
@@ -50,7 +55,7 @@ BEGIN
   'effectiveFrom',p_from,'effectiveTo',p_to,'periodStart',p_period_start,'periodEnd',p_period_end,'note',p_note,
   'creditPolicy',p_credit_policy,'billAttended',p_attended,'billNoShow',p_no_show,'billTimelyCancel',p_timely_cancel,
   'billLateCancel',p_late_cancel,'billTeacherCancel',p_teacher_cancel,'billMakeup',p_makeup,
-  'components',p_components,'closePrevious',p_close_previous);
+  'components',p_components,'closePrevious',p_close_previous,'instructorPolicy',p_instructor_policy);
  h:=public.ccp_coaching_command_hash(snapshot);
  prior:=public.ccp_coaching_begin_command('coaching.agreement.saveVersion',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
@@ -97,10 +102,10 @@ BEGIN
  END IF;
  INSERT INTO public.compensation_agreement_versions(teacher_id,agreement_id,workplace_id,agreement_role,revision,
    billing_account_id,payer_mode,currency,model,effective_from,effective_to,period_start,period_end,terms_note,
-   credit_selection_policy,bill_attended,bill_no_show,bill_timely_student_cancel,bill_late_student_cancel,
+   credit_selection_policy,bill_instructor_work,bill_instructor_availability,bill_attended,bill_no_show,bill_timely_student_cancel,bill_late_student_cancel,
    bill_teacher_cancel,bill_makeup,approval_request_id,request_hash)
  VALUES(t,a.id,a.workplace_id,a.agreement_role,a.revision,p_account,p_payer_mode,p_currency,p_model,
-   p_from,p_to,p_period_start,p_period_end,p_note,p_credit_policy,p_attended,p_no_show,p_timely_cancel,
+   p_from,p_to,p_period_start,p_period_end,p_note,p_credit_policy,(p_instructor_policy->>'worked')::boolean,(p_instructor_policy->>'availability')::boolean,p_attended,p_no_show,p_timely_cancel,
    p_late_cancel,p_teacher_cancel,p_makeup,p_request,h) RETURNING * INTO v;
  FOR x IN SELECT value FROM jsonb_array_elements(p_components) LOOP
   n:=n+1;
@@ -139,7 +144,6 @@ BEGIN
  WITH matching AS (
   SELECT v.id,CASE WHEN a.exact_session_id IS NOT NULL THEN 500
     WHEN a.series_id IS NOT NULL THEN 400
-    WHEN a.student_id IS NOT NULL AND p_role='participant_charge' THEN 350
     WHEN a.group_id IS NOT NULL THEN 300
     WHEN a.student_id IS NOT NULL THEN 200 ELSE 100 END AS priority
   FROM public.compensation_agreement_versions v JOIN public.compensation_agreements a
@@ -159,8 +163,8 @@ END;
 $effective_agreement$;
 
 REVOKE ALL ON FUNCTION public.ccp_coaching_effective_occurrence_agreement(uuid,uuid,uuid,public.coaching_agreement_role) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean,jsonb) TO authenticated;
 
 
 CREATE FUNCTION public.ccp_coaching_close_agreement_version(

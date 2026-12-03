@@ -377,7 +377,7 @@ GRANT EXECUTE ON FUNCTION public.ccp_coaching_portal_invoices(text) TO service_r
 -- A recurring intent is not a materialized lesson. Forecast only future
 -- unoccupied dates, using the same local-time/default/roster rules as the writer.
 -- No private address, meeting secret, notes or finance appears in this projection.
-CREATE FUNCTION public.ccp_coaching_project_calendar(p_teacher uuid,p_workplace uuid,p_student uuid,p_from date,p_to date)
+CREATE FUNCTION public.ccp_coaching_project_calendar(p_teacher uuid,p_workplace uuid,p_student uuid,p_from date,p_to date,p_teacher_details boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $project_calendar$
 DECLARE rule public.lesson_slots%ROWTYPE; on_date date; start_at timestamptz; zone text; ctx record; learners jsonb;
  rows jsonb:='[]'::jsonb; blocked jsonb:='[]'::jsonb; n int:=0;
@@ -394,8 +394,8 @@ BEGIN
   ORDER BY r.id
  LOOP
   SELECT w.timezone INTO zone FROM public.workplaces w WHERE w.teacher_id=p_teacher AND w.id=rule.workplace_id;
-  FOR on_date IN SELECT greatest(p_from,rule.start_date,(statement_timestamp() AT TIME ZONE zone)::date)+i
-   FROM generate_series(0,least(p_to,coalesce(rule.end_date,p_to))-greatest(p_from,rule.start_date,(statement_timestamp() AT TIME ZONE zone)::date)) i
+  FOR on_date IN SELECT greatest(p_from,rule.start_date,CASE WHEN p_teacher_details THEN p_from ELSE (statement_timestamp() AT TIME ZONE zone)::date END)+i
+   FROM generate_series(0,least(p_to,coalesce(rule.end_date,p_to))-greatest(p_from,rule.start_date,CASE WHEN p_teacher_details THEN p_from ELSE (statement_timestamp() AT TIME ZONE zone)::date END)) i
   LOOP
    IF extract(dow FROM on_date)<>rule.day_of_week OR EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=p_teacher
     AND s.source_series_id=rule.series_id AND s.slot_occurrence_date=on_date)
@@ -405,7 +405,7 @@ BEGIN
    IF n>5000 THEN RAISE EXCEPTION 'CALENDAR_PROJECTION_LIMIT' USING ERRCODE='22023'; END IF;
    BEGIN
     start_at:=public.ccp_coaching_rule_start(rule,on_date);
-    IF start_at<=statement_timestamp() THEN CONTINUE; END IF;
+    IF NOT p_teacher_details AND start_at<=statement_timestamp() THEN CONTINUE; END IF;
     PERFORM public.ccp_coaching_validate_schedule_scope(p_teacher,rule.workplace_id,rule.student_id,rule.group_id,on_date);
     SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(p_teacher,rule.workplace_id,rule.student_id,rule.group_id,rule.id,on_date,NULL,'inherit',NULL,30);
     PERFORM public.ccp_coaching_assert_schedule_clear(p_teacher,NULL,rule.series_id,on_date,start_at,ctx.duration_minutes);
@@ -420,7 +420,9 @@ BEGIN
     IF jsonb_array_length(learners)=0 THEN CONTINUE; END IF;
     rows:=rows||jsonb_build_array(jsonb_build_object('seriesId',rule.series_id,'slotId',rule.id,'on',on_date,
      'startsAt',start_at,'durationMinutes',ctx.duration_minutes,'workplaceId',rule.workplace_id,'timezone',zone,
-     'projected',true,'participants',learners));
+     'projected',true,'participants',learners)
+     ||CASE WHEN p_teacher_details THEN jsonb_build_object('slotRevision',rule.updated_at,'title',
+      CASE WHEN rule.group_id IS NULL THEN 'Private lesson' ELSE 'Group lesson' END) ELSE '{}'::jsonb END);
    EXCEPTION WHEN check_violation OR invalid_parameter_value OR insufficient_privilege OR exclusion_violation THEN
     IF p_student IS NULL THEN
      blocked:=blocked||jsonb_build_array(jsonb_build_object('seriesId',rule.series_id,'on',on_date,'reason',SQLERRM));
@@ -438,7 +440,7 @@ BEGIN
  ));
 END;
 $project_calendar$;
-REVOKE ALL ON FUNCTION public.ccp_coaching_project_calendar(uuid,uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_project_calendar(uuid,uuid,uuid,date,date,boolean) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_coaching_preview_calendar(p_workplace uuid,p_student uuid,p_from date,p_to date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $preview_calendar$
@@ -447,7 +449,7 @@ BEGIN
  IF t IS NULL OR (p_workplace IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=p_workplace))
  OR (p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student)) THEN
   RAISE EXCEPTION 'CALENDAR_SCOPE_NOT_OWNED' USING ERRCODE='42501'; END IF;
- RETURN public.ccp_coaching_project_calendar(t,p_workplace,p_student,p_from,p_to);
+ RETURN public.ccp_coaching_project_calendar(t,p_workplace,p_student,p_from,p_to,true);
 END;
 $preview_calendar$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_preview_calendar(uuid,uuid,date,date) FROM PUBLIC,anon,authenticated,service_role;

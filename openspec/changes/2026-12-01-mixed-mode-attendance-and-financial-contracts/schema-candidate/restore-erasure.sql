@@ -397,7 +397,7 @@ BEGIN
   END LOOP;
  ELSE
   v_sql:=format(
-   'INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_recordset(NULL::public.%I,$1) AS src ON CONFLICT DO NOTHING',
+   'INSERT INTO public.%I (%s) SELECT %s FROM jsonb_populate_recordset(NULL::public.%I,$1) AS src',
    p_table,v_columns,v_select,p_table);
   EXECUTE v_sql USING p_rows;
   GET DIAGNOSTICS v_total=ROW_COUNT;

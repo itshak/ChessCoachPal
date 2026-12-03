@@ -41,7 +41,7 @@ describe.skipIf(!enabled)("disposable successor PostgREST shared-service behavio
   const creation={workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:start,title:"Synthetic lesson",location:null,durationResolution:"inherit",durationMinutes:null,idempotencyKey:randomUUID(),confirmed:true};
   const created=await coachingSuccessorCall(owner.db,"session.create",creation) as {session:{id:string;updated_at:string}};
   const input={sessionId:created.session.id,expectedUpdatedAt:created.session.updated_at,
-   changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed"},
+   changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed",instructorOutcome:"worked",instructorOutcomeNote:"Synthetic explicit service observation"},
    attendance:[{studentId,expectedUpdatedAt:null,status:"late",note:"Synthetic late arrival",actualMode:"video",attendedMinutes:40,leftEarly:true,
     deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed"}],idempotencyKey:randomUUID(),confirmed:true};
   expect(await coachingSuccessorCall(owner.db,"lesson.observe",input)).toMatchObject({replayed:false,session:{status:"completed",actual_duration_minutes:50}});

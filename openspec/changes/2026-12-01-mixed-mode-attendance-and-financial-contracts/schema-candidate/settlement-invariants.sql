@@ -43,8 +43,13 @@ CREATE CONSTRAINT TRIGGER coaching_reversal_totals_validate AFTER INSERT ON publ
 
 CREATE FUNCTION public.ccp_coaching_service_date(p_session public.teaching_sessions)
 RETURNS date LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $service_date$
- SELECT (CASE WHEN (p_session).actual_start_origin IN ('teacher_observed','teacher_confirmed_planned')
-  THEN (p_session).actual_starts_at ELSE (p_session).starts_at END AT TIME ZONE (p_session).local_timezone)::date
+ SELECT CASE
+  WHEN (p_session).financial_service_date_basis='planned' THEN ((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date
+  WHEN (p_session).actual_start_origin IN ('teacher_observed','teacher_confirmed_planned') THEN
+   CASE WHEN (p_session).financial_service_date_basis='actual' OR
+    ((p_session).actual_starts_at AT TIME ZONE (p_session).local_timezone)::date=((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date
+    THEN ((p_session).actual_starts_at AT TIME ZONE (p_session).local_timezone)::date END
+  ELSE ((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date END
 $service_date$;
 
 -- Effective payer identity and terms are distinct. A shared group rate can
@@ -77,7 +82,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $obligation_source$
 DECLARE v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
  s public.teaching_sessions%ROWTYPE; original public.financial_obligations%ROWTYPE;
- v_day date; v_end date; v_closed date; v_key text;
+ v_day date; v_end date; v_closed date; v_key text; reviewed_period jsonb;
 BEGIN
  IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
@@ -98,10 +103,26 @@ BEGIN
   SELECT * INTO a FROM public.compensation_agreements WHERE id=v.agreement_id AND teacher_id=NEW.teacher_id;
   SELECT ends_on INTO v_closed FROM public.compensation_version_closures WHERE version_id=v.id AND teacher_id=v.teacher_id;
   v_end:=least(coalesce(v.effective_to,'infinity'::date),coalesce(v_closed,'infinity'::date));
-  IF NEW.period_start<v.effective_from OR NEW.period_end>v_end OR NEW.workplace_id<>v.workplace_id OR NEW.currency<>v.currency THEN
+  IF ((NEW.kind NOT IN ('period_compensation','participant_period')) AND
+     (NEW.period_start<v.effective_from OR NEW.period_end>v_end)) OR NEW.workplace_id<>v.workplace_id OR NEW.currency<>v.currency THEN
    RAISE EXCEPTION 'OBLIGATION_TERMS_SCOPE_MISMATCH' USING ERRCODE='23514';
   END IF;
-  IF NEW.kind IN ('coach_earning','period_compensation') THEN
+  IF NEW.kind IN ('period_compensation','participant_period') THEN
+   reviewed_period:=public.ccp_coaching_calculate_period(NEW.teacher_id,v.id,NEW.student_id,NEW.group_id,NEW.period_start,NEW.period_end,NEW.calculation_snapshot->'reviewedSlices');
+   IF NEW.calculation_snapshot IS DISTINCT FROM reviewed_period OR
+    NEW.source_hash IS DISTINCT FROM public.ccp_coaching_command_hash(reviewed_period) OR
+    NEW.amount_cents IS DISTINCT FROM (reviewed_period->>'amountMinor')::bigint OR
+    NEW.billing_account_id IS DISTINCT FROM (reviewed_period->>'accountId')::uuid THEN
+    RAISE EXCEPTION 'PERIOD_APPROVED_CALCULATION_REQUIRED' USING ERRCODE='23514'; END IF;
+   -- Period identity is stable across versions, irrespective of chosen
+   -- service slices or payer. No overlapping original period debt.
+   IF EXISTS(SELECT 1 FROM public.financial_obligations f JOIN public.compensation_agreement_versions pv
+     ON pv.teacher_id=f.teacher_id AND pv.id=f.agreement_version_id
+     WHERE f.teacher_id=NEW.teacher_id AND pv.agreement_id=v.agreement_id AND f.kind=NEW.kind
+      AND f.student_id IS NOT DISTINCT FROM NEW.student_id AND f.group_id IS NOT DISTINCT FROM NEW.group_id
+      AND daterange(f.period_start,f.period_end,'[]') && daterange(NEW.period_start,NEW.period_end,'[]')) THEN
+    RAISE EXCEPTION 'PERIOD_SOURCE_ALREADY_POSTED' USING ERRCODE='23514'; END IF;
+  ELSIF NEW.kind='coach_earning' THEN
    IF v.agreement_role<>'coach_earning' OR v.payer_mode<>'coach_counterparty' OR NEW.billing_account_id<>v.billing_account_id THEN
     RAISE EXCEPTION 'COACH_COUNTERPARTY_MISMATCH' USING ERRCODE='23514';
    END IF;
@@ -119,7 +140,7 @@ BEGIN
    IF v.id IS DISTINCT FROM public.ccp_coaching_selected_terms(NEW.teacher_id,s.id,NEW.student_id,v.agreement_role) THEN
     RAISE EXCEPTION 'APPROVED_TERMS_SNAPSHOT_REQUIRED' USING ERRCODE='23514';
    END IF;
-   IF NEW.period_start<>v_day OR NEW.period_end<>v_day OR
+   IF v_day IS NULL OR NEW.period_start<>v_day OR NEW.period_end<>v_day OR
      (a.exact_session_id IS NOT NULL AND a.exact_session_id<>s.id) OR
      (a.group_id IS NOT NULL AND a.group_id IS DISTINCT FROM s.group_id) OR
      (a.series_id IS NOT NULL AND a.series_id IS DISTINCT FROM s.source_series_id) OR
@@ -193,7 +214,7 @@ BEGIN
    SELECT ends_on INTO v_closed FROM public.compensation_version_closures WHERE teacher_id=p_teacher AND version_id=v.id;
    IF v.id IS DISTINCT FROM public.ccp_coaching_selected_terms(p_teacher,p_session,p_student,'participant_charge') OR
      v.agreement_role<>'participant_charge' OR v.workplace_id<>s.workplace_id OR
-     v_day<v.effective_from OR v_day>least(coalesce(v.effective_to,'infinity'::date),coalesce(v_closed,'infinity'::date)) OR
+     v_day IS NULL OR v_day<v.effective_from OR v_day>least(coalesce(v.effective_to,'infinity'::date),coalesce(v_closed,'infinity'::date)) OR
      (a.student_id IS NOT NULL AND a.student_id<>p_student) OR
      (a.group_id IS NOT NULL AND a.group_id IS DISTINCT FROM s.group_id) OR
      (a.series_id IS NOT NULL AND a.series_id IS DISTINCT FROM s.source_series_id) OR
@@ -219,7 +240,7 @@ BEGIN
    SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=d.included_period_obligation_id;
    IF f.kind<>'participant_period' OR f.workplace_id<>s.workplace_id OR v_day NOT BETWEEN f.period_start AND f.period_end OR
       NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id)) OR
-      f.agreement_version_id IS DISTINCT FROM d.agreement_version_id OR
+      NOT public.ccp_coaching_period_covers_version(f,d.agreement_version_id,v_day) OR
       f.billing_account_id IS DISTINCT FROM public.ccp_coaching_selected_payer(p_teacher,p_session,p_student,d.agreement_version_id) THEN
     RAISE EXCEPTION 'PARTICIPANT_PERIOD_COVERAGE_MISMATCH' USING ERRCODE='23514';
    END IF;

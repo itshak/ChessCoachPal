@@ -294,6 +294,7 @@ const catalogue = [
   {name:"ccp_coaching_list_provider_refunds",description:"Read live succeeded Stripe refunds for one verified owned receipt, with native reconciliation state and provider pagination. Never writes or initiates money movement.",schema:providerRefundListSchema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_preview_provider_refund",description:"Verify a succeeded Stripe refund against the exact original owned receipt. Read only; never initiates a refund.",schema:providerRefundPreviewSchema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_reconcile_provider_refund",description:"Record an already succeeded verified Stripe refund after teacher review. For package funding supply exact allocation, quantity and reviewed balance. Ordinary receipts must first have sufficient unallocated cash. Does not initiate external refunds.",schema:providerRefundCommitSchema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_list_group_memberships",description:"Read dated group memberships as of a civil date, optionally including ended and cancelled intervals. Read only.",schema:successorCommands["group.memberships"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_preview_calendar",description:"Read future unmaterialized recurrence dates and prospective rosters. No writes or private meeting details. Distinguish projected dates from recorded lessons.",schema:successorCommands["calendar.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_create_series",description:"Confirm a private or group recurrence with local time, weekday, date range and typed defaults.",schema:successorCommands["series.create"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_materialize_occurrence",description:"Materialize one exact recurrence date using reviewed slot revision and replay key. This is a write, not observed attendance.",schema:successorCommands["series.materialize"].schema,scope:"coach:write",readOnly:false},
@@ -2436,7 +2437,9 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await providerRefundPreview(db,teacherId,args)};
       case "ccp_coaching_reconcile_provider_refund":
         return {data:await providerRefundCommit(db,teacherId,args)};
-      case "ccp_coaching_preview_calendar":
+      case "ccp_coaching_list_group_memberships":
+        return {data:await coachingSuccessorCall(db,"group.memberships",args)};
+    case "ccp_coaching_preview_calendar":
         return {data:await coachingSuccessorCall(db,"calendar.preview",args)};
       case "ccp_coaching_create_series":
         return {data:await coachingSuccessorCall(db,"series.create",args)};

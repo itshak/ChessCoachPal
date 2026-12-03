@@ -25,7 +25,7 @@ FRAGMENTS = (
     "relations.sql", "guards.sql", "context-agreements.sql", "credit-provenance.sql",
     "settlement-invariants.sql", "finance-writers.sql", "agreement-writers.sql",
     "credit-writers.sql", "teaching-writers.sql", "occurrence-posting.sql",
-    "coverage-posting.sql", "period-posting.sql", "scheduling-writers.sql",
+    "coverage-posting.sql", "period-slices.sql", "period-posting.sql", "scheduling-writers.sql",
     "terms-review.sql", "provider-checkout.sql", "invoice-documents.sql",
     "teaching-corrections.sql", "portal-cancellation.sql", "restore-erasure.sql",
     "read-models.sql", "default-writers.sql", "makeup-writers.sql",

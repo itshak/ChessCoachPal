@@ -1,9 +1,9 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "6b354e0d8879ffe5fd1777bff55497e82659d63d53a885c7c32f615fcacf873c",
+  "draft_sha256": "bcee9091a01aa892cf08c846200574dc3ecd1aaf606eeb2fcb1cad898a8fd686",
   "baseline_statements": 1819,
-  "candidate_statements": 824,
+  "candidate_statements": 830,
   "replacement_tables": [
     "compensation_agreements",
     "credit_adjustment_events",
@@ -181,7 +181,7 @@
       "source": "relations.sql",
       "index": 18,
       "line": 143,
-      "source_sha256": "b3aee2d8c079fb9227bf61f664f7917d6361ff885de76a0fff88b357011a42b8",
+      "source_sha256": "19f3db5c0eda00e3a7e56ab64fdac001982a07f311f0cf6c140b0f4f36b65c64",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
       "emitted": 7
@@ -189,7 +189,7 @@
     "relations.sql:19": {
       "source": "relations.sql",
       "index": 19,
-      "line": 209,
+      "line": 223,
       "source_sha256": "bced2f54b63c017a2cb76819892931047a28b293202902d0b903565d58c78793",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -198,7 +198,7 @@
     "relations.sql:20": {
       "source": "relations.sql",
       "index": 20,
-      "line": 211,
+      "line": 225,
       "source_sha256": "7fbec24add3b87d8074d08e81e554e3462e9fcef2f0b530332a7df63eb15bf62",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -207,7 +207,7 @@
     "relations.sql:21": {
       "source": "relations.sql",
       "index": 21,
-      "line": 212,
+      "line": 226,
       "source_sha256": "68c2dc536dd12a47349c10906cbb6f18647958b96022e6bde35020b9fe459fb3",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -216,7 +216,7 @@
     "relations.sql:22": {
       "source": "relations.sql",
       "index": 22,
-      "line": 213,
+      "line": 227,
       "source_sha256": "66f7d2c5b23430e8eb2cdc15f10618592bf77cc42de8ca07a1081ef7d6a5723f",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -225,7 +225,7 @@
     "relations.sql:23": {
       "source": "relations.sql",
       "index": 23,
-      "line": 214,
+      "line": 228,
       "source_sha256": "cc2dc43e888ffd3f6eedf57a70c417cad3f310df7fcf14a4d2278e5adc86efde",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -234,7 +234,7 @@
     "relations.sql:24": {
       "source": "relations.sql",
       "index": 24,
-      "line": 215,
+      "line": 229,
       "source_sha256": "9e59398921a1ad57539d3d94be6bfa7a264f4a94a2e437b75facb671d797102b",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -243,7 +243,7 @@
     "relations.sql:25": {
       "source": "relations.sql",
       "index": 25,
-      "line": 227,
+      "line": 241,
       "source_sha256": "e86a2bae6176108a04175db2c37745eceb342c14842da2ec35c6f7da4fa45c21",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -252,7 +252,7 @@
     "relations.sql:26": {
       "source": "relations.sql",
       "index": 26,
-      "line": 228,
+      "line": 242,
       "source_sha256": "3cd8bcdeae62af6c52065c0b2bbb0a0615b22ece476064c76f8e0d7030771099",
       "action": "split",
       "reason": "physical amendments before FK checks",
@@ -261,7 +261,7 @@
     "relations.sql:27": {
       "source": "relations.sql",
       "index": 27,
-      "line": 232,
+      "line": 246,
       "source_sha256": "ea2c524f271821c6b8d67264cb6d21b1e54b9db62fcb22738c0c0f34390c5c71",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -270,7 +270,7 @@
     "relations.sql:28": {
       "source": "relations.sql",
       "index": 28,
-      "line": 301,
+      "line": 315,
       "source_sha256": "1e589b26e506cb142c36fcffa8476d22fcb6bea648a16a2f7196221deb79689c",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -279,7 +279,7 @@
     "relations.sql:29": {
       "source": "relations.sql",
       "index": 29,
-      "line": 302,
+      "line": 316,
       "source_sha256": "3b2b882b9721acdf32c987c127fcaa897315a68196e12bf0538c4621bb853f77",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -288,7 +288,7 @@
     "relations.sql:30": {
       "source": "relations.sql",
       "index": 30,
-      "line": 303,
+      "line": 317,
       "source_sha256": "cfbf19a91f28fcb7ea498d1e3fe961dba1cc0b45bc2732bb9751c142f099edd1",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -297,7 +297,7 @@
     "relations.sql:31": {
       "source": "relations.sql",
       "index": 31,
-      "line": 308,
+      "line": 322,
       "source_sha256": "aab3e705db9a033a62f4e23f780aabb64b609931ad0c23e4e3dcf3701d9a4d51",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -306,7 +306,7 @@
     "relations.sql:32": {
       "source": "relations.sql",
       "index": 32,
-      "line": 309,
+      "line": 323,
       "source_sha256": "52c886ced330424d32c28c6d6a2170914be893f5dbf10999e3d53a8d0c61f917",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -315,7 +315,7 @@
     "relations.sql:33": {
       "source": "relations.sql",
       "index": 33,
-      "line": 311,
+      "line": 325,
       "source_sha256": "bc9a21935e490285c714fc993c8fb0341e897a94b95be1b8a6329c84e05bb50a",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -324,7 +324,7 @@
     "relations.sql:34": {
       "source": "relations.sql",
       "index": 34,
-      "line": 312,
+      "line": 326,
       "source_sha256": "02777bc5846fe99e41db536472c1e56798f409b1396232ee0d9dd4be45ce6e3d",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -333,7 +333,7 @@
     "relations.sql:35": {
       "source": "relations.sql",
       "index": 35,
-      "line": 314,
+      "line": 328,
       "source_sha256": "70c036dcd0262065e205db19dd13b74bfa43fbe51624aa4016041eb87cfa3204",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -342,7 +342,7 @@
     "relations.sql:36": {
       "source": "relations.sql",
       "index": 36,
-      "line": 315,
+      "line": 329,
       "source_sha256": "62a85bcea642c570f8a0a107083c3387086f04a38f6faa8f410029ca749ca813",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -351,7 +351,7 @@
     "relations.sql:37": {
       "source": "relations.sql",
       "index": 37,
-      "line": 317,
+      "line": 331,
       "source_sha256": "a8c269fe312e969d64a20797cb10ce719bb7eb96c14dd7053d6fef06405840c6",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -360,7 +360,7 @@
     "relations.sql:38": {
       "source": "relations.sql",
       "index": 38,
-      "line": 318,
+      "line": 332,
       "source_sha256": "e46747649f958914d8d8b331930abad1371c94249ad7067a978fceaafb296ac4",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -369,7 +369,7 @@
     "relations.sql:39": {
       "source": "relations.sql",
       "index": 39,
-      "line": 319,
+      "line": 333,
       "source_sha256": "99f33e66fbe5b7a6570611656f5f54a00e6aa9e324126a4fccb19c7bc16516aa",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -378,7 +378,7 @@
     "relations.sql:40": {
       "source": "relations.sql",
       "index": 40,
-      "line": 348,
+      "line": 362,
       "source_sha256": "1a02b42352d6d263eb8bc552bbfc7f7c85e13f24e8644dfe4e99fb1f1e7943ed",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -387,8 +387,8 @@
     "relations.sql:41": {
       "source": "relations.sql",
       "index": 41,
-      "line": 350,
-      "source_sha256": "78e5435ab928922ee04934652aa930e63a282bd67f207ad7c1c12d86ab28053b",
+      "line": 364,
+      "source_sha256": "7fd74e400db61ebd351ad8ede3219bf645785792ff2e851a6c4bfa87b91d80ee",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
       "emitted": 4
@@ -396,7 +396,7 @@
     "relations.sql:42": {
       "source": "relations.sql",
       "index": 42,
-      "line": 398,
+      "line": 414,
       "source_sha256": "ec9851e0086b255a27a959491798161c0f29d102420c4f69c61a3885a943f775",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -405,7 +405,7 @@
     "relations.sql:43": {
       "source": "relations.sql",
       "index": 43,
-      "line": 400,
+      "line": 416,
       "source_sha256": "cf1451f732004b1eb19e111a56b5a16a7f60650e470ca66cddb1143c132e1274",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -414,7 +414,7 @@
     "relations.sql:44": {
       "source": "relations.sql",
       "index": 44,
-      "line": 412,
+      "line": 428,
       "source_sha256": "58e1f58bb58ea0790171cff3c97640bdcbef1f9688277c2292e3b94a3f2e4c3f",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -423,7 +423,7 @@
     "relations.sql:45": {
       "source": "relations.sql",
       "index": 45,
-      "line": 413,
+      "line": 429,
       "source_sha256": "0dad287a71be8087eb947379360cdf669791a9815637e6e80d8969f77b7c732e",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -432,7 +432,7 @@
     "relations.sql:46": {
       "source": "relations.sql",
       "index": 46,
-      "line": 442,
+      "line": 458,
       "source_sha256": "d405dbcab905b0c843efe7bd87e9aee9f998c5e8a04c0b84ce7bd5d9fd559fe2",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -441,7 +441,7 @@
     "relations.sql:47": {
       "source": "relations.sql",
       "index": 47,
-      "line": 443,
+      "line": 459,
       "source_sha256": "8d34693f8ddbe074befb475f065fb28ae2f3a14988f56b8354b0292245686d42",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -450,7 +450,7 @@
     "relations.sql:48": {
       "source": "relations.sql",
       "index": 48,
-      "line": 450,
+      "line": 466,
       "source_sha256": "bc32b17cd0eabd71ad258f1b3e2ae86032b75fd59dc425971b7527d6016ef609",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -459,7 +459,7 @@
     "relations.sql:49": {
       "source": "relations.sql",
       "index": 49,
-      "line": 497,
+      "line": 513,
       "source_sha256": "e159360ce76257808f298d441b2da5c3a3698d99db2d7c34511c2237aacf9599",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -468,7 +468,7 @@
     "relations.sql:50": {
       "source": "relations.sql",
       "index": 50,
-      "line": 498,
+      "line": 514,
       "source_sha256": "5680e73e7c01dcf6a70c4b66cd8179858a26778563eed2a91922bdf4a7ce7289",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -477,7 +477,7 @@
     "relations.sql:51": {
       "source": "relations.sql",
       "index": 51,
-      "line": 499,
+      "line": 515,
       "source_sha256": "ae338503fcad7b3cf0beae912463d1001c569534b8de42acea578d77235b85d1",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -486,7 +486,7 @@
     "relations.sql:52": {
       "source": "relations.sql",
       "index": 52,
-      "line": 500,
+      "line": 516,
       "source_sha256": "6f26615cb8fd3cff60526f12cdd68db8b31629baccf3fbaaa856d117cbab302c",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -495,7 +495,7 @@
     "relations.sql:53": {
       "source": "relations.sql",
       "index": 53,
-      "line": 501,
+      "line": 517,
       "source_sha256": "7f0d8f30c038f05888c6f855aeacfff5c334c17fe676e3f80f74c92e4e70b859",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -504,7 +504,7 @@
     "relations.sql:54": {
       "source": "relations.sql",
       "index": 54,
-      "line": 502,
+      "line": 518,
       "source_sha256": "3f6cecb6d88619714551a12c3fd47404e0465922f6554d5a9e2504671d01bf75",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -513,7 +513,7 @@
     "relations.sql:55": {
       "source": "relations.sql",
       "index": 55,
-      "line": 503,
+      "line": 519,
       "source_sha256": "6fb7061598a9ad5c98947279245f37f0638db252841141ac134d16509df29649",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -522,7 +522,7 @@
     "relations.sql:56": {
       "source": "relations.sql",
       "index": 56,
-      "line": 504,
+      "line": 520,
       "source_sha256": "b2d212f858a360728d9a1a15f1935aef731c17b5bc7ab18e6be4cee5df9be989",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -531,7 +531,7 @@
     "relations.sql:57": {
       "source": "relations.sql",
       "index": 57,
-      "line": 506,
+      "line": 522,
       "source_sha256": "ab76d5282f6a6bc6dc9a005d554b5d7e7a02e5a5bf92e127a64ac7f83ed496aa",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -540,7 +540,7 @@
     "relations.sql:58": {
       "source": "relations.sql",
       "index": 58,
-      "line": 531,
+      "line": 547,
       "source_sha256": "9e5ffeb7f0822fd3c20af608d5f4113102d1c56cb8c0898622601417d2791384",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -549,7 +549,7 @@
     "relations.sql:59": {
       "source": "relations.sql",
       "index": 59,
-      "line": 533,
+      "line": 549,
       "source_sha256": "e8956c980ab0aff66cba77ef331376962c971737c4cbda880fbc0138f94bafca",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -558,7 +558,7 @@
     "relations.sql:60": {
       "source": "relations.sql",
       "index": 60,
-      "line": 534,
+      "line": 550,
       "source_sha256": "2918a1215a0d9d94d30deb7a93a496c72714fc2aa06520667c333caacf51ae4f",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -567,7 +567,7 @@
     "relations.sql:61": {
       "source": "relations.sql",
       "index": 61,
-      "line": 553,
+      "line": 569,
       "source_sha256": "0296b9e4a561a7059d8783b6188c1aaea6cffe5f0183695893e7d2c9e68a9332",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -576,7 +576,7 @@
     "relations.sql:62": {
       "source": "relations.sql",
       "index": 62,
-      "line": 554,
+      "line": 570,
       "source_sha256": "2df191c477b5fa3f42ef8e393c996d1daefe3aa98da71f431d6d50f9b8ab8e86",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -585,7 +585,7 @@
     "relations.sql:63": {
       "source": "relations.sql",
       "index": 63,
-      "line": 555,
+      "line": 571,
       "source_sha256": "64998cd6f8cdf606172dca77772bf1b9aed32f6f0a7cca775dbcba32c2d2f51f",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -594,7 +594,7 @@
     "relations.sql:64": {
       "source": "relations.sql",
       "index": 64,
-      "line": 578,
+      "line": 594,
       "source_sha256": "1c095fd92c7f5d16912b809addc426bffd61552932131f12e620e6d7d7a107d8",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -603,7 +603,7 @@
     "relations.sql:65": {
       "source": "relations.sql",
       "index": 65,
-      "line": 579,
+      "line": 595,
       "source_sha256": "40b8f4e231d2d6dd3bb8c81f87597a192f75080a88d0e210d7daeb232d397501",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -612,7 +612,7 @@
     "relations.sql:66": {
       "source": "relations.sql",
       "index": 66,
-      "line": 580,
+      "line": 596,
       "source_sha256": "241ad616dbefc4a7499c547d7cd7694133ea826fec6333f45ab58ce56859e6ca",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -621,8 +621,8 @@
     "relations.sql:67": {
       "source": "relations.sql",
       "index": 67,
-      "line": 581,
-      "source_sha256": "9d7a0623a1dc4856af9d92645fd70ef5dd5123dd97aac6324802a1df48cb41b3",
+      "line": 597,
+      "source_sha256": "21d64da32f179809eb37664cbb8841154e41e494c471e39a956eba1101241be6",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
       "emitted": 4
@@ -630,7 +630,7 @@
     "relations.sql:68": {
       "source": "relations.sql",
       "index": 68,
-      "line": 607,
+      "line": 623,
       "source_sha256": "871aecddb6a3129f1dfce57dee9ea0a911f0807ade7599e1a2a8d099ee5f5850",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -639,7 +639,7 @@
     "relations.sql:69": {
       "source": "relations.sql",
       "index": 69,
-      "line": 608,
+      "line": 624,
       "source_sha256": "833d5a42375bf0868ed8ef7e57948d1fc145ff5e3f7ab236110273fb0dc05f47",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -648,7 +648,7 @@
     "relations.sql:70": {
       "source": "relations.sql",
       "index": 70,
-      "line": 609,
+      "line": 625,
       "source_sha256": "20b13d79448c8e79bcb1b916a27d9c7c8158985eb4bad04baa7647b468848a16",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -657,7 +657,7 @@
     "relations.sql:71": {
       "source": "relations.sql",
       "index": 71,
-      "line": 633,
+      "line": 649,
       "source_sha256": "1a976d6eb6f303fd1f2ee61c16d661ec49800b48b761ffd06816ec8deb6351d9",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -666,7 +666,7 @@
     "relations.sql:72": {
       "source": "relations.sql",
       "index": 72,
-      "line": 634,
+      "line": 650,
       "source_sha256": "fe51003d1b5e783770772b6d33503c9c44b410a0ad315696ccd8b4cc9b138c5d",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -675,7 +675,7 @@
     "relations.sql:73": {
       "source": "relations.sql",
       "index": 73,
-      "line": 653,
+      "line": 669,
       "source_sha256": "e088ae1f70093e35590ab4c5430c8fe06ca1413a28cd06579894b469a0f56a6a",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -684,7 +684,7 @@
     "relations.sql:74": {
       "source": "relations.sql",
       "index": 74,
-      "line": 654,
+      "line": 670,
       "source_sha256": "98b8b1c03d356e15974eda8d22ba448e79d87f8f13908ca48f1db87392fff423",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -693,7 +693,7 @@
     "relations.sql:75": {
       "source": "relations.sql",
       "index": 75,
-      "line": 655,
+      "line": 671,
       "source_sha256": "e60ac45a6ba95eaecf2cff4343130ce61306c05089ece223712cf517c335e870",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -702,7 +702,7 @@
     "relations.sql:76": {
       "source": "relations.sql",
       "index": 76,
-      "line": 659,
+      "line": 675,
       "source_sha256": "d76d4b1325b068bc49fdf6206ef51d186367dff2bb0dec3fc0fa23dfb57e02a5",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -711,7 +711,7 @@
     "relations.sql:77": {
       "source": "relations.sql",
       "index": 77,
-      "line": 686,
+      "line": 702,
       "source_sha256": "b8f241e15be9b722c52c2922b5a5c344b6c5b32f43737c6e1f7dee57c88e327d",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -720,7 +720,7 @@
     "relations.sql:78": {
       "source": "relations.sql",
       "index": 78,
-      "line": 687,
+      "line": 703,
       "source_sha256": "ed9ca0b693e875fd0f2507355f2cc4e5a6e94e194e95c4da397fabfbeec00dd5",
       "action": "split",
       "reason": "physical amendments before FK checks",
@@ -729,7 +729,7 @@
     "relations.sql:79": {
       "source": "relations.sql",
       "index": 79,
-      "line": 691,
+      "line": 707,
       "source_sha256": "499e2a95d83a6f8d593cf2094407f54fea315340cf5d36a6c026db982e1736a6",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -738,7 +738,7 @@
     "relations.sql:80": {
       "source": "relations.sql",
       "index": 80,
-      "line": 700,
+      "line": 716,
       "source_sha256": "5931d5a34b2ef05041c3e61e19ca8b76576edbc2a283162a4d73baedbad592d6",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -747,7 +747,7 @@
     "relations.sql:81": {
       "source": "relations.sql",
       "index": 81,
-      "line": 704,
+      "line": 720,
       "source_sha256": "d2f72fa628fdea0c0618740e7f35d5db101f6237e456830efe3c9ff892a0adc8",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -756,7 +756,7 @@
     "relations.sql:82": {
       "source": "relations.sql",
       "index": 82,
-      "line": 705,
+      "line": 721,
       "source_sha256": "d6a97dc3395785f93218ebac810af6fe4e824246f46880ccbe32b8d69ad06543",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -765,7 +765,7 @@
     "relations.sql:83": {
       "source": "relations.sql",
       "index": 83,
-      "line": 706,
+      "line": 722,
       "source_sha256": "68d5685399edf6bfa9eee509ebf57b7f0e459a351a7aab9d9f864c879a9312ac",
       "action": "emit",
       "reason": "typed contract before tables",
@@ -774,7 +774,7 @@
     "relations.sql:84": {
       "source": "relations.sql",
       "index": 84,
-      "line": 707,
+      "line": 723,
       "source_sha256": "c14a0793aef2e72ed81bd564427fe17c422c2d3911893f8ecce12199c995cddc",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -783,7 +783,7 @@
     "relations.sql:85": {
       "source": "relations.sql",
       "index": 85,
-      "line": 759,
+      "line": 775,
       "source_sha256": "09b9184279eb7a3abcb2eda049497c514e8bd29210502097d48c8673ba358569",
       "action": "split",
       "reason": "physical amendments before FK checks",
@@ -792,7 +792,7 @@
     "relations.sql:86": {
       "source": "relations.sql",
       "index": 86,
-      "line": 762,
+      "line": 778,
       "source_sha256": "780455d10afa67b4dacac7746e17ea74f84a723a9e4106c7e6c1e6cb5263a1d4",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -801,7 +801,7 @@
     "relations.sql:87": {
       "source": "relations.sql",
       "index": 87,
-      "line": 763,
+      "line": 779,
       "source_sha256": "720d59351cc43c2ac2f01f089fce9809a668a67201f5ebe7812dc181a1e3565f",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -810,7 +810,7 @@
     "relations.sql:88": {
       "source": "relations.sql",
       "index": 88,
-      "line": 789,
+      "line": 805,
       "source_sha256": "05386d827343eb22f7ea04068a5d105d1f3235e5d1f8bb9cdfe3868015c2e993",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -819,7 +819,7 @@
     "relations.sql:89": {
       "source": "relations.sql",
       "index": 89,
-      "line": 790,
+      "line": 806,
       "source_sha256": "ae71c86bf9b087c62a9a933bc76d80495e8b878806710d3fed66501190f6ce4b",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -828,7 +828,7 @@
     "relations.sql:90": {
       "source": "relations.sql",
       "index": 90,
-      "line": 800,
+      "line": 816,
       "source_sha256": "be7d984b5a6f6d7d410fbba7ffb9a03265b4dea56999f571c1a2371e17f3df17",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -837,7 +837,7 @@
     "relations.sql:91": {
       "source": "relations.sql",
       "index": 91,
-      "line": 801,
+      "line": 817,
       "source_sha256": "008186329bcd00bfc3750e7bebe78388f63f7c6f975c8ef28a5db0349e68cf60",
       "action": "split",
       "reason": "new table and deferred parent-key constraints",
@@ -846,7 +846,7 @@
     "relations.sql:92": {
       "source": "relations.sql",
       "index": 92,
-      "line": 841,
+      "line": 857,
       "source_sha256": "3bbc0aeecea2db7fffac8d0102a5f60ca6933feac728f047cb7046dd77141299",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -855,7 +855,7 @@
     "relations.sql:93": {
       "source": "relations.sql",
       "index": 93,
-      "line": 842,
+      "line": 858,
       "source_sha256": "dbc8d31ec5cee7f9f74ae2c9b023f650aaaa125a7a75715b8e87bc5784054744",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -864,7 +864,7 @@
     "relations.sql:94": {
       "source": "relations.sql",
       "index": 94,
-      "line": 843,
+      "line": 859,
       "source_sha256": "5bc09582ef1ba82fc1bf5ac3f72909fea275efa42e62ffea33d89a8ea211b608",
       "action": "emit",
       "reason": "physical index or explicit replaced index disposition",
@@ -910,7 +910,7 @@
       "source": "guards.sql",
       "index": 5,
       "line": 41,
-      "source_sha256": "96bc5458b9b401dc02a77d00666e1bbd6001119e856001021238e64624ba0378",
+      "source_sha256": "31d3ccd04e332226bd01ff5a8d10e8dcdba541f685feb6fd6c84e394bfd2ff8d",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -2179,7 +2179,7 @@
       "source": "context-agreements.sql",
       "index": 17,
       "line": 186,
-      "source_sha256": "1d915d677e78a3a62aba5c98007d6a2621693ab539c138eb927dc3a13568876e",
+      "source_sha256": "5848d8befa7c9df1997e49d3050d25958c9a4cd6e366e95414268ad0eea5b03d",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -2665,7 +2665,7 @@
       "source": "settlement-invariants.sql",
       "index": 4,
       "line": 42,
-      "source_sha256": "5ca98e85891ac8cf9f722cd9a9ef52ff46b3fb9d93ca01618e7c1501467bcd82",
+      "source_sha256": "bb9b829e98160a05100d7c0cb0282f18bdbce17f566a1e502d4ab6bcd1c52e78",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -2673,7 +2673,7 @@
     "settlement-invariants.sql:5": {
       "source": "settlement-invariants.sql",
       "index": 5,
-      "line": 48,
+      "line": 53,
       "source_sha256": "26d47cfa8201c26494305e02160d012271e7ad4676ed5702a316ccb54adc9136",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -2682,8 +2682,8 @@
     "settlement-invariants.sql:6": {
       "source": "settlement-invariants.sql",
       "index": 6,
-      "line": 73,
-      "source_sha256": "0d1de11de33d73f653cdfc7d229acc71deedaf4690783e67295f6312b473996b",
+      "line": 78,
+      "source_sha256": "5ccd9e28d9833b28c31ef87f3252b11fc754cd60823bcc7aa50743b3e4001453",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -2691,7 +2691,7 @@
     "settlement-invariants.sql:7": {
       "source": "settlement-invariants.sql",
       "index": 7,
-      "line": 158,
+      "line": 179,
       "source_sha256": "58b1df667ce64a1baa18e4f0f847dc1e105d5fa2461ab849182610583dc8f97a",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2700,8 +2700,8 @@
     "settlement-invariants.sql:8": {
       "source": "settlement-invariants.sql",
       "index": 8,
-      "line": 160,
-      "source_sha256": "818e1f55a13552e1d4bdc58d681824de44cdcaa5093447ac86fdef98db5e38df",
+      "line": 181,
+      "source_sha256": "63d4eecc28bf2b9495cef449e9b92d0be05bb66b4f3ca779360088ea63086483",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -2709,7 +2709,7 @@
     "settlement-invariants.sql:9": {
       "source": "settlement-invariants.sql",
       "index": 9,
-      "line": 246,
+      "line": 267,
       "source_sha256": "fb257ffba37214165304e6a76d79b247eaf2ac8da7eec0825a0a80bd405489c7",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -2718,7 +2718,7 @@
     "settlement-invariants.sql:10": {
       "source": "settlement-invariants.sql",
       "index": 10,
-      "line": 259,
+      "line": 280,
       "source_sha256": "06cb5c4a0cff4c8324e5eb14a4f87879685bf34d14c05eeec7b46d4e878a1aef",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2727,7 +2727,7 @@
     "settlement-invariants.sql:11": {
       "source": "settlement-invariants.sql",
       "index": 11,
-      "line": 261,
+      "line": 282,
       "source_sha256": "b2c9d1c958bfa40780250b462a7f332482be3f09905e03f3656d5fbb21cd3107",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2736,7 +2736,7 @@
     "settlement-invariants.sql:12": {
       "source": "settlement-invariants.sql",
       "index": 12,
-      "line": 263,
+      "line": 284,
       "source_sha256": "c8e88806fa00fe362496835b59fc96c73d657822fd14dfeba7dc981533636630",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2745,7 +2745,7 @@
     "settlement-invariants.sql:13": {
       "source": "settlement-invariants.sql",
       "index": 13,
-      "line": 265,
+      "line": 286,
       "source_sha256": "e3e4dbd6ec7cca83bcaf4b9975d04bb409c8ea28b58c679d337aa2d209aab1f0",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2754,7 +2754,7 @@
     "settlement-invariants.sql:14": {
       "source": "settlement-invariants.sql",
       "index": 14,
-      "line": 267,
+      "line": 288,
       "source_sha256": "c21294fb94c76801b82cb91b1d12d8b4735b7670375098e669e992e7614b0567",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2763,7 +2763,7 @@
     "settlement-invariants.sql:15": {
       "source": "settlement-invariants.sql",
       "index": 15,
-      "line": 269,
+      "line": 290,
       "source_sha256": "1cc5d9a0c0db0b1c06e08350bcb8de982a9db64190105b99c71634f10c241bf2",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -2772,7 +2772,7 @@
     "settlement-invariants.sql:16": {
       "source": "settlement-invariants.sql",
       "index": 16,
-      "line": 281,
+      "line": 302,
       "source_sha256": "e674e0b3234b60e265fa307fbe446e5ca9840f3abf34080d3158e405706a932f",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2781,7 +2781,7 @@
     "settlement-invariants.sql:17": {
       "source": "settlement-invariants.sql",
       "index": 17,
-      "line": 283,
+      "line": 304,
       "source_sha256": "40840a1edfbd19091720a8d25d12eac9c0f7832d4d25fe98b8f5b335c0cb6e6d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2790,7 +2790,7 @@
     "settlement-invariants.sql:18": {
       "source": "settlement-invariants.sql",
       "index": 18,
-      "line": 286,
+      "line": 307,
       "source_sha256": "0c4d9252fc09e2f81c3dfa349e20dd1e20f34a3f781e6f23df759b922bd412c4",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2799,7 +2799,7 @@
     "settlement-invariants.sql:19": {
       "source": "settlement-invariants.sql",
       "index": 19,
-      "line": 288,
+      "line": 309,
       "source_sha256": "af669c4f0f426d96fb691cd3183b18c915249235f5e8b2efc4eb31a93b0e77ae",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2808,7 +2808,7 @@
     "settlement-invariants.sql:20": {
       "source": "settlement-invariants.sql",
       "index": 20,
-      "line": 290,
+      "line": 311,
       "source_sha256": "aa8fd44fefa1d56a772b75b4ef6d69d7bd38a3712c2a73fb60ab695a7e73782f",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2817,7 +2817,7 @@
     "settlement-invariants.sql:21": {
       "source": "settlement-invariants.sql",
       "index": 21,
-      "line": 292,
+      "line": 313,
       "source_sha256": "d98c4e85dd69d54a533261484e06d8cf7c10df2b6bbc467a9a3379b6b4cf2cd7",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2826,7 +2826,7 @@
     "settlement-invariants.sql:22": {
       "source": "settlement-invariants.sql",
       "index": 22,
-      "line": 294,
+      "line": 315,
       "source_sha256": "2199a664a0f2f7e9ea11f543fde7a9a38b95bb3d2411853009b29bdbaf5db4c2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2835,7 +2835,7 @@
     "settlement-invariants.sql:23": {
       "source": "settlement-invariants.sql",
       "index": 23,
-      "line": 296,
+      "line": 317,
       "source_sha256": "1ef1e827f8c0c18bc469b0f0eb0bc9c165a12f6b55a894c64f5bb86b0975400b",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2844,7 +2844,7 @@
     "settlement-invariants.sql:24": {
       "source": "settlement-invariants.sql",
       "index": 24,
-      "line": 298,
+      "line": 319,
       "source_sha256": "170c6f4aad98f4ce970252893eccf24be836916e23b72175ba8e7c53c1cd685d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2853,7 +2853,7 @@
     "settlement-invariants.sql:25": {
       "source": "settlement-invariants.sql",
       "index": 25,
-      "line": 300,
+      "line": 321,
       "source_sha256": "b0ae03f82ba41590d6dd6a4b757b8c7b73b59b3e73e4f8485ed206cd1a698dfa",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2862,7 +2862,7 @@
     "settlement-invariants.sql:26": {
       "source": "settlement-invariants.sql",
       "index": 26,
-      "line": 301,
+      "line": 322,
       "source_sha256": "520d9338e372fc784ee6a2e0ecc352d4d57eef766b9c168509112ac1a44d51a0",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2871,7 +2871,7 @@
     "settlement-invariants.sql:27": {
       "source": "settlement-invariants.sql",
       "index": 27,
-      "line": 302,
+      "line": 323,
       "source_sha256": "b0a8f79b61e58583c29f655f7c7270a03aa9bbcc4000c39cd31ee7dd2adb0710",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2880,7 +2880,7 @@
     "settlement-invariants.sql:28": {
       "source": "settlement-invariants.sql",
       "index": 28,
-      "line": 303,
+      "line": 324,
       "source_sha256": "7b51cfba4e8f130ab84ffb42d08ca91cd9e5f7185937e2cc360c134f9f58d510",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2889,7 +2889,7 @@
     "settlement-invariants.sql:29": {
       "source": "settlement-invariants.sql",
       "index": 29,
-      "line": 304,
+      "line": 325,
       "source_sha256": "fb00fb67f3699793cb6ba64164a2d22ace7de6eef4fba78071d683bb020383d7",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2898,7 +2898,7 @@
     "settlement-invariants.sql:30": {
       "source": "settlement-invariants.sql",
       "index": 30,
-      "line": 305,
+      "line": 326,
       "source_sha256": "f76f163086d003454a16a2ba52163d74adb892a8c089e98326634050ca7da388",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2907,7 +2907,7 @@
     "settlement-invariants.sql:31": {
       "source": "settlement-invariants.sql",
       "index": 31,
-      "line": 306,
+      "line": 327,
       "source_sha256": "d6eef271add848992c047b156377063c5de10af37591d197aa120ca0386474a8",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -2916,7 +2916,7 @@
     "settlement-invariants.sql:32": {
       "source": "settlement-invariants.sql",
       "index": 32,
-      "line": 336,
+      "line": 357,
       "source_sha256": "4a812747e00ad62142c91b6f031e1a6c01321032e700af2dc6828ab8cfe537e7",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2925,7 +2925,7 @@
     "settlement-invariants.sql:33": {
       "source": "settlement-invariants.sql",
       "index": 33,
-      "line": 338,
+      "line": 359,
       "source_sha256": "096c3e1dcf2f19f659c61504af9cb707a4df46a4c814b5dee802585ecc9ac6ee",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2934,7 +2934,7 @@
     "settlement-invariants.sql:34": {
       "source": "settlement-invariants.sql",
       "index": 34,
-      "line": 340,
+      "line": 361,
       "source_sha256": "a09cbe29b0942922218ad1f0e3f791d0e60b03a17d68d53db2c66480cf3698ca",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -2943,7 +2943,7 @@
     "settlement-invariants.sql:35": {
       "source": "settlement-invariants.sql",
       "index": 35,
-      "line": 435,
+      "line": 456,
       "source_sha256": "3d18c889b7bd704a15b38da4c38dd6c4a072a8ea9b46eb58179043ead989c2a2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2952,7 +2952,7 @@
     "settlement-invariants.sql:36": {
       "source": "settlement-invariants.sql",
       "index": 36,
-      "line": 437,
+      "line": 458,
       "source_sha256": "7d2b705a83593df8fc783811f9ba779dc898e63c92c3c7ee2129b1d24b419204",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -2961,7 +2961,7 @@
     "settlement-invariants.sql:37": {
       "source": "settlement-invariants.sql",
       "index": 37,
-      "line": 438,
+      "line": 459,
       "source_sha256": "f5797642103b3e97cc5d4eb1ea4d0a5805b541253f0fdbc6e19150b052dfa04d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3178,7 +3178,7 @@
       "source": "agreement-writers.sql",
       "index": 1,
       "line": 1,
-      "source_sha256": "2562132cf81f05971fcea17bf980f3112308155d51ea62c9396f5724638856bb",
+      "source_sha256": "672ef476da0101e46bab7d30ea60e8e95ea907922901fb071a7085a0e7e93f70",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3186,8 +3186,8 @@
     "agreement-writers.sql:2": {
       "source": "agreement-writers.sql",
       "index": 2,
-      "line": 120,
-      "source_sha256": "4465a071c3020bd91a4ab308da46ea0785812414d7fc729dcb7b116b78b82a1e",
+      "line": 125,
+      "source_sha256": "824e79c0eb2e98087bbd83ccec60c88f14b350d360e79c44d6fb9d53652a2d59",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3195,7 +3195,7 @@
     "agreement-writers.sql:3": {
       "source": "agreement-writers.sql",
       "index": 3,
-      "line": 159,
+      "line": 163,
       "source_sha256": "1c05553363c04841dc09fa285fb155097390ed0b7a29efc7aa7b72aebfcdec28",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3204,8 +3204,8 @@
     "agreement-writers.sql:4": {
       "source": "agreement-writers.sql",
       "index": 4,
-      "line": 161,
-      "source_sha256": "fd2560a7fa3e62120197a3a2af61ecb7add9d0d08c3eab95d1b6842654790250",
+      "line": 165,
+      "source_sha256": "1372c9669e87195e1ee64a46fb75838a72d21e9148c58d4c78b016ab36469adf",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3213,8 +3213,8 @@
     "agreement-writers.sql:5": {
       "source": "agreement-writers.sql",
       "index": 5,
-      "line": 162,
-      "source_sha256": "53ef697f60d88a533245941e06f1a3970cec20ff267934ceb7d892bcbe2a5332",
+      "line": 166,
+      "source_sha256": "881e13aafaa25516fea5e0fc6650b452c02ee8da868735d392b5c40c7b11dd62",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3222,7 +3222,7 @@
     "agreement-writers.sql:6": {
       "source": "agreement-writers.sql",
       "index": 6,
-      "line": 163,
+      "line": 167,
       "source_sha256": "ed791ed0204bd82a2010f8c1495dc9d9ea81ba9be3e9883f6fc7c2e40b8ce999",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3231,7 +3231,7 @@
     "agreement-writers.sql:7": {
       "source": "agreement-writers.sql",
       "index": 7,
-      "line": 199,
+      "line": 203,
       "source_sha256": "b989c597e36bb5940e18a1b0c82fd421b778ad54d8b96ca10292686fe621d214",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3240,7 +3240,7 @@
     "agreement-writers.sql:8": {
       "source": "agreement-writers.sql",
       "index": 8,
-      "line": 200,
+      "line": 204,
       "source_sha256": "da2041017360d27ed7b285693f271c38497b86d49c58211e44ea893e0ca44f73",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3493,7 +3493,7 @@
       "source": "teaching-writers.sql",
       "index": 11,
       "line": 86,
-      "source_sha256": "5a22e60388d51a60efcf91862acef38affcd987adef50f155764fb5e805d9172",
+      "source_sha256": "9aa6712462688cc42db264453f1ef23205e41bdd82be0d0349594e758ca42551",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3501,7 +3501,7 @@
     "teaching-writers.sql:12": {
       "source": "teaching-writers.sql",
       "index": 12,
-      "line": 110,
+      "line": 111,
       "source_sha256": "21563554e28c0f7c54cf036f984f8b8070e6d2695b094c09aa0c7caf5ba6bce2",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3510,7 +3510,7 @@
     "teaching-writers.sql:13": {
       "source": "teaching-writers.sql",
       "index": 13,
-      "line": 133,
+      "line": 134,
       "source_sha256": "ba7eb972d8822776c99ac427181252e807f4459d457c47daed0b0480d131a8c2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3519,7 +3519,7 @@
     "teaching-writers.sql:14": {
       "source": "teaching-writers.sql",
       "index": 14,
-      "line": 135,
+      "line": 136,
       "source_sha256": "e59c82cb90e56ba5fcc5ca311dea7c9b91c81662033ee044850b7d2927b71dd0",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3528,7 +3528,7 @@
     "teaching-writers.sql:15": {
       "source": "teaching-writers.sql",
       "index": 15,
-      "line": 150,
+      "line": 151,
       "source_sha256": "07891da9390e434fdf8b0f5bb3a2095cbf166fb2f0bbb422deb255f3e90a37d6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3537,8 +3537,8 @@
     "teaching-writers.sql:16": {
       "source": "teaching-writers.sql",
       "index": 16,
-      "line": 152,
-      "source_sha256": "a60c9039f2b0617a5b99f0853a825a19f288e734841759de0dbb4e1c0b35459e",
+      "line": 153,
+      "source_sha256": "b7beec385a1fb7c377952d5d2911d32ba5a4a217100b4b56fa2fac79c2ec7dbd",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3546,7 +3546,7 @@
     "teaching-writers.sql:17": {
       "source": "teaching-writers.sql",
       "index": 17,
-      "line": 320,
+      "line": 349,
       "source_sha256": "1e063ff4ed8acbea4548d1550100c9c3fb5195e201868e9e1ef1e4d55363a367",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3555,7 +3555,7 @@
     "teaching-writers.sql:18": {
       "source": "teaching-writers.sql",
       "index": 18,
-      "line": 339,
+      "line": 368,
       "source_sha256": "9720a047c91971498f7c4cdbb314a0dbb2d4764c777ac5fdf10d2c95d04dd59c",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3564,7 +3564,7 @@
     "teaching-writers.sql:19": {
       "source": "teaching-writers.sql",
       "index": 19,
-      "line": 341,
+      "line": 370,
       "source_sha256": "27b109cac276220c0b63806e25dc2ab41bd92e5ad51ab24623eb6a5f23bb858d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3573,7 +3573,7 @@
     "teaching-writers.sql:20": {
       "source": "teaching-writers.sql",
       "index": 20,
-      "line": 343,
+      "line": 372,
       "source_sha256": "ff5cc61a899ee4d4253cf97e7a05d35e402065135fd798d63accda081882ed22",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3582,7 +3582,7 @@
     "teaching-writers.sql:21": {
       "source": "teaching-writers.sql",
       "index": 21,
-      "line": 344,
+      "line": 373,
       "source_sha256": "329603e51ae51acb3dec4bb75796998d4d9498f1c0806d79dde3bcea46c50d09",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3591,7 +3591,7 @@
     "teaching-writers.sql:22": {
       "source": "teaching-writers.sql",
       "index": 22,
-      "line": 346,
+      "line": 375,
       "source_sha256": "e70c3c3cfeb7135a7525be3d68795433c2ff63c4a505144a1b29b7b3d8da1518",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3600,7 +3600,7 @@
     "teaching-writers.sql:23": {
       "source": "teaching-writers.sql",
       "index": 23,
-      "line": 347,
+      "line": 376,
       "source_sha256": "53e26786736cb5f62c77521829a4f00f979ab42723943e152a146e29a837f2cb",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3609,7 +3609,7 @@
     "teaching-writers.sql:24": {
       "source": "teaching-writers.sql",
       "index": 24,
-      "line": 348,
+      "line": 377,
       "source_sha256": "6ff105f24d0beac20a8499e3057063134ab8884263b3be039c94ba85d794b968",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3618,7 +3618,7 @@
     "teaching-writers.sql:25": {
       "source": "teaching-writers.sql",
       "index": 25,
-      "line": 349,
+      "line": 378,
       "source_sha256": "fa26c45bf56861de0707d784a87f084e2a7c80e2ef83cef26e953dc5bb70af92",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3627,7 +3627,7 @@
     "teaching-writers.sql:26": {
       "source": "teaching-writers.sql",
       "index": 26,
-      "line": 350,
+      "line": 379,
       "source_sha256": "e084d9ec52f014797468889294869623863a7ef45b3aea9e0d8accfc8ab4ee29",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3636,7 +3636,7 @@
     "teaching-writers.sql:27": {
       "source": "teaching-writers.sql",
       "index": 27,
-      "line": 351,
+      "line": 380,
       "source_sha256": "5c4dd0b93c4a7d224a789dc6481cfe882025b1e5fec323ed0a9e8ec2f48159c6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3655,7 +3655,7 @@
       "source": "occurrence-posting.sql",
       "index": 2,
       "line": 24,
-      "source_sha256": "83be961abff9a97792bdf29c8326b05d94335a472bb4c47f7dd6c78808f7a198",
+      "source_sha256": "e7ecff51de1fa8c1ba3949a4a1757dbed521e54ea0d8826a5d634a51e032aa85",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3663,17 +3663,17 @@
     "occurrence-posting.sql:3": {
       "source": "occurrence-posting.sql",
       "index": 3,
-      "line": 156,
-      "source_sha256": "eb72be17a5e5dbe44c181e653e3138d8c6ab052369abf59230e1092d38cabea4",
+      "line": 36,
+      "source_sha256": "05a7fb210bf21dc8ebc9ac569a7e79ab151ce1f739a59cc5c48150772aac4dae",
       "action": "emit",
-      "reason": "canonical writer/read contract after all row types exist",
+      "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
     },
     "occurrence-posting.sql:4": {
       "source": "occurrence-posting.sql",
       "index": 4,
-      "line": 168,
-      "source_sha256": "946b83f6b8df5de3120a3c9e9b1c6a8deb4e6223f165fff6eebbb3c217fac505",
+      "line": 37,
+      "source_sha256": "4ac622d7d3991ef5a8c57097d5c065c9d2a9ca22a14e87514e5390aedcd6b634",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3681,26 +3681,26 @@
     "occurrence-posting.sql:5": {
       "source": "occurrence-posting.sql",
       "index": 5,
-      "line": 229,
-      "source_sha256": "3a36da7ae621bf28a92c75592f2530d903472fdc3b5a2034e11a1b4675caa6de",
+      "line": 183,
+      "source_sha256": "eb72be17a5e5dbe44c181e653e3138d8c6ab052369abf59230e1092d38cabea4",
       "action": "emit",
-      "reason": "canonical triggers and ACLs after all routine declarations",
+      "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
     },
     "occurrence-posting.sql:6": {
       "source": "occurrence-posting.sql",
       "index": 6,
-      "line": 231,
-      "source_sha256": "e732d8b7ebb233e77a72edc1e669f4b66ab4304172b341e203e40b8f36f2716e",
+      "line": 195,
+      "source_sha256": "946b83f6b8df5de3120a3c9e9b1c6a8deb4e6223f165fff6eebbb3c217fac505",
       "action": "emit",
-      "reason": "canonical triggers and ACLs after all routine declarations",
+      "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
     },
     "occurrence-posting.sql:7": {
       "source": "occurrence-posting.sql",
       "index": 7,
-      "line": 232,
-      "source_sha256": "bf0d04f5b9072ad5a1f05357aa016e5a61311b73e005b9bd4342f9fbad7301d6",
+      "line": 256,
+      "source_sha256": "3a36da7ae621bf28a92c75592f2530d903472fdc3b5a2034e11a1b4675caa6de",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3708,8 +3708,8 @@
     "occurrence-posting.sql:8": {
       "source": "occurrence-posting.sql",
       "index": 8,
-      "line": 233,
-      "source_sha256": "1cc0e30d5f7c3416cac7f8b2597217ddd391e5bdab436fe9d11ca215968ebbc6",
+      "line": 258,
+      "source_sha256": "e732d8b7ebb233e77a72edc1e669f4b66ab4304172b341e203e40b8f36f2716e",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3717,8 +3717,8 @@
     "occurrence-posting.sql:9": {
       "source": "occurrence-posting.sql",
       "index": 9,
-      "line": 234,
-      "source_sha256": "7526aa0c4b1aee879a8f17b4bc93ad0a43f73b4eb1fdc4b9fcae7f3ea87459ae",
+      "line": 259,
+      "source_sha256": "bf0d04f5b9072ad5a1f05357aa016e5a61311b73e005b9bd4342f9fbad7301d6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3726,7 +3726,25 @@
     "occurrence-posting.sql:10": {
       "source": "occurrence-posting.sql",
       "index": 10,
-      "line": 235,
+      "line": 260,
+      "source_sha256": "1cc0e30d5f7c3416cac7f8b2597217ddd391e5bdab436fe9d11ca215968ebbc6",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "occurrence-posting.sql:11": {
+      "source": "occurrence-posting.sql",
+      "index": 11,
+      "line": 261,
+      "source_sha256": "7526aa0c4b1aee879a8f17b4bc93ad0a43f73b4eb1fdc4b9fcae7f3ea87459ae",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "occurrence-posting.sql:12": {
+      "source": "occurrence-posting.sql",
+      "index": 12,
+      "line": 262,
       "source_sha256": "8efcd7a2f67635d17c812f9baf1cf8bdd2088825a945237010383703b20cce50",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3736,7 +3754,7 @@
       "source": "coverage-posting.sql",
       "index": 1,
       "line": 1,
-      "source_sha256": "5407fce4e7645e951cf779e5e666281625a4f3024a99d2306cd54e9dfd2bac83",
+      "source_sha256": "029472526946f78362e280e63e5f810a9bd6f04244665512829b5e8d5e559146",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3804,6 +3822,42 @@
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
     },
+    "period-slices.sql:1": {
+      "source": "period-slices.sql",
+      "index": 1,
+      "line": 1,
+      "source_sha256": "3df31a0f6db42ff94f0b70c6c90a5f46e17a8c922a7e767fad55c8c9386e6470",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "period-slices.sql:2": {
+      "source": "period-slices.sql",
+      "index": 2,
+      "line": 118,
+      "source_sha256": "73343995f14c4d908c3d68157a9ae2025b2ea4e8f364d082c4f5f8ffa210ad79",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "period-slices.sql:3": {
+      "source": "period-slices.sql",
+      "index": 3,
+      "line": 120,
+      "source_sha256": "7bd7976a73afe68d9fd5c690c2b15ac4dd30b68049afa2abad7e0520729363bb",
+      "action": "emit",
+      "reason": "canonical writer/read contract after all row types exist",
+      "emitted": 1
+    },
+    "period-slices.sql:4": {
+      "source": "period-slices.sql",
+      "index": 4,
+      "line": 128,
+      "source_sha256": "2da7326e63d18f1fee17964e8f1e72c43fafb1bebf9b03a2792d8ec95b2276ee",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
     "period-posting.sql:1": {
       "source": "period-posting.sql",
       "index": 1,
@@ -3817,7 +3871,7 @@
       "source": "period-posting.sql",
       "index": 2,
       "line": 25,
-      "source_sha256": "3e64a3095c98c554de01a954a167e4e70365023daeb4e5b549822465e4a14538",
+      "source_sha256": "68c2fa7ce8499485d7eb48ac5eea3cc99e7f9f06c1cd5d4ed3ffb4464b552814",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3826,7 +3880,7 @@
       "source": "period-posting.sql",
       "index": 3,
       "line": 80,
-      "source_sha256": "f19bb75bb4fbf080858b17742e85612758ccf7270ac600cddf5eac0dc3e2a65a",
+      "source_sha256": "9b1f1a1bfc3ef045452ca88df06cd49891f435acc2f104dbd491c0713569811e",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3834,8 +3888,8 @@
     "period-posting.sql:4": {
       "source": "period-posting.sql",
       "index": 4,
-      "line": 148,
-      "source_sha256": "ebec2490904490c8948c01aa76f754855a90c70fac17ec12bb694b3704c7b377",
+      "line": 150,
+      "source_sha256": "c60b69702d1d8073d31c57bff2c66722372c36572425deaad27cd4bd80abf294",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3843,8 +3897,8 @@
     "period-posting.sql:5": {
       "source": "period-posting.sql",
       "index": 5,
-      "line": 158,
-      "source_sha256": "23bedc645cc8b871a3d97827e2263d7e2def15013433df65e5fd7aaf48c5156a",
+      "line": 160,
+      "source_sha256": "35032d229e59cf33ac645ca2901f499a05a8678ef671ea03c7da6e0cb7c7311e",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3852,7 +3906,7 @@
     "period-posting.sql:6": {
       "source": "period-posting.sql",
       "index": 6,
-      "line": 180,
+      "line": 185,
       "source_sha256": "a82746784107f99a5fba652c54b953368e4d39f6f0072fc1024c0038548f8df4",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3861,8 +3915,8 @@
     "period-posting.sql:7": {
       "source": "period-posting.sql",
       "index": 7,
-      "line": 182,
-      "source_sha256": "c748716275d10ff907ca2feddd3c7b7913a8589c546b53e8ff645ae5cd65ed78",
+      "line": 187,
+      "source_sha256": "4aba5b5be34d038ddf28bea87d0a447680aa036870b272cc8bee52591424f9ab",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3870,7 +3924,7 @@
     "period-posting.sql:8": {
       "source": "period-posting.sql",
       "index": 8,
-      "line": 183,
+      "line": 188,
       "source_sha256": "5acc63f4429a8cbb5d0a019e0ca95deb4aa5912e78c71cdfede901679b112d62",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3879,7 +3933,7 @@
     "period-posting.sql:9": {
       "source": "period-posting.sql",
       "index": 9,
-      "line": 184,
+      "line": 189,
       "source_sha256": "2d2df48611017b97cdfc4fa78a2039f886eb68b866830fe063a72a11ceaa7ca0",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3888,8 +3942,8 @@
     "period-posting.sql:10": {
       "source": "period-posting.sql",
       "index": 10,
-      "line": 185,
-      "source_sha256": "5469ae788d2d8c05097c708ff4348873e0da391ee4d8fc66154d1983f6b02518",
+      "line": 190,
+      "source_sha256": "c9dabc54d376d29a616eced702059241cf182ee6dc5aea192d95660d6dce8a83",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3897,8 +3951,8 @@
     "period-posting.sql:11": {
       "source": "period-posting.sql",
       "index": 11,
-      "line": 186,
-      "source_sha256": "640f3278f726927662c81d30dcfb356ef9ea31cb4bf779f108af08a26e061fc5",
+      "line": 191,
+      "source_sha256": "9605af76ab2d809f09307164b19f76592c7e417f0000ec78a9635f046335ec92",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3906,8 +3960,8 @@
     "period-posting.sql:12": {
       "source": "period-posting.sql",
       "index": 12,
-      "line": 187,
-      "source_sha256": "dd7e7bc2574e539ebe1c0c8c98374a37d22106cecfda4057c84d179870f61995",
+      "line": 192,
+      "source_sha256": "393e25d73f66105f8818df77b6c3a1cfa831e9da372324ba5cd2501360515e60",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -3915,8 +3969,8 @@
     "period-posting.sql:13": {
       "source": "period-posting.sql",
       "index": 13,
-      "line": 188,
-      "source_sha256": "78a91458ef0e2090d33aad95b3fbbb8331a80837b1b608a3d43e03af0bbb9350",
+      "line": 193,
+      "source_sha256": "3c8fe8e810247594e675d2fdf4a59375a06cbba8cb2476b27e85f35ad511e3fe",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -4474,7 +4528,7 @@
       "source": "terms-review.sql",
       "index": 2,
       "line": 18,
-      "source_sha256": "61c611e459038fc781433fa1dcfbafe24c61a9031204f7f3a243a73cd1c10efa",
+      "source_sha256": "df17c3b3adc2dc64b61849fb0725afe36454e2d7ae06afcc4ed8a503b3e53dd2",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -4482,7 +4536,7 @@
     "terms-review.sql:3": {
       "source": "terms-review.sql",
       "index": 3,
-      "line": 51,
+      "line": 52,
       "source_sha256": "dadd286a945d8c8ab93d05623b0732b60dc95b3c71edf131c4bbc9478f4c2892",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4491,7 +4545,7 @@
     "terms-review.sql:4": {
       "source": "terms-review.sql",
       "index": 4,
-      "line": 73,
+      "line": 74,
       "source_sha256": "85f7374c650c0ef486d365d8ce8930e83e6a18d7c77218724d74eb331fb9c02a",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4500,7 +4554,7 @@
     "terms-review.sql:5": {
       "source": "terms-review.sql",
       "index": 5,
-      "line": 75,
+      "line": 76,
       "source_sha256": "3d83c96daaa6c055213f7a4d33a2ae255e43036fd6a28367c145938ea200208b",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4509,7 +4563,7 @@
     "terms-review.sql:6": {
       "source": "terms-review.sql",
       "index": 6,
-      "line": 76,
+      "line": 77,
       "source_sha256": "b395ddbff790889d3648e87819902ed75312d9df66e4c7a9d198b59559960608",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4518,7 +4572,7 @@
     "terms-review.sql:7": {
       "source": "terms-review.sql",
       "index": 7,
-      "line": 77,
+      "line": 78,
       "source_sha256": "f46871549d8b4ac45e3f9babf58bbca98bbb452044c0c8f1316756c3c7faee95",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4527,7 +4581,7 @@
     "terms-review.sql:8": {
       "source": "terms-review.sql",
       "index": 8,
-      "line": 78,
+      "line": 79,
       "source_sha256": "3ec9134d30d817dfff044dc76117d419e544dfd1ad2e94096997c3f9e59e8cef",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5104,7 +5158,7 @@
       "source": "teaching-corrections.sql",
       "index": 10,
       "line": 233,
-      "source_sha256": "0360b9d8ddb63a48d457ddfb0a094ab96409e5e3214fcbd7e2f552312188bf7b",
+      "source_sha256": "4eb2ad2dc07913360ebd63cc0be9326498427ae3444c4aa362c82ff99cb076c9",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5212,7 +5266,7 @@
       "source": "teaching-corrections.sql",
       "index": 22,
       "line": 726,
-      "source_sha256": "4e5ff780424b668d89536148fe4fc30ad69c6ab3ff5f29dbe318302d905040d7",
+      "source_sha256": "779a3cc328075d141e599a0e935c2498bcd447dc9d4d9616503aeaf458b3e9da",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5536,7 +5590,7 @@
       "source": "restore-erasure.sql",
       "index": 27,
       "line": 355,
-      "source_sha256": "50e2ec309fe77c359a12e60c3ad3a34211641f3338a7314089569616f2c8be26",
+      "source_sha256": "1186f4ee5833bae67cebb9e86ffa14020fd356b7576597e685de400ff61de991",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5887,7 +5941,7 @@
       "source": "read-models.sql",
       "index": 23,
       "line": 374,
-      "source_sha256": "9223a3b49fc55af6c118ac61b6d50394716b07ecd12e7e9d23b8c51c7222c994",
+      "source_sha256": "62f323ce2b4aac3d370f878ce37cdeed5ebf7dc68d8c790b5182ff57602dbd1a",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5895,8 +5949,8 @@
     "read-models.sql:24": {
       "source": "read-models.sql",
       "index": 24,
-      "line": 440,
-      "source_sha256": "2142cc67d847952c803d4843b910c589b002f7e42015f770d0ca1ddf45d987ee",
+      "line": 442,
+      "source_sha256": "ae8a8bde1f534a131618060f439e11fab7f7faf66fb1328e932b0f644b06305c",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1
@@ -5904,8 +5958,8 @@
     "read-models.sql:25": {
       "source": "read-models.sql",
       "index": 25,
-      "line": 441,
-      "source_sha256": "ca9d30bffa48cb93774926ae1f3655eb85c84d0a368b57881528e59853ced794",
+      "line": 443,
+      "source_sha256": "0fb39f7cb0609b9a28a800efa24a167d7e033b78367730b1a3ec6a202d8f1700",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -5913,7 +5967,7 @@
     "read-models.sql:26": {
       "source": "read-models.sql",
       "index": 26,
-      "line": 452,
+      "line": 454,
       "source_sha256": "a49404f875f73990ba8b483d537dcf185efd067a24168297cfcac7ff9447f0b8",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5922,7 +5976,7 @@
     "read-models.sql:27": {
       "source": "read-models.sql",
       "index": 27,
-      "line": 453,
+      "line": 455,
       "source_sha256": "bf0fa69f1cc5c780d207fa26cc6dcdff2c92aff0eb55b27e4d15bd410378088d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5931,7 +5985,7 @@
     "read-models.sql:28": {
       "source": "read-models.sql",
       "index": 28,
-      "line": 454,
+      "line": 456,
       "source_sha256": "322b1735edc347624ba1b5aca0aee8acc139264654bca43873b626baf3dcda4f",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -5940,7 +5994,7 @@
     "read-models.sql:29": {
       "source": "read-models.sql",
       "index": 29,
-      "line": 485,
+      "line": 487,
       "source_sha256": "9f3878a5e3ff50d72450637b4988b4f210dfa55257b502947b39bf779b58dcf2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -5949,7 +6003,7 @@
     "read-models.sql:30": {
       "source": "read-models.sql",
       "index": 30,
-      "line": 486,
+      "line": 488,
       "source_sha256": "65ebfbecc6491a5e5505e860496a5df17479db3f1001e5ab2abc3a710b1841b9",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -7057,7 +7111,7 @@
       "source": "invoice-draft-sources.sql",
       "index": 10,
       "line": 69,
-      "source_sha256": "8137b7d9adcfa7fad1db5c9367fab3a919049eb315c91bb2060e58e7f853799d",
+      "source_sha256": "035ad7aeed46ff8f602315d33ceb740555b11d39080a1d9d52630df615aac633",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -7084,7 +7138,7 @@
       "source": "invoice-draft-sources.sql",
       "index": 13,
       "line": 194,
-      "source_sha256": "cbbbb4a798014f9f19c1e24aaa1fdd187ba53a8af58b9cc2cf92892c9ac2059c",
+      "source_sha256": "acd86c8e3b384ce7b7c0d55aa694786e56b1809b1088ea93d33fc1503d691cd7",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1

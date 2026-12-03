@@ -273,7 +273,7 @@ BEGIN
   RAISE EXCEPTION 'DUPLICATE_RECOVERY_STUDENT' USING ERRCODE='22023';
  END IF;
  IF (p_observation_changes-ARRAY['lessonNote','actualStart','actualStartOrigin','actualDuration',
-   'actualDurationOrigin','actualLocation','actualLocationOrigin'])<>'{}'::jsonb
+   'actualDurationOrigin','actualLocation','actualLocationOrigin','instructorOutcome','instructorOutcomeNote','financialServiceDateBasis'])<>'{}'::jsonb
   OR (p_observation_changes ? 'lessonNote' AND
       (jsonb_typeof(p_observation_changes->'lessonNote') IS DISTINCT FROM 'string'
        OR length(p_observation_changes->>'lessonNote')>10000))
@@ -748,7 +748,7 @@ BEGIN
   OR jsonb_array_length(p_attendance)<>cardinality(p_student_ids)
   OR jsonb_typeof(p_observation_changes) IS DISTINCT FROM 'object'
   OR (p_observation_changes-ARRAY['actualStart','actualStartOrigin','actualDuration',
-    'actualDurationOrigin','actualLocation','actualLocationOrigin'])<>'{}'::jsonb THEN
+    'actualDurationOrigin','actualLocation','actualLocationOrigin','instructorOutcome','instructorOutcomeNote','financialServiceDateBasis'])<>'{}'::jsonb THEN
   RAISE EXCEPTION 'INVALID_COMPLETED_GROUP_REVIEW' USING ERRCODE='22023';
  END IF;
  ids:=ARRAY(SELECT x FROM unnest(p_student_ids) x ORDER BY x);

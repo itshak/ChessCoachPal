@@ -146,7 +146,7 @@ export function CanonicalScheduleBoard({
    readSequence.current+=1;
    setNotes([]);setPrivateBody("");setBody("");setRegister([]);
    if(id){
-    const session=sessions.find(row=>row.id===id);
+    const session=sessions.find(row=>row.id===id||(row.source_series_id&&row.slot_occurrence_date&&id==='series-'+row.source_series_id+'-'+row.slot_occurrence_date));
     setOpen(session??null);setDetailMissing(!session);setTab("overview");if(!writePending.current)setBusy(false);
    }else if(previousId){
     setOpen(null);setDetailMissing(false);if(!writePending.current)setBusy(false);
@@ -209,7 +209,27 @@ export function CanonicalScheduleBoard({
   setShareWithContacts(item?.shared_with_contacts??false);
   setEmailContacts(false);
  }
+ // The only operation for a projected row is an explicit booking. Fetch
+ // the canonical row on navigation; never send a synthetic ID to a writer.
+ async function bookProjection(session:CanonicalCalendarRow){
+  if(!session.projection||writePending.current||busy)return;
+  if(!(await confirmAction({message:words.bookConfirm})))return;
+  writePending.current=true;setBusy(true);
+  try{
+   const p=session.projection;
+   const saved=await jsonResponse(await fetch("/api/coaching/series.materialize",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({seriesId:p.seriesId,on:p.on,
+     expectedSlotRevision:p.slotRevision,idempotencyKey:crypto.randomUUID()})}));
+   if(!saved?.session?.id||!/^[0-9a-f-]{36}$/i.test(saved.session.id))throw new Error(t("saveError"));
+   setOpen(null);lastDetailId.current=null;ownsDetailEntry.current=false;
+   router.push(calendarHref(p.on,view)+"&session="+encodeURIComponent(saved.session.id)+calendarDetailHash(saved.session.id));
+   router.refresh();
+  }catch(e){showToast(toUserError(e,t("saveError")),"error")}
+  finally{writePending.current=false;setBusy(false)}
+ }
  async function openSession(session:CanonicalCalendarRow,section:EditorTab){
+  if(session.projection){await bookProjection(session);return;}
+
   rememberOrigin();
   const sequence=++readSequence.current;
   setBusy(true);
@@ -478,20 +498,21 @@ export function CanonicalScheduleBoard({
       <b>{t("event")}</b> {e.title}
     </Link>)}
     {(byDay.get(date)??[]).map(session=><div key={session.id}
-      data-calendar-session={session.id} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
+      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
       <ArkButton className="block text-start font-medium hover:underline w-full [overflow-wrap:anywhere]" disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
        <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>{" · "}<bdi dir="auto">{session.title}</bdi>
       </ArkButton>
       <div className="text-foreground [overflow-wrap:anywhere]">{session.participants.map(p=>p.name).join(", ")}</div>
-      <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
+      <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
       <div className="ccp-calendar-row-actions flex flex-wrap gap-2 text-sm">
+       {session.projection?<ArkButton disabled={busy} onClick={()=>bookProjection(session)}>{words.book}</ArkButton>:<>
        <ArkButton id={"lesson-attendance-"+session.id} disabled={busy} className="text-primary hover:underline"
         onClick={()=>openSession(session,"attendance")}>{t("attendance")}</ArkButton>
        <ArkButton id={"lesson-notes-"+session.id} disabled={busy} className="text-primary hover:underline"
         onClick={()=>openSession(session,"notes")}>{t("notes")}</ArkButton>
        {session.status==="scheduled"&&<ArkButton disabled={busy}
         className="text-primary hover:underline"
-        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</ArkButton>}
+        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</ArkButton>}</>}
       </div>
      </div>)}
    </div>)}
@@ -509,7 +530,7 @@ export function CanonicalScheduleBoard({
    <div className="flex flex-wrap gap-3 border-b border-border">
     <ArkButton disabled={busy} aria-pressed={tab==="overview"} className={"pb-2 "+(tab==="overview"?"border-b-2 border-primary text-primary":"text-muted")}
       onClick={()=>selectSession(sessions.find(row=>row.id===open.id)??open)}>{words.overview}</ArkButton>
-    {(["attendance","notes","schedule"] as const).map(x=><ArkButton key={x} disabled={busy} aria-pressed={tab===x}
+    {!open.projection&&(["attendance","notes","schedule"] as const).map(x=><ArkButton key={x} disabled={busy} aria-pressed={tab===x}
       className={"pb-2 "+(tab===x?"border-b-2 border-primary text-primary":"text-muted")}
       onClick={()=>openSession(open,x)}>{t(x)}</ArkButton>)}
    </div>
@@ -524,7 +545,7 @@ export function CanonicalScheduleBoard({
    </label>}
    {tab==="overview"?<div className="space-y-5">
     <div className="flex flex-wrap gap-x-4 gap-y-1">
-     <p className="font-semibold">{open.status==="scheduled"?t("scheduled"):open.status==="completed"?t("completed"):open.status==="cancelled"?t("cancelled"):words.unknownStatus}</p>
+     <p className="font-semibold">{open.projection?words.projected:open.status==="scheduled"?t("scheduled"):open.status==="completed"?t("completed"):open.status==="cancelled"?t("cancelled"):words.unknownStatus}</p>
      <p>{t("minutes",{count:open.duration_minutes})}</p>
     </div>
     <div>
@@ -537,7 +558,7 @@ export function CanonicalScheduleBoard({
        <div><dt className="inline font-medium">{t("observedStart")} </dt><dd className="inline">{open.actual_starts_at?formatLessonTime(open.actual_starts_at,open.local_timezone):t("unknownObservation")}{open.actual_start_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div></>}
      </dl>
     </div>
-    {open.status==="completed"&&<SessionObservationsEditor key={open.id+":"+open.updated_at} session={open} onSaved={()=>{closeDetail();router.refresh();showToast(t("observationsSaved"));}}/>}
+    {(open.status==="completed"||open.status==="cancelled")&&<SessionObservationsEditor key={open.id+":"+open.updated_at} session={open} onSaved={()=>{closeDetail();router.refresh();showToast(t("observationsSaved"));}}/>}
     <section className="space-y-2">
      <h3 className="font-semibold">{words.participants} <span className="text-muted">{open.participants.length}</span></h3>
      <ul className="divide-y divide-border">
@@ -548,7 +569,8 @@ export function CanonicalScheduleBoard({
       </li>)}
      </ul>
     </section>
-    {open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="text-primary underline" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}>{words.prepare}</Link>}
+    {open.projection&&<ArkButton disabled={busy} onClick={()=>bookProjection(open)}>{words.book}</ArkButton>}
+    {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="text-primary underline" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}>{words.prepare}</Link>}
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}
      <ArkSelect className={field} value={draftStatus??""}

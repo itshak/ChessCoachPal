@@ -23,6 +23,19 @@ CREATE FUNCTION public.ccp_coaching_billable_attendance(
     ELSE false END,false)
 $billable$;
 
+-- Eligibility for instructor work is independent of learner billing.
+CREATE FUNCTION public.ccp_coaching_instructor_payable(
+ p_terms public.compensation_agreement_versions,p_session public.teaching_sessions
+) RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $instructor_payable$
+ SELECT coalesce((p_session).instructor_outcome_origin='teacher_observed'
+  AND ((p_session).makeup_for_session_id IS NULL OR (p_terms).bill_makeup)
+  AND CASE (p_session).instructor_outcome
+   WHEN 'worked' THEN (p_terms).bill_instructor_work
+   WHEN 'available' THEN (p_terms).bill_instructor_availability
+   ELSE false END,false)
+$instructor_payable$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_instructor_payable(public.compensation_agreement_versions,public.teaching_sessions) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION public.ccp_coaching_calculate_occurrence(
  p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role,
  p_selected_extras uuid[]
@@ -62,6 +75,8 @@ BEGIN
     AND (g.id IS NULL OR g.start_date_unknown OR sp.group_membership_revision IS NULL)) THEN
   RAISE EXCEPTION 'VERIFIED_GROUP_MEMBERSHIP_REQUIRED_FOR_FINANCE' USING ERRCODE='23514'; END IF;
  IF p_role='coach_earning' THEN
+  IF s.instructor_outcome_origin<>'teacher_observed' THEN
+   RAISE EXCEPTION 'VERIFIED_INSTRUCTOR_OUTCOME_REQUIRED' USING ERRCODE='23514'; END IF;
   SELECT count(*),count(a.id),count(*) FILTER(WHERE public.ccp_coaching_billable_attendance(v,a,s)),
    count(*) FILTER(WHERE a.status IN ('present','late') AND public.ccp_coaching_billable_attendance(v,a,s)),
    jsonb_agg(jsonb_build_object('studentId',sp.student_id,'attendanceId',a.id,'revision',a.updated_at,'status',a.status,
@@ -70,11 +85,13 @@ BEGIN
   FROM public.session_participants sp LEFT JOIN public.session_attendance a
    ON a.teacher_id=sp.teacher_id AND a.session_id=sp.session_id AND a.student_id=sp.student_id
   WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id;
-  IF roster_count=0 OR marked_count<>roster_count OR EXISTS(
+  IF EXISTS(SELECT 1 FROM public.compensation_agreement_components cp WHERE cp.teacher_id=p_teacher AND cp.version_id=v.id AND cp.kind='per_student')
+   AND (roster_count=0 OR marked_count<>roster_count OR EXISTS(
    SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=s.id
-    AND a.status_origin<>'teacher_observed') THEN
+    AND a.status_origin<>'teacher_observed')) THEN
    RAISE EXCEPTION 'VERIFIED_COMPLETE_ROSTER_REQUIRED' USING ERRCODE='23514';
   END IF;
+  qualifying:=CASE WHEN public.ccp_coaching_instructor_payable(v,s) THEN 1 ELSE 0 END;
   payer:=snap.billing_account_id;
  ELSE
   SELECT * INTO att FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=s.id AND student_id=p_student;
@@ -95,7 +112,7 @@ BEGIN
    IF NOT c.id=ANY(p_selected_extras) THEN CONTINUE; END IF;
    selected:=array_append(selected,c.id);
   END IF;
-  IF qualifying=0 THEN CONTINUE; END IF;
+  IF (c.kind='per_student' AND p_role='coach_earning' AND attended=0) OR (c.kind<>'per_student' AND qualifying=0) OR (p_role='participant_charge' AND qualifying=0) THEN CONTINUE; END IF;
   remaining_minutes:=CASE c.hourly_basis
    WHEN 'participant_actual' THEN CASE WHEN att.duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN att.actual_attended_minutes END
    WHEN 'contracted_duration' THEN s.duration_minutes
@@ -108,15 +125,24 @@ BEGIN
     JOIN LATERAL (SELECT x.id,x.version_id FROM public.session_financial_terms_snapshots x
       WHERE x.teacher_id=es.teacher_id AND x.session_id=es.id AND x.role=p_role
         AND x.student_id IS NOT DISTINCT FROM p_student ORDER BY x.review_revision DESC LIMIT 1) q ON q.version_id=v.id
-    WHERE es.teacher_id=p_teacher AND es.status='completed' AND es.id<>s.id
+    WHERE es.teacher_id=p_teacher AND es.status IN ('completed','cancelled') AND es.id<>s.id
      AND public.ccp_coaching_service_date(es) BETWEEN period_from AND snap.service_on
      AND (es.starts_at,es.id)<(s.starts_at,s.id)
     ORDER BY es.starts_at,es.id
    LOOP
-    IF EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id AND a.status_origin<>'teacher_observed') THEN
-     RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_HISTORY' USING ERRCODE='23514'; END IF;
-    IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
-     AND a.status IN ('present','late') AND (earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND v.bill_attended) THEN CONTINUE; END IF;
+    IF p_role='coach_earning' THEN
+     IF earlier.instructor_outcome_origin<>'teacher_observed' THEN
+      RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_INSTRUCTOR_HISTORY' USING ERRCODE='23514'; END IF;
+     IF NOT ((earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND
+       ((earlier.instructor_outcome='worked' AND v.bill_instructor_work) OR
+        (earlier.instructor_outcome='available' AND v.bill_instructor_availability))) THEN CONTINUE; END IF;
+    ELSE
+     IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
+      AND a.student_id=p_student AND a.status_origin='teacher_observed') THEN
+      RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_HISTORY' USING ERRCODE='23514'; END IF;
+     IF NOT EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=earlier.id
+      AND a.student_id=p_student AND a.status IN ('present','late') AND (earlier.makeup_for_session_id IS NULL OR v.bill_makeup) AND v.bill_attended) THEN CONTINUE; END IF;
+    END IF;
     prior_sessions:=prior_sessions+1;
     IF c.eligibility='after_period_minutes' THEN
      IF earlier.actual_duration_minutes IS NULL OR earlier.actual_duration_origin NOT IN ('teacher_observed','teacher_confirmed_planned') THEN
@@ -151,7 +177,8 @@ BEGIN
  RETURN jsonb_build_object('format',1,'sessionId',s.id,'sessionRevision',s.updated_at,'studentId',p_student,
   'role',p_role,'termsSnapshotId',snap.id,'versionId',v.id,'model',v.model,'workplaceId',s.workplace_id,
   'accountId',payer,'currency',v.currency,'serviceOn',snap.service_on,'billable',qualifying>0,
-  'actualMinutes',minutes,'attendance',evidence,'components',breakdown,'amountMinor',round(amount)::bigint);
+  'actualMinutes',minutes,'instructorOutcome',s.instructor_outcome,'instructorOutcomeOrigin',s.instructor_outcome_origin,
+  'instructorOutcomeRecordedAt',s.instructor_outcome_recorded_at,'financialServiceDateBasis',s.financial_service_date_basis,'attendance',evidence,'components',breakdown,'amountMinor',round(amount)::bigint);
 END;
 $occurrence$;
 

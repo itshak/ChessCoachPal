@@ -86,7 +86,7 @@ BEGIN
   RAISE EXCEPTION 'SESSION_REPLAY_FAILED'; END IF;
  result:=public.ccp_coaching_commit_lesson_observations(v_session_id,(result->'session'->>'updated_at')::timestamptz,
   jsonb_build_object('status','completed','actualStart',starts,'actualStartOrigin','teacher_observed',
-   'actualDuration',55,'actualDurationOrigin','teacher_observed'),
+   'actualDuration',55,'actualDurationOrigin','teacher_observed','instructorOutcome','worked','instructorOutcomeNote','Synthetic observed instructor work'),
   jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','present','note','',
    'actualMode','video','deliveryOrigin','teacher_observed','attendedMinutes',50,'durationOrigin','teacher_observed')),
   gen_random_uuid(),true);
@@ -512,6 +512,102 @@ BEGIN
   AND e.content_revision_origin='historical_unknown') THEN RAISE EXCEPTION 'FABRICATED_HISTORICAL_CONTENT'; END IF;
 END;
 $material_history$;
+DO $projection_work_and_slices$
+DECLARE t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002';
+ st uuid:='00000000-0000-4000-8000-000000000003'; payer uuid:='00000000-0000-4000-8000-000000000004';
+ r jsonb; result jsonb; preview jsonb; slices jsonb; membership_group uuid; sid uuid; series uuid; slot_revision timestamptz;
+ first_on date:=(date_trunc('month',current_date::timestamp)+interval '2 months')::date;
+ last_on date; split_on date; aid uuid; v1 uuid; v2 uuid; n int;
+ start_at timestamptz:=(current_date-4+time '09:00') AT TIME ZONE 'UTC';
+ projected_on date:=current_date+15;
+BEGIN
+ last_on:=(first_on+interval '1 month - 1 day')::date;split_on:=first_on+14;
+ -- Teacher calendar reads prospective rules with exact revision and stable
+ -- series/date key; repeated projection does not create a teaching row.
+ r:=public.ccp_coaching_create_series(w,st,NULL,extract(dow FROM projected_on)::int,time '13:00',projected_on,projected_on+7,NULL,'specified',40,gen_random_uuid(),true);
+ series:=(r->'series'->>'id')::uuid;
+ SELECT count(*) INTO n FROM public.teaching_sessions WHERE teacher_id=t;
+ preview:=public.ccp_coaching_preview_calendar(w,NULL,projected_on,projected_on+7);
+ IF jsonb_array_length(preview->'occurrences')<>2 OR (preview->'occurrences'->0->>'seriesId')::uuid<>series
+ OR preview->'occurrences'->0->>'slotRevision' IS NULL THEN RAISE EXCEPTION 'PROJECTION_MISSING_REVIEW_IDENTITY: %',preview; END IF;
+ IF public.ccp_coaching_preview_calendar(w,NULL,projected_on,projected_on+7) IS DISTINCT FROM preview
+ OR (SELECT count(*) FROM public.teaching_sessions WHERE teacher_id=t)<>n THEN RAISE EXCEPTION 'CALENDAR_READ_MUTATED'; END IF;
+ slot_revision:=(preview->'occurrences'->0->>'slotRevision')::timestamptz;
+ r:=public.ccp_coaching_materialize_occurrence(series,projected_on,slot_revision,gen_random_uuid());
+ IF (SELECT count(*) FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=series)<>1
+ OR jsonb_array_length(public.ccp_coaching_preview_calendar(w,NULL,projected_on,projected_on+7)->'occurrences')<>1 THEN
+  RAISE EXCEPTION 'PROJECTION_MATERIALIZATION_IDENTITY_FAILED'; END IF;
+
+ -- Per-session compensation is payable for explicitly observed work even
+ -- when the student did not attend. Availability requires separate terms.
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,start_at,'Synthetic independent instructor work',NULL,'specified',45,gen_random_uuid(),true);
+ sid:=(r->'session'->>'id')::uuid;
+
+ r:=public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,
+  jsonb_build_object('status','completed','actualStart',start_at+interval '1 day','actualStartOrigin','teacher_observed',
+   'actualDuration',45,'actualDurationOrigin','teacher_observed','instructorOutcome','worked','instructorOutcomeNote','Coach worked despite learner absence'),
+  jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','absent','note','')),gen_random_uuid(),true);
+ BEGIN
+  PERFORM public.ccp_coaching_preview_terms_review(sid,NULL,'coach_earning');
+  RAISE EXCEPTION 'CROSS_DATE_FINANCE_NOT_REVIEWED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%FINANCIAL_SERVICE_DATE_REVIEW_REQUIRED%' THEN RAISE; END IF;
+ END;
+ r:=public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,
+  '{"financialServiceDateBasis":"actual"}'::jsonb,'[]'::jsonb,gen_random_uuid(),true);
+ PERFORM public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,NULL,NULL,sid,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  current_date-3,current_date-3,NULL,NULL,'Independent instructor policy',NULL,false,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','per_session','role','standalone','eligibility','all_qualifying','amountMinor',7000,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true,'{"worked":true,"availability":true}');
+ preview:=public.ccp_coaching_preview_terms_review(sid,NULL,'coach_earning');
+ IF preview->>'serviceOn' IS DISTINCT FROM (current_date-3)::text THEN RAISE EXCEPTION 'WRONG_FINANCIAL_SERVICE_DAY'; END IF;
+ PERFORM public.ccp_coaching_commit_terms_review(sid,NULL,'coach_earning',preview->>'previewHash','Synthetic reviewed actual service date',gen_random_uuid(),true);
+ preview:=public.ccp_coaching_preview_occurrence(sid,NULL,'coach_earning','{}'::uuid[]);
+ IF (preview->>'amountMinor')::bigint<>7000 OR preview->>'instructorOutcome'<>'worked' THEN RAISE EXCEPTION 'ZERO_ATTENDANCE_COACH_EARNING_FAILED'; END IF;
+ PERFORM public.ccp_coaching_post_occurrence(sid,NULL,'coach_earning','{}'::uuid[],preview->>'previewHash',gen_random_uuid(),true);
+ BEGIN
+  PERFORM public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,
+   '{"instructorOutcome":"not_performed","instructorOutcomeNote":"Revised outcome","actualDuration":null,"actualDurationOrigin":"unknown"}','[]',gen_random_uuid(),true);
+  RAISE EXCEPTION 'SETTLED_INSTRUCTOR_WORK_REWRITTEN';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%SESSION_FINANCIAL_CORRECTION_REQUIRED%' THEN RAISE; END IF;
+ END;
+
+ -- Two rates in one calendar month; explicit partial/prorated segments
+ -- produce one source, not two separate base charges.
+ r:=public.agent_coaching_mutate('groups.create',jsonb_build_object('workplaceId',w,'name','Synthetic contract slice group'),NULL,gen_random_uuid(),'test');
+ membership_group:=(r->>'entityId')::uuid;
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,membership_group,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  first_on+4,split_on-1,NULL,NULL,'First reviewed partial month rate',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','fixed_period','role','standalone','eligibility','all_qualifying','amountMinor',30000,'periodCadence','calendar_month','extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ aid:=(r->'agreement'->>'id')::uuid;v1:=(r->'version'->>'id')::uuid;
+ r:=public.ccp_coaching_save_agreement_version(aid,1,w,NULL,membership_group,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  split_on,last_on,NULL,NULL,'Second reviewed month rate',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','fixed_period','role','standalone','eligibility','all_qualifying','amountMinor',60000,'periodCadence','calendar_month','extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ v2:=(r->'version'->>'id')::uuid;
+ slices:=jsonb_build_array(jsonb_build_object('versionId',v1,'serviceFrom',first_on+4,'serviceTo',split_on-1,'mode','fixed_reviewed','amountMinor',9000,'reason','Approved fixed partial service amount'),
+  jsonb_build_object('versionId',v2,'serviceFrom',split_on,'serviceTo',last_on,'mode','calendar_prorate','amountMinor',NULL,'reason','Approved calendar day rate rule'));
+ BEGIN
+  PERFORM public.ccp_coaching_preview_period(v1,NULL,membership_group,first_on,last_on);
+  RAISE EXCEPTION 'IMPLICIT_PARTIAL_MONTH_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_preview_period(v1,NULL,membership_group,first_on,last_on,jsonb_build_array(slices->0));
+  RAISE EXCEPTION 'OMITTED_RATE_SLICE_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ preview:=public.ccp_coaching_preview_period(v1,NULL,membership_group,first_on,last_on,slices);
+ IF (preview->>'amountMinor')::bigint<>round(9000+60000::numeric*(last_on-split_on+1)/(last_on-first_on+1))::bigint
+ OR jsonb_array_length(preview->'components')<>2 THEN RAISE EXCEPTION 'PERIOD_SLICE_CALCULATION_FAILED: %',preview; END IF;
+ result:=public.ccp_coaching_post_period(v1,NULL,membership_group,first_on,last_on,preview->>'previewHash',gen_random_uuid(),true,slices);
+ IF (result->'obligation'->>'amount_cents')::bigint<>(preview->>'amountMinor')::bigint THEN RAISE EXCEPTION 'PERIOD_SLICE_POST_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_post_period(v1,NULL,membership_group,first_on,last_on,preview->>'previewHash',gen_random_uuid(),true,slices);
+  RAISE EXCEPTION 'DUPLICATE_AGREEMENT_PERIOD_ACCEPTED';
+ EXCEPTION WHEN check_violation OR unique_violation THEN NULL;
+ END;
+END;
+$projection_work_and_slices$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

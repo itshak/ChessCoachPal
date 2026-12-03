@@ -40,7 +40,7 @@ export default async function DashboardPage({ searchParams }: {
   const {summary,students,teacher,daily,nextScheduled}=pageModel;
   const adaptive=rawDate===undefined&&filters.success;
   const home=adaptive&&daily?await loadHomeAgenda(supabase,user.id,summary.workplaceId,daily,agendaStart,now,nextScheduled):null;
-  const prepareTarget=prepareSession??(adaptive?home?.next?.id:undefined);
+  const prepareTarget=prepareSession??(adaptive&&!home?.next?.projection?home?.next?.id:undefined);
   const creditInput=professionalCreditExpiryInput.safeParse({workplaceId:creditExpiryWorkplace});
   const creditExpiry=creditInput.success
     ? await teacherProfessionalCreditExpiry(supabase,user.id,creditInput.data).catch(()=>null) : null;

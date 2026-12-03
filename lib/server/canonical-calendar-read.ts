@@ -10,9 +10,15 @@ export type CanonicalCalendarRow=Omit<Session,"planned_location"|"actual_locatio
  actual_starts_at?:string|null;actual_duration_minutes?:number|null;
  actual_start_origin?:Session["actual_start_origin"];actual_duration_origin?:Session["actual_duration_origin"];actual_location_origin?:Session["actual_location_origin"];
  planned_location_source?:Session["planned_location_source"];planned_duration_source?:Session["planned_duration_source"];
+ /** Present only for read-only recurrence intent. id is then a series/date
+  * UI key, not a teaching_sessions UUID. Never use it in session RPCs. */
+ projection?:{seriesId:string;on:string;slotRevision:string};
+ instructor_outcome?:"unknown"|"worked"|"available"|"not_performed";
+ instructor_outcome_note?:string;financial_service_date_basis?:"planned"|"actual"|null;
  participants:{studentId:string;name:string;attendanceStatus:string|null;
   noticeAt:string|null;updatedAt:string|null;note:string;cancelReason:string}[];
 };
+type InstructorEvidence=Pick<CanonicalCalendarRow,"instructor_outcome"|"instructor_outcome_note"|"financial_service_date_basis">;
 type Person={session_id:string;student_id:string};
 type Mark={session_id:string;student_id:string;status:string;notice_at:string|null;updated_at:string;note:string;cancel_reason:string};
 const PAGE=500;
@@ -55,9 +61,9 @@ export async function canonicalCalendarWindow(
  const earliest=addDays(from,-2)+"T00:00:00Z";
  const latest=addDays(to,3)+"T00:00:00Z";
  const exact=options?{count:"exact" as const}:undefined;
- const sessions=await pages<Session>(offset=>{
+ const sessions=await pages<Session & InstructorEvidence>(offset=>{
   let q=db.from("teaching_sessions")
-   .select("id,title,starts_at,duration_minutes,updated_at,status,workplace_id,local_timezone,slot_id,source_series_id,slot_occurrence_date,planned_location,actual_starts_at,actual_duration_minutes,actual_location,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,makeup_for_session_id",exact)
+   .select("id,title,starts_at,duration_minutes,updated_at,status,workplace_id,local_timezone,slot_id,source_series_id,slot_occurrence_date,planned_location,actual_starts_at,actual_duration_minutes,actual_location,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,makeup_for_session_id,instructor_outcome,instructor_outcome_note,financial_service_date_basis",exact)
    .eq("teacher_id",teacherId).gte("starts_at",earliest).lt("starts_at",latest);
   if(options)q=q.eq("workplace_id",options.strictWorkplaceId);
   return q.order("starts_at").order("id").range(offset,offset+PAGE-1);
@@ -107,8 +113,8 @@ export async function canonicalCalendarWindow(
   const localDate=toLocalDateString(new Date(s.starts_at),s.local_timezone||workplaceTimezones?.[s.workplace_id]||timezone);
   return from<=localDate&&localDate<=to&&peopleBySession.has(s.id);
  }).map(s=>{
-  const {planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,...row}=s;
+  const {planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,instructor_outcome,instructor_outcome_note,financial_service_date_basis,...row}=s;
   // Scoped calendar feeds never receive private location addresses or meeting URLs.
-  return {...row,...(!studentIds?{planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source}:{}),participants:peopleBySession.get(s.id)!};
+  return {...row,...(!studentIds?{planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,instructor_outcome,instructor_outcome_note,financial_service_date_basis}:{}),participants:peopleBySession.get(s.id)!};
  });
 }

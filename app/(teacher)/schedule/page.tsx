@@ -4,7 +4,7 @@ import {createClient} from "@/lib/supabase/server";
 import {getPolicy} from "@/lib/server/scheduling";
 import {addDays,isDateString,toLocalDateString} from "@/lib/schedule";
 import {formatEventDateKey} from "@/lib/events";
-import {materializeCanonicalSessions} from "@/lib/server/canonical-calendar-service";
+import {teacherCalendarProjection,mergeTeacherCalendar} from "@/lib/server/teacher-calendar-projection";
 import {canonicalCalendarWindow} from "@/lib/server/canonical-calendar-read";
 import {canonicalSlotsList} from "@/lib/server/canonical-slot-service";
 import {canonicalMakeupCreditsList} from "@/lib/server/canonical-makeup-service";
@@ -61,24 +61,13 @@ export default async function SchedulePage({
  const range=calendarRange(anchorDate,view);
  const weekStart=range.start,weekEnd=range.end;
 
- // Materialize the normal near-term horizon and separately the requested
- // week. This avoids one unbounded window when a teacher looks far back or
- // forward in history. Existing marked, noted, moved or paid occurrence IDs
- // are never overwritten by recurrence materialization.
- const normalEnd=addDays(teacherToday,56);
- let materializationIncomplete=false;
- if(requestedSession===undefined){
-  try{
-   await materializeCanonicalSessions(db,user.id,teacherToday,normalEnd);
-   if(weekStart<teacherToday||weekEnd>normalEnd)
-    await materializeCanonicalSessions(db,user.id,weekStart,weekEnd);
-  }catch{materializationIncomplete=true;}
- }
-
- const [calendar,slots,makeup,studentsRes,eventsRes,groupsRes]=
+ // GET is read-only. A projection is not a persistent lesson; explicit
+ // book/record/prepare actions resolve the exact occurrence first.
+ const [calendar,projection,slots,makeup,studentsRes,eventsRes,groupsRes]=
   await Promise.all([
    canonicalCalendarWindow(db,user.id,weekStart,weekEnd,timezone,undefined,workplaceTimezones)
     .then(rows=>({ok:true as const,rows})).catch(()=>({ok:false as const,rows:[]})),
+   teacherCalendarProjection(db,selection,weekStart,weekEnd).catch(()=>null),
    canonicalSlotsList(db,user.id),
    canonicalMakeupCreditsList(db,user.id),
    db.from("students").select("id,name")
@@ -96,8 +85,9 @@ export default async function SchedulePage({
  const students=(studentsRes.data??[]).filter(s=>!currentStudentIds||currentStudentIds.has(s.id));
  // Global context affects presentation only: recurrence generation and frozen
  // historical lesson attribution are never mutated by changing a filter.
- const scopedCalendar=selection?calendar.rows.filter(session=>session.workplace_id===selection):calendar.rows;
- const calendarStatus=!calendar.ok?"unavailable":materializationIncomplete?"partial":"ready";
+ const actualRows=selection?calendar.rows.filter(session=>session.workplace_id===selection):calendar.rows;
+ const scopedCalendar=mergeTeacherCalendar(actualRows,projection?.occurrences??[]);
+ const calendarStatus=!calendar.ok&&!projection?"unavailable":!calendar.ok||!projection||projection.blocked.length?"partial":"ready";
  const scopedSlots=selection?slots.filter(slot=>slot.workplace_id===selection):slots;
  const scopedMakeup=selection?makeup.filter(credit=>credit.workplaceId===selection):makeup;
  const events=(eventsRes.data??[]).filter(event=>!selection||event.workplace_id===selection).map(event=>({

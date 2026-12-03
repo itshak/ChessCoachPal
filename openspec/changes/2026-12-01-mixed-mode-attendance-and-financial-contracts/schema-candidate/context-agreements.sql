@@ -201,7 +201,7 @@ BEGIN
  IF a.exact_session_id IS NOT NULL THEN
   SELECT * INTO s FROM public.teaching_sessions WHERE id=a.exact_session_id AND teacher_id=p_teacher;
   v_day:=public.ccp_coaching_service_date(s);
-  IF v.effective_from<>v_day OR v.effective_to IS DISTINCT FROM v_day OR
+  IF v_day IS NULL OR v.effective_from<>v_day OR v.effective_to IS DISTINCT FROM v_day OR
      v.model NOT IN ('coach_compensation','per_lesson','prepaid','waived','unpaid') OR
      (a.agreement_role='participant_charge' AND v.model<>'waived' AND v.payer_mode<>'exact') THEN
    RAISE EXCEPTION 'INVALID_EXACT_AGREEMENT' USING ERRCODE='23514';

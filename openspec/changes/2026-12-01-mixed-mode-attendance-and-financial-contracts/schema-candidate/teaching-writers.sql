@@ -97,6 +97,7 @@ BEGIN
  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
  IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
  service_day:=public.ccp_coaching_service_date(s);
+ IF service_day IS NULL THEN RETURN; END IF;
  INSERT INTO public.session_financial_terms_snapshots(teacher_id,session_id,role,version_id,service_on,review_revision,request_id,reason)
  VALUES(p_teacher,p_session,'coach_earning',public.ccp_coaching_effective_occurrence_agreement(p_teacher,p_session,NULL,'coach_earning'),
     service_day,1,p_request,'Initial lesson closure');
@@ -166,7 +167,7 @@ BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL OR
   p_changes IS NULL OR jsonb_typeof(p_changes)<>'object' OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
   OR (p_changes-ARRAY['title','lessonNote','status','actualStart','actualStartOrigin','actualDuration','actualDurationOrigin',
-    'actualLocation','actualLocationOrigin'])<>'{}'::jsonb THEN
+    'actualLocation','actualLocationOrigin','instructorOutcome','instructorOutcomeNote','financialServiceDateBasis'])<>'{}'::jsonb THEN
   RAISE EXCEPTION 'INVALID_LESSON_OBSERVATION_COMMAND' USING ERRCODE='22023';
  END IF;
  IF jsonb_array_length(p_attendance)>50 OR (p_changes='{}'::jsonb AND jsonb_array_length(p_attendance)=0) THEN
@@ -226,6 +227,30 @@ BEGIN
   s.actual_location:=new_location;
   s.actual_location_origin:=(p_changes->>'actualLocationOrigin')::public.coaching_observation_origin;
  END IF;
+ -- Instructor work is never inferred from attendance or the completed flag.
+ IF p_changes ? 'instructorOutcome' THEN
+  IF jsonb_typeof(p_changes->'instructorOutcome') IS DISTINCT FROM 'string'
+   OR p_changes->>'instructorOutcome' NOT IN ('unknown','worked','available','not_performed')
+   OR jsonb_typeof(p_changes->'instructorOutcomeNote') IS DISTINCT FROM 'string'
+   OR length(p_changes->>'instructorOutcomeNote')>1000
+   OR (p_changes->>'instructorOutcome'='unknown' AND p_changes->>'instructorOutcomeNote'<>'') THEN
+   RAISE EXCEPTION 'INVALID_INSTRUCTOR_OUTCOME' USING ERRCODE='22023'; END IF;
+  s.instructor_outcome:=p_changes->>'instructorOutcome';
+  s.instructor_outcome_origin:=CASE WHEN s.instructor_outcome='unknown' THEN 'unknown' ELSE 'teacher_observed' END;
+  s.instructor_outcome_note:=p_changes->>'instructorOutcomeNote';
+  s.instructor_outcome_recorded_at:=CASE WHEN s.instructor_outcome<>'unknown' THEN clock_timestamp() END;
+  s.instructor_outcome_recorded_by:=CASE WHEN s.instructor_outcome<>'unknown' THEN t END;
+ ELSIF p_changes ? 'instructorOutcomeNote' THEN
+  RAISE EXCEPTION 'INSTRUCTOR_OUTCOME_REQUIRED' USING ERRCODE='22023';
+ END IF;
+ IF p_changes ? 'financialServiceDateBasis' THEN
+  IF jsonb_typeof(p_changes->'financialServiceDateBasis') NOT IN ('null','string')
+   OR (p_changes->>'financialServiceDateBasis' IS NOT NULL AND p_changes->>'financialServiceDateBasis' NOT IN ('planned','actual')) THEN
+   RAISE EXCEPTION 'INVALID_FINANCIAL_DATE_BASIS' USING ERRCODE='22023'; END IF;
+  s.financial_service_date_basis:=p_changes->>'financialServiceDateBasis';
+ ELSIF (s.actual_starts_at,s.actual_start_origin) IS DISTINCT FROM (old_s.actual_starts_at,old_s.actual_start_origin) THEN
+  s.financial_service_date_basis:=NULL;
+ END IF;
  IF old_s.status='scheduled' AND s.status IN ('completed','cancelled') THEN
   SELECT count(*) INTO full_count FROM public.session_participants WHERE teacher_id=t AND session_id=s.id;
   IF full_count=0 OR full_count<>jsonb_array_length(p_attendance) THEN
@@ -238,7 +263,11 @@ BEGIN
  UPDATE public.teaching_sessions SET title=s.title,lesson_note=s.lesson_note,status=s.status,
   actual_starts_at=s.actual_starts_at,actual_start_origin=s.actual_start_origin,
   actual_duration_minutes=s.actual_duration_minutes,actual_duration_origin=s.actual_duration_origin,
-  actual_location=s.actual_location,actual_location_origin=s.actual_location_origin,updated_at=clock_timestamp()
+  actual_location=s.actual_location,actual_location_origin=s.actual_location_origin,
+  instructor_outcome=s.instructor_outcome,instructor_outcome_origin=s.instructor_outcome_origin,
+  instructor_outcome_note=s.instructor_outcome_note,instructor_outcome_recorded_at=s.instructor_outcome_recorded_at,
+  instructor_outcome_recorded_by=s.instructor_outcome_recorded_by,
+  financial_service_date_basis=s.financial_service_date_basis,updated_at=clock_timestamp()
  WHERE teacher_id=t AND id=p_session RETURNING * INTO s;
  FOR x IN SELECT value FROM jsonb_array_elements(p_attendance) LOOP
   IF jsonb_typeof(x)<>'object' OR (x-ARRAY['studentId','expectedUpdatedAt','status','note','noticeAt','cancelReason',

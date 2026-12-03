@@ -23,7 +23,7 @@ BEGIN
   IF v.model NOT IN ('monthly','term','custom_fixed') OR p_allow_residual THEN
    RAISE EXCEPTION 'PERIOD_COVERAGE_REQUIRES_NO_ADDITIONAL_CHARGE' USING ERRCODE='23514'; END IF;
   SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=p_period_obligation;
-  IF NOT FOUND OR f.kind<>'participant_period' OR f.agreement_version_id<>v.id OR f.billing_account_id IS DISTINCT FROM account
+  IF NOT FOUND OR f.kind<>'participant_period' OR NOT public.ccp_coaching_period_covers_version(f,v.id,day_on) OR f.billing_account_id IS DISTINCT FROM account
    OR f.currency<>v.currency OR f.workplace_id<>s.workplace_id OR day_on NOT BETWEEN f.period_start AND f.period_end
    OR NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id))
    OR public.ccp_coaching_net_obligation(p_teacher,f.id)<=0 THEN

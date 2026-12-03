@@ -41,7 +41,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "context.preview":"ccp_coaching_preview_context","defaults.list":"ccp_coaching_list_defaults","defaults.save":"ccp_coaching_save_defaults",
    "session.create":"ccp_coaching_create_session","session.captureCompletedGroup":"ccp_coaching_capture_completed_group","lesson.observe":"ccp_coaching_commit_lesson_observations",
    "roster.correct":"ccp_coaching_correct_roster","attendance.clear":"ccp_coaching_clear_attendance",
-   "calendar.preview":"ccp_coaching_preview_calendar","session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
+   "group.memberships":"ccp_coaching_list_group_memberships","calendar.preview":"ccp_coaching_preview_calendar","session.reschedule":"ccp_coaching_reschedule_scheduled_session","series.create":"ccp_coaching_create_series",
    "series.materialize":"ccp_coaching_materialize_occurrence","series.changeOccurrence":"ccp_coaching_change_occurrence",
    "series.previewMove":"ccp_coaching_preview_occurrence_move","series.commitMove":"ccp_coaching_commit_occurrence_move",
    "series.revokeCancellation":"ccp_coaching_revoke_cancelled_occurrence","series.previewScopedEdit":"ccp_coaching_preview_scoped_series","series.commitScopedEdit":"ccp_coaching_commit_scoped_series",
@@ -61,7 +61,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(57);
+  expect(Object.keys(map)).toHaveLength(58);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -177,7 +177,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(await mcp("session.create",creation)).toMatchObject({replayed:true,session:{id:created.session.id}});
   const sessionId=created.session.id as string;
   const actualLocation={...location,label:"Observed video venue"};
-  const observed={sessionId,expectedUpdatedAt:created.session.updated_at,changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed",actualLocation,actualLocationOrigin:"teacher_observed"},
+  const observed={sessionId,expectedUpdatedAt:created.session.updated_at,changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed",instructorOutcome:"worked",instructorOutcomeNote:"Synthetic explicit service observation",actualLocation,actualLocationOrigin:"teacher_observed"},
    attendance:[{studentId,expectedUpdatedAt:null,status:"late",note:"Synthetic observed late arrival",actualMode:"video",attendedMinutes:40,leftEarly:true,deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed"}],...key()};
   const observationReceipt=await mcp("lesson.observe",observed);
   expect(observationReceipt).toMatchObject({replayed:false,session:{status:"completed",actual_duration_minutes:50,actual_location:actualLocation,actual_location_origin:"teacher_observed"}});
@@ -248,6 +248,13 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await foreign(map["calendar.preview"],calendar)).error?.code).toBe("42501");
   const before=await admin.from("teaching_sessions").select("id").eq("teacher_id",teacher.id).eq("source_series_id",series.series.id);
   expect(before.data).toEqual([]);
+  // Real teacher page reads, not only direct preview RPCs, must remain read-only.
+  await page.goto("/schedule?week="+on+"&view=week");
+  await expect(page.locator('[data-calendar-projection="series-'+series.series.id+'-'+on+'"]')).toBeVisible();
+  await page.goto("/dashboard");
+  const afterReads=await admin.from("teaching_sessions").select("id").eq("teacher_id",teacher.id).eq("source_series_id",series.series.id);
+  expect(afterReads.error).toBeNull();
+  expect(afterReads.data).toEqual([]);
   const materialization={seriesId:series.series.id,on,expectedSlotRevision:series.series.updated_at,idempotencyKey:randomUUID()};
   const materialized=await mcp("series.materialize",materialization);
   expect(materialized).toMatchObject({replayed:false,existing:false});

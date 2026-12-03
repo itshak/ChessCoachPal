@@ -30,6 +30,7 @@ BEGIN
  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=p_session;
  IF NOT FOUND OR s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
  d:=public.ccp_coaching_service_date(s);
+ IF d IS NULL THEN RAISE EXCEPTION 'FINANCIAL_SERVICE_DATE_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
  SELECT * INTO prior FROM public.session_financial_terms_snapshots WHERE teacher_id=t AND session_id=s.id
   AND student_id IS NOT DISTINCT FROM p_student AND role=p_role ORDER BY review_revision DESC LIMIT 1;
  next_id:=public.ccp_coaching_effective_occurrence_agreement(t,s.id,p_student,p_role);

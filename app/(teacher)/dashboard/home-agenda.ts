@@ -3,6 +3,7 @@ import {addDays,toLocalDateString} from "@/lib/schedule";
 export type AgendaRow={
  id:string;title:string;starts_at:string;duration_minutes:number;workplace_id:string;
  sessionTimeZone?:string;status?:string;group_id?:string|null;
+ projection?:{seriesId:string;on:string;slotRevision:string};
 };
 export type DiscoveryRow=AgendaRow&{status:string};
 export type AgendaDay={date:string;rows:AgendaRow[];status:"ready"|"unavailable";nextAfter?:string|null};

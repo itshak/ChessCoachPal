@@ -2,7 +2,7 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "6b354e0d8879ffe5fd1777bff55497e82659d63d53a885c7c32f615fcacf873c",
+  "draft_sha256": "bcee9091a01aa892cf08c846200574dc3ecd1aaf606eeb2fcb1cad898a8fd686",
   "table_counts": {
     "add": 20,
     "drop": 1,
@@ -10,7 +10,7 @@
     "replace": 27
   },
   "field_counts": {
-    "add": 338,
+    "add": 346,
     "drop": 55,
     "keep": 1030,
     "replace": 55
@@ -5960,6 +5960,34 @@
             "altered_not_null": false
           }
         },
+        "bill_instructor_availability": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "boolean",
+            "original_declaration": "bill_instructor_availability boolean NOT NULL DEFAULT FALSE",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT FALSE"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "bill_instructor_work": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "boolean",
+            "original_declaration": "bill_instructor_work boolean NOT NULL DEFAULT TRUE",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT TRUE"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
         "bill_late_student_cancel": {
           "action": "add",
           "before": null,
@@ -6252,7 +6280,7 @@
         "unnamed:3ad131f95e10c8e3b356774d700e02cc0aab89c3c5ba468245b3eab75d037393": "CHECK ((agreement_role = 'coach_earning' AND payer_mode IN ('coach_counterparty', 'none')) OR (agreement_role = 'participant_charge' AND payer_mode IN ('assignment', 'exact', 'collective', 'none')))",
         "unnamed:9d3ab5586139f019bd1e06725d016ef8e3cd9b4eb23a176bb381bcb102ba7216": "CHECK ((model = 'prepaid') = (credit_selection_policy IS NOT NULL))",
         "unnamed:99a5b273ef4bd2f32eb7a7ad03f6e03518e97205c07bc0b3e6339c34bbc1bc80": "CHECK ((period_start IS NULL) = (period_end IS NULL))",
-        "unnamed:11a2a0c4d15039dd7140b79af6a62cbc01f83348a5530e8ac962e63a943e4d2c": "CHECK (period_start IS NULL OR (period_end >= period_start AND period_start >= effective_from AND (effective_to IS NULL OR period_end <= effective_to)))",
+        "unnamed:11956272db12a9c5d1a9eb0e4d1336d9257b294f33956450e25aed2c765aaca7": "CHECK (period_start IS NULL OR (period_end >= period_start AND isfinite(period_start) AND isfinite(period_end)))",
         "unnamed:5509d3e0d1625577d70cc5d933f988a9f20a701f544d7471a381d8821580f319": "CHECK (model NOT IN ('term', 'custom_fixed') OR period_start IS NOT NULL)",
         "unnamed:f6bc373ce515214a9d871de2a7c8a51f0adaa77675bda52ad2ae21e30d79699f": "CHECK (model IN ('term', 'custom_fixed', 'coach_compensation') OR period_start IS NULL)",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
@@ -6818,10 +6846,10 @@
           "before": null,
           "after": {
             "type": "bigint",
-            "original_declaration": "verified_amount_minor bigint NOT NULL CHECK (verified_amount_minor BETWEEN 1 AND 1000000000)",
+            "original_declaration": "verified_amount_minor bigint NOT NULL CHECK (verified_amount_minor BETWEEN 0 AND 1000000000)",
             "column_constraints": [
               "NOT NULL",
-              "CHECK (verified_amount_minor BETWEEN 1 AND 1000000000)"
+              "CHECK (verified_amount_minor BETWEEN 0 AND 1000000000)"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -29413,6 +29441,19 @@
             "altered_not_null": false
           }
         },
+        "financial_service_date_basis": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "financial_service_date_basis text CHECK (financial_service_date_basis IN ('planned', 'actual'))",
+            "column_constraints": [
+              "CHECK (financial_service_date_basis IN ('planned', 'actual'))"
+            ],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "group_id": {
           "action": "keep",
           "before": {
@@ -29451,6 +29492,73 @@
               "DEFAULT gen_random_uuid()"
             ],
             "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "instructor_outcome": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "instructor_outcome text NOT NULL DEFAULT 'unknown' CHECK (instructor_outcome IN ('unknown', 'worked', 'available', 'not_performed'))",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 'unknown'",
+              "CHECK (instructor_outcome IN ('unknown', 'worked', 'available', 'not_performed'))"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "instructor_outcome_note": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "instructor_outcome_note text NOT NULL DEFAULT '' CHECK (length(instructor_outcome_note) <= 1000)",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT ''",
+              "CHECK (length(instructor_outcome_note) <= 1000)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "instructor_outcome_origin": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "text",
+            "original_declaration": "instructor_outcome_origin text NOT NULL DEFAULT 'unknown' CHECK (instructor_outcome_origin IN ('unknown', 'teacher_observed', 'restored_unverified'))",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT 'unknown'",
+              "CHECK (instructor_outcome_origin IN ('unknown', 'teacher_observed', 'restored_unverified'))"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "instructor_outcome_recorded_at": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "timestamptz",
+            "original_declaration": "instructor_outcome_recorded_at timestamptz",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
+        "instructor_outcome_recorded_by": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "instructor_outcome_recorded_by uuid",
+            "column_constraints": [],
+            "explicit_not_null": false,
             "altered_not_null": false
           }
         },
@@ -29944,10 +30052,16 @@
         "unnamed:6f0269803fe1445ae5108e561c772bf7437af3b8e21cfa5a5ca1584b611c2643": "CHECK ((actual_starts_at IS NULL) = (actual_start_origin = 'unknown'))",
         "unnamed:a257255f0ba884ee9c954589e43c444613238098622f62b0b5af80449f3d2c21": "CHECK ((actual_duration_minutes IS NULL) = (actual_duration_origin = 'unknown'))",
         "unnamed:945c46a1b34acc2276304a34940d32746ed55da119913f173f253eeb232ee1fc": "CHECK ((actual_location IS NOT DISTINCT FROM NULL) = (actual_location_origin = 'unknown'))",
+        "unnamed:57248b233d72f7cda5e87f778c78f9ae74a4b34218fd4e5b3e8f7d39f003cf57": "CHECK ((instructor_outcome = 'unknown') = (instructor_outcome_origin = 'unknown'))",
+        "unnamed:703cdbc778007aaf997177f3ddf3687ffb9e01f0abdb4e8d43aa80fd7f40aa81": "CHECK ((instructor_outcome = 'unknown' AND instructor_outcome_recorded_at IS NULL AND instructor_outcome_recorded_by IS NULL AND instructor_outcome_note = '') OR (instructor_outcome <> 'unknown' AND instructor_outcome_recorded_at IS NOT NULL AND instructor_outcome_recorded_by IS NOT NULL AND instructor_outcome_recorded_by = teacher_id))",
+        "unnamed:b773a324c0d66a456608733d00ab439bc506aefb4cda691dec43ce723ff118b0": "CHECK (instructor_outcome = 'unknown' OR status IN ('completed', 'cancelled'))",
+        "unnamed:0c926636a98278335d5f77dc1d9d304a3396e2c0d0af85db4e995c4c07136721": "CHECK (instructor_outcome <> 'worked' OR status = 'completed')",
+        "unnamed:9def9001c0c66b12e6870cdd53f9e274e2fae64b604414fa259385b17f71a3a6": "CHECK (instructor_outcome <> 'not_performed' OR actual_duration_minutes IS NULL)",
+        "unnamed:e43f02e511465ec277bebd980cf4213a8e913123a7eac7c40a41acb29332323c": "CHECK (financial_service_date_basis <> 'actual' OR actual_start_origin IN ('teacher_observed', 'teacher_confirmed_planned'))",
         "unnamed:2521a7090730aafd61bbe741c727f184e261c46c43ea6164d60adff81001fdc6": "CHECK (actual_start_origin <> 'teacher_confirmed_planned' OR actual_starts_at = starts_at)",
         "unnamed:9356a2c62fe4da34b52cbd970eb43aea3d9efa0d88ccab1ad025c02bb607785e": "CHECK (actual_duration_origin <> 'teacher_confirmed_planned' OR actual_duration_minutes = duration_minutes)",
         "unnamed:f285700665bcd37bc95688c599ed9c93dc4cc0233f15ff4266453c223a1a9749": "CHECK (actual_location_origin <> 'teacher_confirmed_planned' OR actual_location IS NOT DISTINCT FROM planned_location)",
-        "unnamed:3a630495e493ba9045a1aa055a7f82fc183e11a31b4e87dcb812fc03899c9427": "CHECK (status = 'completed' OR (actual_starts_at IS NULL AND actual_duration_minutes IS NULL AND actual_location IS NOT DISTINCT FROM NULL))",
+        "unnamed:734588672503a4b3ddd37c9336ccb616ca7b9c74c61a0c37c17e50e35f4d71fb": "CHECK (status = 'completed' OR (status = 'cancelled' AND instructor_outcome = 'available') OR (actual_starts_at IS NULL AND actual_duration_minutes IS NULL AND actual_location IS NOT DISTINCT FROM NULL))",
         "unnamed:0d8ff6f9d4ffa27cc9c705bcc1ee73aaa9b22c15e517a63439833c0cbb2e3f8c": "CHECK (slot_id IS NULL OR source_series_id IS NOT NULL)",
         "unnamed:9469a3072c9ca4f0234806134887ca2edee5e6769b306db61a0e8dae74f63ec0": "CHECK ((source_series_id IS NULL) = (slot_occurrence_date IS NULL))",
         "unnamed:a9714a8d523b87152acd5fbc0e18accaf1a7d0086878cc5684676f677a8d7980": "CHECK (source_series_id IS NULL OR (roster_mode = 'standard' AND makeup_for_session_id IS NULL))",

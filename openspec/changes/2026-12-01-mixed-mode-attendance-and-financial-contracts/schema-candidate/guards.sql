@@ -73,11 +73,11 @@ BEGIN
   -- subsequent mutation must not silently change a posted calculation.
   IF (NEW.starts_at,NEW.duration_minutes,NEW.actual_starts_at,NEW.actual_start_origin,
       NEW.actual_duration_minutes,NEW.actual_duration_origin,NEW.status,NEW.workplace_id,
-      NEW.group_id,NEW.student_id)
+      NEW.group_id,NEW.student_id,NEW.instructor_outcome,NEW.instructor_outcome_origin,NEW.instructor_outcome_note,NEW.financial_service_date_basis)
      IS DISTINCT FROM
      (OLD.starts_at,OLD.duration_minutes,OLD.actual_starts_at,OLD.actual_start_origin,
       OLD.actual_duration_minutes,OLD.actual_duration_origin,OLD.status,OLD.workplace_id,
-      OLD.group_id,OLD.student_id)
+      OLD.group_id,OLD.student_id,OLD.instructor_outcome,OLD.instructor_outcome_origin,OLD.instructor_outcome_note,OLD.financial_service_date_basis)
     AND (EXISTS(SELECT 1 FROM public.financial_obligations f
         WHERE f.teacher_id=OLD.teacher_id AND f.session_id=OLD.id
           AND f.amount_cents>coalesce((SELECT sum(r.amount_cents) FROM public.financial_reversals r
