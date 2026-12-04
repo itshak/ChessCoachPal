@@ -249,13 +249,21 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const readback=webSessions.find((row:{id:string})=>row.id===sessionId);
   expect(readback).toMatchObject({id:sessionId,revision:observationReceipt.session.updated_at,
    actual_start_origin:"teacher_observed",actual_duration_origin:"teacher_observed",actual_location_origin:"teacher_observed",
-   actual_duration_minutes:50,actual_location:actualLocation,planned_location_source:"workplace",
+   actual_duration_minutes:50,actual_location:actualLocation,instructor_outcome:"worked",instructor_outcome_note:observed.changes.instructorOutcomeNote,
+   instructor_outcome_origin:"teacher_observed",planned_location_source:"workplace",
    planned_duration_source:"workplace"});
   const details=await call("ccp_sessions_details",{sessionId});
   expect(details.error).toBeUndefined();
   expect(details.data).toMatchObject({id:sessionId,revision:readback.revision,actual_location:actualLocation,
-   actual_location_origin:"teacher_observed",actual_duration_origin:"teacher_observed"});
+   actual_location_origin:"teacher_observed",actual_duration_origin:"teacher_observed",
+   instructor_outcome:"worked",instructor_outcome_note:observed.changes.instructorOutcomeNote,instructor_outcome_origin:"teacher_observed"});
   expect((await foreign("ccp_sessions_details",{sessionId})).error?.code).toBe("NOT_FOUND");
+  const readExport=await page.request.get("/api/settings/export");
+  expect(readExport.status(),await readExport.text()).toBe(200);
+  const lessonExport=await readExport.json();
+  expect(lessonExport.tables.teaching_sessions.find((row:{id:string})=>row.id===sessionId)).toMatchObject({
+   instructor_outcome:"worked",instructor_outcome_note:observed.changes.instructorOutcomeNote});
+
 
   const source={sessionId,studentId:null,role:"coach_earning",selectedExtras:[]};
   const preview=await web("occurrence.preview",source);

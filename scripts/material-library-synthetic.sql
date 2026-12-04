@@ -37,10 +37,20 @@ INSERT INTO auth.users(id,email,raw_app_meta_data,raw_user_meta_data,aud,role)
  VALUES('f9000000-0000-4000-8000-000000000001','material-library-foreign@example.invalid','{}','{}','authenticated','authenticated');
 INSERT INTO public.teachers(id,email,display_name)
  VALUES('f9000000-0000-4000-8000-000000000001','material-library-foreign@example.invalid','Synthetic foreign coach');
+SELECT to_regprocedure('public.ccp_successor_teacher_backup_restore(uuid,jsonb,text)') IS NOT NULL AS successor_library_restore \gset
+\if :successor_library_restore
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+SELECT set_config('ccp.test_library_material_id',public.ccp_material_catalog_create(
+ 'external_link','Synthetic Lucena','','https://example.invalid/lucena','{}'::jsonb,gen_random_uuid())->>'id',true);
+\else
 INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,request_id,request_hash)
  VALUES('f9000000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000001','external_link','Synthetic Lucena','https://example.invalid/lucena',gen_random_uuid(),repeat('a',64));
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+SELECT set_config('ccp.test_library_material_id','f9000000-0000-4000-8000-000000000002',true);
+\endif
 DO $proof$
 DECLARE a uuid;b uuid;c uuid;r jsonb;k uuid:=gen_random_uuid();
  template_request uuid:=gen_random_uuid(); template_plan jsonb; template_nodes jsonb:='[{"key":"root","parentKey":null,"name":"Tactical themes","description":"","order":0},{"key":"child","parentKey":"root","name":"Forks","description":"","order":0}]'::jsonb;
@@ -61,16 +71,16 @@ BEGIN
  b:=(r->'collectionIds'->>0)::uuid;
  r:=public.ccp_material_library_collection_create(gen_random_uuid(),2,NULL,'Advanced course');
  c:=(r->'collectionIds'->>0)::uuid;
- PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),3,'f9000000-0000-4000-8000-000000000002',b);
- PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),4,'f9000000-0000-4000-8000-000000000002',c);
+ PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),3,current_setting('ccp.test_library_material_id')::uuid,b);
+ PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),4,current_setting('ccp.test_library_material_id')::uuid,c);
  IF (SELECT count(*) FROM public.material_library_memberships)<>2 THEN RAISE EXCEPTION 'MULTIPLE_PLACEMENTS'; END IF;
  BEGIN
-  PERFORM public.ccp_material_library_membership_remove(gen_random_uuid(),5,'f9000000-0000-4000-8000-000000000002',b,false);
+  PERFORM public.ccp_material_library_membership_remove(gen_random_uuid(),5,current_setting('ccp.test_library_material_id')::uuid,b,false);
   RAISE EXCEPTION 'UNCONFIRMED_REMOVE';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
- PERFORM public.ccp_material_library_membership_remove(gen_random_uuid(),5,'f9000000-0000-4000-8000-000000000002',b,true);
+ PERFORM public.ccp_material_library_membership_remove(gen_random_uuid(),5,current_setting('ccp.test_library_material_id')::uuid,b,true);
  IF (SELECT count(*) FROM public.material_library_memberships)<>1 OR NOT EXISTS(
-  SELECT 1 FROM public.learning_materials WHERE id='f9000000-0000-4000-8000-000000000002') THEN RAISE EXCEPTION 'MATERIAL_DESTROYED'; END IF;
+  SELECT 1 FROM public.learning_materials WHERE id=current_setting('ccp.test_library_material_id')::uuid) THEN RAISE EXCEPTION 'MATERIAL_DESTROYED'; END IF;
  BEGIN
   PERFORM public.ccp_material_library_collection_create(gen_random_uuid(),0,NULL,'Stale');
   RAISE EXCEPTION 'STALE_ACCEPTED';
@@ -202,6 +212,90 @@ BEGIN
 END
 $proof$;
 
+-- Exercise the actual recovery contract installed on this disposable database.
+RESET ROLE;
+SELECT to_regprocedure('public.ccp_successor_teacher_backup_restore(uuid,jsonb,text)') IS NOT NULL AS successor_library_restore \gset
+\if :successor_library_restore
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $native_library_backup$
+DECLARE b jsonb; req uuid:=gen_random_uuid();
+BEGIN
+ b:=public.ccp_successor_teacher_backup_export(auth.uid());
+ IF jsonb_array_length(b->'tables'->'material_library_collections')<>5
+ OR jsonb_array_length(b->'tables'->'material_library_memberships')<>1
+ OR b->'tables'->'material_library_state'->0->>'revision'<>'11'
+ THEN RAISE EXCEPTION 'NATIVE_LIBRARY_BACKUP_COUNT'; END IF;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_restore(auth.uid(),b,repeat('1',64));
+  RAISE EXCEPTION 'CLIENT_LIBRARY_RESTORE_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_export('f9000000-0000-4000-8000-000000000001');
+  RAISE EXCEPTION 'FOREIGN_LIBRARY_EXPORT_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM public.ccp_teacher_account_erasure_request(req,true,'DELETE MY ACCOUNT');
+ PERFORM set_config('ccp.test_library_backup',b::text,true);
+ PERFORM set_config('ccp.test_library_erase_request',req::text,true);
+END
+$native_library_backup$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+SELECT set_config('ccp.test_library_digest',public.ccp_coaching_command_hash(current_setting('ccp.test_library_backup')::jsonb),true);
+SELECT set_config('ccp.test_library_bad_digest',public.ccp_coaching_command_hash(jsonb_set(current_setting('ccp.test_library_backup')::jsonb,'{tables,material_library_memberships,0,material_id}',to_jsonb('f9000000-0000-4000-8000-000000000099'::uuid))),true);
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $native_library_restore$
+DECLARE t uuid:='00000000-0000-0000-0000-000000000001';
+ b jsonb:=current_setting('ccp.test_library_backup')::jsonb;
+ digest text:=current_setting('ccp.test_library_digest');
+ bad jsonb:=jsonb_set(b,'{tables,material_library_memberships,0,material_id}',to_jsonb('f9000000-0000-4000-8000-000000000099'::uuid));
+ req uuid:=current_setting('ccp.test_library_erase_request')::uuid; r jsonb;
+BEGIN
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_restore(t,b,digest);
+  RAISE EXCEPTION 'POPULATED_LIBRARY_RESTORE_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%RESTORE_TARGET_NOT_EMPTY%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_restore('f9000000-0000-4000-8000-000000000001',b,digest);
+  RAISE EXCEPTION 'FOREIGN_LIBRARY_RESTORE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ r:=public.ccp_teacher_account_erase(t,req);
+ IF (r->>'ownerDataErased')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'NATIVE_LIBRARY_ERASURE_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_restore(t,b,repeat('0',64));
+  RAISE EXCEPTION 'WRONG_LIBRARY_DIGEST_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_restore(t,bad,current_setting('ccp.test_library_bad_digest'));
+  SET CONSTRAINTS ALL IMMEDIATE;
+  RAISE EXCEPTION 'INVALID_LIBRARY_REFERENCE_RESTORED';
+ EXCEPTION WHEN foreign_key_violation THEN NULL; END;
+ r:=public.ccp_successor_teacher_backup_restore(t,b,digest);
+ IF (r->>'replayed')::boolean IS DISTINCT FROM false OR
+  (public.ccp_successor_teacher_backup_restore(t,b,digest)->>'replayed')::boolean IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'NATIVE_LIBRARY_REPLAY_FAILED'; END IF;
+END
+$native_library_restore$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $native_library_readback$
+DECLARE b jsonb:=current_setting('ccp.test_library_backup')::jsonb; after jsonb;
+BEGIN
+ after:=public.ccp_successor_teacher_backup_export(auth.uid());
+ IF after->'tables' IS DISTINCT FROM b->'tables' OR after->'teacher_profile' IS DISTINCT FROM b->'teacher_profile'
+ THEN RAISE EXCEPTION 'NATIVE_LIBRARY_RESTORE_READBACK'; END IF;
+END
+$native_library_readback$;
+-- Model the next normal request: constraints that are initially deferred
+-- can assemble a new material revision, then validate its final state.
+SET CONSTRAINTS ALL DEFERRED;
+\else
 -- Portable same-owner restore through the canonical backup transaction.
 RESET ROLE;
 CREATE TEMP TABLE material_library_portable_fixture(payload jsonb) ON COMMIT DROP;
@@ -260,12 +354,14 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END
 $library_portable$;
+\endif
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 DO $library_bulk$
 DECLARE a uuid; c uuid; root_local uuid:=gen_random_uuid(); child_local uuid:=gen_random_uuid();
- root_id uuid; child_id uuid; material uuid:='f9000000-0000-4000-8000-000000000002';
- changes jsonb; plan jsonb; receipt jsonb; req uuid:=gen_random_uuid(); noop jsonb;
+ root_id uuid; child_id uuid; material uuid:=current_setting('ccp.test_library_material_id')::uuid;
+ changes jsonb; plan jsonb; receipt jsonb; req uuid:=gen_random_uuid(); noop jsonb; initial_revision bigint;
 BEGIN
+ SELECT revision INTO STRICT initial_revision FROM public.material_library_state WHERE teacher_id=auth.uid();
  SELECT id INTO STRICT a FROM public.material_library_collections WHERE name='Endgames';
  SELECT id INTO STRICT c FROM public.material_library_collections WHERE name='Tournament preparation';
  changes:=jsonb_build_array(
@@ -275,31 +371,31 @@ BEGIN
   jsonb_build_object('type','move','id',a,'parentId',child_local,'beforeId',NULL),
   jsonb_build_object('type','add','materialId',material,'collectionId',child_local),
   jsonb_build_object('type','remove','materialId',material,'collectionId',c));
- plan:=public.ccp_material_library_restructure_preview(1,changes);
- IF plan IS DISTINCT FROM public.ccp_material_library_restructure_preview(1,changes) OR
+ plan:=public.ccp_material_library_restructure_preview(initial_revision,changes);
+ IF plan IS DISTINCT FROM public.ccp_material_library_restructure_preview(initial_revision,changes) OR
   (SELECT count(*) FROM public.material_library_collections)<>5 OR
   plan->>'added'<>'1' OR plan->>'removed'<>'1'
  THEN RAISE EXCEPTION 'BULK_PREVIEW_WRONG'; END IF;
  BEGIN
-  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,repeat('0',64),true);
+  PERFORM public.ccp_material_library_restructure_commit(req,initial_revision,changes,repeat('0',64),true);
   RAISE EXCEPTION 'BULK_WRONG_DIGEST_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
  BEGIN
-  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,plan->>'reviewProof',false);
+  PERFORM public.ccp_material_library_restructure_commit(req,initial_revision,changes,plan->>'reviewProof',false);
   RAISE EXCEPTION 'BULK_UNCONFIRMED_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  BEGIN
-  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,plan->>'impactDigest',true);
+  PERFORM public.ccp_material_library_restructure_commit(req,initial_revision,changes,plan->>'impactDigest',true);
   RAISE EXCEPTION 'UNSIGNED_RESTRUCTURE_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
  BEGIN
-  PERFORM public.ccp_material_library_restructure_commit(req,1,changes,public.ccp_test_library_aged_proof('restructure',1,plan,jsonb_build_array(changes),600001),true);
+  PERFORM public.ccp_material_library_restructure_commit(req,initial_revision,changes,public.ccp_test_library_aged_proof('restructure',initial_revision,plan,jsonb_build_array(changes),600001),true);
   RAISE EXCEPTION 'EXPIRED_RESTRUCTURE_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
- receipt:=public.ccp_material_library_restructure_commit(req,1,changes,plan->>'reviewProof',true);
+ receipt:=public.ccp_material_library_restructure_commit(req,initial_revision,changes,plan->>'reviewProof',true);
  SELECT id INTO STRICT root_id FROM public.material_library_collections WHERE name='New course';
  SELECT id INTO STRICT child_id FROM public.material_library_collections WHERE name='Calculated lines';
- IF receipt->>'libraryRevision'<>'2' OR receipt->>'addedMemberships'<>'1' OR receipt->>'removedMemberships'<>'1' OR
+ IF (receipt->>'libraryRevision')::bigint<>initial_revision+1 OR receipt->>'addedMemberships'<>'1' OR receipt->>'removedMemberships'<>'1' OR
   (SELECT count(*) FROM public.material_library_collections)<>7 OR
   NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=child_id AND parent_id=root_id) OR
   NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=a AND parent_id=child_id) OR
@@ -307,18 +403,18 @@ BEGIN
   NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=child_id AND material_id=material) OR
   EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=c AND material_id=material)
  THEN RAISE EXCEPTION 'BULK_NOT_ATOMIC'; END IF;
- IF public.ccp_material_library_restructure_commit(req,1,changes,plan->>'reviewProof',true)->>'replayed'<>'true'
+ IF public.ccp_material_library_restructure_commit(req,initial_revision,changes,plan->>'reviewProof',true)->>'replayed'<>'true'
  THEN RAISE EXCEPTION 'BULK_REPLAY_FAILED'; END IF;
  noop:=jsonb_build_array(jsonb_build_object('type','add','materialId',material,'collectionId',child_id));
- plan:=public.ccp_material_library_restructure_preview(2,noop);
- IF public.ccp_material_library_restructure_commit(gen_random_uuid(),2,noop,plan->>'reviewProof',true)->>'libraryRevision'<>'2'
+ plan:=public.ccp_material_library_restructure_preview(initial_revision+1,noop);
+ IF (public.ccp_material_library_restructure_commit(gen_random_uuid(),initial_revision+1,noop,plan->>'reviewProof',true)->>'libraryRevision')::bigint<>initial_revision+1
  THEN RAISE EXCEPTION 'BULK_NOOP_REVISION'; END IF;
  BEGIN
-  PERFORM public.ccp_material_library_restructure_preview(2,noop||noop);
+  PERFORM public.ccp_material_library_restructure_preview(initial_revision+1,noop||noop);
   RAISE EXCEPTION 'BULK_DUPLICATE_PAIR_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  BEGIN
-  PERFORM public.ccp_material_library_restructure_preview(2,jsonb_build_array(
+  PERFORM public.ccp_material_library_restructure_preview(initial_revision+1,jsonb_build_array(
    jsonb_build_object('type','move','id',root_id,'parentId',a,'beforeId',NULL)));
   RAISE EXCEPTION 'BULK_CYCLE_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
@@ -326,30 +422,31 @@ END
 $library_bulk$;
 DO $library_import$
 DECLARE root_source uuid; child_source uuid:=gen_random_uuid(); material_source uuid:=gen_random_uuid();
- material_target uuid:='f9000000-0000-4000-8000-000000000002'; root_target uuid; child_target uuid;
- rows_in jsonb; material_map jsonb; collection_map jsonb; plan jsonb; receipt jsonb; req uuid:=gen_random_uuid();
+ material_target uuid:=current_setting('ccp.test_library_material_id')::uuid; root_target uuid; child_target uuid;
+ rows_in jsonb; material_map jsonb; collection_map jsonb; plan jsonb; receipt jsonb; req uuid:=gen_random_uuid(); initial_revision bigint;
 BEGIN
+ SELECT revision INTO STRICT initial_revision FROM public.material_library_state WHERE teacher_id=auth.uid();
  -- Source ID intentionally equals an existing owned ID: do not adopt it.
  SELECT id INTO STRICT root_source FROM public.material_library_collections WHERE name='New course';
  rows_in:=jsonb_build_array(jsonb_build_object('type','collection','sourceId',root_source,'parentSourceId',NULL,
   'name','Imported course','description','Imported root','sortOrder',0,'archivedAt',NULL,'archiveBatchId',NULL));
- plan:=public.ccp_material_library_import_preview(2,rows_in,'[]'::jsonb,'[]'::jsonb);
- IF plan IS DISTINCT FROM public.ccp_material_library_import_preview(2,rows_in,'[]'::jsonb,'[]'::jsonb)
+ plan:=public.ccp_material_library_import_preview(initial_revision,rows_in,'[]'::jsonb,'[]'::jsonb);
+ IF plan IS DISTINCT FROM public.ccp_material_library_import_preview(initial_revision,rows_in,'[]'::jsonb,'[]'::jsonb)
  OR (SELECT count(*) FROM public.material_library_collections)<>7 THEN RAISE EXCEPTION 'IMPORT_PREVIEW_MUTATED'; END IF;
  root_target:=(plan->'collectionMappings'->0->>'targetId')::uuid;
  IF root_target=root_source THEN RAISE EXCEPTION 'IMPORT_REUSED_SOURCE_ID'; END IF;
  BEGIN
-  PERFORM public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'impactDigest',true);
+  PERFORM public.ccp_material_library_import_commit(req,initial_revision,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'impactDigest',true);
   RAISE EXCEPTION 'UNSIGNED_IMPORT_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN IF SQLERRM<>'STALE_PREVIEW' THEN RAISE; END IF; END;
  BEGIN
-  PERFORM public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,public.ccp_test_library_aged_proof('import',2,plan,jsonb_build_array(rows_in,'[]'::jsonb,'[]'::jsonb),600001),true);
+  PERFORM public.ccp_material_library_import_commit(req,initial_revision,rows_in,'[]'::jsonb,'[]'::jsonb,public.ccp_test_library_aged_proof('import',initial_revision,plan,jsonb_build_array(rows_in,'[]'::jsonb,'[]'::jsonb),600001),true);
   RAISE EXCEPTION 'EXPIRED_IMPORT_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF; END;
- receipt:=public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'reviewProof',true);
- IF receipt->>'libraryRevision'<>'3' OR receipt->'collectionMappings' IS DISTINCT FROM plan->'collectionMappings'
+ receipt:=public.ccp_material_library_import_commit(req,initial_revision,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'reviewProof',true);
+ IF (receipt->>'libraryRevision')::bigint<>initial_revision+1 OR receipt->'collectionMappings' IS DISTINCT FROM plan->'collectionMappings'
  THEN RAISE EXCEPTION 'IMPORT_MAPPING_RECEIPT'; END IF;
- IF public.ccp_material_library_import_commit(req,2,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'reviewProof',true)->>'replayed'<>'true'
+ IF public.ccp_material_library_import_commit(req,initial_revision,rows_in,'[]'::jsonb,'[]'::jsonb,plan->>'reviewProof',true)->>'replayed'<>'true'
  THEN RAISE EXCEPTION 'IMPORT_REPLAY'; END IF;
  collection_map:=receipt->'collectionMappings';
  material_map:=jsonb_build_array(jsonb_build_object('sourceId',material_source,'targetId',material_target));
@@ -358,34 +455,34 @@ BEGIN
   jsonb_build_object('type','collection','sourceId',child_source,'parentSourceId',root_source,'name','Imported child',
    'description','','sortOrder',0,'archivedAt',NULL,'archiveBatchId',NULL));
  BEGIN
-  PERFORM public.ccp_material_library_import_preview(3,rows_in,'[]'::jsonb,collection_map);
+  PERFORM public.ccp_material_library_import_preview(initial_revision+1,rows_in,'[]'::jsonb,collection_map);
   RAISE EXCEPTION 'IMPORT_UNMAPPED_MATERIAL_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  BEGIN
-  PERFORM public.ccp_material_library_import_preview(3,rows_in,material_map,'[]'::jsonb);
+  PERFORM public.ccp_material_library_import_preview(initial_revision+1,rows_in,material_map,'[]'::jsonb);
   RAISE EXCEPTION 'IMPORT_UNMAPPED_PARENT_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
- plan:=public.ccp_material_library_import_preview(3,rows_in,material_map,collection_map);
+ plan:=public.ccp_material_library_import_preview(initial_revision+1,rows_in,material_map,collection_map);
  child_target:=(plan->'collectionMappings'->0->>'targetId')::uuid;
  BEGIN
-  PERFORM public.ccp_material_library_import_commit(gen_random_uuid(),3,rows_in,material_map,collection_map,repeat('0',64),true);
+  PERFORM public.ccp_material_library_import_commit(gen_random_uuid(),initial_revision+1,rows_in,material_map,collection_map,repeat('0',64),true);
   RAISE EXCEPTION 'IMPORT_WRONG_DIGEST_ACCEPTED';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
- receipt:=public.ccp_material_library_import_commit(gen_random_uuid(),3,rows_in,material_map,collection_map,plan->>'reviewProof',true);
- IF receipt->>'libraryRevision'<>'4' OR receipt->>'addedMemberships'<>'1' OR
+ receipt:=public.ccp_material_library_import_commit(gen_random_uuid(),initial_revision+1,rows_in,material_map,collection_map,plan->>'reviewProof',true);
+ IF (receipt->>'libraryRevision')::bigint<>initial_revision+2 OR receipt->>'addedMemberships'<>'1' OR
   NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE id=child_target AND parent_id=root_target) OR
   NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE collection_id=child_target AND material_id=material_target)
  THEN RAISE EXCEPTION 'IMPORT_CHUNK_NOT_ATOMIC'; END IF;
  collection_map:=collection_map||(receipt->'collectionMappings');
- plan:=public.ccp_material_library_import_preview(4,rows_in,material_map,collection_map);
- IF public.ccp_material_library_import_commit(gen_random_uuid(),4,rows_in,material_map,collection_map,plan->>'reviewProof',true)->>'libraryRevision'<>'4'
+ plan:=public.ccp_material_library_import_preview(initial_revision+2,rows_in,material_map,collection_map);
+ IF (public.ccp_material_library_import_commit(gen_random_uuid(),initial_revision+2,rows_in,material_map,collection_map,plan->>'reviewProof',true)->>'libraryRevision')::bigint<>initial_revision+2
  THEN RAISE EXCEPTION 'IMPORT_MAPPED_NOOP_CHANGED_REVISION'; END IF;
  BEGIN
-  PERFORM public.ccp_material_library_import_preview(4,jsonb_set(rows_in,'{1,name}','"Changed definition"'),material_map,collection_map);
+  PERFORM public.ccp_material_library_import_preview(initial_revision+2,jsonb_set(rows_in,'{1,name}','"Changed definition"'),material_map,collection_map);
   RAISE EXCEPTION 'IMPORT_OVERWROTE_MAPPED_DEFINITION';
  EXCEPTION WHEN unique_violation THEN NULL; END;
  BEGIN
-  PERFORM public.ccp_material_library_import_preview(4,jsonb_set(rows_in,'{1,archivedAt}','"2026-11-01T00:00:00Z"'),material_map,collection_map);
+  PERFORM public.ccp_material_library_import_preview(initial_revision+2,jsonb_set(rows_in,'{1,archivedAt}','"2026-11-01T00:00:00Z"'),material_map,collection_map);
   RAISE EXCEPTION 'IMPORT_ARCHIVED_ACCEPTED';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','f9000000-0000-4000-8000-000000000001',true);
@@ -452,7 +549,7 @@ $library_expired_receipt_check$;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 DO $library_reads$
-DECLARE root uuid; child uuid; material uuid:='f9000000-0000-4000-8000-000000000002';
+DECLARE root uuid; child uuid; material uuid:=current_setting('ccp.test_library_material_id')::uuid;
  page jsonb; next_page jsonb; before_page jsonb; after_page jsonb; rev bigint;
 BEGIN
  SELECT id INTO STRICT root FROM public.material_library_collections WHERE name='Imported course';
@@ -497,9 +594,13 @@ RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 CREATE TEMP TABLE library_export_read_stamp AS SELECT public.ccp_material_library_export_page(true,0,1) AS value;
+\if :successor_library_restore
+SELECT public.ccp_material_catalog_update(current_setting('ccp.test_library_material_id')::uuid,1,'external_link','Synthetic Lucena','Reviewed description','https://example.invalid/lucena','{}'::jsonb,gen_random_uuid());
+\else
 RESET ROLE;
-UPDATE public.learning_materials SET revision=revision+1 WHERE id='f9000000-0000-4000-8000-000000000002';
+UPDATE public.learning_materials SET revision=revision+1 WHERE id=current_setting('ccp.test_library_material_id')::uuid;
 SET LOCAL ROLE authenticated;
+\endif
 DO $library_export_stamp$
 DECLARE before_page jsonb; after_page jsonb;
 BEGIN
@@ -511,7 +612,7 @@ BEGIN
 END
 $library_export_stamp$;
 DO $library_suggestions$
-DECLARE material uuid:='f9000000-0000-4000-8000-000000000002';
+DECLARE material uuid:=current_setting('ccp.test_library_material_id')::uuid;
  rev bigint; plan jsonb; hit uuid; other uuid; kind_hit uuid; partial_hit uuid; empty_hit uuid; title_hit uuid;
 BEGIN
  SELECT revision INTO STRICT rev FROM public.material_library_state WHERE teacher_id=auth.uid();
@@ -598,4 +699,6 @@ BEGIN
 END
 $library_conflict_detail$;
 RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;
+SELECT 'MATERIAL_LIBRARY_SYNTHETIC_OK';

@@ -30,6 +30,16 @@ describe("exact native account backup",()=>{
    expect(parseExportPayload(wrong)).toBeNull();
   }
  });
+ it("preserves a valid PostgreSQL UUID even without RFC version bits",async()=>{
+  const b=backup(),databaseOwner="00000000-0000-0000-0000-000000000001";
+  b.owner_id=databaseOwner;
+  for(const rows of Object.values(b.tables))for(const row of rows)row.teacher_id=databaseOwner;
+  expect(parseExportPayload(b)).toEqual(b);
+  const db={rpc:vi.fn().mockResolvedValue({data:b,error:null})} as unknown as SupabaseClient;
+  expect(await buildStudioExport(db,databaseOwner)).toEqual(b);
+  await expect(buildStudioExport(db,owner)).rejects.toThrow();
+  expect(parseExportPayload({...b,owner_id:"not-a-uuid"})).toBeNull();
+ });
  it("exports one native snapshot, not individual table reads, and fails closed on missing or foreign data",async()=>{
   const b=backup(),rpc=vi.fn().mockResolvedValue({data:b,error:null}),db={rpc} as unknown as SupabaseClient;
   expect(await buildStudioExport(db,owner)).toEqual(b);

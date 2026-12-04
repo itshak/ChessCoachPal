@@ -716,3 +716,39 @@ The fresh-Supabase regression artifact from source 09a73152a15ee29a8551f6a2fd98d
   changes, migration or deployment performed. Worktree disk headroom
   approximately 5.9 GiB; avoid disk-intensive local builds until headroom
   returns under host policy.
+
+### 2026-12-04 instructor readback and material library acceptance
+
+- Hosted run 47277238272 on exact head 8d4f79f passed native SQL, HTTP,
+  official generated types and production build. Focused browser acceptance
+  improved to 15/16 and full regression to 329/489 (160 failures).
+  Lesson close lacked instructor evidence on the shared details read.
+- Shared lesson discovery now returns instructor outcome, note, origin,
+  recorded timestamp and service-date basis. Browser/MCP readback and
+  authenticated backup assertions cover this evidence. Backup parsing
+  accepts valid PostgreSQL UUIDs without requiring RFC version bits,
+  preserving strict owner checks and rejecting malformed identifiers.
+- Ported homework, archived recovery/choices and teaching-memory fixtures
+  to native material/attendance contracts, explicitly dated synthetic
+  history and owner-confirmed erasure. Corrected the learner-evidence
+  display expectation to the pinned civil date. Added these daily cases
+  to focused acceptance using independent synthetic identities.
+- Material-library synthetic SQL now verifies the native exact-account
+  backup, denial of client restore, digest and owner guards, corrupted
+  membership rollback, erasure, restore, replay and complete revision-
+  preserving readback. The separate frozen-baseline test branch remains
+  for pre-activation checks; it was not re-executed locally this batch.
+  No production compatibility writer or privilege bypass added.
+- Native PostgreSQL 17 isolated synthetic acceptance, material-library
+  functional SQL, capacity (2,000 collections, 100,000 placements,
+  five-second read budgets) and actual two-session lock race passed.
+  The race used the exact script with a temporary socket-only adapter
+  instead of Docker; no live database was contacted. Four inventory
+  tests, typecheck, localization, focused lint (one existing warning),
+  five direct backup assertions and final-cutover source audit passed.
+- Hosted exact-head acceptance remains required. Strict parity remains
+  incomplete (18 partial surfaces at preceding head); broad regression
+  and independent acceptance are not green. Local Vitest native-runtime
+  limitation remains. No schema changes, activation, merge, production
+  migration or deployment. Complete acceptance and protected cutover
+  authorization are mandatory before redeployment.

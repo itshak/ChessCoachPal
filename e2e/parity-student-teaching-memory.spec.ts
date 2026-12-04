@@ -1,9 +1,10 @@
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("PARITY:PARITY-students-teaching-memory reads canonical private notes, attendance and skills",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-students-teaching-memory reads canonical private notes, attendance and skills",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const student=await call("ccp_students_create",{
    name:"Canonical teaching memory "+randomUUID(),
    idempotencyKey:randomUUID(),
@@ -50,9 +51,11 @@ test("PARITY:PARITY-students-teaching-memory reads canonical private notes, atte
  expect(privateSite.status(),await privateSite.text()).toBe(200);
  expect(privateNote.data).toEqual(await privateSite.json());
  const attendanceUrl="/api/coaching/sessions/"+sessionId+"/attendance";
- const markedCanonical=await page.request.put(attendanceUrl,{data:{
+ const prior=await call("ccp_session_attendance_list",{sessionId});
+ expect(prior.error).toBeUndefined();
+ const markedCanonical=await page.request.put(attendanceUrl,{headers:{origin:new URL(page.url()).origin},data:{
    studentId,status:"present",note:"Excellent preparation",
-   noticeAt:null,cancelReason:"",expectedUpdatedAt:null,expectedSessionUpdatedAt:modern.data.session.updated_at,
+   noticeAt:null,cancelReason:"",expectedUpdatedAt:null,expectedSessionUpdatedAt:prior.data[0].sessionUpdatedAt,
    idempotencyKey:randomUUID(),confirmed:true,
  }});
  expect(markedCanonical.status(),await markedCanonical.text()).toBe(200);

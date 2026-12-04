@@ -1,3 +1,4 @@
+import {buildStudioExport} from "@/lib/data-transfer";
 import {describe,it,expect} from "vitest";
 import {createClient} from "@supabase/supabase-js";
 import {randomUUID} from "node:crypto";
@@ -60,6 +61,12 @@ describe.skipIf(!enabled)("disposable successor PostgREST shared-service behavio
 
   const denied=await foreign.db.from("session_attendance").select("status").eq("session_id",created.session.id);
   expect(denied.error).toBeNull();expect(denied.data).toEqual([]);
+  const backup=await buildStudioExport(owner.db,owner.id);
+  expect(backup.owner_id).toBe(owner.id);
+  expect(backup.tables.teaching_sessions.find(row=>row.id===created.session.id)).toMatchObject({
+   instructor_outcome:"worked",instructor_outcome_note:input.changes.instructorOutcomeNote});
+  await expect(buildStudioExport(foreign.db,owner.id)).rejects.toThrow();
+
   // The isolated stack, including every synthetic Auth identity, is deleted
   // by the candidate workflow cleanup. Never call this test on a shared DB.
  },60000);

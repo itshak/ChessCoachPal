@@ -128,6 +128,7 @@ type SessionDiscoveryRow=Pick<Database["public"]["Tables"]["teaching_sessions"][
   "workplace_id"|"group_id"|"student_id"|"local_timezone"|"updated_at"|
   "actual_starts_at"|"actual_duration_minutes"|"planned_location"|"actual_location"|
   "actual_start_origin"|"actual_duration_origin"|"actual_location_origin"|
+  "instructor_outcome"|"instructor_outcome_note"|"instructor_outcome_origin"|"instructor_outcome_recorded_at"|"financial_service_date_basis"|
   "planned_location_source"|"planned_location_source_id"|"planned_location_source_revision"|
   "planned_duration_source"|"planned_duration_source_id"|"planned_duration_source_revision"|
   "source_series_id"|"slot_id"|"slot_occurrence_date"|"roster_mode"|"makeup_for_session_id"|"makeup_for_student_id"> & {venue:{timezone:string}|null};
@@ -135,6 +136,7 @@ type SessionDiscoveryRow=Pick<Database["public"]["Tables"]["teaching_sessions"][
 const sessionDiscoveryColumns="id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
  "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,"+
  "actual_start_origin,actual_duration_origin,actual_location_origin,"+
+ "instructor_outcome,instructor_outcome_note,instructor_outcome_origin,instructor_outcome_recorded_at,financial_service_date_basis,"+
  "planned_location_source,planned_location_source_id,planned_location_source_revision,"+
  "planned_duration_source,planned_duration_source_id,planned_duration_source_revision,"+
  "source_series_id,slot_id,slot_occurrence_date,roster_mode,makeup_for_session_id,makeup_for_student_id,"+

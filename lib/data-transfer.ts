@@ -96,7 +96,9 @@ export type StudioDataExport={
  tables:Record<string,Record<string,unknown>[]>;
 };
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
-const id=z.uuid();
+// PostgreSQL UUIDs need not have an RFC version/variant. Preserve the
+// exact database identifier; owner equality and RLS still authorize access.
+const id=z.guid();
 const profileKeys=["created_at","default_national_federation_code","display_name","onboarding_tour_completed_at","preferred_locale","selected_workplace_id"];
 const secretFields=new Set(["stripe_secret_key","stripe_publishable_key","stripe_webhook_secret","ai_api_key"]);
 export function parseExportPayload(raw:unknown):StudioDataExport|null{

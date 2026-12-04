@@ -133,7 +133,8 @@ test("PARITY:PARITY-daily-learner-evidence separates completed and imported evid
   await expect(evidence).toContainText("Archived learner");
   await expect(evidence).toContainText("Recorded chess school");
   await expect(evidence).toContainText("Recorded private lessons");
-  await expect(evidence).toContainText(day(2)+" 08:00 UTC");
+  await expect(evidence).toContainText(day(2)+" · Recorded private lessons · Present");
+  await expect(evidence).toContainText(day(3)+" · Recorded chess school · Late");
   await expect(evidence).toContainText("2024-01-11: Absent");
   await expect(evidence).toContainText("7 lessons declared, dates not recorded");
   await expect(evidence.getByRole("link",{name:"Review historical imports"}))

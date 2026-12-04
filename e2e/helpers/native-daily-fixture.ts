@@ -44,3 +44,17 @@ export async function fixtureAttendanceReview(call:Call,sessionId:string,student
   actualMode:null,attendedMinutes:null,provider:null,privateLocationNote:null,leftEarly:null,
   deliveryOrigin:"unknown",durationOrigin:"unknown",idempotencyKey:randomUUID(),confirmed:true};
 }
+
+// Synthetic, explicitly dated history only; never backdate a production
+// membership or edit the start of a membership that already has evidence.
+export async function fixturePriorMembership(admin:SupabaseClient,url:string,workplaceId:string,studentId:string,startsOn:string){
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const venue=await admin.from("workplaces").select("teacher_id").eq("id",workplaceId).single();
+ expect(venue.error).toBeNull();
+ const student=await admin.from("students").select("teacher_id").eq("id",studentId).single();
+ expect(student.error).toBeNull();
+ expect(student.data!.teacher_id).toBe(venue.data!.teacher_id);
+ expect((await admin.from("workplace_enrollments").insert({
+  teacher_id:venue.data!.teacher_id,workplace_id:workplaceId,student_id:studentId,starts_on:startsOn,source:"reimport",
+ })).error).toBeNull();
+}

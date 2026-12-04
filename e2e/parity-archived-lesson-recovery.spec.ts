@@ -1,3 +1,4 @@
+import {fixturePriorMembership} from "./helpers/native-daily-fixture";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -18,6 +19,10 @@ async function fixture(call:Call,count=2){
  expect(w.error).toBeUndefined();
  const workplaceId=w.data.entityId as string;
  const names:string[]=[],ids:string[]=[];
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const prior=new Date(Date.now()-30*86400000).toISOString().slice(0,10);
  for(let i=0;i<count;i++){
   const person="Recovery student "+tag();
   const created=await call("ccp_students_create",{
@@ -26,10 +31,7 @@ async function fixture(call:Call,count=2){
   expect(created.error).toBeUndefined();
   const studentId=created.data.entityId as string;
   names.push(person);ids.push(studentId);
-  const enrolled=await call("ccp_workplaces_enroll",{
-   workplaceId,studentId,idempotencyKey:randomUUID(),
-  });
-  expect(enrolled.error).toBeUndefined();
+  await fixturePriorMembership(admin,url,workplaceId,studentId,prior);
  }
  return {workplaceId,names,ids};
 }
@@ -408,14 +410,14 @@ isolatedTeacherTest("PARITY: an existing archived learner historical note correc
   })).error).toBeNull();
   // A snapshot-local Sunday sits in the preceding UTC week. The current
   // workplace timezone is later changed to exercise historic precedence.
-  const saved=await admin.from("teaching_sessions").insert({
-   teacher_id,workplace_id:f.workplaceId,student_id:studentId,title:"Historical lesson "+tag(),
-   starts_at:"2023-05-27T21:30:00Z",local_timezone:"Asia/Jerusalem",
-   duration_minutes:45,lesson_note:"Original review",
-  }).select("id,local_timezone").single();
-  expect(saved.error).toBeNull();
-  expect(saved.data!.local_timezone).toBe("Asia/Jerusalem");
-  const sessionId=saved.data!.id as string;
+  const saved=await call("ccp_sessions_create",{
+   workplaceId:f.workplaceId,studentId,groupId:null,adHocStudents:null,location:null,
+   title:"Historical lesson "+tag(),startsAt:"2023-05-27T21:30:00Z",durationResolution:"specified",
+   durationMinutes:45,lessonNote:"Original review",idempotencyKey:randomUUID(),confirmed:true,
+  });
+  expect(saved.error).toBeUndefined();
+  expect(saved.data.session.local_timezone).toBe("Asia/Jerusalem");
+  const sessionId=saved.data.session.id as string;
   expect((await admin.from("workplaces").update({timezone:"UTC"})
    .eq("teacher_id",teacher_id).eq("id",f.workplaceId)).error).toBeNull();
   const path="/api/coaching/sessions/"+sessionId+"/notes";
