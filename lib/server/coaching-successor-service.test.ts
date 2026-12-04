@@ -3,6 +3,7 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {coachingSuccessorCall,isSuccessorOperation,successorCommands} from "./coaching-successor-service";
+import {canonicalAttendanceSet,canonicalAttendanceSetSchema} from "./canonical-session-attendance";
 
 const id="00000000-0000-4000-8000-000000000001";
 const other="00000000-0000-4000-8000-000000000002";
@@ -11,6 +12,19 @@ const at="2026-11-15T12:00:00.000Z";
 const candidate=resolve("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/assembled-draft.sql");
 
 describe("successor shared RPC contracts",()=>{
+ it("shares a note-only correction without replacing actual observation fields",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{session:{id},replayed:false},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const input={studentId:other,status:"present" as const,note:"Reviewed note",noticeAt:null,cancelReason:"",
+    expectedUpdatedAt:at,expectedSessionUpdatedAt:at,idempotencyKey:request,confirmed:true as const};
+  expect(canonicalAttendanceSetSchema.parse(input)).toEqual(input);
+  await canonicalAttendanceSet(db,id,id,input);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_commit_lesson_observations",{
+   p_session:id,p_expected_revision:at,p_changes:{},p_attendance:[{studentId:other,status:"present",note:"Reviewed note",
+    noticeAt:null,cancelReason:"",expectedUpdatedAt:at}],p_request:request,p_confirmed:true});
+  expect(canonicalAttendanceSetSchema.safeParse({...input,confirmed:false}).success).toBe(false);
+ });
+
  it("covers exactly the authenticated coaching command grants with the full argument list",()=>{
   const sql=readFileSync(candidate,"utf8");
   const granted=new Set([...sql.matchAll(/GRANT EXECUTE ON FUNCTION public\.(ccp_coaching_[a-z_]+)\([^;]*?\)\s+TO authenticated;/g)].map(m=>m[1]));

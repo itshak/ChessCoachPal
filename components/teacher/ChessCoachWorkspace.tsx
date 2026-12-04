@@ -26,7 +26,7 @@ type Session = {
 };
 type Roster = { student_id: string; students: { name: string } | { name: string }[] };
 type Attendance = {
-  student_id: string; status: "unmarked" | "present" | "absent" | "late" | "excused";
+  student_id: string; status: "unmarked" | "present" | "absent" | "late" | "excused" | "student_cancelled" | "teacher_cancelled";
   note: string; updated_at:string|null;session_updated_at:string;
 };
 type RosterPreview = {
@@ -37,7 +37,7 @@ type RosterAudit = {
   previousStudentIds:string[];correctedStudentIds:string[];removedAttendanceCount:number;
 };
 type Result<T> = { ok?: boolean; data?: T; error?: { code: string; message?: string } };
-type AttendanceStatus = Exclude<Attendance["status"], "unmarked">;
+type AttendanceStatus = Extract<Attendance["status"], "present"|"absent"|"late"|"excused">;
 
 const field = "w-full min-w-0 max-w-full rounded-lg border border-border bg-surface p-2 text-foreground";
 const button = "rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50";
@@ -461,10 +461,16 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
 
   async function record(student: string, status: AttendanceStatus, note: string) {
     const reviewed=attendance.find(a=>a.student_id===student);
-    if(!reviewed||rosterSessionId!==selectedSessionId)return;
+    if(!reviewed||rosterSessionId!==selectedSessionId||["student_cancelled","teacher_cancelled"].includes(reviewed.status))return;
+    if(["present","late"].includes(reviewed.status)&&["absent","excused"].includes(status)&&
+      !await confirm({message:t("attendanceClearActualConfirm")}))return;
     await perform(async () => {
       await operation("attendance.record", {
-        sessionId: selectedSessionId, studentId: student, status, note,expectedUpdatedAt:reviewed.updated_at,expectedSessionUpdatedAt:reviewed.session_updated_at,requestId:crypto.randomUUID(),confirmed:true,
+        sessionId: selectedSessionId, studentId: student, status, note,
+        expectedUpdatedAt:reviewed.updated_at,expectedSessionUpdatedAt:reviewed.session_updated_at,
+        idempotencyKey:crypto.randomUUID(),confirmed:true,noticeAt:null,cancelReason:"",
+        // Omitted actual fields preserve recorded delivery and duration.
+
       });
       setAttendance(await operation<Attendance[]>("attendance.list", { sessionId: selectedSessionId }));
     }, t("attendanceSavedNotice"));
@@ -929,14 +935,17 @@ function AttendanceRow({ name, existing, busy, onSave }: {
   busy: boolean;
   onSave: (status: AttendanceStatus, note: string) => void;
 }) {
-  const [status, setStatus] = useState<AttendanceStatus>(existing?.status && existing.status !== "unmarked" ? existing.status : "present");
+  const [status, setStatus] = useState<AttendanceStatus|"">(existing&&attendanceStatuses.includes(existing.status as AttendanceStatus)?existing.status as AttendanceStatus:"");
   const [note, setNote] = useState(existing?.note ?? "");
   const t=useTranslations("coaching");
+  if(existing&&["student_cancelled","teacher_cancelled"].includes(existing.status))
+    return <div className="rounded-lg border border-border p-3 space-y-2"><div className="font-medium">{name}</div><p>{t("attendanceCancellationReview")}</p></div>;
   return <div className="rounded-lg border border-border p-3 space-y-2">
     <div className="font-medium">{name}</div>
     <label className="block text-sm">{t("attendance")}
       <ArkSelect className={field} value={status}
-        onChange={e => setStatus(e.target.value as AttendanceStatus)}>
+        onChange={e => setStatus(e.target.value as AttendanceStatus|"")}>
+        <option value="">{t("attendanceChooseExplicit")}</option>
         {attendanceStatuses.map(s => <option key={s} value={s}>{t(s)}</option>)}
       </ArkSelect>
     </label>
@@ -944,7 +953,7 @@ function AttendanceRow({ name, existing, busy, onSave }: {
       <ArkInput className={field} value={note} maxLength={5000}
         onChange={e => setNote(e.target.value)} />
     </label>
-    <ArkButton className={button} disabled={busy} onClick={() => onSave(status, note)}>
+    <ArkButton className={button} disabled={busy||!status} onClick={() => {if(status)onSave(status,note);}}>
       {existing && existing.status !== "unmarked" ? t("updateAttendance") : t("recordAttendance")}
     </ArkButton>
   </div>;

@@ -526,6 +526,9 @@
     "rosterReloadFailed": "Unable to reload corrected roster",
     "rosterCorrectedAudited": "Historical roster corrected; removed attendance is retained in the audit log.",
     "correctionHistoryFailed": "Unable to load correction history",
+    "attendanceChooseExplicit": "Choose attendance",
+    "attendanceClearActualConfirm": "Changing to non-attendance clears the recorded actual delivery and duration. Confirm this correction?",
+    "attendanceCancellationReview": "Review this cancellation in the schedule attendance inspector.",
     "attendanceSavedNotice": "Attendance saved."
   },
   "students": {
@@ -2728,6 +2731,15 @@
     }
   },
   "lessonCompletion": {
+    "instructorService": "Instructor service",
+    "instructorServiceHelp": "Record the instructor’s work independently from learner attendance. Leaving it unchanged does not infer that work was performed.",
+    "instructor_keep": "Keep existing evidence",
+    "instructor_unknown": "Unknown",
+    "instructor_worked": "Work performed",
+    "instructor_available": "Available for the lesson",
+    "instructor_not_performed": "Work not performed",
+    "instructorEvidence": "Instructor service evidence",
+    "combinedInstructorSeparate": "Combined material completion currently retains instructor evidence unchanged. Set the choice to Keep existing evidence to review combined completion; record instructor service in the lesson inspector afterward.",
     "draftRestored": "Unsaved attendance and note restored. Review again before saving.",
     "draftChanged": "The recorded roster or attendance changed. The earlier draft was not applied.",
     "draftLocal": "Unsaved edits stay in this signed-in workspace during navigation. Reloading or signing out can discard them. Review again before saving.",

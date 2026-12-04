@@ -475,7 +475,12 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await call("ccp_billing_generation_preview",choicesInput)).data).toEqual(generationChoices);
   const extraStart=new Date(Date.now()-86400000*3).toISOString();
   const extra=await web("session.create",{...creation,startsAt:extraStart,title:"Synthetic pending invoice source",...key()});
-  await web("lesson.observe",{sessionId:extra.session.id,expectedUpdatedAt:extra.session.updated_at,changes:{status:"completed",instructorOutcome:"worked",instructorOutcomeNote:"Synthetic observed instructor work"},attendance:[{studentId,expectedUpdatedAt:null,status:"present",note:"Observed attendance"}],...key()});
+  const completion={sessionId:extra.session.id,expectedUpdatedAt:extra.session.updated_at,
+   observations:{instructorOutcome:"worked",instructorOutcomeNote:"Synthetic observed instructor work"},
+   attendance:[{studentId,expectedUpdatedAt:null,status:"present",note:"Observed attendance"}],...key()};
+  const completed=await web("sessions.complete",{action:"sessions.complete",...completion},200,"/api/agent/v1");
+  expect(completed.data.session).toMatchObject({status:"completed",instructor_outcome:"worked",instructor_outcome_note:"Synthetic observed instructor work"});
+  expect((await call("ccp_sessions_complete",completion)).data).toEqual({...completed.data,replayed:true});
   const recipe={kind:"occurrence",sessionId:extra.session.id,studentId:null,role:"coach_earning",selectedExtras:[]};
   const sourcePreview=await web("invoice.sourcePreview",{operation:"sourcePreview",recipe},200,"/api/billing/generate");
   expect(await mcp("invoice.sourcePreview",{recipe})).toEqual(sourcePreview);
@@ -513,7 +518,13 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect(latestMarkResponse.status()).toBe(200);
   const latestMark=(await latestMarkResponse.json())[0];
   expect(latestMark).toMatchObject({actualMode:"video",attendedMinutes:40,provider:"Synthetic video"});
-  const clear={sessionId:extra.session.id,studentId,expectedSessionUpdatedAt:latestMark.sessionUpdatedAt,expectedAttendanceUpdatedAt:latestMark.updatedAt,...key()};
+  const noteOnly={sessionId:extra.session.id,studentId,status:"present",note:"Synthetic note-only correction",noticeAt:null,cancelReason:"",
+   expectedSessionUpdatedAt:latestMark.sessionUpdatedAt,expectedUpdatedAt:latestMark.updatedAt,...key()};
+  const noteReceipt=await web("attendance.record",{action:"attendance.record",...noteOnly},200,"/api/agent/v1");
+  expect((await call("ccp_attendance_record",noteOnly)).data).toEqual({...noteReceipt.data,replayed:true});
+  const retainedMark=(await (await page.request.get(markPath)).json())[0];
+  expect(retainedMark).toMatchObject({actualMode:"video",attendedMinutes:40,provider:"Synthetic video",note:noteOnly.note,deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed"});
+  const clear={sessionId:extra.session.id,studentId,expectedSessionUpdatedAt:retainedMark.sessionUpdatedAt,expectedAttendanceUpdatedAt:retainedMark.updatedAt,...key()};
   expect(await web("attendance.clear",clear)).toMatchObject({cleared:true,replayed:false});
   expect(await mcp("attendance.clear",clear)).toMatchObject({cleared:true,replayed:true});
   expect(await (await page.request.get(markPath)).json()).toMatchObject([{studentId,status:"unmarked",updatedAt:null}]);

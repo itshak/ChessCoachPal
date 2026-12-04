@@ -620,3 +620,32 @@ The fresh-Supabase regression artifact from source 09a73152a15ee29a8551f6a2fd98d
   partial route surfaces and 27/29 parity guard tests passing. The two strict
   acceptance guards remain red. Do not change the parity evidence status,
   protected baseline, freeze lock or release permit on this evidence alone.
+
+### 2026-12-04 daily lesson and observation adapter checkpoint
+
+- Ordinary completion accepts independent reviewed instructor outcomes and
+  evidence in the shared website/MCP completion contract. The local draft
+  retains these fields without retaining approval. No inference from student
+  attendance or planned duration is introduced. Combined material completion
+  still retains existing instructor evidence; the UI makes this limitation
+  explicit rather than silently dropping an entered instructor decision.
+- The older website attendance action now uses the same canonical single-row
+  observation service as delegated MCP. Omission of actual fields preserves
+  prior observations. Unmarked rows require explicit selection; changing
+  attended status to non-attendance requires a separate confirmation;
+  cancellation evidence is reviewed in the dedicated inspector.
+- Daily lesson close, missing attendance, preparation and professional
+  day-end review fixtures use signed native lesson/group commands and
+  isolated synthetic owner-confirmed cleanup. They retain their evidence
+  identifiers and require hosted browser verification. Older other gateway
+  callers still need migration. Targeted successor browser case now
+  exercises ordinary completion and note-only correction through website
+  and MCP with exact replay and preserved video/duration evidence.
+- Fresh isolated PostgreSQL 17 targeted acceptance, backup/erase/restore,
+  all four inventory tests, 12 direct Node schema/adapter assertions,
+  TypeScript, localization (3941 keys per locale) and lint (zero errors,
+  eight warnings) passed. Vitest on aiserver exits 132 before tests;
+  hosted Vitest remains mandatory. Strict parity remains 18 incomplete
+  surfaces (27/29 static guards). No schema or generated contract changed.
+  Prior head f464850 hosted runs were queued at the final check; no new
+  browser pass is claimed. Protected baseline and release state unchanged.

@@ -1,3 +1,5 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {fixtureOwner,fixtureGroupJoin,fixtureLesson} from "./helpers/native-daily-fixture";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -6,17 +8,19 @@ import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlemen
 
 test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and recorded evidence only",async({page,request})=>{
   test.setTimeout(120_000);
-  const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
     auth:{persistSession:false,autoRefreshToken:false},
   });
-  const identities:string[]=[];
+  const identities:{id:string;email:string}[]=[];
   const password="SyntheticDailyPreparation456!";
   async function tenant(){
     const email="daily-prepare-"+randomUUID()+"@example.invalid";
     const auth=await admin.auth.admin.createUser({email,password,email_confirm:true});
     expect(auth.error).toBeNull();
     const id=auth.data.user!.id;
-    identities.push(id);
+    identities.push({id,email});
     expect((await admin.from("teachers").insert({id,email,display_name:"Preparation fixture",preferred_locale:"en",
       onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
     await configureSyntheticStudentCapacity(admin,id,8,4);
@@ -29,6 +33,8 @@ test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and record
   }
   try{
     const owner=await tenant(), foreign=await tenant(),teacher_id=owner.id;
+    const ownerDb=await fixtureOwner(url,{email:owner.email,password});
+    const foreignDb=await fixtureOwner(url,{email:foreign.email,password});
     const venue=(teacher_id:string,name:string)=>row("workplaces",{
       teacher_id,name,timezone:"UTC",locale:"en",currency:"USD",kind:"professional",policy:{},
     });
@@ -49,12 +55,14 @@ test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and record
       for(const workplace_id of [school,club])expect((await admin.from("workplace_enrollments").insert({
         teacher_id,workplace_id,student_id,source:"manual",starts_on:day(-10),
       })).error).toBeNull();
-      await row("group_enrollments",{teacher_id,workplace_id:school,group_id:group,student_id});
+      await fixtureGroupJoin(ownerDb,group,student_id,day(-10));
     }
-    const session=(title:string,starts_at:string,fields:Record<string,unknown>)=>row("teaching_sessions",{
-      teacher_id,workplace_id:school,title,starts_at,local_timezone:"UTC",duration_minutes:40,
-      lesson_note:"Private shared session note",...fields,
-    });
+    const session=(title:string,starts_at:string,fields:{teacher_id?:string;workplace_id?:string;student_id?:string;group_id?:string;status?:"cancelled"})=>
+      fixtureLesson(fields.teacher_id===foreign.id?foreignDb:ownerDb,{
+       workplaceId:fields.workplace_id??school,studentId:fields.student_id,groupId:fields.group_id,
+       title,startsAt:starts_at,durationMinutes:40,lessonNote:"Private shared session note",
+       ...(fields.status==="cancelled"&&fields.student_id?{cancelledStudentIds:[fields.student_id]}:{}),
+      });
     const past=await session("Past preparation evidence",day(-2)+"T09:00:00Z",{group_id:group});
     const date=day(2);
     const individual=await session("Individual preparation",date+"T08:00:00Z",{student_id:learners[0]});
@@ -195,14 +203,7 @@ test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and record
     expect(bounded.status).toBe("ready");
     expect(bounded.trainingGoals).toEqual({scope:"teacher_wide",status:"limited",planned:null,inProgress:null});
   }finally{
-    for(const id of identities){
-      // Canonical plan receipts and revisions use RESTRICT, as do the plans'
-      // learner references. Remove only these disposable tenants' fixtures.
-      for(const table of ["student_training_plan_receipts","student_training_plan_revisions","student_training_plans"]){
-        const cleanup=await admin.from(table).delete().eq("teacher_id",id);
-        expect(cleanup.error,table+" fixture cleanup").toBeNull();
-      }
-      expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
-    }
+    for(const identity of identities)await eraseNativeSeriesFixture(admin,url,identity.id,identity.email,password);
   }
+
 });

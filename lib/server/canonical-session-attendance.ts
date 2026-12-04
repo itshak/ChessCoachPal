@@ -10,12 +10,12 @@ const observationFields={
  studentId:uuid,status:z.enum(statuses).nullable(),
  note:z.string().max(5000),noticeAt:instant.nullable(),cancelReason:z.string().max(1000),
  expectedUpdatedAt:instant.nullable(),
- actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable(),
- attendedMinutes:z.number().int().min(0).max(480).nullable(),
- provider:z.string().max(120).nullable(),privateLocationNote:z.string().max(1000).nullable(),
- leftEarly:z.boolean().nullable(),
- deliveryOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]),
- durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]),
+ actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
+ attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
+ provider:z.string().max(120).nullable().optional(),privateLocationNote:z.string().max(1000).nullable().optional(),
+ leftEarly:z.boolean().nullable().optional(),
+ deliveryOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
+ durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
 };
 const rowSchema=z.object(observationFields).strict();
 const requestFields={expectedSessionUpdatedAt:instant,idempotencyKey:uuid,confirmed:z.literal(true)};

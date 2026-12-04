@@ -249,15 +249,6 @@ export async function attendanceList(db:Db,teacherId:string,sessionId:string){
   session_updated_at:row.sessionUpdatedAt,status_origin:row.statusOrigin,actual_delivery_mode:row.actualMode,
   actual_attended_minutes:row.attendedMinutes,delivery_origin:row.deliveryOrigin,duration_origin:row.durationOrigin,left_early:row.leftEarly}));
 }
-export async function attendanceRecord(db:Db,_teacherId:string,payload:{
- sessionId:string;studentId:string;status:string;note?:string;noticeAt?:string;cancelReason?:string;
- expectedUpdatedAt?:string|null;expectedSessionUpdatedAt?:string;requestId?:string;confirmed?:boolean;
-}){
- return nativeCommand(db,"lesson.observe",{sessionId:payload.sessionId,expectedUpdatedAt:payload.expectedSessionUpdatedAt,
-  changes:{},attendance:[{studentId:payload.studentId,status:payload.status,note:payload.note??"",expectedUpdatedAt:payload.expectedUpdatedAt,
-   ...(payload.noticeAt!==undefined?{noticeAt:payload.noticeAt}:{}),...(payload.cancelReason!==undefined?{cancelReason:payload.cancelReason}:{})}],
-  idempotencyKey:payload.requestId,confirmed:payload.confirmed});
-}
 export async function attendanceBulkRecord(db:Db,_teacherId:string,input:import("@/lib/lesson-completion").AttendanceBulkRecordInput){
  return nativeCommand(db,"lesson.observe",{sessionId:input.sessionId,expectedUpdatedAt:input.expectedUpdatedAt,changes:{},
   attendance:input.attendance,idempotencyKey:input.idempotencyKey,confirmed:input.confirmed});

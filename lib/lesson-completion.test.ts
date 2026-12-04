@@ -69,3 +69,17 @@ describe("explicit frozen-roster session completion contract",()=>{
   ]}).success).toBe(false);
  });
 });
+
+describe("independent instructor service in completion",()=>{
+ it("preserves unknown facts and requires a separately reviewed instructor decision",()=>{
+  expect(lessonCompletionSchema.parse(values).observations).toBeUndefined();
+  for(const instructorOutcome of ["worked","available","not_performed","unknown"]){
+   const observations={instructorOutcome,instructorOutcomeNote:instructorOutcome==="unknown"?"":"Reviewed instructor evidence"};
+   expect(lessonCompletionSchema.parse({...values,observations}).observations).toEqual(observations);
+  }
+  expect(lessonCompletionSchema.safeParse({...values,observations:{instructorOutcome:"worked"}}).success).toBe(false);
+  expect(lessonCompletionSchema.safeParse({...values,observations:{instructorOutcomeNote:"Unassigned evidence"}}).success).toBe(false);
+  expect(lessonCompletionSchema.safeParse({...values,observations:{instructorOutcome:"unknown",instructorOutcomeNote:"Not unknown"}}).success).toBe(false);
+  expect(lessonCompletionSchema.safeParse({...values,observations:{instructorOutcome:"not_performed",instructorOutcomeNote:"Reviewed",actualDuration:30,actualDurationOrigin:"teacher_observed"}}).success).toBe(false);
+ });
+});

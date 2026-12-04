@@ -1,3 +1,4 @@
+import {canonicalAttendanceSetSchema,canonicalAttendanceSet,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createAuthClient } from "@supabase/supabase-js";
@@ -7,7 +8,7 @@ import { createClient as createCookieClient } from "@/lib/supabase/server";
 import { browserApiOrigin } from "@/lib/server/http";
 import {
   CoachError,
-  attendanceList, attendanceRecord, attendanceBulkRecord,
+  attendanceList, attendanceBulkRecord,
   groupsCreate, groupsEnroll, groupsUnenroll, groupsList, groupsMembers,
   sessionsCreate, sessionsAdHocCreate, sessionsList, sessionsParticipants, studentsSearch,
   workplacesCreate, workplacesList, workplacesEnroll, workplacesUnenroll,
@@ -137,14 +138,8 @@ const calls = z.discriminatedUnion("action", [
   z.object({action:z.literal("materials.links.unlinkImpact"),linkId:chessUuid}),
   materialLinkUnlinkInput.safeExtend({action:z.literal("materials.links.unlink")}),
   materialLinkUpdateInput.safeExtend({action:z.literal("materials.links.update")}),
-  z.object({ action: z.literal("attendance.record"),
-    sessionId: uuid, studentId: uuid,
-    status: z.enum(["present", "absent", "late", "excused", "student_cancelled", "teacher_cancelled"]),
-    note: z.string().max(5000).default(""),
-    noticeAt: z.string().datetime({offset:true}).optional(),
-    cancelReason: z.string().max(1000).optional(),
-    expectedUpdatedAt:z.iso.datetime({offset:true}).nullable(),expectedSessionUpdatedAt:z.iso.datetime({offset:true}),requestId:uuid,confirmed:z.literal(true),
-  }).strict(),
+  canonicalAttendanceSetSchema.extend({action:z.literal("attendance.record"),sessionId:uuid}).strict(),
+
 ]);
 
 const toolNames = [
@@ -349,8 +344,12 @@ export async function POST(req: NextRequest) {
         result = await sessionsParticipants(db, teacherId, call.sessionId); break;
       case "attendance.list":
         result = await attendanceList(db, teacherId, call.sessionId); break;
-      case "attendance.record":
-        result = await attendanceRecord(db, teacherId, call); break;
+      case "attendance.record": {
+        const {action:_action,sessionId,...row}=call;
+        try{result=await canonicalAttendanceSet(db,teacherId,sessionId,row);}
+        catch(e){if(e instanceof CanonicalAttendanceError)throw new CoachError(e.status===404?"NOT_FOUND":e.status===409?"CONFLICT":e.status===400?"VALIDATION_ERROR":"DATABASE_ERROR",e.status,e.message);throw e;}
+        break;
+      }
       case "attendance.bulkRecord":
         result = await attendanceBulkRecord(db, teacherId, call); break;
       case "chess.categories.list":
