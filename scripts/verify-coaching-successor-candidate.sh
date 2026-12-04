@@ -127,7 +127,7 @@ if [[ "$mode" == targeted ]]; then
   # Keep the existing focused acceptance and add the ported recurrence/Home contracts.
   npm exec -- playwright test e2e/parity-coaching-successor.spec.ts \
     e2e/canonical-slot-materialization.spec.ts e2e/canonical-recurring-slots-parity.spec.ts \
-    e2e/parity-daily-coaching.spec.ts e2e/parity-successor-capture.spec.ts \
+    e2e/parity-daily-coaching.spec.ts e2e/parity-successor-capture.spec.ts e2e/parity-daily-combined-close.spec.ts \
     e2e/parity-completed-archived-recovery.spec.ts \
     e2e/parity-professional-scoped-series.spec.ts e2e/parity-professional-bounded-weekday.spec.ts \
     e2e/parity-professional-occurrence-move.spec.ts e2e/parity-professional-occurrence-cancellation.spec.ts \

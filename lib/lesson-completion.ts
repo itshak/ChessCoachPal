@@ -2,6 +2,17 @@ import {z} from "zod";
 import {coachingLocationSchema} from "@/lib/coaching-location";
 
 const uuid=z.string().uuid();
+export const instructorObservationFields={
+ instructorOutcome:z.enum(["unknown","worked","available","not_performed"]).optional(),
+ instructorOutcomeNote:z.string().max(1000).optional(),
+};
+export function validInstructorObservation(v:{instructorOutcome?:string;instructorOutcomeNote?:string}){
+ return (v.instructorOutcome===undefined)===(v.instructorOutcomeNote===undefined)&&
+  (v.instructorOutcome!=="unknown"||v.instructorOutcomeNote==="");
+}
+export const instructorObservationSchema=z.object(instructorObservationFields).strict()
+ .refine(validInstructorObservation,"Review independent instructor evidence");
+
 export const lessonAttendanceSchema=z.object({
  studentId:uuid,
  status:z.enum(["present","absent","late","excused","student_cancelled","teacher_cancelled"]),
@@ -41,12 +52,10 @@ export const lessonCompletionSchema=z.object({
   actualDurationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
   actualLocation:coachingLocationSchema.nullable().optional(),
   actualLocationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
-  instructorOutcome:z.enum(["unknown","worked","available","not_performed"]).optional(),
-  instructorOutcomeNote:z.string().max(1000).optional(),
+  ...instructorObservationFields,
   financialServiceDateBasis:z.enum(["planned","actual"]).nullable().optional(),
  }).strict().refine(v=>["Start","Duration","Location"].every(k=>Object.hasOwn(v,"actual"+k)===Object.hasOwn(v,"actual"+k+"Origin")),"Observed value requires provenance")
- .refine(v=>(v.instructorOutcome===undefined)===(v.instructorOutcomeNote===undefined)&&
-  (v.instructorOutcome!=="unknown"||v.instructorOutcomeNote==="")&&
+ .refine(v=>validInstructorObservation(v)&&
   (v.instructorOutcome!=="not_performed"||v.actualDuration==null),"Review independent instructor evidence").optional(),
  confirmed:z.literal(true),
 }).strict().refine(v=>new Set(v.attendance.map(x=>x.studentId)).size===v.attendance.length,{

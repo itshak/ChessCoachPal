@@ -127,6 +127,10 @@ BEGIN
    -- which is a trigger dependency rather than a physical FK.
    IF (NOT p_delete AND candidate='student_billing_assignments' AND 'workplace_enrollments'=ANY(remaining))
     OR (p_delete AND candidate='workplace_enrollments' AND 'student_billing_assignments'=ANY(remaining)) THEN CONTINUE; END IF;
+   -- The retained material evidence trigger checks the frozen participant
+   -- (or historical workplace membership), even before deferred FKs run.
+   IF NOT p_delete AND candidate='material_teaching_evidence'
+    AND ('session_participants'=ANY(remaining) OR 'workplace_enrollments'=ANY(remaining)) THEN CONTINUE; END IF;
    v_rel:=to_regclass(format('public.%I',candidate));
    IF NOT EXISTS(SELECT 1 FROM pg_constraint c
     JOIN pg_class cl ON cl.oid=CASE WHEN p_delete THEN c.conrelid ELSE c.confrelid END

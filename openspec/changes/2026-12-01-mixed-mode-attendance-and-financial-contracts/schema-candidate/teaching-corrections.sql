@@ -464,24 +464,28 @@ GRANT EXECUTE ON FUNCTION public.ccp_coaching_archived_student_recovery(
  public.coaching_location,jsonb,jsonb,uuid,text,boolean,jsonb)
  TO authenticated;
 
--- Combined close plus existing material-use writer. Child requests are
--- derived internally; any material failure rolls back attendance and close.
+-- Combined close and explicitly reviewed material-content revision.
+-- Any failure rolls back the lesson, attendance, and all material evidence.
 CREATE FUNCTION public.ccp_coaching_daily_complete_with_material(
  p_session uuid,p_workplace uuid,p_context_workplace uuid,p_expected_revision timestamptz,
  p_lesson_note text,p_attendance jsonb,p_material uuid,p_material_revision bigint,
- p_taught_students uuid[],p_occurred_on date,p_request uuid,p_confirmed boolean
+ p_taught_students uuid[],p_occurred_on date,p_request uuid,p_confirmed boolean,
+ p_content_revision bigint,p_instructor_observation jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $daily_material$
 DECLARE
  t uuid:=auth.uid(); h text; prior jsonb; selected_workplace uuid;
- s public.teaching_sessions%ROWTYPE; material_revision bigint;
+ s public.teaching_sessions%ROWTYPE; material_revision bigint; content_revision bigint;
  item jsonb; student uuid; seen uuid[]:=ARRAY[]::uuid[];
- normalized jsonb:='[]'::jsonb; evidence jsonb; close_result jsonb;
- material_result jsonb; receipt jsonb; child_request uuid;
+ normalized jsonb:='[]'::jsonb; close_result jsonb; receipt jsonb;
+ link_id uuid; evidence_id uuid; evidence_ids uuid[]:=ARRAY[]::uuid[];
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_workplace IS NULL
   OR p_expected_revision IS NULL OR p_request IS NULL OR p_material IS NULL
-  OR coalesce(p_material_revision,0)<1 OR p_occurred_on IS NULL
+  OR coalesce(p_material_revision,0)<1 OR coalesce(p_content_revision,0)<1 OR p_occurred_on IS NULL
+  OR jsonb_typeof(p_instructor_observation) IS DISTINCT FROM 'object'
+  OR (p_instructor_observation-ARRAY['instructorOutcome','instructorOutcomeNote'])<>'{}'::jsonb
+  OR (p_instructor_observation ? 'instructorOutcome')<>(p_instructor_observation ? 'instructorOutcomeNote')
   OR p_lesson_note IS NOT NULL AND length(p_lesson_note)>10000
   OR jsonb_typeof(p_attendance) IS DISTINCT FROM 'array'
   OR p_taught_students IS NULL OR cardinality(p_taught_students) NOT BETWEEN 1 AND 50
@@ -520,7 +524,8 @@ BEGIN
  h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'workplace',p_workplace,
   'contextWorkplace',p_context_workplace,'revision',p_expected_revision,'lessonNote',p_lesson_note,
   'attendance',normalized,'material',p_material,'materialRevision',p_material_revision,
-  'taughtStudents',p_taught_students,'occurredOn',p_occurred_on));
+  'taughtStudents',p_taught_students,'occurredOn',p_occurred_on,
+  'contentRevision',p_content_revision,'instructorObservation',p_instructor_observation));
  prior:=public.ccp_coaching_begin_command('coaching.daily.completeWithMaterial',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
  SELECT selected_workplace_id INTO selected_workplace FROM public.teachers
@@ -544,39 +549,55 @@ BEGIN
   RAISE EXCEPTION 'LESSON_CANCELLATION_REVIEW_REQUIRED' USING ERRCODE='23514';
  END IF;
  BEGIN
-  SELECT revision INTO material_revision FROM public.learning_materials
+  SELECT revision,current_content_revision INTO material_revision,content_revision FROM public.learning_materials
    WHERE teacher_id=t AND id=p_material AND archived_at IS NULL FOR SHARE NOWAIT;
  EXCEPTION WHEN lock_not_available THEN
   RAISE EXCEPTION 'DAILY_MATERIAL_REVIEW_BUSY' USING ERRCODE='55P03';
  END;
  IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_NOT_OWNED' USING ERRCODE='42501'; END IF;
- IF material_revision IS DISTINCT FROM p_material_revision THEN
+ IF material_revision IS DISTINCT FROM p_material_revision OR content_revision IS DISTINCT FROM p_content_revision THEN
   RAISE EXCEPTION 'STALE_DAILY_MATERIAL_REVISION' USING ERRCODE='23505';
  END IF;
+ -- This workflow reviews the originally booked lesson day. It must not
+ -- silently relabel a historical lesson or infer an actual delivery date.
+ IF (s.starts_at AT TIME ZONE s.local_timezone)::date IS DISTINCT FROM p_occurred_on THEN
+  RAISE EXCEPTION 'MATERIAL_DATE_MISMATCH' USING ERRCODE='22023'; END IF;
+ IF EXISTS(SELECT 1 FROM public.material_links WHERE teacher_id=t AND session_id=p_session
+   AND material_id=p_material AND student_id IS NULL) THEN
+  RAISE EXCEPTION 'MATERIAL_ALREADY_LINKED' USING ERRCODE='23505'; END IF;
  close_result:=public.ccp_coaching_commit_lesson_observations(
   p_session,p_expected_revision,
-  CASE WHEN p_lesson_note IS NULL THEN jsonb_build_object('status','completed')
-       ELSE jsonb_build_object('status','completed','lessonNote',p_lesson_note) END,
+  (CASE WHEN p_lesson_note IS NULL THEN jsonb_build_object('status','completed')
+       ELSE jsonb_build_object('status','completed','lessonNote',p_lesson_note) END)||p_instructor_observation,
   normalized,gen_random_uuid(),true);
- SELECT updated_at INTO STRICT s.updated_at FROM public.teaching_sessions
-  WHERE teacher_id=t AND id=p_session;
- SELECT jsonb_agg(jsonb_build_object('studentId',u.id,'stage','taught','note','') ORDER BY u.id)
-  INTO evidence FROM unnest(p_taught_students) AS u(id);
- child_request:=md5(p_request::text||':material-use')::uuid;
- material_result:=public.ccp_teacher_lesson_material_use_commit(
-  p_session,s.updated_at,p_material,NULL,evidence,p_occurred_on,child_request);
+ -- The teacher confirms the exact current content was used, even when
+ -- recording a past lesson. An explicit revision is distinct from an
+ -- automatic retrospective inference by the reference trigger.
+ INSERT INTO public.material_links(teacher_id,material_id,session_id,request_id,material_content_revision,content_revision_origin)
+ VALUES(t,p_material,p_session,md5(p_request::text||':material-link')::uuid,p_content_revision,'pinned')
+ RETURNING id INTO link_id;
+ FOR student IN SELECT id FROM unnest(p_taught_students) AS u(id) ORDER BY id LOOP
+  INSERT INTO public.material_teaching_evidence(teacher_id,student_id,workplace_id,session_id,material_id,
+   stage,occurred_on,note,request_id,material_content_revision,content_revision_origin)
+  VALUES(t,student,p_workplace,p_session,p_material,'taught',p_occurred_on,'',
+   md5(p_request::text||':material-evidence:'||student::text)::uuid,p_content_revision,'pinned')
+  RETURNING id INTO evidence_id;
+  evidence_ids:=array_append(evidence_ids,evidence_id);
+ END LOOP;
  receipt:=jsonb_build_object('sessionId',p_session,'workplaceId',p_workplace,'status','completed',
   'attendanceCount',jsonb_array_length(normalized),'materialId',p_material,
-  'materialRevision',p_material_revision,'linkId',material_result->'linkId',
-  'evidenceIds',material_result->'evidenceIds','oneTransaction',true,'inferredMastery',false);
+  'materialRevision',p_material_revision,'contentRevision',p_content_revision,'linkId',link_id,
+  'evidenceIds',to_jsonb(evidence_ids),'oneTransaction',true,'inferredMastery',false,
+  'instructorOutcome',close_result->'session'->>'instructor_outcome',
+  'instructorOutcomeNote',close_result->'session'->>'instructor_outcome_note');
  RETURN public.ccp_coaching_finish_command('coaching.daily.completeWithMaterial',p_request,h,receipt);
 END;
 $daily_material$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_daily_complete_with_material(
- uuid,uuid,uuid,timestamptz,text,jsonb,uuid,bigint,uuid[],date,uuid,boolean)
+ uuid,uuid,uuid,timestamptz,text,jsonb,uuid,bigint,uuid[],date,uuid,boolean,bigint,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_daily_complete_with_material(
- uuid,uuid,uuid,timestamptz,text,jsonb,uuid,bigint,uuid[],date,uuid,boolean)
+ uuid,uuid,uuid,timestamptz,text,jsonb,uuid,bigint,uuid[],date,uuid,boolean,bigint,jsonb)
  TO authenticated;
 
 -- Scoped contact cancellation is implemented separately in portal-cancellation.sql.

@@ -12,6 +12,24 @@ const at="2026-11-15T12:00:00.000Z";
 const candidate=resolve("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/assembled-draft.sql");
 
 describe("successor shared RPC contracts",()=>{
+ it("forwards exact combined content and instructor evidence and rejects stale reviewed content safely",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{contentRevision:3,instructorOutcome:"worked",replayed:false},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const input={sessionId:id,workplaceId:other,contextWorkplaceId:other,expectedUpdatedAt:at,lessonNote:"Reviewed",
+   attendance:[{studentId:other,status:"present",note:"",expectedUpdatedAt:null}],
+   materialId:id,materialRevision:4,contentRevision:3,instructorObservation:{instructorOutcome:"worked",instructorOutcomeNote:"Reviewed service"},
+   taughtStudents:[other],occurredOn:"2026-11-15",idempotencyKey:request,confirmed:true};
+  await expect(coachingSuccessorCall(db,"daily.completeWithMaterial",input)).resolves.toMatchObject({contentRevision:3});
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_coaching_daily_complete_with_material",{
+   p_session:id,p_workplace:other,p_context_workplace:other,p_expected_revision:at,p_lesson_note:"Reviewed",
+   p_attendance:input.attendance,p_material:id,p_material_revision:4,p_content_revision:3,
+   p_instructor_observation:input.instructorObservation,p_taught_students:[other],p_occurred_on:"2026-11-15",p_request:request,p_confirmed:true});
+  await expect(coachingSuccessorCall(db,"daily.completeWithMaterial",{...input,contentRevision:undefined})).rejects.toMatchObject({code:"INVALID_INPUT"});
+  await expect(coachingSuccessorCall(db,"daily.completeWithMaterial",{...input,instructorObservation:{instructorOutcome:"worked"}})).rejects.toMatchObject({code:"INVALID_INPUT"});
+  rpc.mockResolvedValueOnce({data:null,error:{code:"23505",message:"STALE_DAILY_MATERIAL_REVISION"}});
+  await expect(coachingSuccessorCall(db,"daily.completeWithMaterial",input)).rejects.toMatchObject({code:"STALE_DAILY_MATERIAL_REVISION",status:409});
+ });
+
  it("shares a note-only correction without replacing actual observation fields",async()=>{
   const rpc=vi.fn().mockResolvedValue({data:{session:{id},replayed:false},error:null});
   const db={rpc} as unknown as SupabaseClient;

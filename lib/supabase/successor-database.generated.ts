@@ -3890,7 +3890,7 @@ isOneToOne: false
 { Args: { "p_package": string }; Returns: Json
                            },
 "ccp_coaching_daily_complete_with_material":
-{ Args: { "p_attendance": Json,"p_confirmed": boolean,"p_context_workplace": string,"p_expected_revision": string,"p_lesson_note": string,"p_material": string,"p_material_revision": number,"p_occurred_on": string,"p_request": string,"p_session": string,"p_taught_students": (string)[],"p_workplace": string }; Returns: Json
+{ Args: { "p_attendance": Json,"p_confirmed": boolean,"p_content_revision": number,"p_context_workplace": string,"p_expected_revision": string,"p_instructor_observation": Json,"p_lesson_note": string,"p_material": string,"p_material_revision": number,"p_occurred_on": string,"p_request": string,"p_session": string,"p_taught_students": (string)[],"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_debit_credit_lots":
 { Args: { "p_adjustment": string,"p_funded_only": boolean,"p_package": string,"p_paid_origin_only": boolean,"p_quantity": number,"p_redemption": string,"p_teacher": string }; Returns: undefined

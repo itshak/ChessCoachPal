@@ -203,7 +203,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
  }
 
  async function reviewCombined(){
-  if(!pinned||!withMaterial||!roster||busy||!materialId||!taught.length||instructorOutcome!=="keep")return;
+  if(!pinned||!withMaterial||!roster||busy||!materialId||!taught.length)return;
   const attendance=roster.participants.map(p=>decisions[p.studentId]);
   if(attendance.some(d=>!d?.status)){setError(t("attendanceRequired"));return;}
   setBusy(true);setError("");clearApproval();
@@ -211,6 +211,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
    const result=await combinedRequest<CombinedReview>("preview",{
     sessionId:roster.sessionId,dailyWorkplaceId:pinned.workplaceId,expectedUpdatedAt:roster.updatedAt,
     materialId,taughtStudentIds:taught,attendance,...(lessonNote.trim()?{lessonNote}:{}),
+    instructorObservation:instructorOutcome==="keep"?{}:{instructorOutcome,instructorOutcomeNote:instructorOutcome==="unknown"?"":instructorNote},
    });
    setReview(result);setCombinedKey(crypto.randomUUID());
   }catch(e){
@@ -223,7 +224,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   setBusy(true);setError("");setNotice("");
   try{
    await combinedRequest("commit",{...review.proposed,requestId:combinedKey,confirmed:true});
-   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setTaught([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
+   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setTaught([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
   }catch(e){
    // Unknown connection/result keeps the identical reviewed payload and key
    // for replay. A typed refusal requires a separate review.
@@ -334,7 +335,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     <ArkTextarea className={select} maxLength={10000} rows={4} disabled={Boolean(pinned)&&busy} value={lessonNote}
      onChange={e=>{setLessonNote(e.target.value);setDirty(true);clearApproval();}}/>
    </label>
-   {(!withMaterial||instructorOutcome!=="keep")&&<fieldset className="rounded-lg border border-border p-3 space-y-2" disabled={busy}>
+   {<fieldset className="rounded-lg border border-border p-3 space-y-2" disabled={busy}>
     <legend className="font-medium">{t("instructorService")}</legend>
     <p className="text-sm text-muted">{t("instructorServiceHelp")}</p>
     <label className="block">{t("instructorService")}
@@ -353,7 +354,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
      {t("combinedUseMaterial")}
     </label>
     {withMaterial&&<>
-     <p className="text-sm text-muted">{t("combinedInstructorSeparate")}</p>
+     <p className="text-sm text-muted">{t("combinedContentAttestation")}</p>
      <label className="block">{t("combinedSearchLabel")}
       <ArkInput className={select} maxLength={120} value={materialQuery}
        onChange={e=>{setDirty(true);setMaterialQuery(e.target.value);}}
@@ -379,13 +380,13 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
        <bdi dir="auto">{p.name}</bdi>
       </label>)}
      </fieldset>
-     <ArkButton type="button" className="underline" disabled={instructorOutcome!=="keep"||!materialId||!taught.length||
+     <ArkButton type="button" className="underline" disabled={!materialId||!taught.length||
        roster.participants.some(p=>!decisions[p.studentId]?.status)} onClick={()=>void reviewCombined()}>
       {t("combinedReview")}
      </ArkButton>
      {review&&<div role="status" className="rounded border border-border p-3">
       <p>{t("combinedReviewReady",{date:review.proposed.occurredOn,count:review.proposed.taughtStudentIds.length})}
-       {" "}<bdi dir="auto">{review.material.title}</bdi></p>
+       {" "}<bdi dir="auto">{review.material.title}</bdi> · {t("combinedContentRevision",{revision:review.proposed.contentRevision})}</p>
      </div>}
     </>}
    </fieldset>}

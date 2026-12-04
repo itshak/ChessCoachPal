@@ -1230,6 +1230,109 @@ BEGIN
   RAISE EXCEPTION 'REACTIVATION_WRONG_WORKPLACE_CIVIL_DATE'; END IF;
 END;
 $timezone_lifecycle$;
+-- Combined close must pin the reviewed content rather than infer a
+-- retrospective current version. Any failed review leaves all records intact.
+RESET ROLE;
+DO $combined_fixture$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; w uuid:=gen_random_uuid(); st uuid:=gen_random_uuid();
+BEGIN
+ INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency) VALUES(w,t,'Synthetic combined review venue','UTC','USD');
+ INSERT INTO public.students(id,teacher_id,name) VALUES(st,t,'Synthetic combined review learner');
+ INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source) VALUES(t,w,st,current_date-10,'manual');
+ UPDATE public.teachers SET selected_workplace_id=w WHERE id=t;
+ PERFORM set_config('ccp.test_combined_venue',w::text,true);
+ PERFORM set_config('ccp.test_combined_learner',st::text,true);
+END;
+$combined_fixture$;
+SET LOCAL ROLE authenticated;
+DO $combined_close$
+DECLARE t uuid:=auth.uid(); w uuid:=current_setting('ccp.test_combined_venue')::uuid; st uuid:=current_setting('ccp.test_combined_learner')::uuid;
+ day_on date:=current_date-2; lesson uuid; material uuid; revision_at timestamptz;
+ r jsonb; replay jsonb; req uuid:=gen_random_uuid(); attendance jsonb;
+ instructor jsonb:='{"instructorOutcome":"worked","instructorOutcomeNote":"Synthetic independent work evidence"}';
+BEGIN
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,(day_on+time '09:00') AT TIME ZONE 'UTC','Synthetic combined review',NULL,'specified',45,gen_random_uuid(),true);
+ lesson:=(r->'session'->>'id')::uuid; revision_at:=(r->'session'->>'updated_at')::timestamptz;
+ r:=public.ccp_material_catalog_create('puzzle','Synthetic combined revision','Original',NULL,
+  '{"fen":"8/8/8/8/8/8/4K3/7k w - - 0 1","solution":"Ke3","themes":[]}',gen_random_uuid());
+ material:=(r->>'id')::uuid;
+ r:=public.ccp_material_catalog_update(material,1,'puzzle','Synthetic combined revision','Updated',NULL,
+  '{"fen":"8/8/8/8/8/8/4K3/7k w - - 0 1","solution":"Kf3","themes":[]}',gen_random_uuid());
+ attendance:=jsonb_build_array(jsonb_build_object('studentId',st,'status','present','note','Reviewed participant','expectedUpdatedAt',NULL));
+ BEGIN
+  PERFORM public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,1,ARRAY[st],day_on,req,true,1,instructor);
+  RAISE EXCEPTION 'STALE_COMBINED_MATERIAL_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN
+  IF SQLERRM NOT LIKE '%STALE_DAILY_MATERIAL_REVISION%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,req,true,1,instructor);
+  RAISE EXCEPTION 'STALE_CONTENT_REVISION_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN
+  IF SQLERRM NOT LIKE '%STALE_DAILY_MATERIAL_REVISION%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,req,true,2,
+   '{"instructorOutcome":"unknown","instructorOutcomeNote":"Contradictory"}');
+  RAISE EXCEPTION 'INVALID_INSTRUCTOR_EVIDENCE_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM NOT LIKE '%INVALID_INSTRUCTOR_OUTCOME%' THEN RAISE; END IF;
+ END;
+ IF NOT EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND id=lesson AND status='scheduled' AND updated_at=revision_at AND instructor_outcome='unknown')
+ OR EXISTS(SELECT 1 FROM public.session_attendance WHERE teacher_id=t AND session_id=lesson)
+ OR EXISTS(SELECT 1 FROM public.material_links WHERE teacher_id=t AND session_id=lesson)
+ OR EXISTS(SELECT 1 FROM public.material_teaching_evidence WHERE teacher_id=t AND session_id=lesson)
+ THEN RAISE EXCEPTION 'FAILED_COMBINED_REVIEW_MUTATED_RECORDS'; END IF;
+ -- Deliberate request-key collision after the lesson writer succeeds.
+ -- The failed material insert must roll back the close and observations.
+ DECLARE failure_request uuid:=gen_random_uuid();
+ BEGIN
+  INSERT INTO public.material_links(teacher_id,material_id,student_id,request_id)
+  VALUES(t,material,st,md5(failure_request::text||':material-link')::uuid);
+  BEGIN
+   PERFORM public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,failure_request,true,2,instructor);
+   RAISE EXCEPTION 'COMBINED_MATERIAL_COLLISION_ACCEPTED';
+  EXCEPTION WHEN unique_violation THEN
+   IF SQLERRM NOT LIKE '%material_links_teacher_request%' THEN RAISE; END IF;
+  END;
+  IF NOT EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND id=lesson AND status='scheduled' AND updated_at=revision_at AND instructor_outcome='unknown')
+  OR EXISTS(SELECT 1 FROM public.session_attendance WHERE teacher_id=t AND session_id=lesson)
+  OR EXISTS(SELECT 1 FROM public.material_links WHERE teacher_id=t AND session_id=lesson)
+  OR EXISTS(SELECT 1 FROM public.material_teaching_evidence WHERE teacher_id=t AND session_id=lesson)
+
+  THEN RAISE EXCEPTION 'COMBINED_FAILURE_AFTER_CLOSE_NOT_ROLLED_BACK'; END IF;
+  BEGIN
+   PERFORM public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,failure_request,true,2,instructor);
+   RAISE EXCEPTION 'FAILED_COMBINED_REQUEST_FALSE_REPLAY';
+  EXCEPTION WHEN unique_violation THEN
+   IF SQLERRM NOT LIKE '%material_links_teacher_request%' THEN RAISE; END IF;
+  END;
+ END;
+ r:=public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,req,true,2,instructor);
+ IF (r->>'contentRevision')::int IS DISTINCT FROM 2 OR r->>'instructorOutcome' IS DISTINCT FROM 'worked'
+ OR r->>'instructorOutcomeNote' IS DISTINCT FROM instructor->>'instructorOutcomeNote'
+ OR (r->>'oneTransaction')::boolean IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND id=lesson AND status='completed' AND instructor_outcome='worked' AND lesson_note='Reviewed note')
+ OR NOT EXISTS(SELECT 1 FROM public.material_links WHERE teacher_id=t AND session_id=lesson AND material_content_revision=2 AND content_revision_origin='pinned')
+ OR NOT EXISTS(SELECT 1 FROM public.material_teaching_evidence WHERE teacher_id=t AND session_id=lesson AND student_id=st AND material_content_revision=2 AND content_revision_origin='pinned' AND occurred_on=day_on AND stage='taught')
+ THEN RAISE EXCEPTION 'COMBINED_EXACT_EVIDENCE_NOT_SAVED: %',r; END IF;
+ replay:=public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,req,true,2,instructor);
+ IF replay IS DISTINCT FROM r||'{"replayed":true}'::jsonb THEN RAISE EXCEPTION 'COMBINED_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,req,true,2,'{}');
+  RAISE EXCEPTION 'CHANGED_COMBINED_REPLAY_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN NULL;
+ END;
+ IF (SELECT count(*) FROM public.material_teaching_evidence WHERE teacher_id=t AND session_id=lesson)<>1 THEN RAISE EXCEPTION 'COMBINED_REPLAY_DUPLICATED_EVIDENCE'; END IF;
+ PERFORM public.ccp_material_catalog_update(material,2,'puzzle','Synthetic combined revision','Third version',NULL,
+  '{"fen":"8/8/8/8/8/8/4K3/7k w - - 0 1","solution":"Kd3","themes":[]}',gen_random_uuid());
+ IF NOT EXISTS(SELECT 1 FROM public.material_links WHERE teacher_id=t AND session_id=lesson AND material_content_revision=2)
+ OR NOT EXISTS(SELECT 1 FROM public.material_teaching_evidence WHERE teacher_id=t AND session_id=lesson AND material_content_revision=2)
+ OR (public.ccp_coaching_daily_complete_with_material(lesson,w,w,revision_at,'Reviewed note',attendance,material,2,ARRAY[st],day_on,req,true,2,instructor)->>'contentRevision')::int IS DISTINCT FROM 2
+ THEN RAISE EXCEPTION 'COMBINED_HISTORICAL_REVISION_NOT_STABLE'; END IF;
+
+END;
+$combined_close$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

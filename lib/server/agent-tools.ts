@@ -330,7 +330,7 @@ const catalogue = [
   {name:"ccp_coaching_record_package_refund",description:"Record a confirmed already-performed package refund with exact funding allocation, units, money and expected balance.",schema:successorCommands["package.refund"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_reverse_participant_settlement",description:"Confirm reversing the exact current participant settlement and credit evidence; preserve original records.",schema:successorCommands["settlement.reverse"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_archived_student_recovery",description:"Confirm exact archived students and revisions, then reactivate and schedule or record the requested lesson atomically.",schema:successorCommands["student.archivedRecovery"].schema,scope:"coach:write",readOnly:false},
-  {name:"ccp_coaching_daily_complete_with_material",description:"Confirm completion with attendance, note and selected material evidence for exact attended students; no financial posting.",schema:successorCommands["daily.completeWithMaterial"].schema,scope:"coach:write",readOnly:false},
+  {name:"ccp_coaching_daily_complete_with_material",description:"Confirm completion with independent instructor evidence, attendance and an explicitly reviewed content revision taught to exact attended students; no financial posting.",schema:successorCommands["daily.completeWithMaterial"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_review_invoice_delivery",description:"Read exact sendable draft and authorized recipient; explicit includeRecipient true reveals address. Never posts or sends.",schema:successorCommands["invoice.deliveryPreview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_invoice_choices",description:"Read paginated payable obligations for exact payer, currency and period; exclude lines on other live invoices.",schema:successorCommands["invoice.choices"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_create_invoice_document",description:"Confirm creating a private draft from existing selected native obligations; no new debt or delivery.",schema:successorCommands["invoice.createFromObligations"].schema,scope:"coach:write",readOnly:false},
@@ -1812,12 +1812,12 @@ const catalogue = [
   },
   {
     name:"ccp_daily_lesson_complete_with_material_preview",
-    description:"Review closing the exact ended scheduled Daily lesson with the complete frozen roster, separately entered participant and optional shared notes, and one existing owned catalog material taught only to explicitly selected present or late learners. First read the exact Daily roster with ccp_sessions_roster_preview and keep its workplace, session and individual revisions unchanged while supplying the proposed decisions. This read changes nothing.",
+    description:"Review closing the exact ended scheduled Daily lesson with the complete frozen roster, separately entered participant and optional shared notes, and independent optional instructor service evidence and one existing owned catalog material whose exact content revision was taught only to explicitly selected present or late learners. First read the exact Daily roster with ccp_sessions_roster_preview and keep its workplace, session and individual revisions unchanged while supplying the proposed decisions. This read changes nothing.",
     schema:dailyCombinedPreviewInput,scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_daily_lesson_complete_with_material_commit",
-    description:"Only after the coach explicitly confirms the exact combined preview, send its proposed payload unchanged, confirmed=true and a fresh request ID. Atomically close the lesson and link one exact revision of an existing material as taught only to the chosen learners. Retry the same request ID with identical content; if context or revisions changed, get a new review. No inferred mastery or external calls.",
+    description:"Only after the coach explicitly confirms the exact combined preview, send its proposed payload unchanged, confirmed=true and a fresh request ID. Atomically close the lesson, record reviewed instructor service and pin the exact confirmed content revision as taught only to the chosen learners. Retry the same request ID with identical content; if context or revisions changed, get a new review. No inferred mastery or external calls.",
     schema:dailyCombinedCommitInput,scope:"coach:write",readOnly:false,
   },
   {
