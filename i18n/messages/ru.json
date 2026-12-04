@@ -3706,6 +3706,7 @@
     "confirmExpiry": "Закрыть неоплаченную сессию на {amount}? Ссылка плательщика станет недоступна. Деньги не перемещаются.",
     "checkoutExpired": "Платёжная сессия закрыта",
     "noOpenCheckout": "Нет открытой платёжной сессии",
+    "reconcileRejected": "Сверить неопубликованную сессию {session} ({amount})",
     "confirmCheckout": "Создать Stripe Checkout на {amount}? Карта не списывается этим действием."
   },
   "nativeDefaults": {

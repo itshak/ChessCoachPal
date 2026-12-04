@@ -412,7 +412,7 @@ BEGIN
   RAISE EXCEPTION 'PORTAL_NATIVE_BALANCE_OR_SCOPE_FAILED'; END IF;
  -- A synthetic provider claim and succeeded intent, never real provider traffic.
  PERFORM public.ccp_coaching_claim_verified_checkout(t,inv,(SELECT revision FROM public.invoices WHERE id=inv),4800,
-  'acct_synthetic','cs_test_refund_fixture','https://checkout.stripe.com/c/pay/cs_test_refund_fixture');
+  'acct_synthetic','cs_test_refund_fixture','https://checkout.stripe.com/c/pay/cs_test_refund_fixture',NULL);
  result:=public.ccp_coaching_complete_verified_checkout(t,inv,'acct_synthetic','cs_test_refund_fixture','pi_refund_fixture',4800,'USD',refund_at);
  cash:=(result->>'paymentId')::uuid;allocation:=(result->'allocations'->0->>'id')::uuid;
  SELECT f.source_package_id INTO pkg FROM public.payment_allocations a JOIN public.financial_obligations f ON f.teacher_id=a.teacher_id AND f.id=a.obligation_id
@@ -1047,7 +1047,7 @@ RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',true);
 SELECT public.ccp_coaching_claim_verified_checkout('00000000-0000-4000-8000-000000000001',current_setting('ccp.test_contract_invoice')::uuid,
- 1,12000,'acct_synthetic_contract','cs_test_contract_lifecycle','https://checkout.stripe.com/c/pay/cs_test_contract_lifecycle');
+ 1,12000,'acct_synthetic_contract','cs_test_contract_lifecycle','https://checkout.stripe.com/c/pay/cs_test_contract_lifecycle',NULL);
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);
@@ -1082,7 +1082,32 @@ $checkout_fence$;
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',true);
-SELECT public.ccp_coaching_expire_verified_checkout('00000000-0000-4000-8000-000000000001','acct_synthetic_contract','cs_test_contract_lifecycle');
+DO $checkout_generation$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; inv uuid:=current_setting('ccp.test_contract_invoice')::uuid;
+ r jsonb; winner uuid; rejected uuid;
+BEGIN
+ SELECT id INTO STRICT winner FROM public.invoice_checkout_attempts WHERE teacher_id=t AND invoice_id=inv AND state='open';
+ r:=public.ccp_coaching_claim_verified_checkout(t,inv,1,12000,'acct_synthetic_contract','cs_test_loser',
+  'https://checkout.stripe.com/c/pay/cs_test_loser',NULL);
+ IF r->'checkout'->>'state'<>'rejected' THEN RAISE EXCEPTION 'COMPETING_CHECKOUT_ACCEPTED'; END IF;
+ rejected:=(r->'checkout'->>'id')::uuid;
+ IF (SELECT state FROM public.invoice_checkout_attempts WHERE id=winner)<>'open' THEN RAISE EXCEPTION 'WINNER_CHANGED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_complete_verified_checkout(t,inv,'acct_synthetic_contract','cs_test_loser','pi_synthetic_loser',12000,'USD',clock_timestamp());
+  RAISE EXCEPTION 'REJECTED_CHECKOUT_POSTED_CASH';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ r:=public.ccp_coaching_expire_verified_checkout(t,'acct_synthetic_contract','cs_test_loser');
+ IF r->'checkout'->>'state'<>'rejected_expired' THEN RAISE EXCEPTION 'LOSER_EXPIRY_NOT_RECORDED'; END IF;
+ PERFORM public.ccp_coaching_expire_verified_checkout(t,'acct_synthetic_contract','cs_test_contract_lifecycle');
+ r:=public.ccp_coaching_claim_verified_checkout(t,inv,1,12000,'acct_synthetic_contract','cs_test_loser',
+  'https://checkout.stripe.com/c/pay/cs_test_loser',rejected);
+ IF r->'checkout'->>'state'<>'rejected_expired' OR (r->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'REJECTED_ID_REOPENED'; END IF;
+ r:=public.ccp_coaching_claim_verified_checkout(t,inv,1,12000,'acct_synthetic_contract','cs_test_late_loser',
+  'https://checkout.stripe.com/c/pay/cs_test_late_loser',NULL);
+ IF r->'checkout'->>'state'<>'rejected' THEN RAISE EXCEPTION 'STALE_GENERATION_REOPENED'; END IF;
+ PERFORM public.ccp_coaching_expire_verified_checkout(t,'acct_synthetic_contract','cs_test_late_loser');
+END;
+$checkout_generation$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);

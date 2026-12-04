@@ -58,7 +58,7 @@ async function checkout(page:Page,f:Fixture){
  const before=await detail(page,f.id),session="cs_test_"+randomUUID().replaceAll("-",""),account="acct_synthetic_"+randomUUID().replaceAll("-","");
  // Synthetic verified-provider boundary; no real provider call.
  const r=await f.admin.rpc("ccp_coaching_claim_verified_checkout",{p_teacher:f.teacherId,p_invoice:f.id,p_expected_revision:before.revision,
-  p_expected_amount:before.balance.outstanding,p_provider_account:account,p_checkout_session:session,p_checkout_url:"https://checkout.stripe.com/c/pay/"+session});
+  p_expected_amount:before.balance.outstanding,p_provider_account:account,p_checkout_session:session,p_checkout_url:"https://checkout.stripe.com/c/pay/"+session,p_previous_checkout:null});
  expect(r.error).toBeNull();return {id:r.data.checkout.id,session,account};
 }
 async function checkOpen(f:Fixture,c:Awaited<ReturnType<typeof checkout>>){

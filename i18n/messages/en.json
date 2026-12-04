@@ -3706,6 +3706,7 @@
     "confirmExpiry": "Expire the unpaid checkout for {amount}? This disables the payer's link. No money is moved.",
     "checkoutExpired": "Checkout expired",
     "noOpenCheckout": "No open checkout",
+    "reconcileRejected": "Reconcile unpublished checkout {session} ({amount})",
     "confirmCheckout": "Create Stripe checkout for {amount}? No card is charged by this action."
   },
   "nativeDefaults": {

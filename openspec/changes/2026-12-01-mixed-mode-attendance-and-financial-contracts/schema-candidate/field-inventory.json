@@ -2,7 +2,7 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "1fd9641dce2a99e7772dc966b98299a75699af98d84b3ab5c11657d20192edb5",
+  "draft_sha256": "c0033214bf6f5f42ad41c81094b470399faa543b7c3970843fda73864de9195c",
   "table_counts": {
     "add": 21,
     "drop": 1,
@@ -11147,11 +11147,11 @@
           "before": null,
           "after": {
             "type": "text",
-            "original_declaration": "state text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'expired', 'completed'))",
+            "original_declaration": "state text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'expired', 'completed', 'rejected', 'rejected_expired'))",
             "column_constraints": [
               "NOT NULL",
               "DEFAULT 'open'",
-              "CHECK (state IN ('open', 'expired', 'completed'))"
+              "CHECK (state IN ('open', 'expired', 'completed', 'rejected', 'rejected_expired'))"
             ],
             "explicit_not_null": true,
             "altered_not_null": false
@@ -11176,7 +11176,7 @@
         "invoice_checkout_attempts_id_teacher_id_key": "UNIQUE (id, teacher_id)",
         "invoice_checkout_attempts_teacher_id_provider_account_checkout_session_id_key": "UNIQUE (teacher_id, provider_account, checkout_session_id)",
         "invoice_checkout_attempts_received_payment_id_key": "UNIQUE (received_payment_id)",
-        "unnamed:46f2a2380f65c50db93c40089c21ef0c8c1acd93c276d7617b3954e515a002db": "CHECK ((state = 'open' AND received_payment_id IS NULL AND resolved_at IS NULL) OR (state = 'expired' AND received_payment_id IS NULL AND resolved_at IS NOT NULL) OR (state = 'completed' AND received_payment_id IS NOT NULL AND resolved_at IS NOT NULL))",
+        "unnamed:6cbf69ba733a608c9a29ab99384253ef94eefc1339862363ffa5ca4851aa9e40": "CHECK ((state IN ('open', 'rejected') AND received_payment_id IS NULL AND resolved_at IS NULL) OR (state IN ('expired', 'rejected_expired') AND received_payment_id IS NULL AND resolved_at IS NOT NULL) OR (state = 'completed' AND received_payment_id IS NOT NULL AND resolved_at IS NOT NULL))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:55b171ff4986c13ac735ed3b50c93fbbf7075f2c89074863dc41720ea5380f55": "FOREIGN KEY (invoice_id, teacher_id, billing_account_id, currency) REFERENCES public.invoices (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT",
         "unnamed:0a2cf9dd63b46880ee086b54518864b1fb7443a40c981cdcb47327c00d41f098": "FOREIGN KEY (received_payment_id, teacher_id, billing_account_id, currency) REFERENCES public.received_payments (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT"

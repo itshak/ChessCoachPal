@@ -308,7 +308,7 @@ CREATE TABLE public.credit_entitlement_lot_debits (id uuid PRIMARY KEY DEFAULT g
 CREATE TABLE public.session_financial_terms_snapshots (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, session_id uuid NOT NULL, student_id uuid, role public.coaching_agreement_role NOT NULL, version_id uuid, billing_account_id uuid, service_on date NOT NULL, review_revision bigint NOT NULL CHECK (review_revision >= 1), request_id uuid NOT NULL, reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 1000), created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE NULLS NOT DISTINCT (teacher_id, session_id, student_id, role, review_revision), CHECK (version_id IS NOT NULL OR billing_account_id IS NULL), CHECK ((role = 'coach_earning') = (student_id IS NULL)));
 
 -- source: provider-checkout.sql:1
-CREATE TABLE public.invoice_checkout_attempts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), provider_account text NOT NULL CHECK (length(btrim(provider_account)) BETWEEN 1 AND 240), checkout_session_id text NOT NULL CHECK (checkout_session_id ~ '^cs_[A-Za-z0-9_]+$' AND length(checkout_session_id) <= 255), checkout_url text NOT NULL CHECK (checkout_url ~ '^https://checkout[.]stripe[.]com/[^[:space:]]+$' AND length(checkout_url) <= 2048), expected_amount_minor bigint NOT NULL CHECK (expected_amount_minor BETWEEN 1 AND 1000000000), invoice_revision bigint NOT NULL CHECK (invoice_revision >= 1), state text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'expired', 'completed')), received_payment_id uuid, resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, provider_account, checkout_session_id), UNIQUE (received_payment_id), CHECK ((state = 'open' AND received_payment_id IS NULL AND resolved_at IS NULL) OR (state = 'expired' AND received_payment_id IS NULL AND resolved_at IS NOT NULL) OR (state = 'completed' AND received_payment_id IS NOT NULL AND resolved_at IS NOT NULL)));
+CREATE TABLE public.invoice_checkout_attempts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, billing_account_id uuid NOT NULL, currency text NOT NULL CHECK (currency ~ '^[A-Z]{3}$'), provider_account text NOT NULL CHECK (length(btrim(provider_account)) BETWEEN 1 AND 240), checkout_session_id text NOT NULL CHECK (checkout_session_id ~ '^cs_[A-Za-z0-9_]+$' AND length(checkout_session_id) <= 255), checkout_url text NOT NULL CHECK (checkout_url ~ '^https://checkout[.]stripe[.]com/[^[:space:]]+$' AND length(checkout_url) <= 2048), expected_amount_minor bigint NOT NULL CHECK (expected_amount_minor BETWEEN 1 AND 1000000000), invoice_revision bigint NOT NULL CHECK (invoice_revision >= 1), state text NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'expired', 'completed', 'rejected', 'rejected_expired')), received_payment_id uuid, resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (teacher_id, provider_account, checkout_session_id), UNIQUE (received_payment_id), CHECK ((state IN ('open', 'rejected') AND received_payment_id IS NULL AND resolved_at IS NULL) OR (state IN ('expired', 'rejected_expired') AND received_payment_id IS NULL AND resolved_at IS NOT NULL) OR (state = 'completed' AND received_payment_id IS NOT NULL AND resolved_at IS NOT NULL)));
 
 -- source: invoice-documents.sql:2
 CREATE TABLE public.invoice_document_revisions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), teacher_id uuid NOT NULL, invoice_id uuid NOT NULL, revision bigint NOT NULL CHECK (revision >= 1), document_status text NOT NULL CHECK (document_status IN ('draft', 'sent', 'void')), snapshot jsonb NOT NULL CHECK (jsonb_typeof(snapshot) = 'object'), snapshot_hash text NOT NULL CHECK (snapshot_hash ~ '^[0-9a-f]{64}$'), render_payload jsonb NOT NULL CHECK (jsonb_typeof(render_payload) = 'object'), request_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT clock_timestamp(), UNIQUE (id, teacher_id), UNIQUE (invoice_id, revision), UNIQUE (invoice_id, revision, teacher_id, snapshot_hash), UNIQUE (teacher_id, request_id));
@@ -17917,7 +17917,8 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=OLD.teacher_id) THEN RETURN OLD; END IF;
   RAISE EXCEPTION 'CHECKOUT_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
  END IF;
- IF OLD.state<>'open' OR NEW.state='open' OR
+ IF NOT ((OLD.state='open' AND NEW.state IN ('expired','completed'))
+  OR (OLD.state='rejected' AND NEW.state='rejected_expired')) OR
   (to_jsonb(NEW)-ARRAY['state','received_payment_id','resolved_at']) IS DISTINCT FROM
   (to_jsonb(OLD)-ARRAY['state','received_payment_id','resolved_at']) THEN
   RAISE EXCEPTION 'CHECKOUT_EVIDENCE_IMMUTABLE' USING ERRCODE='23514';
@@ -17937,16 +17938,17 @@ $checkout_open$;
 -- the provider checkout. A competing claim cannot overwrite an open link.
 CREATE FUNCTION public.ccp_coaching_claim_verified_checkout(
  p_teacher uuid,p_invoice uuid,p_expected_revision bigint,p_expected_amount bigint,p_provider_account text,
- p_checkout_session text,p_checkout_url text
+ p_checkout_session text,p_checkout_url text,p_previous_checkout uuid
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $claim_checkout$
 DECLARE inv public.invoices%ROWTYPE; attempt public.invoice_checkout_attempts%ROWTYPE; balance record;
+ latest_id uuid; latest_created timestamptz; disposition text;
 BEGIN
  IF coalesce(auth.role(),'')<>'service_role' OR p_teacher IS NULL THEN RAISE EXCEPTION 'TRUSTED_PROVIDER_SERVICE_REQUIRED' USING ERRCODE='42501'; END IF;
- IF p_expected_revision IS NULL OR p_expected_amount IS NULL OR p_expected_amount NOT BETWEEN 1 AND 1000000000 THEN
+ IF p_expected_revision IS NULL OR p_expected_revision<1 OR p_expected_amount IS NULL OR p_expected_amount NOT BETWEEN 1 AND 1000000000 THEN
   RAISE EXCEPTION 'INVALID_CHECKOUT_CLAIM' USING ERRCODE='22023'; END IF;
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  SELECT * INTO inv FROM public.invoices WHERE teacher_id=p_teacher AND id=p_invoice;
- IF NOT FOUND OR inv.document_status='void' THEN RAISE EXCEPTION 'INVOICE_NOT_PAYABLE' USING ERRCODE='23514'; END IF;
+ IF NOT FOUND THEN RAISE EXCEPTION 'INVOICE_NOT_PAYABLE' USING ERRCODE='23514'; END IF;
  SELECT * INTO attempt FROM public.invoice_checkout_attempts WHERE teacher_id=p_teacher AND provider_account=p_provider_account AND checkout_session_id=p_checkout_session;
  IF FOUND THEN
   IF attempt.invoice_id IS DISTINCT FROM inv.id OR attempt.invoice_revision IS DISTINCT FROM p_expected_revision
@@ -17955,12 +17957,21 @@ BEGIN
   RETURN jsonb_build_object('checkout',to_jsonb(attempt),'replayed',true);
  END IF;
  SELECT * INTO balance FROM public.ccp_coaching_invoice_balance(p_teacher,inv.id);
- IF inv.revision<>p_expected_revision OR balance.outstanding IS DISTINCT FROM p_expected_amount OR
-   public.ccp_coaching_checkout_open(p_teacher,inv.id) OR public.ccp_coaching_delivery_fenced(p_teacher,inv.id)
-   OR EXISTS(SELECT 1 FROM public.invoice_draft_sources ds WHERE ds.teacher_id=p_teacher AND ds.invoice_id=inv.id AND ds.released_at IS NULL) THEN RAISE EXCEPTION 'STALE_OR_COMPETING_CHECKOUT' USING ERRCODE='23514'; END IF;
+ -- The observed attempt identity is a monotonic generation fence. A
+ -- late response cannot claim a new link after the winner expires.
+ SELECT id,created_at INTO latest_id,latest_created FROM public.invoice_checkout_attempts
+  WHERE teacher_id=p_teacher AND invoice_id=inv.id ORDER BY created_at DESC,id DESC LIMIT 1;
+ disposition:=CASE WHEN latest_id IS DISTINCT FROM p_previous_checkout OR inv.document_status='void'
+  OR inv.revision<>p_expected_revision OR balance.outstanding IS DISTINCT FROM p_expected_amount
+  OR public.ccp_coaching_checkout_open(p_teacher,inv.id) OR public.ccp_coaching_delivery_fenced(p_teacher,inv.id)
+  OR EXISTS(SELECT 1 FROM public.invoice_checkout_attempts a WHERE a.teacher_id=p_teacher AND a.invoice_id=inv.id AND a.state='rejected')
+  OR EXISTS(SELECT 1 FROM public.invoice_draft_sources ds WHERE ds.teacher_id=p_teacher AND ds.invoice_id=inv.id AND ds.released_at IS NULL)
+  THEN 'rejected' ELSE 'open' END;
+ -- Durable rejection is not verified expiry. Record it under the same
+ -- owner lock; its provider ID can never subsequently become payable.
  INSERT INTO public.invoice_checkout_attempts(teacher_id,invoice_id,billing_account_id,currency,provider_account,
-  checkout_session_id,checkout_url,expected_amount_minor,invoice_revision)
- VALUES(p_teacher,inv.id,inv.billing_account_id,inv.currency,p_provider_account,p_checkout_session,p_checkout_url,p_expected_amount,inv.revision)
+  checkout_session_id,checkout_url,expected_amount_minor,invoice_revision,state,created_at)
+ VALUES(p_teacher,inv.id,inv.billing_account_id,inv.currency,p_provider_account,p_checkout_session,p_checkout_url,p_expected_amount,p_expected_revision,disposition,greatest(clock_timestamp(),latest_created+interval '1 microsecond'))
  RETURNING * INTO attempt;
  RETURN jsonb_build_object('checkout',to_jsonb(attempt),'replayed',false);
 END;
@@ -18034,8 +18045,8 @@ BEGIN
  PERFORM public.ccp_coaching_lock_owner(p_teacher);
  SELECT * INTO attempt FROM public.invoice_checkout_attempts WHERE teacher_id=p_teacher AND provider_account=p_provider_account AND checkout_session_id=p_checkout_session;
  IF NOT FOUND OR attempt.state='completed' THEN RAISE EXCEPTION 'CHECKOUT_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
- IF attempt.state='open' THEN
-  UPDATE public.invoice_checkout_attempts SET state='expired',resolved_at=clock_timestamp() WHERE teacher_id=p_teacher AND id=attempt.id RETURNING * INTO attempt;
+ IF attempt.state IN ('open','rejected') THEN
+  UPDATE public.invoice_checkout_attempts SET state=CASE WHEN attempt.state='rejected' THEN 'rejected_expired' ELSE 'expired' END,resolved_at=clock_timestamp() WHERE teacher_id=p_teacher AND id=attempt.id RETURNING * INTO attempt;
  END IF;
  RETURN jsonb_build_object('checkout',to_jsonb(attempt));
 END;
@@ -19619,7 +19630,7 @@ BEGIN
   RAISE EXCEPTION 'RESTORE_AUTH_IDENTITY_REQUIRED' USING ERRCODE='23503';
  END IF;
  -- Do not replay external work from a portable export.
- IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_checkout_attempts') x WHERE x->>'state'='open')
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_checkout_attempts') x WHERE x->>'state' IN ('open','rejected'))
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_delivery_claims') x WHERE x->>'state' IN ('approved','sending','uncertain')) THEN
   RAISE EXCEPTION 'BACKUP_EXTERNAL_RECONCILIATION_REQUIRED' USING ERRCODE='23514';
  END IF;
@@ -19745,7 +19756,7 @@ BEGIN
  END IF;
  PERFORM public.ccp_successor_check_parent_scope(p_owner);
  IF EXISTS(SELECT 1 FROM public.platform_subscriptions WHERE teacher_id=p_owner AND state NOT IN ('canceled','expired','refunded'))
- OR EXISTS(SELECT 1 FROM public.invoice_checkout_attempts WHERE teacher_id=p_owner AND state='open')
+ OR EXISTS(SELECT 1 FROM public.invoice_checkout_attempts WHERE teacher_id=p_owner AND state IN ('open','rejected'))
  OR EXISTS(SELECT 1 FROM public.invoice_delivery_claims WHERE teacher_id=p_owner AND state IN ('sending','uncertain'))
  OR EXISTS(SELECT 1 FROM public.ccp_delivery_outbox WHERE teacher_id=p_owner AND state='sending') THEN
   RAISE EXCEPTION 'ERASURE_EXTERNAL_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;
@@ -23135,10 +23146,10 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_checkout_open(uuid,uuid) FROM PUBLIC,
 REVOKE ALL ON FUNCTION public.ccp_coaching_fence_open_checkout() FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: provider-checkout.sql:19
-REVOKE ALL ON FUNCTION public.ccp_coaching_claim_verified_checkout(uuid,uuid,bigint,bigint,text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.ccp_coaching_claim_verified_checkout(uuid,uuid,bigint,bigint,text,text,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
 -- source: provider-checkout.sql:20
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_claim_verified_checkout(uuid,uuid,bigint,bigint,text,text,text) TO service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_claim_verified_checkout(uuid,uuid,bigint,bigint,text,text,text,uuid) TO service_role;
 
 -- source: provider-checkout.sql:21
 REVOKE ALL ON FUNCTION public.ccp_coaching_complete_verified_checkout(uuid,uuid,text,text,text,bigint,text,timestamptz) FROM PUBLIC,anon,authenticated,service_role;

@@ -135,7 +135,9 @@ if [[ "$mode" == targeted ]]; then
     e2e/parity-completed-archived-recovery.spec.ts \
     e2e/parity-professional-scoped-series.spec.ts e2e/parity-professional-bounded-weekday.spec.ts \
     e2e/parity-professional-occurrence-move.spec.ts e2e/parity-professional-occurrence-cancellation.spec.ts \
-    e2e/canonical-session-lifecycle-parity.spec.ts e2e/canonical-makeup-credits-parity.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+    e2e/canonical-session-lifecycle-parity.spec.ts e2e/canonical-makeup-credits-parity.spec.ts \
+    e2e/parity-configured-stripe.spec.ts e2e/parity-configured-stripe-race.spec.ts \
+    e2e/parity-payment-pdf-ledger-preflight.spec.ts e2e/parity-accounting-export.spec.ts 2>&1 | tee "$out/browser-behavior.log"
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true
   app_pid=""

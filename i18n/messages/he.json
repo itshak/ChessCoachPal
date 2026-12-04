@@ -3706,6 +3706,7 @@
     "confirmExpiry": "לבטל את קישור התשלום שלא שולם בסך {amount}? הקישור יושבת. לא יועבר כסף.",
     "checkoutExpired": "קישור התשלום בוטל",
     "noOpenCheckout": "אין קישור תשלום פתוח",
+    "reconcileRejected": "יישוב קישור תשלום שלא פורסם {session} ({amount})",
     "confirmCheckout": "ליצור קישור Stripe בסך {amount}? פעולה זו אינה מחייבת כרטיס."
   },
   "nativeDefaults": {

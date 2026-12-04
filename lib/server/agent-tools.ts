@@ -1,5 +1,5 @@
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
-import {checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
+import {successorCheckoutInput,checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
 import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {libraryCollectionListSchema,libraryCollectionGetSchema,libraryCollectionResolveSchema,libraryMaterialsListSchema,libraryMembershipListSchema,libraryTemplatesListSchema,libraryClassificationSuggestSchema,libraryExportPageSchema} from "@/lib/material-library-read-contract";
 import {libraryCollectionCreateSchema,libraryCollectionRenameSchema,libraryMembershipAddSchema,libraryMembershipRemoveSchema,libraryMovePreviewSchema,libraryReviewCommitSchema,libraryArchivePreviewSchema,libraryRestorePreviewSchema,libraryRestructurePreviewSchema,libraryTemplatePreviewSchema,libraryImportPreviewSchema} from "@/lib/material-library-review-contract";
@@ -436,19 +436,18 @@ const catalogue = [
   },
   {
     name:"ccp_billing_invoice_checkout_review",
-    description:"Read the exact current owned open checkout, its amount/currency and document preview hash. No external call or payment link is returned.",
+    description:"Read the exact current owned open checkout and unpublished rejected attempts requiring reconciliation, with amounts, currency and document preview hash. No external call or payment link is returned.",
     schema:z.object({invoiceId:uuid}).strict(),scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_billing_invoice_checkout_cancel",
-    description:"After explicit review and teacher confirmation, expire the one exact unpaid Stripe checkout. Never charge, refund or change a receipt. Re-read the current document before any payment edit.",
+    description:"After explicit review and teacher confirmation, expire the one exact unpaid Stripe checkout, including a durably rejected unpublished attempt. Never charge, refund or change a receipt. Re-read the current document before any payment edit.",
     schema:checkoutExpiryInput.extend({invoiceId:uuid}).strict(),scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_billing_invoice_checkout",
     description:"After explicit teacher approval, initiate a Stripe checkout link for the remaining balance on one invoice. Never charge a card directly; the payer completes payment securely in Stripe's browser checkout.",
-    schema:z.object({invoiceId:uuid,expectedHash:z.string().regex(/^[a-f0-9]{64}$/),confirmed:z.literal(true),
-      confirmedExternal:z.literal(true)}).strict(),
+    schema:successorCheckoutInput.extend({invoiceId:uuid}).strict(),
     scope:"coach:write",readOnly:false,
   },
   {

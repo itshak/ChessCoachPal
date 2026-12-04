@@ -480,7 +480,7 @@ BEGIN
   RAISE EXCEPTION 'RESTORE_AUTH_IDENTITY_REQUIRED' USING ERRCODE='23503';
  END IF;
  -- Do not replay external work from a portable export.
- IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_checkout_attempts') x WHERE x->>'state'='open')
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_checkout_attempts') x WHERE x->>'state' IN ('open','rejected'))
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_backup->'tables'->'invoice_delivery_claims') x WHERE x->>'state' IN ('approved','sending','uncertain')) THEN
   RAISE EXCEPTION 'BACKUP_EXTERNAL_RECONCILIATION_REQUIRED' USING ERRCODE='23514';
  END IF;
@@ -637,7 +637,7 @@ BEGIN
  END IF;
  PERFORM public.ccp_successor_check_parent_scope(p_owner);
  IF EXISTS(SELECT 1 FROM public.platform_subscriptions WHERE teacher_id=p_owner AND state NOT IN ('canceled','expired','refunded'))
- OR EXISTS(SELECT 1 FROM public.invoice_checkout_attempts WHERE teacher_id=p_owner AND state='open')
+ OR EXISTS(SELECT 1 FROM public.invoice_checkout_attempts WHERE teacher_id=p_owner AND state IN ('open','rejected'))
  OR EXISTS(SELECT 1 FROM public.invoice_delivery_claims WHERE teacher_id=p_owner AND state IN ('sending','uncertain'))
  OR EXISTS(SELECT 1 FROM public.ccp_delivery_outbox WHERE teacher_id=p_owner AND state='sending') THEN
   RAISE EXCEPTION 'ERASURE_EXTERNAL_RECONCILIATION_REQUIRED' USING ERRCODE='23514'; END IF;

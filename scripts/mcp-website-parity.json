@@ -241,7 +241,7 @@
         "ccp_billing_invoice_checkout_review",
         "ccp_billing_invoice_checkout_cancel"
       ],
-      "explanation": "Native reviewed checkout creation, exact current-attempt review and explicitly confirmed verified provider expiry share owner services. Complete provider integration evidence remains required.",
+      "explanation": "Native reviewed checkout creation, current-attempt review and explicitly confirmed verified provider expiry share the exact input schema and owner services. The candidate records losing provider attempts durably under the owner generation lock; only exact rejected attempts may be expired, and an ambiguous response is never treated as rejection. Failed expiry is visible in both interfaces for explicit reconciliation; rejected capabilities are not returned. Native SQL and focused adapter checks cover generation and lost replies; the ported configured and independent race tests require exact-head hosted verification.",
       "evidenceTest": "e2e/parity-configured-stripe.spec.ts"
     },
     {

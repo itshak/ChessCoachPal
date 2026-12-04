@@ -752,3 +752,30 @@ The fresh-Supabase regression artifact from source 09a73152a15ee29a8551f6a2fd98d
   limitation remains. No schema changes, activation, merge, production
   migration or deployment. Complete acceptance and protected cutover
   authorization are mandatory before redeployment.
+
+
+### Checkout claim generation and rejected-attempt reconciliation
+
+A claim is serialized with the existing owner lock and compares the last
+attempt identity from the provider-create snapshot. A new generation has a
+strictly increasing attempt timestamp. A losing or stale provider session
+is recorded as rejected, without publishing its link or representing a
+receipt; the same provider ID cannot later become an accepted link even
+after the winner expires. Only exact durable rejected readback allows
+automatic expiry, with exact unpaid provider identity re-read before and
+after the expiry request. An ambiguous or missing claim receipt never
+authorizes expiry. Successful expiry of the rejected attempt records
+rejected_expired; failed expiry remains reviewable by the signed owner
+without exposing its URL. The same checkout review/cancel operations and
+browser controls handle these attempts even if the document is settled or
+voided. Unresolved rejected attempts block new link creation without an
+existing winner, exact restore and owner erasure. A lost provider-create
+response before its session identity is known still requires provider
+reconciliation; no receipt is invented for unexpected paid rejected links.
+Native synthetic acceptance proves immutable rejection, winning claim
+preservation, refusal to post cash from rejected links and late stale
+generation refusal after expiry. No baseline/lock/manifest activation.
+The provider race and accounting fixtures use reviewed native invoice
+and cash operations, including explicit expiry before manual settlement.
+Exact generated types and hosted browser/MCP acceptance must be captured
+for the new candidate before claiming parity or permitting release.
