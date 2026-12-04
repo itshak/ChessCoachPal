@@ -30,13 +30,13 @@ async function fixture(call:Tool,hour:number){
    expect(enrolled.error).toBeUndefined();
  }
  const made=await call("ccp_sessions_create",{
-   workplaceId,groupId:group.data.entityId,
+   workplaceId,groupId:group.data.entityId,studentId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,
    title:"Endgame coverage "+suffix,startsAt:"2041-03-01T"+String(hour).padStart(2,"0")+":00:00+02:00",
    durationMinutes:60,lessonNote:"Two pupils, one instructor session",
    idempotencyKey:randomUUID(),
  });
  expect(made.error).toBeUndefined();
- const sessionId=made.data.entityId as string;
+ const sessionId=made.data.session.id as string;
  const material=await call("ccp_learning_materials_create",{
    kind:"study_chapter",title:"King and pawn "+suffix,
    description:"",sourceUrl:"https://lichess.org/study/AbCd1234",

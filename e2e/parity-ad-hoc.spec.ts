@@ -30,7 +30,7 @@ test("PARITY:PARITY-ad-hoc-three-students freezes exact roster across website an
     startsAt,durationMinutes:45,lessonNote:"No permanent class",requestId,
   };
   const site=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.createAdHoc",...args,
+    action:"sessions.createAdHoc",...args,confirmed:true,
   }});
   expect(site.status(),await site.text()).toBe(200);
   const siteLesson=(await site.json()).data as {id:string;roster_mode:string;group_id:null;student_id:null};
@@ -65,7 +65,7 @@ test("PARITY:PARITY-ad-hoc-three-students freezes exact roster across website an
   const overlap=await page.request.post("/api/agent/v1",{data:{
     action:"sessions.create",workplaceId:wp.entityId,studentId:members[0],
     startsAt:"2040-05-19T12:10:00.000Z",durationMinutes:30,
-    title:"Overlapping private session",lessonNote:"",requestId:randomUUID(),
+    title:"Overlapping private session",lessonNote:"",requestId:randomUUID(),confirmed:true,
   }});
   expect(overlap.status()).toBe(409);
 

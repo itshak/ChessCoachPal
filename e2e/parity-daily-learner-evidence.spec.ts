@@ -1,3 +1,4 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -9,14 +10,14 @@ test("PARITY:PARITY-daily-learner-evidence separates completed and imported evid
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- const users:string[]=[];
+ const users:{id:string;email:string}[]=[];
  const password="SyntheticLearnerEvidence4!";
  async function tenant(){
   const email="learner-evidence-"+randomUUID()+"@example.invalid";
   const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   const id=identity.data.user!.id;
-  users.push(id);
+  users.push({id,email});
   expect((await admin.from("teachers").insert({id,email,display_name:"Learner evidence fixture",
    preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
   await configureSyntheticStudentCapacity(admin,id,8,4);
@@ -46,28 +47,17 @@ test("PARITY:PARITY-daily-learner-evidence separates completed and imported evid
   ])).error).toBeNull();
   const call=await delegatedTool(page,request,undefined,{email:owner.email,password});
   async function lesson(workplaceId:string,startsAt:string,students:string[],complete:boolean){
-   let sessionId:string;
-   if(workplaceId===school&&complete){
-    // Synthetic historical fixture: preserve the attested timezone at
-    // creation. The guard rightfully disallows editing it after lesson start.
-    sessionId=await row("teaching_sessions",{teacher_id,workplace_id:workplaceId,roster_mode:"ad_hoc",
-     local_timezone:"Asia/Jerusalem",starts_at:startsAt,duration_minutes:30,title:"Fixture canonical lesson",
-     request_id:randomUUID()});
-    expect((await admin.from("session_participants").insert(students.map(student_id=>({
-     teacher_id,session_id:sessionId,student_id,
-    })))).error).toBeNull();
-   }else{
-    const made=await call(students.length===1?"ccp_sessions_create":"ccp_sessions_ad_hoc_create",{
-     workplaceId,...(students.length===1?{studentId:students[0]}:{studentIds:students,confirmed:true}),title:"Fixture canonical lesson",
-     startsAt,durationMinutes:30,idempotencyKey:randomUUID()});
-    expect(made.error).toBeUndefined();
-    sessionId=(students.length===1?made.data.entityId:made.data.id) as string;
-    expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
-   }
+   const made=await call("ccp_sessions_create",{workplaceId,studentId:students.length===1?students[0]:null,
+    groupId:null,adHocStudents:students.length>1?students:null,location:null,durationResolution:"specified",
+    title:"Fixture canonical lesson",startsAt,durationMinutes:30,idempotencyKey:randomUUID(),confirmed:true});
+   expect(made.error).toBeUndefined();
+   const sessionId=made.data.session.id as string;
+   expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
    if(complete){
     const roster=await call("ccp_sessions_roster_preview",{sessionId});
     expect(roster.error).toBeUndefined();
     const saved=await call("ccp_sessions_complete",{sessionId,expectedUpdatedAt:roster.data.updatedAt,
+     observations:{instructorOutcome:"worked",instructorOutcomeNote:"Synthetic historical service"},
      attendance:students.map(studentId=>({studentId,status:studentId===aliasTwin?"absent":workplaceId===school?"late":"present",
       note:"private note must never be returned",expectedUpdatedAt:null})),confirmed:true,idempotencyKey:randomUUID()});
     expect(saved.error).toBeUndefined();
@@ -115,7 +105,7 @@ test("PARITY:PARITY-daily-learner-evidence separates completed and imported evid
   const data=await r.json();
   expect(data).toEqual({...active.data,archived:true});
   expect(data.completed).toMatchObject({total:2,records:[
-   {sessionId:privateSession,localDate:null,workplace:{id:personal},attendance:"present"},
+   {sessionId:privateSession,localDate:day(2),workplace:{id:personal},attendance:"present"},
    {sessionId:schoolSession,localDate:day(3),workplace:{id:school},attendance:"late"},
   ]});
   expect(data.imported).toMatchObject({totalRows:2,datedObservations:1,aggregateSourceRows:1,aggregateDeclaredLessons:7});
@@ -150,6 +140,6 @@ test("PARITY:PARITY-daily-learner-evidence separates completed and imported evid
    .toHaveAttribute("href","/account#historical-attendance-import");
   expect(await snapshot()).toEqual(before);
  }finally{
-  for(const id of users)expect((await admin.auth.admin.deleteUser(id,true)).error).toBeNull();
+  for(const {id,email} of users)await eraseNativeSeriesFixture(admin,url,id,email,password);
  }
 });

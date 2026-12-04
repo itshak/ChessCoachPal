@@ -112,8 +112,18 @@ test("PARITY:PARITY-daily-combined-close commits four explicit group decisions a
       .toBe("STALE_DAILY_MATERIAL_REVISION");
     expect(await snapshot()).toEqual(original);
 
-    await page.goto("/dashboard?date="+day);
-    await page.locator('a[href^="/coaching?recordSession='+sessionId+'&"]').click();
+    const summary=await page.request.get("/api/dashboard/summary?date="+day+"&closeReview=1");
+    expect(summary.status(),await summary.text()).toBe(200);
+    const daily=(await summary.json()).daily;
+    expect(daily.missingAttendance.status).toBe("ready");
+    expect(daily.closeReview.status).toBe("ready");
+    const entry=daily.closeReview.sessions.find((r:{id:string})=>r.id===sessionId);
+    expect(entry).toMatchObject({attendance:"missing",missingCount:4,
+      completionHref:"/coaching?recordSession="+sessionId+"&recordWorkplace="+workplaceId+"#lesson-completion"});
+    await page.goto("/dashboard?date="+day+"&closeReview=1");
+    const link=page.locator('a[href^="/coaching?recordSession='+sessionId+'&"]');
+    await expect(link).toBeVisible();
+    await link.click({timeout:15000});
     const panel=page.getByRole("region",{name:"Complete coaching lesson"});
     for(const [i,decision] of ready.attendance.entries())
       await panel.getByRole("combobox",{name:"Attendance for "+names[i]}).selectOption(decision.status);

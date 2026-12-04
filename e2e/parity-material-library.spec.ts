@@ -1,3 +1,4 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -13,6 +14,7 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
  const {data,error}=await admin.auth.admin.createUser({email,password,email_confirm:true});
  expect(error).toBeNull();const owner=data.user!.id;
  let foreignId:string|null=null;
+ const foreignEmail="foreign-library-"+randomUUID()+"@example.invalid";
  const origin=new URL(process.env.PLAYWRIGHT_BASE_URL??"http://localhost:3000").origin;
  const base="/api/training/materials/library/";
  try{
@@ -141,7 +143,6 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
   const read=await delegatedTool(page,request,"coach:read");
   expect((await read.listTools()).map(t=>t.name)).not.toContain("ccp_material_library_collection_create");
   expect((await read("ccp_material_library_collection_create",create)).error?.code).toBe("FORBIDDEN");
-  const foreignEmail="foreign-library-"+randomUUID()+"@example.invalid";
   const foreign=await admin.auth.admin.createUser({email:foreignEmail,password,email_confirm:true});expect(foreign.error).toBeNull();foreignId=foreign.data.user!.id;
   expect((await admin.from("teachers").insert({id:foreignId,email:foreignEmail,display_name:"Foreign fixture",preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
   await configureSyntheticStudentCapacity(admin,foreignId,10,5);
@@ -154,5 +155,8 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
    expect(foreignList.data.items).toEqual([]);
    expect((await foreignCall("ccp_material_library_membership_add",{requestId:randomUUID(),expectedLibraryRevision:0,materialId,collectionId:child})).error?.code).toBe("NOT_FOUND");
   }finally{await foreignPage.close();}
- }finally{if(foreignId)expect((await admin.auth.admin.deleteUser(foreignId)).error).toBeNull();expect((await admin.auth.admin.deleteUser(owner)).error).toBeNull();}
+ }finally{
+  if(foreignId)await eraseNativeSeriesFixture(admin,url,foreignId,foreignEmail,password);
+  await eraseNativeSeriesFixture(admin,url,owner,email,password);
+ }
 });

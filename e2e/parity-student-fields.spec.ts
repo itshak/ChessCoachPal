@@ -35,13 +35,13 @@ test("PARITY:PARITY-students-rename preserves identity and historical lesson ros
     workplaceId:workplace,studentId:id,idempotencyKey:randomUUID(),
   })).error).toBeUndefined();
   const made=await callTool("ccp_sessions_create",{
-    workplaceId:workplace,studentId:id,title:"Student name history",
+    workplaceId:workplace,studentId:id,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Student name history",
     startsAt:new Date(Date.UTC(2045,0,1)+Math.floor(Math.random()*31536000000)).toISOString(),
     durationMinutes:45,lessonNote:"Teaching identity must not duplicate",
     idempotencyKey:randomUUID(),
   });
   expect(made.error).toBeUndefined();
-  const sessionId=made.data.entityId as string;
+  const sessionId=made.data.session.id as string;
   const before=await callTool("ccp_sessions_participants",{sessionId});
   expect(before.error).toBeUndefined();
   expect((before.data as Array<{student_id:string}>).map(x=>x.student_id)).toEqual([id]);

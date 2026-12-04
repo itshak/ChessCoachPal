@@ -682,3 +682,37 @@ The fresh-Supabase regression artifact from source 09a73152a15ee29a8551f6a2fd98d
   Local Vitest has the previously documented native runtime failure.
   Hosted runs for the preceding head were still queued/pending at review.
   No activation, merge, release approval or protected baseline change.
+
+### 2026-12-04 hosted acceptance reconciliation and Home attendance
+
+- Hosted run 47249111626 on exact head 742f2b7 passed native SQL, HTTP,
+  exact official generated contract (132 tables, 1460 columns, 23 enums)
+  and production build. Targeted browser: 12 passed, one timed out in
+  combined close. Full browser regression: 308 passed, 181 failed.
+  Independent acceptance, E2E and strict CI were red; adaptive Home/calendar,
+  security history, baseline backup/restore and Compose smoke were green.
+- Fixed the underlying Home attendance relationship: successor attendance
+  references frozen participants rather than a direct session FK. The shared
+  dashboard query now traverses the exact nested owner-scoped relationship,
+  validates cardinality and student identity, distinguishes no decisions
+  from cancellation, and fails closed on inconsistent evidence. Added an
+  actual PostgREST HTTP assertion and direct summary tests, plus targeted
+  missing-attendance, ordinary close and day-end browser cases. The combined
+  close test checks the actual queue response before following the link.
+- Migrated additional learner/material history, student rename and teaching
+  memory, ad-hoc and gateway fixtures to explicit native session/attendance
+  input or confirmation; repaired synthetic owner cleanup for homework,
+  learner evidence and material library. Full regression still needs many
+  legacy fixture and production consumer corrections. No evidence status
+  promotion or privilege relaxation.
+- Typecheck, translation catalogs (3942 keys per locale), eight direct
+  attendance summary assertions, focused lint (zero errors, one warning),
+  diff check and pre1 final-cutover source audit passed locally. Strict
+  parity remains 18 partial surfaces (27/29 guards). The new HTTP and
+  browser cases still require hosted evidence. Native schema unchanged.
+- Production remains blocked on complete exact-head acceptance, independent
+  schema/recovery evidence and protected transition approval, followed by
+  the separately verified production cutover plan. No production access,
+  changes, migration or deployment performed. Worktree disk headroom
+  approximately 5.9 GiB; avoid disk-intensive local builds until headroom
+  returns under host policy.

@@ -145,7 +145,7 @@ test("PARITY:PARITY-gateway-sessions-list matches one current frozen session on 
  const session=await page.request.post("/api/agent/v1",{data:{
   action:"sessions.create",workplaceId:ctx.workplaceId,studentId,
   title:unique("Website lesson"),startsAt,
-  durationMinutes:45,lessonNote:"One current session",requestId:randomUUID(),
+  durationMinutes:45,lessonNote:"One current session",requestId:randomUUID(),confirmed:true,
  }});
  expect(session.status(),await session.text()).toBe(201);
  const id=(await session.json()).data.id as string;
@@ -155,11 +155,8 @@ test("PARITY:PARITY-gateway-sessions-list matches one current frozen session on 
  expect(rows.find(x=>x.id===id)?.student_id).toBe(studentId);
  const mcpList=await call("ccp_sessions_list",{});
  expect(mcpList.error).toBeUndefined();
- // Delegated MCP additionally returns the revision required for safe edits.
- // The historical website gateway projection omits that one capability.
- const comparable=(mcpList.data as Array<Record<string,unknown>>)
-  .map(({revision,...rest})=>rest);
- expect(comparable).toEqual(rows);
+ // Both transports now expose the exact same owner-scoped revision.
+ expect(mcpList.data).toEqual(rows);
  expect((mcpList.data as Array<{id:string;revision:string}>)
   .find(x=>x.id===id)?.revision).toBeTruthy();
 });

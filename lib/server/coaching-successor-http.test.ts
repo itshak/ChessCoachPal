@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {createClient} from "@supabase/supabase-js";
 import {randomUUID} from "node:crypto";
+import {teacherDashboardSummary} from "./teacher-overview-service";
 import {coachingSuccessorCall} from "./coaching-successor-service";
 
 const enabled=process.env.CCP_SUCCESSOR_HTTP_TEST==="1";
@@ -40,6 +41,10 @@ describe.skipIf(!enabled)("disposable successor PostgREST shared-service behavio
   const start=new Date(Date.now()-86400000*2).toISOString();
   const creation={workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:start,title:"Synthetic lesson",location:null,durationResolution:"inherit",durationMinutes:null,idempotencyKey:randomUUID(),confirmed:true};
   const created=await coachingSuccessorCall(owner.db,"session.create",creation) as {session:{id:string;updated_at:string}};
+  const localDay=start.slice(0,10);
+  const pending=await teacherDashboardSummary(owner.db,owner.id,workplaceId,localDay,undefined,true);
+  expect(pending).toMatchObject({daily:{missingAttendance:{status:"ready",sessions:[{id:created.session.id,missingCount:1}]},
+   closeReview:{status:"ready",sessions:[{id:created.session.id,attendance:"missing",missingCount:1}]}}});
   const input={sessionId:created.session.id,expectedUpdatedAt:created.session.updated_at,
    changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed",instructorOutcome:"worked",instructorOutcomeNote:"Synthetic explicit service observation"},
    attendance:[{studentId,expectedUpdatedAt:null,status:"late",note:"Synthetic late arrival",actualMode:"video",attendedMinutes:40,leftEarly:true,
@@ -49,6 +54,10 @@ describe.skipIf(!enabled)("disposable successor PostgREST shared-service behavio
   const independent=await owner.db.from("session_attendance").select("actual_delivery_mode,actual_attended_minutes,status").eq("session_id",created.session.id).single();
   expect(independent.error).toBeNull();
   expect(independent.data).toEqual({actual_delivery_mode:"video",actual_attended_minutes:40,status:"late"});
+  const completed=await teacherDashboardSummary(owner.db,owner.id,workplaceId,localDay,undefined,true);
+  expect(completed).toMatchObject({daily:{missingAttendance:{status:"ready",sessions:[]},closeReview:{status:"ready",sessions:[]}}});
+  expect(JSON.stringify(completed)).not.toContain("Synthetic late arrival");
+
   const denied=await foreign.db.from("session_attendance").select("status").eq("session_id",created.session.id);
   expect(denied.error).toBeNull();expect(denied.data).toEqual([]);
   // The isolated stack, including every synthetic Auth identity, is deleted

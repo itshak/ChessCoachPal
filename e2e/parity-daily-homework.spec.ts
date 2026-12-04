@@ -1,3 +1,4 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -6,17 +7,19 @@ import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlemen
 
 test("PARITY:PARITY-daily-homework due-through review uses current evidence in All only",async({page,request})=>{
   test.setTimeout(150_000);
-  const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
     auth:{persistSession:false,autoRefreshToken:false},
   });
-  const identities:string[]=[];
+  const identities:{id:string;email:string}[]=[];
   const password="SyntheticHomeworkReview456!";
   async function tenant(){
     const email="daily-homework-"+randomUUID()+"@example.invalid";
     const auth=await admin.auth.admin.createUser({email,password,email_confirm:true});
     expect(auth.error).toBeNull();
     const id=auth.data.user!.id;
-    identities.push(id);
+    identities.push({id,email});
     expect((await admin.from("teachers").insert({id,email,display_name:"Daily homework fixture",
       preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
     await configureSyntheticStudentCapacity(admin,id,8,4);
@@ -216,6 +219,6 @@ test("PARITY:PARITY-daily-homework due-through review uses current evidence in A
     await expect(region.getByRole("listitem")).toHaveCount(6);
     expect(await snapshot()).toEqual(before);
   }finally{
-    for(const id of identities) expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+    for(const {id,email} of identities)await eraseNativeSeriesFixture(admin,url,id,email,password);
   }
 });
