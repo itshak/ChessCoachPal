@@ -23,7 +23,8 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
  const payer=await run("ccp_billing_accounts_create",{displayName:"Exact counterparty "+randomUUID(),accountKind:"organization",...key()});
  const billingAccountId=String(payer.id),day="2054-04-05";
  const create=async(hour:string,completed:boolean)=>{
-  const {entityId:sessionId}=await run("ccp_sessions_create",{
+  const {session:{id:sessionId}}=await run("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    studentId,workplaceId,title:"Same title test",startsAt:day+"T"+hour+":00:00Z",
    durationMinutes:90,idempotencyKey:randomUUID(),
   });

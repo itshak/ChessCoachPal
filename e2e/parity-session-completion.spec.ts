@@ -34,6 +34,7 @@ async function fixture(call:Tool){
  for(const studentId of students)
   expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId))).error).toBeUndefined();
  const created=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,groupId,title:name("Endgame session"),
   // A large dedicated synthetic time horizon avoids collisions with
   // hundreds of other teacher fixtures, including a retry after an assertion
@@ -44,7 +45,7 @@ async function fixture(call:Tool){
   lessonNote:"Original teacher note stays unless explicitly changed",idempotencyKey:randomUUID(),
  });
  expect(created.error).toBeUndefined();
- const sessionId=created.data.entityId as string;
+ const sessionId=created.data.session.id as string;
  const details=await call("ccp_sessions_details",{sessionId});
  expect(details.error).toBeUndefined();
  const attendance=await call("ccp_attendance_preview",{sessionId});
@@ -213,12 +214,13 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  const detailBefore=await call("ccp_sessions_details",{sessionId:ctx.sessionId});
  expect(detailBefore.error).toBeUndefined();
  const second=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId:ctx.workplaceId,studentId:ctx.studentIds[0],title:name("Draft isolation"),
   startsAt:new Date(Date.parse(detailBefore.data.starts_at)+2*86400000).toISOString(),
   durationMinutes:45,idempotencyKey:randomUUID(),
  });
  expect(second.error).toBeUndefined();
- const secondId=second.data.entityId as string;
+ const secondId=second.data.session.id as string;
  await panel.getByRole("button",{name:"Refresh lessons"}).click();
  const draftNote="Unsaved synthetic draft for exact group";
  const note=selected.locator("textarea").first();

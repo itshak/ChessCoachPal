@@ -35,11 +35,14 @@ test("PARITY:PARITY-calendar-correct-frozen-history completes group roster corre
    const member=await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,id));
    expect(member.error).toBeUndefined();
  }
- const sessionId=await create("ccp_sessions_create",{
+ const createdSession=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId,groupId,title:"Completed rook endgame",
    startsAt:"2048-03-02T14:00:00.000Z",durationMinutes:60,
    lessonNote:"Original group lesson",idempotencyKey:randomUUID(),
  });
+ expect(createdSession.error).toBeUndefined();
+ const sessionId=createdSession.data.session.id as string;
  const browserAttendance=await page.request.post("/api/agent/v1",{data:{
    action:"attendance.record",sessionId,studentId:studentB,
    status:"absent",note:"Originally marked absent, requires correction",

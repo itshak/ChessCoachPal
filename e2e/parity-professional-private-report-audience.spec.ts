@@ -1,3 +1,5 @@
+import {createNativeLesson} from "./helpers/native-lesson";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {createHash,randomBytes,randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -9,14 +11,14 @@ test("PARITY:PARITY-professional-private-report-audience explicitly approves a s
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- const users:string[]=[];
+ const users:{id:string;email:string}[]=[];
  const password="SyntheticReportAudience9!";
  async function tenant(){
   const email="report-audience-"+randomUUID()+"@example.invalid";
   const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   const id=identity.data.user!.id;
-  users.push(id);
+  users.push({id,email});
   expect((await admin.from("teachers").insert({id,email,display_name:"Synthetic report audience teacher",
    preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
   await configureSyntheticStudentCapacity(admin,id,8,4);
@@ -43,12 +45,9 @@ test("PARITY:PARITY-professional-private-report-audience explicitly approves a s
   const call=await delegatedTool(page,request,undefined,{email:owner.email,password});
   const cap=await row("teacher_entitlement_grants",{teacher_id,kind:"capability_boost",capability_key:"reports.publish",
    capability_kind:"boolean",boolean_value:true,reason:"Synthetic recipient approval only",request_id:randomUUID()});
-  const sessionId=await row("teaching_sessions",{teacher_id,workplace_id:workplaceId,roster_mode:"ad_hoc",
-   starts_at:from+"T10:00:00Z",local_timezone:"Asia/Jerusalem",duration_minutes:30,
-   title:"Excluded lesson title",lesson_note:"Never disclose attendance source note",request_id:randomUUID()});
-  expect((await admin.from("session_participants").insert([studentId,otherId].map(student_id=>({
-   teacher_id,session_id:sessionId,student_id,
-  })))).error).toBeNull();
+  const native=await createNativeLesson(call,{workplaceId,adHocStudents:[studentId,otherId],
+   startsAt:from+"T10:00:00Z",durationMinutes:30,title:"Excluded lesson title",lessonNote:"Never disclose attendance source note"});
+  const sessionId=native.id;
   const roster=await call("ccp_sessions_roster_preview",{sessionId});
   expect(roster.error).toBeUndefined();
   expect((await call("ccp_sessions_complete",{sessionId,expectedUpdatedAt:roster.data.updatedAt,confirmed:true,
@@ -213,6 +212,6 @@ test("PARITY:PARITY-professional-private-report-audience explicitly approves a s
    expect((await outsider.request.get(base+lookup("list"))).status()).toBe(404);
   }finally{await outsider.close();}
  }finally{
-  for(const id of users)expect((await admin.auth.admin.deleteUser(id,true)).error).toBeNull();
+  for(const {id,email} of users)await eraseNativeSeriesFixture(admin,url,id,email,password);
  }
 });

@@ -399,8 +399,16 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
       requestRef.current = { signature, id: crypto.randomUUID() };
     }
     await perform(async () => {
-      const created = await operation<Session>(mode==="ad_hoc"?"sessions.createAdHoc":"sessions.create",
-        { ...payload, requestId: requestRef.current!.id,confirmed:true });
+      const created = mode==="ad_hoc"
+        ? (await operation<{session:Session}>("sessions.createAdHoc",{
+          workplaceId,studentIds:payload.studentIds,title:payload.title,startsAt,durationMinutes,lessonNote,
+          idempotencyKey:requestRef.current!.id,confirmed:true,
+        })).session
+        : (await operation<{session:Session}>("sessions.create",{
+          workplaceId,groupId:payload.groupId??null,studentId:payload.studentId??null,adHocStudents:null,
+          title:payload.title,startsAt,durationMinutes,lessonNote,location:null,durationResolution:"specified",
+          idempotencyKey:requestRef.current!.id,confirmed:true,
+        })).session;
       requestRef.current = null;
       setSelectedSessionId(created.id);
       setTitle(""); setLessonNote(""); setStart(""); setAdHocIds([]);
@@ -412,8 +420,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
     const current=sessions.find(s=>s.id===selectedSessionId);
     if(!current)return;
     await perform(() => operation("sessions.update", {
-      sessionId:current.id,title:editSessionTitle.trim(),lessonNote:editSessionNote,
-      expectedUpdatedAt:current.updated_at,requestId:crypto.randomUUID(),confirmed:true,
+      sessionId:current.id,changes:{title:editSessionTitle.trim(),lessonNote:editSessionNote},attendance:[],
+      expectedUpdatedAt:current.updated_at,idempotencyKey:crypto.randomUUID(),confirmed:true,
     }),t("sessionChangesSaved"));
   }
 

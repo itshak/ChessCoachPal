@@ -25,12 +25,13 @@ test("PARITY:PARITY-canonical-portal-atomic-replay scoped contact cancels one fr
   studentId,workplaceId,permissions:["cancel"],
  });
  const created=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,studentId,title:"Upcoming private lesson",
   startsAt:"2059-07-09T15:00:00Z",durationMinutes:60,
   lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(created.error).toBeUndefined();
- const sessionId=created.data.entityId as string;
+ const sessionId=created.data.session.id as string;
  const url="/api/portal/"+encodeURIComponent(portalToken)+
   "/sessions/"+sessionId+"/students/"+studentId+"/cancel";
  const [first,second]=await Promise.all([
@@ -94,11 +95,12 @@ test("PARITY:PARITY-canonical-portal-marked-and-past-guard denies a guest overwr
  });
  const create=async (startsAt:string,title:string)=>{
   const created=await tool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId,studentId,startsAt,title,durationMinutes:45,
    lessonNote:"",idempotencyKey:randomUUID(),
   });
   expect(created.error).toBeUndefined();
-  return created.data.entityId as string;
+  return created.data.session.id as string;
  };
  const future=await create("2090-06-19T13:00:00Z","Portal locked after teacher marking");
  // A synthetic historical period avoids colliding with another parallel

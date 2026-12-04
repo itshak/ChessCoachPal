@@ -26,12 +26,13 @@ test("PARITY:PARITY-billing-generation-concurrent-commit permits one invoice and
  })).error).toBeUndefined();
  await createAssignedPayer(call,{studentId,workplaceId,effectiveFrom:"2040-01-01"});
  const lesson=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId,studentId,title:"Concurrent invoice lesson",
    startsAt:"2043-03-19T15:00:00Z",durationMinutes:60,
    lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(lesson.error).toBeUndefined();
- const sessionId=lesson.data.entityId as string;
+ const sessionId=lesson.data.session.id as string;
  const attendance=await call("ccp_session_attendance_set",{
    sessionId,studentId,status:"present",note:"",
    noticeAt:null,cancelReason:"",expectedUpdatedAt:null,

@@ -1,5 +1,5 @@
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,groupMembershipResultSchema,type GroupMemberRow,workplaceMembershipEndSchema,workplaceMembershipEndPreviewSchema,type WorkplaceMembershipEndInput} from "@/lib/group-membership";
-import type {z} from "zod";
+import {z} from "zod";
 import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {canonicalAttendanceList,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -210,24 +210,20 @@ async function nativeCommand(db:Db,operation:string,input:unknown){
   throw error;
  }
 }
-type SessionCreate={workplaceId:string;groupId?:string;studentId?:string;title:string;startsAt:string;durationMinutes:number;lessonNote?:string;requestId:string;confirmed?:boolean};
-export async function sessionsCreate(db:Db,_teacherId:string,payload:SessionCreate){
- assertSessionSchedule(payload.startsAt,payload.durationMinutes);
- if(Boolean(payload.groupId)===Boolean(payload.studentId)||payload.confirmed!==true)
-  throw new CoachError("VALIDATION_ERROR",400,"Confirm exactly one group or student lesson");
- const result=await nativeCommand(db,"session.create",{workplaceId:payload.workplaceId,studentId:payload.studentId??null,
-  groupId:payload.groupId??null,adHocStudents:null,title:payload.title,startsAt:payload.startsAt,lessonNote:payload.lessonNote??"",
-  location:null,durationResolution:"specified",durationMinutes:payload.durationMinutes,idempotencyKey:payload.requestId,confirmed:true}) as {session:Record<string,unknown>};
- return result.session;
-}
-export async function sessionsAdHocCreate(db:Db,_teacherId:string,payload:Omit<SessionCreate,"groupId"|"studentId">&{studentIds:string[]}){
- assertSessionSchedule(payload.startsAt,payload.durationMinutes);
- if(payload.confirmed!==true||payload.studentIds.length<2||payload.studentIds.length>50||new Set(payload.studentIds).size!==payload.studentIds.length)
-  throw new CoachError("VALIDATION_ERROR",400,"Confirm 2–50 distinct students");
- const result=await nativeCommand(db,"session.create",{workplaceId:payload.workplaceId,studentId:null,groupId:null,
-  adHocStudents:payload.studentIds,title:payload.title,startsAt:payload.startsAt,lessonNote:payload.lessonNote??"",
-  location:null,durationResolution:"specified",durationMinutes:payload.durationMinutes,idempotencyKey:payload.requestId,confirmed:true}) as {session:Record<string,unknown>};
- return result.session;
+/** Task-oriented group scheduling contract shared verbatim by both transports. */
+export const adHocSessionCreateSchema=z.object({
+ workplaceId:z.string().uuid(),studentIds:z.array(z.string().uuid()).min(2).max(50),
+ title:z.string().trim().min(1).max(160),startsAt:z.iso.datetime({offset:true}),
+ durationMinutes:z.number().int().min(15).max(480),lessonNote:z.string().max(10000).default(""),
+ idempotencyKey:z.string().uuid(),confirmed:z.literal(true),
+}).strict().refine(v=>new Set(v.studentIds).size===v.studentIds.length,"Confirm distinct learners");
+export async function sessionsAdHocCreate(db:Db,payload:z.input<typeof adHocSessionCreateSchema>){
+ const parsed=adHocSessionCreateSchema.safeParse(payload);
+ if(!parsed.success)throw new CoachError("VALIDATION_ERROR",400,"Confirm 2–50 distinct students and exact schedule");
+ const input=parsed.data;
+ return await nativeCommand(db,"session.create",{workplaceId:input.workplaceId,studentId:null,groupId:null,
+  adHocStudents:input.studentIds,title:input.title,startsAt:input.startsAt,lessonNote:input.lessonNote,
+  location:null,durationResolution:"specified",durationMinutes:input.durationMinutes,idempotencyKey:input.idempotencyKey,confirmed:true});
 }
 
 export async function sessionsParticipants(db: Db, teacherId: string, sessionId: string) {

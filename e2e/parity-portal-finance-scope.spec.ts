@@ -31,10 +31,11 @@ test("PARITY: scoped guest sees only complete invoices for the exact authorized 
  const school=await venue("School"),privateVenue=await venue("Private");
  const marker=(n:number)=>`2041-02-${String(n).padStart(2,"0")}`;
  const lesson=async(workplaceId:string,day:number,hour="10",learnerId=studentId)=>{
-  const created=await call("ccp_sessions_create",{workplaceId,studentId:learnerId,title:"Synthetic chess "+id(),
+  const created=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,studentId:learnerId,title:"Synthetic chess "+id(),
    startsAt:marker(day)+"T"+hour+":00:00Z",durationMinutes:45,idempotencyKey:id()});
   expect(created.error).toBeUndefined();
-  return created.data.entityId as string;
+  return created.data.session.id as string;
  };
  const schoolSession=await lesson(school,1),mixedSchool=await lesson(school,2);
  const mixedPrivate=await lesson(privateVenue,2,"12");

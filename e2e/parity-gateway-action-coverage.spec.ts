@@ -143,12 +143,17 @@ test("PARITY:PARITY-gateway-sessions-list matches one current frozen session on 
  const minute=parseInt(randomUUID().slice(0,8),16)%(365*8*24*60);
  const startsAt=new Date(Date.UTC(2058,0,1)+minute*60_000).toISOString();
  const session=await page.request.post("/api/agent/v1",{data:{
-  action:"sessions.create",workplaceId:ctx.workplaceId,studentId,
+  action:"sessions.create",groupId:null,adHocStudents:null,location:null,durationResolution:"specified",workplaceId:ctx.workplaceId,studentId,
   title:unique("Website lesson"),startsAt,
-  durationMinutes:45,lessonNote:"One current session",requestId:randomUUID(),confirmed:true,
+  durationMinutes:45,lessonNote:"One current session",idempotencyKey:randomUUID(),confirmed:true,
  }});
  expect(session.status(),await session.text()).toBe(201);
- const id=(await session.json()).data.id as string;
+ const id=(await session.json()).data.session.id as string;
+ const siteDetails=await page.request.post("/api/agent/v1",{data:{action:"sessions.details",sessionId:id}});
+ expect(siteDetails.status(),await siteDetails.text()).toBe(200);
+ const modelDetails=await call("ccp_sessions_details",{sessionId:id});
+ expect(modelDetails.error).toBeUndefined();
+ expect((await siteDetails.json()).data).toEqual(modelDetails.data);
  const siteList=await page.request.post("/api/agent/v1",{data:{action:"sessions.list"}});
  expect(siteList.status(),await siteList.text()).toBe(200);
  const rows=(await siteList.json()).data as Array<{id:string;title:string;student_id:string}>;

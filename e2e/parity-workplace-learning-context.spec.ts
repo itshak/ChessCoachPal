@@ -1,3 +1,5 @@
+import {createNativeLesson} from "./helpers/native-lesson";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {switchWorkplace} from "./helpers/workplace-switcher";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
@@ -37,13 +39,10 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   for(const [workplaceId,id] of [[school,studentId],[privateId,studentId],[privateId,privateStudentId]]){
    expect((await call("ccp_workplaces_enroll",{workplaceId,studentId:id,idempotencyKey:randomUUID()})).error).toBeUndefined();
   }
-  const schoolLesson=randomUUID(),privateLesson=randomUUID();
-  const rows=[
-   {id:schoolLesson,workplace_id:school,title:"Synthetic School lesson",starts_at:"2063-02-02T12:00:00Z"},
-   {id:privateLesson,workplace_id:privateId,title:"Synthetic private lesson",starts_at:"2063-02-03T12:00:00Z"},
-  ];
-  expect((await admin.from("teaching_sessions").insert(rows.map(row=>({...row,teacher_id:teacherId,student_id:studentId,
-   duration_minutes:45,local_timezone:"UTC"})))).error).toBeNull();
+  const schoolLesson=(await createNativeLesson(call,{workplaceId:school,studentId,
+   title:"Synthetic School lesson",startsAt:"2063-02-02T12:00:00Z",durationMinutes:45})).id;
+  const privateLesson=(await createNativeLesson(call,{workplaceId:privateId,studentId,
+   title:"Synthetic private lesson",startsAt:"2063-02-03T12:00:00Z",durationMinutes:45})).id;
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:school,expectedSelectedWorkplaceId:null,confirmed:true})).error).toBeUndefined();
   const material=await call("ccp_learning_materials_create",{
    kind:"external_link",title:"Teacher-wide study resource",description:"",sourceUrl:"https://example.invalid/study",details:{},
@@ -130,6 +129,6 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   expect(afterAssignments.error).toBeUndefined();
   expect(afterAssignments.data.assignments.map((row:{id:string})=>row.id)).toEqual(assignment.data.assignmentIds);
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacherId,email,password);
  }
 });

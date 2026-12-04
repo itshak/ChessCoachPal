@@ -51,12 +51,13 @@ const day=(d:number)=>"2049-06-"+String(d).padStart(2,"0")+"T10:00:00Z";
 test("PARITY:PARITY-sessions-standard-creation covers private and frozen group sessions on both transports",async({page,request})=>{
   const call=await delegatedTool(page,request),ctx=await context(call);
   const group=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:ctx.workplaceId,groupId:ctx.groupId,
     title:name("Group fundamentals"),startsAt:day(2),durationMinutes:60,
     lessonNote:"Two learners one teacher",idempotencyKey:randomUUID(),
   });
   expect(group.error).toBeUndefined();
-  const groupId=group.data.entityId as string;
+  const groupId=group.data.session.id as string;
   const siteGroup=await browserSession(page,groupId);
   expect(siteGroup.group_id).toBe(ctx.groupId);
   expect(siteGroup.student_id).toBeNull();
@@ -65,13 +66,13 @@ test("PARITY:PARITY-sessions-standard-creation covers private and frozen group s
   expect((frozen.data as Array<{student_id:string}>).map(x=>x.student_id).sort())
     .toEqual([...ctx.studentIds].sort());
   const direct=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.create",workplaceId:ctx.workplaceId,
+    action:"sessions.create",groupId:null,adHocStudents:null,location:null,durationResolution:"specified",workplaceId:ctx.workplaceId,
     studentId:ctx.studentIds[0],title:name("Individual development"),
     startsAt:day(3),durationMinutes:50,
-    lessonNote:"One student",requestId:randomUUID(),
+    lessonNote:"One student",idempotencyKey:randomUUID(),confirmed:true,
   }});
   expect(direct.status(),await direct.text()).toBe(201);
-  const directId=(await direct.json()).data.id as string;
+  const directId=(await direct.json()).data.session.id as string;
   const mcp=await call("ccp_sessions_details",{sessionId:directId});
   expect(mcp.error).toBeUndefined();
   expect(mcp.data.student_id).toBe(ctx.studentIds[0]);
@@ -82,15 +83,17 @@ test("PARITY:PARITY-sessions-standard-creation covers private and frozen group s
 test("PARITY:PARITY-sessions-reschedule-cancel keeps conflict-safe status and history across clients",async({page,request})=>{
   const call=await delegatedTool(page,request),ctx=await context(call);
   const made=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:ctx.workplaceId,studentId:ctx.studentIds[0],
     title:name("Reschedule and cancel"),startsAt:day(5),
     durationMinutes:45,lessonNote:"Retain history",idempotencyKey:randomUUID(),
   });
   expect(made.error).toBeUndefined();
-  const sessionId=made.data.entityId as string;
+  const sessionId=made.data.session.id as string;
   const initial=(await call("ccp_sessions_details",{sessionId})).data;
   const updated=await call("ccp_sessions_reschedule",{
-    sessionId,startsAt:day(6),durationMinutes:60,
+    sessionId,newStart:day(6),reviewedLocalStart:day(6).slice(0,-1),reviewedOffsetMinutes:0,
+    location:null,durationResolution:"specified",durationMinutes:60,reason:"Reviewed move",
     expectedUpdatedAt:initial.updated_at,idempotencyKey:randomUUID(),confirmed:true,
   });
   expect(updated.error).toBeUndefined();
@@ -100,20 +103,25 @@ test("PARITY:PARITY-sessions-reschedule-cancel keeps conflict-safe status and hi
   const revision=(await call("ccp_sessions_details",{sessionId})).data.updated_at as string;
   const cancelled=await call("ccp_sessions_cancel",{
     sessionId,expectedUpdatedAt:revision,idempotencyKey:randomUUID(),confirmed:true,
+    changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Reviewed cancellation"},
+    attendance:[{studentId:ctx.studentIds[0],expectedUpdatedAt:null,status:"teacher_cancelled",note:"Reviewed cancellation"}],
   });
   expect(cancelled.error).toBeUndefined();
   expect((await browserSession(page,sessionId)).status).toBe("cancelled");
   expect((await call("ccp_sessions_participants",{sessionId})).data)
     .toHaveLength(1);
   const another=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.create",workplaceId:ctx.workplaceId,
+    action:"sessions.create",groupId:null,adHocStudents:null,location:null,durationResolution:"specified",workplaceId:ctx.workplaceId,
     studentId:ctx.studentIds[1],title:name("Browser reschedule"),
-    startsAt:day(8),durationMinutes:45,lessonNote:"",requestId:randomUUID(),
+    startsAt:day(8),durationMinutes:45,lessonNote:"",idempotencyKey:randomUUID(),confirmed:true,
   }});
   expect(another.status(),await another.text()).toBe(201);
-  const anotherId=(await another.json()).data.id as string;
+  const anotherId=(await another.json()).data.session.id as string;
   const browserEdit=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.update",sessionId:anotherId,startsAt:day(9),durationMinutes:50,
+    action:"sessions.reschedule",sessionId:anotherId,newStart:day(9),reviewedLocalStart:day(9).slice(0,-1),
+    reviewedOffsetMinutes:0,location:null,durationResolution:"specified",durationMinutes:50,reason:"Reviewed browser move",
+    expectedUpdatedAt:(await call("ccp_sessions_details",{sessionId:anotherId})).data.updated_at,
+    idempotencyKey:randomUUID(),confirmed:true,
   }});
   expect(browserEdit.status(),await browserEdit.text()).toBe(200);
   const final=(await call("ccp_sessions_details",{sessionId:anotherId})).data;
@@ -124,12 +132,13 @@ test("PARITY:PARITY-sessions-reschedule-cancel keeps conflict-safe status and hi
 test("PARITY:PARITY-attendance-individual records frozen participant status through both interfaces",async({page,request})=>{
   const call=await delegatedTool(page,request),ctx=await context(call);
   const group=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:ctx.workplaceId,groupId:ctx.groupId,
     title:name("Attendance class"),startsAt:day(11),durationMinutes:45,
     lessonNote:"Attendance on two students",idempotencyKey:randomUUID(),
   });
   expect(group.error).toBeUndefined();
-  const sessionId=group.data.entityId as string;
+  const sessionId=group.data.session.id as string;
   const preview=await call("ccp_attendance_preview",{sessionId});
   expect(preview.error).toBeUndefined();
   const register=preview.data.attendance as Array<{

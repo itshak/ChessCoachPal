@@ -230,6 +230,17 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const creation={workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:start,title:"Synthetic completed lesson",location:null,durationResolution:"inherit",durationMinutes:null,...key()};
   const created=await web("session.create",creation);
   expect(await mcp("session.create",creation)).toMatchObject({replayed:true,session:{id:created.session.id}});
+  const gatewayReplay=await page.request.post("/api/agent/v1",{headers:{origin},
+   data:{action:"sessions.create",...creation}});
+  expect(gatewayReplay.status(),await gatewayReplay.text()).toBe(201);
+  expect((await gatewayReplay.json()).data).toEqual({...created,replayed:true});
+  const modelReplay=await call("ccp_sessions_create",creation);
+  expect(modelReplay.error).toBeUndefined();
+  expect(modelReplay.data).toEqual({...created,replayed:true});
+  const invalidGateway=await page.request.post("/api/agent/v1",{headers:{origin},
+   data:{action:"sessions.create",...creation,unknownField:true}});
+  expect(invalidGateway.status()).toBe(400);
+
   const sessionId=created.session.id as string;
   const actualLocation={...location,label:"Observed video venue"};
   const observed={sessionId,expectedUpdatedAt:created.session.updated_at,changes:{status:"completed",actualStart:start,actualStartOrigin:"teacher_observed",actualDuration:50,actualDurationOrigin:"teacher_observed",instructorOutcome:"worked",instructorOutcomeNote:"Synthetic explicit service observation",actualLocation,actualLocationOrigin:"teacher_observed"},
@@ -237,6 +248,14 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const observationReceipt=await mcp("lesson.observe",observed);
   expect(observationReceipt).toMatchObject({replayed:false,session:{status:"completed",actual_duration_minutes:50,actual_location:actualLocation,actual_location_origin:"teacher_observed"}});
   expect(await web("lesson.observe",observed)).toEqual({...observationReceipt,replayed:true});
+  const gatewayObservation=await page.request.post("/api/agent/v1",{headers:{origin},
+   data:{action:"sessions.update",...observed}});
+  expect(gatewayObservation.status(),await gatewayObservation.text()).toBe(200);
+  expect((await gatewayObservation.json()).data).toEqual({...observationReceipt,replayed:true});
+  const modelObservation=await call("ccp_sessions_edit",observed);
+  expect(modelObservation.error).toBeUndefined();
+  expect(modelObservation.data).toEqual({...observationReceipt,replayed:true});
+
   // Discovery and the inspector must expose the exact new fields, not
   // just a successful mutation receipt. Both read the same row revision.
   const listRequest={action:"sessions.list",workplaceId};
@@ -258,6 +277,31 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    actual_location_origin:"teacher_observed",actual_duration_origin:"teacher_observed",
    instructor_outcome:"worked",instructor_outcome_note:observed.changes.instructorOutcomeNote,instructor_outcome_origin:"teacher_observed"});
   expect((await foreign("ccp_sessions_details",{sessionId})).error?.code).toBe("NOT_FOUND");
+  const gatewayDetails=await page.request.post("/api/agent/v1",{headers:{origin},
+   data:{action:"sessions.details",sessionId}});
+  expect(gatewayDetails.status(),await gatewayDetails.text()).toBe(200);
+  expect((await gatewayDetails.json()).data).toEqual(details.data);
+  const reportDay=start.slice(0,10);
+  const reportRange={workplaceId,from:reportDay,to:reportDay};
+  const reportHTTP=await page.request.get("/api/coaching/report?"+new URLSearchParams(reportRange));
+  expect(reportHTTP.status(),await reportHTTP.text()).toBe(200);
+  const actualReport=await reportHTTP.json();
+  expect(actualReport.report).toMatchObject({sessions:1,bookedMinutes:60,teachingMinutes:50,unknownTeachingSessions:0});
+  const reportMCP=await call("ccp_reports_workplace_summary",reportRange);
+  expect(reportMCP.error).toBeUndefined();
+  expect(reportMCP.data).toEqual(actualReport);
+  const historyRange={...reportRange,studentId};
+  const historyHTTP=await page.request.get("/api/coaching/unified-lessons?"+new URLSearchParams(historyRange));
+  expect(historyHTTP.status(),await historyHTTP.text()).toBe(200);
+  const history=await historyHTTP.json();
+  expect(history.summary).toMatchObject({bookedInstructorMinutes:60,evidencedInstructorMinutes:50,
+   evidencedMinutesWithoutStart:0,participantAttendanceDecisions:1});
+  expect(history.entries[0]).toMatchObject({id:sessionId,delivered:true,actualDurationMinutes:50});
+  const historyMCP=await call("ccp_lessons_history_unified",historyRange);
+  expect(historyMCP.error).toBeUndefined();
+  expect(historyMCP.data).toEqual(history);
+
+
   const readExport=await page.request.get("/api/settings/export");
   expect(readExport.status(),await readExport.text()).toBe(200);
   const lessonExport=await readExport.json();
@@ -509,6 +553,11 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const moved=await page.request.patch("/api/coaching/sessions/"+privateId+"/lifecycle",{headers:{origin},data:{operation:"session.reschedule",...move}});
   expect(moved.status(),await moved.text()).toBe(200);
   expect((await call("ccp_sessions_reschedule",{sessionId:privateId,...move})).data).toMatchObject({replayed:true});
+  const moveGateway=await page.request.post("/api/agent/v1",{headers:{origin},
+   data:{action:"sessions.reschedule",sessionId:privateId,...move}});
+  expect(moveGateway.status(),await moveGateway.text()).toBe(200);
+  expect((await moveGateway.json()).data).toEqual({...await moved.json(),replayed:true});
+
   const beforeRegister=await page.request.get("/api/coaching/sessions/"+extra.session.id+"/attendance");
   expect(beforeRegister.status()).toBe(200);
   const marked=(await beforeRegister.json())[0];

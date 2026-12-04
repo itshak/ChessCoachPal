@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { signInAsTeacher } from "./helpers/auth";
+import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 
 test("workplace report is teacher-scoped, counts group minutes once, and exports", async ({ page }) => {
   await signInAsTeacher(page);
@@ -19,13 +20,21 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   const student1 = await action("students.create", { name: "Report A " + suffix });
   const student2 = await action("students.create", { name: "Report B " + suffix });
   const group = await action("groups.create", { workplaceId: workplace.id, name: "Report group " + suffix });
-  await action("groups.enroll", { groupId: group.id, studentId: student1.id });
-  await action("groups.enroll", { groupId: group.id, studentId: student2.id });
-  const session = await action("sessions.create", { workplaceId: workplace.id, groupId: group.id,
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jerusalem",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const today=["year","month","day"].map(part=>parts.find(p=>p.type===part)?.value).join("-");
+  for(const student of [student1,student2]){
+    await action("workplaces.enroll",{workplaceId:workplace.id,studentId:student.id});
+    await action("groups.enroll",{groupId:group.id,studentId:student.id,startsOn:today,endsOn:null,
+      confirmed:true,idempotencyKey:crypto.randomUUID()});
+  }
+  const session = (await action("sessions.create", { workplaceId: workplace.id, groupId: group.id,
+    studentId:null,adHocStudents:null,location:null,durationResolution:"specified",
     title: "Report group lesson", startsAt: "2027-04-01T16:00:00Z", durationMinutes: 60,
-    requestId: crypto.randomUUID() });
-  await action("attendance.record", { sessionId: session.id, studentId: student1.id, status: "present" });
-  await action("attendance.record", { sessionId: session.id, studentId: student2.id, status: "absent" });
+    lessonNote:"",confirmed:true,idempotencyKey:crypto.randomUUID() })).session;
+  await action("sessions.complete",{sessionId:session.id,expectedUpdatedAt:session.updated_at,
+    observations:reviewedPlannedTeaching(session),confirmed:true,idempotencyKey:crypto.randomUUID(),
+    attendance:[{studentId:student1.id,status:"present",note:"",expectedUpdatedAt:null},
+      {studentId:student2.id,status:"absent",note:"",expectedUpdatedAt:null}]});
   // The report selector loaded before the API-created workplace existed.
   // Reload after seeding rather than racing the initial client-side fetch.
   await page.reload();
@@ -40,7 +49,7 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   // Chrome follows teacher UI (English); report body follows workplace locale (Hebrew).
   await expect(panel).toHaveAttribute("dir","ltr");
   await expect(panel.locator('[aria-live="polite"]')).toHaveAttribute("dir","rtl");
-  await expect(panel).toContainText("דקות הוראה: 60");
+  await expect(panel).toContainText("דקות הוראה מתועדות: 60");
   await expect(panel).toContainText("משתתפים: 2");
   await expect(panel).toContainText("נוכחים: 1");
   await expect(panel).toContainText("נעדרים: 1");
@@ -50,7 +59,7 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   await page.getByLabel("From date").fill("2027-04-01");
   await page.getByLabel("To date").fill("2027-04-02");
   await page.getByRole("button", { name: "Generate report" }).click();
-  await expect(panel).toContainText("דקות הוראה: 60");
+  await expect(panel).toContainText("דקות הוראה מתועדות: 60");
   const outsider = await page.request.get("/api/coaching/report?" + new URLSearchParams({
     workplaceId: "00000000-0000-0000-0000-000000000001", from: "2027-04-01", to: "2027-04-02",
   }));

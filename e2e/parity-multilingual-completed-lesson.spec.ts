@@ -59,7 +59,7 @@ isolatedTeacherTest("PARITY: multilingual lesson capture preserves the private o
   ...preview.proposedSession,idempotencyKey:randomUUID(),confirmed:true,
  });
  expect(create.error).toBeUndefined();
- const sessionId=create.data.id as string;
+ const sessionId=create.data.session.id as string;
  const before=await call("ccp_sessions_details",{sessionId});
  expect(before.data).toMatchObject({status:"scheduled",lesson_note:lessonNote});
  const review=await call("ccp_attendance_preview",{sessionId});
@@ -72,7 +72,8 @@ isolatedTeacherTest("PARITY: multilingual lesson capture preserves the private o
   note:"",expectedUpdatedAt:r.updated_at,
  }));
  const completion={sessionId,expectedUpdatedAt:before.data.updated_at,
-  confirmed:true,idempotencyKey:randomUUID(),lessonNote,attendance};
+  confirmed:true,idempotencyKey:randomUUID(),lessonNote,attendance,
+  observations:{instructorOutcome:"worked",instructorOutcomeNote:"Synthetic reviewed multilingual lesson",actualDuration:75,actualDurationOrigin:"teacher_confirmed_planned"}};
  const unconfirmed=await page.request.post("/api/agent/v1",{data:{
   action:"sessions.complete",...completion,confirmed:false,
  }});
@@ -92,7 +93,7 @@ isolatedTeacherTest("PARITY: multilingual lesson capture preserves the private o
  const receipt=(await accepted.json()).data;
  const replay=await call("ccp_sessions_complete",completion);
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(receipt);
+ expect(replay.data).toEqual({...receipt,replayed:true});
  expect(await list()).toHaveLength(1);
  const finished=await call("ccp_sessions_details",{sessionId});
  expect(finished.data).toMatchObject({status:"completed",lesson_note:lessonNote,duration_minutes:75});

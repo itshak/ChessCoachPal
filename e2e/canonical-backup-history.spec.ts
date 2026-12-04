@@ -24,12 +24,13 @@ test("PARITY: canonical attendance, cancellation provenance and teacher-private 
   (Number.parseInt(randomUUID().slice(0,8),16)%730)*86400000)
    .toISOString().slice(0,10);
  const created=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,studentId,title:"Recoverable private chess lesson",
   startsAt:date+"T10:00:00Z",durationMinutes:60,
   lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(created.error).toBeUndefined();
- const sessionId=created.data.entityId as string;
+ const sessionId=created.data.session.id as string;
  const original=await call("ccp_session_attendance_set",{
   sessionId,studentId,status:"present",note:"Original decision",
   noticeAt:null,cancelReason:"",expectedUpdatedAt:null,

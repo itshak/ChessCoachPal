@@ -25,11 +25,12 @@ isolatedTeacherTest("PARITY: lesson completion dates use the frozen or owned wor
  const ordinary={title:"Дата в рабочем часовом поясе",startsAt:"2049-01-10T22:10:00.000Z",
   timeZone:"Asia/Jerusalem",date:"11.01.2049"};
  const created=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,studentId,title:ordinary.title,startsAt:ordinary.startsAt,
   durationMinutes:45,idempotencyKey:randomUUID(),
  });
  expect(created.error).toBeUndefined();
- const ordinaryId=created.data.entityId as string;
+ const ordinaryId=created.data.session.id as string;
 
  // A historical lesson may have a frozen local zone that differs from the
  // venue today. Seed that canonical shape without updating the schema.

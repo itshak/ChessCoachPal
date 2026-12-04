@@ -28,9 +28,10 @@ test("PARITY:PARITY-professional-period-end-actuals separates approved earnings,
  const monthStart="2048-02-01",monthEnd="2048-02-29";
  const lesson=async(venueId:string,date:string,time:string)=>{
   const sessionId=String((await run("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId:venueId,studentId,title:"Synthetic settlement lesson",
    startsAt:date+"T"+time+":00+02:00",durationMinutes:90,idempotencyKey:randomUUID(),
-  })).entityId);
+  })).session.id);
   const detail=await run("ccp_sessions_details",{sessionId});
   const roster=await run("ccp_attendance_preview",{sessionId});
   expect(roster.attendance).toHaveLength(1);

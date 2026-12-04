@@ -19,7 +19,8 @@ test("PARITY: workplace coach estimates respect a frozen effective group without
  const {id:billingAccountId}=await run("ccp_billing_accounts_create",{displayName:"Synthetic school",accountKind:"organization",...key()});
  const day="2059-12-01",next="2059-12-02";
  const make=async(group:string,startsAt:string)=>{
-  const {entityId:sessionId}=await run("ccp_sessions_create",{workplaceId,groupId:group,
+  const {session:{id:sessionId}}=await run("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,groupId:group,
    title:"Synthetic completed group",startsAt,durationMinutes:60,idempotencyKey:randomUUID()});
   const details=await run("ccp_sessions_details",{sessionId});
   const attendance=await run("ccp_attendance_preview",{sessionId});

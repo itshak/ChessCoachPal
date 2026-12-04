@@ -25,6 +25,7 @@ export async function materializeNativeSeries(call:Caller,rule:{series_id:string
 // Disposable fixture cleanup exercises the trusted, owner-confirmed erasure
 // boundary rather than directly deleting protected teaching/financial rows.
 export async function eraseNativeSeriesFixture(admin:SupabaseClient,url:string,teacherId:string,email:string,password:string){
+ if(!["localhost","127.0.0.1","[::1]"].includes(new URL(url).hostname))throw new Error("Fixture erasure requires disposable loopback Supabase");
  const teacher=await admin.from("teachers").select("id").eq("id",teacherId).maybeSingle();
  expect(teacher.error).toBeNull();
  if(teacher.data){

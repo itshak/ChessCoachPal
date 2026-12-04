@@ -30,10 +30,11 @@ test("PARITY: dated compensation preserves posted rates, binds one payer per les
  }
  const completed=async(workplaceId:string,date:string)=>{
   const scheduled=await run("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId,studentId:pupil,title:"Synthetic compensation lesson",
    startsAt:date+"T09:00:00Z",durationMinutes:90,idempotencyKey:randomUUID(),
   });
-  const sessionId=String(scheduled.entityId);
+  const sessionId=String(scheduled.session.id);
   const detail=await run("ccp_sessions_details",{sessionId});
   const roster=await run("ccp_attendance_preview",{sessionId});
   expect(roster.attendance).toHaveLength(1);

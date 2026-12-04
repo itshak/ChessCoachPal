@@ -41,13 +41,14 @@ test("FINANCE: group session bills distinct frozen students once and locks paid 
   (Number.parseInt(randomUUID().slice(0,8),16)%366)*86400000)
    .toISOString().slice(0,10);
  const lesson=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,groupId:group.data.entityId,
   title:"One instructor hour, two participants",
   startsAt:date+"T13:00:00Z",durationMinutes:60,
   lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(lesson.error).toBeUndefined();
- const sessionId=lesson.data.entityId as string;
+ const sessionId=lesson.data.session.id as string;
  const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
    auth:{persistSession:false,autoRefreshToken:false},

@@ -26,8 +26,8 @@ test("group portal renders only the authorized learner note and denies new reque
     for(const learner of [studentId,otherId]){
       await run("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,learner));
     }
-    const {entityId:sessionId}=await run("ccp_sessions_create",{
-      workplaceId,groupId,title:"Group chess notes",startsAt:future(5),durationMinutes:40,
+    const {session:{id:sessionId}}=await run("ccp_sessions_create",{
+      studentId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,workplaceId,groupId,title:"Group chess notes",startsAt:future(5),durationMinutes:40,
     });
     const allowed="Approved learner note "+randomUUID();
     const privateText="Private learner note "+randomUUID();

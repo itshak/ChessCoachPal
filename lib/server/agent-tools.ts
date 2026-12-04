@@ -65,7 +65,7 @@ import {teacherImageFenPropose,imageFenInputSchema,ImageFenError} from "@/lib/se
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   CoachError, attendanceList, attendanceBulkRecord, groupsList, groupsMembers, groupsEnroll, groupsUnenroll,
-  sessionsList, sessionsDetails, sessionsParticipants, sessionsAdHocCreate, sessionsUpdate, sessionsComplete,
+  sessionsList, sessionsDetails, sessionsParticipants, adHocSessionCreateSchema,sessionsAdHocCreate, sessionsUpdate, sessionsComplete,
   studentsSearch, workplacesList, workplacesEnrollments, workplacesUnenroll,
   workplacesUnenrollPreview,
 } from "@/lib/server/coach-service";
@@ -401,7 +401,7 @@ const catalogue = [
   },
   {
     name: "ccp_reports_workplace_summary",
-    description: "Read date-range sessions and attendance totals through the same website service. Omit workplaceId to inherit the active global filter; null means All Workplaces, or provide an owned UUID. Dates use saved local lesson zones, and each lesson is counted once. Optional CSV/TXT exports contain no learner names or notes.",
+    description: "Read date-range sessions and attendance totals through the same website service. Omit workplaceId to inherit the active global filter; null means All Workplaces, or provide an owned UUID. Dates use saved local lesson zones and each lesson is counted once. Booked duration is separate from evidenced instructor work and actual reviewed duration; unverified completed teaching time is counted separately. Optional CSV/TXT exports contain no learner names or notes.",
     schema: z.object({
       workplaceId: uuid.nullable().optional(),
       from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -1670,11 +1670,7 @@ const catalogue = [
   {
     name:"ccp_sessions_ad_hoc_create",
     description:"Schedule a single one-off lesson for 2–50 already enrolled students without a permanent class. Freeze roster and unmarked attendance atomically. Confirm approved participants and time.",
-    schema:z.object({workplaceId:uuid,studentIds:z.array(uuid).min(2).max(50),
-      title:z.string().trim().min(1).max(160),startsAt:instant,
-      durationMinutes:z.number().int().min(15).max(480),
-      lessonNote:z.string().max(10000).default(""),idempotencyKey:uuid,
-      confirmed:z.literal(true)}).strict(),
+    schema:adHocSessionCreateSchema,
     scope:"coach:write",readOnly:false,
   },
   {
@@ -3013,13 +3009,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_lessons_capture_completed":
         return {data:await teacherCompletedGroupCapture(db,teacherId,
           args as Parameters<typeof teacherCompletedGroupCapture>[2])};
-      case "ccp_sessions_ad_hoc_create": {
-        const a=args as {workplaceId:string;studentIds:string[];title:string;
-          startsAt:string;durationMinutes:number;lessonNote:string;idempotencyKey:string};
-        return {data:await sessionsAdHocCreate(db,teacherId,{
-          ...a,requestId:a.idempotencyKey,confirmed:true,
-        })};
-      }
+      case "ccp_sessions_ad_hoc_create":
+        return {data:await sessionsAdHocCreate(db,args as z.input<typeof adHocSessionCreateSchema>)};
       case "ccp_sessions_create":
         return {data:await coachingSuccessorCall(db,"session.create",args)};
       case "ccp_sessions_reschedule":

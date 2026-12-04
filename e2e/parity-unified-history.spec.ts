@@ -1,3 +1,4 @@
+import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -21,15 +22,18 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
    workplaceId:wp,studentId:id,idempotencyKey:randomUUID(),
  })).error).toBeUndefined();
  const modern=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId:wp,studentId:id,title:"Duplicate lesson evidence",
    startsAt,durationMinutes:60,lessonNote:"Modern record",
    idempotencyKey:randomUUID(),
  });
  expect(modern.error).toBeUndefined();
- const sessionId=modern.data.entityId as string;
+ const sessionId=modern.data.session.id as string;
  const attended=await page.request.post("/api/agent/v1",{data:{
-   action:"attendance.record",sessionId,studentId:id,status:"present",
-   note:"Recorded actual lesson",
+   action:"sessions.complete",sessionId,expectedUpdatedAt:modern.data.session.updated_at,
+   observations:reviewedPlannedTeaching(modern.data.session),
+   attendance:[{studentId:id,status:"present",note:"Recorded actual lesson",expectedUpdatedAt:null}],
+   idempotencyKey:randomUUID(),confirmed:true,
  }});
  expect(attended.status(),await attended.text()).toBe(200);
  const query={from:day,to:day,studentId:id};

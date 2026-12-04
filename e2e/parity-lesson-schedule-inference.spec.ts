@@ -75,10 +75,10 @@ test("PARITY:PARITY-weekly-slot-unique-time-and-existing-session-denial",async({
  expect(before.data.filter((x:{title:string})=>x.title===payload.title)).toEqual([]);
  const requestId=randomUUID();
  const created=await page.request.post("/api/agent/v1",{
-  data:{action:"sessions.createAdHoc",...web.proposedSession,requestId},
+  data:{action:"sessions.createAdHoc",...web.proposedSession,idempotencyKey:requestId,confirmed:true},
  });
  expect(created.status(),await created.text()).toBe(200);
- const sessionId=(await created.json()).data.id as string;
+ const sessionId=(await created.json()).data.session.id as string;
  const audit=await call("ccp_sessions_details",{sessionId});
  expect(audit.error).toBeUndefined();
  expect(audit.data.participants.map((x:{student_id:string})=>x.student_id).sort())
@@ -97,7 +97,7 @@ test("PARITY:PARITY-weekly-slot-unique-time-and-existing-session-denial",async({
   ...web.proposedSession,idempotencyKey:requestId,confirmed:true,
  });
  expect(retry.error).toBeUndefined();
- expect(retry.data.id).toBe(sessionId);
+ expect(retry.data.session.id).toBe(sessionId);
 });
 
 test("PARITY:PARITY-weekly-slot-missing-conflicting-and-ambiguous-time-denial",async({page,request})=>{
@@ -420,10 +420,12 @@ isolatedTeacherTest("PARITY: dated lesson preview rejects ended, future and canc
   const sessions=await peers("teaching_sessions","id");
   expect(sessions.error).toBeNull();
   expect(sessions.data).toEqual([]);
-  const missing=await call("ccp_sessions_create",{workplaceId:places.future,studentId:student_id,
+  const missing=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId:places.future,studentId:student_id,
    title:common.title,startsAt,durationMinutes:45,idempotencyKey:randomUUID()});
   expect(missing.error).toBeDefined();
-  const confirmed=await call("ccp_sessions_create",{workplaceId:places.covered,studentId:student_id,
+  const confirmed=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId:places.covered,studentId:student_id,
    title:common.title,startsAt,durationMinutes:45,idempotencyKey:randomUUID()});
   expect(confirmed.error).toBeUndefined();
  });

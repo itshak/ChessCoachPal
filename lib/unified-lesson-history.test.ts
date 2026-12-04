@@ -5,7 +5,7 @@ const entry=(id:string,start:string,minutes:number,studentIds:string[],
  delivered=true):LessonTimelineItem=>({
  id,kind:"coaching",title:id,timeZone:"UTC",startsAt:start,durationMinutes:minutes,
  status:delivered?"completed":"scheduled",studentIds,workplaceId:"wp",
- booked:true,delivered,
+ booked:true,delivered,actualStartsAt:delivered?start:null,actualDurationMinutes:delivered?minutes:null,
 });
 describe("canonical instructor minutes",()=>{
  it("counts a group lesson once, independent of frozen-roster size",()=>{
@@ -21,6 +21,12 @@ describe("canonical instructor minutes",()=>{
   const booked=entry("n","2027-04-12T13:00:00.000Z",60,["a"],false);
   expect(unionMinutes([booked],"booked")).toBe(60);
   expect(unionMinutes([booked],"delivered")).toBe(0);
+ });
+ it("uses actual intervals only, without inventing starts or duration",()=>{
+  const first={...entry("a","2027-04-12T13:00:00.000Z",60,["a"]),actualStartsAt:"2027-04-12T15:00:00Z",actualDurationMinutes:20};
+  const second={...entry("b","2027-04-12T14:00:00.000Z",60,["b"]),actualStartsAt:"2027-04-12T15:10:00Z",actualDurationMinutes:30};
+  const unknown={...entry("c","2027-04-12T16:00:00.000Z",60,["c"]),actualStartsAt:null};
+  expect(unionMinutes([first,second,unknown],"delivered")).toBe(40);
  });
  it("handles sequential sessions and empty periods deterministically",()=>{
   expect(unionMinutes([],"booked")).toBe(0);

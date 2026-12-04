@@ -264,17 +264,18 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
         body:JSON.stringify({
           action:payload.studentIds.length===1?"sessions.create":"sessions.createAdHoc",
           workplaceId:payload.workplaceId,
-          ...(payload.studentIds.length===1?{studentId:payload.studentIds[0]}:
+          ...(payload.studentIds.length===1?{studentId:payload.studentIds[0],groupId:null,adHocStudents:null,
+            location:null,durationResolution:"specified"}:
             {studentIds:payload.studentIds}),
           title:payload.title,startsAt:payload.startsAt,
           durationMinutes:payload.durationMinutes,lessonNote:payload.lessonNote,
-          requestId:requestRef.current.requestId,confirmed:true,
+          idempotencyKey:requestRef.current.requestId,confirmed:true,
         }),cache:"no-store",
       });
-      const result=await response.json() as {ok?:boolean;error?:{message?:string;code?:string};data?:{id?:string}};
+      const result=await response.json() as {ok?:boolean;error?:{message?:string;code?:string};data?:{session?:{id:string}}};
       if(!response.ok || !result.ok)
         throw new Error(result.error?.message??result.error?.code??t("lessonCreateFailed"));
-      const sessionId=result.data?.id;
+      const sessionId=result.data?.session?.id;
       if(!sessionId)throw new Error(t("noSessionId"));
       setReceipt(t("createdReceipt",{id:sessionId}));
       setPendingLink(preview.selectedChapter?{sessionId,chapter:preview.selectedChapter}:null);

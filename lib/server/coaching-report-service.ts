@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {AppLocale} from "@/i18n/locales";
 import type {ReportPresentation} from "@/lib/coaching-report";
-import {recordedWorkplaceTimezones,resolveTeacherWorkplaceFilter} from "@/lib/server/teacher-workplace-context";
+import {recordedWorkplaceTimezones,resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/teacher-workplace-context";
 import {
   summarizeTeaching, validateReportRange, reportPresentation, workplaceDay,
   type ReportAttendance, type ReportSession, type ReportSummary,
@@ -51,7 +51,7 @@ export async function workplaceTeachingReport(
     const sessions: (ReportSession&{workplace_id:string})[] = [];
     for (let offset = 0; ; offset += 500) {
       let selected=db.from("teaching_sessions")
-        .select("id,starts_at,duration_minutes,status,workplace_id,local_timezone")
+        .select("id,starts_at,duration_minutes,status,workplace_id,local_timezone,instructor_outcome,instructor_outcome_origin,actual_duration_minutes,actual_duration_origin")
         .eq("teacher_id",teacherId).gte("starts_at",start).lt("starts_at",end)
         .order("id").range(offset,offset+499);
       if(workplaceId)selected=selected.eq("workplace_id",workplaceId);
@@ -114,6 +114,11 @@ export async function workplaceTeachingReport(
     };
   } catch (error) {
     if (error instanceof ReportServiceError) throw error;
+    if(error instanceof WorkplaceContextError){
+      if(error.status===404)throw new ReportServiceError(404,"Workplace not found");
+      if(error.status===413)throw new ReportServiceError(413,"Range too large to report");
+      if(error.status===400)throw new ReportServiceError(400,"Invalid workplace");
+    }
     throw new ReportServiceError(500, "Report unavailable");
   }
 }

@@ -52,7 +52,7 @@ test("PARITY:PARITY-daily-combined-close commits four explicit group decisions a
       idempotencyKey:randomUUID(),confirmed:true,
     });
     expect(create.error).toBeUndefined();
-    const sessionId=create.data.id as string;
+    const sessionId=create.data.session.id as string;
     const origMaterial={kind:"external_link",title:"Exact taught chapter",sourceUrl:"https://example.invalid/chapter",details:{}};
     const make=await tool("ccp_learning_materials_create",{...origMaterial,requestId:randomUUID()});
     expect(make.error).toBeUndefined();

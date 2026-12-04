@@ -1,3 +1,5 @@
+import {createNativeLesson} from "./helpers/native-lesson";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -8,14 +10,14 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
   test.setTimeout(90_000);
   const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
-  const identities:string[]=[];
+  const identities:{id:string;email:string}[]=[];
   const password="SyntheticScopedDashboard123!";
   async function teacher(){
     const email="dashboard-scope-"+randomUUID()+"@example.invalid";
     const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
     expect(identity.error).toBeNull();
     const id=identity.data.user!.id;
-    identities.push(id);
+    identities.push({id,email});
     expect((await admin.from("teachers").insert({id,email,display_name:"Dashboard parity",
       preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
     return {id,email};
@@ -49,9 +51,9 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
     }
     for(const [workplace_id,name] of [[a,"A Class"],[b,"B First Class"],[b,"B Second Class"]])
       await row("class_groups",{teacher_id,workplace_id,name});
-    const lesson=(workplace_id:string,student_id:string,title:string,offset:number,hour:string)=>row("teaching_sessions",{
-      teacher_id,workplace_id,student_id,title,status:"scheduled",duration_minutes:30,
-      starts_at:day(offset)+"T"+hour+":00:00Z",local_timezone:"UTC",
+    const call=await delegatedTool(page,request,"coach:read coach:write",{email:owner.email,password});
+    const lesson=(workplaceId:string,studentId:string,title:string,offset:number,hour:string)=>createNativeLesson(call,{
+      workplaceId,studentId,title,durationMinutes:30,startsAt:day(offset)+"T"+hour+":00:00Z",
     });
     await lesson(a,shared,"A recent fact", -2,"10");
     await lesson(b,shared,"B recent fact", -1,"11");
@@ -59,7 +61,6 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
     await lesson(b,other,"B upcoming fact", 2,"11");
     await lesson(a,ended,"A older historical fact", -15,"10");
 
-    const call=await delegatedTool(page,request,"coach:read coach:write",{email:owner.email,password});
     const tools=await call.listTools();
     expect(tools.find(x=>x.name==="ccp_dashboard_summary")?.inputSchema?.properties)
       .toHaveProperty("workplaceId");
@@ -144,6 +145,6 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
       await expect(page.getByText(hint,{exact:false})).toBeVisible();
     }
   }finally{
-    for(const id of identities) expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+    for(const {id,email} of identities)await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,id,email,password);
   }
 });

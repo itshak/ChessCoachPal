@@ -1,3 +1,4 @@
+import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {reviewedJoin} from "./helpers/native-membership";
 import {readFile} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
@@ -10,7 +11,7 @@ type Tool=(name:string,args:Record<string,unknown>)=>Promise<{
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   data?:any;error?:{code:string;message:string};
 }>;
-async function fixture(callTool:Tool,page:import("@playwright/test").Page,date:string){
+async function fixture(callTool:Tool,page:import("@playwright/test").Page,date:string,partial=false){
  const suffix=randomUUID().slice(0,8);
  const made=await callTool("ccp_workplaces_create",{
    name:"Report "+suffix,timezone:"Asia/Jerusalem",currency:"ILS",
@@ -31,18 +32,27 @@ async function fixture(callTool:Tool,page:import("@playwright/test").Page,date:s
    expect(joined.error).toBeUndefined();
  }
  const madeSession=await callTool("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId,groupId:group,title:"Three-student report session",
    startsAt:date+"T10:00:00.000Z",durationMinutes:60,lessonNote:"",
    idempotencyKey:randomUUID(),
  });
  expect(madeSession.error).toBeUndefined();
- const sessionId=madeSession.data.entityId as string;
- for(let i=0;i<2;i++){
-   const res=await page.request.post("/api/agent/v1",{data:{
-     action:"attendance.record",sessionId,studentId:participants[i],
-     status:i===0?"present":"late",note:"Synthetic attendance "+i,
+ const sessionId=madeSession.data.session.id as string;
+ if(partial){
+   const result=await callTool("ccp_session_attendance_bulk_set",{
+    sessionId,expectedSessionUpdatedAt:madeSession.data.session.updated_at,confirmed:true,idempotencyKey:randomUUID(),
+    attendance:participants.slice(0,2).map((studentId,i)=>({studentId,status:i===0?"present":"late",note:"Synthetic attendance "+i,
+     expectedUpdatedAt:null,noticeAt:null,cancelReason:""})),
+   });
+   expect(result.error).toBeUndefined();
+ }else{
+   const result=await page.request.post("/api/agent/v1",{data:{action:"sessions.complete",sessionId,
+    expectedUpdatedAt:madeSession.data.session.updated_at,confirmed:true,idempotencyKey:randomUUID(),
+    observations:reviewedPlannedTeaching(madeSession.data.session),
+    attendance:participants.map((studentId,i)=>({studentId,status:["present","late","absent"][i],note:"Synthetic attendance "+i,expectedUpdatedAt:null})),
    }});
-   expect(res.status(),await res.text()).toBe(200);
+   expect(result.status(),await result.text()).toBe(200);
  }
  return {workplaceId,participants,sessionId};
 }
@@ -150,7 +160,7 @@ test("PARITY:PARITY-reports-group-teacher-minutes counts one teacher hour",async
 
 test("PARITY:PARITY-reports-attendance-breakdown distinguishes marked and unmarked",async({page,request})=>{
  const callTool=await delegatedTool(page,request),day="2042-03-06";
- const {workplaceId}=await fixture(callTool,page,day);
+ const {workplaceId}=await fixture(callTool,page,day,true);
  const siteResponse=await page.request.get("/api/coaching/report?"+
    new URLSearchParams({workplaceId,from:day,to:day}));
  expect(siteResponse.status(),await siteResponse.text()).toBe(200);
@@ -160,6 +170,7 @@ test("PARITY:PARITY-reports-attendance-breakdown distinguishes marked and unmark
  });
  expect(mcp.error).toBeUndefined();
  expect(mcp.data.report.attendance).toEqual(site.report.attendance);
+ expect(mcp.data.report).toMatchObject({bookedMinutes:60,teachingMinutes:0});
  expect(mcp.data.report.attendance).toEqual({
    present:1,absent:0,late:1,excused:0,unmarked:1,
  });
@@ -237,6 +248,7 @@ test("PARITY:PARITY-reports-hebrew-timezone-csv-safety honors local midnight and
  // day, and a session 24h later must not be counted in that first local day.
  for(const startsAt of ["2042-06-17T22:30:00.000Z","2042-06-18T22:30:00.000Z"]){
    const session=await callTool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
      workplaceId,studentId,title:"שיעור שחמט",startsAt,
      durationMinutes:45,lessonNote:"Teacher observation",
      idempotencyKey:randomUUID(),
@@ -252,7 +264,8 @@ test("PARITY:PARITY-reports-hebrew-timezone-csv-safety honors local midnight and
  expect(site.report.timezone).toBe("Asia/Jerusalem");
  expect(site.report.locale).toBe("he");
  expect(site.report.sessions).toBe(1);
- expect(site.report.teachingMinutes).toBe(45);
+ expect(site.report.bookedMinutes).toBe(45);
+ expect(site.report.teachingMinutes).toBe(0);
  const report=await callTool("ccp_reports_workplace_summary",{
    workplaceId,from,to,format:"json",
  });

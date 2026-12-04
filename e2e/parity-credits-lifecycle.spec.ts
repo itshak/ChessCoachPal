@@ -135,12 +135,13 @@ test("PARITY:PARITY-credits-full-lifecycle creates, adjusts, redeems and returns
  expect(countAfter.count).toBe(countBefore.count);
 
  const lesson=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId,studentId,title:"Prepaid private coaching",
    startsAt:"2042-07-10T10:00:00Z",durationMinutes:45,
    lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(lesson.error).toBeUndefined();
- const sessionId=lesson.data.entityId as string;
+ const sessionId=lesson.data.session.id as string;
  const attended=await call("ccp_session_attendance_set",{
    sessionId,studentId,status:"present",note:"",
    noticeAt:null,cancelReason:"",expectedUpdatedAt:null,

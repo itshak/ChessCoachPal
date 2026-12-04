@@ -1,3 +1,4 @@
+import {successorCommands,coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {canonicalAttendanceSetSchema,canonicalAttendanceSet,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import { NextRequest, NextResponse } from "next/server";
@@ -10,10 +11,10 @@ import {
   CoachError,
   attendanceList, attendanceBulkRecord,
   groupsCreate, groupsEnroll, groupsUnenroll, groupsList, groupsMembers,
-  sessionsCreate, sessionsAdHocCreate, sessionsList, sessionsParticipants, studentsSearch,
+  adHocSessionCreateSchema,sessionsAdHocCreate, sessionsList, sessionsDetails, sessionsParticipants, studentsSearch,
   workplacesCreate, workplacesList, workplacesEnroll, workplacesUnenroll,
   workplacesUnenrollPreview, workplacesEnrollments,
-  studentsCreate, sessionsUpdate, sessionsComplete, assertTimezone,
+  studentsCreate, sessionsComplete, assertTimezone,
 } from "@/lib/server/coach-service";
 
 import {
@@ -95,23 +96,11 @@ const calls = z.discriminatedUnion("action", [
     action:z.literal("lessons.archivedRecoveryCommit"),
   }),
   z.object({ action: z.literal("sessions.list"),workplaceId:uuid.nullable().optional() }),
-  z.object({ action: z.literal("sessions.create"),
-    workplaceId: uuid, groupId: uuid.optional(), studentId: uuid.optional(),
-    title: z.string().trim().min(1).max(160),
-    startsAt: z.string().datetime({ offset: true }),
-    durationMinutes: z.number().int().min(15).max(480),
-    lessonNote: z.string().max(10000).default(""), requestId: uuid,confirmed:z.literal(true),
-  }).refine(v => Boolean(v.groupId) !== Boolean(v.studentId), {
-    message: "Provide exactly one of groupId or studentId",
-  }),
-  z.object({ action: z.literal("sessions.createAdHoc"),workplaceId:uuid,
-    studentIds:z.array(uuid).min(2).max(50),title:z.string().trim().min(1).max(160),
-    startsAt:z.string().datetime({offset:true}),
-    durationMinutes:z.number().int().min(15).max(480),
-    lessonNote:z.string().max(10000).default(""),requestId:uuid,confirmed:z.literal(true),
-  }),
-  z.object({action:z.literal("sessions.update"),sessionId:uuid,title:z.string().trim().min(1).max(160).optional(),
-   lessonNote:z.string().max(10000).optional(),expectedUpdatedAt:z.iso.datetime({offset:true}),requestId:uuid,confirmed:z.literal(true)}).strict(),
+  successorCommands["session.create"].schema.safeExtend({action:z.literal("sessions.create")}),
+  z.object({action:z.literal("sessions.details"),sessionId:uuid}).strict(),
+  adHocSessionCreateSchema.safeExtend({action:z.literal("sessions.createAdHoc")}),
+  successorCommands["lesson.observe"].schema.safeExtend({action:z.literal("sessions.update")}),
+  successorCommands["session.reschedule"].schema.safeExtend({action:z.literal("sessions.reschedule")}),
   lessonCompletionSchema.safeExtend({action:z.literal("sessions.complete")}),
   z.object({ action: z.literal("sessions.participants"), sessionId: uuid }),
   z.object({ action: z.literal("attendance.list"), sessionId: uuid }),
@@ -149,7 +138,7 @@ const toolNames = [
   "students.lifecyclePreview","students.lifecycleCommit",
   "groups.list", "groups.create", "groups.update", "groups.enroll", "groups.unenroll", "groups.members",
   "lessons.archivedRecoveryPreview", "lessons.archivedRecoveryCommit",
-  "sessions.list", "sessions.create", "sessions.createAdHoc", "sessions.update", "sessions.complete", "sessions.participants",
+  "sessions.list", "sessions.details", "sessions.create", "sessions.createAdHoc", "sessions.update", "sessions.reschedule", "sessions.complete", "sessions.participants",
   "attendance.list", "attendance.record", "attendance.bulkRecord",
   "chess.categories.list","chess.categories.create","chess.categories.update",
   "chess.categories.deleteImpact","chess.categories.delete",
@@ -332,14 +321,28 @@ export async function POST(req: NextRequest) {
       }
       case "sessions.list":
         result = await sessionsList(db, teacherId,call.workplaceId); break;
-      case "sessions.create":
-        result = await sessionsCreate(db, teacherId, call); break;
-      case "sessions.update":
-        result = await sessionsUpdate(db, teacherId, call.sessionId, call); break;
+      case "sessions.details":
+        result=await sessionsDetails(db,teacherId,call.sessionId);
+        if(!result)throw new CoachError("NOT_FOUND",404,"Record not found");
+        break;
+      case "sessions.create": {
+        const {action:_action,...input}=call;
+        result=await coachingSuccessorCall(db,"session.create",input);break;
+      }
+      case "sessions.update": {
+        const {action:_action,...input}=call;
+        result=await coachingSuccessorCall(db,"lesson.observe",input);break;
+      }
+      case "sessions.reschedule": {
+        const {action:_action,...input}=call;
+        result=await coachingSuccessorCall(db,"session.reschedule",input);break;
+      }
       case "sessions.complete":
         result = await sessionsComplete(db,teacherId,call);break;
-      case "sessions.createAdHoc":
-        result=await sessionsAdHocCreate(db,teacherId,call);break;
+      case "sessions.createAdHoc": {
+        const {action:_action,...input}=call;
+        result=await sessionsAdHocCreate(db,input);break;
+      }
       case "sessions.participants":
         result = await sessionsParticipants(db, teacherId, call.sessionId); break;
       case "attendance.list":
@@ -387,6 +390,9 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     if (error instanceof CoachError) {
       return json({ error: { code: error.code, message: error.message } }, error.status);
+    }
+    if(error instanceof SuccessorCommandError){
+      return json({error:{code:error.code,message:error.message}},error.status);
     }
     // Do not serialize database details, child data, or authorization headers.
     return json({ error: { code: "DATABASE_ERROR", message: "Operation failed" } }, 500);

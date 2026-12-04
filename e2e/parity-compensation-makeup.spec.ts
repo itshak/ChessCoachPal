@@ -30,8 +30,9 @@ test("PARITY: canceled and unattended lessons do not post native earnings; a tau
  });
  const sourceDay="2051-04-08",makeUpDay="2051-04-09",absentDay="2051-04-10";
  const session=async(date:string,title:string)=>String((await run("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,studentId,title,startsAt:date+"T14:00:00Z",durationMinutes:90,idempotencyKey:randomUUID(),
- })).entityId);
+ })).session.id);
  const complete=async(sessionId:string,status:"present"|"absent")=>{
   const details=await run("ccp_sessions_details",{sessionId});
   const preview=await run("ccp_attendance_preview",{sessionId});

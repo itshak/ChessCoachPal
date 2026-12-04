@@ -93,7 +93,8 @@ test("populated student, upcoming lesson and library evidence uses real delegate
  expect(scope.error).toBeUndefined();
  const workplaceId=scope.data.workplaces[0].id as string;
  expect((await call("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
- const lesson=await call("ccp_sessions_create",{workplaceId,studentId,title:"Synthetic rook ending lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
+ const lesson=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,studentId,title:"Synthetic rook ending lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
  expect(lesson.error).toBeUndefined();
  const material=await call("ccp_learning_materials_create",{kind:"puzzle",title:"Synthetic rook ending resource",description:"Training fixture",sourceUrl:null,details:{fen:"8/5pk1/6p1/8/8/5K2/5R2/8 w - - 0 1",solution:null,themes:["endgame"]},requestId:randomUUID()});
  expect(material.error).toBeUndefined();
@@ -108,8 +109,8 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   const agenda=page.locator("#workspace-main [data-home-agenda]:visible");
   await expect(agenda).toHaveCount(1);
   await expect(agenda).toBeVisible();
-  await expect(agenda.locator(`[data-session-id="${lesson.data.entityId}"]`)).toBeVisible();
-  await expect(agenda.locator(`[data-session-id="${lesson.data.entityId}"]`)).toContainText("Synthetic rook ending lesson");
+  await expect(agenda.locator(`[data-session-id="${lesson.data.session.id}"]`)).toBeVisible();
+  await expect(agenda.locator(`[data-session-id="${lesson.data.session.id}"]`)).toContainText("Synthetic rook ending lesson");
   await capture(page,testInfo,"populated-dashboard-"+suffix);
   await page.goto("/students");
   const studentRow=page.locator('#workspace-main [data-student-directory-id="'+studentId+'"]:visible');
@@ -147,7 +148,7 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await expect(calendar).toBeVisible();
   await capture(page,testInfo,"populated-calendar-"+suffix);
   await page.goto("/coaching");
-  await expect(page.locator(`[data-history-session-id="${lesson.data.entityId}"]`).getByRole("link")).toContainText("Synthetic rook ending lesson");
+  await expect(page.locator(`[data-history-session-id="${lesson.data.session.id}"]`).getByRole("link")).toContainText("Synthetic rook ending lesson");
   await capture(page,testInfo,"populated-lesson-register-"+suffix);
  }
  for(const width of [320,360,800,1279,1280,1920]){
@@ -207,7 +208,8 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  const scope=await run("ccp_workplace_context_get",{});
  const workplaceId=scope.workplaces[0].id as string;
  await run("ccp_workplaces_enroll",{studentId,workplaceId,idempotencyKey:randomUUID()});
- const lesson=await run("ccp_sessions_create",{studentId,workplaceId,title:"Synthetic detail lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
+ const lesson=await run("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", studentId,workplaceId,title:"Synthetic detail lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
  const event=await run("ccp_events_create",{title:"Synthetic event detail",workplaceId,studentIds:[studentId],location:"Synthetic hall",description:"Read the tournament plan",startsAt:new Date(Date.now()+8*86400000).toISOString(),repertoireByStudent:{[studentId]:"Rook endings"},idempotencyKey:randomUUID(),confirmed:true});
  const eventId=event.event.id as string;
  const portal=await createScopedPortalAccess(call,page,{studentId,workplaceId,permissions:["calendar","event_rsvp"]});
@@ -312,7 +314,7 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
   for(const [locale,theme,width,height] of matrix){
    const suffix=[locale,theme,width].join("-");
    await setPresentation(page,locale,theme,width,height);
-   const details=[["event","/events/"+eventId,"Synthetic reviewed event"],["invoice","/billing/"+invoiceId,"Synthetic invoice payer"],["lesson","/coaching/lessons/"+lesson.entityId,"Synthetic detail lesson"]] as const;
+   const details=[["event","/events/"+eventId,"Synthetic reviewed event"],["invoice","/billing/"+invoiceId,"Synthetic invoice payer"],["lesson","/coaching/lessons/"+lesson.session.id,"Synthetic detail lesson"]] as const;
    for(const [name,path,title] of details){
     await page.goto(path);
     await expect(page.locator("#workspace-main h1:visible")).toHaveCount(1);

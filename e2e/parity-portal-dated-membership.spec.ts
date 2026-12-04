@@ -47,13 +47,14 @@ test("PARITY: portal grant authority follows the current inclusive teacher-local
  ].map(row=>({...row,teacher_id:teacherId,student_id:studentId}));
  // Disposable dated fixtures are explicit; no clock or SQL rule is replaced.
  expect((await admin.from("workplace_enrollments").insert(rows)).error).toBeNull();
- const session=await call("ccp_sessions_create",{workplaceId:reopened,studentId,
+ const session=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId:reopened,studentId,
   title:"Previously held chess lesson",startsAt:new Date(now.getTime()-3*86400000).toISOString(),
   durationMinutes:45,idempotencyKey:randomUUID()});
  expect(session.error).toBeUndefined();
  const historicalNote="Approved school history "+randomUUID(),privateNote="Private history "+randomUUID();
  const saved=await call("ccp_session_notes_save",{
-  sessionId:session.data.entityId,studentId,body:historicalNote,privateBody:privateNote,
+  sessionId:session.data.session.id,studentId,body:historicalNote,privateBody:privateNote,
   sharedWithContacts:true,sendEmail:false,expectedUpdatedAt:null,idempotencyKey:randomUUID(),
   confirmed:true,
  });

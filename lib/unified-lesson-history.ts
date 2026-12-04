@@ -5,11 +5,13 @@ export type LessonTimelineItem={
  id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
  status:string;studentIds:string[];workplaceId:string|null;
  delivered:boolean;booked:boolean;
+ actualStartsAt:string|null;actualDurationMinutes:number|null;
 };
 export function unionMinutes(input:LessonTimelineItem[],flag:"booked"|"delivered"){
  const intervals=input.filter(item=>item[flag]).map(item=>{
-  const start=Date.parse(item.startsAt);
-  const end=start+item.durationMinutes*60_000;
+  const start=Date.parse(flag==="booked"?item.startsAt:item.actualStartsAt??"");
+  const duration=flag==="booked"?item.durationMinutes:item.actualDurationMinutes;
+  const end=duration===null?NaN:start+duration*60_000;
   return {start,end};
  }).filter(item=>Number.isFinite(item.start)&&Number.isFinite(item.end)&&item.end>item.start)
   .sort((a,b)=>a.start-b.start||a.end-b.end);
