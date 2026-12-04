@@ -1,3 +1,4 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
@@ -45,7 +46,8 @@ test("PARITY:PARITY-calendar-correct-frozen-history completes group roster corre
  const sessionId=createdSession.data.session.id as string;
  const browserAttendance=await page.request.post("/api/agent/v1",{data:{
    action:"attendance.record",sessionId,studentId:studentB,
-   status:"absent",note:"Originally marked absent, requires correction",
+   status:"absent",note:"Originally marked absent, requires correction",noticeAt:null,cancelReason:"",
+   expectedUpdatedAt:null,expectedSessionUpdatedAt:createdSession.data.session.updated_at,idempotencyKey:randomUUID(),confirmed:true,
  }});
  expect(browserAttendance.status(),await browserAttendance.text()).toBe(200);
  const details=await call("ccp_sessions_details",{sessionId});
@@ -139,7 +141,7 @@ test("PARITY:PARITY-calendar-correct-frozen-history completes group roster corre
 
  // Browser corrections must be visible to delegated MCP, with the original
  // audited attendance still retrievable even though current row has changed.
- const browserCorrection=await page.request.post(url,{data:{
+ const browserCorrection=await page.request.post(url,{headers:{origin:new URL(page.url()).origin},data:{
    studentIds:[studentA,studentB,studentC],expectedUpdatedAt:current.updatedAt,
    idempotencyKey:randomUUID(),reason:"Reinstate pupil for signed class list",
    confirmed:true,
@@ -154,7 +156,7 @@ test("PARITY:PARITY-calendar-correct-frozen-history completes group roster corre
  expect(history.data.corrections[1].previousStudentIds).toEqual([studentA,studentB].sort());
 
  // A foreign or invented learner ID cannot be slipped into history.
- const bad=await page.request.post(url,{data:{
+ const bad=await page.request.post(url,{headers:{origin:new URL(page.url()).origin},data:{
    studentIds:[studentA,randomUUID()],expectedUpdatedAt:modelFinal.data.updatedAt,
    idempotencyKey:randomUUID(),reason:"Do not attach unowned student",
    confirmed:true,
@@ -192,16 +194,15 @@ test("PARITY:PARITY-session-roster-foreign-tenant denies snapshot, confidential 
   const studentId=pupil.data!.id as string;
   const workplaceId=workplace.data!.id as string;
   expect((await admin.from("workplace_enrollments").insert({
-   teacher_id:teacherId,workplace_id:workplaceId,student_id:studentId,
+   teacher_id:teacherId,workplace_id:workplaceId,student_id:studentId,starts_on:new Date().toISOString().slice(0,10),
   })).error).toBeNull();
-  const session=await admin.from("teaching_sessions").insert({
-   teacher_id:teacherId,workplace_id:workplaceId,student_id:studentId,
-   title:"Other teacher's private history",
-   starts_at:"2054-01-01T12:00:00.000Z",duration_minutes:60,
-   status:"scheduled",
-  }).select("id,updated_at").single();
+  const signed=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+  expect((await signed.auth.signInWithPassword({email,password:"SyntheticRosterTenant-123!"})).error).toBeNull();
+  const session=await signed.rpc("ccp_coaching_create_session",{p_workplace:workplaceId,p_student:studentId,p_group:null,p_ad_hoc:null,
+   p_start:"2054-01-01T12:00:00.000Z",p_title:"Other teacher's private history",p_lesson_note:"",
+   p_location:null,p_duration_resolution:"specified",p_duration:60,p_request:randomUUID(),p_confirmed:true});
   expect(session.error).toBeNull();
-  const id=session.data!.id as string;
+  const id=session.data.session.id as string;
   // The current canonical private-session trigger freezes this learner
   // into the roster at session creation, so a second insert is a duplicate.
   const frozen=await admin.from("session_participants").select("student_id")
@@ -222,12 +223,12 @@ test("PARITY:PARITY-session-roster-foreign-tenant denies snapshot, confidential 
   expect(privateModel.error?.code).toBe("NOT_FOUND");
 
   const correction={
-   studentIds:[studentId],expectedUpdatedAt:session.data!.updated_at,
+   studentIds:[studentId],expectedUpdatedAt:session.data.session.updated_at,
    idempotencyKey:randomUUID(),reason:"Try to edit another tenant's snapshot",
    confirmed:true,
   };
   const deniedWeb=await page.request.post(
-   "/api/coaching/sessions/"+id+"/roster",{data:correction});
+   "/api/coaching/sessions/"+id+"/roster",{headers:{origin:new URL(page.url()).origin},data:correction});
   expect(deniedWeb.status(),await deniedWeb.text()).toBe(404);
   const deniedMcp=await call("ccp_sessions_roster_correct",{
    sessionId:id,...correction,idempotencyKey:randomUUID(),
@@ -236,9 +237,42 @@ test("PARITY:PARITY-session-roster-foreign-tenant denies snapshot, confidential 
   const still=await admin.from("teaching_sessions")
    .select("updated_at,title").eq("id",id).single();
   expect(still.error).toBeNull();
-  expect(still.data!.updated_at).toBe(session.data!.updated_at);
+  expect(still.data!.updated_at).toBe(session.data.session.updated_at);
   expect(still.data!.title).toBe("Other teacher's private history");
  }finally{
-  await admin.auth.admin.deleteUser(teacherId);
+  await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacherId,email,"SyntheticRosterTenant-123!");
  }
+});
+
+test("PARITY: reviewed future roster corrections share exact schemas, revision checks, audit and replay",async({page,request})=>{
+ const call=await delegatedTool(page,request);
+ const run=async(name:string,input:Record<string,unknown>)=>{const r=await call(name,input);expect(r.error).toBeUndefined();return r.data;};
+ const workplaceId=(await run("ccp_workplaces_create",{name:"Future roster "+randomUUID(),timezone:"UTC",currency:"USD",locale:"en",policy:{},idempotencyKey:randomUUID()})).entityId;
+ const groupId=(await run("ccp_groups_create",{workplaceId,name:"Future roster class",idempotencyKey:randomUUID()})).entityId;
+ const students:string[]=[];
+ for(let i=0;i<3;i++){
+  const id=(await run("ccp_students_create",{name:"Future roster learner "+randomUUID(),idempotencyKey:randomUUID()})).entityId;
+  await run("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,id));students.push(id);
+ }
+ const startsAt=new Date(Date.now()+8*86400000).toISOString();
+ const created=await run("ccp_sessions_create",{workplaceId,studentId:null,groupId,adHocStudents:null,title:"Future reviewed roster",
+  startsAt,durationMinutes:45,durationResolution:"specified",location:null,lessonNote:"",idempotencyKey:randomUUID(),confirmed:true});
+ const sessionId=created.session.id,path="/api/coaching/sessions/"+sessionId+"/roster",headers={origin:new URL(page.url()).origin};
+ const preview=await run("ccp_sessions_roster_preview",{sessionId});
+ const before=await page.request.get(path);expect(before.status()).toBe(200);expect(await before.json()).toEqual(preview);
+ expect(preview.studentIds).toHaveLength(3);
+ const body={studentIds:students.slice(0,2),expectedUpdatedAt:preview.updatedAt,idempotencyKey:randomUUID(),reason:"Reviewed future attendance list",confirmed:true};
+ const invalid=await page.request.post(path,{headers,data:{...body,studentIds:[students[0],students[0]]}});expect(invalid.status()).toBe(400);
+ const site=await page.request.post(path,{headers,data:body});expect(site.status(),await site.text()).toBe(200);
+ const receipt=await site.json();
+ expect(receipt.removedStudentIds).toEqual([students[2]]);
+ const replay=await run("ccp_sessions_roster_correct",{sessionId,...body});
+ expect(replay).toEqual({...receipt,replayed:true});
+ const stale=await call("ccp_sessions_roster_correct",{sessionId,...body,studentIds:[...students],idempotencyKey:randomUUID()});
+ expect(stale.error?.code).toBe("CONFLICT");
+ const current=await run("ccp_sessions_roster_preview",{sessionId});
+ expect(current.studentIds).toEqual(students.slice(0,2).sort());
+ const audit=await run("ccp_sessions_roster_revisions_list",{sessionId});
+ expect(audit.corrections).toHaveLength(1);
+ const webAudit=await page.request.get(path+"?revisions=true");expect(webAudit.status()).toBe(200);expect(await webAudit.json()).toEqual(audit);
 });

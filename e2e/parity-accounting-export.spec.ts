@@ -22,7 +22,7 @@ test("PARITY:PARITY-billing-export-escaped-ledger compares CSV and prevents form
  const detail=await page.request.get("/api/billing/invoices/"+invoiceId);expect(detail.status()).toBe(200);
  const snap=await detail.json();
  const paid=await call("ccp_billing_manual_payment_record",{invoiceId,expectedHash:snap.previewHash,amountMinor:2300,receivedAt:new Date().toISOString(),
-  method:"cash",methodLabel:null,reference:"manual-"+marker,note:"=2+2 "+marker,allocations:[{lineId:snap.items[0].lineId,amountMinor:2300}],...reviewedKey()});
+  method:"cash",methodLabel:null,reference:"manual-"+marker,note:"  =2+2 "+marker,allocations:[{lineId:snap.items[0].lineId,amountMinor:2300}],...reviewedKey()});
  expect(paid.error).toBeUndefined();
  const receiptId=paid.data.payment.id;
  const missingApproval=await call("ccp_billing_payments_export",{});
@@ -38,9 +38,9 @@ test("PARITY:PARITY-billing-export-escaped-ledger compares CSV and prevents form
  expect(row).toBeTruthy();
  expect(modelRow).toBe(row);
  expect(row).toContain("משפחת שחמט");
- expect(row).toContain("'=2+2 "+marker);
+ expect(row).toContain("'  =2+2 "+marker);
  expect(row).toContain(",2300,ILS,cash,");
  expect(mcpText).toContain("amount_minor");
- expect(row).not.toContain(",=2+2 ");
+ expect(row).not.toContain(",  =2+2 ");
  expect(mcp.data.rowCount).toBeGreaterThan(0);
 });

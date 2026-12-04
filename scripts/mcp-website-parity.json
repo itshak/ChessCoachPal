@@ -2289,7 +2289,8 @@
         "ccp_coaching_reconcile_provider_refund",
         "ccp_coaching_list_provider_refunds"
       ],
-      "explanation": "Native exact receipt refund discovery, preview and reviewed commit share owner-scoped provider verification. Signed webhook adds a deduplicated advisory notice; no external money movement initiated. Provider mocks and real delegated authorization still require acceptance."
+      "explanation": "Native exact receipt refund discovery, preview and reviewed commit share owner-scoped provider verification. Signed webhook adds a deduplicated advisory notice; no external money movement initiated. The focused successor test exercises signed provider notification, exact browser/MCP preview/list/commit/replay and resulting cash CSV; exact-head confirmation remains required.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],
   "teacherPages": [

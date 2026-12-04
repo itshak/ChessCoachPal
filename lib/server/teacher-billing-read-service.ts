@@ -79,7 +79,7 @@ export async function teacherInvoicesList(db:Db,teacherId:string,opts:{status?:s
 const datePattern=/^\d{4}-\d{2}-\d{2}$/;
 function csvValue(input:unknown){
  let value=String(input??"");
- if(/^[=+@-]/.test(value))value="'"+value;
+ if(/^[\s\u0000-\u001f]*[=+@-]/.test(value))value="'"+value;
  if(/[",\n\r]/.test(value))return '"'+value.replace(/"/g,'""')+'"';
  return value;
 }

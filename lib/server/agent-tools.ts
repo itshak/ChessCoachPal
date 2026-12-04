@@ -72,7 +72,7 @@ import {
 
 import {
   teacherSessionRosterPreview,teacherSessionRosterCorrect,teacherSessionRosterAudit,
-  SessionRosterCorrectionError,
+  SessionRosterCorrectionError,rosterCorrectionSchema,
 } from "@/lib/server/session-roster-corrections";
 import { chessCategoriesList, chessCategoriesCreate, chessCategoriesUpdate,
   chessCategoriesDeleteImpact, chessCategoriesDelete,
@@ -1705,9 +1705,7 @@ const catalogue = [
   {
     name:"ccp_sessions_roster_correct",
     description:"Confirm one revision-checked correction to a session's FROZEN historical roster, not group membership. Provide all desired owned student IDs, reason and idempotency key; removed attendance is audited. Removing linked chess evidence is blocked.",
-    schema:z.object({sessionId:uuid,studentIds:z.array(uuid).min(1).max(100),
-      expectedUpdatedAt:instant,idempotencyKey:uuid,
-      reason:z.string().trim().min(8).max(1000),confirmed:z.literal(true)}).strict(),
+    schema:rosterCorrectionSchema,
     scope:"coach:write",readOnly:false,
   },
   {
@@ -3032,9 +3030,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
            :await teacherDailyClosePreview(db,teacherId,a.sessionId,a.dailyWorkplaceId)};
        }
        case "ccp_sessions_roster_correct": {
-         const a=args as {sessionId:string;studentIds:string[];
-           expectedUpdatedAt:string;idempotencyKey:string;reason:string};
-         return {data:await teacherSessionRosterCorrect(db,teacherId,a.sessionId,a)};
+         const {sessionId,...input}=args as z.input<typeof rosterCorrectionSchema>;
+         return {data:await teacherSessionRosterCorrect(db,teacherId,sessionId,input)};
        }
        case "ccp_sessions_roster_revisions_list": {
          const a=args as {sessionId:string;includePrivate:boolean;confirmed?:boolean};

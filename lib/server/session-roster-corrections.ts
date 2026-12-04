@@ -1,7 +1,11 @@
-import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
+import {successorCommands,coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
+import type {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 
 type Db=SupabaseClient;
+export const rosterCorrectionSchema=successorCommands["roster.correct"].schema;
+export const rosterCorrectionBodySchema=rosterCorrectionSchema.omit({sessionId:true});
+
 
 export class SessionRosterCorrectionError extends Error {
  constructor(public status:number,public code:string,message:string){super(message);}
@@ -15,10 +19,13 @@ export async function teacherSessionRosterPreview(db:Db,teacherId:string,session
    .eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
  if(error)throw failure(500,"DATABASE_ERROR","Unable to load the session");
  if(!session)throw failure(404,"NOT_FOUND","Session not found");
- const {data:participants,error:membersError}=await db.from("session_participants")
-   .select("student_id,students(name)")
-   .eq("teacher_id",teacherId).eq("session_id",sessionId).order("student_id");
- if(membersError)throw failure(500,"DATABASE_ERROR","Unable to read session participants");
+ const {data:participants,error:membersError,count}=await db.from("session_participants")
+   .select("student_id,students(name)",{count:"exact"})
+   .eq("teacher_id",teacherId).eq("session_id",sessionId).order("student_id").limit(100);
+ if(membersError||count!==participants?.length)throw failure(500,"DATABASE_ERROR","Unable to read complete session participants");
+ const after=await db.from("teaching_sessions").select("updated_at").eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
+ if(after.error)throw failure(500,"DATABASE_ERROR","Unable to verify session revision");
+ if(!after.data||after.data.updated_at!==session.updated_at)throw failure(409,"CONFLICT","Lesson changed while reviewing roster");
  const ids=(participants??[]).map(row=>row.student_id);
  return {
    sessionId:session.id,
@@ -39,14 +46,12 @@ export async function teacherSessionRosterPreview(db:Db,teacherId:string,session
  };
 }
 
-export async function teacherSessionRosterCorrect(db:Db,teacherId:string,sessionId:string,input:{
- studentIds:string[];expectedUpdatedAt:string;reason:string;idempotencyKey:string;
-}){
+export async function teacherSessionRosterCorrect(db:Db,teacherId:string,sessionId:string,input:z.input<typeof rosterCorrectionBodySchema>){
  void teacherId;
- try{return await coachingSuccessorCall(db,"roster.correct",{sessionId,studentIds:input.studentIds,
-  expectedUpdatedAt:input.expectedUpdatedAt,reason:input.reason,idempotencyKey:input.idempotencyKey,confirmed:true});}
+ try{return await coachingSuccessorCall(db,"roster.correct",{sessionId,...input});}
  catch(error){
-  if(error instanceof SuccessorCommandError)throw failure(error.status===403?404:error.status,error.code,error.message);
+  if(error instanceof SuccessorCommandError)throw failure(error.status===403?404:error.status,
+   error.status===403?"NOT_FOUND":error.status===409?"CONFLICT":error.status===400?"VALIDATION_ERROR":error.code,error.message);
   throw error;
  }
 }

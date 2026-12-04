@@ -149,7 +149,7 @@ test("PARITY:PARITY-attendance-individual records frozen participant status thro
   const first=register.find(x=>x.student_id===ctx.studentIds[0])!;
   const changed=await call("ccp_attendance_record",{
     sessionId,studentId:first.student_id,status:"late",note:"Arrived late",
-    expectedUpdatedAt:first.updated_at,idempotencyKey:randomUUID(),
+    expectedUpdatedAt:first.updated_at,expectedSessionUpdatedAt:group.data.session.updated_at,noticeAt:null,cancelReason:"",confirmed:true,idempotencyKey:randomUUID(),
   });
   expect(changed.error).toBeUndefined();
   const website=await page.request.post("/api/agent/v1",{data:{
@@ -160,7 +160,8 @@ test("PARITY:PARITY-attendance-individual records frozen participant status thro
   expect(after.find(x=>x.student_id===first.student_id)?.status).toBe("late");
   const second=await page.request.post("/api/agent/v1",{data:{
     action:"attendance.record",sessionId,studentId:ctx.studentIds[1],
-    status:"present",note:"Focused study",
+    status:"present",note:"Focused study",noticeAt:null,cancelReason:"",expectedUpdatedAt:null,
+    expectedSessionUpdatedAt:changed.data.session.updated_at,confirmed:true,idempotencyKey:randomUUID(),
   }});
   expect(second.status(),await second.text()).toBe(200);
   const mcp=await call("ccp_attendance_preview",{sessionId});
