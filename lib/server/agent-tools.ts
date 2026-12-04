@@ -1,3 +1,4 @@
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema} from "@/lib/group-membership";
 import {checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
 import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {libraryCollectionListSchema,libraryCollectionGetSchema,libraryCollectionResolveSchema,libraryMaterialsListSchema,libraryMembershipListSchema,libraryTemplatesListSchema,libraryClassificationSuggestSchema,libraryExportPageSchema} from "@/lib/material-library-read-contract";
@@ -63,7 +64,7 @@ import {teacherLichessPuzzlePreview,teacherLichessPuzzlePublish,LichessPuzzleErr
 import {teacherImageFenPropose,imageFenInputSchema,ImageFenError} from "@/lib/server/teacher-image-fen";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CoachError, attendanceList, attendanceBulkRecord, groupsList, groupsMembers,
+  CoachError, attendanceList, attendanceBulkRecord, groupsList, groupsMembers, groupsEnroll, groupsUnenroll,
   sessionsList, sessionsDetails, sessionsParticipants, sessionsAdHocCreate, sessionsUpdate, sessionsComplete,
   studentsSearch, workplacesList, workplacesEnrollments, workplacesUnenroll,
   workplacesUnenrollPreview,
@@ -1355,8 +1356,8 @@ const catalogue = [
   },
   {
     name: "ccp_groups_members",
-    description: "Get the current group members; for past lessons prefer the frozen session participant roster.",
-    schema: z.object({ groupId: uuid }).strict(), scope: "coach:read", readOnly: true,
+    description: "Read exact dated group memberships as of a workplace-local civil date; optionally include ended and cancelled intervals. For lessons use the frozen participant roster.",
+    schema: groupMembershipReadSchema, scope: "coach:read", readOnly: true,
   },
   {
     name: "ccp_sessions_list",
@@ -1614,14 +1615,14 @@ const catalogue = [
   },
   {
     name:"ccp_groups_enroll",
-    description:"Add one identified student to one identified group; the workplace enrollment is included atomically.",
-    schema:z.object({groupId:uuid,studentId:uuid,...mutation}).strict(),
+    description:"Join an identified learner to a group for an explicitly confirmed inclusive date interval within a verified workplace enrollment. Never creates or backdates a workplace membership.",
+    schema:groupMembershipJoinSchema,
     scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_groups_unenroll",
-    description:"Remove one explicitly confirmed current group membership. Historical frozen lesson rosters remain unchanged.",
-    schema:z.object({groupId:uuid,studentId:uuid,...mutation,confirmed:z.literal(true)}).strict(),
+    description:"End the exact membership with expected revision, inclusive last day and reason, or cancel an unstarted interval. Resolve affected booked lessons first; historical frozen rosters remain unchanged.",
+    schema:groupMembershipCloseSchema,
     scope:"coach:write",readOnly:false,
   },
   {
@@ -1961,7 +1962,6 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       ccp_workplaces_enroll:"workplaces.enroll",
       ccp_students_create:"students.create",ccp_students_update:"students.update",
       ccp_groups_create:"groups.create",ccp_groups_update:"groups.update",
-      ccp_groups_enroll:"groups.enroll",ccp_groups_unenroll:"groups.unenroll",
     };
     if (name in operations) {
       // A repeated student-create idempotency key must be able to replay
@@ -3086,7 +3086,11 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_groups_list":
         return { data: await groupsList(db, teacherId) };
       case "ccp_groups_members":
-        return { data: await groupsMembers(db, teacherId, (args as {groupId:string}).groupId) };
+        return {data:await groupsMembers(db,args as Parameters<typeof groupsMembers>[1])};
+      case "ccp_groups_enroll":
+        return {data:await groupsEnroll(db,args as Parameters<typeof groupsEnroll>[1],clientId)};
+      case "ccp_groups_unenroll":
+        return {data:await groupsUnenroll(db,args as Parameters<typeof groupsUnenroll>[1],clientId)};
       case "ccp_sessions_list": {
         const a = args as {query?:string;workplaceId?:string|null};
         const sessions = await sessionsList(db, teacherId,a.workplaceId);

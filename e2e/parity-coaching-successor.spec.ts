@@ -73,6 +73,35 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    expect(result.error,operation).toBeUndefined();return result.data;
   }
   const key=()=>({idempotencyKey:randomUUID(),confirmed:true as const});
+  {
+  // A real dated membership is shared by the legacy website and MCP
+  // adapters. Cancellation retains an audited interval, not a deleted row.
+  const madeGroup=await call("ccp_groups_create",{workplaceId,name:"Synthetic dated class",idempotencyKey:randomUUID()});
+  expect(madeGroup.error).toBeUndefined();
+  const groupId=madeGroup.data.entityId as string;
+  const futureDay=new Date(Date.now()+20*86400000).toISOString().slice(0,10);
+  const join={groupId,studentId,startsOn:futureDay,endsOn:null,...key()};
+  const joinReceipt=await web("groups.enroll",{action:"groups.enroll",...join},200,"/api/agent/v1");
+  expect(joinReceipt.data.membership).toMatchObject({starts_on:futureDay,revision:1});
+  expect((await call("ccp_groups_enroll",join)).data).toEqual(joinReceipt.data);
+  const query={groupId,on:futureDay,includeHistory:true};
+  const read=await web("groups.members",{action:"groups.members",...query},200,"/api/agent/v1");
+  expect((await call("ccp_groups_members",query)).data).toEqual(read.data);
+  expect(read.data).toHaveLength(1);
+  expect(read.data[0]).toMatchObject({student_id:studentId,effectiveOnDate:true,revision:1});
+  expect((await foreign("ccp_groups_members",query)).error?.code).toBe("NOT_FOUND");
+  const close={membershipId:read.data[0].id,expectedRevision:1,mode:"cancel",endsOn:null,reason:"Synthetic reviewed cancellation",...key()};
+  const closed=await call("ccp_groups_unenroll",close);
+  expect(closed.error).toBeUndefined();
+  expect(closed.data.membership.revision).toBe(2);
+  expect((await web("groups.unenroll",{action:"groups.unenroll",...close},200,"/api/agent/v1")).data).toEqual(closed.data);
+  const history=await mcp("group.memberships",query);
+  expect(history.memberships).toHaveLength(1);
+  expect(history.memberships[0].cancelled_at).toBeTruthy();
+  expect((await call("ccp_groups_members",{groupId,on:futureDay})).data).toEqual([]);
+  expect((await call("ccp_groups_enroll",{...join,confirmed:false})).error).toBeDefined();
+  expect((await call("ccp_groups_unenroll",{...close,idempotencyKey:randomUUID()})).error?.code).toBe("CONFLICT");
+  }
   const location={kind:"online",delivery_mode:"video",label:"Synthetic video",address:null,remote_platform:"Test",meeting_url:null};
   const defaults={scope:"workplace",scopeId:workplaceId,expectedRevision:1,location,durationResolution:"specified",durationMinutes:60,...key()};
   expect(await web("defaults.save",defaults)).toMatchObject({revision:2,replayed:false});
@@ -325,7 +354,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const readOnly=await delegatedTool(await readonlyContext.newPage(),request,"coach:read",teacher);
   const visible=(await readOnly.listTools()).map(x=>x.name);
   for(const operation of Object.keys(map)){
-   const isRead=operation.endsWith(".preview")||operation==="series.previewMove"||operation==="series.previewScopedEdit"||operation.endsWith(".list")||operation==="period.review"||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
+   const isRead=operation.endsWith(".preview")||operation==="series.previewMove"||operation==="series.previewScopedEdit"||operation.endsWith(".list")||operation==="group.memberships"||operation==="period.review"||operation==="finance.options"||operation==="finance.read"||operation==="invoice.sourcePreview"||operation==="invoice.choices"||operation==="invoice.deliveryPreview";
    expect(visible.includes(map[operation]),operation).toBe(isRead);
   }
   const backupRes=await page.request.get("/api/settings/export");

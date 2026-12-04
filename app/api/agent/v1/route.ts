@@ -1,3 +1,4 @@
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema} from "@/lib/group-membership";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createAuthClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -88,9 +89,9 @@ const calls = z.discriminatedUnion("action", [
   z.object({ action: z.literal("groups.create"), workplaceId: uuid, name: shortName }),
   z.object({ action: z.literal("groups.update"), groupId: uuid, workplaceId: uuid, name: shortName,
     expectedUpdatedAt:z.string().datetime({offset:true}),idempotencyKey:uuid }).strict(),
-  z.object({ action: z.literal("groups.enroll"), groupId: uuid, studentId: uuid }),
-  z.object({ action: z.literal("groups.unenroll"), groupId: uuid, studentId: uuid }),
-  z.object({ action: z.literal("groups.members"), groupId: uuid }),
+  groupMembershipJoinSchema.safeExtend({action:z.literal("groups.enroll")}),
+  groupMembershipCloseSchema.safeExtend({action:z.literal("groups.unenroll")}),
+  groupMembershipReadSchema.extend({action:z.literal("groups.members")}),
   archivedLessonRecoveryPreviewSchema.safeExtend({
     action:z.literal("lessons.archivedRecoveryPreview"),
   }),
@@ -320,12 +321,18 @@ export async function POST(req: NextRequest) {
         },call.expectedUpdatedAt,call.idempotencyKey);
         break;
       }
-      case "groups.enroll":
-        result = await groupsEnroll(db, teacherId, call.groupId, call.studentId); break;
-      case "groups.unenroll":
-        result = await groupsUnenroll(db, teacherId, call.groupId, call.studentId); break;
-      case "groups.members":
-        result = await groupsMembers(db, teacherId, call.groupId); break;
+      case "groups.enroll": {
+        const {action:_action,...review}=call;
+        result=await groupsEnroll(db,review);break;
+      }
+      case "groups.unenroll": {
+        const {action:_action,...review}=call;
+        result=await groupsUnenroll(db,review);break;
+      }
+      case "groups.members": {
+        const {action:_action,...query}=call;
+        result=await groupsMembers(db,query);break;
+      }
       case "lessons.archivedRecoveryPreview": {
         const {action: _action, ...payload}=call;
         result=await teacherArchivedLessonRecoveryPreview(db,teacherId,payload);break;

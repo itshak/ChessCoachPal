@@ -8,7 +8,7 @@ import {insertTestBillingAccount} from "./canonical-payer";
  * the purchase source and the document. No direct invoice/ledger DML.
  */
 export async function nativeInvoiceFixture(admin:SupabaseClient,teacher:SupabaseClient,input:{
- amounts:number[];currency?:"USD"|"ILS";email?:string;locale?:"en"|"he"|"ru";notes?:string;name?:string;
+ amounts:number[];source?:"period"|"package";currency?:"USD"|"ILS";email?:string;locale?:"en"|"he"|"ru";notes?:string;name?:string;
 }){
  // This helper only provisions synthetic local Supabase fixtures.
  const url=new URL(process.env.NEXT_PUBLIC_SUPABASE_URL??"");
@@ -21,12 +21,35 @@ export async function nativeInvoiceFixture(admin:SupabaseClient,teacher:Supabase
  expect(account.error).toBeNull();
  const billingAccountId=account.data!.id,contactId=account.data!.contactId;
  const studentId=randomUUID(),workplaceId=randomUUID();
+ const packages:string[]=[];let periodCount=0;
  expect((await admin.from("students").insert({id:studentId,teacher_id:teacherId,name:"Synthetic invoice learner "+randomUUID()})).error).toBeNull();
  expect((await admin.from("workplaces").insert({id:workplaceId,teacher_id:teacherId,name:"Synthetic invoice venue "+randomUUID(),timezone:"UTC",currency})).error).toBeNull();
- expect((await admin.from("workplace_enrollments").insert({teacher_id:teacherId,workplace_id:workplaceId,student_id:studentId,starts_on:day,source:"manual"})).error).toBeNull();
+ expect((await admin.from("workplace_enrollments").insert({teacher_id:teacherId,workplace_id:workplaceId,student_id:studentId,starts_on:day})).error).toBeNull();
  if(contactId)expect((await admin.from("student_contacts").insert({teacher_id:teacherId,contact_id:contactId,student_id:studentId,relationship_label:"Synthetic authorized payer",may_receive_messages:true})).error).toBeNull();
  expect((await admin.from("student_billing_assignments").insert({teacher_id:teacherId,workplace_id:workplaceId,student_id:studentId,billing_account_id:billingAccountId,effective_from:day})).error).toBeNull();
  async function addCharge(amount:number){
+  if(input.source==="period"){
+   const venue=periodCount++===0?workplaceId:randomUUID();
+   if(venue!==workplaceId){
+    expect((await admin.from("workplaces").insert({id:venue,teacher_id:teacherId,name:"Synthetic extra contract "+randomUUID(),timezone:"UTC",currency})).error).toBeNull();
+    expect((await admin.from("workplace_enrollments").insert({teacher_id:teacherId,workplace_id:venue,student_id:studentId,starts_on:day})).error).toBeNull();
+    expect((await admin.from("student_billing_assignments").insert({teacher_id:teacherId,workplace_id:venue,student_id:studentId,billing_account_id:billingAccountId,effective_from:day})).error).toBeNull();
+   }
+   const terms=await teacher.rpc("ccp_coaching_save_agreement_version",{
+    p_agreement:null,p_expected_revision:0,p_workplace:venue,p_student:studentId,p_group:null,p_series:null,p_session:null,
+    p_role:"participant_charge",p_payer_mode:"assignment",p_account:null,p_currency:currency,p_model:"term",
+    p_from:day,p_to:day,p_period_start:day,p_period_end:day,p_note:"Synthetic reviewed contract fee",p_credit_policy:null,
+    p_attended:true,p_no_show:false,p_timely_cancel:false,p_late_cancel:false,p_teacher_cancel:false,p_makeup:false,
+    p_components:[{kind:"fixed_course",role:"standalone",eligibility:"all_qualifying",amountMinor:amount,periodCadence:"contract_period",extraAllQualifyingConfirmed:false}],
+    p_close_previous:null,p_request:randomUUID(),p_confirmed:true});
+   expect(terms.error,"Native contract terms").toBeNull();
+   const scope={p_version:terms.data.version.id,p_student:studentId,p_group:null,p_start:day,p_end:day};
+   const preview=await teacher.rpc("ccp_coaching_preview_period",scope);
+   expect(preview.error,"Native contract review").toBeNull();
+   const posted=await teacher.rpc("ccp_coaching_post_period",{...scope,p_expected_hash:preview.data.previewHash,p_request:randomUUID(),p_confirmed:true});
+   expect(posted.error,"Native period posting").toBeNull();expect(posted.data.obligation.amount_cents).toBe(amount);
+   return posted.data.obligation.id as string;
+  }
   const result=await teacher.rpc("ccp_coaching_create_credit_package",{
    p_student:studentId,p_workplace:workplaceId,p_account:billingAccountId,p_group:null,p_scope:"private",p_unit:"lesson_count",
    p_quantity:1,p_deduction:1,p_block_minutes:null,p_required_duration:null,p_duration_basis:null,p_rounding:null,
@@ -34,6 +57,7 @@ export async function nativeInvoiceFixture(admin:SupabaseClient,teacher:Supabase
    p_no_show:false,p_timely_cancel:false,p_late_cancel:false,p_teacher_cancel:false,p_makeup:false,p_request:randomUUID(),p_confirmed:true});
   expect(result.error,"Native purchase fixture").toBeNull();
   expect(result.data.purchaseObligation.amount_cents).toBe(amount);
+  packages.push(result.data.package.id);
   return result.data.purchaseObligation.id as string;
  }
  const obligationIds:string[]=[];
@@ -42,7 +66,7 @@ export async function nativeInvoiceFixture(admin:SupabaseClient,teacher:Supabase
  const invoice=await teacher.rpc("ccp_coaching_create_invoice_document",{p_account:billingAccountId,p_currency:currency,p_start:day,p_end:day,
   p_obligations:obligationIds,p_notes:input.notes??"",p_request:randomUUID(),p_confirmed:true});
  expect(invoice.error,"Native invoice fixture").toBeNull();
- return {id:invoice.data.invoice.id as string,teacherId,contactId,studentId,workplaceId,scope,obligationIds,addCharge};
+ return {id:invoice.data.invoice.id as string,teacherId,contactId,studentId,workplaceId,scope,obligationIds,packages,addCharge,db:teacher,admin};
 }
 export const invoiceTestOrigin=new URL(process.env.PLAYWRIGHT_BASE_URL??"http://localhost:3000").origin;
 export const reviewedKey=()=>({idempotencyKey:randomUUID(),confirmed:true as const});

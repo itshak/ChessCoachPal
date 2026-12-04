@@ -21,7 +21,7 @@ export async function GET(_req:NextRequest,{params}:{params:Promise<{id:string}>
 }
 
 function actionFailure(error:unknown) {
-  return NextResponse.json({error:error instanceof InvoiceActionError?error.message:"Invoice action failed"},{
+  return NextResponse.json({error:error instanceof InvoiceActionError?error.message:"Invoice action failed",code:error instanceof InvoiceActionError?error.code:"DATABASE_ERROR"},{
     status:error instanceof InvoiceActionError?error.status:500,
   });
 }

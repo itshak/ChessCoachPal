@@ -108,15 +108,21 @@ test("PARITY:PARITY-gateway-group-create-enroll has reverse-direction membership
  expect(siteGroups.status(),await siteGroups.text()).toBe(200);
  expect((await siteGroups.json()).data.some((x:{id:string})=>x.id===mcpGroup.data.entityId)).toBe(true);
 
+ for(const studentId of ctx.students){
+  expect((await call("ccp_workplaces_enroll",{workplaceId:ctx.workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+ }
+ const dated=await call("ccp_coaching_list_group_memberships",{groupId,on:null,includeHistory:true});
+ expect(dated.error).toBeUndefined();
+ const startsOn=dated.data.on;
  const siteEnroll=await page.request.post("/api/agent/v1",{data:{
-  action:"groups.enroll",groupId,studentId:ctx.students[0],
+  action:"groups.enroll",groupId,studentId:ctx.students[0],startsOn,endsOn:null,confirmed:true,idempotencyKey:randomUUID(),
  }});
  expect(siteEnroll.status(),await siteEnroll.text()).toBe(200);
  const modelMembers=await call("ccp_groups_members",{groupId});
  expect(modelMembers.error).toBeUndefined();
  expect(modelMembers.data.some((x:{student_id:string})=>x.student_id===ctx.students[0])).toBe(true);
  const modelEnroll=await call("ccp_groups_enroll",{
-  groupId,studentId:ctx.students[1],idempotencyKey:randomUUID(),
+  groupId,studentId:ctx.students[1],startsOn,endsOn:null,confirmed:true,idempotencyKey:randomUUID(),
  });
  expect(modelEnroll.error).toBeUndefined();
  const siteMembers=await page.request.post("/api/agent/v1",{

@@ -566,3 +566,29 @@ Split participant periods use an immutable period_liability_assessments row as r
 ### Integration contract reconciliation (construction)
 
 The fresh-Supabase regression artifact from source 09a73152a15ee29a8551f6a2fd98d9d21f41a10c, run 47234555122, matched the candidate digest and generated SHA-256. Catalog comparison verified 132 physical tables, 1460 columns and 23 enums. The hosted SQL suite and targeted authenticated HTTP suite passed; full browser acceptance was blocked by the generated-type comparison before synchronization. The generated file is copied exactly, not hand-written. Seven invoice suites now create financial evidence through native authenticated commands, using synthetic package purchase obligations for invoice-focused coverage. Native invoice writes remain owner-scoped and exact-review guarded, and legacy deletion assertions now require immutable history and reviewed voiding. Two removed credit adjustment gateway operations are replaced by native package preview/adjust commands; the legacy gateway count is 44, with all 44 requiring exact executable references. Strict release gates remain unchanged and incomplete.
+
+### 2026-12-04 invoice lifecycle and group integration checkpoint (not acceptance)
+
+- All 17 named billing lifecycle scenarios now provision real reviewed obligations and
+  invoice documents; fixed-contract obligations exercise generic unallocation while
+  package funding remains subject to its dedicated correction workflow.
+- Added isolated synthetic SQL coverage of fixed-contract invoice payment, replay,
+  checkout fencing and expiry, unallocation, explicitly dated refunds, paid-void
+  refusal and exact backup/erase/restore. Fresh PostgreSQL 17 acceptance returned
+  `COACHING_SUCCESSOR_TARGETED_ACCEPTANCE_OK`; field inventory check and four
+  inventory tests passed. SQL fixture currency is USD. No DDL or generated contract
+  changed.
+- Website group joins and closes and MCP now share strict dated membership schemas,
+  exact reviewed mutation RPCs and as-of/history reads. The teacher editor collects
+  inclusive dates, reason, revision and confirmation; workplace enrollment is not
+  silently created. New contract tests and browser/MCP replay, history and owner
+  isolation evidence are included.
+- On the previous head 6ad806a, workflow 47236358262's targeted artifact shows
+  successful SQL, HTTP, exact generated contract (132 tables, 1,460 columns,
+  23 enums), and production build; 10/12 browser cases passed. The two actual
+  failures were an omitted group-history read-only classification and a prohibited
+  direct group enrollment fixture insert. Both are corrected in source, pending
+  new hosted evidence. Older broad regression group calls and remaining legacy
+  fixtures still need migration. Strict parity remains blocked on 18 partial
+  surfaces. No acceptance gate, protected baseline, permit, lock or release state
+  is changed.

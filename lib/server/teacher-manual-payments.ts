@@ -8,9 +8,12 @@ const fail=(s:number,c:string,m:string)=>new ManualPaymentError(s,c,m);
 export type ManualPaymentInput=Omit<SuccessorInput<"invoice.recordPayment">,"invoiceId">;
 async function native(db:Db,op:string,input:unknown){
  try{return await coachingSuccessorCall(db,op,input);}
- catch(e){if(e instanceof SuccessorCommandError)throw fail(e.status===403?404:e.status,e.code,e.message);throw e;}
+ catch(e){if(e instanceof SuccessorCommandError)throw fail(e.status===403?404:e.status,e.status===403?"NOT_FOUND":e.status===409?"CONFLICT":e.status===400?"VALIDATION_ERROR":e.code,e.message);throw e;}
 }
-export async function teacherManualPaymentRecord(db:Db,_teacherId:string,id:string,input:ManualPaymentInput){
+export async function teacherManualPaymentRecord(db:Db,teacherId:string,id:string,input:ManualPaymentInput){
+ const {data,error}=await db.from("invoices").select("id").eq("teacher_id",teacherId).eq("id",id).maybeSingle();
+ if(error)throw fail(503,"DATABASE_ERROR","Invoice unavailable");
+ if(!data)throw fail(404,"NOT_FOUND","Invoice not found");
  return native(db,"invoice.recordPayment",{...input,invoiceId:id});
 }
 export type AllocationCorrection={allocationId:string;amountMinor:number;reason:string;idempotencyKey:string;confirmed:true};

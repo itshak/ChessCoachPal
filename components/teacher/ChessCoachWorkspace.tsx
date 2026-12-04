@@ -12,6 +12,7 @@ import {RecordDialog} from "@/components/ui/record-dialog";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {Button} from "@/components/ui/button";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
+import type {GroupMemberRow} from "@/lib/group-membership";
 import { workplaceLocalToUtc } from "@/lib/coaching-time";
 import {WorkplaceMembershipEndPanel} from "@/components/teacher/WorkplaceMembershipEndPanel";
 
@@ -114,7 +115,16 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const [workplaceStudentId, setWorkplaceStudentId] = useState("");
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
   const [editGroupName, setEditGroupName] = useState("");
-  const [groupMembers, setGroupMembers] = useState<Roster[]>([]);
+  const [groupMembers, setGroupMembers] = useState<GroupMemberRow[]>([]);
+  const [groupStartsOn,setGroupStartsOn]=useState("");
+  const [groupEndsOn,setGroupEndsOn]=useState("");
+  const [groupClose,setGroupClose]=useState<{membershipId:string;mode:"end"|"cancel";endsOn:string;reason:string}|null>(null);
+  const groupMutationRef=useRef<{signature:string;id:string}|null>(null);
+  function groupKey(payload:Record<string,unknown>){
+    const signature=JSON.stringify(payload);
+    if(groupMutationRef.current?.signature!==signature)groupMutationRef.current={signature,id:crypto.randomUUID()};
+    return groupMutationRef.current.id;
+  }
   const [groupMembersId, setGroupMembersId] = useState("");
   const workplaceHeadingRef = useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
@@ -312,19 +322,27 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
     }, t("workplaceEnrollmentSaved"));
   }
 
-  async function removeFromGroup(student: string) {
-    await perform(async () => {
-      await operation("groups.unenroll", { groupId, studentId: student });
+  async function closeGroupMembership(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const member=groupMembersId===groupId&&groupMembers.find(m=>m.id===groupClose?.membershipId);
+    if(!member||!groupClose)return;
+    if(!await confirm({message:t("confirmGroupClose",{name:rosterName(member)})}))return;
+    const input={membershipId:member.id,expectedRevision:member.revision,mode:groupClose.mode,
+      endsOn:groupClose.mode==="end"?groupClose.endsOn:null,reason:groupClose.reason.trim(),confirmed:true};
+    await perform(async()=>{
+      await operation("groups.unenroll",{...input,idempotencyKey:groupKey(input)});
+      groupMutationRef.current=null;
       await reloadGroupMembers(groupId);
-    }, t("groupStudentRemoved"));
+    },t("groupStudentRemoved"));
   }
 
   async function reloadGroupMembers(id: string) {
     const request = ++groupLoadRef.current;
     setGroupMembers([]);
+    setGroupClose(null);
     setGroupMembersId("");
     if (!id) return;
-    const people = await operation<Roster[]>("groups.members", { groupId: id });
+    const people = await operation<GroupMemberRow[]>("groups.members", { groupId: id,includeHistory:true });
     if (request === groupLoadRef.current) {
       setGroupMembers(people);
       setGroupMembersId(id);
@@ -351,9 +369,12 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
 
   async function enroll(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if(!groupStartsOn||!groupId||!studentId)return;
+    if(!await confirm({message:t("confirmGroupJoin",{date:groupStartsOn})}))return;
+    const input={groupId,studentId,startsOn:groupStartsOn,endsOn:groupEndsOn||null,confirmed:true};
     await perform(async () => {
-      await operation("groups.enroll", { groupId, studentId });
-      await reloadEnrollments(workplaceId);
+      await operation("groups.enroll", {...input,idempotencyKey:groupKey(input)});
+      groupMutationRef.current=null;
       await reloadGroupMembers(groupId);
     }, t("studentEnrolled"));
   }
@@ -691,13 +712,46 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </ArkSelect>
             </label>
-            <ArkButton className={button} disabled={busy || !localGroups.length}>{t("enrollButton")}</ArkButton>
+            <p className="text-sm text-muted">{t("groupMembershipParent")}</p>
+            <label className="block text-sm">{t("groupMembershipStart")}
+              <ArkInput type="date" className={field} value={groupStartsOn} onChange={e=>setGroupStartsOn(e.target.value)} required/>
+            </label>
+            <label className="block text-sm">{t("groupMembershipEnd")}
+              <ArkInput type="date" className={field} min={groupStartsOn||undefined} value={groupEndsOn} onChange={e=>setGroupEndsOn(e.target.value)}/>
+            </label>
+            <ArkButton className={button} disabled={busy||!groupId||!studentId||!groupStartsOn}>{t("enrollButton")}</ArkButton>
           </form>
           {groupId && <div className="border-t border-border pt-3 text-sm">
-            <h3 className="font-semibold">{t("currentGroupRoster")}</h3>
+            <h3 className="font-semibold">{t("groupMembershipHistory")}</h3>
             {groupMembersId !== groupId && <p>{t("loadingGroupRoster")}</p>}
-            <ul className="space-y-2">{(groupMembersId === groupId ? groupMembers : []).map(m => <li key={m.student_id} className="flex flex-wrap items-center justify-between gap-2"><span>{rosterName(m)}</span><ArkButton type="button" className="rounded border border-border px-2 py-1 text-sm" disabled={busy} onClick={() => void removeFromGroup(m.student_id)} aria-label={t("removeFromGroup",{name:rosterName(m)})}>{t("remove")}</ArkButton></li>)}</ul>
+            <ul className="space-y-2">{(groupMembersId === groupId ? groupMembers : []).map(m=>{
+              const canCancel=!m.start_date_unknown&&!!m.starts_on&&m.starts_on>=m.asOf;
+              const ended=!!m.ends_on&&m.ends_on<m.asOf;
+              return <li key={m.id} className="flex flex-wrap items-center justify-between gap-2">
+                <div><p>{rosterName(m)}</p><p className="text-muted">{m.starts_on??t("groupUnknownStart")} — {m.ends_on??t("groupNoEnd")}</p>
+                <p>{t(m.cancelled_at?"groupCancelled":ended?"groupEnded":m.effectiveOnDate?"groupActive":"groupFuture")}</p></div>
+                {!m.cancelled_at&&!ended&&<ArkButton type="button" className="rounded border border-border px-2 py-1 text-sm" disabled={busy}
+                  onClick={()=>setGroupClose({membershipId:m.id,mode:canCancel?"cancel":"end",endsOn:m.asOf,reason:""})}>{t("groupReviewClose")}</ArkButton>}
+              </li>;
+            })}</ul>
             {groupMembersId === groupId && !groupMembers.length && <p>{t("noStudentsYet")}</p>}
+            {groupClose&&groupMembersId===groupId&&groupMembers.some(m=>m.id===groupClose.membershipId)&&<form onSubmit={closeGroupMembership} className="space-y-2 rounded border border-border p-3">
+              <p className="font-semibold">{rosterName(groupMembers.find(m=>m.id===groupClose.membershipId)!)}</p>
+              <p className="text-muted">{t("groupCloseHelp")}</p>
+              <label className="block">{t("groupCloseMode")}
+                <ArkSelect className={field} value={groupClose.mode} onChange={e=>setGroupClose(old=>old?{...old,mode:e.target.value as "end"|"cancel"}:null)}>
+                  <option value="end">{t("groupEndMode")}</option>
+                  {groupMembers.some(m=>m.id===groupClose.membershipId&&!m.start_date_unknown&&!!m.starts_on&&m.starts_on>=m.asOf)&&<option value="cancel">{t("groupCancelMode")}</option>}
+                </ArkSelect>
+              </label>
+              {groupClose.mode==="end"&&<label className="block">{t("groupMembershipEnd")}
+                <ArkInput type="date" className={field} required value={groupClose.endsOn} onChange={e=>setGroupClose(old=>old?{...old,endsOn:e.target.value}:null)}/>
+              </label>}
+              <label className="block">{t("groupCloseReason")}
+                <ArkTextarea className={field} minLength={8} maxLength={1000} required value={groupClose.reason} onChange={e=>setGroupClose(old=>old?{...old,reason:e.target.value}:null)}/>
+              </label>
+              <div className="flex gap-2"><ArkButton className={button} disabled={busy||groupClose.reason.trim().length<8}>{t("groupReviewClose")}</ArkButton><ArkButton type="button" disabled={busy} onClick={()=>setGroupClose(null)}>{common("cancel")}</ArkButton></div>
+            </form>}
           </div>}
         </section>},
         {id:"admin-schedule",label:t("scheduleLesson"),content:<section className={panel}>

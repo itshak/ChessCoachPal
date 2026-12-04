@@ -9,6 +9,8 @@ vi.mock("@/lib/server/coaching-successor-service",async(importOriginal)=>{
  const actual=await importOriginal<typeof import("./coaching-successor-service")>();
  return {...actual,coachingSuccessorCall:mocks.native};
 });
+import {SuccessorCommandError} from "./coaching-successor-service";
+import {teacherManualPaymentRecord,teacherManualPaymentDelete,type ManualPaymentInput} from "./teacher-manual-payments";
 import {teacherInvoiceDraftUpdate,teacherInvoiceVoid,teacherInvoiceSend,type InvoiceDraftEdit} from "./teacher-invoice-actions";
 const id="00000000-0000-4000-8000-000000000001",owner="00000000-0000-4000-8000-000000000002",request="00000000-0000-4000-8000-000000000003";
 const approval={approvalDigest:"a".repeat(64),idempotencyKey:request,confirmed:true,confirmedEmail:true};
@@ -39,5 +41,32 @@ describe("native invoice action owner boundary",()=>{
   expect(mocks.native).toHaveBeenCalledExactlyOnceWith(db,"invoice.saveDraft",{...edit,invoiceId:id});
   await expect(teacherInvoiceSend(db,owner,id,undefined,"https://example.invalid",approval)).resolves.toMatchObject({emailed:true});
   expect(mocks.send).toHaveBeenCalledExactlyOnceWith(db,{invoiceId:id,teacherId:owner,teacherEmail:undefined,origin:"https://example.invalid",approval});
+ });
+});
+
+describe("native manual payment owner and allocation boundary",()=>{
+ const pay:ManualPaymentInput={expectedHash:"a".repeat(64),amountMinor:500,receivedAt:"2026-11-30T09:00:00Z",method:"cash",methodLabel:null,reference:null,note:"Reviewed cash",allocations:[{lineId:id,amountMinor:500}],idempotencyKey:request,confirmed:true};
+ const correction={allocationId:id,amountMinor:500,reason:"Reviewed allocation correction",idempotencyKey:request,confirmed:true as const};
+ it("denies inaccessible invoice and receipt before invoking a writer",async()=>{
+  mocks.native.mockClear();const {db,q}=database(null);
+  await expect(teacherManualPaymentRecord(db,owner,id,pay)).rejects.toMatchObject({status:404,code:"NOT_FOUND"});
+  await expect(teacherManualPaymentDelete(db,owner,id,request,correction)).rejects.toMatchObject({status:404,code:"NOT_FOUND"});
+  expect(q.eq).toHaveBeenCalledWith("teacher_id",owner);expect(q.eq).toHaveBeenCalledWith("received_payment_id",request);
+  expect(mocks.native).not.toHaveBeenCalled();
+ });
+ it("uses the exact preview and normalizes the dedicated conflict response",async()=>{
+  const {db}=database({id});mocks.native.mockReset().mockRejectedValue(new SuccessorCommandError("23514",409,"Reviewed record changed"));
+  await expect(teacherManualPaymentRecord(db,owner,id,pay)).rejects.toMatchObject({status:409,code:"CONFLICT"});
+  expect(mocks.native).toHaveBeenCalledExactlyOnceWith(db,"invoice.recordPayment",{...pay,invoiceId:id});
+  await expect(teacherInvoiceDraftUpdate(db,owner,id,edit)).rejects.toMatchObject({status:409,code:"CONFLICT"});
+ });
+ it("only unallocates the exact receipt and invoice association, without a refund",async()=>{
+  const allocation=database({id,obligation_id:request});
+  const line={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),limit:vi.fn().mockResolvedValue({data:[{id}],error:null})};
+  const from=vi.fn().mockImplementation((table:string)=>table==="payment_allocations"?allocation.q:line);
+  const db={from} as unknown as SupabaseClient;mocks.native.mockReset().mockResolvedValue({replayed:false});
+  await teacherManualPaymentDelete(db,owner,id,request,correction);
+  expect(line.eq).toHaveBeenCalledWith("invoice_id",id);expect(line.eq).toHaveBeenCalledWith("obligation_id",request);
+  expect(mocks.native).toHaveBeenCalledExactlyOnceWith(db,"finance.reverse",{kind:"allocation_reversal",targetId:id,amountMinor:500,reason:correction.reason,idempotencyKey:request,confirmed:true});
  });
 });

@@ -30,7 +30,7 @@ export async function readInvoiceSnapshot(db:Db,id:string):Promise<Snapshot>{
   if(!checked.success||checked.data.invoiceId!==id)throw failure(503,"INVOICE_BALANCE_UNAVAILABLE","Invoice balance unavailable");
   return checked.data;
  }catch(error){
-  if(error instanceof SuccessorCommandError)throw failure(error.status===403?404:error.status,error.code,error.message);
+  if(error instanceof SuccessorCommandError)throw failure(error.status===403?404:error.status,error.status===403?"NOT_FOUND":error.code,error.message);
   throw error;
  }
 }

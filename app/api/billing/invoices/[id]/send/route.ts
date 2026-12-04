@@ -22,7 +22,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
  const db=await createClient();const {data:{user}}=await db.auth.getUser();
  if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});
  try{return NextResponse.json(await teacherInvoiceSend(db,user.id,(await params).id,user.email,browserApiOrigin(req),await req.json().catch(()=>null)));}
- catch(error){return NextResponse.json({error:error instanceof InvoiceActionError?error.message:"Invoice sending failed"},{
+ catch(error){return NextResponse.json({error:error instanceof InvoiceActionError?error.message:"Invoice sending failed",code:error instanceof InvoiceActionError?error.code:"DATABASE_ERROR"},{
   status:error instanceof InvoiceActionError?error.status:500,
  });}
 }

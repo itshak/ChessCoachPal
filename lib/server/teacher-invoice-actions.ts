@@ -13,7 +13,7 @@ async function ownedInvoice(db:Db,teacherId:string,id:string){
 }
 async function native(db:Db,op:string,input:unknown){
  try{return await coachingSuccessorCall(db,op,input);}
- catch(e){if(e instanceof SuccessorCommandError)throw fail(e.status===403?404:e.status,e.status===403?"NOT_FOUND":e.code,e.status===403?"Invoice unavailable":e.message);throw e;}
+ catch(e){if(e instanceof SuccessorCommandError)throw fail(e.status===403?404:e.status,e.status===403?"NOT_FOUND":e.status===409?"CONFLICT":e.status===400?"VALIDATION_ERROR":e.code,e.status===403?"Invoice unavailable":e.message);throw e;}
 }
 // Document history is immutable. Void releases links; only whole-account
 // erasure may delete financial evidence.

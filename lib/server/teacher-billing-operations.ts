@@ -16,8 +16,11 @@ export async function teacherBillingGenerate(db:SupabaseClient,_teacherId:string
  if(operation==="saveDraft"&&payload.invoiceId===null)return nativeBillingResponse(db,"invoice.saveDraft",payload);
  return Response.json({error:"Choose native obligations or preview exact pending sources; confirm an explicit draft"},{status:400});
 }
-export async function teacherBillingRegenerate(db:SupabaseClient,_teacherId:string,id:string,input:unknown){
+export async function teacherBillingRegenerate(db:SupabaseClient,teacherId:string,id:string,input:unknown){
  if(!input||typeof input!=="object"||Array.isArray(input))return Response.json({error:"Review exact invoice revision"},{status:400});
+ const {data,error}=await db.from("invoices").select("id").eq("teacher_id",teacherId).eq("id",id).maybeSingle();
+ if(error)return Response.json({error:"Invoice unavailable"},{status:503});
+ if(!data)return Response.json({error:"Invoice not found"},{status:404});
  return nativeBillingResponse(db,"invoice.saveDraft",{...input,invoiceId:id});
 }
 export async function teacherBillingCheckout(db:SupabaseClient,teacherId:string,id:string,origin:string,input?:unknown):Promise<Response>{

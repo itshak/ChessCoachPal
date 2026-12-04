@@ -1,3 +1,5 @@
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,groupMembershipResultSchema,type GroupMemberRow} from "@/lib/group-membership";
+import type {z} from "zod";
 import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {canonicalAttendanceList,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -84,47 +86,40 @@ export async function groupsCreate(db: Db, teacherId: string, workplaceId: strin
   return data;
 }
 
-export async function groupsEnroll(db: Db, teacherId: string, groupId: string, studentId: string) {
-  const [{ data: group }, { data: student }] = await Promise.all([
-    db.from("class_groups").select("id,workplace_id").eq("id", groupId).eq("teacher_id", teacherId).maybeSingle(),
-    db.from("students").select("id").eq("id", studentId).eq("teacher_id", teacherId)
-      .is("archived_at", null).maybeSingle(),
-  ]);
-  if (!group || !student) throw notFound();
-  await workplacesEnroll(db, teacherId, group.workplace_id, studentId);
-  const { data, error } = await db.from("group_enrollments")
-    .upsert({ teacher_id: teacherId, group_id: groupId, workplace_id: group.workplace_id, student_id: studentId }, {
-      onConflict: "group_id,student_id",
-      ignoreDuplicates: true,
-    })
-    .select("group_id,student_id").maybeSingle();
-  if (error) throw problem();
-  return data ?? { group_id: groupId, student_id: studentId };
+/** The dated membership writer owns both the interval and its audit event.
+ * A group join must not silently create or backdate a workplace enrollment. */
+async function groupMembershipMutation(db:Db,operation:"groups.enroll"|"groups.unenroll",input:unknown,clientId:string){
+ const schema=operation==="groups.enroll"?groupMembershipJoinSchema:groupMembershipCloseSchema;
+ const parsed=schema.safeParse(input);
+ if(!parsed.success)throw new CoachError("VALIDATION_ERROR",400,"Review exact membership dates and confirmation");
+ const payload=parsed.data;
+ const {data,error}=await db.rpc("agent_coaching_mutate",{p_operation:operation,p_payload:payload,
+  p_expected_updated_at:null,p_idempotency_key:payload.idempotencyKey,p_client_id:clientId});
+ if(error){
+  if(error.code==="42501")throw notFound();
+  if(error.code==="23505"||error.code==="23514"||error.code==="23P01"||error.message==="CONFLICT")
+   throw new CoachError("CONFLICT",409,"Review membership dates, enrollment and affected lesson commitments");
+  if(error.code?.startsWith("22")||error.message==="VALIDATION_ERROR")
+   throw new CoachError("VALIDATION_ERROR",400,"Invalid membership review");
+  throw problem();
+ }
+ return data;
 }
-
-/** Remove a current group enrollment without rewriting historical session snapshots. */
-export async function groupsUnenroll(db: Db, teacherId: string, groupId: string, studentId: string) {
-  const { data: group, error: groupError } = await db.from("class_groups")
-    .select("id").eq("teacher_id", teacherId).eq("id", groupId).maybeSingle();
-  if (groupError) throw problem();
-  if (!group) throw notFound();
-  const { data, error } = await db.from("group_enrollments").delete()
-    .eq("teacher_id", teacherId).eq("group_id", groupId).eq("student_id", studentId)
-    .select("group_id,student_id").maybeSingle();
-  if (error) throw problem();
-  if (!data) throw notFound();
-  return data;
+export async function groupsEnroll(db:Db,input:z.infer<typeof groupMembershipJoinSchema>,clientId="teacher-website"){
+ return groupMembershipMutation(db,"groups.enroll",input,clientId);
 }
-
-export async function groupsMembers(db: Db, teacherId: string, groupId: string) {
-  const { data: group } = await db.from("class_groups")
-    .select("id").eq("id", groupId).eq("teacher_id", teacherId).maybeSingle();
-  if (!group) throw notFound();
-  const { data, error } = await db.from("group_enrollments")
-    .select("student_id,students!inner(name)").eq("teacher_id", teacherId)
-    .eq("group_id", groupId).order("created_at").limit(100);
-  if (error) throw problem();
-  return data;
+export async function groupsUnenroll(db:Db,input:z.infer<typeof groupMembershipCloseSchema>,clientId="teacher-website"){
+ return groupMembershipMutation(db,"groups.unenroll",input,clientId);
+}
+export async function groupsMembers(db:Db,input:z.input<typeof groupMembershipReadSchema>):Promise<GroupMemberRow[]>{
+ const parsed=groupMembershipReadSchema.safeParse(input);
+ if(!parsed.success)throw new CoachError("VALIDATION_ERROR",400,"Invalid group membership query");
+ let raw:unknown;
+ try{raw=await coachingSuccessorCall(db,"group.memberships",parsed.data);}
+ catch(error){if(error instanceof SuccessorCommandError&&error.status===403)throw notFound();throw error;}
+ const result=groupMembershipResultSchema.safeParse(raw);
+ if(!result.success||result.data.groupId!==parsed.data.groupId)throw problem("Group membership evidence unavailable");
+ return result.data.memberships.map(({studentName,...member})=>({...member,students:{name:studentName},asOf:result.data.on}));
 }
 
 // The composite session-to-venue foreign key returns one related object.

@@ -80,7 +80,7 @@
         "ccp_lessons_archived_recovery_preview",
         "ccp_lessons_archived_recovery_commit"
       ],
-      "explanation": "Successor native command/read integration in construction; exact browser and delegated MCP acceptance evidence remains required before strict parity.",
+      "explanation": "Successor group membership join, close and as-of/history reads now share owner-scoped reviewed native operations with the web editor and MCP. Full gateway and successor acceptance evidence remains required before strict parity.",
       "evidenceTest": "e2e/parity-gateway-action-coverage.spec.ts"
     },
     {

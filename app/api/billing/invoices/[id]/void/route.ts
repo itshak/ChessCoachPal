@@ -14,7 +14,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{id:string}>
  },{status:400});
  try{return NextResponse.json(await teacherInvoiceVoid(
    db,user.id,(await params).id,parsed.data));}
- catch(error){return NextResponse.json({error:error instanceof InvoiceActionError?error.message:"Cannot void invoice"},{
+ catch(error){return NextResponse.json({error:error instanceof InvoiceActionError?error.message:"Cannot void invoice",code:error instanceof InvoiceActionError?error.code:"DATABASE_ERROR"},{
   status:error instanceof InvoiceActionError?error.status:500,
  });}
 }

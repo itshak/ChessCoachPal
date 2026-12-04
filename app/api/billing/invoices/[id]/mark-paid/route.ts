@@ -9,7 +9,7 @@ async function teacher(){
  return user?{db,teacherId:user.id}:null;
 }
 function fail(error:unknown){
- return NextResponse.json({error:error instanceof ManualPaymentError?error.message:"Payment unavailable"},{
+ return NextResponse.json({error:error instanceof ManualPaymentError?error.message:"Payment unavailable",code:error instanceof ManualPaymentError?error.code:"DATABASE_ERROR"},{
   status:error instanceof ManualPaymentError?error.status:500,
  });
 }

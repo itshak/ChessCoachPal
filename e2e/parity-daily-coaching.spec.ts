@@ -54,7 +54,10 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
     }
     const cancellationStudent=await row("students",{teacher_id,name:"Synthetic cancellation participant"});
     expect((await admin.from("workplace_enrollments").insert({teacher_id,workplace_id:a,student_id:cancellationStudent,starts_on:new Date(Date.now()-2*86400000).toISOString().slice(0,10),source:"manual"})).error).toBeNull();
-    expect((await admin.from("group_enrollments").insert({teacher_id,workplace_id:a,group_id:group,student_id:cancellationStudent})).error).toBeNull();
+    const membershipKey=randomUUID();
+    expect((await signedOwners.get(teacher_id)!.rpc("agent_coaching_mutate",{p_operation:"groups.enroll",
+      p_payload:{groupId:group,studentId:cancellationStudent,startsOn:new Date(Date.now()-2*86400000).toISOString().slice(0,10),endsOn:null,confirmed:true,idempotencyKey:membershipKey},
+      p_expected_updated_at:null,p_idempotency_key:membershipKey,p_client_id:"synthetic-daily-coaching"})).error).toBeNull();
     type FixtureScope={teacher_id?:string;workplace_id?:string;group_id?:string|null;student_id?:string;duration_minutes?:number;status?:"scheduled"|"cancelled"};
     const lesson=async(title:string,starts_at:string,opts:FixtureScope={})=>{
       const db=signedOwners.get(opts.teacher_id??teacher_id)!;

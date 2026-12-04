@@ -1011,6 +1011,121 @@ BEGIN
  IF jsonb_array_length(r->'liabilityReversalIds')<>2 THEN RAISE EXCEPTION 'PERIOD_SPLIT_REVERSAL_FAILED'; END IF;
 END;
 $split_period$;
+-- Native invoice lifecycle fixture: a fixed contract is not prepaid credit,
+-- and allocation correction never deletes or implicitly refunds cash.
+RESET ROLE;
+INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
+ VALUES('00000000-0000-4000-8000-000000000077','00000000-0000-4000-8000-000000000001','Synthetic invoice lifecycle venue','UTC','USD');
+INSERT INTO public.students(id,teacher_id,name)
+ VALUES('00000000-0000-4000-8000-000000000078','00000000-0000-4000-8000-000000000001','Synthetic contract learner');
+INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
+ VALUES('00000000-0000-4000-8000-000000000079','00000000-0000-4000-8000-000000000001','Synthetic contract payer','organization');
+INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on)
+ VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000077','00000000-0000-4000-8000-000000000078',current_date-2);
+INSERT INTO public.student_billing_assignments(teacher_id,workplace_id,student_id,billing_account_id,effective_from)
+ VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000077','00000000-0000-4000-8000-000000000078','00000000-0000-4000-8000-000000000079',current_date-2);
+SET LOCAL ROLE authenticated;
+DO $contract_invoice$
+DECLARE t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000077'; st uuid:='00000000-0000-4000-8000-000000000078';
+ payer uuid:='00000000-0000-4000-8000-000000000079'; day_on date:=current_date-2; v uuid; debt uuid; inv uuid; r jsonb; snap jsonb;
+BEGIN
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,st,NULL,NULL,NULL,'participant_charge','assignment',NULL,'USD','term',
+  day_on,day_on,day_on,day_on,'Synthetic reviewed contract fee',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','fixed_course','role','standalone','eligibility','all_qualifying','amountMinor',12000,
+   'periodCadence','contract_period','extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ v:=(r->'version'->>'id')::uuid;
+ snap:=public.ccp_coaching_preview_period(v,st,NULL,day_on,day_on);
+ r:=public.ccp_coaching_post_period(v,st,NULL,day_on,day_on,snap->>'previewHash',gen_random_uuid(),true);
+ debt:=(r->'obligation'->>'id')::uuid;
+ r:=public.ccp_coaching_create_invoice_document(payer,'USD',day_on,day_on,ARRAY[debt],'Synthetic contract document',gen_random_uuid(),true);
+ inv:=(r->'invoice'->>'id')::uuid;
+ IF (r->'balance'->>'net_due')::int IS DISTINCT FROM 12000 THEN RAISE EXCEPTION 'CONTRACT_INVOICE_TOTAL_MISMATCH'; END IF;
+ PERFORM set_config('ccp.test_contract_invoice',inv::text,true);
+END;
+$contract_invoice$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+SELECT public.ccp_coaching_claim_verified_checkout('00000000-0000-4000-8000-000000000001',current_setting('ccp.test_contract_invoice')::uuid,
+ 1,12000,'acct_synthetic_contract','cs_test_contract_lifecycle','https://checkout.stripe.com/c/pay/cs_test_contract_lifecycle');
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $checkout_fence$
+DECLARE inv uuid:=current_setting('ccp.test_contract_invoice')::uuid; snap jsonb; allocations jsonb;
+BEGIN
+ snap:=public.ccp_coaching_preview_invoice(inv);
+ allocations:=jsonb_build_array(jsonb_build_object('lineId',snap->'items'->0->>'lineId','amountMinor',3000));
+ BEGIN
+  PERFORM public.ccp_coaching_record_invoice_payment(inv,snap->>'previewHash',3000,clock_timestamp(),'cash',NULL,NULL,'Synthetic blocked payment',allocations,gen_random_uuid(),true);
+  RAISE EXCEPTION 'OPEN_CHECKOUT_ALLOWED_MANUAL_PAYMENT';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%INVOICE_NOT_PAYABLE%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_void_invoice_document(inv,(snap->>'revision')::bigint,gen_random_uuid(),true);
+  RAISE EXCEPTION 'OPEN_CHECKOUT_ALLOWED_VOID';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%CHECKOUT_CANCELLATION_REQUIRED%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_save_invoice_draft(inv,snap->>'previewHash',(snap->>'accountId')::uuid,'USD',
+   (snap->>'periodStart')::date,(snap->>'periodEnd')::date,ARRAY[(snap->'items'->0->>'obligationId')::uuid],
+   '[]'::jsonb,'Synthetic blocked revision',gen_random_uuid(),true);
+  RAISE EXCEPTION 'OPEN_CHECKOUT_ALLOWED_DRAFT_REWRITE';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%STALE_OR_UNEDITABLE_DRAFT%' THEN RAISE; END IF;
+ END;
+ IF public.ccp_coaching_preview_invoice(inv) IS DISTINCT FROM snap THEN RAISE EXCEPTION 'FAILED_CHECKOUT_MUTATED_DOCUMENT'; END IF;
+END;
+$checkout_fence$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+SELECT public.ccp_coaching_expire_verified_checkout('00000000-0000-4000-8000-000000000001','acct_synthetic_contract','cs_test_contract_lifecycle');
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $contract_settlement$
+DECLARE t uuid:=auth.uid(); inv uuid:=current_setting('ccp.test_contract_invoice')::uuid;
+ snap jsonb; first jsonb; second jsonb; correction jsonb; allocations jsonb; receipt uuid; allocation uuid;
+ request uuid:=gen_random_uuid(); reversal_request uuid:=gen_random_uuid(); received timestamptz:=clock_timestamp()-interval '1 second';
+BEGIN
+ snap:=public.ccp_coaching_preview_invoice(inv);
+ allocations:=jsonb_build_array(jsonb_build_object('lineId',snap->'items'->0->>'lineId','amountMinor',3000));
+ first:=public.ccp_coaching_record_invoice_payment(inv,snap->>'previewHash',3000,received,'cash',NULL,NULL,'Synthetic partial cash',allocations,request,true);
+ IF (public.ccp_coaching_record_invoice_payment(inv,snap->>'previewHash',3000,received,'cash',NULL,NULL,'Synthetic partial cash',allocations,request,true)->>'replayed')::boolean IS DISTINCT FROM true
+ OR (first->'invoice'->'balance'->>'outstanding')::int IS DISTINCT FROM 9000 THEN RAISE EXCEPTION 'CONTRACT_RECEIPT_REPLAY_FAILED'; END IF;
+ receipt:=(first->'payment'->>'id')::uuid;
+ allocation:=(first->'allocations'->0->'allocation'->>'id')::uuid;
+ snap:=public.ccp_coaching_preview_invoice(inv);
+ allocations:=jsonb_build_array(jsonb_build_object('lineId',snap->'items'->0->>'lineId','amountMinor',9000));
+ second:=public.ccp_coaching_record_invoice_payment(inv,snap->>'previewHash',9000,received,'cash',NULL,NULL,'Synthetic remaining cash',allocations,gen_random_uuid(),true);
+ snap:=public.ccp_coaching_preview_invoice(inv);
+ IF snap->>'status' IS DISTINCT FROM 'draft' OR snap->>'sentAt' IS NOT NULL OR (snap->'balance'->>'settled')::boolean IS DISTINCT FROM true
+  OR (snap->'balance'->>'outstanding')::int IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'SETTLEMENT_CHANGED_DOCUMENT_STATUS'; END IF;
+ correction:=public.ccp_coaching_reverse_finance('allocation_reversal',allocation,3000,'Synthetic reviewed unallocation',reversal_request,true);
+ IF (public.ccp_coaching_reverse_finance('allocation_reversal',allocation,3000,'Synthetic reviewed unallocation',reversal_request,true)->>'replayed')::boolean IS DISTINCT FROM true
+  OR NOT EXISTS(SELECT 1 FROM public.received_payments WHERE teacher_id=t AND id=receipt AND amount_cents=3000) THEN RAISE EXCEPTION 'UNALLOCATION_DESTROYED_RECEIPT'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_finance('allocation_reversal',allocation,3000,'Synthetic duplicate unallocation',gen_random_uuid(),true);
+  RAISE EXCEPTION 'DUPLICATE_UNALLOCATION_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ PERFORM public.ccp_coaching_reverse_finance('payment_refund',receipt,3000,'Synthetic actual cash refund',gen_random_uuid(),true,clock_timestamp());
+ snap:=public.ccp_coaching_preview_invoice(inv);
+ IF snap->>'status' IS DISTINCT FROM 'draft' OR (snap->'balance'->>'outstanding')::int IS DISTINCT FROM 3000
+  OR (SELECT count(*) FROM public.received_payments WHERE teacher_id=t AND billing_account_id=(snap->>'accountId')::uuid)<>2
+  OR NOT EXISTS(SELECT 1 FROM public.financial_reversals WHERE teacher_id=t AND received_payment_id=receipt AND kind='payment_refund' AND amount_cents=3000)
+ THEN RAISE EXCEPTION 'REFUND_AND_ALLOCATION_NOT_SEPARATE'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_void_invoice_document(inv,(snap->>'revision')::bigint,gen_random_uuid(),true);
+  RAISE EXCEPTION 'FUNDED_INVOICE_VOID_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%PAID_DOCUMENT_CANNOT_VOID%' THEN RAISE; END IF;
+ END;
+END;
+$contract_settlement$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN
