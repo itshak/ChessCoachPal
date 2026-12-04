@@ -1318,9 +1318,11 @@
             "ccp_groups_unenroll",
             "ccp_groups_members",
             "ccp_sessions_list",
+            "ccp_sessions_details",
             "ccp_sessions_create",
             "ccp_sessions_ad_hoc_create",
             "ccp_sessions_edit",
+            "ccp_sessions_reschedule",
             "ccp_sessions_complete",
             "ccp_sessions_participants",
             "ccp_attendance_preview",
@@ -1711,7 +1713,7 @@
             "ccp_coaching_commit_coverage",
             "ccp_coaching_preview_period",
             "ccp_coaching_post_period",
-        "ccp_coaching_reverse_period_liabilities",
+            "ccp_coaching_reverse_period_liabilities",
             "ccp_coaching_record_revenue_evidence",
             "ccp_finance_payment_record",
             "ccp_finance_allocation_record",
@@ -1824,6 +1826,10 @@
       "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
     {
+      "tool": "ccp_sessions_details",
+      "destination": "/coaching/lessons/[id] — frozen lesson inspector and recorded observations"
+    },
+    {
       "tool": "ccp_sessions_create",
       "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
     },
@@ -1834,6 +1840,10 @@
     {
       "tool": "ccp_sessions_edit",
       "destination": "/coaching#admin-schedule and /coaching#admin-sessions — sessions and attendance, /coaching#lesson-completion"
+    },
+    {
+      "tool": "ccp_sessions_reschedule",
+      "destination": "/schedule and /coaching/lessons/[id] — reviewed one-off schedule changes"
     },
     {
       "tool": "ccp_sessions_complete",

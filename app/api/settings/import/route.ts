@@ -28,7 +28,7 @@ export async function PUT(req:NextRequest){
  if(!body||!("payload" in body))
   return NextResponse.json({error:"A backup payload is required"},{status:400});
  try{
-   const {payload:_,...preview}=teacherImportPreview(body.payload);
+   const {payload:_,...preview}=teacherImportPreview(body.payload,user.id);
    return NextResponse.json(preview,{headers:{"Cache-Control":"no-store"}});
  }catch(error){return failure(error);}
 }

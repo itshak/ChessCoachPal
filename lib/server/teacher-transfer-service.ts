@@ -25,18 +25,18 @@ export async function teacherSafeExport(db:Db,teacherId:string){
  return {export:payload,restorable:false,portalCredentialsExcluded:true,contactDetailsExcluded:true,bytes};
 }
 export type TransferPreview={payload:StudioDataExport;sha256:string;counts:Record<string,number>;bytes:number;warnings:string[];operatorRestoreRequired:true};
-export function teacherImportPreview(raw:unknown,maxBytes=MAX_MCP_IMPORT_BYTES):TransferPreview{
+export function teacherImportPreview(raw:unknown,teacherId:string,maxBytes=MAX_MCP_IMPORT_BYTES):TransferPreview{
  const payload=parseExportPayload(raw);
  if(!payload)throw fail(400,"VALIDATION_ERROR","Backup does not match the current native account contract.");
+ if(payload.owner_id!==teacherId)throw fail(403,"BACKUP_OWNER_MISMATCH","Cross-owner restore is not supported.");
  const serialized=JSON.stringify(payload),bytes=Buffer.byteLength(serialized,"utf8");
  if(bytes>maxBytes)throw fail(413,"IMPORT_TOO_LARGE","Backup is too large for this preview. Use the trusted operator restore process.");
  const counts=Object.fromEntries(Object.entries(payload.tables).map(([name,rows])=>[name,rows.length]));
  return {payload,sha256:createHash("sha256").update(serialized).digest("hex"),counts,bytes,operatorRestoreRequired:true,
- warnings:["Review only. Full restore requires a verified source, the same owner, an empty target, and an independently authorized trusted operator.","This digest identifies the uploaded JSON preview; it does not attest to source provenance or authorize a restore. Portal links must be reissued."]};
+ warnings:["Review only: envelope, table inventory and owner scope checked. Full column, constraint and source validation requires a verified source, the same owner, an empty target, and an independently authorized trusted operator.","This digest identifies the uploaded JSON preview; it does not attest to source provenance or authorize a restore. Portal links must be reissued."]};
 }
 export async function teacherImportApply(_db:Db,teacherId:string,raw:unknown,expectedSha256:string):Promise<never>{
- const preview=teacherImportPreview(raw);
+ const preview=teacherImportPreview(raw,teacherId);
  if(preview.sha256!==expectedSha256)throw fail(409,"PREVIEW_CHANGED","The uploaded backup differs from the reviewed preview.");
- if(preview.payload.owner_id!==teacherId)throw fail(403,"BACKUP_OWNER_MISMATCH","Cross-owner restore is not supported.");
  throw fail(409,"OPERATOR_RESTORE_REQUIRED","Trusted same-owner empty-target restore is required. No records have been modified.");
 }

@@ -1414,7 +1414,7 @@
         "ccp_settings_export",
         "ccp_settings_export_csv"
       ],
-      "explanation": "Native exact backup RPC and model-redacted analysis export; upload preview validates the exact contract. Trusted same-owner empty-target restore requires operator authorization; old merge import is removed. Native behavioral acceptance and recovery UX still required.",
+      "explanation": "Native exact backup RPC and model-redacted analysis export; upload preview validates the current envelope, table inventory and both parent-owned references against the authenticated owner. Full row/constraint verification remains in the trusted operator transaction. Synthetic SQL tests reject malformed late rows and late constraint failures without partial recovery receipts; exact-head authenticated regression remains required. Trusted same-owner empty-target restore requires operator authorization; old merge import is removed. Native behavioral acceptance and recovery UX still required.",
       "evidenceTest": "e2e/parity-teacher-export.spec.ts"
     },
     {
@@ -1429,7 +1429,7 @@
         "ccp_settings_import_preview",
         "ccp_settings_import_apply"
       ],
-      "explanation": "Native exact backup RPC and model-redacted analysis export; upload preview validates the exact contract. Trusted same-owner empty-target restore requires operator authorization; old merge import is removed. Native behavioral acceptance and recovery UX still required.",
+      "explanation": "Native exact backup RPC and model-redacted analysis export; upload preview validates the current envelope, table inventory and both parent-owned references against the authenticated owner. Full row/constraint verification remains in the trusted operator transaction. Synthetic SQL tests reject malformed late rows and late constraint failures without partial recovery receipts; exact-head authenticated regression remains required. Trusted same-owner empty-target restore requires operator authorization; old merge import is removed. Native behavioral acceptance and recovery UX still required.",
       "evidenceTest": "e2e/parity-import-atomic.spec.ts"
     },
     {

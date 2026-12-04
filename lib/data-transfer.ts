@@ -116,6 +116,16 @@ export function parseExportPayload(raw:unknown):StudioDataExport|null{
    if(name==="portal_access_grants"&&("token_digest" in row||"issued_at" in row))return null;
   }
  }
+ // The two retained relations without teacher_id must resolve BOTH parents
+ // within the uploaded owner snapshot. Never consult destination rows or
+ // infer ownership from a single parent.
+ const ownedIds=(name:string)=>new Set((raw.tables as Record<string,Record<string,unknown>[]>)[name]
+  .map(row=>row.id).filter(value=>typeof value==="string"&&id.safeParse(value).success));
+ const students=ownedIds("students"),events=ownedIds("events"),dimensions=ownedIds("skill_dimensions");
+ for(const row of raw.tables.event_students as Record<string,unknown>[])
+  if(!students.has(row.student_id)||!events.has(row.event_id))return null;
+ for(const row of raw.tables.skill_assessments as Record<string,unknown>[])
+  if(!students.has(row.student_id)||!dimensions.has(row.dimension_id))return null;
  return raw as StudioDataExport;
 }
 export async function buildStudioExport(db:SupabaseClient,teacherId:string):Promise<StudioDataExport>{

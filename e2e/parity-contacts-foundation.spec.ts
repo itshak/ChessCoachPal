@@ -1,3 +1,4 @@
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -302,49 +303,40 @@ test("PARITY:PARITY-contact-student-profile renders localized secondary contact 
     row.contactId===contact.data.id&&row.relationshipLabel==="Grandmother")).toBe(true);
 });
 
-test("PARITY:PARITY-contact-transfer current JSON and model-safe CSV preserve contact/link/payer identities",async({page,request})=>{
-  const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-contact-transfer current JSON and model-safe CSV preserve contact/link/payer identities",async({page,request,isolatedTeacher})=>{
+  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+  const headers={origin:new URL(page.url()).origin};
   const student=await call("ccp_students_create",{
     name:"Restore-linked learner "+randomUUID(),idempotencyKey:randomUUID(),
   });
   expect(student.error).toBeUndefined();
   const studentId=student.data.entityId as string;
-  const contactId=randomUUID(),linkId=randomUUID(),billingAccountId=randomUUID();
   const privateEmail="restore-"+randomUUID()+"@example.invalid";
+  const contact=await call("ccp_contacts_create",{displayName:"Synthetic contact",kind:"person",
+    email:privateEmail,phone:"+972-555-0000",idempotencyKey:randomUUID(),confirmed:true});
+  expect(contact.error).toBeUndefined();
+  const contactId=contact.data.id as string;
+  const linkedContact=await call("ccp_student_contacts_link",{studentId,contactId,
+    relationshipLabel:"Teacher liaison",isLegalGuardian:false,mayReceiveMessages:false,
+    idempotencyKey:randomUUID(),confirmed:true});
+  expect(linkedContact.error).toBeUndefined();
+  const linkId=linkedContact.data.id as string;
+  const account=await call("ccp_billing_accounts_create",{contactId,accountKind:"person",
+    displayName:"Independent synthetic payer",confirmed:true,idempotencyKey:randomUUID()});
+  expect(account.error).toBeUndefined();
+  const billingAccountId=account.data.id as string;
   const response=await page.request.get("/api/settings/export");
   expect(response.status(),await response.text()).toBe(200);
-  const existing=await response.json();
-  const payload={
-    exportedAt:new Date().toISOString(),teacherId:existing.teacherId,
-    tables:{
-      contacts:[{id:contactId,display_name:"Restored synthetic contact",
-        kind:"person",email:privateEmail,phone:"+972-555-0000",
-        status:"active"}],
-      student_contacts:[{id:linkId,student_id:studentId,contact_id:contactId,
-        relationship_label:"Teacher liaison",is_legal_guardian:false,
-        may_receive_messages:false}],
-      billing_accounts:[{id:billingAccountId,contact_id:contactId,
-        display_name:"Independent synthetic payer",account_kind:"person",
-        status:"active"}],
-    },
-  };
+  const payload=await response.json();
   const preview=await call("ccp_settings_import_preview",{payload});
   expect(preview.error).toBeUndefined();
-  expect(preview.data.counts).toMatchObject({
-    contacts:1,student_contacts:1,billing_accounts:1,
-  });
-  const applied=await call("ccp_settings_import_apply",{
-    payload,expectedSha256:preview.data.sha256,confirmed:true,
-  });
-  expect(applied.error).toBeUndefined();
-  expect(applied.data.counts).toMatchObject({
-    contacts:1,student_contacts:1,billing_accounts:1,
-  });
-  const replay=await page.request.post("/api/settings/import",{
-    data:{payload,expectedSha256:preview.data.sha256,confirmed:true},
-  });
-  expect(replay.status(),await replay.text()).toBe(200);
-  expect(await replay.json()).toEqual(applied.data);
+  expect(preview.data).toMatchObject({operatorRestoreRequired:true,
+    counts:{contacts:1,student_contacts:1,billing_accounts:1}});
+  const body={payload,expectedSha256:preview.data.sha256,confirmed:true};
+  expect((await call("ccp_settings_import_apply",body)).error?.code).toBe("OPERATOR_RESTORE_REQUIRED");
+  const replay=await page.request.post("/api/settings/import",{headers,data:body});
+  expect(replay.status(),await replay.text()).toBe(409);
+  expect((await replay.json()).code).toBe("OPERATOR_RESTORE_REQUIRED");
   const webContact=await page.request.get("/api/contacts/"+contactId);
   expect(webContact.status(),await webContact.text()).toBe(200);
   expect((await webContact.json()).email).toBe(privateEmail);

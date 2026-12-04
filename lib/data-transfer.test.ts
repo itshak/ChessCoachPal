@@ -30,6 +30,22 @@ describe("exact native account backup",()=>{
    expect(parseExportPayload(wrong)).toBeNull();
   }
  });
+ it("requires both parent-owned references in the same snapshot and denies foreign-owner previews",()=>{
+  const b=backup();
+  b.tables.students=[{teacher_id:owner,id:other}];
+  b.tables.events=[{teacher_id:owner,id:owner}];
+  b.tables.skill_dimensions=[{teacher_id:owner,id:owner}];
+  b.tables.event_students=[{student_id:other,event_id:owner}];
+  b.tables.skill_assessments=[{student_id:other,dimension_id:owner}];
+  expect(parseExportPayload(b)).toEqual(b);
+  expect(teacherImportPreview(b,owner).counts).toMatchObject({event_students:1,skill_assessments:1});
+  expect(()=>teacherImportPreview(b,other)).toThrow("Cross-owner restore");
+  for(const table of ["students","events","skill_dimensions"]){
+   expect(parseExportPayload({...b,tables:{...b.tables,[table]:[]}})).toBeNull();
+  }
+  expect(parseExportPayload({...b,tables:{...b.tables,event_students:[{student_id:other,event_id:other}]}})).toBeNull();
+  expect(parseExportPayload({...b,tables:{...b.tables,skill_assessments:[{student_id:owner,dimension_id:owner}]}})).toBeNull();
+ });
  it("preserves a valid PostgreSQL UUID even without RFC version bits",async()=>{
   const b=backup(),databaseOwner="00000000-0000-0000-0000-000000000001";
   b.owner_id=databaseOwner;
@@ -56,7 +72,7 @@ describe("exact native account backup",()=>{
   expect(json).not.toContain("synthetic@example.invalid");expect(json).not.toContain("cs_test_synthetic");expect(json).not.toContain("synthetic-original-pdf");
  });
  it("never grants operator authority by uploading or approving arbitrary financial data",async()=>{
-  const b=backup(),preview=teacherImportPreview(b);
+  const b=backup(),preview=teacherImportPreview(b,owner);
   const rpc=vi.fn(),db={rpc} as unknown as SupabaseClient;
   expect(preview.operatorRestoreRequired).toBe(true);
   expect(preview.counts.contacts).toBe(1);

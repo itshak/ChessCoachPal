@@ -451,6 +451,12 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   const reviewed=await call("ccp_settings_import_preview",{payload:backup});
   expect(reviewed.error).toBeUndefined();
   expect(reviewed.data.sha256).toBe(backupPreview.sha256);
+  const crossOwnerReview=await otherPage.request.put("/api/settings/import",{headers:{origin},data:{payload:backup}});
+  expect(crossOwnerReview.status(),await crossOwnerReview.text()).toBe(403);
+  expect((await crossOwnerReview.json()).code).toBe("BACKUP_OWNER_MISMATCH");
+  expect((await foreign("ccp_settings_import_preview",{payload:backup})).error?.code).toBe("BACKUP_OWNER_MISMATCH");
+  expect((await foreign("ccp_settings_import_apply",{payload:backup,expectedSha256:backupPreview.sha256,confirmed:true})).error?.code).toBe("BACKUP_OWNER_MISMATCH");
+
   const rejected=await page.request.post("/api/settings/import",{headers:{origin},data:{payload:backup,expectedSha256:backupPreview.sha256,confirmed:true}});
   expect(rejected.status()).toBe(409);
   expect((await rejected.json()).code).toBe("OPERATOR_RESTORE_REQUIRED");

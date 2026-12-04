@@ -1356,6 +1356,12 @@ $export$;
 RESET ROLE;
 SET CONSTRAINTS ALL IMMEDIATE;
 SELECT set_config('ccp.test_backup_digest',public.ccp_coaching_command_hash(current_setting('ccp.test_exact_backup')::jsonb),true);
+SELECT set_config('ccp.test_backup_bad_shape_digest',public.ccp_coaching_command_hash(
+ jsonb_set(current_setting('ccp.test_exact_backup')::jsonb,'{tables,skill_assessments,0}',
+ (current_setting('ccp.test_exact_backup')::jsonb->'tables'->'skill_assessments'->0)-'rating')),true);
+SELECT set_config('ccp.test_backup_bad_constraint_digest',public.ccp_coaching_command_hash(
+ jsonb_set(current_setting('ccp.test_exact_backup')::jsonb,'{tables,skill_assessments,0,rating}','null'::jsonb)),true);
+
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);
 DO $erasure_request$
@@ -1395,12 +1401,55 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
  IF public.ccp_successor_recovery_active(t,'erase') THEN RAISE EXCEPTION 'ERASURE_CONTEXT_LEAK'; END IF;
+ -- A malformed late row and a constraint failure after valid inserts must
+ -- leave the empty target empty, including the teacher and restore receipt.
+ DECLARE bad jsonb;
+ BEGIN
+  bad:=jsonb_set(b,'{tables,skill_assessments,0}',(b->'tables'->'skill_assessments'->0)-'rating');
+  BEGIN
+   PERFORM public.ccp_successor_teacher_backup_restore(t,bad,current_setting('ccp.test_backup_bad_shape_digest'));
+   RAISE EXCEPTION 'MALFORMED_LATE_RESTORE_ACCEPTED';
+  EXCEPTION WHEN invalid_parameter_value THEN
+   IF SQLERRM NOT LIKE 'BACKUP_ROW_SCHEMA_MISMATCH:%' THEN RAISE; END IF;
+  END;
+  -- Retain all columns and parent IDs but violate a required field on an
+  -- existing late relation. This passes envelope and exact-column preflight.
+  bad:=jsonb_set(b,'{tables,skill_assessments,0,rating}','null'::jsonb);
+  BEGIN
+   PERFORM public.ccp_successor_teacher_backup_restore(t,bad,current_setting('ccp.test_backup_bad_constraint_digest'));
+   RAISE EXCEPTION 'INVALID_LATE_RESTORE_ACCEPTED';
+  EXCEPTION WHEN not_null_violation OR check_violation THEN NULL;
+  END;
+ END;
+END;
+$roundtrip$;
+RESET ROLE;
+-- Check protected receipt/recovery relations as the test database owner,
+-- not by granting the trusted service direct read or hash privileges.
+DO $rollback_proof$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001';
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.teachers WHERE id=t)
+   OR EXISTS(SELECT 1 FROM public.contacts WHERE teacher_id=t)
+   OR EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t)
+   OR EXISTS(SELECT 1 FROM public.ccp_successor_backup_restore_receipts WHERE teacher_id=t)
+   OR EXISTS(SELECT 1 FROM public.ccp_successor_recovery_contexts WHERE teacher_id=t)
+ THEN RAISE EXCEPTION 'FAILED_RESTORE_LEFT_PARTIAL_ROWS'; END IF;
+END;
+$rollback_proof$;
+SET LOCAL ROLE service_role;
+DO $restore_after_failed_attempts$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001';
+ b jsonb:=current_setting('ccp.test_exact_backup')::jsonb;
+ digest text:=current_setting('ccp.test_backup_digest');
+ result jsonb;
+BEGIN
  result:=public.ccp_successor_teacher_backup_restore(t,b,digest);
  IF (result->>'replayed')::boolean IS DISTINCT FROM false THEN RAISE EXCEPTION 'RESTORE_FAILED'; END IF;
  IF (public.ccp_successor_teacher_backup_restore(t,b,digest)->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'RESTORE_REPLAY_FAILED'; END IF;
  IF public.ccp_successor_recovery_active(t,'restore') THEN RAISE EXCEPTION 'RESTORE_CONTEXT_LEAK'; END IF;
 END;
-$roundtrip$;
+$restore_after_failed_attempts$;
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);

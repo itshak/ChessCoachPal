@@ -2200,7 +2200,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
           table?:string;offset:number;limit:number})};
       case "ccp_settings_import_preview": {
         const a=args as {payload:unknown};
-        const {payload,...preview}=teacherImportPreview(a.payload);
+        const {payload,...preview}=teacherImportPreview(a.payload,teacherId);
         return {data:preview};
       }
       case "ccp_settings_import_apply": {
