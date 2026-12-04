@@ -2,15 +2,15 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "c0033214bf6f5f42ad41c81094b470399faa543b7c3970843fda73864de9195c",
+  "draft_sha256": "ccebfe9ea98c98b5cec12153cb340ecf90d81cf3570dff0be73d5b8bf79ddc0c",
   "table_counts": {
     "add": 21,
     "drop": 1,
-    "keep": 84,
-    "replace": 27
+    "keep": 83,
+    "replace": 28
   },
   "field_counts": {
-    "add": 375,
+    "add": 376,
     "drop": 55,
     "keep": 1028,
     "replace": 57
@@ -21671,7 +21671,7 @@
         "unnamed:ded348f7ef453c16a766d7310da733a078e27a1b6682aff9e4b2fa272ec4475f": "CHECK ((role = 'coach_earning') = (student_id IS NULL))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:1969b6b5f74898f1076cedf3e9a094e97633922a8e06256b61b0b527ec0818b9": "FOREIGN KEY (session_id, teacher_id) REFERENCES public.teaching_sessions (id, teacher_id) ON DELETE RESTRICT",
-        "unnamed:31d6332d1d39752fcecec23ca2f867e858b37f055acd31c5d3361ca9e8f6d68d": "FOREIGN KEY (session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE RESTRICT",
+        "unnamed:83247fffe372dd5756ee5a2405667c9b9f91694234824b265705c134ff40c270": "FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT",
         "unnamed:fe9ec7412c8682468d052c647678c37f0950eb0eb692a30d67599399ec39ce54": "FOREIGN KEY (version_id, teacher_id) REFERENCES public.compensation_agreement_versions (id, teacher_id) ON DELETE RESTRICT",
         "unnamed:d267619f061f2b60456df6dc081388fa65a8185fe9a6c987ddd3f0c99a04aa2e": "FOREIGN KEY (billing_account_id, teacher_id) REFERENCES public.billing_accounts (id, teacher_id) ON DELETE RESTRICT"
       },
@@ -22064,7 +22064,7 @@
       "row_security_after": true
     },
     "session_roster_corrections": {
-      "action": "keep",
+      "action": "replace",
       "fields": {
         "corrected_students": {
           "action": "keep",
@@ -22193,6 +22193,21 @@
             "column_constraints": [
               "NOT NULL",
               "DEFAULT CAST('[]' AS jsonb)"
+            ],
+            "explicit_not_null": true,
+            "altered_not_null": false
+          }
+        },
+        "removed_participants": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "jsonb",
+            "original_declaration": "removed_participants jsonb NOT NULL DEFAULT CAST('[]' AS jsonb) CHECK (jsonb_typeof(removed_participants) = 'array')",
+            "column_constraints": [
+              "NOT NULL",
+              "DEFAULT CAST('[]' AS jsonb)",
+              "CHECK (jsonb_typeof(removed_participants) = 'array')"
             ],
             "explicit_not_null": true,
             "altered_not_null": false

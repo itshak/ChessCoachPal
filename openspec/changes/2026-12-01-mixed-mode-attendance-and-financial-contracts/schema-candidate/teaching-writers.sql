@@ -23,8 +23,10 @@ CREATE TABLE public.session_financial_terms_snapshots (
  UNIQUE(id,teacher_id),
  UNIQUE NULLS NOT DISTINCT(teacher_id,session_id,student_id,role,review_revision),
  FOREIGN KEY(session_id,teacher_id) REFERENCES public.teaching_sessions(id,teacher_id) ON DELETE RESTRICT,
- FOREIGN KEY(session_id,student_id,teacher_id)
-  REFERENCES public.session_participants(session_id,student_id,teacher_id) ON DELETE RESTRICT,
+ -- A reviewed historical roster correction may remove a current participant,
+ -- but never its immutable close-time terms. Owner/student and session FKs
+ -- remain restrictive; deferred roster provenance is validated below.
+ FOREIGN KEY(student_id,teacher_id) REFERENCES public.students(id,teacher_id) ON DELETE RESTRICT,
  FOREIGN KEY(version_id,teacher_id) REFERENCES public.compensation_agreement_versions(id,teacher_id) ON DELETE RESTRICT,
  FOREIGN KEY(billing_account_id,teacher_id) REFERENCES public.billing_accounts(id,teacher_id) ON DELETE RESTRICT,
  CHECK(version_id IS NOT NULL OR billing_account_id IS NULL),
@@ -46,6 +48,7 @@ DECLARE s public.teaching_sessions%ROWTYPE; next_revision bigint; terms public.c
 BEGIN
  IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
+ IF NEW.student_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=NEW.teacher_id AND sp.session_id=NEW.session_id AND sp.student_id=NEW.student_id) THEN RAISE EXCEPTION 'PARTICIPANT_NOT_IN_FROZEN_ROSTER' USING ERRCODE='42501'; END IF;
  SELECT * INTO s FROM public.teaching_sessions WHERE id=NEW.session_id AND teacher_id=NEW.teacher_id;
  IF NOT FOUND OR s.status NOT IN ('completed','cancelled') OR
    NEW.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s) OR
@@ -76,13 +79,17 @@ CREATE FUNCTION public.ccp_coaching_selected_terms(
  p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role
 ) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp AS $selected_terms$
-DECLARE v_id uuid;
+DECLARE snapshot public.session_financial_terms_snapshots%ROWTYPE;
 BEGIN
- SELECT version_id INTO v_id FROM public.session_financial_terms_snapshots
+ SELECT * INTO snapshot FROM public.session_financial_terms_snapshots
  WHERE teacher_id=p_teacher AND session_id=p_session AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
  ORDER BY review_revision DESC LIMIT 1;
- IF NOT FOUND THEN RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
- RETURN v_id;
+ IF NOT FOUND OR (p_student IS NOT NULL AND (
+  NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=p_session AND sp.student_id=p_student)
+  OR EXISTS(SELECT 1 FROM public.session_roster_corrections r WHERE r.teacher_id=p_teacher AND r.session_id=p_session
+    AND r.created_at>=snapshot.created_at AND r.corrected_students ? p_student::text AND NOT r.previous_students ? p_student::text))) THEN
+  RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ RETURN snapshot.version_id;
 END;
 $selected_terms$;
 

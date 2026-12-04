@@ -779,3 +779,24 @@ The provider race and accounting fixtures use reviewed native invoice
 and cash operations, including explicit expiry before manual settlement.
 Exact generated types and hosted browser/MCP acceptance must be captured
 for the new candidate before claiming parity or permitting release.
+
+
+### Reviewed completed-roster corrections
+
+The existing roster correction command now accepts explicitly reviewed
+historical corrections as well as scheduled ones. Only same-owner learners
+with verified original-date workplace/group eligibility may be added. It
+does not alter class membership or infer a newly added learner's attendance
+or price. Removed marks retain the complete canonical attendance audit; the
+roster audit additionally preserves exact removed participant rows, including
+membership pins. Close-time financial terms remain immutable, with the
+same-owner learner/session constraints and deferred proof of either current
+roster membership or audited removal. Re-added historical learners require a
+new reviewed terms selection before financial use. Material, note, exact
+agreement, used make-up and posted financial dependencies block unsafe
+changes (including additions that might change instructor earnings). The
+trusted restore path checks preserved roster provenance and rolls back an
+orphaned historical terms import. Website and MCP share the strict native
+schema, exact revision checks, privacy-gated audit, and replay contract.
+The candidate remains inactive and requires regenerated exact catalog types
+and hosted browser/MCP verification. No protected baseline or lock changes.

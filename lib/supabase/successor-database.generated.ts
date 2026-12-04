@@ -3760,7 +3760,7 @@ isOneToOne: false
 { Args: { "p_attempt": string,"p_claim": string,"p_teacher": string }; Returns: Json
                            },
 "ccp_coaching_claim_verified_checkout":
-{ Args: { "p_checkout_session": string,"p_checkout_url": string,"p_expected_amount": number,"p_expected_revision": number,"p_invoice": string,"p_provider_account": string,"p_teacher": string }; Returns: Json
+{ Args: { "p_checkout_session": string,"p_checkout_url": string,"p_expected_amount": number,"p_expected_revision": number,"p_invoice": string,"p_previous_checkout": string,"p_provider_account": string,"p_teacher": string }; Returns: Json
                            },
 "ccp_coaching_clear_attendance":
 { Args: { "p_confirmed": boolean,"p_expected_attendance_revision": string,"p_expected_session_revision": string,"p_request": string,"p_session": string,"p_student": string }; Returns: Json

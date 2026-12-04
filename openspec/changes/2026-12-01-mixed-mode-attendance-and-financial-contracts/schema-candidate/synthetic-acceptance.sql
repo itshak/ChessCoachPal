@@ -1358,6 +1358,114 @@ BEGIN
 
 END;
 $combined_close$;
+-- Separate roster fixture: no existing accounting or material history,
+-- explicitly verified date-effective workplace and group memberships.
+RESET ROLE;
+DO $roster_fixture$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; w uuid:=gen_random_uuid();
+ a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid();
+BEGIN
+ INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency) VALUES(w,t,'Synthetic historical roster','UTC','USD');
+ INSERT INTO public.students(id,teacher_id,name) VALUES(a,t,'Roster alpha'),(b,t,'Roster beta'),(c,t,'Roster gamma');
+ INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+ VALUES(t,w,a,current_date-20,'manual'),(t,w,b,current_date-20,'manual'),(t,w,c,current_date-20,'manual');
+ PERFORM set_config('ccp.test_roster_context',jsonb_build_object('w',w,'a',a,'b',b,'c',c)::text,true);
+END;
+$roster_fixture$;
+SET LOCAL ROLE authenticated;
+DO $historical_roster$
+DECLARE context jsonb:=current_setting('ccp.test_roster_context')::jsonb;
+ t uuid:=auth.uid(); w uuid:=(context->>'w')::uuid; a uuid:=(context->>'a')::uuid; b uuid:=(context->>'b')::uuid; c uuid:=(context->>'c')::uuid;
+ g uuid; sid uuid; req uuid:=gen_random_uuid(); revision timestamptz; r jsonb; prior jsonb; original_terms jsonb; original_participant jsonb;
+ start_at timestamptz:=(current_date-12+time '09:00') AT TIME ZONE 'UTC';
+BEGIN
+ r:=public.agent_coaching_mutate('groups.create',jsonb_build_object('workplaceId',w,'name','Synthetic roster class'),NULL,gen_random_uuid(),'test');
+ g:=(r->>'entityId')::uuid;
+ PERFORM public.agent_coaching_mutate('groups.enroll',jsonb_build_object('groupId',g,'studentId',a,'startsOn',current_date-20,'endsOn',NULL,'confirmed',true),NULL,gen_random_uuid(),'test');
+ PERFORM public.agent_coaching_mutate('groups.enroll',jsonb_build_object('groupId',g,'studentId',b,'startsOn',current_date-20,'endsOn',NULL,'confirmed',true),NULL,gen_random_uuid(),'test');
+ r:=public.ccp_coaching_create_session(w,NULL,g,NULL,start_at,'Synthetic completed roster',NULL,'specified',45,gen_random_uuid(),true);
+ sid:=(r->'session'->>'id')::uuid;
+ r:=public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,
+  jsonb_build_object('status','completed','actualStart',start_at,'actualStartOrigin','teacher_observed','actualDuration',45,
+   'actualDurationOrigin','teacher_observed','instructorOutcome','worked','instructorOutcomeNote','Reviewed historical work'),
+  jsonb_build_array(jsonb_build_object('studentId',a,'expectedUpdatedAt',NULL,'status','present','note','Observed learner'),
+   jsonb_build_object('studentId',b,'expectedUpdatedAt',NULL,'status','absent','note','Original private absence')),gen_random_uuid(),true);
+ revision:=(r->'session'->>'updated_at')::timestamptz;
+ SELECT to_jsonb(sp) INTO STRICT original_participant FROM public.session_participants sp WHERE sp.session_id=sid AND sp.student_id=b;
+ SELECT to_jsonb(f) INTO STRICT original_terms FROM public.session_financial_terms_snapshots f WHERE f.session_id=sid AND f.student_id=b;
+ BEGIN
+  PERFORM public.ccp_coaching_correct_roster(sid,ARRAY[a,c],revision,req,'Review ineligible learner',true);
+  RAISE EXCEPTION 'ROSTER_ACCEPTED_UNENROLLED_LEARNER';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM<>'ROSTER_MEMBER_NOT_ELIGIBLE_ON_SESSION_DATE' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_correct_roster(sid,ARRAY[a,'00000000-0000-4000-8000-000000000098'::uuid],revision,req,'Review foreign learner',true);
+  RAISE EXCEPTION 'ROSTER_ACCEPTED_FOREIGN_LEARNER';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ PERFORM public.agent_coaching_mutate('groups.enroll',jsonb_build_object('groupId',g,'studentId',c,'startsOn',current_date-20,'endsOn',NULL,'confirmed',true),NULL,gen_random_uuid(),'test');
+ r:=public.ccp_coaching_correct_roster(sid,ARRAY[a,c],revision,req,'Correct documented historical roster',true);
+ IF r->'removedStudentIds'<>jsonb_build_array(b) OR r->'addedStudentIds'<>jsonb_build_array(c)
+ OR NOT EXISTS(SELECT 1 FROM public.session_roster_corrections x WHERE x.teacher_id=t AND x.session_id=sid
+   AND x.removed_participants=jsonb_build_array(original_participant) AND x.removed_attendance->0->>'note'='Original private absence')
+ OR NOT EXISTS(SELECT 1 FROM public.ccp_session_attendance_audit x WHERE x.teacher_id=t AND x.session_id=sid AND x.student_id=b
+   AND x.action='delete' AND x.before_value->>'note'='Original private absence')
+ OR EXISTS(SELECT 1 FROM public.session_participants WHERE session_id=sid AND student_id=b)
+ OR EXISTS(SELECT 1 FROM public.session_attendance WHERE session_id=sid AND student_id IN(b,c))
+ OR NOT EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots f WHERE f.session_id=sid AND f.student_id=b AND to_jsonb(f)=original_terms)
+ OR EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots f WHERE f.session_id=sid AND f.student_id=c)
+ OR (SELECT count(*) FROM public.group_enrollments WHERE teacher_id=t AND group_id=g AND cancelled_at IS NULL)<>3
+ THEN RAISE EXCEPTION 'HISTORICAL_ROSTER_EVIDENCE_LOST'; END IF;
+ prior:=public.ccp_coaching_correct_roster(sid,ARRAY[a,c],revision,req,'Correct documented historical roster',true);
+ IF prior IS DISTINCT FROM r||'{"replayed":true}'::jsonb THEN RAISE EXCEPTION 'ROSTER_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_correct_roster(sid,ARRAY[a,b,c],revision,gen_random_uuid(),'Stale historical roster revision',true);
+  RAISE EXCEPTION 'ROSTER_STALE_REVISION_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM<>'STALE_SESSION_REVISION' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_preview_terms_review(sid,b,'participant_charge');
+  RAISE EXCEPTION 'REMOVED_PARTICIPANT_TERMS_REVIEW_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ r:=public.ccp_coaching_correct_roster(sid,ARRAY[a,b,c],(r->>'updatedAt')::timestamptz,gen_random_uuid(),'Reinstate original reviewed member',true);
+ IF EXISTS(SELECT 1 FROM public.session_attendance WHERE session_id=sid AND student_id=b)
+  OR NOT EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots f WHERE f.session_id=sid AND f.student_id=b AND to_jsonb(f)=original_terms)
+ THEN RAISE EXCEPTION 'ROSTER_REINSTATEMENT_RESTORED_UNREVIEWED_MARK'; END IF;
+ r:=public.ccp_coaching_preview_terms_review(sid,b,'participant_charge');
+ IF (r->>'nextRevision')::int<>2 THEN RAISE EXCEPTION 'REINSTATED_TERMS_HISTORY_LOST'; END IF;
+ PERFORM public.ccp_coaching_commit_terms_review(sid,b,'participant_charge',r->>'previewHash','Re-review terms after roster correction',gen_random_uuid(),true);
+ -- Remove it once more: the exact backup must restore both immutable
+ -- prior terms snapshots even though current participant is absent.
+ SELECT updated_at INTO revision FROM public.teaching_sessions WHERE id=sid;
+ PERFORM public.ccp_coaching_correct_roster(sid,ARRAY[a,c],revision,gen_random_uuid(),'Final reviewed roster correction',true);
+ IF (SELECT count(*) FROM public.session_financial_terms_snapshots WHERE session_id=sid AND student_id=b)<>2
+ OR (SELECT count(*) FROM public.session_roster_corrections WHERE session_id=sid)<>3 THEN RAISE EXCEPTION 'HISTORICAL_ROSTER_AUDIT_HISTORY_MISSING'; END IF;
+ -- Post a real instructor obligation, then prove even adding an eligible
+ -- participant cannot silently change the calculation's roster evidence.
+ PERFORM public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,NULL,NULL,sid,'coach_earning','coach_counterparty',
+  '00000000-0000-4000-8000-000000000004','USD','coach_compensation',
+  current_date-12,current_date-12,NULL,NULL,'Synthetic historical roster earning',NULL,false,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','per_session','role','standalone','eligibility','all_qualifying','amountMinor',4500,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true,'{"worked":true,"availability":false}');
+ r:=public.ccp_coaching_preview_terms_review(sid,NULL,'coach_earning');
+ PERFORM public.ccp_coaching_commit_terms_review(sid,NULL,'coach_earning',r->>'previewHash','Review historical instructor terms',gen_random_uuid(),true);
+ r:=public.ccp_coaching_preview_occurrence(sid,NULL,'coach_earning','{}'::uuid[]);
+ PERFORM public.ccp_coaching_post_occurrence(sid,NULL,'coach_earning','{}'::uuid[],r->>'previewHash',gen_random_uuid(),true);
+ SELECT updated_at INTO revision FROM public.teaching_sessions WHERE id=sid;
+ BEGIN
+  PERFORM public.ccp_coaching_correct_roster(sid,ARRAY[a,b,c],revision,gen_random_uuid(),'Refuse addition to settled history',true);
+  RAISE EXCEPTION 'POSTED_ROSTER_CHANGE_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM<>'ROSTER_FINANCIAL_CORRECTION_REQUIRED' THEN RAISE; END IF;
+ END;
+ IF (SELECT count(*) FROM public.session_roster_corrections WHERE session_id=sid)<>3
+ OR EXISTS(SELECT 1 FROM public.session_participants WHERE session_id=sid AND student_id=b)
+ OR NOT EXISTS(SELECT 1 FROM public.financial_obligations WHERE teacher_id=t AND session_id=sid AND amount_cents=4500)
+ THEN RAISE EXCEPTION 'FAILED_FINANCIAL_ROSTER_CORRECTION_CHANGED_HISTORY'; END IF;
+END;
+$historical_roster$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN
@@ -1386,6 +1494,8 @@ SELECT set_config('ccp.test_backup_bad_shape_digest',public.ccp_coaching_command
  (current_setting('ccp.test_exact_backup')::jsonb->'tables'->'skill_assessments'->0)-'rating')),true);
 SELECT set_config('ccp.test_backup_bad_constraint_digest',public.ccp_coaching_command_hash(
  jsonb_set(current_setting('ccp.test_exact_backup')::jsonb,'{tables,skill_assessments,0,rating}','null'::jsonb)),true);
+SELECT set_config('ccp.test_backup_bad_roster_digest',public.ccp_coaching_command_hash(
+ jsonb_set(current_setting('ccp.test_exact_backup')::jsonb,'{tables,session_roster_corrections}','[]'::jsonb)),true);
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role','authenticated',true);
@@ -1444,6 +1554,15 @@ BEGIN
    PERFORM public.ccp_successor_teacher_backup_restore(t,bad,current_setting('ccp.test_backup_bad_constraint_digest'));
    RAISE EXCEPTION 'INVALID_LATE_RESTORE_ACCEPTED';
   EXCEPTION WHEN not_null_violation OR check_violation THEN NULL;
+  END;
+  -- Preserve column completeness and same-owner FKs, but remove the
+  -- historical evidence required by immutable removed-participant terms.
+  bad:=jsonb_set(b,'{tables,session_roster_corrections}','[]'::jsonb);
+  BEGIN
+   PERFORM public.ccp_successor_teacher_backup_restore(t,bad,current_setting('ccp.test_backup_bad_roster_digest'));
+   RAISE EXCEPTION 'RESTORE_ORPHANED_HISTORICAL_TERMS_ACCEPTED';
+  EXCEPTION WHEN check_violation THEN
+   IF SQLERRM<>'FINANCIAL_TERMS_ROSTER_PROVENANCE_REQUIRED' THEN RAISE; END IF;
   END;
  END;
 END;

@@ -10,7 +10,7 @@ BEGIN
  WHERE teacher_id=p_teacher AND session_id=p_session AND student_id IS NOT DISTINCT FROM p_student
  AND role=CASE WHEN p_student IS NULL THEN 'coach_earning'::public.coaching_agreement_role ELSE 'participant_charge'::public.coaching_agreement_role END
  ORDER BY review_revision DESC LIMIT 1;
- IF NOT FOUND OR snap.version_id IS DISTINCT FROM p_version THEN
+ IF NOT FOUND OR snap.version_id IS DISTINCT FROM p_version OR p_version IS DISTINCT FROM public.ccp_coaching_selected_terms(p_teacher,p_session,p_student,snap.role) THEN
   RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514';
  END IF;
  RETURN snap.billing_account_id;

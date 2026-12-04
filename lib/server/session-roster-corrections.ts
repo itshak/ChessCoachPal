@@ -65,9 +65,9 @@ export async function teacherSessionRosterAudit(db:Db,teacherId:string,sessionId
  if(sessionError)throw failure(500,"DATABASE_ERROR","Unable to load session");
  if(!session)throw failure(404,"NOT_FOUND","Session not found");
  const {data,error}=await db.from("session_roster_corrections")
-   .select("id,session_id,previous_students,corrected_students,removed_attendance,reason,created_at")
+   .select("id,session_id,previous_students,corrected_students,removed_attendance,removed_participants,reason,created_at")
    .eq("teacher_id",teacherId).eq("session_id",sessionId)
-   .order("created_at",{ascending:false}).limit(100);
+   .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100);
  if(error)throw failure(500,"DATABASE_ERROR","Unable to load roster correction history");
  return {sessionId,corrections:(data??[]).map(row=>{
    const removed=(Array.isArray(row.removed_attendance)?
@@ -77,7 +77,7 @@ export async function teacherSessionRosterAudit(db:Db,teacherId:string,sessionId
      previousStudentIds:row.previous_students,
      correctedStudentIds:row.corrected_students,
      removedAttendanceCount:removed.length,
-     ...(includePrivate?{removedAttendance:removed}:{}),
+     ...(includePrivate?{removedAttendance:removed,removedParticipants:row.removed_participants}:{}),
    };
  })};
 }

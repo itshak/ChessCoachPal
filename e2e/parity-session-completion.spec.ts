@@ -74,12 +74,12 @@ test("SCHEMA: absent attendance row represents an unmarked frozen participant",a
  expect(physical).toHaveLength(0);
  const studentId=ctx.studentIds[0],key=randomUUID();
  const first={sessionId:ctx.sessionId,studentId,status:"present",
-  note:"First attendance decision",expectedUpdatedAt:null,idempotencyKey:key};
+  note:"First attendance decision",expectedUpdatedAt:null,expectedSessionUpdatedAt:ctx.updatedAt,noticeAt:null,cancelReason:"",confirmed:true,idempotencyKey:key};
  const marked=await call("ccp_attendance_record",first);
  expect(marked.error).toBeUndefined();
  const replay=await call("ccp_attendance_record",first);
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(marked.data);
+ expect(replay.data).toEqual({...marked.data,replayed:true});
  const stale=await call("ccp_attendance_record",{
   ...first,idempotencyKey:randomUUID(),
  });
@@ -100,7 +100,7 @@ test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback an
   note:"Bulk decision "+i,expectedUpdatedAt:row.updated_at,
  }));
  const wrong=await page.request.post("/api/agent/v1",{data:{
-  action:"attendance.bulkRecord",sessionId:ctx.sessionId,
+  action:"attendance.bulkRecord",sessionId:ctx.sessionId,expectedUpdatedAt:ctx.updatedAt,confirmed:true,
   idempotencyKey:randomUUID(),attendance:[
    attendance[0],{...attendance[1],expectedUpdatedAt:"2000-01-01T00:00:00.000Z"},
   ],
@@ -109,7 +109,7 @@ test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback an
  const still=await call("ccp_attendance_preview",{sessionId:ctx.sessionId});
  expect(still.error).toBeUndefined();
  expect(still.data.attendance.every((row:{status:string})=>row.status==="unmarked")).toBe(true);
- const input={sessionId:ctx.sessionId,idempotencyKey:randomUUID(),attendance};
+ const input={sessionId:ctx.sessionId,idempotencyKey:randomUUID(),attendance,expectedUpdatedAt:ctx.updatedAt,confirmed:true};
  const web=await page.request.post("/api/agent/v1",{
   data:{action:"attendance.bulkRecord",...input},
  });
@@ -118,7 +118,7 @@ test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback an
  expect(receipt.attendance).toHaveLength(2);
  const replay=await call("ccp_attendance_bulk_record",input);
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(receipt);
+ expect(replay.data).toEqual({...receipt,replayed:true});
  const fresh=await call("ccp_attendance_bulk_record",{
   ...input,idempotencyKey:randomUUID(),
  });
@@ -163,18 +163,18 @@ test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays
  const partial=await call("ccp_sessions_complete",{
   ...mcpPayload,attendance:[attendance[0]],idempotencyKey:randomUUID(),
  });
- expect(partial.error?.code).toBe("VALIDATION_ERROR");
+ expect(partial.error?.code).toBe("CONFLICT");
  const committed=await page.request.post("/api/agent/v1",{data:payload});
  expect(committed.status(),await committed.text()).toBe(200);
  const receipt=(await committed.json()).data;
- expect(receipt).toMatchObject({operation:"sessions.commit",sessionId:ctx.sessionId});
+ expect(receipt).toMatchObject({session:{id:ctx.sessionId,status:"completed"},replayed:false});
  expect(receipt.attendance).toHaveLength(2);
  const replay=await call("ccp_sessions_complete",{
   sessionId:payload.sessionId,expectedUpdatedAt:payload.expectedUpdatedAt,
   idempotencyKey:payload.idempotencyKey,attendance,lessonNote:payload.lessonNote,confirmed:true,
  });
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(receipt);
+ expect(replay.data).toEqual({...receipt,replayed:true});
  const changedKey=await call("ccp_sessions_complete",{
   ...mcpPayload,lessonNote:"Different confirmation",
  });

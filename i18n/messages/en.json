@@ -472,7 +472,7 @@
     "membershipEndSuccess": "Workplace membership ended. History and credits are preserved.",
     "adhocSelected": "{count} selected. Attendance is frozen at creation.",
     "localTimezoneWarning": "Local time in {zone}; invalid or ambiguous daylight-saving times are rejected.",
-    "correctionCaution": "Changes only this lesson's historical participants, not current class enrollment. Removed attendance is preserved in the audit. Linked chess observations and materials must be addressed before removing a learner.",
+    "correctionCaution": "Changes only this lesson's roster, not class enrollment. Added pupils need verified membership on the original date. Removed attendance and original roster evidence remain in history. Linked materials, make-ups and posted financial evidence block unsafe corrections; added historical pupils require separate terms review.",
     "rosterAria": "Correct historical lesson participants",
     "correctionConfirmation": "I have reviewed this historical correction and understand removed attendance is retained in the audit.",
     "rosterSelected": "{count} learners selected. At most 80 matching learners displayed.",

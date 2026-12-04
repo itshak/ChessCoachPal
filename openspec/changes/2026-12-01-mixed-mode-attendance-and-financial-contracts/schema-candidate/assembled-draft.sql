@@ -13120,6 +13120,9 @@ ALTER TABLE public.notifications ADD CONSTRAINT notifications_type_check CHECK (
 -- source: invoice-documents.sql:1
 ALTER TABLE public.invoice_items DROP CONSTRAINT invoice_items_invoice_id_obligation_id_key;
 
+-- source: teaching-corrections.sql:1
+ALTER TABLE public.session_roster_corrections ADD COLUMN removed_participants jsonb NOT NULL DEFAULT CAST('[]' AS jsonb) CHECK (jsonb_typeof(removed_participants) = 'array');
+
 -- source: portal-cancellation.sql:1
 ALTER TABLE public.session_attendance ADD COLUMN reported_contact_id uuid, ADD COLUMN reported_grant_id uuid, ADD CONSTRAINT coaching_contact_report_shape CHECK ((status_origin = 'contact_reported' AND num_nonnulls(reported_contact_id, reported_grant_id) = 2 AND marked_by IS NULL) OR (status_origin <> 'contact_reported' AND num_nonnulls(reported_contact_id, reported_grant_id) = 0));
 
@@ -13504,7 +13507,7 @@ ALTER TABLE public.session_financial_terms_snapshots ADD FOREIGN KEY (teacher_id
 ALTER TABLE public.session_financial_terms_snapshots ADD FOREIGN KEY (session_id, teacher_id) REFERENCES public.teaching_sessions (id, teacher_id) ON DELETE RESTRICT;
 
 -- source: teaching-writers.sql:1
-ALTER TABLE public.session_financial_terms_snapshots ADD FOREIGN KEY (session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE RESTRICT;
+ALTER TABLE public.session_financial_terms_snapshots ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT;
 
 -- source: teaching-writers.sql:1
 ALTER TABLE public.session_financial_terms_snapshots ADD FOREIGN KEY (version_id, teacher_id) REFERENCES public.compensation_agreement_versions (id, teacher_id) ON DELETE RESTRICT;
@@ -15726,6 +15729,7 @@ DECLARE s public.teaching_sessions%ROWTYPE; next_revision bigint; terms public.c
 BEGIN
  IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
+ IF NEW.student_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=NEW.teacher_id AND sp.session_id=NEW.session_id AND sp.student_id=NEW.student_id) THEN RAISE EXCEPTION 'PARTICIPANT_NOT_IN_FROZEN_ROSTER' USING ERRCODE='42501'; END IF;
  SELECT * INTO s FROM public.teaching_sessions WHERE id=NEW.session_id AND teacher_id=NEW.teacher_id;
  IF NOT FOUND OR s.status NOT IN ('completed','cancelled') OR
    NEW.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s) OR
@@ -15755,13 +15759,17 @@ CREATE FUNCTION public.ccp_coaching_selected_terms(
  p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role
 ) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp AS $selected_terms$
-DECLARE v_id uuid;
+DECLARE snapshot public.session_financial_terms_snapshots%ROWTYPE;
 BEGIN
- SELECT version_id INTO v_id FROM public.session_financial_terms_snapshots
+ SELECT * INTO snapshot FROM public.session_financial_terms_snapshots
  WHERE teacher_id=p_teacher AND session_id=p_session AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
  ORDER BY review_revision DESC LIMIT 1;
- IF NOT FOUND THEN RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
- RETURN v_id;
+ IF NOT FOUND OR (p_student IS NOT NULL AND (
+  NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=p_session AND sp.student_id=p_student)
+  OR EXISTS(SELECT 1 FROM public.session_roster_corrections r WHERE r.teacher_id=p_teacher AND r.session_id=p_session
+    AND r.created_at>=snapshot.created_at AND r.corrected_students ? p_student::text AND NOT r.previous_students ? p_student::text))) THEN
+  RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ RETURN snapshot.version_id;
 END;
 $selected_terms$;
 
@@ -16113,7 +16121,10 @@ BEGIN
  SELECT * INTO snap FROM public.session_financial_terms_snapshots
  WHERE teacher_id=p_teacher AND session_id=s.id AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
  ORDER BY review_revision DESC LIMIT 1;
- IF NOT FOUND OR snap.version_id IS NULL OR snap.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s) THEN
+ IF NOT FOUND OR snap.version_id IS NULL OR snap.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s)
+ OR (p_student IS NOT NULL AND EXISTS(SELECT 1 FROM public.session_roster_corrections r
+  WHERE r.teacher_id=p_teacher AND r.session_id=p_session AND r.created_at>=snap.created_at
+  AND r.corrected_students ? p_student::text AND NOT r.previous_students ? p_student::text)) THEN
   RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514';
  END IF;
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=snap.version_id;
@@ -17843,7 +17854,7 @@ BEGIN
  WHERE teacher_id=p_teacher AND session_id=p_session AND student_id IS NOT DISTINCT FROM p_student
  AND role=CASE WHEN p_student IS NULL THEN 'coach_earning'::public.coaching_agreement_role ELSE 'participant_charge'::public.coaching_agreement_role END
  ORDER BY review_revision DESC LIMIT 1;
- IF NOT FOUND OR snap.version_id IS DISTINCT FROM p_version THEN
+ IF NOT FOUND OR snap.version_id IS DISTINCT FROM p_version OR p_version IS DISTINCT FROM public.ccp_coaching_selected_terms(p_teacher,p_session,p_student,snap.role) THEN
   RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514';
  END IF;
  RETURN snap.billing_account_id;
@@ -18317,12 +18328,30 @@ BEGIN
 END;
 $issue_invoice$;
 
--- source: teaching-corrections.sql:1
--- Transactional teaching corrections for the clean candidate schema.
--- Assemble after finance-writers.sql, teaching-writers.sql,
--- scheduling-writers.sql and the baseline lifecycle/material routines.
--- This is source input, not a migration.
+-- source: teaching-corrections.sql:4
+-- The same-owner student FK alone is not sufficient for historical terms.
+-- Every removed participant with immutable terms must have the exact
+-- prior roster row in an append-only correction. Validate both ordinary
+-- corrections and restore, after the transaction has inserted all evidence.
+CREATE FUNCTION public.ccp_coaching_validate_terms_roster()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $terms_roster$
+DECLARE t uuid; sid uuid; learner uuid;
+BEGIN
+ IF TG_OP='DELETE' THEN t:=OLD.teacher_id;sid:=OLD.session_id;learner:=OLD.student_id;
+ ELSE t:=NEW.teacher_id;sid:=NEW.session_id;learner:=NEW.student_id; END IF;
+ IF learner IS NULL OR public.ccp_successor_recovery_active(t,'erase') OR NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=t) THEN RETURN NULL; END IF;
+ IF EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots f WHERE f.teacher_id=t AND f.session_id=sid AND f.student_id=learner)
+ AND NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=sid AND sp.student_id=learner)
+ AND NOT EXISTS(SELECT 1 FROM public.session_roster_corrections c CROSS JOIN LATERAL jsonb_array_elements(c.removed_participants) p
+   WHERE c.teacher_id=t AND c.session_id=sid AND p->>'teacher_id'=t::text AND p->>'session_id'=sid::text AND p->>'student_id'=learner::text
+   AND c.previous_students ? learner::text AND NOT c.corrected_students ? learner::text) THEN
+  RAISE EXCEPTION 'FINANCIAL_TERMS_ROSTER_PROVENANCE_REQUIRED' USING ERRCODE='23514';
+ END IF;
+ RETURN NULL;
+END;
+$terms_roster$;
 
+-- source: teaching-corrections.sql:8
 CREATE FUNCTION public.ccp_coaching_correct_roster(
  p_session uuid,p_student_ids uuid[],p_expected_revision timestamptz,
  p_request uuid,p_reason text,p_approved boolean
@@ -18331,7 +18360,8 @@ SET search_path=pg_catalog,public,pg_temp AS $roster_correct$
 DECLARE
  t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE;
  before_ids uuid[]; after_ids uuid[]; removed_ids uuid[]; added_ids uuid[];
- learner uuid; local_day date; receipt jsonb; audit_id uuid;
+ local_day date; receipt jsonb; audit_id uuid;
+ removed_marks jsonb; removed_roster jsonb;
 BEGIN
  IF p_approved IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL
   OR p_request IS NULL OR p_student_ids IS NULL OR cardinality(p_student_ids) NOT BETWEEN 1 AND 100
@@ -18352,8 +18382,8 @@ BEGIN
  IF s.updated_at IS DISTINCT FROM p_expected_revision THEN
   RAISE EXCEPTION 'STALE_SESSION_REVISION' USING ERRCODE='23514';
  END IF;
- IF s.status<>'scheduled' OR s.starts_at<=clock_timestamp() THEN
-  RAISE EXCEPTION 'ROSTER_CORRECTION_REQUIRES_FUTURE_SCHEDULE' USING ERRCODE='23514';
+ IF s.status NOT IN ('scheduled','completed','cancelled') THEN
+  RAISE EXCEPTION 'ROSTER_CORRECTION_INVALID_SESSION' USING ERRCODE='23514';
  END IF;
  IF s.student_id IS NOT NULL AND NOT s.student_id=ANY(after_ids) THEN
   RAISE EXCEPTION 'PRIVATE_LESSON_STUDENT_REQUIRED' USING ERRCODE='23514';
@@ -18366,30 +18396,37 @@ BEGIN
  IF cardinality(removed_ids)=0 AND cardinality(added_ids)=0 THEN
   RAISE EXCEPTION 'ROSTER_UNCHANGED' USING ERRCODE='22023';
  END IF;
+ IF EXISTS(SELECT 1 FROM unnest(after_ids) u(id) WHERE NOT EXISTS(SELECT 1 FROM public.students st WHERE st.teacher_id=t AND st.id=u.id)) THEN
+  RAISE EXCEPTION 'ROSTER_STUDENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
  IF EXISTS(
    SELECT 1 FROM unnest(added_ids) AS u(id)
    WHERE NOT EXISTS(SELECT 1 FROM public.students st
-    WHERE st.teacher_id=t AND st.id=u.id AND st.archived_at IS NULL)
+    WHERE st.teacher_id=t AND st.id=u.id AND (st.archived_at IS NULL OR (s.status<>'scheduled' AND (st.archived_at AT TIME ZONE s.local_timezone)::date>local_day)))
     OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e
      WHERE e.teacher_id=t AND e.workplace_id=s.workplace_id AND e.student_id=u.id
-      AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=local_day)
+      AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on IS NOT NULL AND e.starts_on<=local_day
       AND (e.ends_on IS NULL OR e.ends_on>=local_day))
     OR (s.group_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.group_enrollments ge
       WHERE ge.teacher_id=t AND ge.workplace_id=s.workplace_id
        AND ge.group_id=s.group_id AND ge.student_id=u.id
-       AND ge.cancelled_at IS NULL AND (ge.starts_on IS NULL OR ge.starts_on<=local_day)
+       AND ge.cancelled_at IS NULL AND NOT ge.start_date_unknown AND ge.starts_on<=local_day
        AND (ge.ends_on IS NULL OR ge.ends_on>=local_day)))
  ) THEN
   RAISE EXCEPTION 'ROSTER_MEMBER_NOT_ELIGIBLE_ON_SESSION_DATE' USING ERRCODE='23514';
  END IF;
- -- Removal is allowed only when no persisted teaching, attendance, material,
- -- or financial evidence refers to the participant. Evidence is never erased
- -- to make a correction succeed; attendance removal itself is audited.
+ -- Any roster change can affect instructor per-student earnings or a
+ -- later threshold calculation. Preserve all posted evidence (even reversed
+ -- history); this command never rewrites or implicitly reopens a settlement.
+ IF public.ccp_coaching_threshold_history_fenced(s)
+   OR EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t AND f.session_id=s.id)
+   OR EXISTS(SELECT 1 FROM public.credit_redemptions c WHERE c.teacher_id=t AND c.session_id=s.id)
+   OR EXISTS(SELECT 1 FROM public.participant_financial_decisions p WHERE p.teacher_id=t AND p.session_id=s.id)
+ THEN RAISE EXCEPTION 'ROSTER_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
+ -- Attendance may be removed only with full audited preservation; other
+ -- dependent evidence, exact agreements, and make-ups remain protected.
  IF cardinality(removed_ids)>0 AND (
-   EXISTS(SELECT 1 FROM public.session_attendance a
-    WHERE a.teacher_id=t AND a.session_id=s.id AND a.student_id=ANY(removed_ids))
-   OR EXISTS(SELECT 1 FROM public.ccp_session_attendance_audit a
-    WHERE a.teacher_id=t AND a.session_id=s.id AND a.student_id=ANY(removed_ids))
+   EXISTS(SELECT 1 FROM public.teaching_sessions m WHERE m.teacher_id=t AND m.makeup_for_session_id=s.id AND m.makeup_for_student_id=ANY(removed_ids))
+   OR EXISTS(SELECT 1 FROM public.compensation_agreements a WHERE a.teacher_id=t AND a.exact_session_id=s.id AND a.student_id=ANY(removed_ids))
    OR EXISTS(SELECT 1 FROM public.chess_observations o
     WHERE o.teacher_id=t AND o.session_id=s.id AND o.student_id=ANY(removed_ids))
    OR EXISTS(SELECT 1 FROM public.material_links m
@@ -18410,7 +18447,18 @@ BEGIN
  ) THEN
   RAISE EXCEPTION 'ROSTER_REMOVAL_HAS_DOMAIN_EVIDENCE' USING ERRCODE='23514';
  END IF;
+ SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.student_id),'[]'::jsonb) INTO removed_marks FROM public.session_attendance a
+  WHERE a.teacher_id=t AND a.session_id=s.id AND a.student_id=ANY(removed_ids);
+ SELECT coalesce(jsonb_agg(to_jsonb(sp) ORDER BY sp.student_id),'[]'::jsonb) INTO removed_roster FROM public.session_participants sp
+  WHERE sp.teacher_id=t AND sp.session_id=s.id AND sp.student_id=ANY(removed_ids);
+ -- Insert audit before removal: both the historic participant and the
+ -- original attendance remain reviewable, even with no current mark.
+ INSERT INTO public.session_roster_corrections(
+  teacher_id,session_id,request_id,previous_students,corrected_students,removed_attendance,removed_participants,reason,created_at)
+ VALUES(t,s.id,p_request,to_jsonb(before_ids),to_jsonb(after_ids),removed_marks,removed_roster,btrim(p_reason),clock_timestamp())
+ RETURNING id INTO audit_id;
  IF cardinality(removed_ids)>0 THEN
+  DELETE FROM public.session_attendance WHERE teacher_id=t AND session_id=s.id AND student_id=ANY(removed_ids);
   DELETE FROM public.session_participants
    WHERE teacher_id=t AND session_id=s.id AND student_id=ANY(removed_ids);
  END IF;
@@ -18420,17 +18468,18 @@ BEGIN
  END IF;
  UPDATE public.teaching_sessions SET updated_at=clock_timestamp()
   WHERE teacher_id=t AND id=s.id RETURNING updated_at INTO s.updated_at;
- INSERT INTO public.session_roster_corrections(
-  teacher_id,session_id,request_id,previous_students,corrected_students,removed_attendance,reason)
- VALUES(t,s.id,p_request,to_jsonb(before_ids),to_jsonb(after_ids),'[]'::jsonb,btrim(p_reason))
- RETURNING id INTO audit_id;
+ -- Newly added historical participants need an explicit review of terms,
+ -- not retroactive pricing. Preserve earlier snapshots if re-added; append
+ -- a new review only via the dedicated terms review operation.
+ -- No new terms snapshot is inferred for an added learner. Native
+ -- posting requires a separate explicit terms review.
  receipt:=jsonb_build_object('sessionId',s.id,'updatedAt',s.updated_at,'auditId',audit_id,
   'addedStudentIds',to_jsonb(added_ids),'removedStudentIds',to_jsonb(removed_ids));
  RETURN public.ccp_coaching_finish_command('coaching.roster.correct',p_request,h,receipt);
 END;
 $roster_correct$;
 
--- source: teaching-corrections.sql:4
+-- source: teaching-corrections.sql:11
 -- Unmarked is represented by the absence of a current attendance row. A
 -- clear appends the deleted row to the canonical attendance audit trigger;
 -- it cannot erase that audit or clear a financially settled decision.
@@ -18486,7 +18535,7 @@ BEGIN
 END;
 $attendance_clear$;
 
--- source: teaching-corrections.sql:7
+-- source: teaching-corrections.sql:14
 -- Preserve the cancellation-policy decision on the attendance row, not a
 -- later policy lookup. Restore imports remain explicitly unverified.
 CREATE FUNCTION public.ccp_coaching_capture_cancellation_snapshot()
@@ -18539,7 +18588,7 @@ BEGIN
 END;
 $cancel_snapshot$;
 
--- source: teaching-corrections.sql:10
+-- source: teaching-corrections.sql:17
 -- Explicit archived-student recovery. Lifecycle reactivation, any newly
 -- required workplace enrollment, canonical session creation and optional
 -- completed-session attendance all commit or roll back as one transaction.
@@ -18764,7 +18813,7 @@ BEGIN
 END;
 $archived_recovery$;
 
--- source: teaching-corrections.sql:13
+-- source: teaching-corrections.sql:20
 -- Combined close and explicitly reviewed material-content revision.
 -- Any failure rolls back the lesson, attendance, and all material evidence.
 CREATE FUNCTION public.ccp_coaching_daily_complete_with_material(
@@ -18895,7 +18944,7 @@ BEGIN
 END;
 $daily_material$;
 
--- source: teaching-corrections.sql:16
+-- source: teaching-corrections.sql:23
 -- Scoped contact cancellation is implemented separately in portal-cancellation.sql.
 
 -- Explicit, revision-checked reschedule of a materialized future session.
@@ -18932,7 +18981,7 @@ BEGIN
 END;
 $session_schedule_guard$;
 
--- source: teaching-corrections.sql:19
+-- source: teaching-corrections.sql:26
 -- Replace the legacy schedule guard in the assembled baseline; retaining
 -- both would apply the obsolete boolean-location contract.
 
@@ -19028,7 +19077,7 @@ BEGIN
 END;
 $reviewed_reschedule$;
 
--- source: teaching-corrections.sql:22
+-- source: teaching-corrections.sql:29
 -- One completed ad-hoc group: freeze the exact owner roster, capture the
 -- explicit observations, snapshot terms, and commit a single request receipt.
 -- No inferred delivery mode, actual duration, mastery, or financial posting.
@@ -23220,59 +23269,77 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_issue_invoice(uuid,text,uuid,boolean)
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_issue_invoice(uuid,text,uuid,boolean) TO authenticated;
 
 -- source: teaching-corrections.sql:2
+REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON public.session_roster_corrections FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: teaching-corrections.sql:3
+CREATE TRIGGER coaching_roster_history_immutable BEFORE UPDATE OR DELETE ON public.session_roster_corrections
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_immutable_guard();
+
+-- source: teaching-corrections.sql:5
+CREATE CONSTRAINT TRIGGER coaching_terms_roster_provenance AFTER INSERT ON public.session_financial_terms_snapshots
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_validate_terms_roster();
+
+-- source: teaching-corrections.sql:6
+CREATE CONSTRAINT TRIGGER coaching_removed_roster_provenance AFTER DELETE ON public.session_participants
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_validate_terms_roster();
+
+-- source: teaching-corrections.sql:7
+REVOKE ALL ON FUNCTION public.ccp_coaching_validate_terms_roster() FROM PUBLIC,anon,authenticated,service_role;
+
+-- source: teaching-corrections.sql:9
 REVOKE ALL ON FUNCTION public.ccp_coaching_correct_roster(uuid,uuid[],timestamptz,uuid,text,boolean)
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:3
+-- source: teaching-corrections.sql:10
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_correct_roster(uuid,uuid[],timestamptz,uuid,text,boolean)
  TO authenticated;
 
--- source: teaching-corrections.sql:5
+-- source: teaching-corrections.sql:12
 REVOKE ALL ON FUNCTION public.ccp_coaching_clear_attendance(uuid,uuid,timestamptz,timestamptz,uuid,boolean)
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:6
+-- source: teaching-corrections.sql:13
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_clear_attendance(uuid,uuid,timestamptz,timestamptz,uuid,boolean)
  TO authenticated;
 
--- source: teaching-corrections.sql:8
+-- source: teaching-corrections.sql:15
 REVOKE ALL ON FUNCTION public.ccp_coaching_capture_cancellation_snapshot()
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:9
+-- source: teaching-corrections.sql:16
 -- The final baseline replaces (does not retain alongside) the old
 -- ccp_capture_cancellation_policy_snapshot trigger.
 CREATE TRIGGER coaching_capture_cancellation_snapshot
  BEFORE INSERT OR UPDATE ON public.session_attendance
  FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_capture_cancellation_snapshot();
 
--- source: teaching-corrections.sql:11
+-- source: teaching-corrections.sql:18
 REVOKE ALL ON FUNCTION public.ccp_coaching_archived_student_recovery(
  uuid,uuid[],jsonb,text,text,timestamptz,public.coaching_default_resolution,integer,
  public.coaching_location,jsonb,jsonb,uuid,text,boolean,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:12
+-- source: teaching-corrections.sql:19
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_archived_student_recovery(
  uuid,uuid[],jsonb,text,text,timestamptz,public.coaching_default_resolution,integer,
  public.coaching_location,jsonb,jsonb,uuid,text,boolean,jsonb)
  TO authenticated;
 
--- source: teaching-corrections.sql:14
+-- source: teaching-corrections.sql:21
 REVOKE ALL ON FUNCTION public.ccp_coaching_daily_complete_with_material(
  uuid,uuid,uuid,timestamptz,text,jsonb,uuid,bigint,uuid[],date,uuid,boolean,bigint,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:15
+-- source: teaching-corrections.sql:22
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_daily_complete_with_material(
  uuid,uuid,uuid,timestamptz,text,jsonb,uuid,bigint,uuid[],date,uuid,boolean,bigint,jsonb)
  TO authenticated;
 
--- source: teaching-corrections.sql:17
+-- source: teaching-corrections.sql:24
 REVOKE ALL ON FUNCTION public.ccp_coaching_session_schedule_guard()
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:18
+-- source: teaching-corrections.sql:25
 CREATE TRIGGER coaching_session_schedule_guard
  BEFORE UPDATE OF starts_at,duration_minutes,local_timezone,planned_location,
   planned_location_source,planned_location_source_id,planned_location_source_revision,
@@ -23280,24 +23347,24 @@ CREATE TRIGGER coaching_session_schedule_guard
   rescheduled_from_date,slot_id,source_series_id,slot_occurrence_date
  ON public.teaching_sessions FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_session_schedule_guard();
 
--- source: teaching-corrections.sql:20
+-- source: teaching-corrections.sql:27
 REVOKE ALL ON FUNCTION public.ccp_coaching_reschedule_scheduled_session(
  uuid,timestamptz,timestamptz,timestamp,integer,public.coaching_location,
  public.coaching_default_resolution,integer,text,uuid,boolean)
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:21
+-- source: teaching-corrections.sql:28
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_reschedule_scheduled_session(
  uuid,timestamptz,timestamptz,timestamp,integer,public.coaching_location,
  public.coaching_default_resolution,integer,text,uuid,boolean)
  TO authenticated;
 
--- source: teaching-corrections.sql:23
+-- source: teaching-corrections.sql:30
 REVOKE ALL ON FUNCTION public.ccp_coaching_capture_completed_group(
  uuid,uuid[],timestamptz,text,public.coaching_location,integer,text,jsonb,jsonb,uuid,boolean)
  FROM PUBLIC,anon,authenticated,service_role;
 
--- source: teaching-corrections.sql:24
+-- source: teaching-corrections.sql:31
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_capture_completed_group(
  uuid,uuid[],timestamptz,text,public.coaching_location,integer,text,jsonb,jsonb,uuid,boolean)
  TO authenticated;

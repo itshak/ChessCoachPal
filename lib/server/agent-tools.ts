@@ -1704,7 +1704,7 @@ const catalogue = [
   },
   {
     name:"ccp_sessions_roster_correct",
-    description:"Confirm one revision-checked correction to a session's FROZEN historical roster, not group membership. Provide all desired owned student IDs, reason and idempotency key; removed attendance is audited. Removing linked chess evidence is blocked.",
+    description:"Confirm one revision-checked correction to a session's FROZEN historical roster, not group membership. Provide all desired owned student IDs, reason and idempotency key. Additions require verified original-date membership. Removed attendance and roster pins remain in immutable history; linked materials, used make-ups and posted financial decisions block unsafe changes. Added historical learners need separate terms review.",
     schema:rosterCorrectionSchema,
     scope:"coach:write",readOnly:false,
   },

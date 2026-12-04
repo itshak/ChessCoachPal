@@ -708,7 +708,7 @@
         "ccp_sessions_roster_correct",
         "ccp_sessions_roster_revisions_list"
       ],
-      "explanation": "Successor native command/read integration in construction; exact browser and delegated MCP acceptance evidence remains required before strict parity.",
+      "explanation": "Shared strict native roster correction schema, revision-consistent owner reads, explicit original-date membership and confirmed historical roster corrections. Immutable removed roster and attendance evidence and existing close-time financial terms survive correction and exact restore; fresh terms review is required for added historical learners, and posted financial, material and makeup evidence fences unsafe changes. New historical, future, replay and foreign-tenant acceptance cases require exact-head hosted evidence.",
       "evidenceTest": "e2e/parity-completed-roster-correction.spec.ts"
     },
     {

@@ -61,7 +61,10 @@ BEGIN
  SELECT * INTO snap FROM public.session_financial_terms_snapshots
  WHERE teacher_id=p_teacher AND session_id=s.id AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
  ORDER BY review_revision DESC LIMIT 1;
- IF NOT FOUND OR snap.version_id IS NULL OR snap.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s) THEN
+ IF NOT FOUND OR snap.version_id IS NULL OR snap.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s)
+ OR (p_student IS NOT NULL AND EXISTS(SELECT 1 FROM public.session_roster_corrections r
+  WHERE r.teacher_id=p_teacher AND r.session_id=p_session AND r.created_at>=snap.created_at
+  AND r.corrected_students ? p_student::text AND NOT r.previous_students ? p_student::text)) THEN
   RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514';
  END IF;
  SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=snap.version_id;
