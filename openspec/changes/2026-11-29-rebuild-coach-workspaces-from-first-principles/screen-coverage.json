@@ -1711,6 +1711,7 @@
             "ccp_coaching_commit_coverage",
             "ccp_coaching_preview_period",
             "ccp_coaching_post_period",
+        "ccp_coaching_reverse_period_liabilities",
             "ccp_coaching_record_revenue_evidence",
             "ccp_finance_payment_record",
             "ccp_finance_allocation_record",

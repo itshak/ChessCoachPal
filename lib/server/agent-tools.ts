@@ -646,7 +646,7 @@ const catalogue = [
   },
   {
     name:"ccp_billing_invoice_send_preview",
-    description:"Non-mutating invoice send preview for unsent drafts or never-sent paid invoices: PDF readiness, total, paid, outstanding balance and recipient summary. includeRecipients=true requires confirmed=true; never reveal portal tokens or Stripe URLs.",
+    description:"Non-mutating invoice send preview for unsent native drafts, including settled drafts: PDF readiness, total, paid, outstanding balance and recipient summary. includeRecipients=true requires confirmed=true; never reveal portal tokens or Stripe URLs.",
     schema:z.object({invoiceId:uuid,includeRecipients:z.boolean().default(false),
       confirmed:z.literal(true).optional()}).strict()
       .refine(a=>!a.includeRecipients||a.confirmed===true,"Email addresses require confirmation"),

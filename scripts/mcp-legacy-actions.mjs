@@ -1,4 +1,4 @@
-// The legacy /api/agent/v1 gateway contains 33 discriminated actions in one
+// The legacy /api/agent/v1 gateway contains explicitly reviewed discriminated actions in one
 // route family. A single MCP tool-name assertion for that route misses feature
 // drift. Review every action and its exact MCP counterpart, or a narrowly
 // approved secure browser-only teacher verification step.

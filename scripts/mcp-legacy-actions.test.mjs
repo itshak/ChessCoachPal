@@ -9,8 +9,19 @@ import {validateLegacyActionCoverage,legacyActionTools} from "./mcp-legacy-actio
 const gateway=readFileSync(new URL("../app/api/agent/v1/route.ts",import.meta.url),"utf8");
 const catalogue=readFileSync(new URL("../lib/server/agent-tools.ts",import.meta.url),"utf8");
 test("every current domain action has a registered MCP tool or reviewed teacher browser exception",()=>{
-  assert.equal(Object.keys(legacyActionTools).length,46);
+  assert.equal(Object.keys(legacyActionTools).length,44);
   assert.deepEqual(validateLegacyActionCoverage(gateway,catalogue),[]);
+});
+test("retired credit adjustment gateway commands have native reviewed replacements",()=>{
+  const native=readFileSync(new URL("../lib/server/coaching-successor-service.ts",import.meta.url),"utf8");
+  for(const old of ["credits.adjustmentPreview","credits.adjustmentCommit"]){
+    assert.ok(!(old in legacyActionTools));
+    assert.ok(!gateway.includes('z.literal("'+old+'")'));
+  }
+  for(const [operation,tool] of [["package.preview","ccp_coaching_credit_preview"],["package.adjust","ccp_coaching_adjust_package"]]){
+    assert.ok(native.includes('"'+operation+'":command("'+tool+'"'));
+    assert.ok(catalogue.includes('name:"'+tool+'"'));
+  }
 });
 test("a new website gateway action without MCP coverage cannot pass",()=>{
   const edited=gateway.replace(/action\s*:\s*z\.literal\("workplaces.list"\)/,
@@ -30,12 +41,12 @@ test("teacher approval cannot be turned into a non-browser business exception",(
 });
 
 
-test("all 46 gateway actions have real per-action website/delegated MCP E2E evidence",()=>{
+test("all 44 gateway actions have real per-action website/delegated MCP E2E evidence",()=>{
  const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
  const report=validateGatewayActionE2E(root);
- assert.equal(report.actions,46);
+ assert.equal(report.actions,44);
  assert.deepEqual(report.errors,[]);
- assert.equal(report.evidence.size,46);
+ assert.equal(report.evidence.size,44);
  for(const [action,paths] of report.evidence){
   assert.ok(paths.length>0,"Missing named behavioral evidence for "+action);
   assert.ok(paths.every(path=>path.startsWith("e2e/")&&path.includes("#PARITY:PARITY-")));

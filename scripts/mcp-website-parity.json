@@ -222,7 +222,7 @@
         "ccp_billing_generation_preview",
         "ccp_billing_generation_commit"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
@@ -278,7 +278,7 @@
       "existingTools": [
         "ccp_billing_invoice_pdf"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-invoice-pdf-pages.spec.ts"
     },
     {
@@ -323,7 +323,7 @@
         "ccp_billing_invoice_send_preview",
         "ccp_billing_invoice_send"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-invoice-send-race.spec.ts"
     },
     {
@@ -336,7 +336,7 @@
       "existingTools": [
         "ccp_billing_invoice_void"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
     },
     {
@@ -350,7 +350,7 @@
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. No acceptance claimed until hosted verification.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {
@@ -2272,7 +2272,7 @@
         "ccp_coaching_list_defaults",
         "ccp_coaching_preview_calendar"
       ],
-      "explanation": "55 native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Financial balances now support an explicit recorded-as-of cutoff, with cross-interface historical readback and foreign-owner rejection tests. Full acceptance remains incomplete.",
+      "explanation": "Native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Financial balances now support an explicit recorded-as-of cutoff, with cross-interface historical readback and foreign-owner rejection tests. Full acceptance remains incomplete.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {

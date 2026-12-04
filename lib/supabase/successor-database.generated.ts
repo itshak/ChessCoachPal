@@ -1289,14 +1289,14 @@ isOneToOne: false
                   ]
                 },"financial_obligations": {
                   Row: {
-                    "adjusts_obligation_id": string | null,"agreement_version_id": string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at": string,"currency": string,"currency_exponent": number,"group_id": string | null,"id": string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"period_end": string,"period_start": string,"session_id": string | null,"source_hash": string,"source_key": string,"source_package_id": string | null,"student_id": string | null,"teacher_id": string,"workplace_id": string
+                    "adjusts_obligation_id": string | null,"agreement_version_id": string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at": string,"currency": string,"currency_exponent": number,"group_id": string | null,"id": string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"liability_decision_id": string | null,"period_assessment_id": string | null,"period_end": string,"period_start": string,"session_id": string | null,"source_hash": string,"source_key": string,"source_package_id": string | null,"student_id": string | null,"teacher_id": string,"workplace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at"?: string,"currency": string,"currency_exponent"?: never,"group_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"period_end": string,"period_start": string,"session_id"?: string | null,"source_hash": string,"source_key": string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id": string,"workplace_id": string
+                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents": number,"approval_request_id": string,"billing_account_id": string,"calculation_snapshot": NonNullable<Json>,"created_at"?: string,"currency": string,"currency_exponent"?: never,"group_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["coaching_obligation_kind"],"liability_decision_id"?: string | null,"period_assessment_id"?: string | null,"period_end": string,"period_start": string,"session_id"?: string | null,"source_hash": string,"source_key": string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id": string,"workplace_id": string
                   }
                   Update: {
-                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents"?: number,"approval_request_id"?: string,"billing_account_id"?: string,"calculation_snapshot"?: NonNullable<Json>,"created_at"?: string,"currency"?: string,"currency_exponent"?: never,"group_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["coaching_obligation_kind"],"period_end"?: string,"period_start"?: string,"session_id"?: string | null,"source_hash"?: string,"source_key"?: string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id"?: string,"workplace_id"?: string
+                    "adjusts_obligation_id"?: string | null,"agreement_version_id"?: string | null,"amount_cents"?: number,"approval_request_id"?: string,"billing_account_id"?: string,"calculation_snapshot"?: NonNullable<Json>,"created_at"?: string,"currency"?: string,"currency_exponent"?: never,"group_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["coaching_obligation_kind"],"liability_decision_id"?: string | null,"period_assessment_id"?: string | null,"period_end"?: string,"period_start"?: string,"session_id"?: string | null,"source_hash"?: string,"source_key"?: string,"source_package_id"?: string | null,"student_id"?: string | null,"teacher_id"?: string,"workplace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1329,6 +1329,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "class_groups"
       referencedColumns: ["id","teacher_id","workplace_id"]
+    },{
+      foreignKeyName: "financial_obligations_liability_decision_fk"
+      columns: ["liability_decision_id","teacher_id","session_id","student_id"]
+isOneToOne: false
+      referencedRelation: "participant_financial_decisions"
+      referencedColumns: ["id","teacher_id","session_id","student_id"]
+    },{
+      foreignKeyName: "financial_obligations_period_assessment_id_teacher_id_fkey"
+      columns: ["period_assessment_id","teacher_id"]
+isOneToOne: false
+      referencedRelation: "period_liability_assessments"
+      referencedColumns: ["id","teacher_id"]
     },{
       foreignKeyName: "financial_obligations_session_id_student_id_teacher_id_fkey"
       columns: ["session_id","student_id","teacher_id"]
@@ -2145,6 +2157,44 @@ isOneToOne: false
       referencedColumns: ["id","teacher_id","billing_account_id","currency"]
     },{
       foreignKeyName: "payment_allocations_teacher_id_fkey"
+      columns: ["teacher_id"]
+isOneToOne: false
+      referencedRelation: "teachers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"period_liability_assessments": {
+                  Row: {
+                    "agreement_version_id": string,"amount_minor": number,"calculation_snapshot": NonNullable<Json>,"created_at": string,"currency": string,"group_id": string | null,"id": string,"period_end": string,"period_start": string,"request_id": string,"source_hash": string,"source_key": string,"student_id": string | null,"teacher_id": string,"workplace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agreement_version_id": string,"amount_minor": number,"calculation_snapshot": NonNullable<Json>,"created_at"?: string,"currency": string,"group_id"?: string | null,"id"?: string,"period_end": string,"period_start": string,"request_id": string,"source_hash": string,"source_key": string,"student_id"?: string | null,"teacher_id": string,"workplace_id": string
+                  }
+                  Update: {
+                    "agreement_version_id"?: string,"amount_minor"?: number,"calculation_snapshot"?: NonNullable<Json>,"created_at"?: string,"currency"?: string,"group_id"?: string | null,"id"?: string,"period_end"?: string,"period_start"?: string,"request_id"?: string,"source_hash"?: string,"source_key"?: string,"student_id"?: string | null,"teacher_id"?: string,"workplace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "period_liability_assessments_agreement_version_id_teacher__fkey"
+      columns: ["agreement_version_id","teacher_id","workplace_id","currency"]
+isOneToOne: false
+      referencedRelation: "compensation_agreement_versions"
+      referencedColumns: ["id","teacher_id","workplace_id","currency"]
+    },{
+      foreignKeyName: "period_liability_assessments_group_id_teacher_id_workplace_fkey"
+      columns: ["group_id","teacher_id","workplace_id"]
+isOneToOne: false
+      referencedRelation: "class_groups"
+      referencedColumns: ["id","teacher_id","workplace_id"]
+    },{
+      foreignKeyName: "period_liability_assessments_student_id_teacher_id_fkey"
+      columns: ["student_id","teacher_id"]
+isOneToOne: false
+      referencedRelation: "students"
+      referencedColumns: ["id","teacher_id"]
+    },{
+      foreignKeyName: "period_liability_assessments_teacher_id_fkey"
       columns: ["teacher_id"]
 isOneToOne: false
       referencedRelation: "teachers"
@@ -3667,17 +3717,26 @@ isOneToOne: false
 "ccp_coaching_calculate_coverage":
 { Args: { "p_allow_residual": boolean,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_requested_quantity"?: number,"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
                            },
+"ccp_coaching_calculate_coverage_liabilities":
+{ Args: { "p_allow_residual": boolean,"p_liability_portions": Json,"p_package": string,"p_package_portions": Json,"p_period_obligation": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
+                           },
 "ccp_coaching_calculate_fixed_period_slices":
 { Args: { "p_end": string,"p_group": string,"p_slices": Json,"p_start": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_calculate_occurrence":
 { Args: { "p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
                            },
+"ccp_coaching_calculate_occurrence_liabilities":
+{ Args: { "p_liability_portions": Json,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
+                           },
 "ccp_coaching_calculate_package_portions":
 { Args: { "p_allow_residual": boolean,"p_portions": Json,"p_selected_extras": (string)[],"p_session": string,"p_student": string,"p_teacher": string }; Returns: Json
                            },
 "ccp_coaching_calculate_period":
 { Args: { "p_end": string,"p_group": string,"p_slices"?: Json,"p_start": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: Json
+                           },
+"ccp_coaching_calculate_period_liabilities":
+{ Args: { "p_end": string,"p_group": string,"p_liability_portions": Json,"p_slices": Json,"p_start": string,"p_student": string,"p_teacher": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_capture_completed_group":
 { Args: { "p_attendance": Json,"p_confirmed": boolean,"p_duration": number,"p_lesson_note": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_observation_changes": Json,"p_request": string,"p_start": string,"p_student_ids": (string)[],"p_title": string,"p_workplace": string }; Returns: Json
@@ -3738,7 +3797,7 @@ isOneToOne: false
 { Args: { "p_payload": Json }; Returns: string
                            },
 "ccp_coaching_commit_coverage":
-{ Args: { "p_allow_residual": boolean,"p_confirmed": boolean,"p_expected_hash": string,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_request": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
+{ Args: { "p_allow_residual": boolean,"p_confirmed": boolean,"p_expected_hash": string,"p_liability_portions"?: Json,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_request": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_commit_lesson_observations":
 { Args: { "p_attendance": Json,"p_changes": Json,"p_confirmed": boolean,"p_expected_revision": string,"p_request": string,"p_session": string }; Returns: Json
@@ -3954,7 +4013,7 @@ isOneToOne: false
 { Args: { "p_obligation": string,"p_teacher": string }; Returns: number
                            },
 "ccp_coaching_obligation_read":
-{ Args: { "p_account"?: string,"p_currency": string,"p_from": string,"p_to": string,"p_workplace": string }; Returns: Json
+{ Args: { "p_account"?: string,"p_currency": string,"p_from": string,"p_recorded_as_of"?: string,"p_to": string,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_occurrence_move_review_internal":
 { Args: { "p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
@@ -3966,10 +4025,10 @@ isOneToOne: false
 { Args: { "p_secret": string }; Returns: Json
                            },
 "ccp_coaching_post_occurrence":
-{ Args: { "p_confirmed": boolean,"p_expected_hash": string,"p_request": string,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
+{ Args: { "p_confirmed": boolean,"p_expected_hash": string,"p_liability_portions"?: Json,"p_request": string,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_post_period":
-{ Args: { "p_confirmed": boolean,"p_end": string,"p_expected_hash": string,"p_group": string,"p_request": string,"p_slices"?: Json,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
+{ Args: { "p_confirmed": boolean,"p_end": string,"p_expected_hash": string,"p_group": string,"p_liability_portions"?: Json,"p_request": string,"p_slices"?: Json,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_preview_calendar":
 { Args: { "p_from": string,"p_student": string,"p_to": string,"p_workplace": string }; Returns: Json
@@ -3978,7 +4037,7 @@ isOneToOne: false
 { Args: { "p_duration_minutes": number,"p_duration_resolution": Database["public"]['Enums']["coaching_default_resolution"],"p_group": string,"p_location": Database["public"]['CompositeTypes']["coaching_location"],"p_on": string,"p_slot": string,"p_student": string,"p_workplace": string }; Returns: Json
                            },
 "ccp_coaching_preview_coverage":
-{ Args: { "p_allow_residual": boolean,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
+{ Args: { "p_allow_residual": boolean,"p_liability_portions"?: Json,"p_package": string,"p_package_portions"?: Json,"p_period_obligation": string,"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_preview_invoice":
 { Args: { "p_invoice": string }; Returns: Json
@@ -3987,13 +4046,13 @@ isOneToOne: false
 { Args: { "p_recipe": Json }; Returns: Json
                            },
 "ccp_coaching_preview_occurrence":
-{ Args: { "p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
+{ Args: { "p_liability_portions"?: Json,"p_role": Database["public"]['Enums']["coaching_agreement_role"],"p_selected_extras": (string)[],"p_session": string,"p_student": string }; Returns: Json
                            },
 "ccp_coaching_preview_occurrence_move":
 { Args: { "p_expected_updated_at": string,"p_original_occurrence_on": string,"p_reason": string,"p_revised_date": string,"p_revised_time": string,"p_slot_id": string }; Returns: Json
                            },
 "ccp_coaching_preview_period":
-{ Args: { "p_end": string,"p_group": string,"p_slices"?: Json,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
+{ Args: { "p_end": string,"p_group": string,"p_liability_portions"?: Json,"p_slices"?: Json,"p_start": string,"p_student": string,"p_version": string }; Returns: Json
                            },
 "ccp_coaching_preview_scoped_series":
 { Args: { "p_changes": Json,"p_cutoff": string,"p_expected_updated_at": string,"p_scope": string,"p_slot_id": string,"p_tail_id": string,"p_to": string }; Returns: Json
@@ -4045,8 +4104,14 @@ isOneToOne: false
 "ccp_coaching_reverse_participant_settlement":
 { Args: { "p_confirmed": boolean,"p_expected_decision": string,"p_reason": string,"p_request": string,"p_session": string,"p_student": string }; Returns: Json
                            },
+"ccp_coaching_reverse_period_liabilities":
+{ Args: { "p_assessment": string,"p_confirmed": boolean,"p_reason": string,"p_request": string }; Returns: Json
+                           },
 "ccp_coaching_review_invoice_delivery":
 { Args: { "p_include_recipient": boolean,"p_invoice": string }; Returns: Json
+                           },
+"ccp_coaching_review_liability_portions":
+{ Args: { "calc": Json,"p_due": number,"p_liability_portions": Json,"p_teacher": string }; Returns: Json
                            },
 "ccp_coaching_review_periods":
 { Args: { "p_account": string,"p_currency": string,"p_end": string,"p_limit": number,"p_offset": number,"p_start": string,"p_workplace": string }; Returns: Json
@@ -4104,6 +4169,9 @@ isOneToOne: false
                            },
 "ccp_coaching_validate_period":
 { Args: { "p_end": string,"p_start": string,"p_teacher": string,"p_version": string }; Returns: undefined
+                           },
+"ccp_coaching_validate_period_liabilities":
+{ Args: { "p_assessment": string,"p_teacher": string }; Returns: undefined
                            },
 "ccp_coaching_validate_schedule_scope":
 { Args: { "p_group": string,"p_on": string,"p_student": string,"p_teacher": string,"p_workplace": string }; Returns: undefined
@@ -4410,7 +4478,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "coaching_agreement_model": "coach_compensation"|"per_lesson"|"prepaid"|"monthly"|"term"|"waived"|"custom_fixed"|"unpaid","coaching_agreement_role": "coach_earning"|"participant_charge","coaching_component_eligibility": "all_qualifying"|"teacher_selected"|"after_period_minutes"|"after_period_sessions","coaching_component_kind": "hourly"|"per_session"|"per_student"|"fixed_period"|"fixed_course"|"revenue_share"|"travel_fee","coaching_component_role": "standalone"|"base"|"extra","coaching_context_source": "occurrence"|"series"|"group"|"student_workplace"|"student"|"workplace"|"unspecified","coaching_credit_duration_basis": "instructor_actual"|"participant_actual"|"contracted_duration","coaching_credit_rounding": "exact"|"round_up","coaching_credit_scope": "any"|"private"|"group","coaching_credit_unit": "lesson_count"|"group_seat"|"duration_block"|"monetary_minor_unit","coaching_default_resolution": "inherit"|"specified"|"unspecified","coaching_delivery_mode": "in_person"|"video"|"telephone"|"hybrid"|"other"|"unspecified","coaching_hourly_basis": "instructor_actual"|"participant_actual"|"contracted_duration","coaching_location_kind": "physical_venue"|"student_home"|"coach_home"|"online"|"telephone"|"other"|"unspecified","coaching_obligation_kind": "coach_earning"|"participant_charge"|"period_compensation"|"participant_period"|"package_purchase"|"adjustment","coaching_observation_origin": "unknown"|"teacher_observed"|"teacher_confirmed_planned"|"restored_unverified"|"contact_reported","coaching_participation_mode": "in_person"|"video"|"telephone"|"other"|"mixed"|"unknown","coaching_payer_mode": "assignment"|"coach_counterparty"|"exact"|"collective"|"none","coaching_payment_method": "cash"|"bank_transfer"|"card"|"wallet"|"other","coaching_period_cadence": "calendar_month"|"contract_period","coaching_revenue_basis": "allocated_native_receipts"|"verified_external_total","coaching_settlement_kind": "charge"|"prepaid"|"prepaid_residual"|"included_period"|"included_period_addon"|"waived"|"not_billable","rsvp_status": "pending"|"yes"|"no"|"maybe"
+            "coaching_agreement_model": "coach_compensation"|"per_lesson"|"prepaid"|"monthly"|"term"|"waived"|"custom_fixed"|"unpaid","coaching_agreement_role": "coach_earning"|"participant_charge","coaching_component_eligibility": "all_qualifying"|"teacher_selected"|"after_period_minutes"|"after_period_sessions","coaching_component_kind": "hourly"|"per_session"|"per_student"|"fixed_period"|"fixed_course"|"revenue_share"|"travel_fee","coaching_component_role": "standalone"|"base"|"extra","coaching_context_source": "occurrence"|"series"|"group"|"student_workplace"|"student"|"workplace"|"unspecified","coaching_credit_duration_basis": "instructor_actual"|"participant_actual"|"contracted_duration","coaching_credit_rounding": "exact"|"round_up","coaching_credit_scope": "any"|"private"|"group","coaching_credit_unit": "lesson_count"|"group_seat"|"duration_block"|"monetary_minor_unit","coaching_default_resolution": "inherit"|"specified"|"unspecified","coaching_delivery_mode": "in_person"|"video"|"telephone"|"hybrid"|"other"|"unspecified","coaching_hourly_basis": "instructor_actual"|"participant_actual"|"contracted_duration","coaching_location_kind": "physical_venue"|"student_home"|"coach_home"|"online"|"telephone"|"other"|"unspecified","coaching_obligation_kind": "coach_earning"|"participant_charge"|"period_compensation"|"participant_period"|"package_purchase"|"adjustment","coaching_observation_origin": "unknown"|"teacher_observed"|"teacher_confirmed_planned"|"restored_unverified"|"contact_reported","coaching_participation_mode": "in_person"|"video"|"telephone"|"other"|"mixed"|"unknown","coaching_payer_mode": "assignment"|"coach_counterparty"|"exact"|"collective"|"none","coaching_payment_method": "cash"|"bank_transfer"|"card"|"wallet"|"other","coaching_period_cadence": "calendar_month"|"contract_period","coaching_revenue_basis": "allocated_native_receipts"|"verified_external_total","coaching_settlement_kind": "charge"|"split_charge"|"prepaid"|"prepaid_residual"|"prepaid_split_residual"|"included_period"|"included_period_addon"|"included_period_split_addon"|"waived"|"not_billable","rsvp_status": "pending"|"yes"|"no"|"maybe"
           }
           CompositeTypes: {
             "coaching_context_candidate": {
@@ -4530,7 +4598,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "coaching_agreement_model": ["coach_compensation", "per_lesson", "prepaid", "monthly", "term", "waived", "custom_fixed", "unpaid"],"coaching_agreement_role": ["coach_earning", "participant_charge"],"coaching_component_eligibility": ["all_qualifying", "teacher_selected", "after_period_minutes", "after_period_sessions"],"coaching_component_kind": ["hourly", "per_session", "per_student", "fixed_period", "fixed_course", "revenue_share", "travel_fee"],"coaching_component_role": ["standalone", "base", "extra"],"coaching_context_source": ["occurrence", "series", "group", "student_workplace", "student", "workplace", "unspecified"],"coaching_credit_duration_basis": ["instructor_actual", "participant_actual", "contracted_duration"],"coaching_credit_rounding": ["exact", "round_up"],"coaching_credit_scope": ["any", "private", "group"],"coaching_credit_unit": ["lesson_count", "group_seat", "duration_block", "monetary_minor_unit"],"coaching_default_resolution": ["inherit", "specified", "unspecified"],"coaching_delivery_mode": ["in_person", "video", "telephone", "hybrid", "other", "unspecified"],"coaching_hourly_basis": ["instructor_actual", "participant_actual", "contracted_duration"],"coaching_location_kind": ["physical_venue", "student_home", "coach_home", "online", "telephone", "other", "unspecified"],"coaching_obligation_kind": ["coach_earning", "participant_charge", "period_compensation", "participant_period", "package_purchase", "adjustment"],"coaching_observation_origin": ["unknown", "teacher_observed", "teacher_confirmed_planned", "restored_unverified", "contact_reported"],"coaching_participation_mode": ["in_person", "video", "telephone", "other", "mixed", "unknown"],"coaching_payer_mode": ["assignment", "coach_counterparty", "exact", "collective", "none"],"coaching_payment_method": ["cash", "bank_transfer", "card", "wallet", "other"],"coaching_period_cadence": ["calendar_month", "contract_period"],"coaching_revenue_basis": ["allocated_native_receipts", "verified_external_total"],"coaching_settlement_kind": ["charge", "prepaid", "prepaid_residual", "included_period", "included_period_addon", "waived", "not_billable"],"rsvp_status": ["pending", "yes", "no", "maybe"]
+            "coaching_agreement_model": ["coach_compensation", "per_lesson", "prepaid", "monthly", "term", "waived", "custom_fixed", "unpaid"],"coaching_agreement_role": ["coach_earning", "participant_charge"],"coaching_component_eligibility": ["all_qualifying", "teacher_selected", "after_period_minutes", "after_period_sessions"],"coaching_component_kind": ["hourly", "per_session", "per_student", "fixed_period", "fixed_course", "revenue_share", "travel_fee"],"coaching_component_role": ["standalone", "base", "extra"],"coaching_context_source": ["occurrence", "series", "group", "student_workplace", "student", "workplace", "unspecified"],"coaching_credit_duration_basis": ["instructor_actual", "participant_actual", "contracted_duration"],"coaching_credit_rounding": ["exact", "round_up"],"coaching_credit_scope": ["any", "private", "group"],"coaching_credit_unit": ["lesson_count", "group_seat", "duration_block", "monetary_minor_unit"],"coaching_default_resolution": ["inherit", "specified", "unspecified"],"coaching_delivery_mode": ["in_person", "video", "telephone", "hybrid", "other", "unspecified"],"coaching_hourly_basis": ["instructor_actual", "participant_actual", "contracted_duration"],"coaching_location_kind": ["physical_venue", "student_home", "coach_home", "online", "telephone", "other", "unspecified"],"coaching_obligation_kind": ["coach_earning", "participant_charge", "period_compensation", "participant_period", "package_purchase", "adjustment"],"coaching_observation_origin": ["unknown", "teacher_observed", "teacher_confirmed_planned", "restored_unverified", "contact_reported"],"coaching_participation_mode": ["in_person", "video", "telephone", "other", "mixed", "unknown"],"coaching_payer_mode": ["assignment", "coach_counterparty", "exact", "collective", "none"],"coaching_payment_method": ["cash", "bank_transfer", "card", "wallet", "other"],"coaching_period_cadence": ["calendar_month", "contract_period"],"coaching_revenue_basis": ["allocated_native_receipts", "verified_external_total"],"coaching_settlement_kind": ["charge", "split_charge", "prepaid", "prepaid_residual", "prepaid_split_residual", "included_period", "included_period_addon", "included_period_split_addon", "waived", "not_billable"],"rsvp_status": ["pending", "yes", "no", "maybe"]
           }
         }
 } as const
