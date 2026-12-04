@@ -611,6 +611,51 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await otherPage.request.get(invoicePath+"/pdf")).status()).toBe(404);
   expect((await foreign("ccp_billing_invoice_pdf",{invoiceId,confirmed:true})).error?.code).toBe("NOT_FOUND");
   expect((await mailpitMessagesTo(request,sendRecipient)).length).toBe(1);
+  // A separate participant service carries one assessment and two liabilities.
+  // Use the native browser and delegated model commands, not privileged writes.
+  const splitPrimary=randomUUID(),splitSponsor=randomUUID();
+  expect((await admin.from("billing_accounts").insert([
+   {id:splitPrimary,teacher_id:teacher.id,display_name:"Synthetic primary payer",account_kind:"organization"},
+   {id:splitSponsor,teacher_id:teacher.id,display_name:"Synthetic sponsor payer",account_kind:"organization"}
+  ])).error).toBeNull();
+  const splitStart=new Date(Date.now()-86400000*3+7200000).toISOString();
+  const splitSession=await web("session.create",{...creation,startsAt:splitStart,title:"Synthetic split liability lesson",...key()});
+  const splitId=splitSession.session.id,splitDay=splitStart.slice(0,10);
+  await mcp("agreement.saveVersion",{...agreement,studentId,sessionId:splitId,role:"participant_charge",payerMode:"exact",
+   billingAccountId:splitPrimary,model:"per_lesson",from:splitDay,to:splitDay,note:"Reviewed split charge terms",
+   components:[{kind:"per_session",role:"standalone",eligibility:"all_qualifying",amountMinor:10000,extraAllQualifyingConfirmed:false}],...key()});
+  await web("lesson.observe",{sessionId:splitId,expectedUpdatedAt:splitSession.session.updated_at,changes:{status:"completed"},
+   attendance:[{studentId,expectedUpdatedAt:null,status:"present",note:"Reviewed split service attendance"}],...key()});
+  const splitInput={sessionId:splitId,studentId,role:"participant_charge",selectedExtras:[],liabilityPortions:[
+   {billingAccountId:splitPrimary,amountMinor:6000,reason:"Reviewed parent contribution"},
+   {billingAccountId:splitSponsor,amountMinor:4000,reason:"Reviewed sponsor contribution"}]};
+  const splitPreview=await mcp("occurrence.preview",splitInput);
+  expect(await web("occurrence.preview",splitInput)).toEqual(splitPreview);
+  expect(splitPreview.amountMinor).toBe(10000);
+  expect((await foreign(map["occurrence.preview"],splitInput)).error?.code).toBe("42501");
+  const splitApproval={...splitInput,expectedHash:splitPreview.previewHash,...key()};
+  const splitPosted=await web("occurrence.post",splitApproval,201,"/api/finance-ledger/obligations");
+  expect(splitPosted).toMatchObject({obligation:null,decision:{kind:"split_charge",service_amount_minor:10000},replayed:false});
+  expect(splitPosted.obligations).toHaveLength(2);
+  expect(await mcp("occurrence.post",splitApproval)).toEqual({...splitPosted,replayed:true});
+  const primary=splitPosted.obligations.find((o:{billing_account_id:string})=>o.billing_account_id===splitPrimary);
+  const sponsor=splitPosted.obligations.find((o:{billing_account_id:string})=>o.billing_account_id===splitSponsor);
+  expect(primary.amount_cents).toBe(6000);expect(sponsor.amount_cents).toBe(4000);
+  for(const debt of [primary,sponsor]){
+   const filters={workplaceId,from:splitDay,to:splitDay,currency:"USD",billingAccountId:debt.billing_account_id};
+   const balances=await web("finance.read",filters);
+   expect(await mcp("finance.read",filters)).toEqual(balances);
+   expect(balances.totals).toMatchObject({grossPostedMinor:debt.amount_cents,outstandingMinor:debt.amount_cents});
+   const doc=await web("invoice.createFromObligations",{billingAccountId:debt.billing_account_id,currency:"USD",periodStart:splitDay,periodEnd:splitDay,obligationIds:[debt.id],notes:"Reviewed payer share",...key()});
+   expect((await web("invoice.preview",{invoiceId:doc.invoiceId??doc.invoice?.id})).balance.net_due).toBe(debt.amount_cents);
+  }
+  const returnSplit={sessionId:splitId,studentId,expectedDecision:splitPosted.decision.id,reason:"Reviewed reversal of both liabilities",...key()};
+  const splitReversed=await mcp("settlement.reverse",returnSplit);
+  expect(splitReversed.liabilityReversalIds).toHaveLength(2);
+  expect(await web("settlement.reverse",returnSplit)).toEqual({...splitReversed,replayed:true});
+  for(const debt of [primary,sponsor]){
+   expect((await web("finance.read",{workplaceId,from:splitDay,to:splitDay,currency:"USD",billingAccountId:debt.billing_account_id})).totals.correctedPostedMinor).toBe(0);
+  }
   await readonlyContext.close();
  }finally{await otherContext.close();}
  // The disposable stack is destroyed after this test, including test users.

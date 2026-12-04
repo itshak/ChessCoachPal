@@ -32,6 +32,10 @@ BEGIN
   IF v_net IS NULL OR v_net<0 OR v_allocated<0 OR v_allocated>v_net THEN
    RAISE EXCEPTION 'FINANCIAL_OBLIGATION_BALANCE_INVALID' USING ERRCODE='23514';
   END IF;
+  IF TG_TABLE_NAME='financial_reversals' AND EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=NEW.teacher_id AND f.id=v_obligation AND f.liability_decision_id IS NOT NULL) THEN
+   PERFORM public.ccp_coaching_validate_participant_decisions(f.teacher_id,f.session_id,f.student_id)
+    FROM public.financial_obligations f WHERE f.teacher_id=NEW.teacher_id AND f.id=v_obligation;
+  END IF;
  END IF;
  RETURN NEW;
 END;
@@ -82,7 +86,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $obligation_source$
 DECLARE v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
  s public.teaching_sessions%ROWTYPE; original public.financial_obligations%ROWTYPE;
- v_day date; v_end date; v_closed date; v_key text; reviewed_period jsonb;
+ v_day date; v_end date; v_closed date; v_key text; reviewed_period jsonb; split_decision public.participant_financial_decisions%ROWTYPE; split_part jsonb;
 BEGIN
  IF TG_OP='INSERT' AND public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RETURN NEW; END IF;
  PERFORM public.ccp_coaching_lock_owner(NEW.teacher_id);
@@ -126,6 +130,15 @@ BEGIN
    IF v.agreement_role<>'coach_earning' OR v.payer_mode<>'coach_counterparty' OR NEW.billing_account_id<>v.billing_account_id THEN
     RAISE EXCEPTION 'COACH_COUNTERPARTY_MISMATCH' USING ERRCODE='23514';
    END IF;
+  ELSIF NEW.liability_decision_id IS NOT NULL THEN
+   SELECT * INTO split_decision FROM public.participant_financial_decisions WHERE teacher_id=NEW.teacher_id AND id=NEW.liability_decision_id;
+   SELECT x INTO split_part FROM jsonb_array_elements(split_decision.calculation_snapshot->'liabilityPortions') x WHERE x->>'billingAccountId'=NEW.billing_account_id::text;
+   IF split_decision.kind IS DISTINCT FROM 'split_charge' OR split_decision.agreement_version_id IS DISTINCT FROM NEW.agreement_version_id
+    OR v.agreement_role<>'participant_charge' OR v.model<>'per_lesson' OR split_part IS NULL
+    OR NEW.calculation_snapshot IS DISTINCT FROM split_decision.calculation_snapshot
+    OR NEW.source_hash IS DISTINCT FROM public.ccp_coaching_command_hash(split_decision.calculation_snapshot)
+    OR NEW.amount_cents IS DISTINCT FROM (split_part->>'amountMinor')::bigint THEN
+    RAISE EXCEPTION 'SPLIT_LIABILITY_ASSESSMENT_MISMATCH' USING ERRCODE='23514'; END IF;
   ELSE
    IF v.agreement_role<>'participant_charge' OR NEW.billing_account_id IS DISTINCT FROM
     (CASE WHEN NEW.session_id IS NULL THEN public.ccp_coaching_resolve_participant_payer(NEW.teacher_id,v.id,NEW.student_id,NEW.period_start)
@@ -158,7 +171,8 @@ BEGIN
       AND public.ccp_coaching_net_obligation(f.teacher_id,f.id)>0) THEN
     RAISE EXCEPTION 'DUPLICATE_PRIVATE_SERVICE_RECEIVABLE' USING ERRCODE='23514';
    END IF;
-   v_key:=CASE WHEN NEW.kind='coach_earning' THEN 'coach:'||s.id::text
+   v_key:=CASE WHEN NEW.liability_decision_id IS NOT NULL THEN 'participant-split:'||NEW.liability_decision_id||':'||NEW.billing_account_id
+       WHEN NEW.kind='coach_earning' THEN 'coach:'||s.id::text
        ELSE 'participant:'||s.id::text||':'||NEW.student_id::text END;
   ELSIF NEW.kind='period_compensation' THEN
    IF a.exact_session_id IS NOT NULL THEN RAISE EXCEPTION 'EXACT_TERMS_NOT_PERIODIC' USING ERRCODE='23514'; END IF;
@@ -188,7 +202,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
 DECLARE sp public.session_participants%ROWTYPE; d public.participant_financial_decisions%ROWTYPE;
  v public.compensation_agreement_versions%ROWTYPE; a public.compensation_agreements%ROWTYPE;
  s public.teaching_sessions%ROWTYPE; f public.financial_obligations%ROWTYPE; r public.credit_redemptions%ROWTYPE;
- v_reversed boolean; v_returned boolean; v_redemption_count bigint; v_sum bigint; v_unit text; v_currency text; v_rule jsonb; v_part jsonb; v_day date; v_closed date; v_active_count integer;
+ v_reversed boolean; v_returned boolean; split_count integer; split_total numeric; split_amount numeric; v_redemption_count bigint; v_sum bigint; v_unit text; v_currency text; v_rule jsonb; v_part jsonb; v_day date; v_closed date; v_active_count integer;
 BEGIN
  SELECT * INTO sp FROM public.session_participants WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
  IF NOT FOUND THEN RAISE EXCEPTION 'FROZEN_PARTICIPANT_REQUIRED' USING ERRCODE='23503'; END IF;
@@ -222,10 +236,41 @@ BEGIN
      ((d.kind='waived')<>(v.model='waived')) OR
      (d.kind IN ('prepaid','prepaid_residual') AND v.model<>'prepaid') OR
      (d.kind IN ('included_period','included_period_addon') AND v.model NOT IN ('monthly','term','custom_fixed')) OR
+     (d.kind='split_charge' AND v.model<>'per_lesson') OR
      (d.kind='not_billable' AND v.model NOT IN ('per_lesson','prepaid')) THEN
     RAISE EXCEPTION 'PARTICIPANT_DECISION_TERMS_MISMATCH' USING ERRCODE='23514';
    END IF;
   END IF;
+  SELECT count(*)::int,coalesce(sum(amount_cents),0) INTO split_count,split_total
+   FROM public.financial_obligations WHERE teacher_id=p_teacher AND liability_decision_id=d.id;
+  IF d.kind='split_charge' THEN
+   IF split_count NOT BETWEEN 2 AND 8 OR split_total IS DISTINCT FROM d.service_amount_minor::numeric
+    OR jsonb_typeof(d.calculation_snapshot->'liabilityPortions') IS DISTINCT FROM 'array'
+    OR jsonb_array_length(d.calculation_snapshot->'liabilityPortions')<>split_count
+    OR (d.calculation_snapshot->>'amountMinor')::bigint IS DISTINCT FROM d.service_amount_minor
+    OR d.calculation_snapshot->>'role' IS DISTINCT FROM 'participant_charge'
+    OR d.calculation_snapshot->>'sessionId' IS DISTINCT FROM p_session::text
+    OR d.calculation_snapshot->>'studentId' IS DISTINCT FROM p_student::text
+    OR d.calculation_snapshot->>'versionId' IS DISTINCT FROM d.agreement_version_id::text THEN
+    RAISE EXCEPTION 'SPLIT_LIABILITY_TOTAL_MISMATCH' USING ERRCODE='23514'; END IF;
+   FOR f IN SELECT * FROM public.financial_obligations WHERE teacher_id=p_teacher AND liability_decision_id=d.id LOOP
+    SELECT x INTO v_part FROM jsonb_array_elements(d.calculation_snapshot->'liabilityPortions') x WHERE x->>'billingAccountId'=f.billing_account_id::text;
+    IF NOT FOUND OR f.kind<>'participant_charge' OR f.agreement_version_id IS DISTINCT FROM d.agreement_version_id
+     OR f.currency IS DISTINCT FROM d.calculation_snapshot->>'currency' OR f.workplace_id::text IS DISTINCT FROM d.calculation_snapshot->>'workplaceId'
+     OR f.period_start::text IS DISTINCT FROM d.calculation_snapshot->>'serviceOn'
+     OR f.period_end<>f.period_start OR f.calculation_snapshot IS DISTINCT FROM d.calculation_snapshot
+     OR f.source_hash IS DISTINCT FROM public.ccp_coaching_command_hash(d.calculation_snapshot)
+     OR f.source_key IS DISTINCT FROM ('participant-split:'||d.id||':'||f.billing_account_id)
+     OR f.amount_cents IS DISTINCT FROM (v_part->>'amountMinor')::bigint
+     OR length(btrim(v_part->>'reason')) NOT BETWEEN 8 AND 1000 THEN
+     RAISE EXCEPTION 'SPLIT_LIABILITY_PORTION_MISMATCH' USING ERRCODE='23514'; END IF;
+    split_amount:=public.ccp_coaching_net_obligation(p_teacher,f.id);
+    IF split_amount IS DISTINCT FROM (CASE WHEN v_reversed THEN 0 ELSE f.amount_cents END)::numeric THEN
+     RAISE EXCEPTION 'SPLIT_LIABILITY_REVERSAL_MISMATCH' USING ERRCODE='23514'; END IF;
+   END LOOP;
+   IF NOT EXISTS(SELECT 1 FROM public.financial_obligations x WHERE x.teacher_id=p_teacher AND x.liability_decision_id=d.id AND x.billing_account_id::text=d.calculation_snapshot->>'accountId') THEN
+    RAISE EXCEPTION 'SPLIT_PRIMARY_PAYER_REQUIRED' USING ERRCODE='23514'; END IF;
+  ELSIF split_count<>0 THEN RAISE EXCEPTION 'UNEXPECTED_SPLIT_LIABILITIES' USING ERRCODE='23514'; END IF;
   IF d.obligation_id IS NOT NULL THEN
    SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=d.obligation_id;
    IF f.session_id IS DISTINCT FROM p_session OR f.student_id IS DISTINCT FROM p_student OR f.kind NOT IN ('participant_charge','adjustment') OR f.agreement_version_id IS DISTINCT FROM d.agreement_version_id OR
@@ -312,9 +357,10 @@ CREATE FUNCTION public.ccp_coaching_participant_obligation_validate()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $participant_obligation_validate$
 BEGIN
  IF NEW.kind='participant_charge' OR (NEW.kind='adjustment' AND NEW.session_id IS NOT NULL AND NEW.student_id IS NOT NULL) THEN
-  IF NOT EXISTS(SELECT 1 FROM public.participant_financial_decisions d WHERE d.teacher_id=NEW.teacher_id AND d.obligation_id=NEW.id) THEN
+  IF NOT EXISTS(SELECT 1 FROM public.participant_financial_decisions d WHERE d.teacher_id=NEW.teacher_id AND (d.obligation_id=NEW.id OR (d.id=NEW.liability_decision_id AND d.kind='split_charge'))) THEN
    RAISE EXCEPTION 'PARTICIPANT_CHARGE_DECISION_REQUIRED' USING ERRCODE='23514';
   END IF;
+  PERFORM public.ccp_coaching_validate_participant_decisions(NEW.teacher_id,NEW.session_id,NEW.student_id);
  END IF;
  RETURN NEW;
 END;

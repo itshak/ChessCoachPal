@@ -192,14 +192,54 @@ BEGIN
 END;
 $occurrence$;
 
+-- An explicit split is an assessment of one service, not another debt.
+-- The original pinned payer participates; additional same-owner payers
+-- are explicitly selected. Currency and service amount come from terms.
+CREATE FUNCTION public.ccp_coaching_calculate_occurrence_liabilities(
+ p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[],p_liability_portions jsonb
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $liabilities$
+DECLARE calc jsonb; x jsonb; payer uuid; qty bigint; total numeric:=0;
+ payers uuid[]:='{}'; portions jsonb:='[]'::jsonb; primary_payer uuid; a public.billing_accounts%ROWTYPE;
+BEGIN
+ calc:=public.ccp_coaching_calculate_occurrence(p_teacher,p_session,p_student,p_role,p_selected_extras);
+ IF p_liability_portions IS NULL OR p_liability_portions='null'::jsonb THEN RETURN calc; END IF;
+ IF p_role IS DISTINCT FROM 'participant_charge' OR p_student IS NULL OR calc->>'model'<>'per_lesson'
+  OR (calc->>'amountMinor')::bigint<=0 OR calc->>'accountId' IS NULL
+  OR jsonb_typeof(p_liability_portions) IS DISTINCT FROM 'array' THEN
+  RAISE EXCEPTION 'SPLIT_REQUIRES_PAYABLE_PER_LESSON_ASSESSMENT' USING ERRCODE='23514'; END IF;
+ IF jsonb_array_length(p_liability_portions) NOT BETWEEN 2 AND 8 THEN
+  RAISE EXCEPTION 'INVALID_LIABILITY_PORTIONS' USING ERRCODE='22023'; END IF;
+ primary_payer:=(calc->>'accountId')::uuid;
+ FOR x IN SELECT value FROM jsonb_array_elements(p_liability_portions) ORDER BY value->>'billingAccountId' LOOP
+  IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR (x-ARRAY['billingAccountId','amountMinor','reason'])<>'{}'::jsonb
+   OR jsonb_typeof(x->'billingAccountId') IS DISTINCT FROM 'string' OR jsonb_typeof(x->'amountMinor') IS DISTINCT FROM 'number'
+   OR jsonb_typeof(x->'reason') IS DISTINCT FROM 'string' OR length(btrim(x->>'reason')) NOT BETWEEN 8 AND 1000
+   OR (x->>'amountMinor')::numeric<>trunc((x->>'amountMinor')::numeric) THEN
+   RAISE EXCEPTION 'INVALID_LIABILITY_PORTION' USING ERRCODE='22023'; END IF;
+  payer:=(x->>'billingAccountId')::uuid;qty:=(x->>'amountMinor')::bigint;
+  IF payer=ANY(payers) OR qty NOT BETWEEN 1 AND 1000000000 THEN
+   RAISE EXCEPTION 'INVALID_LIABILITY_PORTION' USING ERRCODE='22023'; END IF;
+  SELECT * INTO a FROM public.billing_accounts WHERE teacher_id=p_teacher AND id=payer AND status='active';
+  IF NOT FOUND THEN RAISE EXCEPTION 'BILLING_ACCOUNT_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+  payers:=array_append(payers,payer);total:=total+qty;
+  portions:=portions||jsonb_build_array(jsonb_build_object('billingAccountId',payer,'amountMinor',qty,'reason',btrim(x->>'reason')));
+ END LOOP;
+ IF NOT primary_payer=ANY(payers) OR total IS DISTINCT FROM (calc->>'amountMinor')::numeric THEN
+  RAISE EXCEPTION 'LIABILITY_PORTIONS_MUST_RECONCILE_ASSESSMENT' USING ERRCODE='23514'; END IF;
+ RETURN calc||jsonb_build_object('liabilityPortions',portions,'selectedExtras',to_jsonb(p_selected_extras));
+END;
+$liabilities$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_occurrence_liabilities(uuid,uuid,uuid,public.coaching_agreement_role,uuid[],jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE FUNCTION public.ccp_coaching_preview_occurrence(
- p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[]
+ p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[],p_liability_portions jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $preview$
 DECLARE t uuid:=auth.uid(); result jsonb;
 BEGIN
  IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
- result:=public.ccp_coaching_calculate_occurrence(t,p_session,p_student,p_role,p_selected_extras);
+ result:=public.ccp_coaching_calculate_occurrence_liabilities(t,p_session,p_student,p_role,p_selected_extras,p_liability_portions);
  RETURN result||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(result));
 END;
 $preview$;
@@ -208,20 +248,21 @@ $preview$;
 -- (including a different attendance revision or terms snapshot) is rejected.
 CREATE FUNCTION public.ccp_coaching_post_occurrence(
  p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[],
- p_expected_hash text,p_request uuid,p_confirmed boolean
+ p_expected_hash text,p_request uuid,p_confirmed boolean,p_liability_portions jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $post_occurrence$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; calculation jsonb; f public.financial_obligations%ROWTYPE;
  d public.participant_financial_decisions%ROWTYPE; account_id uuid; amount bigint; version_id uuid; service_day date;
  origin public.financial_obligations%ROWTYPE; key text; kind public.coaching_obligation_kind; replaced_id uuid;
+ portion jsonb; obligations jsonb:='[]'::jsonb;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' THEN
   RAISE EXCEPTION 'FINANCIAL_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'student',p_student,'role',p_role,
-   'extras',p_selected_extras,'preview',p_expected_hash));
+   'extras',p_selected_extras,'preview',p_expected_hash,'liabilityPortions',p_liability_portions));
  prior:=public.ccp_coaching_begin_command('coaching.occurrence.post',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- calculation:=public.ccp_coaching_calculate_occurrence(t,p_session,p_student,p_role,p_selected_extras);
+ calculation:=public.ccp_coaching_calculate_occurrence_liabilities(t,p_session,p_student,p_role,p_selected_extras,p_liability_portions);
  IF public.ccp_coaching_command_hash(calculation)<>p_expected_hash THEN RAISE EXCEPTION 'STALE_FINANCIAL_PREVIEW' USING ERRCODE='23514'; END IF;
  IF p_role='participant_charge' AND calculation->>'model' NOT IN ('per_lesson','waived')
   AND NOT (calculation->>'model'='prepaid' AND (calculation->>'billable')::boolean IS FALSE) THEN
@@ -230,6 +271,26 @@ BEGIN
   RAISE EXCEPTION 'PARTICIPANT_ALREADY_SETTLED' USING ERRCODE='23514'; END IF;
  amount:=(calculation->>'amountMinor')::bigint;account_id:=(calculation->>'accountId')::uuid;
  version_id:=(calculation->>'versionId')::uuid;service_day:=(calculation->>'serviceOn')::date;
+ IF jsonb_typeof(calculation->'liabilityPortions')='array' THEN
+  IF EXISTS(SELECT 1 FROM public.financial_obligations old WHERE old.teacher_id=t AND old.session_id=p_session
+   AND old.student_id=p_student AND public.ccp_coaching_net_obligation(t,old.id)>0) THEN
+   RAISE EXCEPTION 'OCCURRENCE_ALREADY_POSTED' USING ERRCODE='23514'; END IF;
+  INSERT INTO public.participant_financial_decisions(teacher_id,session_id,student_id,agreement_version_id,kind,service_amount_minor,
+    request_id,request_hash,calculation_snapshot)
+  VALUES(t,p_session,p_student,version_id,'split_charge',amount,p_request,h,calculation) RETURNING * INTO d;
+  FOR portion IN SELECT value FROM jsonb_array_elements(calculation->'liabilityPortions') LOOP
+   account_id:=(portion->>'billingAccountId')::uuid;
+   INSERT INTO public.financial_obligations(teacher_id,workplace_id,billing_account_id,agreement_version_id,session_id,
+    student_id,liability_decision_id,period_start,period_end,kind,amount_cents,currency,source_key,source_hash,calculation_snapshot,approval_request_id)
+   VALUES(t,(calculation->>'workplaceId')::uuid,account_id,version_id,p_session,p_student,d.id,service_day,service_day,'participant_charge',
+    (portion->>'amountMinor')::bigint,calculation->>'currency','participant-split:'||d.id||':'||account_id,p_expected_hash,calculation,gen_random_uuid())
+   RETURNING * INTO f;
+   obligations:=obligations||jsonb_build_array(to_jsonb(f));
+  END LOOP;
+  UPDATE public.session_participants SET current_financial_decision_id=d.id WHERE teacher_id=t AND session_id=p_session AND student_id=p_student;
+  RETURN public.ccp_coaching_finish_command('coaching.occurrence.post',p_request,h,jsonb_build_object('calculation',calculation,
+   'obligation',NULL,'obligations',obligations,'decision',to_jsonb(d)));
+ END IF;
  IF amount>0 THEN
   IF account_id IS NULL THEN RAISE EXCEPTION 'EXPLICIT_PAYER_REQUIRED' USING ERRCODE='23514'; END IF;
   kind:=CASE WHEN p_role='coach_earning' THEN 'coach_earning'::public.coaching_obligation_kind ELSE 'participant_charge'::public.coaching_obligation_kind END;
@@ -267,10 +328,10 @@ $post_occurrence$;
 
 REVOKE ALL ON FUNCTION public.ccp_coaching_billable_attendance(public.compensation_agreement_versions,public.session_attendance,public.teaching_sessions) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_occurrence(uuid,uuid,uuid,public.coaching_agreement_role,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[]) TO authenticated;
-REVOKE ALL ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_post_occurrence(uuid,uuid,public.coaching_agreement_role,uuid[],text,uuid,boolean,jsonb) TO authenticated;
 
 CREATE FUNCTION public.ccp_coaching_threshold_history_fenced(p_session public.teaching_sessions)
 RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $threshold_fence$

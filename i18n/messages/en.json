@@ -3802,6 +3802,11 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "splitPayers": "Split payer liabilities",
+    "enableSplit": "Explicitly divide this participant charge",
+    "splitPayersHelp": "Enter 2–8 distinct payers including the original payer, exact minor-unit amounts and reasons. Portions must sum to the reviewed lesson charge. Invoice the posted portions separately.",
+    "removeLiabilityPortion": "Remove payer portion",
+    "addLiabilityPortion": "Add payer portion",
     "recordedAsOf": "Recorded as of (optional, local time)",
     "recordedAsOfHelp": "Includes facts recorded by this time. Leave blank for current balances. This is not a cash-flow report by economic date.",
     "historicalBalance": "Recorded balances as of {date}",

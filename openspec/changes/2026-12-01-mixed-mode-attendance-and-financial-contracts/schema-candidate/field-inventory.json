@@ -2,7 +2,7 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "6c8669bab09252a6a10bcaa00753587e47d9e653e0dbc690c58bae202b2a6a70",
+  "draft_sha256": "f05a58c0905f6e561ab4eb3e9bb44690a57ea2431e5ec9312439a43dd473c1e8",
   "table_counts": {
     "add": 20,
     "drop": 1,
@@ -10,7 +10,7 @@
     "replace": 27
   },
   "field_counts": {
-    "add": 358,
+    "add": 359,
     "drop": 55,
     "keep": 1028,
     "replace": 57
@@ -10004,6 +10004,17 @@
             "altered_not_null": false
           }
         },
+        "liability_decision_id": {
+          "action": "add",
+          "before": null,
+          "after": {
+            "type": "uuid",
+            "original_declaration": "liability_decision_id uuid",
+            "column_constraints": [],
+            "explicit_not_null": false,
+            "altered_not_null": false
+          }
+        },
         "period_end": {
           "action": "keep",
           "before": {
@@ -10202,6 +10213,7 @@
         "financial_obligations_teacher_id_approval_request_id_key": "UNIQUE (teacher_id, approval_request_id)",
         "unnamed:c852c0adfa857828b094519ca0ea7abf3fd7d5037cd25d4387e6335647efe8ba": "CHECK (period_end >= period_start)",
         "unnamed:bfdce1aac88207c2e52e00e32bea2ecc2f8aa6ead9b06601621005bc51dbc964": "CHECK ((kind = 'package_purchase') = (source_package_id IS NOT NULL))",
+        "unnamed:2c439805378ad23b0407bd0dc24ea5bdcd9b98ce0f9dd06281bb648b3a5d01d5": "CHECK (liability_decision_id IS NULL OR kind = 'participant_charge')",
         "unnamed:7a29e35e4fcc3e911a788cdfa4fc51729c31875a224360f693e8b5157b909930": "CHECK ((kind = 'coach_earning' AND session_id IS NOT NULL AND student_id IS NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'participant_charge' AND session_id IS NOT NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'period_compensation' AND session_id IS NULL AND student_id IS NULL AND agreement_version_id IS NOT NULL AND adjusts_obligation_id IS NULL) OR (kind = 'participant_period' AND session_id IS NULL AND num_nonnulls(student_id, group_id) = 1 AND agreement_version_id IS NOT NULL AND adjusts_obligation_id IS NULL) OR (kind = 'package_purchase' AND session_id IS NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NULL AND period_start = period_end AND adjusts_obligation_id IS NULL) OR (kind = 'adjustment' AND adjusts_obligation_id IS NOT NULL AND adjusts_obligation_id <> id))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:4d1200f586bd1fffef2282998d9fe11353aa66259f60a92971ea18d4325ece91": "FOREIGN KEY (workplace_id, teacher_id) REFERENCES public.workplaces (id, teacher_id) ON DELETE RESTRICT",
@@ -10212,6 +10224,7 @@
         "unnamed:942f7d2f797a5dcbb3727cdae92c9f13a0c8af8dfc0bd70571af457671c892d8": "FOREIGN KEY (group_id, teacher_id, workplace_id) REFERENCES public.class_groups (id, teacher_id, workplace_id) ON DELETE RESTRICT",
         "unnamed:31d6332d1d39752fcecec23ca2f867e858b37f055acd31c5d3361ca9e8f6d68d": "FOREIGN KEY (session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE RESTRICT",
         "unnamed:9e72ecd6d78b80da1ab2a6f331487be314e9eee2da17b09fd59a7f49796aa94f": "FOREIGN KEY (adjusts_obligation_id, teacher_id, billing_account_id, currency) REFERENCES public.financial_obligations (id, teacher_id, billing_account_id, currency) ON DELETE RESTRICT",
+        "financial_obligations_liability_decision_fk": "CONSTRAINT financial_obligations_liability_decision_fk FOREIGN KEY (liability_decision_id, teacher_id, session_id, student_id) REFERENCES public.participant_financial_decisions (id, teacher_id, session_id, student_id) DEFERRABLE INITIALLY DEFERRED",
         "financial_obligation_exact_package_fk": "CONSTRAINT financial_obligation_exact_package_fk FOREIGN KEY (source_package_id, teacher_id) REFERENCES public.credit_packages (id, teacher_id) DEFERRABLE INITIALLY DEFERRED"
       },
       "row_security_before": true,
@@ -16460,7 +16473,7 @@
         "participant_financial_decisions_id_teacher_id_session_id_student_id_key": "UNIQUE (id, teacher_id, session_id, student_id)",
         "participant_financial_decisions_teacher_id_request_id_key": "UNIQUE (teacher_id, request_id)",
         "participant_financial_decisions_obligation_id_key": "UNIQUE (obligation_id)",
-        "unnamed:66efa198ae2d94ebd12252adffbbbe80ea5cc9db4de683bec9f0a3a0b3552f04": "CHECK ((kind IN ('charge', 'prepaid_residual') AND obligation_id IS NOT NULL AND included_period_obligation_id IS NULL) OR (kind = 'included_period' AND obligation_id IS NULL AND included_period_obligation_id IS NOT NULL) OR (kind = 'included_period_addon' AND num_nonnulls(obligation_id, included_period_obligation_id) = 2 AND service_amount_minor IS NOT NULL) OR (kind IN ('prepaid', 'waived', 'not_billable') AND num_nonnulls(obligation_id, included_period_obligation_id) = 0))",
+        "unnamed:724e55cef2f77482bcf19d7ffde9604cc8cb853b4b268e4ba1c7fd5da7735370": "CHECK ((kind IN ('charge', 'prepaid_residual') AND obligation_id IS NOT NULL AND included_period_obligation_id IS NULL) OR (kind = 'split_charge' AND service_amount_minor IS NOT NULL AND num_nonnulls(obligation_id, included_period_obligation_id) = 0) OR (kind = 'included_period' AND obligation_id IS NULL AND included_period_obligation_id IS NOT NULL) OR (kind = 'included_period_addon' AND num_nonnulls(obligation_id, included_period_obligation_id) = 2 AND service_amount_minor IS NOT NULL) OR (kind IN ('prepaid', 'waived', 'not_billable') AND num_nonnulls(obligation_id, included_period_obligation_id) = 0))",
         "unnamed:74f8556ea6b2b67a84f4523768f6dd9178e2d364c0b2c519108d64523f60376c": "FOREIGN KEY (teacher_id) REFERENCES public.teachers (id) ON DELETE CASCADE",
         "unnamed:31d6332d1d39752fcecec23ca2f867e858b37f055acd31c5d3361ca9e8f6d68d": "FOREIGN KEY (session_id, student_id, teacher_id) REFERENCES public.session_participants (session_id, student_id, teacher_id) ON DELETE RESTRICT",
         "unnamed:b764367c819de5e17fcde1efbb8ed400cbdf0412a4b15a6a4d035a058e04974e": "FOREIGN KEY (agreement_version_id, teacher_id) REFERENCES public.compensation_agreement_versions (id, teacher_id) ON DELETE RESTRICT",

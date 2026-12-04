@@ -157,7 +157,7 @@ BEGIN
   IF f.kind='package_purchase' THEN RAISE EXCEPTION 'PACKAGE_FUNDING_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
   IF EXISTS(SELECT 1 FROM public.participant_financial_decisions d
      JOIN public.session_participants sp ON sp.teacher_id=d.teacher_id AND sp.current_financial_decision_id=d.id
-     WHERE d.teacher_id=t AND (d.obligation_id=f.id OR d.included_period_obligation_id=f.id)) THEN
+     WHERE d.teacher_id=t AND (d.obligation_id=f.id OR d.included_period_obligation_id=f.id OR d.id=f.liability_decision_id)) THEN
    RAISE EXCEPTION 'PARTICIPANT_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514';
   END IF;
  ELSE

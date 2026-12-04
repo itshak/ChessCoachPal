@@ -75,6 +75,17 @@ describe("successor shared RPC contracts",()=>{
   await expect(coachingSuccessorCall(db,"finance.read",{...scope,recordedAsOf:"2026-11-15"})).rejects.toMatchObject({code:"INVALID_INPUT"});
   expect(rpc).toHaveBeenCalledTimes(2);
  });
+ it("binds exact reviewed liability portions to preview and posting",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{amountMinor:10000},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const input={sessionId:id,studentId:other,role:"participant_charge",selectedExtras:[],liabilityPortions:[{billingAccountId:id,amountMinor:6000,reason:"Reviewed parent contribution"},{billingAccountId:other,amountMinor:4000,reason:"Reviewed sponsor contribution"}]};
+  await coachingSuccessorCall(db,"occurrence.preview",input);
+  expect(rpc).toHaveBeenCalledWith("ccp_coaching_preview_occurrence",{p_session:id,p_student:other,p_role:"participant_charge",p_selected_extras:[],p_liability_portions:input.liabilityPortions});
+  await coachingSuccessorCall(db,"occurrence.post",{...input,expectedHash:"a".repeat(64),idempotencyKey:request,confirmed:true});
+  expect(rpc).toHaveBeenLastCalledWith("ccp_coaching_post_occurrence",{p_session:id,p_student:other,p_role:"participant_charge",p_selected_extras:[],p_liability_portions:input.liabilityPortions,p_expected_hash:"a".repeat(64),p_request:request,p_confirmed:true});
+  await expect(coachingSuccessorCall(db,"occurrence.preview",{...input,liabilityPortions:[input.liabilityPortions[0],input.liabilityPortions[0]]})).rejects.toMatchObject({code:"INVALID_INPUT"});
+  expect(rpc).toHaveBeenCalledTimes(2);
+ });
  it("rejects arbitrary operations and redacts unexpected database failures",async()=>{
   expect(isSuccessorOperation("__proto__")).toBe(false);
   expect(isSuccessorOperation("ccp_coaching_claim_invoice_delivery")).toBe(false);

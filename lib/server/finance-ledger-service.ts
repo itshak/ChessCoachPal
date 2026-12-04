@@ -91,7 +91,7 @@ export async function financialReverse(db:SupabaseClient,_teacherId:string,input
 export async function financeLedgerList(db:SupabaseClient,teacherId:string){
  const [obligations,payments,allocations,reversals,versions,sessions,students,groups,workplaces]=await Promise.all([
   db.from("financial_obligations")
-   .select("id,workplace_id,billing_account_id,agreement_version_id,session_id,student_id,period_start,period_end,kind,amount_cents,currency,created_at")
+   .select("id,workplace_id,billing_account_id,agreement_version_id,session_id,student_id,period_start,period_end,kind,amount_cents,currency,liability_decision_id,created_at")
    .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
   db.from("received_payments")
    .select("id,billing_account_id,currency,amount_cents,received_at,method,method_label,provenance,external_reference,created_at")

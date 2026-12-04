@@ -492,6 +492,7 @@ CREATE TABLE public.financial_obligations (
  group_id uuid,
  adjusts_obligation_id uuid,
  source_package_id uuid,
+ liability_decision_id uuid,
  period_start date NOT NULL,
  period_end date NOT NULL,
  kind public.coaching_obligation_kind NOT NULL,
@@ -520,6 +521,7 @@ CREATE TABLE public.financial_obligations (
   REFERENCES public.financial_obligations(id,teacher_id,billing_account_id,currency) ON DELETE RESTRICT,
  CHECK(period_end>=period_start),
  CHECK((kind='package_purchase')=(source_package_id IS NOT NULL)),
+ CHECK(liability_decision_id IS NULL OR kind='participant_charge'),
  CHECK(
   (kind='coach_earning' AND session_id IS NOT NULL AND student_id IS NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start=period_end AND adjusts_obligation_id IS NULL)
   OR (kind='participant_charge' AND session_id IS NOT NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start=period_end AND adjusts_obligation_id IS NULL)
@@ -531,7 +533,8 @@ CREATE TABLE public.financial_obligations (
 );
 CREATE UNIQUE INDEX financial_obligations_one_package_purchase ON public.financial_obligations(teacher_id,source_package_id) WHERE source_package_id IS NOT NULL;
 CREATE UNIQUE INDEX financial_obligations_one_coach_occurrence ON public.financial_obligations(teacher_id,session_id) WHERE kind='coach_earning';
-CREATE UNIQUE INDEX financial_obligations_one_participant_occurrence ON public.financial_obligations(teacher_id,session_id,student_id) WHERE kind='participant_charge';
+CREATE UNIQUE INDEX financial_obligations_one_participant_occurrence ON public.financial_obligations(teacher_id,session_id,student_id) WHERE kind='participant_charge' AND liability_decision_id IS NULL;
+CREATE UNIQUE INDEX financial_obligations_one_split_portion ON public.financial_obligations(teacher_id,liability_decision_id,billing_account_id) WHERE liability_decision_id IS NOT NULL;
 CREATE UNIQUE INDEX financial_obligations_one_coach_period ON public.financial_obligations(teacher_id,agreement_version_id,period_start,period_end) WHERE kind='period_compensation';
 CREATE UNIQUE INDEX financial_obligations_one_participant_period ON public.financial_obligations(teacher_id,agreement_version_id,coalesce(student_id,group_id),period_start,period_end) WHERE kind='participant_period';
 CREATE INDEX financial_obligations_owner_account_idx ON public.financial_obligations(teacher_id,billing_account_id,currency,created_at);
@@ -696,7 +699,7 @@ CREATE INDEX invoice_items_owner_document_idx ON public.invoice_items(teacher_id
 
 -- Independent participant financial decision, with one current pointer on
 -- the frozen roster. An unreviewed lesson has a null pointer, not a debt.
-CREATE TYPE public.coaching_settlement_kind AS ENUM ('charge','prepaid','prepaid_residual','included_period','included_period_addon','waived','not_billable');
+CREATE TYPE public.coaching_settlement_kind AS ENUM ('charge','split_charge','prepaid','prepaid_residual','included_period','included_period_addon','waived','not_billable');
 CREATE TABLE public.participant_financial_decisions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
@@ -720,10 +723,14 @@ CREATE TABLE public.participant_financial_decisions (
  FOREIGN KEY(obligation_id,teacher_id) REFERENCES public.financial_obligations(id,teacher_id) ON DELETE RESTRICT,
  FOREIGN KEY(included_period_obligation_id,teacher_id) REFERENCES public.financial_obligations(id,teacher_id) ON DELETE RESTRICT,
  CHECK((kind IN ('charge','prepaid_residual') AND obligation_id IS NOT NULL AND included_period_obligation_id IS NULL)
+   OR (kind='split_charge' AND service_amount_minor IS NOT NULL AND num_nonnulls(obligation_id,included_period_obligation_id)=0)
    OR (kind='included_period' AND obligation_id IS NULL AND included_period_obligation_id IS NOT NULL)
    OR (kind='included_period_addon' AND num_nonnulls(obligation_id,included_period_obligation_id)=2 AND service_amount_minor IS NOT NULL)
    OR (kind IN ('prepaid','waived','not_billable') AND num_nonnulls(obligation_id,included_period_obligation_id)=0))
 );
+ALTER TABLE public.financial_obligations ADD CONSTRAINT financial_obligations_liability_decision_fk
+ FOREIGN KEY(liability_decision_id,teacher_id,session_id,student_id) REFERENCES public.participant_financial_decisions(id,teacher_id,session_id,student_id)
+ DEFERRABLE INITIALLY DEFERRED;
 CREATE INDEX participant_financial_decisions_owner_roster_idx ON public.participant_financial_decisions(teacher_id,session_id,student_id,created_at);
 ALTER TABLE public.session_participants ADD CONSTRAINT session_participants_current_financial_decision_fk
  FOREIGN KEY(current_financial_decision_id,teacher_id,session_id,student_id)

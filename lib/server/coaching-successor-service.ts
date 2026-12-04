@@ -31,6 +31,10 @@ const location=coachingLocationSchema;
 const durationResolution=z.enum(["inherit","specified","unspecified"]);
 const duration=z.number().int().min(15).max(480).nullable();
 const defaults={location:location.nullable(),durationResolution,durationMinutes:duration};
+const liabilityPortions=z.array(z.object({billingAccountId:id,amountMinor:positive,reason}).strict()).min(2).max(8)
+ .refine(v=>new Set(v.map(x=>x.billingAccountId)).size===v.length,"Duplicate liability payers").nullable();
+// A draft recipe remains single-account. Post split assessments explicitly,
+// then select each posted liability in the respective payer's invoice.
 const occurrence={sessionId:id,studentId:nullableId,role,selectedExtras:ids};
 const packagePortions=z.array(z.object({packageId:id,quantity:positive}).strict()).min(2).max(8)
  .refine(v=>new Set(v.map(x=>x.packageId)).size===v.length,"Duplicate package portions").nullable();
@@ -105,7 +109,7 @@ const who={workplaceId:f("p_workplace",id),studentId:f("p_student",nullableId),g
 const sess={sessionId:f("p_session",id)};
 const oneStudent={studentId:f("p_student",id)};
 const updated={expectedUpdatedAt:f("p_expected_revision",instant)};
-const occurred={...sess,studentId:f("p_student",nullableId),role:f("p_role",role),selectedExtras:f("p_selected_extras",ids)};
+const occurred={...sess,studentId:f("p_student",nullableId),role:f("p_role",role),selectedExtras:f("p_selected_extras",ids),liabilityPortions:f("p_liability_portions",liabilityPortions.default(null))};
 const cover={...sess,...oneStudent,packageId:f("p_package",nullableId),periodObligationId:f("p_period_obligation",nullableId),selectedExtras:f("p_selected_extras",ids),allowResidual:f("p_allow_residual",z.boolean()),packagePortions:f("p_package_portions",packagePortions.default(null))};
 const range={periodStart:f("p_start",day),periodEnd:f("p_end",day)};
 const termPeriod={versionId:f("p_version",id),studentId:f("p_student",nullableId),groupId:f("p_group",nullableId),...range,slices:f("p_slices",periodSlices.default(null))};

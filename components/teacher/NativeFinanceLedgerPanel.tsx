@@ -5,7 +5,7 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {formatMoney} from "@/lib/billing";
-type Obligation={id:string;kind:string;amount_cents:number;currency:string;agreement_version_id:string|null;period_start:string};
+type Obligation={id:string;billing_account_id:string;liability_decision_id:string|null;kind:string;amount_cents:number;currency:string;agreement_version_id:string|null;period_start:string};
 type Payment={id:string;amount_cents:number;currency:string;billing_account_id:string;method:string;method_label:string|null;provenance:string};
 type Allocation={id:string;amount_cents:number;received_payment_id:string;obligation_id:string};
 type Version={id:string;agreement_role:string;model:string;revision:number;currency:string;effective_from:string;workplace_id:string};
@@ -23,7 +23,8 @@ type Action="approve"|"period"|"periodReview"|"payment"|"allocate"|"reverse"|"re
 type RefundList={paymentId:string;items:(RefundReview&{reconciled:boolean})[];nextAfter:string|null;providerPageCount:number};
 type RefundReview={paymentId:string;refundId:string;amountMinor:number;currency:string;refundedAt:string};
 type PeriodReview={total:number;offset:number;limit:number;items:{versionId:string;agreementId:string;revision:number;billingAccountId:string;groupId:string|null;status:string;blockedReason:string|null;amountMinor:number|null;previewHash:string|null}[]};
-type Preview={previewHash:string;amountMinor:number;currency:string;accountId:string|null;
+type LiabilityPortion={billingAccountId:string;amountMinor:number;reason:string};
+type Preview={liabilityPortions?:LiabilityPortion[];previewHash:string;amountMinor:number;currency:string;accountId:string|null;
  components:Array<{componentId:string;kind:string;unroundedMinor:number}>;
  actualMinutes?:number;serviceOn?:string;periodStart?:string;periodEnd?:string;billable?:boolean};
 type Category='coach_earning'|'period_compensation'|'participant_charge'|'participant_period'|'package_purchase'|'total';
@@ -44,6 +45,9 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const [versionId,setVersionId]=useState(""),[accountId,setAccountId]=useState("");
  const [sessionId,setSessionId]=useState(""),[studentId,setStudentId]=useState(""),[groupId,setGroupId]=useState("");
  const [role,setRole]=useState("coach_earning"),[selectedExtras,setSelectedExtras]=useState<string[]>([]);
+ const [split,setSplit]=useState(false),[liabilities,setLiabilities]=useState<LiabilityPortion[]>([{billingAccountId:"",amountMinor:0,reason:""},{billingAccountId:"",amountMinor:0,reason:""}]);
+ const resetSplit=()=>{setSplit(false);setLiabilities([{billingAccountId:"",amountMinor:0,reason:""},{billingAccountId:"",amountMinor:0,reason:""}]);};
+ const setPortion=(index:number,patch:Partial<LiabilityPortion>)=>setLiabilities(old=>old.map((p,i)=>i===index?{...p,...patch}:p));
  const [workplaceId,setWorkplaceId]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState("");
  const [currency,setCurrency]=useState("ILS"),[amount,setAmount]=useState(0);
  const [method,setMethod]=useState("bank_transfer"),[methodLabel,setMethodLabel]=useState(""),[reference,setReference]=useState(""),[note,setNote]=useState("");
@@ -72,12 +76,12 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const frozen=ledger.terms.find(x=>x.session_id===sessionId&&x.role===role&&x.student_id===(role==="coach_earning"?null:studentId));
  const extras=ledger.components.filter(x=>x.version_id===frozen?.version_id&&x.component_role==="extra"&&x.eligibility==="teacher_selected");
  const targets=kind==="allocation_reversal"?ledger.allocations:kind==="payment_refund"?ledger.receivedPayments:ledger.obligations;
- const occurrence={sessionId,studentId:role==="coach_earning"?null:studentId,role,selectedExtras:[...selectedExtras].sort()};
+ const occurrence={sessionId,studentId:role==="coach_earning"?null:studentId,role,selectedExtras:[...selectedExtras].sort(),liabilityPortions:role==="participant_charge"&&split?liabilities:null};
  const period={versionId,studentId:studentId||null,groupId:groupId||null,periodStart:from,periodEnd:to};
  const reviewInput=action==="period"?period:occurrence;
  const reviewKey=JSON.stringify({action,input:reviewInput});
  const activeReview=review?.key===reviewKey?review.preview:null;
- function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setPeriodReview(null);setRefundReview(null);setRefundList(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);retry.current=null;}
+ function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setPeriodReview(null);setRefundReview(null);setRefundList(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);resetSplit();retry.current=null;}
  function requestKey(payload:unknown){
   const encoded=JSON.stringify(payload);
   if(retry.current?.payload!==encoded)retry.current={payload:encoded,request:crypto.randomUUID()};
@@ -157,20 +161,33 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    </label>
    {action==="approve"&&<>
     <label className="block text-sm">{t("completedLesson")}
-     <ArkSelect required className={field} value={sessionId} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);}}>
+     <ArkSelect required className={field} value={sessionId} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);resetSplit();}}>
       <option value="">{t("select")}</option>
       {ledger.sessions.map(s=><option key={s.id} value={s.id}>{s.title} · {new Date(s.actual_starts_at??s.starts_at).toLocaleString()} · {s.status}</option>)}
      </ArkSelect>
     </label>
     <label className="block text-sm">{t("obligationRole")}
-     <ArkSelect className={field} value={role} onChange={e=>{setRole(e.target.value);setStudentId("");setSelectedExtras([]);}}>
+     <ArkSelect className={field} value={role} onChange={e=>{setRole(e.target.value);setStudentId("");setSelectedExtras([]);resetSplit();}}>
       <option value="coach_earning">{t("coachEarning")}</option><option value="participant_charge">{t("participantCharge")}</option>
      </ArkSelect>
     </label>
     {role==="participant_charge"&&<label className="block text-sm">{t("student")}
-     <ArkSelect required className={field} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelectedExtras([]);}}>
+     <ArkSelect required className={field} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelectedExtras([]);resetSplit();}}>
       <option value="">{t("select")}</option>{roster.map(x=><option key={x.student_id} value={x.student_id}>{names.get(x.student_id)??x.student_id}</option>)}
      </ArkSelect></label>}
+    {role==="participant_charge"&&<fieldset className="space-y-2 rounded-lg border border-border p-3">
+     <legend>{t("splitPayers")}</legend>
+     <label className="flex gap-2 items-center text-sm"><ArkInput type="checkbox" checked={split} onChange={e=>setSplit(e.target.checked)}/>{t("enableSplit")}</label>
+     {split&&<><p className="text-xs text-muted">{t("splitPayersHelp")}</p>
+      {liabilities.map((p,i)=><div key={i} className="grid gap-2 sm:grid-cols-2 rounded-lg border border-border p-2">
+       <label className="text-sm">{t("account")}<ArkSelect required value={p.billingAccountId} className={field} onChange={e=>setPortion(i,{billingAccountId:e.target.value})}><option value="">{t("select")}</option>{accounts.filter(a=>a.id===p.billingAccountId||!liabilities.some(x=>x.billingAccountId===a.id)).map(a=><option key={a.id} value={a.id}>{a.displayName}</option>)}</ArkSelect></label>
+       <label className="text-sm">{t("cents")}<ArkInput required type="number" min={1} max={1000000000} step={1} value={p.amountMinor} className={field} onChange={e=>setPortion(i,{amountMinor:Number(e.target.value)})}/></label>
+       <label className="text-sm sm:col-span-2">{t("reason")}<ArkTextarea required minLength={8} maxLength={1000} value={p.reason} className={field} onChange={e=>setPortion(i,{reason:e.target.value})}/></label>
+       <ArkButton type="button" disabled={liabilities.length<=2} onClick={()=>setLiabilities(old=>old.filter((_,j)=>j!==i))}>{t("removeLiabilityPortion")}</ArkButton>
+      </div>)}
+      <ArkButton type="button" disabled={liabilities.length>=8} onClick={()=>setLiabilities(old=>[...old,{billingAccountId:"",amountMinor:0,reason:""}])}>{t("addLiabilityPortion")}</ArkButton>
+     </>}
+    </fieldset>}
     {extras.length>0&&<fieldset className="space-y-2"><legend className="text-sm font-medium">{t("extras")}</legend>
      {extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedExtras.includes(x.id)}
       onChange={e=>setSelectedExtras(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.kind} · {x.amount_minor??x.rate_basis_points}</label>)}
@@ -244,7 +261,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    {activeReview&&(action==="approve"||action==="period")&&<section className="rounded-lg border border-border p-3 space-y-2" aria-label={t("reviewedCalculation")}>
     <p className="text-xs text-muted">{t("reviewedCalculation")}</p>
     <p className="text-xl font-semibold tabular-nums">{formatMoney(activeReview.amountMinor,activeReview.currency)}</p>
-    <p className="text-sm">{accounts.find(a=>a.id===activeReview.accountId)?.displayName??activeReview.accountId??t("noPayer")}</p>
+    {activeReview.liabilityPortions?<div className="space-y-2">{activeReview.liabilityPortions.map(p=><div key={p.billingAccountId} className="border-b border-border pb-2 text-sm"><p>{accounts.find(a=>a.id===p.billingAccountId)?.displayName??p.billingAccountId} · {formatMoney(p.amountMinor,activeReview.currency)}</p><p className="text-muted">{p.reason}</p></div>)}</div>:<p className="text-sm">{accounts.find(a=>a.id===activeReview.accountId)?.displayName??activeReview.accountId??t("noPayer")}</p>}
     <p className="text-sm text-muted">{activeReview.serviceOn??[activeReview.periodStart,activeReview.periodEnd].join(" – ")}{activeReview.actualMinutes!=null?" · "+t("minutes",{count:activeReview.actualMinutes}):""}</p>
     {activeReview.components.map(c=><div key={c.componentId} className="flex justify-between gap-2 text-sm"><span>{c.kind}</span><span>{formatMoney(Math.round(c.unroundedMinor),activeReview.currency)}</span></div>)}
    </section>}
@@ -269,7 +286,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    </div>)}
   </section>}
   <div className="grid gap-4 lg:grid-cols-2">
-   <div><h3 className="font-semibold">{t("obligations")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.obligations.map(x=><li key={x.id} className="border-b border-border py-2">{x.kind} · {formatMoney(x.amount_cents,x.currency)} · {x.period_start} · {x.id.slice(0,8)}</li>)}</ul></div>
+   <div><h3 className="font-semibold">{t("obligations")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.obligations.map(x=><li key={x.id} className="border-b border-border py-2">{x.kind} · {formatMoney(x.amount_cents,x.currency)} · {accounts.find(a=>a.id===x.billing_account_id)?.displayName??x.billing_account_id.slice(0,8)} · {x.period_start} · {x.liability_decision_id?t("splitPayers")+" · ":""}{x.id.slice(0,8)}</li>)}</ul></div>
    <div><h3 className="font-semibold">{t("receipts")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.receivedPayments.map(x=><li key={x.id} className="border-b border-border py-2">{formatMoney(x.amount_cents,x.currency)} · {x.method_label??x.method} · {x.id.slice(0,8)}</li>)}</ul></div>
   </div>
   <p className="text-xs text-muted">{t("limit",{limit:ledger.limitPerCategory})}</p>

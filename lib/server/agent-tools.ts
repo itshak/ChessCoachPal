@@ -313,7 +313,7 @@ const catalogue = [
   {name:"ccp_coaching_save_agreement_version",description:"Confirm a new immutable effective agreement version with explicit payer, components, dates and cancellation terms.",schema:successorCommands["agreement.saveVersion"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_preview_terms_review",description:"Review frozen financial terms and possible replacement for one lesson and role. No write.",schema:successorCommands["terms.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_commit_terms_review",description:"Confirm exact reviewed terms correction by hash and reason after conflicting settlement is resolved.",schema:successorCommands["terms.commit"].schema,scope:"coach:write",readOnly:false},
-  {name:"ccp_coaching_preview_occurrence",description:"Calculate a lesson obligation from frozen terms, verified attendance and selected extras; return preview hash without posting.",schema:successorCommands["occurrence.preview"].schema,scope:"coach:read",readOnly:true},
+  {name:"ccp_coaching_preview_occurrence",description:"Calculate a lesson assessment from frozen terms, verified attendance and selected extras. Optionally review 2–8 explicitly approved payer liability portions whose amounts exactly sum to a per-lesson participant charge. Return preview hash without posting.",schema:successorCommands["occurrence.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_preview_coverage",description:"Review learner prepaid or period coverage with one exact source or explicit compatible package portions, residual choice and extras; no credit consumed.",schema:successorCommands["coverage.preview"].schema,scope:"coach:read",readOnly:true},
   {name:"ccp_coaching_commit_coverage",description:"Confirm exact reviewed coverage, package portions and residual; enforce funded availability and prevent double settlement.",schema:successorCommands["coverage.commit"].schema,scope:"coach:write",readOnly:false},
   {name:"ccp_coaching_review_periods",description:"Find unposted coach period compensation from exact immutable terms, including fixed and revenue-share components. Show blocked evidence rather than invent a forecast. Paginated and read only.",schema:successorCommands["period.review"].schema,scope:"coach:read",readOnly:true},
@@ -818,7 +818,7 @@ const catalogue = [
   },
   {
     name:"ccp_finance_obligation_approve",
-    description:"Confirm posting one exact reviewed occurrence obligation or no-charge decision using the preview hash, frozen terms and selected extras. Never record receipt money.",
+    description:"Confirm posting a reviewed occurrence assessment or no-charge decision using the exact preview hash. For split-payer charges, post all reviewed same-currency liabilities atomically; invoice each payer separately. Never record receipt money.",
     schema:financialObligationApproveSchema,scope:"coach:write",readOnly:false,
   },
   {

@@ -826,6 +826,106 @@ BEGIN
  END;
 END;
 $historical_reports$;
+RESET ROLE;
+INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
+VALUES ('00000000-0000-4000-8000-000000000073','00000000-0000-4000-8000-000000000001','Synthetic split primary','organization'),
+ ('00000000-0000-4000-8000-000000000074','00000000-0000-4000-8000-000000000001','Synthetic split sponsor','organization'),
+ ('00000000-0000-4000-8000-000000000075','00000000-0000-4000-8000-000000000099','Other owner payer','organization');
+SET LOCAL ROLE authenticated;
+DO $split_liability$
+DECLARE t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000003';
+ payer uuid:='00000000-0000-4000-8000-000000000073'; sponsor uuid:='00000000-0000-4000-8000-000000000074';
+ day_on date:=current_date-18; lesson uuid; r jsonb; snap jsonb; portions jsonb; decision uuid; primary_debt uuid; sponsor_debt uuid;
+ req uuid:=gen_random_uuid(); reversal_req uuid:=gen_random_uuid(); cash uuid; alloc uuid; inv uuid; totals jsonb;
+BEGIN
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,(day_on+time '11:00') AT TIME ZONE 'UTC','Synthetic split payer lesson',NULL,'specified',60,gen_random_uuid(),true);
+ lesson:=(r->'session'->>'id')::uuid;
+ PERFORM public.ccp_coaching_save_agreement_version(NULL,0,w,st,NULL,NULL,lesson,'participant_charge','exact',payer,'USD','per_lesson',
+ day_on,day_on,NULL,NULL,'Synthetic split liability terms',NULL,true,false,false,false,false,false,
+ jsonb_build_array(jsonb_build_object('kind','per_session','role','standalone','eligibility','all_qualifying','amountMinor',10000,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ PERFORM public.ccp_coaching_commit_lesson_observations(lesson,(r->'session'->>'updated_at')::timestamptz,
+ '{"status":"completed"}',jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','present','note','')),gen_random_uuid(),true);
+ portions:=jsonb_build_array(jsonb_build_object('billingAccountId',payer,'amountMinor',6000,'reason','Reviewed parent contribution'),
+ jsonb_build_object('billingAccountId',sponsor,'amountMinor',4000,'reason','Reviewed sponsor contribution'));
+ BEGIN
+  PERFORM public.ccp_coaching_preview_occurrence(lesson,st,'participant_charge','{}'::uuid[],jsonb_set(portions,'{1,amountMinor}','3999'));
+  RAISE EXCEPTION 'UNDERALLOCATED_ASSESSMENT_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%LIABILITY_PORTIONS_MUST_RECONCILE_ASSESSMENT%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_preview_occurrence(lesson,st,'participant_charge','{}'::uuid[],jsonb_set(portions,'{1,billingAccountId}',to_jsonb(payer)));
+  RAISE EXCEPTION 'DUPLICATE_SPLIT_PAYER_ACCEPTED';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_preview_occurrence(lesson,st,'participant_charge','{}'::uuid[],jsonb_set(portions,'{1,billingAccountId}','"00000000-0000-4000-8000-000000000075"'));
+  RAISE EXCEPTION 'FOREIGN_SPLIT_PAYER_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ snap:=public.ccp_coaching_preview_occurrence(lesson,st,'participant_charge','{}'::uuid[],portions);
+ IF (snap->>'amountMinor')::int IS DISTINCT FROM 10000 OR jsonb_array_length(snap->'liabilityPortions')<>2 THEN RAISE EXCEPTION 'SPLIT_PREVIEW_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_post_occurrence(lesson,st,'participant_charge','{}'::uuid[],snap->>'previewHash',gen_random_uuid(),true,jsonb_set(jsonb_set(portions,'{0,amountMinor}','5000'),'{1,amountMinor}','5000'));
+  RAISE EXCEPTION 'CHANGED_SPLIT_PREVIEW_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%STALE_FINANCIAL_PREVIEW%' THEN RAISE; END IF;
+ END;
+ r:=public.ccp_coaching_post_occurrence(lesson,st,'participant_charge','{}'::uuid[],snap->>'previewHash',req,true,portions);
+ decision:=(r->'decision'->>'id')::uuid;
+ SELECT id INTO primary_debt FROM public.financial_obligations WHERE teacher_id=t AND liability_decision_id=decision AND billing_account_id=payer;
+ SELECT id INTO sponsor_debt FROM public.financial_obligations WHERE teacher_id=t AND liability_decision_id=decision AND billing_account_id=sponsor;
+ IF r->'obligation'<>'null'::jsonb OR jsonb_array_length(r->'obligations')<>2 OR primary_debt IS NULL OR sponsor_debt IS NULL
+ OR (SELECT sum(amount_cents) FROM public.financial_obligations WHERE teacher_id=t AND session_id=lesson)<>10000
+ THEN RAISE EXCEPTION 'SPLIT_POST_FAILED: %',r; END IF;
+ IF (public.ccp_coaching_post_occurrence(lesson,st,'participant_charge','{}'::uuid[],snap->>'previewHash',req,true,portions)->>'replayed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'SPLIT_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_post_occurrence(lesson,st,'participant_charge','{}'::uuid[],snap->>'previewHash',gen_random_uuid(),true,portions);
+  RAISE EXCEPTION 'DUPLICATE_SPLIT_CHARGE_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ totals:=public.ccp_coaching_obligation_read(w,day_on,day_on,'USD',payer);
+ IF (totals->'totals'->>'grossPostedMinor')::int IS DISTINCT FROM 6000 THEN RAISE EXCEPTION 'PRIMARY_PAYER_TOTAL_WRONG'; END IF;
+ totals:=public.ccp_coaching_obligation_read(w,day_on,day_on,'USD',sponsor);
+ IF (totals->'totals'->>'grossPostedMinor')::int IS DISTINCT FROM 4000 THEN RAISE EXCEPTION 'SPONSOR_PAYER_TOTAL_WRONG'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_create_invoice_document(payer,'USD',day_on,day_on,ARRAY[sponsor_debt],'Wrong account',gen_random_uuid(),true);
+  RAISE EXCEPTION 'CROSS_PAYER_INVOICE_ACCEPTED';
+ EXCEPTION WHEN check_violation OR insufficient_privilege THEN NULL;
+ END;
+ r:=public.ccp_coaching_create_invoice_document(payer,'USD',day_on,day_on,ARRAY[primary_debt],'Parent share',gen_random_uuid(),true);
+ r:=public.ccp_coaching_create_invoice_document(sponsor,'USD',day_on,day_on,ARRAY[sponsor_debt],'Sponsor share',gen_random_uuid(),true);
+ r:=public.ccp_coaching_record_receipt(sponsor,'USD',4000,clock_timestamp(),'cash',NULL,NULL,'Sponsor confirmed receipt',gen_random_uuid(),true);
+ cash:=(r->'payment'->>'id')::uuid;
+ BEGIN
+  PERFORM public.ccp_coaching_allocate_receipt(cash,primary_debt,1000,gen_random_uuid(),true);
+  RAISE EXCEPTION 'CROSS_PAYER_ALLOCATION_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ r:=public.ccp_coaching_allocate_receipt(cash,sponsor_debt,4000,gen_random_uuid(),true);
+ alloc:=(r->'allocation'->>'id')::uuid;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_participant_settlement(lesson,st,decision,'Reviewed split reversal',reversal_req,true);
+  RAISE EXCEPTION 'PAID_SPLIT_REVERSED_WITHOUT_ALLOCATION_REVIEW';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%ALLOCATION_CORRECTION_REQUIRED%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_finance('obligation_correction',primary_debt,1000,'Direct split correction',gen_random_uuid(),true);
+  RAISE EXCEPTION 'PARTIAL_SPLIT_CORRECTION_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%PARTICIPANT_FINANCIAL_CORRECTION_REQUIRED%' THEN RAISE; END IF;
+ END;
+ PERFORM public.ccp_coaching_reverse_finance('allocation_reversal',alloc,4000,'Reviewed sponsor allocation correction',gen_random_uuid(),true);
+ r:=public.ccp_coaching_reverse_participant_settlement(lesson,st,decision,'Reviewed split reversal',reversal_req,true);
+ IF jsonb_array_length(r->'liabilityReversalIds')<>2 OR (SELECT count(*) FROM public.financial_reversals WHERE teacher_id=t AND operation_request_id=reversal_req)<>2
+ OR EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=t AND session_id=lesson AND current_financial_decision_id IS NOT NULL)
+ THEN RAISE EXCEPTION 'SPLIT_REVERSAL_FAILED'; END IF;
+ snap:=public.ccp_coaching_preview_occurrence(lesson,st,'participant_charge','{}'::uuid[],portions);
+ r:=public.ccp_coaching_post_occurrence(lesson,st,'participant_charge','{}'::uuid[],snap->>'previewHash',gen_random_uuid(),true,portions);
+ IF r->'decision'->>'id'=decision::text THEN RAISE EXCEPTION 'REAPPROVAL_REUSED_OLD_ASSESSMENT'; END IF;
+END;
+$split_liability$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN
