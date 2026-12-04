@@ -481,6 +481,33 @@ CREATE INDEX compensation_components_owner_version_idx ON public.compensation_ag
 -- deliberately linked adjustment, not another original source key.
 CREATE TYPE public.coaching_obligation_kind AS ENUM
  ('coach_earning','participant_charge','period_compensation','participant_period','package_purchase','adjustment');
+-- Period assessment is immutable review evidence, not another receivable.
+CREATE TABLE public.period_liability_assessments (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
+ agreement_version_id uuid NOT NULL,
+ workplace_id uuid NOT NULL,
+ student_id uuid,
+ group_id uuid,
+ period_start date NOT NULL,
+ period_end date NOT NULL,
+ currency text NOT NULL CHECK(public.ccp_currency_exponent(currency) IS NOT NULL),
+ amount_minor bigint NOT NULL CHECK(amount_minor BETWEEN 1 AND 1000000000),
+ source_key text NOT NULL CHECK(length(source_key) BETWEEN 12 AND 240),
+ source_hash text NOT NULL CHECK(source_hash ~ '^[0-9a-f]{64}$'),
+ calculation_snapshot jsonb NOT NULL CHECK(jsonb_typeof(calculation_snapshot)='object'),
+ request_id uuid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(id,teacher_id),
+ UNIQUE(teacher_id,request_id),
+ FOREIGN KEY(agreement_version_id,teacher_id,workplace_id,currency)
+  REFERENCES public.compensation_agreement_versions(id,teacher_id,workplace_id,currency) ON DELETE RESTRICT,
+ FOREIGN KEY(student_id,teacher_id) REFERENCES public.students(id,teacher_id) ON DELETE RESTRICT,
+ FOREIGN KEY(group_id,teacher_id,workplace_id) REFERENCES public.class_groups(id,teacher_id,workplace_id) ON DELETE RESTRICT,
+ CHECK(num_nonnulls(student_id,group_id)=1),
+ CHECK(isfinite(period_start) AND isfinite(period_end) AND period_end>=period_start)
+);
+CREATE INDEX period_liability_assessments_source_idx ON public.period_liability_assessments(teacher_id,source_key);
 CREATE TABLE public.financial_obligations (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
@@ -493,6 +520,7 @@ CREATE TABLE public.financial_obligations (
  adjusts_obligation_id uuid,
  source_package_id uuid,
  liability_decision_id uuid,
+ period_assessment_id uuid,
  period_start date NOT NULL,
  period_end date NOT NULL,
  kind public.coaching_obligation_kind NOT NULL,
@@ -522,6 +550,8 @@ CREATE TABLE public.financial_obligations (
  CHECK(period_end>=period_start),
  CHECK((kind='package_purchase')=(source_package_id IS NOT NULL)),
  CHECK(liability_decision_id IS NULL OR kind='participant_charge'),
+ CHECK(period_assessment_id IS NULL OR kind='participant_period'),
+ FOREIGN KEY(period_assessment_id,teacher_id) REFERENCES public.period_liability_assessments(id,teacher_id) ON DELETE RESTRICT,
  CHECK(
   (kind='coach_earning' AND session_id IS NOT NULL AND student_id IS NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start=period_end AND adjusts_obligation_id IS NULL)
   OR (kind='participant_charge' AND session_id IS NOT NULL AND student_id IS NOT NULL AND group_id IS NULL AND agreement_version_id IS NOT NULL AND period_start=period_end AND adjusts_obligation_id IS NULL)
@@ -536,7 +566,8 @@ CREATE UNIQUE INDEX financial_obligations_one_coach_occurrence ON public.financi
 CREATE UNIQUE INDEX financial_obligations_one_participant_occurrence ON public.financial_obligations(teacher_id,session_id,student_id) WHERE kind='participant_charge' AND liability_decision_id IS NULL;
 CREATE UNIQUE INDEX financial_obligations_one_split_portion ON public.financial_obligations(teacher_id,liability_decision_id,billing_account_id) WHERE liability_decision_id IS NOT NULL;
 CREATE UNIQUE INDEX financial_obligations_one_coach_period ON public.financial_obligations(teacher_id,agreement_version_id,period_start,period_end) WHERE kind='period_compensation';
-CREATE UNIQUE INDEX financial_obligations_one_participant_period ON public.financial_obligations(teacher_id,agreement_version_id,coalesce(student_id,group_id),period_start,period_end) WHERE kind='participant_period';
+CREATE UNIQUE INDEX financial_obligations_one_participant_period ON public.financial_obligations(teacher_id,agreement_version_id,coalesce(student_id,group_id),period_start,period_end) WHERE kind='participant_period' AND period_assessment_id IS NULL;
+CREATE UNIQUE INDEX financial_obligations_one_period_portion ON public.financial_obligations(teacher_id,period_assessment_id,billing_account_id) WHERE period_assessment_id IS NOT NULL;
 CREATE INDEX financial_obligations_owner_account_idx ON public.financial_obligations(teacher_id,billing_account_id,currency,created_at);
 CREATE INDEX financial_obligations_owner_session_idx ON public.financial_obligations(teacher_id,session_id) WHERE session_id IS NOT NULL;
 
@@ -699,7 +730,7 @@ CREATE INDEX invoice_items_owner_document_idx ON public.invoice_items(teacher_id
 
 -- Independent participant financial decision, with one current pointer on
 -- the frozen roster. An unreviewed lesson has a null pointer, not a debt.
-CREATE TYPE public.coaching_settlement_kind AS ENUM ('charge','split_charge','prepaid','prepaid_residual','included_period','included_period_addon','waived','not_billable');
+CREATE TYPE public.coaching_settlement_kind AS ENUM ('charge','split_charge','prepaid','prepaid_residual','prepaid_split_residual','included_period','included_period_addon','included_period_split_addon','waived','not_billable');
 CREATE TABLE public.participant_financial_decisions (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
@@ -723,7 +754,8 @@ CREATE TABLE public.participant_financial_decisions (
  FOREIGN KEY(obligation_id,teacher_id) REFERENCES public.financial_obligations(id,teacher_id) ON DELETE RESTRICT,
  FOREIGN KEY(included_period_obligation_id,teacher_id) REFERENCES public.financial_obligations(id,teacher_id) ON DELETE RESTRICT,
  CHECK((kind IN ('charge','prepaid_residual') AND obligation_id IS NOT NULL AND included_period_obligation_id IS NULL)
-   OR (kind='split_charge' AND service_amount_minor IS NOT NULL AND num_nonnulls(obligation_id,included_period_obligation_id)=0)
+   OR (kind IN ('split_charge','prepaid_split_residual') AND service_amount_minor IS NOT NULL AND num_nonnulls(obligation_id,included_period_obligation_id)=0)
+   OR (kind='included_period_split_addon' AND service_amount_minor IS NOT NULL AND obligation_id IS NULL AND included_period_obligation_id IS NOT NULL)
    OR (kind='included_period' AND obligation_id IS NULL AND included_period_obligation_id IS NOT NULL)
    OR (kind='included_period_addon' AND num_nonnulls(obligation_id,included_period_obligation_id)=2 AND service_amount_minor IS NOT NULL)
    OR (kind IN ('prepaid','waived','not_billable') AND num_nonnulls(obligation_id,included_period_obligation_id)=0))

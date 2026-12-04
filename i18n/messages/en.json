@@ -3710,6 +3710,10 @@
     "failed": "Unable to load or save defaults"
   },
   "nativeTerms": {
+    "splitResidual": "Split remaining liability",
+    "enableSplitResidual": "Divide the exact remaining charge",
+    "splitResidualHelp": "Only the unpaid monetary residual or approved period add-on is split. Packages remain scoped to their original payer. Include the original payer and reconcile the exact residual.",
+    "addResidualPayer": "Add payer",
     "refundAt": "Actual refund date and time",
     "continueComponent": "Continue existing component",
     "newComponentStream": "New component stream",
@@ -3802,6 +3806,8 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "reversePeriodSplit": "Reverse split period",
+    "confirmPeriodSplitReversal": "Reverse all reviewed payer liabilities for this period? Return dependent lesson coverage and unallocate receipts first.",
     "splitPayers": "Split payer liabilities",
     "enableSplit": "Explicitly divide this participant charge",
     "splitPayersHelp": "Enter 2–8 distinct payers including the original payer, exact minor-unit amounts and reasons. Portions must sum to the reviewed lesson charge. Invoice the posted portions separately.",

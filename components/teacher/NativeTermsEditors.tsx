@@ -170,10 +170,15 @@ function ParticipantSettlement({studentId,catalog,packages,refresh}:{studentId:s
  const [sessionId,setSessionId]=useState(""),[operation,setOperation]=useState("package"),[sourceId,setSourceId]=useState(""),[extras,setExtras]=useState<string[]>([]),[residual,setResidual]=useState(false),[reason,setReason]=useState("");
  const [review,setReview]=useState<{signature:string;result:Record<string,unknown> & {previewHash:string}}|null>(null);
  const [portions,setPortions]=useState([{packageId:"",quantity:1},{packageId:"",quantity:1}]);
+ const [splitResidual,setSplitResidual]=useState(false);
+ const [liabilityPortions,setLiabilityPortions]=useState([{billingAccountId:"",amountMinor:0,reason:""},{billingAccountId:"",amountMinor:0,reason:""}]);
+ const canSplit=operation==="period"||((operation==="package"||operation==="packages")&&residual);
+ const editLiability=(i:number,patch:Partial<(typeof liabilityPortions)[number]>)=>setLiabilityPortions(old=>old.map((p,j)=>i===j?{...p,...patch}:p));
+
  const session=catalog.sessions.find(x=>x.id===sessionId);
  const packageChoices=[nullChoice,...packages.filter(p=>p.workplaceId===session?.workplace_id&&!p.studentArchived).map(p=>choice(p.packageId,p.unitKind+" · "+p.fundedQuantity+" · "+p.packageId))];
  const portionsValid=portions.every(p=>p.packageId&&Number.isSafeInteger(p.quantity)&&p.quantity>0)&&new Set(portions.map(p=>p.packageId)).size===portions.length;
- const coverage={sessionId,studentId,packageId:operation==="package"?sourceId:null,periodObligationId:operation==="period"?sourceId:null,selectedExtras:[...extras].sort(),allowResidual:(operation==="package"||operation==="packages")&&residual,packagePortions:operation==="packages"?portions:null};
+ const coverage={sessionId,studentId,packageId:operation==="package"?sourceId:null,periodObligationId:operation==="period"?sourceId:null,selectedExtras:[...extras].sort(),allowResidual:(operation==="package"||operation==="packages")&&residual,packagePortions:operation==="packages"?portions:null,liabilityPortions:canSplit&&splitResidual?liabilityPortions:null};
  const terms={sessionId,studentId,role:"participant_charge"};
  const input=operation==="terms"?terms:coverage,signature=JSON.stringify([operation,input]);
  const active=review?.signature===signature?review.result:null;
@@ -193,18 +198,28 @@ function ParticipantSettlement({studentId,catalog,packages,refresh}:{studentId:s
  }
  return <form className="space-y-3 border-t border-border pt-4" onSubmit={save}><h3 className="font-semibold">{t("settlement")}</h3><p className="text-sm text-muted">{t("settlementIntro")}</p><Result error={cmd.error} notice={cmd.notice}/>
  <Select required label={t("session")} value={sessionId} onChange={v=>{setSessionId(v);setSourceId("");setExtras([]);setPortions([{packageId:"",quantity:1},{packageId:"",quantity:1}]);setReview(null);}} choices={[nullChoice,...catalog.sessions.map(s=>choice(s.id,s.title+" · "+new Date(s.starts_at).toLocaleString(undefined,{timeZone:s.local_timezone})))]}/>
- <Select label={t("kind")} value={operation} onChange={v=>{setOperation(v);setSourceId("");setExtras([]);setResidual(false);setReview(null);}} choices={[...options(["package","period","terms","reverse"]),choice("packages",t("multiplePackages"))]}/>
+ <Select label={t("kind")} value={operation} onChange={v=>{setOperation(v);setSourceId("");setExtras([]);setResidual(false);setSplitResidual(false);setReview(null);}} choices={[...options(["package","period","terms","reverse"]),choice("packages",t("multiplePackages"))]}/>
  {session?.current_decision_id&&<p className="text-sm">{t("currentDecision")}: {session.current_decision_id}</p>}
  {operation==="package"&&<Select required label={t("packages")} value={sourceId} onChange={setSourceId} choices={[nullChoice,...packages.filter(p=>p.workplaceId===session?.workplace_id).map(p=>choice(p.packageId,p.unitKind+" · "+p.fundedQuantity+" · "+p.packageId))]}/>}
  {operation==="packages"&&<fieldset className="space-y-2"><legend>{t("multiplePackages")}</legend>{portions.map((p,i)=><div key={i} className="grid sm:grid-cols-3 gap-2"><Select required label={t("packagePortion")} value={p.packageId} onChange={v=>setPortions(old=>old.map((x,j)=>i===j?{...x,packageId:v}:x))} choices={packageChoices}/><Input required label={t("quantity")} type="number" min={1} max={1000000000} value={p.quantity} onChange={v=>setPortions(old=>old.map((x,j)=>i===j?{...x,quantity:Number(v)}:x))}/><ArkButton type="button" disabled={portions.length<=2} onClick={()=>setPortions(old=>old.filter((_,j)=>i!==j))}>{t("remove")}</ArkButton></div>)}<ArkButton type="button" disabled={portions.length>=8} onClick={()=>setPortions(old=>[...old,{packageId:"",quantity:1}])}>{t("addPackagePortion")}</ArkButton></fieldset>}
  {operation==="period"&&<Select required label={t("periodStart")} value={sourceId} onChange={setSourceId} choices={[nullChoice,...catalog.periodObligations.filter(p=>p.workplace_id===session?.workplace_id).map(p=>choice(p.id,p.period_start+" – "+p.period_end+" · "+formatMoney(p.amount_minor,p.currency)+" · "+p.id))]}/>}
  {(operation==="package"||operation==="packages"||operation==="period")&&session?.extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><ArkInput type="checkbox" checked={extras.includes(x.id)} onChange={e=>setExtras(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.kind} · {x.amountMinor??"—"}</label>)}
  {(operation==="package"||operation==="packages")&&<label className="flex items-center gap-2"><ArkInput type="checkbox" checked={residual} onChange={e=>setResidual(e.target.checked)}/>{t("allowResidual")}</label>}
+ {canSplit&&<fieldset className="space-y-2 rounded-lg border border-border p-3"><legend>{t("splitResidual")}</legend>
+ <label className="flex items-center gap-2"><ArkInput type="checkbox" checked={splitResidual} onChange={e=>setSplitResidual(e.target.checked)}/>{t("enableSplitResidual")}</label>
+ {splitResidual&&<><p className="text-sm text-muted">{t("splitResidualHelp")}</p>{liabilityPortions.map((p,i)=><div key={i} className="grid sm:grid-cols-2 gap-2">
+ <Select required label={t("payer")} value={p.billingAccountId} onChange={v=>editLiability(i,{billingAccountId:v})} choices={[nullChoice,...catalog.accounts.filter(a=>a.id===p.billingAccountId||!liabilityPortions.some(x=>x.billingAccountId===a.id)).map(a=>choice(a.id,a.display_name))]}/>
+ <Input required label={t("minorAmount")} type="number" min={1} max={1000000000} value={p.amountMinor} onChange={v=>editLiability(i,{amountMinor:Number(v)})}/>
+ <label className="text-sm">{t("reason")}<ArkTextarea className={field} required minLength={8} maxLength={1000} value={p.reason} onChange={e=>editLiability(i,{reason:e.target.value})}/></label>
+ <ArkButton type="button" disabled={liabilityPortions.length<=2} onClick={()=>setLiabilityPortions(old=>old.filter((_,j)=>i!==j))}>{t("remove")}</ArkButton></div>)}
+ <ArkButton type="button" disabled={liabilityPortions.length>=8} onClick={()=>setLiabilityPortions(old=>[...old,{billingAccountId:"",amountMinor:0,reason:""}])}>{t("addResidualPayer")}</ArkButton></>}
+ </fieldset>}
  {(operation==="terms"||operation==="reverse")&&<label className="block text-sm">{t("reason")}<ArkTextarea className={field} value={reason} required minLength={8} maxLength={1000} onChange={e=>setReason(e.target.value)}/></label>}
  {active&&<div className="rounded-lg border border-border p-3 space-y-1 text-sm"><strong>{t("reviewed")}</strong>
  {operation==="terms"?<><p>{t("previousVersion")}: {String(active.previousVersionId??"—")}</p><p>{t("newVersion")}: {String(active.nextVersionId??"—")}</p><p>{t("payer")}: {catalog.accounts.find(a=>a.id===active.nextPayer)?.display_name??String(active.nextPayer??"—")}</p></>:<>
  <p>{t("quantity")}: {String(active.quantity??"—")} {String(active.unitKind??"")}</p><p>{t("minorAmount")}: {formatMoney(Number(active.amountMinor??0),String(active.currency))}</p><p>{t("residual")}: {formatMoney(Number(active.residualMinor??0),String(active.currency))}</p>
  {operation==="packages"&&portions.map(p=><p key={p.packageId}>{t("packagePortion")}: {p.packageId} · {p.quantity}</p>)}
+ {canSplit&&splitResidual&&liabilityPortions.map(p=><p key={p.billingAccountId}>{catalog.accounts.find(a=>a.id===p.billingAccountId)?.display_name??p.billingAccountId} · {formatMoney(p.amountMinor,String(active.currency))} · {p.reason}</p>)}
  <p>{t("payer")}: {catalog.accounts.find(a=>a.id===active.accountId)?.display_name??String(active.accountId??"—")}</p></>}</div>}
  <ArkButton className={primary} disabled={cmd.busy||!session||operation==="reverse"&&!session.current_decision_id||(operation==="package"||operation==="period")&&!sourceId||operation==="packages"&&!portionsValid}>{active||operation==="reverse"?t("review"):t("preview")}</ArkButton></form>;
 }

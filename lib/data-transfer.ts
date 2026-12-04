@@ -53,6 +53,7 @@ export const BACKUP_TABLES=[
  "session_financial_terms_snapshots",
  "invoices",
  "credit_packages",
+ "period_liability_assessments",
  "financial_obligations",
  "received_payments",
  "payment_allocations",

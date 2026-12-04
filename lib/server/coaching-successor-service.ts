@@ -110,9 +110,9 @@ const sess={sessionId:f("p_session",id)};
 const oneStudent={studentId:f("p_student",id)};
 const updated={expectedUpdatedAt:f("p_expected_revision",instant)};
 const occurred={...sess,studentId:f("p_student",nullableId),role:f("p_role",role),selectedExtras:f("p_selected_extras",ids),liabilityPortions:f("p_liability_portions",liabilityPortions.default(null))};
-const cover={...sess,...oneStudent,packageId:f("p_package",nullableId),periodObligationId:f("p_period_obligation",nullableId),selectedExtras:f("p_selected_extras",ids),allowResidual:f("p_allow_residual",z.boolean()),packagePortions:f("p_package_portions",packagePortions.default(null))};
+const cover={...sess,...oneStudent,packageId:f("p_package",nullableId),periodObligationId:f("p_period_obligation",nullableId),selectedExtras:f("p_selected_extras",ids),allowResidual:f("p_allow_residual",z.boolean()),packagePortions:f("p_package_portions",packagePortions.default(null)),liabilityPortions:f("p_liability_portions",liabilityPortions.default(null))};
 const range={periodStart:f("p_start",day),periodEnd:f("p_end",day)};
-const termPeriod={versionId:f("p_version",id),studentId:f("p_student",nullableId),groupId:f("p_group",nullableId),...range,slices:f("p_slices",periodSlices.default(null))};
+const termPeriod={versionId:f("p_version",id),studentId:f("p_student",nullableId),groupId:f("p_group",nullableId),...range,slices:f("p_slices",periodSlices.default(null)),liabilityPortions:f("p_liability_portions",liabilityPortions.default(null))};
 const pay={amountMinor:f("p_amount_minor",positive),receivedAt:f("p_received_at",instant),method:f("p_method",method),methodLabel:f("p_method_label",paymentFields.methodLabel),reference:f("p_reference",paymentFields.reference),note:f("p_note",paymentFields.note)};
 const account={billingAccountId:f("p_account",id),currency:f("p_currency",currency)};
 const invoice={invoiceId:f("p_invoice",id)};
@@ -181,6 +181,7 @@ export const successorCommands={
  "period.review":command("ccp_coaching_review_periods",true,{workplaceId:who.workplaceId,...range,currency:account.currency,billingAccountId:f("p_account",nullableId),offset:f("p_offset",nonnegative),limit:f("p_limit",z.number().int().min(1).max(100))}),
  "period.preview":command("ccp_coaching_preview_period",true,termPeriod),
  "period.post":command("ccp_coaching_post_period",false,{...termPeriod,...expected}),
+ "period.reverseSplit":command("ccp_coaching_reverse_period_liabilities",false,{assessmentId:f("p_assessment",id),reason:f("p_reason",reason),...req}),
  "revenue.record":command("ccp_coaching_record_revenue_evidence",false,{componentId:f("p_component",id),...range,allocationId:f("p_allocation",nullableId),externalReference:f("p_external_reference",z.string().max(240).nullable()),amountMinor:f("p_amount_minor",nonnegative.nullable()),note:f("p_note",note),...req}),
  "receipt.record":command("ccp_coaching_record_receipt",false,{...account,...pay,...req}),
  "receipt.allocate":command("ccp_coaching_allocate_receipt",false,{paymentId:f("p_payment",id),obligationId:f("p_obligation",id),amountMinor:pay.amountMinor,...req}),

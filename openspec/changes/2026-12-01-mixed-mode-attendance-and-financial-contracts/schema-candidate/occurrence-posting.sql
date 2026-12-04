@@ -195,19 +195,17 @@ $occurrence$;
 -- An explicit split is an assessment of one service, not another debt.
 -- The original pinned payer participates; additional same-owner payers
 -- are explicitly selected. Currency and service amount come from terms.
-CREATE FUNCTION public.ccp_coaching_calculate_occurrence_liabilities(
- p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[],p_liability_portions jsonb
+CREATE FUNCTION public.ccp_coaching_review_liability_portions(
+ p_teacher uuid,calc jsonb,p_due bigint,p_liability_portions jsonb
 ) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
 SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $liabilities$
-DECLARE calc jsonb; x jsonb; payer uuid; qty bigint; total numeric:=0;
+DECLARE x jsonb; payer uuid; qty bigint; total numeric:=0;
  payers uuid[]:='{}'; portions jsonb:='[]'::jsonb; primary_payer uuid; a public.billing_accounts%ROWTYPE;
 BEGIN
- calc:=public.ccp_coaching_calculate_occurrence(p_teacher,p_session,p_student,p_role,p_selected_extras);
  IF p_liability_portions IS NULL OR p_liability_portions='null'::jsonb THEN RETURN calc; END IF;
- IF p_role IS DISTINCT FROM 'participant_charge' OR p_student IS NULL OR calc->>'model'<>'per_lesson'
-  OR (calc->>'amountMinor')::bigint<=0 OR calc->>'accountId' IS NULL
+ IF p_due IS NULL OR p_due<=0 OR calc->>'accountId' IS NULL
   OR jsonb_typeof(p_liability_portions) IS DISTINCT FROM 'array' THEN
-  RAISE EXCEPTION 'SPLIT_REQUIRES_PAYABLE_PER_LESSON_ASSESSMENT' USING ERRCODE='23514'; END IF;
+  RAISE EXCEPTION 'SPLIT_REQUIRES_PAYABLE_ASSESSMENT' USING ERRCODE='23514'; END IF;
  IF jsonb_array_length(p_liability_portions) NOT BETWEEN 2 AND 8 THEN
   RAISE EXCEPTION 'INVALID_LIABILITY_PORTIONS' USING ERRCODE='22023'; END IF;
  primary_payer:=(calc->>'accountId')::uuid;
@@ -225,11 +223,27 @@ BEGIN
   payers:=array_append(payers,payer);total:=total+qty;
   portions:=portions||jsonb_build_array(jsonb_build_object('billingAccountId',payer,'amountMinor',qty,'reason',btrim(x->>'reason')));
  END LOOP;
- IF NOT primary_payer=ANY(payers) OR total IS DISTINCT FROM (calc->>'amountMinor')::numeric THEN
+ IF NOT primary_payer=ANY(payers) OR total IS DISTINCT FROM p_due::numeric THEN
   RAISE EXCEPTION 'LIABILITY_PORTIONS_MUST_RECONCILE_ASSESSMENT' USING ERRCODE='23514'; END IF;
- RETURN calc||jsonb_build_object('liabilityPortions',portions,'selectedExtras',to_jsonb(p_selected_extras));
+ RETURN calc||jsonb_build_object('liabilityPortions',portions);
 END;
 $liabilities$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_review_liability_portions(uuid,jsonb,bigint,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_coaching_calculate_occurrence_liabilities(
+ p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role,p_selected_extras uuid[],p_liability_portions jsonb
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $occurrence_liabilities$
+DECLARE calc jsonb;
+BEGIN
+ calc:=public.ccp_coaching_calculate_occurrence(p_teacher,p_session,p_student,p_role,p_selected_extras);
+ IF p_liability_portions IS NULL OR p_liability_portions='null'::jsonb THEN RETURN calc; END IF;
+ IF p_role IS DISTINCT FROM 'participant_charge' OR p_student IS NULL OR calc->>'model'<>'per_lesson' THEN
+  RAISE EXCEPTION 'SPLIT_REQUIRES_PAYABLE_PER_LESSON_ASSESSMENT' USING ERRCODE='23514'; END IF;
+ RETURN public.ccp_coaching_review_liability_portions(p_teacher,calc,(calc->>'amountMinor')::bigint,p_liability_portions)
+  ||jsonb_build_object('selectedExtras',to_jsonb(p_selected_extras));
+END;
+$occurrence_liabilities$;
 REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_occurrence_liabilities(uuid,uuid,uuid,public.coaching_agreement_role,uuid[],jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE FUNCTION public.ccp_coaching_preview_occurrence(

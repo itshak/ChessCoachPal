@@ -229,8 +229,9 @@ BEGIN
      ORDER BY s.starts_at DESC,s.id LIMIT 1001) x),'[]'::jsonb),
   'periodObligations',coalesce((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.period_start DESC,x.id) FROM
     (SELECT f.id,f.workplace_id,f.student_id,f.group_id,f.period_start,f.period_end,f.currency,
-      public.ccp_coaching_net_obligation(t,f.id) AS amount_minor
+      coalesce((SELECT a.amount_minor FROM public.period_liability_assessments a WHERE a.teacher_id=t AND a.id=f.period_assessment_id),public.ccp_coaching_net_obligation(t,f.id)) AS amount_minor
      FROM public.financial_obligations f WHERE f.teacher_id=t AND f.kind='participant_period'
+      AND (f.period_assessment_id IS NULL OR f.billing_account_id::text=f.calculation_snapshot->>'accountId')
       AND p_student IS NOT NULL AND (f.student_id=p_student OR f.group_id IS NOT NULL)
       AND (p_workplace IS NULL OR f.workplace_id=p_workplace)
       AND public.ccp_coaching_net_obligation(t,f.id)>0 ORDER BY f.period_start DESC,f.id LIMIT 1001) x),'[]'::jsonb)

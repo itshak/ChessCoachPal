@@ -489,19 +489,20 @@ END;
 $temporal_group$;
 DO $material_history$
 DECLARE t uuid:=auth.uid(); st uuid:='00000000-0000-4000-8000-000000000003';
- mid uuid; aid uuid; ev uuid; link uuid; req uuid; r jsonb; prior jsonb;
+ mid uuid; aid uuid; ev uuid; link uuid; req uuid; r jsonb; prior jsonb; local_day date;
  fen text:='8/8/8/8/8/8/4K3/7k w - - 0 1';
 BEGIN
  r:=public.ccp_material_catalog_create('puzzle','Synthetic versioned puzzle','Original instructions',NULL,
   jsonb_build_object('fen',fen,'solution','Ke3','themes','[]'::jsonb),gen_random_uuid());
  mid:=(r->>'id')::uuid;
+ SELECT (recorded_at AT TIME ZONE coalesce((SELECT timezone FROM public.teacher_settings WHERE teacher_id=t),'UTC'))::date INTO local_day FROM public.material_content_revisions WHERE teacher_id=t AND material_id=mid AND revision=1;
  IF (r->>'contentRevision')::integer<>1 THEN RAISE EXCEPTION 'MATERIAL_INITIAL_REVISION_FAILED'; END IF;
  r:=public.ccp_assign_material(ARRAY[st],mid,'Solve original',NULL,gen_random_uuid());
  aid:=(r->'assignmentIds'->>0)::uuid;
  INSERT INTO public.material_links(teacher_id,material_id,student_id,request_id)
  VALUES(t,mid,st,gen_random_uuid()) RETURNING id INTO link;
  INSERT INTO public.material_teaching_evidence(teacher_id,student_id,material_id,stage,occurred_on,request_id)
- VALUES(t,st,mid,'taught',current_date,gen_random_uuid()) RETURNING id INTO ev;
+ VALUES(t,st,mid,'taught',local_day,gen_random_uuid()) RETURNING id INTO ev;
  req:=gen_random_uuid();
  r:=public.ccp_material_catalog_update(mid,1,'puzzle','Synthetic versioned puzzle','Revised instructions',NULL,
   jsonb_build_object('fen',fen,'solution','Kf3','themes','[]'::jsonb),req);
@@ -527,7 +528,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.training_assignments a WHERE a.id=(r->'assignmentIds'->>0)::uuid
   AND a.material_content_revision=2) THEN RAISE EXCEPTION 'NEW_ASSIGNMENT_VERSION_FAILED'; END IF;
  INSERT INTO public.material_teaching_evidence(teacher_id,student_id,material_id,stage,occurred_on,request_id)
- VALUES(t,st,mid,'taught',current_date-1,gen_random_uuid()) RETURNING id INTO ev;
+ VALUES(t,st,mid,'taught',local_day-1,gen_random_uuid()) RETURNING id INTO ev;
  IF NOT EXISTS(SELECT 1 FROM public.material_teaching_evidence e WHERE e.id=ev AND e.material_content_revision IS NULL
   AND e.content_revision_origin='historical_unknown') THEN RAISE EXCEPTION 'FABRICATED_HISTORICAL_CONTENT'; END IF;
 END;
@@ -738,6 +739,22 @@ BEGIN
  r:=public.ccp_coaching_reverse_participant_settlement(lesson,st,decision,'Synthetic reviewed multi-package return',gen_random_uuid(),true);
  IF jsonb_array_length(r->'returnedRedemptionIds')<>2 OR (public.ccp_coaching_credit_preview(p1)->>'remainingQuantity')::int<>4000 OR (public.ccp_coaching_credit_preview(p2)->>'remainingQuantity')::int<>5000
  THEN RAISE EXCEPTION 'MULTI_CREDIT_RETURN_FAILED'; END IF;
+ -- Reuse the returned units, but approve an exact split of the remaining 1000 minor units.
+ RESET ROLE;
+ INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
+ VALUES('00000000-0000-4000-8000-000000000076',auth.uid(),'Synthetic residual sponsor','organization');
+ SET LOCAL ROLE authenticated;
+ preview:=public.ccp_coaching_preview_coverage(lesson,st,NULL,NULL,'{}'::uuid[],true,portions,
+  jsonb_build_array(jsonb_build_object('billingAccountId',payer,'amountMinor',600,'reason','Reviewed primary residual'),
+   jsonb_build_object('billingAccountId','00000000-0000-4000-8000-000000000076','amountMinor',400,'reason','Reviewed sponsor residual')));
+ IF preview->>'coverage' IS DISTINCT FROM 'prepaid_split_residual' THEN RAISE EXCEPTION 'SPLIT_RESIDUAL_PREVIEW_FAILED'; END IF;
+ r:=public.ccp_coaching_commit_coverage(lesson,st,NULL,NULL,'{}'::uuid[],true,preview->>'previewHash',gen_random_uuid(),true,portions,preview->'liabilityPortions');
+ IF jsonb_array_length(r->'residualObligations')<>2 OR jsonb_array_length(r->'redemptions')<>2
+  OR r->'residualObligation' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'SPLIT_RESIDUAL_POST_FAILED'; END IF;
+ r:=public.ccp_coaching_reverse_participant_settlement(lesson,st,(r->'decision'->>'id')::uuid,'Reviewed split and credit return',gen_random_uuid(),true);
+ IF jsonb_array_length(r->'returnedRedemptionIds')<>2 OR jsonb_array_length(r->'liabilityReversalIds')<>2
+  OR (public.ccp_coaching_credit_preview(p1)->>'remainingQuantity')::int<>4000 OR (public.ccp_coaching_credit_preview(p2)->>'remainingQuantity')::int<>5000
+ THEN RAISE EXCEPTION 'SPLIT_RESIDUAL_RETURN_FAILED'; END IF;
 END;
 $multi_credit$;
 RESET ROLE;
@@ -926,6 +943,74 @@ BEGIN
  IF r->'decision'->>'id'=decision::text THEN RAISE EXCEPTION 'REAPPROVAL_REUSED_OLD_ASSESSMENT'; END IF;
 END;
 $split_liability$;
+DO $split_period$
+DECLARE t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000003';
+ payer uuid:='00000000-0000-4000-8000-000000000073'; sponsor uuid:='00000000-0000-4000-8000-000000000074';
+ first_on date:=(date_trunc('month',current_date)-interval '1 month')::date; last_on date; v uuid; r jsonb; snap jsonb; portions jsonb;
+ assessment uuid; primary_debt uuid; secondary_debt uuid; lesson uuid; decision uuid; req uuid:=gen_random_uuid();
+BEGIN
+ last_on:=(first_on+interval '1 month - 1 day')::date;
+ INSERT INTO public.student_billing_assignments(teacher_id,workplace_id,student_id,billing_account_id,effective_from,effective_to)
+ VALUES(t,w,st,payer,first_on,last_on);
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,st,NULL,NULL,NULL,'participant_charge','assignment',NULL,'USD','monthly',
+ first_on,last_on,NULL,NULL,'Synthetic split monthly fee',NULL,true,false,false,false,false,false,
+ jsonb_build_array(jsonb_build_object('kind','fixed_period','role','standalone','eligibility','all_qualifying','amountMinor',12000,'periodCadence','calendar_month','extraAllQualifyingConfirmed',false),
+ jsonb_build_object('kind','per_session','role','extra','eligibility','teacher_selected','amountMinor',1000,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ v:=(r->'version'->>'id')::uuid;
+ portions:=jsonb_build_array(jsonb_build_object('billingAccountId',payer,'amountMinor',7000,'reason','Reviewed primary month share'),
+ jsonb_build_object('billingAccountId',sponsor,'amountMinor',5000,'reason','Reviewed sponsor month share'));
+ snap:=public.ccp_coaching_preview_period(v,st,NULL,first_on,last_on,NULL,portions);
+ IF (snap->>'amountMinor')::int IS DISTINCT FROM 12000 THEN RAISE EXCEPTION 'PERIOD_SPLIT_PREVIEW_FAILED'; END IF;
+ r:=public.ccp_coaching_post_period(v,st,NULL,first_on,last_on,snap->>'previewHash',req,true,NULL,portions);
+ assessment:=(r->'assessment'->>'id')::uuid;
+ SELECT id INTO primary_debt FROM public.financial_obligations WHERE teacher_id=t AND period_assessment_id=assessment AND billing_account_id=payer;
+ SELECT id INTO secondary_debt FROM public.financial_obligations WHERE teacher_id=t AND period_assessment_id=assessment AND billing_account_id=sponsor;
+ IF primary_debt IS NULL OR secondary_debt IS NULL OR jsonb_array_length(r->'obligations')<>2 OR r->'obligation' IS DISTINCT FROM 'null'::jsonb THEN
+ RAISE EXCEPTION 'PERIOD_SPLIT_POST_FAILED'; END IF;
+ IF (public.ccp_coaching_post_period(v,st,NULL,first_on,last_on,snap->>'previewHash',req,true,NULL,portions)->>'replayed')::boolean IS DISTINCT FROM true THEN
+ RAISE EXCEPTION 'PERIOD_SPLIT_REPLAY_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_post_period(v,st,NULL,first_on,last_on,snap->>'previewHash',gen_random_uuid(),true,NULL,portions);
+  RAISE EXCEPTION 'DUPLICATE_PERIOD_SPLIT_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%PERIOD_SOURCE_ALREADY_POSTED%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  r:=public.ccp_coaching_preview_period(v,st,NULL,first_on,last_on);
+  PERFORM public.ccp_coaching_post_period(v,st,NULL,first_on,last_on,r->>'previewHash',gen_random_uuid(),true);
+  RAISE EXCEPTION 'DUPLICATE_UNSPLIT_PERIOD_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%PERIOD_SOURCE_ALREADY_POSTED%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_finance('obligation_correction',secondary_debt,5000,'Reviewed invalid partial correction',gen_random_uuid(),true);
+  RAISE EXCEPTION 'SINGLE_PERIOD_PORTION_CORRECTION_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%PERIOD_SPLIT_CORRECTION_REQUIRED%' THEN RAISE; END IF;
+ END;
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,(first_on+time '00:01') AT TIME ZONE 'UTC','Synthetic period coverage',NULL,'specified',15,gen_random_uuid(),true);
+ lesson:=(r->'session'->>'id')::uuid;
+ PERFORM public.ccp_coaching_commit_lesson_observations(lesson,(r->'session'->>'updated_at')::timestamptz,
+ '{"status":"completed"}',jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','present','note','')),gen_random_uuid(),true);
+ SELECT id INTO req FROM public.compensation_agreement_components WHERE teacher_id=t AND version_id=v AND component_role='extra';
+ portions:=jsonb_build_array(jsonb_build_object('billingAccountId',payer,'amountMinor',700,'reason','Reviewed primary extra share'),
+ jsonb_build_object('billingAccountId',sponsor,'amountMinor',300,'reason','Reviewed sponsor extra share'));
+ snap:=public.ccp_coaching_preview_coverage(lesson,st,NULL,primary_debt,ARRAY[req],false,NULL,portions);
+ IF snap->>'coverage' IS DISTINCT FROM 'included_period_split_addon' THEN RAISE EXCEPTION 'PERIOD_SPLIT_ADDON_PREVIEW_FAILED'; END IF;
+ r:=public.ccp_coaching_commit_coverage(lesson,st,NULL,primary_debt,ARRAY[req],false,snap->>'previewHash',gen_random_uuid(),true,NULL,portions);
+ decision:=(r->'decision'->>'id')::uuid;
+ IF jsonb_array_length(r->'residualObligations')<>2 THEN RAISE EXCEPTION 'PERIOD_SPLIT_ADDON_FAILED'; END IF;
+ BEGIN
+  PERFORM public.ccp_coaching_reverse_period_liabilities(assessment,'Reviewed period return',gen_random_uuid(),true);
+  RAISE EXCEPTION 'PERIOD_WITH_ACTIVE_COVERAGE_REVERSED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%PERIOD_COVERAGE_REVERSAL_REQUIRED%' THEN RAISE; END IF;
+ END;
+ PERFORM public.ccp_coaching_reverse_participant_settlement(lesson,st,decision,'Reviewed add-on reversal',gen_random_uuid(),true);
+ r:=public.ccp_coaching_reverse_period_liabilities(assessment,'Reviewed period return',gen_random_uuid(),true);
+ IF jsonb_array_length(r->'liabilityReversalIds')<>2 THEN RAISE EXCEPTION 'PERIOD_SPLIT_REVERSAL_FAILED'; END IF;
+END;
+$split_period$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

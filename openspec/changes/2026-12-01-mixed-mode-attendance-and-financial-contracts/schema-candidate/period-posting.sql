@@ -149,31 +149,61 @@ BEGIN
 END;
 $calculate_period$;
 
-CREATE FUNCTION public.ccp_coaching_preview_period(p_version uuid,p_student uuid,p_group uuid,p_start date,p_end date,p_slices jsonb DEFAULT NULL)
+CREATE FUNCTION public.ccp_coaching_calculate_period_liabilities(
+ p_teacher uuid,p_version uuid,p_student uuid,p_group uuid,p_start date,p_end date,p_slices jsonb,p_liability_portions jsonb
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $period_liabilities$
+DECLARE calc jsonb;
+BEGIN
+ calc:=public.ccp_coaching_calculate_period(p_teacher,p_version,p_student,p_group,p_start,p_end,p_slices);
+ IF p_liability_portions IS NULL OR p_liability_portions='null'::jsonb THEN RETURN calc; END IF;
+ IF calc->>'kind'<>'participant_period' THEN RAISE EXCEPTION 'SPLIT_REQUIRES_PARTICIPANT_PERIOD' USING ERRCODE='23514'; END IF;
+ RETURN public.ccp_coaching_review_liability_portions(p_teacher,calc,(calc->>'amountMinor')::bigint,p_liability_portions);
+END;
+$period_liabilities$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_period_liabilities(uuid,uuid,uuid,uuid,date,date,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_coaching_preview_period(p_version uuid,p_student uuid,p_group uuid,p_start date,p_end date,p_slices jsonb DEFAULT NULL,p_liability_portions jsonb DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $preview_period$
 DECLARE result jsonb;
 BEGIN
  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
- result:=public.ccp_coaching_calculate_period(auth.uid(),p_version,p_student,p_group,p_start,p_end,p_slices);
+ result:=public.ccp_coaching_calculate_period_liabilities(auth.uid(),p_version,p_student,p_group,p_start,p_end,p_slices,p_liability_portions);
  RETURN result||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(result));
 END;
 $preview_period$;
 
 CREATE FUNCTION public.ccp_coaching_post_period(
- p_version uuid,p_student uuid,p_group uuid,p_start date,p_end date,p_expected_hash text,p_request uuid,p_confirmed boolean,p_slices jsonb DEFAULT NULL
+ p_version uuid,p_student uuid,p_group uuid,p_start date,p_end date,p_expected_hash text,p_request uuid,p_confirmed boolean,p_slices jsonb DEFAULT NULL,p_liability_portions jsonb DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $post_period$
 DECLARE t uuid:=auth.uid(); h text; prior jsonb; calculation jsonb; f public.financial_obligations%ROWTYPE;
+ assessment public.period_liability_assessments%ROWTYPE; portion jsonb; obligations jsonb:='[]'::jsonb; payer uuid;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' THEN
   RAISE EXCEPTION 'PERIOD_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
  h:=public.ccp_coaching_command_hash(jsonb_build_object('version',p_version,'student',p_student,'group',p_group,
-   'start',p_start,'end',p_end,'preview',p_expected_hash,'slices',p_slices));
+   'start',p_start,'end',p_end,'preview',p_expected_hash,'slices',p_slices,'liabilityPortions',p_liability_portions));
  prior:=public.ccp_coaching_begin_command('coaching.period.post',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- calculation:=public.ccp_coaching_calculate_period(t,p_version,p_student,p_group,p_start,p_end,p_slices);
+ calculation:=public.ccp_coaching_calculate_period_liabilities(t,p_version,p_student,p_group,p_start,p_end,p_slices,p_liability_portions);
  IF public.ccp_coaching_command_hash(calculation)<>p_expected_hash THEN RAISE EXCEPTION 'STALE_PERIOD_PREVIEW' USING ERRCODE='23514'; END IF;
  IF (calculation->>'amountMinor')::bigint=0 THEN
   RETURN public.ccp_coaching_finish_command('coaching.period.post',p_request,h,jsonb_build_object('obligation',NULL,'calculation',calculation,'verifiedZero',true));
+ END IF;
+ IF jsonb_typeof(calculation->'liabilityPortions')='array' THEN
+  INSERT INTO public.period_liability_assessments(teacher_id,agreement_version_id,workplace_id,student_id,group_id,period_start,period_end,
+   currency,amount_minor,source_key,source_hash,calculation_snapshot,request_id)
+  VALUES(t,p_version,(calculation->>'workplaceId')::uuid,p_student,p_group,p_start,p_end,calculation->>'currency',
+   (calculation->>'amountMinor')::bigint,calculation->>'sourceKey',p_expected_hash,calculation,p_request) RETURNING * INTO assessment;
+  FOR portion IN SELECT value FROM jsonb_array_elements(calculation->'liabilityPortions') LOOP
+   payer:=(portion->>'billingAccountId')::uuid;
+   INSERT INTO public.financial_obligations(teacher_id,workplace_id,billing_account_id,agreement_version_id,student_id,group_id,
+    period_assessment_id,period_start,period_end,kind,amount_cents,currency,source_key,source_hash,calculation_snapshot,approval_request_id)
+   VALUES(t,assessment.workplace_id,payer,p_version,p_student,p_group,assessment.id,p_start,p_end,'participant_period',
+    (portion->>'amountMinor')::bigint,assessment.currency,'period-split:'||assessment.id||':'||payer,p_expected_hash,calculation,gen_random_uuid())
+   RETURNING * INTO f;
+   obligations:=obligations||jsonb_build_array(to_jsonb(f));
+  END LOOP;
+  RETURN public.ccp_coaching_finish_command('coaching.period.post',p_request,h,jsonb_build_object('obligation',NULL,'obligations',obligations,'assessment',to_jsonb(assessment)));
  END IF;
  INSERT INTO public.financial_obligations(teacher_id,workplace_id,billing_account_id,agreement_version_id,student_id,group_id,
   period_start,period_end,kind,amount_cents,currency,source_key,source_hash,calculation_snapshot,approval_request_id)
@@ -188,7 +218,36 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_validate_period(uuid,uuid,date,date) 
 REVOKE ALL ON FUNCTION public.ccp_coaching_calculate_period(uuid,uuid,uuid,uuid,date,date,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.ccp_coaching_record_revenue_evidence(uuid,date,date,uuid,text,bigint,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_record_revenue_evidence(uuid,date,date,uuid,text,bigint,text,uuid,boolean) TO authenticated;
-REVOKE ALL ON FUNCTION public.ccp_coaching_preview_period(uuid,uuid,uuid,date,date,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_period(uuid,uuid,uuid,date,date,jsonb) TO authenticated;
-REVOKE ALL ON FUNCTION public.ccp_coaching_post_period(uuid,uuid,uuid,date,date,text,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.ccp_coaching_post_period(uuid,uuid,uuid,date,date,text,uuid,boolean,jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_period(uuid,uuid,uuid,date,date,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_period(uuid,uuid,uuid,date,date,jsonb,jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.ccp_coaching_post_period(uuid,uuid,uuid,date,date,text,uuid,boolean,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_post_period(uuid,uuid,uuid,date,date,text,uuid,boolean,jsonb,jsonb) TO authenticated;
+
+CREATE FUNCTION public.ccp_coaching_reverse_period_liabilities(p_assessment uuid,p_reason text,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $reverse_period_liabilities$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; a public.period_liability_assessments%ROWTYPE;
+ f public.financial_obligations%ROWTYPE; rev public.financial_reversals%ROWTYPE; ids uuid[]:='{}'; effective timestamptz:=clock_timestamp();
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_assessment IS NULL OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN
+  RAISE EXCEPTION 'PERIOD_REVERSAL_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('assessment',p_assessment,'reason',p_reason));
+ prior:=public.ccp_coaching_begin_command('coaching.period.reverseSplit',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO a FROM public.period_liability_assessments WHERE teacher_id=t AND id=p_assessment;
+ IF NOT FOUND THEN RAISE EXCEPTION 'PERIOD_ASSESSMENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF EXISTS(SELECT 1 FROM public.participant_financial_decisions d JOIN public.session_participants sp
+  ON sp.teacher_id=d.teacher_id AND sp.current_financial_decision_id=d.id JOIN public.financial_obligations o
+  ON o.teacher_id=d.teacher_id AND o.id=d.included_period_obligation_id WHERE d.teacher_id=t AND o.period_assessment_id=a.id) THEN
+  RAISE EXCEPTION 'PERIOD_COVERAGE_REVERSAL_REQUIRED' USING ERRCODE='23514'; END IF;
+ FOR f IN SELECT * FROM public.financial_obligations WHERE teacher_id=t AND period_assessment_id=a.id ORDER BY billing_account_id LOOP
+  IF public.ccp_coaching_obligation_allocated(t,f.id)<>0 THEN RAISE EXCEPTION 'ALLOCATION_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
+  IF public.ccp_coaching_net_obligation(t,f.id)<>f.amount_cents THEN RAISE EXCEPTION 'PERIOD_ASSESSMENT_ALREADY_REVERSED' USING ERRCODE='23514'; END IF;
+  rev:=public.ccp_coaching_append_reversal(t,'obligation_correction',f.id,f.amount_cents,p_reason,gen_random_uuid(),h,effective,p_request);
+  ids:=array_append(ids,rev.id);
+ END LOOP;
+ IF cardinality(ids)<2 THEN RAISE EXCEPTION 'PERIOD_ASSESSMENT_REQUIRED' USING ERRCODE='23514'; END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.period.reverseSplit',p_request,h,jsonb_build_object('assessmentId',a.id,'liabilityReversalIds',ids));
+END;
+$reverse_period_liabilities$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_reverse_period_liabilities(uuid,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_reverse_period_liabilities(uuid,text,uuid,boolean) TO authenticated;

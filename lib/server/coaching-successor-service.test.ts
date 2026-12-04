@@ -55,7 +55,7 @@ describe("successor shared RPC contracts",()=>{
   const db={rpc} as unknown as SupabaseClient;
   const input={sessionId:id,studentId:other,packageId:null,periodObligationId:null,selectedExtras:[],allowResidual:false,packagePortions:[{packageId:id,quantity:1},{packageId:other,quantity:1}]};
   await expect(coachingSuccessorCall(db,"coverage.preview",input)).resolves.toEqual({quantity:2});
-  expect(rpc).toHaveBeenCalledWith("ccp_coaching_preview_coverage",{p_session:id,p_student:other,p_package:null,p_period_obligation:null,p_selected_extras:[],p_allow_residual:false,p_package_portions:input.packagePortions});
+  expect(rpc).toHaveBeenCalledWith("ccp_coaching_preview_coverage",{p_session:id,p_student:other,p_package:null,p_period_obligation:null,p_selected_extras:[],p_allow_residual:false,p_package_portions:input.packagePortions,p_liability_portions:null});
   await expect(coachingSuccessorCall(db,"coverage.preview",{...input,packagePortions:[input.packagePortions[0],input.packagePortions[0]]})).rejects.toMatchObject({code:"INVALID_INPUT"});
   expect(rpc).toHaveBeenCalledTimes(1);
  });
@@ -85,6 +85,16 @@ describe("successor shared RPC contracts",()=>{
   expect(rpc).toHaveBeenLastCalledWith("ccp_coaching_post_occurrence",{p_session:id,p_student:other,p_role:"participant_charge",p_selected_extras:[],p_liability_portions:input.liabilityPortions,p_expected_hash:"a".repeat(64),p_request:request,p_confirmed:true});
   await expect(coachingSuccessorCall(db,"occurrence.preview",{...input,liabilityPortions:[input.liabilityPortions[0],input.liabilityPortions[0]]})).rejects.toMatchObject({code:"INVALID_INPUT"});
   expect(rpc).toHaveBeenCalledTimes(2);
+ });
+ it("forwards split period and grouped reversal through the shared command contract",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{assessment:{id}},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const input={versionId:id,studentId:other,groupId:null,periodStart:"2026-11-01",periodEnd:"2026-11-30",slices:null,
+   liabilityPortions:[{billingAccountId:id,amountMinor:7000,reason:"Reviewed parent share"},{billingAccountId:other,amountMinor:5000,reason:"Reviewed sponsor share"}]};
+  await coachingSuccessorCall(db,"period.preview",input);
+  expect(rpc).toHaveBeenCalledWith("ccp_coaching_preview_period",{p_version:id,p_student:other,p_group:null,p_start:input.periodStart,p_end:input.periodEnd,p_slices:null,p_liability_portions:input.liabilityPortions});
+  await coachingSuccessorCall(db,"period.reverseSplit",{assessmentId:id,reason:"Reviewed period reversal",idempotencyKey:request,confirmed:true});
+  expect(rpc).toHaveBeenLastCalledWith("ccp_coaching_reverse_period_liabilities",{p_assessment:id,p_reason:"Reviewed period reversal",p_request:request,p_confirmed:true});
  });
  it("rejects arbitrary operations and redacts unexpected database failures",async()=>{
   expect(isSuccessorOperation("__proto__")).toBe(false);

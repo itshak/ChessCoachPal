@@ -112,6 +112,10 @@ BEGIN
  ELSE RAISE EXCEPTION 'INVALID_DRAFT_RECIPE' USING ERRCODE='22023'; END IF;
  IF amount IS NULL OR amount NOT BETWEEN 1 AND 1000000000 OR calc->>'accountId' IS NULL OR v_source_key IS NULL THEN
   RAISE EXCEPTION 'NO_PAYABLE_DRAFT_SOURCE' USING ERRCODE='23514'; END IF;
+ IF typ='period' AND EXISTS(SELECT 1 FROM public.period_liability_assessments a JOIN public.financial_obligations o
+  ON o.teacher_id=a.teacher_id AND o.period_assessment_id=a.id
+  WHERE a.teacher_id=p_teacher AND a.source_key=v_source_key AND public.ccp_coaching_net_obligation(p_teacher,o.id)>0) THEN
+  RAISE EXCEPTION 'SOURCE_ALREADY_POSTED_SELECT_OBLIGATION' USING ERRCODE='23514'; END IF;
  SELECT id INTO origin FROM public.financial_obligations WHERE teacher_id=p_teacher AND financial_obligations.source_key=v_source_key;
  IF origin IS NOT NULL AND (typ='period' OR EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=p_teacher
    AND (f.id=origin OR f.adjusts_obligation_id=origin) AND public.ccp_coaching_net_obligation(p_teacher,f.id)>0)) THEN

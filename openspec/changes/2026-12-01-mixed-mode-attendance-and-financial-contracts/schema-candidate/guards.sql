@@ -315,6 +315,11 @@ REVOKE ALL ON TABLE public.compensation_revenue_evidence FROM PUBLIC,anon,authen
 CREATE POLICY coaching_owner_read ON public.compensation_revenue_evidence FOR SELECT TO authenticated USING (teacher_id=(SELECT auth.uid()));
 GRANT SELECT ON TABLE public.compensation_revenue_evidence TO authenticated,service_role;
 CREATE TRIGGER coaching_immutable_guard BEFORE UPDATE OR DELETE ON public.compensation_revenue_evidence FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_immutable_guard();
+ALTER TABLE public.period_liability_assessments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.period_liability_assessments FROM PUBLIC,anon,authenticated,service_role;
+CREATE POLICY coaching_owner_read ON public.period_liability_assessments FOR SELECT TO authenticated USING (teacher_id=(SELECT auth.uid()));
+GRANT SELECT ON TABLE public.period_liability_assessments TO authenticated,service_role;
+CREATE TRIGGER coaching_immutable_guard BEFORE UPDATE OR DELETE ON public.period_liability_assessments FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_immutable_guard();
 ALTER TABLE public.financial_obligations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.financial_obligations FROM PUBLIC,anon,authenticated,service_role;
 CREATE POLICY coaching_owner_read ON public.financial_obligations FOR SELECT TO authenticated USING (teacher_id=(SELECT auth.uid()));

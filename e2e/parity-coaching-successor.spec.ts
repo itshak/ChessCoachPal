@@ -51,7 +51,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "terms.preview":"ccp_coaching_preview_terms_review","terms.commit":"ccp_coaching_commit_terms_review",
    "occurrence.preview":"ccp_coaching_preview_occurrence","occurrence.post":"ccp_finance_obligation_approve",
    "coverage.preview":"ccp_coaching_preview_coverage","coverage.commit":"ccp_coaching_commit_coverage",
-   "period.review":"ccp_coaching_review_periods","period.preview":"ccp_coaching_preview_period","period.post":"ccp_coaching_post_period","revenue.record":"ccp_coaching_record_revenue_evidence",
+   "period.review":"ccp_coaching_review_periods","period.preview":"ccp_coaching_preview_period","period.post":"ccp_coaching_post_period","period.reverseSplit":"ccp_coaching_reverse_period_liabilities","revenue.record":"ccp_coaching_record_revenue_evidence",
    "receipt.record":"ccp_finance_payment_record","receipt.allocate":"ccp_finance_allocation_record","finance.reverse":"ccp_finance_reversal_record",
    "finance.read":"ccp_coaching_obligation_read","package.preview":"ccp_coaching_credit_preview","package.create":"ccp_coaching_create_credit_package",
    "package.adjust":"ccp_coaching_adjust_package","package.transfer":"ccp_coaching_transfer_package_units","package.refund":"ccp_coaching_record_package_refund",
@@ -62,7 +62,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
    "invoice.sourcePreview":"ccp_coaching_preview_invoice_source","invoice.saveDraft":"ccp_coaching_save_invoice_draft",
    "invoice.recordPayment":"ccp_coaching_record_invoice_payment","invoice.approveDelivery":"ccp_coaching_issue_invoice","invoice.void":"ccp_coaching_void_invoice_document",
   };
-  expect(Object.keys(map)).toHaveLength(58);
+  expect(Object.keys(map)).toHaveLength(59);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
@@ -656,6 +656,29 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   for(const debt of [primary,sponsor]){
    expect((await web("finance.read",{workplaceId,from:splitDay,to:splitDay,currency:"USD",billingAccountId:debt.billing_account_id})).totals.correctedPostedMinor).toBe(0);
   }
+  // Split fixed contract period on the enrolled student, without a second
+  // receivable for the assessment itself. The interval starts on the known
+  // enrollment date; no backdated enrollment is invented.
+  const assignment=await call("ccp_student_billing_assignments_create",{studentId,workplaceId,billingAccountId:splitPrimary,effectiveFrom:day,effectiveTo:splitDay,...key()});
+  expect(assignment.error).toBeUndefined();
+  const periodTerms=await mcp("agreement.saveVersion",{...agreement,studentId,role:"participant_charge",payerMode:"assignment",billingAccountId:null,
+   model:"term",from:day,to:splitDay,periodStart:day,periodEnd:splitDay,note:"Reviewed fixed contract split",
+   components:[{kind:"fixed_course",role:"standalone",eligibility:"all_qualifying",amountMinor:12000,periodCadence:"contract_period",extraAllQualifyingConfirmed:false}],...key()});
+  const splitPeriod={versionId:periodTerms.version.id,studentId,groupId:null,periodStart:day,periodEnd:splitDay,slices:null,liabilityPortions:[
+   {billingAccountId:splitPrimary,amountMinor:7000,reason:"Reviewed parent period share"},
+   {billingAccountId:splitSponsor,amountMinor:5000,reason:"Reviewed sponsor period share"}]};
+  const periodPreview=await web("period.preview",splitPeriod);
+  expect(await mcp("period.preview",splitPeriod)).toEqual(periodPreview);expect(periodPreview.amountMinor).toBe(12000);
+  const periodApproval={...splitPeriod,expectedHash:periodPreview.previewHash,...key()};
+  const periodPosted=await mcp("period.post",periodApproval);
+  expect(periodPosted).toMatchObject({obligation:null,assessment:{amount_minor:12000}});
+  expect(periodPosted.obligations).toHaveLength(2);
+  expect(await web("period.post",periodApproval)).toEqual({...periodPosted,replayed:true});
+  const periodReturn={assessmentId:periodPosted.assessment.id,reason:"Reviewed period liability reversal",...key()};
+  expect((await foreign(map["period.reverseSplit"],periodReturn)).error?.code).toBe("42501");
+  const periodReversed=await web("period.reverseSplit",periodReturn);
+  expect(periodReversed.liabilityReversalIds).toHaveLength(2);
+  expect(await mcp("period.reverseSplit",periodReturn)).toEqual({...periodReversed,replayed:true});
   await readonlyContext.close();
  }finally{await otherContext.close();}
  // The disposable stack is destroyed after this test, including test users.

@@ -29,7 +29,7 @@ SET search_path=pg_catalog AS $backup_tables$
   'session_notes','compensation_agreements','compensation_agreement_versions',
   'compensation_version_closures','compensation_agreement_components',
   'session_financial_terms_snapshots','invoices','credit_packages',
-  'financial_obligations','received_payments','payment_allocations',
+  'period_liability_assessments','financial_obligations','received_payments','payment_allocations',
   'financial_reversals','compensation_revenue_evidence','invoice_items',
   'participant_financial_decisions','participant_financial_decision_reversals',
   'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
@@ -123,6 +123,10 @@ BEGIN
  WHILE cardinality(remaining)>0 LOOP
   blocked:=true;
   FOR candidate IN SELECT t FROM unnest(remaining) t ORDER BY t LOOP
+   -- Payer assignment insert validates the containing dated enrollment,
+   -- which is a trigger dependency rather than a physical FK.
+   IF (NOT p_delete AND candidate='student_billing_assignments' AND 'workplace_enrollments'=ANY(remaining))
+    OR (p_delete AND candidate='workplace_enrollments' AND 'student_billing_assignments'=ANY(remaining)) THEN CONTINUE; END IF;
    v_rel:=to_regclass(format('public.%I',candidate));
    IF NOT EXISTS(SELECT 1 FROM pg_constraint c
     JOIN pg_class cl ON cl.oid=CASE WHEN p_delete THEN c.conrelid ELSE c.confrelid END
