@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -19,8 +20,8 @@ test("PARITY: exact participant sponsorship keeps review, posting and cash separ
  const otherName="Other attendee "+randomUUID();
  const otherStudent=(await run("ccp_students_create",{name:otherName,idempotencyKey:randomUUID()})).entityId;
  const groupId=(await run("ccp_groups_create",{workplaceId,name:"Sponsor proof group",idempotencyKey:randomUUID()})).entityId;
- await run("ccp_groups_enroll",{groupId,studentId,idempotencyKey:randomUUID()});
- await run("ccp_groups_enroll",{groupId,studentId:otherStudent,idempotencyKey:randomUUID()});
+ await run("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId));
+ await run("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,otherStudent));
  const payer="Sponsor test account "+randomUUID();
  const billingAccountId=(await run("ccp_billing_accounts_create",{displayName:payer,accountKind:"organization",...key()})).id;
  const day="2055-04-05";

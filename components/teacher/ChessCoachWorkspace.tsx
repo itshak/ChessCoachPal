@@ -666,7 +666,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <p className="text-sm text-muted">{t("enrolledWorkplace",{count:enrolledIds.length})}</p>
           {workplaceId&&<WorkplaceMembershipEndPanel
             key={workplaceId} workplaceId={workplaceId} students={students}
-            enrolledIds={enrolledIds} onEnded={refresh}/>}
+            enrolledIds={enrolledIds} groups={groups} onEnded={refresh}/>}
 
         </section>},
         {id:"admin-groups",label:t("classGroups"),content:<section className={panel}>

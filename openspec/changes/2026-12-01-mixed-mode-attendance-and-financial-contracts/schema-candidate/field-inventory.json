@@ -2,7 +2,7 @@
   "format": 1,
   "status": "static source delta; static constraint names and nullability require materialized catalog verification; semantic review required",
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "ba3dab051a299140efec9cadd055340ad5ede9c30ad78e1fdd6e5f94d98d83ad",
+  "draft_sha256": "750a26c8d9a33e8facfe9ed9b751c3f8d8b364b3499eb940973e96f502cf9306",
   "table_counts": {
     "add": 21,
     "drop": 1,

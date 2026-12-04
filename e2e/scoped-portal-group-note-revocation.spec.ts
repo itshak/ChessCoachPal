@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -23,7 +24,7 @@ test("group portal renders only the authorized learner note and denies new reque
       workplaceId,name:"Synthetic group audience",
     });
     for(const learner of [studentId,otherId]){
-      await run("ccp_groups_enroll",{groupId,studentId:learner});
+      await run("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,learner));
     }
     const {entityId:sessionId}=await run("ccp_sessions_create",{
       workplaceId,groupId,title:"Group chess notes",startsAt:future(5),durationMinutes:40,

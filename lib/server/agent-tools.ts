@@ -1,4 +1,4 @@
-import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema} from "@/lib/group-membership";
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import {checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
 import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {libraryCollectionListSchema,libraryCollectionGetSchema,libraryCollectionResolveSchema,libraryMaterialsListSchema,libraryMembershipListSchema,libraryTemplatesListSchema,libraryClassificationSuggestSchema,libraryExportPageSchema} from "@/lib/material-library-read-contract";
@@ -1583,17 +1583,14 @@ const catalogue = [
   },
   {
     name:"ccp_workplaces_unenroll_preview",
-    description:"Preview ending the exact owned dated workplace membership. Returns membership revision, active group/slot/future lesson blockers, historical-preserving end date and the explicit hold-only credit policy. Read the preview before confirming an end.",
+    description:"Preview ending the exact owned dated workplace membership. Returns membership revision, exact dependent group closure plan, future lesson/slot blockers, historical-preserving end date and the explicit hold-only credit policy. Read the preview before confirming an end.",
     schema:z.object({workplaceId:uuid,studentId:uuid}).strict(),
     scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_workplaces_unenroll",
-    description:"Confirm ending a workplace membership without deleting any historical periods, frozen lessons or credits. Check the preview first and resolve active group/recurrence/future-session blockers. This never refunds or transfers credits.",
-    schema:z.object({workplaceId:uuid,studentId:uuid,confirmed:z.literal(true),
-      expectedRevision:z.number().int().positive().optional(),
-      idempotencyKey:uuid.optional(),reason:z.string().trim().min(8).max(1000).optional(),
-    }).strict(),
+    description:"After preview, confirm the exact workplace membership revision and all affectedGroupMemberships as groupReviews, in the returned order, plus a reason and retry key. Resolve future lessons and recurring slots first. End or cancel dependent memberships atomically; retain history and credits. No refund or transfer.",
+    schema:workplaceMembershipEndSchema,
     scope:"coach:write",readOnly:false,
   },
   {
@@ -2986,13 +2983,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const a=args as {workplaceId:string;studentId:string};
         return {data:await workplacesUnenrollPreview(db,teacherId,a.workplaceId,a.studentId)};
       }
-      case "ccp_workplaces_unenroll": {
-        const a=args as {workplaceId:string;studentId:string;
-          expectedRevision?:number;idempotencyKey?:string;reason?:string};
-        return {data:await workplacesUnenroll(db,teacherId,a.workplaceId,a.studentId,{
-          expectedRevision:a.expectedRevision,idempotencyKey:a.idempotencyKey,reason:a.reason,
-        })};
-      }
+      case "ccp_workplaces_unenroll":
+        return {data:await workplacesUnenroll(db,args as Parameters<typeof workplacesUnenroll>[1])};
       case "ccp_schedule_day_preview":
         return {data:await teacherScheduleDayPreview(db,teacherId,
           args as Parameters<typeof teacherScheduleDayPreview>[2])};

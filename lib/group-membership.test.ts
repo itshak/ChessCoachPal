@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema} from "./group-membership";
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema,workplaceMembershipEndPreviewSchema} from "./group-membership";
 const id="00000000-0000-4000-8000-000000000001";
 const approval={confirmed:true,idempotencyKey:id};
 describe("dated group membership contracts",()=>{
@@ -24,5 +24,24 @@ describe("dated group membership contracts",()=>{
  it("defaults reads to the current effective roster, with opt-in history",()=>{
   expect(groupMembershipReadSchema.parse({groupId:id})).toEqual({groupId:id,on:null,includeHistory:false});
   expect(groupMembershipReadSchema.parse({groupId:id,on:"2026-12-01",includeHistory:true}).includeHistory).toBe(true);
+ });
+});
+
+describe("reviewed workplace closure contract",()=>{
+ const groupReview={membershipId:id,groupId:id,expectedRevision:2,mode:"end",endsOn:"2026-12-01"};
+ const review={workplaceId:id,studentId:id,expectedRevision:3,reason:"Reviewed all dependent changes",...approval,groupReviews:[groupReview]};
+ it("requires revision and reason and preserves the exact reviewed child intervals",()=>{
+  expect(workplaceMembershipEndSchema.parse(review)).toEqual(review);
+  expect(workplaceMembershipEndSchema.safeParse({...review,expectedRevision:undefined}).success).toBe(false);
+  expect(workplaceMembershipEndSchema.safeParse({...review,reason:undefined}).success).toBe(false);
+  expect(workplaceMembershipEndSchema.safeParse({...review,groupReviews:[groupReview,groupReview]}).success).toBe(false);
+  expect(workplaceMembershipEndSchema.safeParse({...review,groupReviews:[{...groupReview,mode:"cancel"}]}).success).toBe(false);
+ });
+ it("refuses incomplete affected-group preview evidence",()=>{
+  const preview={membershipId:id,workplaceId:id,studentId:id,revision:3,startsOn:"2026-11-01",endOn:"2026-12-01",
+   activeGroups:1,futureSessions:0,activeSlots:0,canEnd:false,canEndAfterGroupReview:true,sameDayCancellation:false,
+   affectedGroupMemberships:[groupReview],creditPolicy:"hold_without_refund_transfer_or_expiry_change"};
+  expect(workplaceMembershipEndPreviewSchema.safeParse(preview).success).toBe(true);
+  expect(workplaceMembershipEndPreviewSchema.safeParse({...preview,affectedGroupMemberships:[]}).success).toBe(false);
  });
 });

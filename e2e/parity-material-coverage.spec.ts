@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test,type Page} from "@playwright/test";
 import {delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
@@ -25,9 +26,7 @@ async function fixture(call:Tool,hour:number){
    expect(m.error).toBeUndefined();
    const studentId=m.data.entityId as string;
    studentIds.push(studentId);
-   const enrolled=await call("ccp_groups_enroll",{
-     groupId:group.data.entityId,studentId,idempotencyKey:randomUUID(),
-   });
+   const enrolled=await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,group.data.entityId,studentId));
    expect(enrolled.error).toBeUndefined();
  }
  const made=await call("ccp_sessions_create",{

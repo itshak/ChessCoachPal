@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -95,9 +96,7 @@ test("PARITY:PARITY-canonical-attendance-bulk-child-rollback-and-replay refuses 
  });
  expect(group.error).toBeUndefined();
  for(const studentId of students) {
-  const added=await tool("ccp_groups_enroll",{
-   groupId:group.data.entityId,studentId,idempotencyKey:randomUUID(),
-  });
+  const added=await tool("ccp_groups_enroll",await reviewedJoin(tool,workplaceId,group.data.entityId,studentId));
   expect(added.error).toBeUndefined();
  }
  const created=await tool("ccp_sessions_create",{

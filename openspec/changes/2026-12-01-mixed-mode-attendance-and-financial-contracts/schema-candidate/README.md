@@ -592,3 +592,31 @@ The fresh-Supabase regression artifact from source 09a73152a15ee29a8551f6a2fd98d
   fixtures still need migration. Strict parity remains blocked on 18 partial
   surfaces. No acceptance gate, protected baseline, permit, lock or release state
   is changed.
+
+### 2026-12-04 reviewed dependent memberships and civil-date lifecycle
+
+- Shared website/MCP workplace-end contract now requires an explicit revision,
+  audit reason, request key and confirmation, and supports the exact ordered
+  dependent-group closure plan returned by SQL. The UI presents the group
+  changes and requires an additional review acknowledgement.
+- Membership/slot blockers, archive closure and reactivation use the owning
+  workplace civil date. Reconciled the retained student capacity and bulk
+  lifecycle guards in the assembler instead of editing the protected baseline.
+  Cancelled unstarted periods are not historical enrollment evidence.
+- Native synthetic acceptance now rejects missing/duplicate dependent reviews
+  without mutation and verifies atomic current-group end, future-group
+  cancellation, replay, history, and archive/reactivate in workplaces on
+  opposite sides of the date line. Full fresh PostgreSQL 17 acceptance and
+  backup/erase/restore passed; deterministic draft inventory and all four
+  inventory tests passed. Exact field shape is unchanged.
+- Ported group join arguments across 13 regression files plus the dedicated
+  group and gateway cases; fixed the preceding targeted browser failure's
+  pending coach invoice source to record instructor work explicitly. At
+  97a834a, workflow 47241279122 recorded 11/12 targeted browser cases passing;
+  new full hosted evidence remains outstanding. Older raw gateway and daily
+  fixture contracts and other legacy regression paths are still incomplete.
+- TypeScript, localization (3929 keys per locale), seven direct schema
+  assertions, and lint without errors passed. Strict parity still reports 18
+  partial route surfaces and 27/29 parity guard tests passing. The two strict
+  acceptance guards remain red. Do not change the parity evidence status,
+  protected baseline, freeze lock or release permit on this evidence alone.

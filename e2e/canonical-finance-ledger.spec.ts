@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -35,9 +36,7 @@ test("FINANCE: group session bills distinct frozen students once and locks paid 
  });
  expect(group.error).toBeUndefined();
  for(const studentId of students)
-  expect((await call("ccp_groups_enroll",{
-   groupId:group.data.entityId,studentId,idempotencyKey:randomUUID(),
-  })).error).toBeUndefined();
+  expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,group.data.entityId,studentId))).error).toBeUndefined();
  const date=new Date(Date.UTC(2085,0,1)+
   (Number.parseInt(randomUUID().slice(0,8),16)%366)*86400000)
    .toISOString().slice(0,10);

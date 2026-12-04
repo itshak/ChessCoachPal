@@ -1126,6 +1126,110 @@ BEGIN
  END;
 END;
 $contract_settlement$;
+-- Exact reviewed parent termination is atomic with dependent group intervals.
+-- Use an independent synthetic venue/learner, not the historical finance fixture.
+RESET ROLE;
+DO $parent_fixture$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; w uuid:=gen_random_uuid(); st uuid:=gen_random_uuid();
+BEGIN
+ INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency) VALUES(w,t,'Synthetic parent closure venue','UTC','USD');
+ INSERT INTO public.students(id,teacher_id,name) VALUES(st,t,'Synthetic parent closure learner');
+ INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source) VALUES(t,w,st,current_date-20,'manual');
+ PERFORM set_config('ccp.test_parent_venue',w::text,true);
+ PERFORM set_config('ccp.test_parent_learner',st::text,true);
+END;
+$parent_fixture$;
+SET LOCAL ROLE authenticated;
+DO $dependent_closure$
+DECLARE t uuid:=auth.uid(); w uuid:=current_setting('ccp.test_parent_venue')::uuid; st uuid:=current_setting('ccp.test_parent_learner')::uuid;
+ g uuid; future_group uuid; member uuid; future_member uuid; parent uuid; r jsonb; snap jsonb; plan jsonb; req uuid:=gen_random_uuid(); revision bigint;
+BEGIN
+ r:=public.agent_coaching_mutate('groups.create',jsonb_build_object('workplaceId',w,'name','Synthetic ongoing class'),NULL,gen_random_uuid(),'test');
+ g:=(r->>'entityId')::uuid;
+ r:=public.agent_coaching_mutate('groups.create',jsonb_build_object('workplaceId',w,'name','Synthetic future class'),NULL,gen_random_uuid(),'test');
+ future_group:=(r->>'entityId')::uuid;
+ r:=public.agent_coaching_mutate('groups.enroll',jsonb_build_object('groupId',g,'studentId',st,'startsOn',current_date-15,'endsOn',NULL,'confirmed',true),NULL,gen_random_uuid(),'test');
+ member:=(r->'membership'->>'id')::uuid;
+ r:=public.agent_coaching_mutate('groups.enroll',jsonb_build_object('groupId',future_group,'studentId',st,'startsOn',current_date+5,'endsOn',NULL,'confirmed',true),NULL,gen_random_uuid(),'test');
+ future_member:=(r->'membership'->>'id')::uuid;
+ snap:=public.ccp_workplace_enrollment_end_preview(w,st);
+ parent:=(snap->>'membershipId')::uuid; revision:=(snap->>'revision')::bigint; plan:=snap->'affectedGroupMemberships';
+ IF (snap->>'canEnd')::boolean IS DISTINCT FROM false OR (snap->>'canEndAfterGroupReview')::boolean IS DISTINCT FROM true
+  OR jsonb_array_length(plan)<>2
+  OR NOT plan @> jsonb_build_array(jsonb_build_object('membershipId',member,'groupId',g,'expectedRevision',1,'mode','end','endsOn',current_date-1))
+  OR NOT plan @> jsonb_build_array(jsonb_build_object('membershipId',future_member,'groupId',future_group,'expectedRevision',1,'mode','cancel','endsOn',NULL))
+ THEN RAISE EXCEPTION 'DEPENDENT_GROUP_PLAN_MISMATCH'; END IF;
+ BEGIN
+  PERFORM public.ccp_workplace_enrollment_end_commit(w,st,revision,req,'Synthetic reviewed parent closure',true,'[]'::jsonb);
+  RAISE EXCEPTION 'MISSING_DEPENDENT_GROUP_REVIEW_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN
+  IF SQLERRM NOT LIKE '%REVIEW_AFFECTED_GROUP_MEMBERSHIPS%' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_workplace_enrollment_end_commit(w,st,revision,req,'Synthetic reviewed parent closure',true,plan||jsonb_build_array(plan->0));
+  RAISE EXCEPTION 'DUPLICATE_DEPENDENT_GROUP_REVIEW_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN
+  IF SQLERRM NOT LIKE '%REVIEW_AFFECTED_GROUP_MEMBERSHIPS%' THEN RAISE; END IF;
+ END;
+ IF public.ccp_workplace_enrollment_end_preview(w,st) IS DISTINCT FROM snap THEN RAISE EXCEPTION 'REJECTED_PARENT_CLOSURE_CHANGED_RECORDS'; END IF;
+ r:=public.ccp_workplace_enrollment_end_commit(w,st,revision,req,'Synthetic reviewed parent closure',true,plan);
+ IF r->'closedGroupMemberships' IS DISTINCT FROM plan OR (r->>'replayed')::boolean IS DISTINCT FROM false
+ OR (public.ccp_workplace_enrollment_end_commit(w,st,revision,req,'Synthetic reviewed parent closure',true,plan)->>'replayed')::boolean IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE id=parent AND teacher_id=t AND ends_on=current_date-1)
+ OR NOT EXISTS(SELECT 1 FROM public.group_enrollments ge WHERE ge.id=member AND ge.teacher_id=t AND ge.revision=2 AND ends_on=current_date-1 AND cancelled_at IS NULL)
+ OR NOT EXISTS(SELECT 1 FROM public.group_enrollments ge WHERE ge.id=future_member AND ge.teacher_id=t AND ge.revision=2 AND cancelled_at IS NOT NULL)
+ OR (SELECT count(*) FROM public.group_membership_events WHERE teacher_id=t AND membership_id IN(member,future_member))<>4
+ THEN RAISE EXCEPTION 'ATOMIC_DEPENDENT_GROUP_CLOSURE_FAILED'; END IF;
+ IF jsonb_array_length(public.ccp_coaching_list_group_memberships(g,current_date-2,false)->'memberships')<>1
+ OR jsonb_array_length(public.ccp_coaching_list_group_memberships(g,current_date,false)->'memberships')<>0
+ OR (public.ccp_student_lifecycle_preview(st)->>'activeGroupMemberships')::integer<>0
+ THEN RAISE EXCEPTION 'ENDED_MEMBERSHIP_HISTORY_OR_ARCHIVE_PREVIEW_FAILED'; END IF;
+END;
+$dependent_closure$;
+-- Two workplace civil dates always differ, independent of test clock time.
+RESET ROLE;
+DO $timezone_fixture$
+DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; east uuid:=gen_random_uuid(); west uuid:=gen_random_uuid(); st uuid:=gen_random_uuid();
+BEGIN
+ INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency) VALUES
+  (east,t,'Synthetic east date venue','Pacific/Kiritimati','USD'),(west,t,'Synthetic west date venue','Etc/GMT+12','USD');
+ INSERT INTO public.students(id,teacher_id,name) VALUES(st,t,'Synthetic civil date learner');
+ INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source) VALUES
+  (t,east,st,(statement_timestamp() AT TIME ZONE 'Pacific/Kiritimati')::date-7,'manual'),
+  (t,west,st,(statement_timestamp() AT TIME ZONE 'Etc/GMT+12')::date-7,'manual');
+ PERFORM set_config('ccp.test_timezone_east',east::text,true);
+ PERFORM set_config('ccp.test_timezone_west',west::text,true);
+ PERFORM set_config('ccp.test_timezone_learner',st::text,true);
+END;
+$timezone_fixture$;
+SET LOCAL ROLE authenticated;
+DO $timezone_lifecycle$
+DECLARE t uuid:=auth.uid(); east uuid:=current_setting('ccp.test_timezone_east')::uuid; west uuid:=current_setting('ccp.test_timezone_west')::uuid;
+ st uuid:=current_setting('ccp.test_timezone_learner')::uuid; r jsonb; snap jsonb;
+ east_day date:=(statement_timestamp() AT TIME ZONE 'Pacific/Kiritimati')::date;
+ west_day date:=(statement_timestamp() AT TIME ZONE 'Etc/GMT+12')::date;
+BEGIN
+ IF east_day<=west_day THEN RAISE EXCEPTION 'FIXTURE_DATES_NOT_DISTINCT'; END IF;
+ snap:=public.ccp_student_lifecycle_preview(st);
+ IF jsonb_array_length(snap->'currentMemberships')<>2 OR (snap->>'canArchive')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'MULTI_VENUE_ARCHIVE_PREVIEW_FAILED'; END IF;
+ r:=public.ccp_student_lifecycle_commit(st,'archive',(snap->>'expectedUpdatedAt')::timestamptz,ARRAY[]::uuid[],
+  gen_random_uuid(),'Synthetic review of two civil dates',true);
+ IF (r->>'closedPeriods')::int<>2 OR (r->>'archived')::boolean IS DISTINCT FROM true OR
+  NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=east AND ends_on=east_day-1) OR
+  NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=west AND ends_on=west_day-1) THEN
+  RAISE EXCEPTION 'ARCHIVE_WRONG_WORKPLACE_CIVIL_DATE'; END IF;
+ snap:=public.ccp_student_lifecycle_preview(st);
+ IF jsonb_array_length(snap->'currentMemberships')<>0 OR jsonb_array_length(snap->'previousWorkplaceIds')<>2 THEN
+  RAISE EXCEPTION 'ARCHIVE_CIVIL_DATE_HISTORY_FAILED'; END IF;
+ r:=public.ccp_student_lifecycle_commit(st,'reactivate',(snap->>'expectedUpdatedAt')::timestamptz,ARRAY[east,west],
+  gen_random_uuid(),'Synthetic reviewed reactivation in two workplaces',true);
+ IF (r->>'archived')::boolean IS DISTINCT FROM false OR
+  NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=east AND starts_on=east_day AND ends_on IS NULL) OR
+  NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=west AND starts_on=west_day AND ends_on IS NULL) THEN
+  RAISE EXCEPTION 'REACTIVATION_WRONG_WORKPLACE_CIVIL_DATE'; END IF;
+END;
+$timezone_lifecycle$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

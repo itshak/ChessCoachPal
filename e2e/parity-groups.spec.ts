@@ -1,3 +1,6 @@
+import {reviewedJoin,reviewedGroupEnd,reviewedWorkplaceEnd} from "./helpers/native-membership";
+import {createClient} from "@supabase/supabase-js";
+import {SEED_TEACHER} from "./helpers/auth";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -90,9 +93,7 @@ test("PARITY:PARITY-groups-memberships preserves frozen session roster after rem
  const wp=await workplace(callTool),group=await createGroup(callTool,wp);
  const a=await createStudent(callTool),b=await createStudent(callTool);
  for(const studentId of [a,b]){
-   const enrolled=await callTool("ccp_groups_enroll",{
-     groupId:group.entityId,studentId,idempotencyKey:randomUUID(),
-   });
+   const enrolled=await callTool("ccp_groups_enroll",await reviewedJoin(callTool,wp,group.entityId,studentId));
    expect(enrolled.error).toBeUndefined();
  }
  const website=await page.request.post("/api/agent/v1",{data:{
@@ -103,19 +104,28 @@ test("PARITY:PARITY-groups-memberships preserves frozen session roster after rem
    "ccp_groups_members",{groupId:group.entityId})).data);
  const startsAt=new Date(Date.now()+800000000000+Math.floor(Math.random()*200000000)).toISOString();
  const created=await callTool("ccp_sessions_create",{
-   workplaceId:wp,groupId:group.entityId,
+   workplaceId:wp,groupId:group.entityId,studentId:null,adHocStudents:null,location:null,durationResolution:"specified",
    title:label("Frozen roster lesson"),startsAt,durationMinutes:45,
-   lessonNote:"Synthetic lesson",idempotencyKey:randomUUID(),
+   lessonNote:"Synthetic lesson",idempotencyKey:randomUUID(),confirmed:true,
  });
  expect(created.error).toBeUndefined();
- const sessionId=(created.data as {entityId:string}).entityId;
+ const sessionId=created.data.session.id as string;
  const snapshot=await callTool("ccp_sessions_details",{sessionId});
  expect(((snapshot.data as {participants:Array<{student_id:string}>}).participants)
    .map(x=>x.student_id).sort()).toEqual([a,b].sort());
- const removed=await page.request.post("/api/agent/v1",{data:{
-   action:"groups.unenroll",groupId:group.entityId,studentId:a,
- }});
- expect(removed.status()).toBe(200);
+ const review=await reviewedGroupEnd(callTool,group.entityId,a);
+ const blocked=await page.request.post("/api/agent/v1",{data:{action:"groups.unenroll",...review}});
+ expect(blocked.status()).toBe(409);
+ expect((await callTool("ccp_groups_unenroll",review)).error?.code).toBe("CONFLICT");
+ // Resolve the booked lesson explicitly before closing its membership.
+ const cancelled=await callTool("ccp_sessions_cancel",{sessionId,expectedUpdatedAt:snapshot.data.updated_at,
+  changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Synthetic reviewed cancellation"},
+  attendance:[a,b].map(studentId=>({studentId,status:"teacher_cancelled",expectedUpdatedAt:null,note:"Synthetic booking cancelled",cancelReason:"Reviewed group membership change"})),
+  idempotencyKey:randomUUID(),confirmed:true});
+ expect(cancelled.error).toBeUndefined();
+ const removed=await page.request.post("/api/agent/v1",{data:{action:"groups.unenroll",...review}});
+ expect(removed.status(),await removed.text()).toBe(200);
+ expect((await callTool("ccp_groups_unenroll",review)).data).toEqual((await removed.json()).data);
  const current=(await callTool("ccp_groups_members",{
    groupId:group.entityId,
  })).data as Array<{student_id:string}>;
@@ -128,9 +138,7 @@ test("PARITY:PARITY-groups-memberships preserves frozen session roster after rem
    .toEqual([a,b].sort());
  expect((await callTool("ccp_sessions_details",{sessionId})).data)
    .toMatchObject({id:sessionId});
- const removedSecond=await callTool("ccp_groups_unenroll",{
-   groupId:group.entityId,studentId:b,idempotencyKey:randomUUID(),confirmed:true,
- });
+ const removedSecond=await callTool("ccp_groups_unenroll",await reviewedGroupEnd(callTool,group.entityId,b));
  expect(removedSecond.error).toBeUndefined();
  expect((await callTool("ccp_sessions_participants",{
    sessionId,
@@ -141,37 +149,49 @@ test("PARITY:PARITY-groups-archived-roster retains frozen lesson history after a
  const callTool=await delegatedTool(page,request);
  const wp=await workplace(callTool),group=await createGroup(callTool,wp);
  const first=await createStudent(callTool),second=await createStudent(callTool);
+ const groupDay=await callTool("ccp_coaching_list_group_memberships",{groupId:group.entityId,on:null,includeHistory:true});
+ expect(groupDay.error).toBeUndefined();
+ const today=groupDay.data.on as string;
+ const prior=(days:number)=>new Date(Date.parse(today+"T00:00:00Z")-days*86400000).toISOString().slice(0,10);
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["127.0.0.1","localhost","[::1]"]).toContain(new URL(url).hostname);
+ const auth={persistSession:false,autoRefreshToken:false};
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth});
+ const owner=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth});
+ const signed=await owner.auth.signInWithPassword(SEED_TEACHER);expect(signed.error).toBeNull();
+ const teacherId=signed.data.user!.id;
+ // Real historical parent periods are explicit synthetic fixture evidence.
  for(const studentId of [first,second]){
-   const joined=await callTool("ccp_groups_enroll",{
-     groupId:group.entityId,studentId,idempotencyKey:randomUUID(),
-   });
+   expect((await admin.from("workplace_enrollments").insert({teacher_id:teacherId,workplace_id:wp,student_id:studentId,starts_on:prior(7),source:"manual"})).error).toBeNull();
+   const joined=await callTool("ccp_groups_enroll",{groupId:group.entityId,studentId,startsOn:prior(7),endsOn:null,idempotencyKey:randomUUID(),confirmed:true});
    expect(joined.error).toBeUndefined();
  }
  // A completed historical lesson must not gain or lose students when the
  // live roster changes, or when a student is archived after teaching ends.
  const created=await callTool("ccp_sessions_create",{
-   workplaceId:wp,groupId:group.entityId,
+   workplaceId:wp,groupId:group.entityId,studentId:null,adHocStudents:null,location:null,durationResolution:"specified",
    title:label("Historical chess class"),
-   startsAt:"2026-06-01T12:00:00.000Z",durationMinutes:60,
-   lessonNote:"Preserved historical roster",idempotencyKey:randomUUID(),
+   startsAt:prior(3)+"T12:00:00.000Z",durationMinutes:60,
+   lessonNote:"Preserved historical roster",idempotencyKey:randomUUID(),confirmed:true,
  });
  expect(created.error).toBeUndefined();
- const sessionId=created.data.entityId as string;
+ const sessionId=created.data.session.id as string;
+ const completed=await callTool("ccp_coaching_commit_lesson_observations",{sessionId,expectedUpdatedAt:created.data.session.updated_at,
+   changes:{status:"completed",instructorOutcome:"worked",instructorOutcomeNote:"Synthetic historical work"},
+   attendance:[first,second].map(studentId=>({studentId,status:"present",expectedUpdatedAt:null,note:"Synthetic historical attendance"})),
+   idempotencyKey:randomUUID(),confirmed:true});
+ expect(completed.error).toBeUndefined();
  const websiteBefore=await page.request.post("/api/agent/v1",{data:{
    action:"sessions.participants",sessionId,
  }});
  expect(websiteBefore.status(),await websiteBefore.text()).toBe(200);
  const frozen=(await websiteBefore.json()).data as Array<{student_id:string}>;
  expect(frozen.map(x=>x.student_id).sort()).toEqual([first,second].sort());
- const removed=await callTool("ccp_groups_unenroll",{
-   groupId:group.entityId,studentId:first,idempotencyKey:randomUUID(),confirmed:true,
- });
+ const removed=await callTool("ccp_groups_unenroll",await reviewedGroupEnd(callTool,group.entityId,first,prior(1)));
  expect(removed.error).toBeUndefined();
  // Global archive now also requires explicitly ending current workplace
  // enrollment, even when this pupil has already left the class group.
- const unenrolled=await callTool("ccp_workplaces_unenroll",{
-   workplaceId:wp,studentId:first,confirmed:true,
- });
+ const unenrolled=await callTool("ccp_workplaces_unenroll",await reviewedWorkplaceEnd(callTool,wp,first));
  expect(unenrolled.error).toBeUndefined();
  const preview=await callTool("ccp_students_archive_preview",{studentId:first});
  expect(preview.error).toBeUndefined();

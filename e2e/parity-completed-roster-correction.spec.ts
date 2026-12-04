@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -31,9 +32,7 @@ test("PARITY:PARITY-calendar-correct-frozen-history completes group roster corre
    workplaceId,name:"Historical correcting class",idempotencyKey:randomUUID(),
  });
  for(const id of [studentA,studentB]){
-   const member=await call("ccp_groups_enroll",{
-     groupId,studentId:id,idempotencyKey:randomUUID(),
-   });
+   const member=await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,id));
    expect(member.error).toBeUndefined();
  }
  const sessionId=await create("ccp_sessions_create",{

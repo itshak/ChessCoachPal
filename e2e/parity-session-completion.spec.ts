@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {SEED_TEACHER} from "./helpers/auth";
@@ -31,9 +32,7 @@ async function fixture(call:Tool){
  expect(group.error).toBeUndefined();
  const groupId=group.data.entityId as string;
  for(const studentId of students)
-  expect((await call("ccp_groups_enroll",{
-   groupId,studentId,idempotencyKey:randomUUID(),
-  })).error).toBeUndefined();
+  expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId))).error).toBeUndefined();
  const created=await call("ccp_sessions_create",{
   workplaceId,groupId,title:name("Endgame session"),
   // A large dedicated synthetic time horizon avoids collisions with

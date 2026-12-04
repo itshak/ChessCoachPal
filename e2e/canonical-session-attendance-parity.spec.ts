@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -30,9 +31,7 @@ test("PARITY:PARITY-canonical-attendance-bulk canonical session attendance set, 
  expect(group.error).toBeUndefined();
  const groupId=group.data.entityId as string;
  for(const studentId of studentIds)
-  expect((await call("ccp_groups_enroll",{
-   groupId,studentId,idempotencyKey:randomUUID(),
-  })).error).toBeUndefined();
+  expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId))).error).toBeUndefined();
  const created=await call("ccp_sessions_create",{
   workplaceId,groupId,studentId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Endgame study",
   startsAt:new Date(Date.UTC(2059,0,1)+

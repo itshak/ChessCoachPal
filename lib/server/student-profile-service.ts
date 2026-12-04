@@ -4,8 +4,6 @@ import {studentUpdateSchema} from "@/lib/server/api-schemas";
 import type {Database} from "@/lib/supabase/successor-database.generated";
 import {resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/teacher-workplace-context";
 import {workplaceRosterDate} from "@/lib/server/workplace-student-scope";
-import {getPolicy} from "@/lib/server/scheduling";
-import {toLocalDateString} from "@/lib/schedule";
 
 type Db = SupabaseClient;
 export class StudentProfileError extends Error {
@@ -96,12 +94,15 @@ export async function teacherStudentChessHistory(db:Db,teacherId:string,studentI
 export async function teacherStudentArchivePreview(db: Db, teacherId: string, studentId: string) {
   const student = await teacherStudentProfile(db, teacherId, studentId);
   const now = new Date().toISOString();
-  // Archived historical periods are not current membership blockers.
-  const policy=await getPolicy(db,teacherId);
-  const today=toLocalDateString(new Date(),policy.timezone);
+  // The authoritative lifecycle preview classifies each dated membership
+  // and slot in its own workplace civil timezone. The legacy report keeps
+  // its stricter current-workplace blocker for explicit bulk termination.
+  const canonical=await db.rpc("ccp_student_lifecycle_preview",{p_student_id:studentId});
+  const lifecycle=z.object({activeRecurringSlots:z.number().int().nonnegative(),
+    activeGroupMemberships:z.number().int().nonnegative(),currentMemberships:z.array(z.unknown())}).safeParse(canonical.data);
+  if(canonical.error||!lifecycle.success)
+    throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Cannot verify dated membership commitments");
   const checks = await Promise.all([
-    db.from("lesson_slots").select("id", {count:"exact", head:true})
-      .eq("teacher_id",teacherId).eq("student_id",studentId).eq("active",true),
     // The slot is scheduling intent, not another physical lesson.
     db.from("teaching_sessions").select("id",{count:"exact",head:true})
       .eq("teacher_id",teacherId).eq("student_id",studentId)
@@ -118,21 +119,12 @@ export async function teacherStudentArchivePreview(db: Db, teacherId: string, st
       .eq("teaching_sessions.status","scheduled")
       .gte("teaching_sessions.starts_at",now)
       .is("teaching_sessions.student_id",null),
-    db.from("group_enrollments").select("id", {count:"exact",head:true})
-      .eq("teacher_id",teacherId).eq("student_id",studentId),
-    db.from("workplace_enrollments").select("id",{count:"exact",head:true})
-      .eq("teacher_id",teacherId).eq("student_id",studentId)
-      .is("cancelled_at",null)
-      .or(`starts_on.is.null,starts_on.lte.${today}`)
-      .or(`ends_on.is.null,ends_on.gte.${today}`),
   ]);
   if (checks.some(({error})=>error))
     throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Cannot verify future commitments; archive was not performed");
-  const [recurringSlots,futurePrivateLessons,futureDirectSessions,
-    futureGroupSessions,activeGroupMemberships,currentWorkplaceEnrollments] =
-      checks.map(({count})=>count ?? 0);
-  const blockers = {recurringSlots,futurePrivateLessons,futureDirectSessions,
-    futureGroupSessions,activeGroupMemberships,currentWorkplaceEnrollments};
+  const [futurePrivateLessons,futureDirectSessions,futureGroupSessions]=checks.map(({count})=>count??0);
+  const blockers={recurringSlots:lifecycle.data.activeRecurringSlots,futurePrivateLessons,futureDirectSessions,
+    futureGroupSessions,activeGroupMemberships:lifecycle.data.activeGroupMemberships,currentWorkplaceEnrollments:lifecycle.data.currentMemberships.length};
   return {studentId,archived:Boolean(student.archived_at),updatedAt:student.updated_at,
     blockers,canArchive:Object.values(blockers).every(count=>count===0),
     creditPolicy:"hold_without_refund_transfer_or_expiry_change",

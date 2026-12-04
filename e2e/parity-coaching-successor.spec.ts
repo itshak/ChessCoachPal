@@ -102,6 +102,31 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await call("ccp_groups_enroll",{...join,confirmed:false})).error).toBeDefined();
   expect((await call("ccp_groups_unenroll",{...close,idempotencyKey:randomUUID()})).error?.code).toBe("CONFLICT");
   }
+  {
+   const pupil=await call("ccp_students_create",{name:"Synthetic dependent group learner",idempotencyKey:randomUUID()});
+   expect(pupil.error).toBeUndefined();
+   const learner=pupil.data.entityId as string;
+   expect((await admin.from("workplace_enrollments").insert({teacher_id:teacher.id,workplace_id:workplaceId,student_id:learner,starts_on:day,source:"manual"})).error).toBeNull();
+   const g=await call("ccp_groups_create",{workplaceId,name:"Synthetic dependent class",idempotencyKey:randomUUID()});
+   expect(g.error).toBeUndefined();
+   const groupId=g.data.entityId as string;
+   const join=await call("ccp_groups_enroll",{groupId,studentId:learner,startsOn:new Date(Date.now()+20*86400000).toISOString().slice(0,10),endsOn:null,...key()});
+   expect(join.error).toBeUndefined();
+   const p={workplaceId,studentId:learner};
+   const review=await call("ccp_workplaces_unenroll_preview",p);
+   expect(review.error).toBeUndefined();
+   expect((await web("workplaces.unenrollPreview",{action:"workplaces.unenrollPreview",...p},200,"/api/agent/v1")).data).toEqual(review.data);
+   expect(review.data).toMatchObject({canEnd:false,canEndAfterGroupReview:true,activeGroups:1});
+   expect(review.data.affectedGroupMemberships).toEqual([{membershipId:join.data.membership.id,groupId,expectedRevision:1,mode:"cancel",endsOn:null}]);
+   const end={...p,expectedRevision:review.data.revision,reason:"Synthetic reviewed dependent membership closure",...key()};
+   expect((await call("ccp_workplaces_unenroll",{...end,groupReviews:[]})).error?.code).toBe("CONFLICT");
+   const changes={...end,groupReviews:review.data.affectedGroupMemberships};
+   const closed=await web("workplaces.unenroll",{action:"workplaces.unenroll",...changes},200,"/api/agent/v1");
+   expect(closed.data).toMatchObject({removed:true,replayed:false,closedGroupMemberships:changes.groupReviews});
+   expect((await call("ccp_workplaces_unenroll",changes)).data).toEqual({...closed.data,replayed:true});
+   expect((await call("ccp_groups_members",{groupId,includeHistory:true})).data).toMatchObject([{revision:2,cancelled_at:expect.any(String)}]);
+   expect((await call("ccp_workplaces_enrollments",{workplaceId})).data.some((row:{student_id:string})=>row.student_id===learner)).toBe(false);
+  }
   const location={kind:"online",delivery_mode:"video",label:"Synthetic video",address:null,remote_platform:"Test",meeting_url:null};
   const defaults={scope:"workplace",scopeId:workplaceId,expectedRevision:1,location,durationResolution:"specified",durationMinutes:60,...key()};
   expect(await web("defaults.save",defaults)).toMatchObject({revision:2,replayed:false});
@@ -450,7 +475,7 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   expect((await call("ccp_billing_generation_preview",choicesInput)).data).toEqual(generationChoices);
   const extraStart=new Date(Date.now()-86400000*3).toISOString();
   const extra=await web("session.create",{...creation,startsAt:extraStart,title:"Synthetic pending invoice source",...key()});
-  await web("lesson.observe",{sessionId:extra.session.id,expectedUpdatedAt:extra.session.updated_at,changes:{status:"completed"},attendance:[{studentId,expectedUpdatedAt:null,status:"present",note:"Observed attendance"}],...key()});
+  await web("lesson.observe",{sessionId:extra.session.id,expectedUpdatedAt:extra.session.updated_at,changes:{status:"completed",instructorOutcome:"worked",instructorOutcomeNote:"Synthetic observed instructor work"},attendance:[{studentId,expectedUpdatedAt:null,status:"present",note:"Observed attendance"}],...key()});
   const recipe={kind:"occurrence",sessionId:extra.session.id,studentId:null,role:"coach_earning",selectedExtras:[]};
   const sourcePreview=await web("invoice.sourcePreview",{operation:"sourcePreview",recipe},200,"/api/billing/generate");
   expect(await mcp("invoice.sourcePreview",{recipe})).toEqual(sourcePreview);

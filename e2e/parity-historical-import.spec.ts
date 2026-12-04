@@ -1,3 +1,4 @@
+import {reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -102,9 +103,7 @@ test("PARITY:PARITY-history-bulk-denials rejects current workplace, duplicates, 
     expectedUpdatedAt:before.updated_at}],
  });
  expect(foreign.error?.code).toBe("NOT_FOUND");
- const noMembership=await call("ccp_workplaces_unenroll",{
-  workplaceId,studentId,confirmed:true,
- });
+ const noMembership=await call("ccp_workplaces_unenroll",await reviewedWorkplaceEnd(call,workplaceId,studentId));
  expect(noMembership.error).toBeUndefined();
  const ready=(await page.request.post("/api/students/bulk-lifecycle",{
   data:{rows},

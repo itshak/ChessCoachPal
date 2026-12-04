@@ -1,4 +1,4 @@
-import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,groupMembershipResultSchema,type GroupMemberRow} from "@/lib/group-membership";
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,groupMembershipResultSchema,type GroupMemberRow,workplaceMembershipEndSchema,workplaceMembershipEndPreviewSchema,type WorkplaceMembershipEndInput} from "@/lib/group-membership";
 import type {z} from "zod";
 import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {canonicalAttendanceList,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
@@ -355,40 +355,31 @@ export async function workplacesUnenrollPreview(
   });
   if (error?.code === "42501") throw notFound();
   if (error) throw problem();
-  return data as {
-    membershipId: string; workplaceId: string; studentId: string;
-    revision: number; startsOn: string | null; endOn: string;
-    activeGroups: number; futureSessions: number; activeSlots: number;
-    canEnd: boolean; creditPolicy: string;
-  };
+  const parsed=workplaceMembershipEndPreviewSchema.safeParse(data);
+  if(!parsed.success||parsed.data.studentId!==studentId||parsed.data.workplaceId!==workplaceId)
+    throw problem("Incomplete membership closure review");
+  return parsed.data;
 }
 
 /** End the current interval without deleting the membership or lesson history.
  * A transactional SQL commit rechecks all future obligations under row locks.
  * Finance is deliberately untouched: unused credits stay held.
  */
-export async function workplacesUnenroll(
-  db: Db, teacherId: string, workplaceId: string, studentId: string,
-  options: {expectedRevision?:number;idempotencyKey?:string;reason?:string} = {}
-) {
-  const revision = options.expectedRevision ??
-    (await workplacesUnenrollPreview(db,teacherId,workplaceId,studentId)).revision;
+export async function workplacesUnenroll(db:Db,input:WorkplaceMembershipEndInput) {
+  const parsed=workplaceMembershipEndSchema.safeParse(input);
+  if(!parsed.success)throw new CoachError("VALIDATION_ERROR",400,"Review the exact workplace and dependent group membership changes");
+  const review=parsed.data;
   const {data,error}=await db.rpc("ccp_workplace_enrollment_end_commit", {
-    p_workplace_id:workplaceId,p_student_id:studentId,
-    p_expected_revision:revision,
-    p_request_id:options.idempotencyKey??crypto.randomUUID(),
-    p_reason:options.reason??"Teacher explicitly confirmed end of workplace membership",
-    p_confirmed:true,
+    p_workplace_id:review.workplaceId,p_student_id:review.studentId,
+    p_expected_revision:review.expectedRevision,p_request_id:review.idempotencyKey,
+    p_reason:review.reason,p_confirmed:true,p_group_reviews:review.groupReviews,
   });
-  if (error?.code==="23503"||error?.code==="23505")
-    throw new CoachError("CONFLICT",409,
-      "Active groups, future lessons or slots must be resolved, or membership revision changed");
-  if (error?.code==="42501") throw notFound();
-  if (error?.code==="22023") throw new CoachError("VALIDATION_ERROR",400,
-    "Confirmed workplace end request is invalid");
-  if (error) throw problem();
-  return {workplace_id:workplaceId,student_id:studentId,
-    removed:true, ...data};
+  if(error?.code==="23503"||error?.code==="23505"||error?.code==="23514")
+    throw new CoachError("CONFLICT",409,"Review changed memberships and resolve affected lessons or recurring slots");
+  if(error?.code==="42501")throw notFound();
+  if(error?.code==="22023")throw new CoachError("VALIDATION_ERROR",400,"Confirmed workplace end request is invalid");
+  if(error)throw problem();
+  return {workplace_id:review.workplaceId,student_id:review.studentId,removed:true,...data};
 }
 
 export async function workplacesEnrollments(db: Db, teacherId: string, workplaceId: string) {

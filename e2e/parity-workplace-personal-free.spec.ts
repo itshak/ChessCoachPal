@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -50,7 +51,7 @@ test("PARITY: a default-Free Personal group teaches existing learners without cr
     expect(group.error).toBeUndefined();
     const groupId=group.data.entityId as string;
     for(const studentId of studentIds)
-      expect((await call("ccp_groups_enroll",{groupId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+      expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId))).error).toBeUndefined();
     const date=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
     const lesson=await call("ccp_sessions_create",{workplaceId,groupId,title:"Personal opposition class",
       startsAt:date+"T14:00:00Z",durationMinutes:45,idempotencyKey:randomUUID()});

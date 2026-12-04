@@ -1,4 +1,4 @@
-import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema} from "@/lib/group-membership";
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createAuthClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -60,12 +60,7 @@ const calls = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("workplaces.enroll"), workplaceId: uuid, studentId: uuid }),
   z.object({ action: z.literal("workplaces.unenrollPreview"), workplaceId: uuid, studentId: uuid }),
-  z.object({ action: z.literal("workplaces.unenroll"), workplaceId: uuid,
-    studentId: uuid, confirmed: z.literal(true),
-    expectedRevision: z.number().int().positive().optional(),
-    idempotencyKey: uuid.optional(),
-    reason: z.string().trim().min(8).max(1000).optional(),
-  }).strict(),
+  workplaceMembershipEndSchema.safeExtend({action:z.literal("workplaces.unenroll")}),
   z.object({ action: z.literal("workplaces.enrollments"), workplaceId: uuid }),
   z.object({ action: z.literal("students.create"), name: shortName,
     level: z.string().trim().max(120).nullable().optional() }),
@@ -284,11 +279,10 @@ export async function POST(req: NextRequest) {
         result = await workplacesEnroll(db, teacherId, call.workplaceId, call.studentId); break;
       case "workplaces.unenrollPreview":
         result = await workplacesUnenrollPreview(db,teacherId,call.workplaceId,call.studentId); break;
-      case "workplaces.unenroll":
-        result = await workplacesUnenroll(db, teacherId, call.workplaceId, call.studentId, {
-          expectedRevision:call.expectedRevision,
-          idempotencyKey:call.idempotencyKey,reason:call.reason,
-        }); break;
+      case "workplaces.unenroll": {
+        const {action:_action,...review}=call;
+        result=await workplacesUnenroll(db,review);break;
+      }
       case "workplaces.enrollments":
         result = await workplacesEnrollments(db, teacherId, call.workplaceId); break;
       case "students.lifecyclePreview":

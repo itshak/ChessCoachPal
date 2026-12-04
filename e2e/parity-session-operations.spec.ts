@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test,type Page} from "@playwright/test";
 import {delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
@@ -30,9 +31,7 @@ async function context(call:Tool){
   expect(group.error).toBeUndefined();
   const groupId=group.data.entityId as string;
   for(const studentId of studentIds){
-    expect((await call("ccp_groups_enroll",{
-      groupId,studentId,idempotencyKey:randomUUID(),
-    })).error).toBeUndefined();
+    expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId))).error).toBeUndefined();
   }
   return {workplaceId,groupId,studentIds};
 }

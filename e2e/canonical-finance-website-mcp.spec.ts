@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -38,9 +39,7 @@ test("PARITY: group charge generation uses one canonical occurrence, two frozen 
  expect(group.error).toBeUndefined();
  const groupId=group.data.entityId as string;
  for(const studentId of studentIds){
-  const e=await call("ccp_groups_enroll",{
-   groupId,studentId,idempotencyKey:randomUUID(),
-  });
+  const e=await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId));
   expect(e.error).toBeUndefined();
  }
  const day=new Date(Date.UTC(2091,0,1)+

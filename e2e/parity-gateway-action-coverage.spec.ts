@@ -1,3 +1,4 @@
+import {reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool,type TestMcpReply} from "./helpers/delegated-mcp";
@@ -53,8 +54,7 @@ test("PARITY:PARITY-gateway-student-search-and-workplace-unenroll uses both real
   expect(joined.error).toBeUndefined();
  }
  const removedWeb=await page.request.post("/api/agent/v1",{
-  data:{action:"workplaces.unenroll",workplaceId:ctx.workplaceId,
-   studentId:a,confirmed:true},
+  data:{action:"workplaces.unenroll",...await reviewedWorkplaceEnd(call,ctx.workplaceId,a)},
  });
  expect(removedWeb.status(),await removedWeb.text()).toBe(200);
  const deletedWeb=(await removedWeb.json()).data;
@@ -64,9 +64,7 @@ test("PARITY:PARITY-gateway-student-search-and-workplace-unenroll uses both real
  });
  expect(afterWeb.error).toBeUndefined();
  expect(afterWeb.data.some((x:{student_id:string})=>x.student_id===a)).toBe(false);
- const removedMcp=await call("ccp_workplaces_unenroll",{
-  workplaceId:ctx.workplaceId,studentId:b,confirmed:true,
- });
+ const removedMcp=await call("ccp_workplaces_unenroll",await reviewedWorkplaceEnd(call,ctx.workplaceId,b));
  expect(removedMcp.error).toBeUndefined();
  // Both transports return the same response schema, but these two
  // independent removal operations intentionally target DIFFERENT pupils.

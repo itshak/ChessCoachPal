@@ -389,14 +389,25 @@ def compile_source():
                 replace_exact("'revision',v_root.revision+1,'replayed',false",
                               "'revision',v_root.revision+1,'contentRevision',v_content_revision,'replayed',false")
             if name in {"ccp_student_bulk_lifecycle","ccp_student_capacity_guard"}:
-                needle=("WHERE teacher_id=v_teacher AND student_id=v_id)" if name=="ccp_student_bulk_lifecycle"
-                        else "WHERE teacher_id=v_teacher AND student_id=NEW.id)")
-                replacement=needle[:-1]+""" AND cancelled_at IS NULL
-        AND (ends_on IS NULL OR ends_on>=(clock_timestamp() AT TIME ZONE coalesce(
-            (SELECT timezone FROM public.teacher_settings WHERE teacher_id=v_teacher),'UTC'))::date))"""
+                student="v_id" if name=="ccp_student_bulk_lifecycle" else "NEW.id"
+                needle=f"WHERE teacher_id=v_teacher AND student_id={student})"
+                # Group, workplace and recurring interval dates all belong to
+                # the owning workplace, not the teacher's reporting timezone.
+                def civil_day(table):
+                    return ("(statement_timestamp() AT TIME ZONE (SELECT w.timezone FROM public.workplaces w "
+                            f"WHERE w.teacher_id=v_teacher AND w.id={table}.workplace_id))::date")
+                replacement=needle[:-1]+f" AND cancelled_at IS NULL AND (ends_on IS NULL OR ends_on>={civil_day('group_enrollments')}))"
                 if patched.count(needle)!=1:
                     raise RuntimeError("Group lifecycle anchor changed: "+name)
                 patched=patched.replace(needle,replacement)
+                old_day=r"\(clock_timestamp\(\) AT TIME ZONE coalesce\(\s*\(SELECT timezone FROM public\.teacher_settings WHERE teacher_id=v_teacher\),\s*'UTC'\)\)::date"
+                patched,count=re.subn(old_day,civil_day("workplace_enrollments"),patched)
+                if count!=1:
+                    raise RuntimeError("Workplace lifecycle timezone anchor changed: "+name)
+                slot=f"WHERE teacher_id=v_teacher AND student_id={student} AND active)"
+                if patched.count(slot)!=1:
+                    raise RuntimeError("Slot lifecycle anchor changed: "+name)
+                patched=patched.replace(slot,slot[:-1]+f" AND (end_date IS NULL OR end_date>={civil_day('lesson_slots')}))")
             if name in {"ccp_student_capacity_guard","ccp_professional_workplace_capacity_guard"}:
                 needle="IF v_delta>0 THEN"
                 if patched.count(needle)!=1:

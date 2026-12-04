@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {readFile} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
@@ -26,9 +27,7 @@ async function fixture(callTool:Tool,page:import("@playwright/test").Page,date:s
      name:"Report pupil "+suffix+" "+i,idempotencyKey:randomUUID(),
    })).data.entityId as string;
    participants.push(made);
-   const joined=await callTool("ccp_groups_enroll",{
-     groupId:group,studentId:made,idempotencyKey:randomUUID(),
-   });
+   const joined=await callTool("ccp_groups_enroll",await reviewedJoin(callTool,workplaceId,group,made));
    expect(joined.error).toBeUndefined();
  }
  const madeSession=await callTool("ccp_sessions_create",{

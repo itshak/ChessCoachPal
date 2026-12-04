@@ -170,7 +170,7 @@ CREATE OR REPLACE FUNCTION public.ccp_student_lifecycle_preview(
 SET search_path=public,pg_temp AS $ccp_student_lifecycle_preview$
 DECLARE
  v_teacher uuid:=auth.uid();
- v_timezone text;v_today date;
+ v_timezone text;v_today date;v_now timestamptz;
  v_student public.students%ROWTYPE;
  v_groups integer;v_slots integer;v_future integer;
  v_current jsonb;v_future_periods jsonb;v_previous jsonb;
@@ -184,39 +184,46 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501';END IF;
  SELECT timezone INTO v_timezone FROM public.teacher_settings
  WHERE teacher_id=v_teacher;
- v_today:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
+ v_now:=statement_timestamp();
+ v_today:=(v_now AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
  SELECT coalesce(jsonb_agg(jsonb_build_object(
   'membershipId',e.id,'workplaceId',e.workplace_id,
   'startsOn',e.starts_on,'endsOn',e.ends_on,'revision',e.revision)
   ORDER BY e.workplace_id,e.starts_on),'[]'::jsonb)
  INTO v_current FROM public.workplace_enrollments e
+ JOIN public.workplaces w ON w.id=e.workplace_id AND w.teacher_id=e.teacher_id
  WHERE e.teacher_id=v_teacher AND e.student_id=p_student_id
    AND e.cancelled_at IS NULL
-   AND (e.starts_on IS NULL OR e.starts_on<=v_today)
-   AND (e.ends_on IS NULL OR e.ends_on>=v_today);
+   AND (e.starts_on IS NULL OR e.starts_on<=(v_now AT TIME ZONE w.timezone)::date)
+   AND (e.ends_on IS NULL OR e.ends_on>=(v_now AT TIME ZONE w.timezone)::date);
  SELECT coalesce(jsonb_agg(jsonb_build_object(
   'membershipId',e.id,'workplaceId',e.workplace_id,
   'startsOn',e.starts_on,'endsOn',e.ends_on,'revision',e.revision)
   ORDER BY e.workplace_id,e.starts_on),'[]'::jsonb)
  INTO v_future_periods FROM public.workplace_enrollments e
+ JOIN public.workplaces w ON w.id=e.workplace_id AND w.teacher_id=e.teacher_id
  WHERE e.teacher_id=v_teacher AND e.student_id=p_student_id
-   AND e.cancelled_at IS NULL AND e.starts_on>v_today;
+   AND e.cancelled_at IS NULL AND e.starts_on>(v_now AT TIME ZONE w.timezone)::date;
  SELECT coalesce(jsonb_agg(DISTINCT e.workplace_id),'[]'::jsonb)
  INTO v_previous FROM public.workplace_enrollments e
  JOIN public.workplaces w ON w.id=e.workplace_id AND w.teacher_id=e.teacher_id
  WHERE e.teacher_id=v_teacher AND e.student_id=p_student_id
+   AND e.cancelled_at IS NULL
    -- A cancelled future period is not proof that the learner ever attended
    -- this workplace; suggestions must be historical, not guessed.
-   AND (e.starts_on IS NULL OR e.starts_on<=v_today);
- SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
- WHERE teacher_id=v_teacher AND student_id=p_student_id AND cancelled_at IS NULL
-   AND (ends_on IS NULL OR ends_on>=v_today);
- SELECT count(*)::integer INTO v_slots FROM public.lesson_slots
- WHERE teacher_id=v_teacher AND student_id=p_student_id AND active AND (end_date IS NULL OR end_date>=v_today);
+   AND (e.starts_on IS NULL OR e.starts_on<=(v_now AT TIME ZONE w.timezone)::date);
+ SELECT count(*)::integer INTO v_groups FROM public.group_enrollments g
+ JOIN public.workplaces w ON w.id=g.workplace_id AND w.teacher_id=g.teacher_id
+ WHERE g.teacher_id=v_teacher AND g.student_id=p_student_id AND g.cancelled_at IS NULL
+   AND (g.ends_on IS NULL OR g.ends_on>=(v_now AT TIME ZONE w.timezone)::date);
+ SELECT count(*)::integer INTO v_slots FROM public.lesson_slots l
+ JOIN public.workplaces w ON w.id=l.workplace_id AND w.teacher_id=l.teacher_id
+ WHERE l.teacher_id=v_teacher AND l.student_id=p_student_id AND l.active
+   AND (l.end_date IS NULL OR l.end_date>=(v_now AT TIME ZONE w.timezone)::date);
  SELECT count(DISTINCT sess.id)::integer INTO v_future
  FROM public.teaching_sessions sess
  WHERE sess.teacher_id=v_teacher AND sess.status='scheduled'
-  AND sess.starts_at>=clock_timestamp()
+  AND sess.starts_at>=v_now
   AND (sess.student_id=p_student_id OR EXISTS(
    SELECT 1 FROM public.session_participants sp
     WHERE sp.teacher_id=v_teacher AND sp.session_id=sess.id
@@ -246,7 +253,7 @@ CREATE OR REPLACE FUNCTION public.ccp_student_lifecycle_commit(
 SET search_path=public,pg_temp AS $ccp_student_lifecycle_commit$
 DECLARE
  v_teacher uuid:=auth.uid();
- v_timezone text;v_today date;v_student public.students%ROWTYPE;
+ v_local_today date;v_now timestamptz;v_student public.students%ROWTYPE;
  v_saved public.agent_tool_receipts%ROWTYPE;
  v_hash text;v_result jsonb;
  v_workplace uuid;v_groups integer;v_slots integer;v_future integer;
@@ -279,9 +286,9 @@ BEGIN
  IF v_student.updated_at<>p_expected_updated_at THEN
   RAISE EXCEPTION 'LIFECYCLE_REVISION_CONFLICT' USING ERRCODE='23505';
  END IF;
- SELECT timezone INTO v_timezone FROM public.teacher_settings
- WHERE teacher_id=v_teacher;
- v_today:=(clock_timestamp() AT TIME ZONE coalesce(v_timezone,'UTC'))::date;
+ v_now:=clock_timestamp();
+ -- Every interval is a civil date at its own workplace, never the
+ -- teacher's reporting timezone. Capture one instant for the transaction.
  -- Lock the periods BEFORE checking scheduling conflicts. Group/session guards
  -- take SHARE locks on the same rows; no concurrent child can sneak past the
  -- blocker scan and survive after the period is closed.
@@ -293,15 +300,18 @@ BEGIN
   IF v_student.archived_at IS NOT NULL THEN
    RAISE EXCEPTION 'STUDENT_ALREADY_ARCHIVED' USING ERRCODE='23505';
   END IF;
-  SELECT count(*)::integer INTO v_groups FROM public.group_enrollments
-   WHERE teacher_id=v_teacher AND student_id=p_student_id AND cancelled_at IS NULL
-    AND (ends_on IS NULL OR ends_on>=v_today);
-  SELECT count(*)::integer INTO v_slots FROM public.lesson_slots
-   WHERE teacher_id=v_teacher AND student_id=p_student_id AND active AND (end_date IS NULL OR end_date>=v_today);
+  SELECT count(*)::integer INTO v_groups FROM public.group_enrollments g
+   JOIN public.workplaces w ON w.id=g.workplace_id AND w.teacher_id=g.teacher_id
+   WHERE g.teacher_id=v_teacher AND g.student_id=p_student_id AND g.cancelled_at IS NULL
+    AND (g.ends_on IS NULL OR g.ends_on>=(v_now AT TIME ZONE w.timezone)::date);
+  SELECT count(*)::integer INTO v_slots FROM public.lesson_slots l
+   JOIN public.workplaces w ON w.id=l.workplace_id AND w.teacher_id=l.teacher_id
+   WHERE l.teacher_id=v_teacher AND l.student_id=p_student_id AND l.active
+    AND (l.end_date IS NULL OR l.end_date>=(v_now AT TIME ZONE w.timezone)::date);
   SELECT count(DISTINCT sess.id)::integer INTO v_future
    FROM public.teaching_sessions sess
    WHERE sess.teacher_id=v_teacher AND sess.status='scheduled'
-    AND sess.starts_at>=clock_timestamp()
+    AND sess.starts_at>=v_now
     AND (sess.student_id=p_student_id OR EXISTS(
      SELECT 1 FROM public.session_participants sp
       WHERE sp.teacher_id=v_teacher AND sp.session_id=sess.id
@@ -309,17 +319,21 @@ BEGIN
   IF v_groups>0 OR v_slots>0 OR v_future>0 THEN
    RAISE EXCEPTION 'FUTURE_COMMITMENTS' USING ERRCODE='23503';
   END IF;
-  UPDATE public.workplace_enrollments
-   SET cancelled_at=clock_timestamp(),cancel_reason=btrim(p_reason)
-   WHERE teacher_id=v_teacher AND student_id=p_student_id
-    AND cancelled_at IS NULL AND starts_on>=v_today
-    AND (ends_on IS NULL OR ends_on>=v_today);
+  UPDATE public.workplace_enrollments e
+   SET cancelled_at=v_now,cancel_reason=btrim(p_reason)
+   FROM public.workplaces w
+   WHERE w.id=e.workplace_id AND w.teacher_id=e.teacher_id
+    AND e.teacher_id=v_teacher AND e.student_id=p_student_id
+    AND e.cancelled_at IS NULL AND e.starts_on>=(v_now AT TIME ZONE w.timezone)::date
+    AND (e.ends_on IS NULL OR e.ends_on>=(v_now AT TIME ZONE w.timezone)::date);
   GET DIAGNOSTICS v_cancelled=ROW_COUNT;
-  UPDATE public.workplace_enrollments
-   SET ends_on=v_today-1,end_reason=btrim(p_reason)
-   WHERE teacher_id=v_teacher AND student_id=p_student_id
-    AND cancelled_at IS NULL AND (starts_on IS NULL OR starts_on<v_today)
-    AND (ends_on IS NULL OR ends_on>=v_today);
+  UPDATE public.workplace_enrollments e
+   SET ends_on=(v_now AT TIME ZONE w.timezone)::date-1,end_reason=btrim(p_reason)
+   FROM public.workplaces w
+   WHERE w.id=e.workplace_id AND w.teacher_id=e.teacher_id
+    AND e.teacher_id=v_teacher AND e.student_id=p_student_id
+    AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<(v_now AT TIME ZONE w.timezone)::date)
+    AND (e.ends_on IS NULL OR e.ends_on>=(v_now AT TIME ZONE w.timezone)::date);
   GET DIAGNOSTICS v_active=ROW_COUNT;
   UPDATE public.students SET archived_at=clock_timestamp()
   WHERE teacher_id=v_teacher AND id=p_student_id
@@ -340,19 +354,19 @@ BEGIN
   -- Historical evidence must exist for every selected workplace. The
   -- student-to-workplace link is NOT inferred from attendance materials.
   FOREACH v_workplace IN ARRAY coalesce(p_selected_workplaces,'{}'::uuid[]) LOOP
-   IF NOT EXISTS(SELECT 1 FROM public.workplaces w
-     WHERE w.id=v_workplace AND w.teacher_id=v_teacher)
-    OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e
+   SELECT (v_now AT TIME ZONE w.timezone)::date INTO v_local_today FROM public.workplaces w
+     WHERE w.id=v_workplace AND w.teacher_id=v_teacher AND w.archived_at IS NULL;
+   IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e
      WHERE e.workplace_id=v_workplace AND e.teacher_id=v_teacher
-      AND e.student_id=p_student_id
-      AND (e.starts_on IS NULL OR e.starts_on<=v_today)) THEN
+      AND e.student_id=p_student_id AND e.cancelled_at IS NULL
+      AND (e.starts_on IS NULL OR e.starts_on<=v_local_today)) THEN
     RAISE EXCEPTION 'WORKPLACE_NOT_PREVIOUSLY_VERIFIED'
      USING ERRCODE='42501';
    END IF;
    IF EXISTS(SELECT 1 FROM public.workplace_enrollments e
      WHERE e.workplace_id=v_workplace AND e.teacher_id=v_teacher
       AND e.student_id=p_student_id AND e.cancelled_at IS NULL
-      AND (e.ends_on IS NULL OR e.ends_on>=v_today)) THEN
+      AND (e.ends_on IS NULL OR e.ends_on>=v_local_today)) THEN
     RAISE EXCEPTION 'WORKPLACE_OVERLAP' USING ERRCODE='23505';
    END IF;
   END LOOP;
@@ -361,7 +375,8 @@ BEGIN
   FOREACH v_workplace IN ARRAY coalesce(p_selected_workplaces,'{}'::uuid[]) LOOP
    INSERT INTO public.workplace_enrollments
     (teacher_id,student_id,workplace_id,starts_on,source)
-   VALUES(v_teacher,p_student_id,v_workplace,v_today,'manual');
+   SELECT v_teacher,p_student_id,w.id,(v_now AT TIME ZONE w.timezone)::date,'manual'
+   FROM public.workplaces w WHERE w.id=v_workplace AND w.teacher_id=v_teacher AND w.archived_at IS NULL;
   END LOOP;
   v_result:=jsonb_build_object(
    'studentId',p_student_id,'mode',p_mode,'archived',false,

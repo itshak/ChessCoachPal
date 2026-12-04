@@ -19,3 +19,24 @@ export const groupMembershipResultSchema=z.object({
  })),
 });
 export type GroupMemberRow=Omit<z.infer<typeof groupMembershipResultSchema>["memberships"][number],"studentName">&{students:{name:string};asOf:string};
+
+/** Echo the exact SQL review, including its order, rather than infer
+ * child membership dates or silently close dependent groups. */
+export const groupClosureReviewSchema=z.object({
+ membershipId:id,groupId:id,expectedRevision:z.number().int().positive(),
+ mode:z.enum(["end","cancel"]),endsOn:day.nullable(),
+}).strict().refine(v=>(v.mode==="end")===(v.endsOn!==null),"Invalid group closure date");
+export const workplaceMembershipEndSchema=z.object({
+ workplaceId:id,studentId:id,expectedRevision:z.number().int().positive(),
+ idempotencyKey:id,reason:z.string().trim().min(8).max(1000),confirmed:z.literal(true),
+ groupReviews:z.array(groupClosureReviewSchema).default([]),
+}).strict().refine(v=>new Set(v.groupReviews.map(g=>g.membershipId)).size===v.groupReviews.length,"Duplicate membership review");
+export const workplaceMembershipEndPreviewSchema=z.object({
+ membershipId:id,workplaceId:id,studentId:id,revision:z.number().int().positive(),
+ startsOn:day.nullable(),endOn:day,activeGroups:z.number().int().nonnegative(),
+ futureSessions:z.number().int().nonnegative(),activeSlots:z.number().int().nonnegative(),
+ canEnd:z.boolean(),canEndAfterGroupReview:z.boolean(),sameDayCancellation:z.boolean().nullable(),
+ affectedGroupMemberships:z.array(groupClosureReviewSchema),creditPolicy:z.literal("hold_without_refund_transfer_or_expiry_change"),
+}).refine(v=>v.activeGroups===v.affectedGroupMemberships.length,"Incomplete group review");
+export type WorkplaceMembershipEndInput=z.input<typeof workplaceMembershipEndSchema>;
+export type WorkplaceMembershipEndPreview=z.infer<typeof workplaceMembershipEndPreviewSchema>;

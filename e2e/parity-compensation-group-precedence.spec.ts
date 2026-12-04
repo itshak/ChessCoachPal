@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -14,7 +15,7 @@ test("PARITY: workplace coach estimates respect a frozen effective group without
  const {entityId:studentId}=await run("ccp_students_create",{name:"Synthetic group learner "+randomUUID(),idempotencyKey:randomUUID()});
  const {entityId:groupId}=await run("ccp_groups_create",{workplaceId,name:"Group terms",idempotencyKey:randomUUID()});
  const {entityId:otherGroup}=await run("ccp_groups_create",{workplaceId,name:"Workplace terms",idempotencyKey:randomUUID()});
- for(const group of [groupId,otherGroup])await run("ccp_groups_enroll",{groupId:group,studentId,idempotencyKey:randomUUID()});
+ for(const group of [groupId,otherGroup])await run("ccp_groups_enroll",await reviewedJoin(call,workplaceId,group,studentId));
  const {id:billingAccountId}=await run("ccp_billing_accounts_create",{displayName:"Synthetic school",accountKind:"organization",...key()});
  const day="2059-12-01",next="2059-12-02";
  const make=async(group:string,startsAt:string)=>{
