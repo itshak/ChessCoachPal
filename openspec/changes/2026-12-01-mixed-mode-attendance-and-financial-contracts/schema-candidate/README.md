@@ -917,3 +917,29 @@ digest changed only for the two read routine bodies; no physical
 catalog or RPC signature changes. Protected baseline, manifest and
 transition approvals remain unchanged. Local typecheck, lint,
 calendar adapter checks, gateway contracts and field inventory passed.
+
+### Instructor terms website parity checkpoint
+
+Both preceding 56b5d0a hosted focused jobs completed successfully;
+the full regression in run 47580600752 finished 417/491 (74 failed,
+nine fewer than ae2c7a4). The strict source gate remains 120/138.
+
+Native Billing previously exposed obligation calculation and posting
+but lacked the explicit instructor terms re-review available in MCP.
+Add a dedicated reviewed instructor-terms action using the same
+terms.preview and terms.commit contract, exact session identity,
+prior/proposed version and payer, service date, reason, confirmed
+digest and stable retry key. Selection changes invalidate the preview;
+the latest snapshot is selected for subsequent obligation calculations.
+No terms review posts obligations or receipts. Localized en/he/ru.
+
+Port exact session, group precedence and exact participant sponsorship
+regressions to native frozen-term review, stale/cross-session digest
+denial, posted-history protection, browser lost-ack replay, group
+venue-local dates and unrelated payer invoice source isolation.
+The predecessor's retired forms and mutable agreement updates are
+not retained; revised browser scenarios need hosted acceptance.
+The previous portal/period batch is now safe to push together with
+this source-only batch. No protected baseline, manifest, lock,
+acceptance threshold or production change. Typecheck, lint, 12
+gateway contract tests, 3,956 locale entries and cutover audit passed.

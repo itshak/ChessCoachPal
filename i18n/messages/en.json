@@ -3844,6 +3844,15 @@
     "preview": "Preview"
   },
   "nativeFinance": {
+    "reviewInstructorTerms": "Review instructor terms",
+    "termsReviewHelp": "Review the frozen instructor terms for this exact lesson. This does not post earnings, record money, or modify earlier snapshots.",
+    "confirmTermsReview": "Confirm the reviewed instructor terms for {date}? Existing financial history remains unchanged.",
+    "termsReviewRevision": "Review revision {revision}",
+    "previousTermsVersion": "Previous terms version",
+    "nextTermsVersion": "New terms version",
+    "previousTermsPayer": "Previous payer",
+    "nextTermsPayer": "New payer",
+    "refreshTermsReview": "Refresh terms review",
     "reversePeriodSplit": "Reverse split period",
     "confirmPeriodSplitReversal": "Reverse all reviewed payer liabilities for this period? Return dependent lesson coverage and unallocate receipts first.",
     "splitPayers": "Split payer liabilities",

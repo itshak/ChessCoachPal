@@ -19,7 +19,8 @@ type Ledger={obligations:Obligation[];receivedPayments:Payment[];allocations:All
  workplaces:(Choice&{currency:string})[];participants:{session_id:string;student_id:string}[];
  terms:Terms[];components:Component[];limitPerCategory:number};
 type Account={id:string;displayName:string;status:string};
-type Action="approve"|"period"|"periodReview"|"payment"|"allocate"|"reverse"|"report"|"providerRefund"|"reversePeriodSplit";
+type Action="terms"|"approve"|"period"|"periodReview"|"payment"|"allocate"|"reverse"|"report"|"providerRefund"|"reversePeriodSplit";
+type TermsPreview={previewHash:string;sessionId:string;serviceOn:string;previousVersionId:string|null;nextVersionId:string|null;previousPayer:string|null;nextPayer:string|null;nextRevision:number};
 type RefundList={paymentId:string;items:(RefundReview&{reconciled:boolean})[];nextAfter:string|null;providerPageCount:number};
 type RefundReview={paymentId:string;refundId:string;amountMinor:number;currency:string;refundedAt:string};
 type PeriodReview={total:number;offset:number;limit:number;items:{versionId:string;agreementId:string;revision:number;billingAccountId:string;groupId:string|null;status:string;blockedReason:string|null;amountMinor:number|null;previewHash:string|null}[]};
@@ -59,6 +60,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const [kind,setKind]=useState("allocation_reversal"),[targetId,setTargetId]=useState(""),[reason,setReason]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [review,setReview]=useState<{key:string;preview:Preview}|null>(null);
+ const [termsReview,setTermsReview]=useState<{key:string;preview:TermsPreview}|null>(null);
  const [periodReview,setPeriodReview]=useState<{key:string;value:PeriodReview}|null>(null);
  const [reportResult,setReport]=useState<{key:string;value:Report}|null>(null);
  const retry=useRef<{payload:string;request:string}|null>(null);
@@ -73,7 +75,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const version=ledger.versions.find(x=>x.id===versionId);
  const names=new Map(ledger.students.map(x=>[x.id,x.name]));
  const roster=ledger.participants.filter(x=>x.session_id===sessionId);
- const frozen=ledger.terms.find(x=>x.session_id===sessionId&&x.role===role&&x.student_id===(role==="coach_earning"?null:studentId));
+ const frozen=ledger.terms.filter(x=>x.session_id===sessionId&&x.role===role&&x.student_id===(role==="coach_earning"?null:studentId)).sort((a,b)=>b.review_revision-a.review_revision)[0];
  const extras=ledger.components.filter(x=>x.version_id===frozen?.version_id&&x.component_role==="extra"&&x.eligibility==="teacher_selected");
  const targets=kind==="allocation_reversal"?ledger.allocations:kind==="payment_refund"?ledger.receivedPayments:ledger.obligations;
  const occurrence={sessionId,studentId:role==="coach_earning"?null:studentId,role,selectedExtras:[...selectedExtras].sort(),liabilityPortions:role==="participant_charge"&&split?liabilities:null};
@@ -81,7 +83,9 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const reviewInput=action==="period"?period:occurrence;
  const reviewKey=JSON.stringify({action,input:reviewInput});
  const activeReview=review?.key===reviewKey?review.preview:null;
- function changeAction(value:Action){setAction(value);setReview(null);setReport(null);setPeriodReview(null);setRefundReview(null);setRefundList(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);resetSplit();retry.current=null;}
+ const termsInput={sessionId,studentId:null,role:"coach_earning"};
+ const termsKey=JSON.stringify(termsInput),activeTerms=termsReview?.key===termsKey?termsReview.preview:null;
+ function changeAction(value:Action){setAction(value);setReview(null);setTermsReview(null);setReason("");setReport(null);setPeriodReview(null);setRefundReview(null);setRefundList(null);setError("");setNotice("");setStudentId("");setGroupId("");setSelectedExtras([]);resetSplit();retry.current=null;}
  function requestKey(payload:unknown){
   const encoded=JSON.stringify(payload);
   if(retry.current?.payload!==encoded)retry.current={payload:encoded,request:crypto.randomUUID()};
@@ -103,6 +107,18 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  async function submit(event:FormEvent){
   event.preventDefault();setError("");setNotice("");setBusy(true);
   try{
+   if(action==="terms"){
+    if(!activeTerms){
+     setTermsReview({key:termsKey,preview:await post<TermsPreview>("/api/coaching/terms.preview",termsInput)});
+     return;
+    }
+    if(reason.trim().length<8)return;
+    if(!await confirmAction({message:t("confirmTermsReview",{date:activeTerms.serviceOn})}))return;
+    const payload={...termsInput,expectedHash:activeTerms.previewHash,reason:reason.trim(),confirmed:true};
+    await post("/api/coaching/terms.commit",{...payload,idempotencyKey:requestKey(payload)});
+    setTermsReview(null);setReason("");setNotice(t("saved"));retry.current=null;
+    await refresh();return;
+   }
    if(action==="providerRefund"){
     const input={paymentId,refundId:refundId.trim()};
     if(!refundReview||refundReview.paymentId!==paymentId||refundReview.refundId!==input.refundId){
@@ -159,20 +175,20 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
   {notice&&<p role="status" className="text-sm">{notice}</p>}
   <form onSubmit={submit} className="space-y-3">
    <label className="block text-sm">{t("action")}
-    <ArkSelect className={field} value={action} onChange={e=>changeAction(e.target.value as Action)}>
-     <option value="approve">{t("approve")}</option><option value="period">{t("approvePeriod")}</option><option value="periodReview">{t("reviewPeriods")}</option>
+    <ArkSelect className={field} value={action} disabled={busy} onChange={e=>changeAction(e.target.value as Action)}>
+     <option value="approve">{t("approve")}</option><option value="terms">{t("reviewInstructorTerms")}</option><option value="period">{t("approvePeriod")}</option><option value="periodReview">{t("reviewPeriods")}</option>
      <option value="payment">{t("payment")}</option><option value="allocate">{t("allocate")}</option>
      <option value="reverse">{t("reverse")}</option><option value="reversePeriodSplit">{t("reversePeriodSplit")}</option><option value="providerRefund">{t("providerRefund")}</option><option value="report">{t("report")}</option>
     </ArkSelect>
    </label>
-   {action==="approve"&&<>
+   {(action==="approve"||action==="terms")&&<>
     <label className="block text-sm">{t("completedLesson")}
-     <ArkSelect required className={field} value={sessionId} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);resetSplit();}}>
+     <ArkSelect required className={field} value={sessionId} disabled={busy} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);setTermsReview(null);setReason("");resetSplit();}}>
       <option value="">{t("select")}</option>
       {ledger.sessions.map(s=><option key={s.id} value={s.id}>{s.title} · {new Date(s.actual_starts_at??s.starts_at).toLocaleString()} · {s.status}</option>)}
      </ArkSelect>
     </label>
-    <label className="block text-sm">{t("obligationRole")}
+    {action==="approve"&&<><label className="block text-sm">{t("obligationRole")}
      <ArkSelect className={field} value={role} onChange={e=>{setRole(e.target.value);setStudentId("");setSelectedExtras([]);resetSplit();}}>
       <option value="coach_earning">{t("coachEarning")}</option><option value="participant_charge">{t("participantCharge")}</option>
      </ArkSelect>
@@ -185,7 +201,21 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
      {extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedExtras.includes(x.id)}
       onChange={e=>setSelectedExtras(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.kind} · {x.amount_minor??x.rate_basis_points}</label>)}
     </fieldset>}
-    {sessionId&&!frozen?.version_id&&<p className="text-sm text-muted">{t("noFrozenTerms")}</p>}
+    {sessionId&&!frozen?.version_id&&<p className="text-sm text-muted">{t("noFrozenTerms")}</p>}</>}
+    {action==="terms"&&<>
+     <p className="text-sm text-muted">{t("termsReviewHelp")}</p>
+     {activeTerms&&<section aria-label={t("reviewInstructorTerms")} className="rounded-lg border border-border p-3 space-y-2 text-sm">
+      <p>{activeTerms.serviceOn} · {t("termsReviewRevision",{revision:activeTerms.nextRevision})}</p>
+      <dl className="space-y-2 break-words">
+       <dt className="font-medium">{t("previousTermsVersion")}</dt><dd>{activeTerms.previousVersionId??"—"}</dd>
+       <dt className="font-medium">{t("nextTermsVersion")}</dt><dd>{activeTerms.nextVersionId??"—"}</dd>
+       <dt className="font-medium">{t("previousTermsPayer")}</dt><dd>{accounts.find(a=>a.id===activeTerms.previousPayer)?.displayName??activeTerms.previousPayer??t("noPayer")}</dd>
+       <dt className="font-medium">{t("nextTermsPayer")}</dt><dd>{accounts.find(a=>a.id===activeTerms.nextPayer)?.displayName??activeTerms.nextPayer??t("noPayer")}</dd>
+      </dl>
+      <label className="block text-sm">{t("reason")}<ArkTextarea required disabled={busy} minLength={8} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <ArkButton type="button" disabled={busy} onClick={()=>{setTermsReview(null);setReason("");retry.current=null;}}>{t("refreshTermsReview")}</ArkButton>
+     </section>}
+    </>}
    </>}
    {action==="period"&&<>
     <label className="block text-sm">{t("agreementVersion")}
@@ -276,7 +306,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     {activeReview.components.map(c=><div key={c.componentId} className="flex justify-between gap-2 text-sm"><span>{c.kind}</span><span>{formatMoney(Math.round(c.unroundedMinor),activeReview.currency)}</span></div>)}
    </section>}
    <ArkButton disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">
-    {action==="providerRefund"?(refundReview?t("reviewRefund"):t("preview")):action==="report"?t("report"):action==="periodReview"?t("reviewPeriods"):(action==="approve"||action==="period")&&!activeReview?t("preview"):t("confirmAction")}
+    {action==="terms"?(activeTerms?t("confirmAction"):t("preview")):action==="providerRefund"?(refundReview?t("reviewRefund"):t("preview")):action==="report"?t("report"):action==="periodReview"?t("reviewPeriods"):(action==="approve"||action==="period")&&!activeReview?t("preview"):t("confirmAction")}
    </ArkButton>
   </form>
   {reviewPage&&action==="periodReview"&&<section aria-label={t("reviewPeriods")} className="rounded-lg border border-border p-3 space-y-3">

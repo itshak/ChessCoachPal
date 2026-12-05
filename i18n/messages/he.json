@@ -3844,6 +3844,15 @@
     "preview": "תצוגה מקדימה"
   },
   "nativeFinance": {
+    "reviewInstructorTerms": "סקירת תנאי המדריך",
+    "termsReviewHelp": "סקירת תנאי המדריך שנשמרו עבור השיעור המדויק. פעולה זו אינה רושמת הכנסות או תשלומים ואינה משנה סקירות קודמות.",
+    "confirmTermsReview": "לאשר את תנאי המדריך שנבדקו לתאריך {date}? ההיסטוריה הכספית הקיימת נשארת ללא שינוי.",
+    "termsReviewRevision": "גרסת סקירה {revision}",
+    "previousTermsVersion": "גרסת תנאים קודמת",
+    "nextTermsVersion": "גרסת תנאים חדשה",
+    "previousTermsPayer": "משלם קודם",
+    "nextTermsPayer": "משלם חדש",
+    "refreshTermsReview": "רענון סקירת התנאים",
     "reversePeriodSplit": "ביטול חבות תקופתית מפוצלת",
     "confirmPeriodSplitReversal": "לבטל את כל חבויות המשלמים לתקופה זו? תחילה יש לבטל את כיסוי השיעורים ואת הקצאות התקבולים.",
     "splitPayers": "חלוקת חבות בין משלמים",
