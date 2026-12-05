@@ -1623,7 +1623,7 @@ const catalogue = [
   },
   {
     name:"ccp_schedule_day_preview",
-    description:"Review one teacher-owned workplace-local calendar date for 1–50 explicit active student IDs. Check every enrollment and exactly shared active recurring start/duration, DST safety and occupied canonical lesson intervals. Never writes or silently enrolls students.",
+    description:"Review one teacher-owned workplace-local calendar date for 1–50 explicit active student IDs. Check every venue-date enrollment and exact canonical actual or projected booking, including its complete roster. Review existingBooking and its calendar link; never create an ad-hoc duplicate. No writes or silent enrollment.",
     schema:scheduleDayPreviewSchema,scope:"coach:read",readOnly:true,
   },
   {
@@ -1658,7 +1658,7 @@ const catalogue = [
   },
   {
     name:"ccp_lessons_capture_preview",
-    description:"Read-only exact names/aliases preview for 1–50 learners. If ambiguous, ask the teacher to choose a returned owned ID and submit studentChoices (zero-based name index + studentId). Never choose by archive status. Omitted workplace inherits selection; null requires unambiguous independent resolution. Supply explicit offset start+duration or localDate for exact shared weekday slot. No writes, attendance or mastery inference. Exact archived selections offer no-write Keep archived, Choose another learner and Review history via ccp_learner_evidence_get. Reactivation requires a separate exact scheduled or completed recovery preview and explicit approval; active learners use ccp_sessions_create or ccp_sessions_ad_hoc_create.",
+    description:"Read-only exact names/aliases preview for 1–50 learners. If ambiguous, ask the teacher to choose a returned owned ID and submit studentChoices (zero-based name index + studentId). Never choose by archive status. Omitted workplace inherits selection; null requires unambiguous independent resolution. Supply explicit offset start+duration or localDate to review an exact existing canonical booking. Do not create a duplicate; review and materialize the exact projected recurrence separately. No writes, attendance or mastery inference. Exact archived selections offer no-write Keep archived, Choose another learner and Review history via ccp_learner_evidence_get. Reactivation requires a separate exact scheduled or completed recovery preview and explicit approval; active learners use ccp_sessions_create or ccp_sessions_ad_hoc_create.",
     schema:lessonCapturePreviewSchema,scope:"coach:read",readOnly:true,
   },
   {

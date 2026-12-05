@@ -3,7 +3,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {successorCheckout} from "@/lib/server/successor-stripe";
 import {sendInvoice} from "@/lib/server/invoice-send";
 import {teacherInvoiceSendPreview} from "@/lib/server/teacher-invoice-send-preview";
-import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
+import {coachingSuccessorCall,SuccessorCommandError,successorCommands} from "@/lib/server/coaching-successor-service";
 async function nativeBillingResponse(db:SupabaseClient,op:string,input:unknown){
  try{return Response.json(await coachingSuccessorCall(db,op,input),{headers:{"Cache-Control":"no-store"}});}
  catch(e){if(e instanceof SuccessorCommandError)return Response.json({code:e.code,error:e.message},{status:e.status});throw e;}
@@ -16,12 +16,16 @@ export async function teacherBillingGenerate(db:SupabaseClient,_teacherId:string
  if(operation==="saveDraft"&&payload.invoiceId===null)return nativeBillingResponse(db,"invoice.saveDraft",payload);
  return Response.json({error:"Choose native obligations or preview exact pending sources; confirm an explicit draft"},{status:400});
 }
+const regenerateSchema=successorCommands["invoice.saveDraft"].schema.omit({invoiceId:true}).extend({
+ expectedHash:successorCommands["invoice.reviseObligations"].schema.shape.expectedHash,
+}).strict();
 export async function teacherBillingRegenerate(db:SupabaseClient,teacherId:string,id:string,input:unknown){
- if(!input||typeof input!=="object"||Array.isArray(input))return Response.json({error:"Review exact invoice revision"},{status:400});
+ const parsed=regenerateSchema.safeParse(input);
+ if(!parsed.success)return Response.json({code:"VALIDATION_ERROR",error:"Review exact invoice revision"},{status:400});
  const {data,error}=await db.from("invoices").select("id").eq("teacher_id",teacherId).eq("id",id).maybeSingle();
  if(error)return Response.json({error:"Invoice unavailable"},{status:503});
  if(!data)return Response.json({error:"Invoice not found"},{status:404});
- return nativeBillingResponse(db,"invoice.saveDraft",{...input,invoiceId:id});
+ return nativeBillingResponse(db,"invoice.saveDraft",{...parsed.data,invoiceId:id});
 }
 export async function teacherBillingCheckout(db:SupabaseClient,teacherId:string,id:string,origin:string,input?:unknown):Promise<Response>{
  return successorCheckout(db,teacherId,id,origin,input);

@@ -9,6 +9,7 @@ vi.mock("@/lib/server/coaching-successor-service",async(importOriginal)=>{
  const actual=await importOriginal<typeof import("./coaching-successor-service")>();
  return {...actual,coachingSuccessorCall:mocks.native};
 });
+import {teacherBillingRegenerate} from "./teacher-billing-operations";
 import {SuccessorCommandError} from "./coaching-successor-service";
 import {teacherManualPaymentRecord,teacherManualPaymentDelete,type ManualPaymentInput} from "./teacher-manual-payments";
 import {teacherInvoiceDraftUpdate,teacherInvoiceVoid,teacherInvoiceSend,type InvoiceDraftEdit} from "./teacher-invoice-actions";
@@ -20,6 +21,23 @@ function database(data:unknown,error:unknown=null){
  const from=vi.fn().mockReturnValue(q);return {db:{from} as unknown as SupabaseClient,q,from};
 }
 describe("native invoice action owner boundary",()=>{
+ it("regeneration rejects body identity overrides and missing revision before reading ownership",async()=>{
+  const {db,from}=database({id});mocks.native.mockClear();
+  for(const invalid of [{...edit,invoiceId:id},{...edit,expectedHash:null},{...edit,confirmed:false},{...edit,unexpected:"x"}]){
+   const result=await teacherBillingRegenerate(db,owner,id,invalid);
+   expect(result.status).toBe(400);
+  }
+  expect(from).not.toHaveBeenCalled();expect(mocks.native).not.toHaveBeenCalled();
+ });
+ it("regeneration retains opaque owner denial and sends exactly the reviewed native payload",async()=>{
+  mocks.native.mockReset().mockResolvedValue({replayed:false});
+  const missing=database(null);
+  expect((await teacherBillingRegenerate(missing.db,owner,id,edit)).status).toBe(404);
+  expect(mocks.native).not.toHaveBeenCalled();
+  const owned=database({id});
+  expect((await teacherBillingRegenerate(owned.db,owner,id,edit)).status).toBe(200);
+  expect(mocks.native).toHaveBeenCalledExactlyOnceWith(owned.db,"invoice.saveDraft",{...edit,invoiceId:id});
+ });
  it("rejects malformed send confirmation before accessing the database or transport",async()=>{
   mocks.send.mockClear();const {db,from}=database({id});
   await expect(teacherInvoiceSend(db,owner,id,undefined,"https://example.invalid",{confirmed:true})).rejects.toMatchObject({status:400,code:"VALIDATION_ERROR"});

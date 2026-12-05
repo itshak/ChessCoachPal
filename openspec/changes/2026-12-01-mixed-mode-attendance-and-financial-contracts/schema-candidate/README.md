@@ -800,3 +800,32 @@ orphaned historical terms import. Website and MCP share the strict native
 schema, exact revision checks, privacy-gated audit, and replay contract.
 The candidate remains inactive and requires regenerated exact catalog types
 and hosted browser/MCP verification. No protected baseline or lock changes.
+
+### Exact catalog and capture/regeneration parity checkpoint
+
+The independently generated targeted/regression artifacts from hosted run
+47353011072 for candidate ccebfe9ea98c98b5cec12153cb340ecf90d81cf3570dff0be73d5b8bf79ddc0c
+match byte for byte; both passed native SQL acceptance. The generated
+contract has been synchronized and verified against 132 physical tables,
+1,461 columns and 23 enums. The earlier browser gates stopped at the
+generated-type comparison. No DDL or protected baseline changes in this
+batch.
+
+Date-only capture now resolves actual and projected canonical Calendar
+bookings with exact complete roster and venue-date enrollment. It returns
+the existing lesson or projected identity for read-only review, rather
+than claiming a fresh ad-hoc lesson can be written into the occupied
+interval. The website links to the existing Calendar review; MCP receives
+the same booking identity and instructions to refresh and review before
+materialization. An explicit-time preview checks projected as well as
+materialized intervals. No attendance is inferred. Preserve the approved
+native fold policy (earliest real instant), never offer ambiguous new
+booking creation, and refuse nonexistent local-time rules. Test fixtures
+now use one canonical group recurrence and separate nonoverlapping
+intervals; retain original scenario IDs and negative coverage. The
+invoice regeneration adapter validates the exact shared reviewed input
+before owner access, including rejecting body invoice ID overrides. Rate
+regeneration tests use frozen terms, explicit re-review, pending invoice
+source recipes and one actual posted debt after approved synthetic delivery.
+Focused direct Node adapter checks, typecheck, lint, localization and source
+audit passed; the updated hosted browser scenarios still require execution.

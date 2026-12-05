@@ -1675,6 +1675,7 @@
     "openChapter": "Open verified Lichess chapter",
     "proposedSession": "One {minutes}-minute teacher session, {learners} learners, starting at {start} ({zone}).",
     "timeInferred": "Time inferred from matching active weekly slots.",
+    "reviewExistingBooking": "Review existing lesson in Calendar",
     "timeExplicit": "Explicit start time.",
     "noWrites": "Attendance: unmarked. Comprehension: unknown. No changes have been saved yet.",
     "approveSession": "I checked every learner, workplace, date and time, and approve creating this one session.",

@@ -2682,16 +2682,16 @@ isOneToOne: false
       referencedRelation: "billing_accounts"
       referencedColumns: ["id","teacher_id"]
     },{
-      foreignKeyName: "session_financial_terms_snaps_session_id_student_id_teache_fkey"
-      columns: ["session_id","student_id","teacher_id"]
-isOneToOne: false
-      referencedRelation: "session_participants"
-      referencedColumns: ["session_id","student_id","teacher_id"]
-    },{
       foreignKeyName: "session_financial_terms_snapshots_session_id_teacher_id_fkey"
       columns: ["session_id","teacher_id"]
 isOneToOne: false
       referencedRelation: "teaching_sessions"
+      referencedColumns: ["id","teacher_id"]
+    },{
+      foreignKeyName: "session_financial_terms_snapshots_student_id_teacher_id_fkey"
+      columns: ["student_id","teacher_id"]
+isOneToOne: false
+      referencedRelation: "students"
       referencedColumns: ["id","teacher_id"]
     },{
       foreignKeyName: "session_financial_terms_snapshots_teacher_id_fkey"
@@ -2785,14 +2785,14 @@ isOneToOne: false
                   ]
                 },"session_roster_corrections": {
                   Row: {
-                    "corrected_students": NonNullable<Json>,"created_at": string,"id": string,"previous_students": NonNullable<Json>,"reason": string,"removed_attendance": NonNullable<Json>,"request_id": string,"session_id": string,"teacher_id": string
+                    "corrected_students": NonNullable<Json>,"created_at": string,"id": string,"previous_students": NonNullable<Json>,"reason": string,"removed_attendance": NonNullable<Json>,"removed_participants": NonNullable<Json>,"request_id": string,"session_id": string,"teacher_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "corrected_students": NonNullable<Json>,"created_at"?: string,"id"?: string,"previous_students": NonNullable<Json>,"reason": string,"removed_attendance"?: NonNullable<Json>,"request_id": string,"session_id": string,"teacher_id": string
+                    "corrected_students": NonNullable<Json>,"created_at"?: string,"id"?: string,"previous_students": NonNullable<Json>,"reason": string,"removed_attendance"?: NonNullable<Json>,"removed_participants"?: NonNullable<Json>,"request_id": string,"session_id": string,"teacher_id": string
                   }
                   Update: {
-                    "corrected_students"?: NonNullable<Json>,"created_at"?: string,"id"?: string,"previous_students"?: NonNullable<Json>,"reason"?: string,"removed_attendance"?: NonNullable<Json>,"request_id"?: string,"session_id"?: string,"teacher_id"?: string
+                    "corrected_students"?: NonNullable<Json>,"created_at"?: string,"id"?: string,"previous_students"?: NonNullable<Json>,"reason"?: string,"removed_attendance"?: NonNullable<Json>,"removed_participants"?: NonNullable<Json>,"request_id"?: string,"session_id"?: string,"teacher_id"?: string
                   }
                   Relationships: [
                     {
