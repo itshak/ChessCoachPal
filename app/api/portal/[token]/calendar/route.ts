@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {createServiceClient} from "@/lib/supabase/server";
 import {addDays,toLocalDateString} from "@/lib/schedule";
-import {feedProjection,mergeFeedLessons} from "@/lib/server/calendar-feed-projection";
+import {CalendarFeedUnavailable,feedProjection,mergeFeedLessons} from "@/lib/server/calendar-feed-projection";
 import {lessonEvent,icsResponse,icsFilename} from "@/lib/calendar-feed";
 import {resolvePortalContext,portalCalendarForContext} from "@/lib/server/portal-scope-service";
 import {rejectIfTokenLookupsBlocked,recordTokenLookupFailure}
@@ -23,7 +23,15 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{token:string
   }
   const today=toLocalDateString(new Date(),ctx.workplace.timezone);
   const from=addDays(today,-7),to=addDays(today,84);
-  const projected=await feedProjection(db,token,true,from,to);
+  let projected;
+  try{projected=await feedProjection(db,token,true,from,to);}
+  catch(error){
+    // Scope can change after the first authorization but before the
+    // service-only projection. Do not disclose that a grant existed.
+    const denied=error instanceof CalendarFeedUnavailable&&error.denied;
+    return NextResponse.json({error:denied?"Not found":"Calendar unavailable"},{status:denied?404:503,
+      headers:{"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+  }
   const rows=await portalCalendarForContext(db,ctx,from,to);
   const current=await resolvePortalContext(db,token);
   if(!current||current.grant.id!==ctx.grant.id||!current.grant.permissions.has("calendar"))

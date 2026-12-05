@@ -18,6 +18,16 @@ describe("native calendar feed projection",()=>{
   expect(mergeFeedLessons(projected,[{...actual,status:"cancelled"}])).toEqual([]);
   expect(mergeFeedLessons(projected,[{...actual,participants:[{...actual.participants[0],attendanceStatus:"student_cancelled"}]}])).toEqual([]);
  });
+ it("accepts stored GUIDs without relaxing the private-field boundary",async()=>{
+  const stored={...projected,occurrences:[{...projected.occurrences[0],seriesId:"60000000-0000-0000-0000-000000000001",slotId:"60000000-0000-0000-0000-000000000001"}]};
+  const rpc=vi.fn().mockResolvedValue({data:stored,error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  expect(await feedProjection(db,"synthetic",true,day,day)).toEqual(stored);
+  rpc.mockResolvedValue({data:{...stored,occurrences:[{...stored.occurrences[0],studentSecret:"private"}]},error:null});
+  await expect(feedProjection(db,"synthetic",true,day,day)).rejects.toMatchObject({denied:false});
+  rpc.mockResolvedValue({data:null,error:{code:"42501",message:"private scope"}});
+  await expect(feedProjection(db,"synthetic",true,day,day)).rejects.toMatchObject({denied:true});
+ });
  it("passes the original secret to a service-only read and rejects extra private fields",async()=>{
   const rpc=vi.fn().mockResolvedValueOnce({data:projected,error:null}).mockResolvedValueOnce({data:{...projected,occurrences:[{...projected.occurrences[0],meeting_url:"https://private.example.test"}]},error:null});
   const db={rpc} as unknown as SupabaseClient;

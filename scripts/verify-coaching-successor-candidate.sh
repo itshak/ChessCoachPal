@@ -142,7 +142,8 @@ if [[ "$mode" == targeted ]]; then
     e2e/parity-invoice-generation-rates.spec.ts e2e/parity-lesson-schedule-inference.spec.ts \
     e2e/parity-billing-finance-receipts.spec.ts e2e/parity-billing-concurrency.spec.ts e2e/parity-finance-tenant-boundary.spec.ts \
     e2e/parity-finance-ledger.spec.ts e2e/parity-compensation-agreements.spec.ts e2e/parity-credit-adjustments.spec.ts \
-    e2e/parity-compensation-dated-posting.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+    e2e/parity-compensation-dated-posting.spec.ts e2e/parity-professional-period-end-review.spec.ts \
+    e2e/parity-professional-period-end-actuals.spec.ts e2e/parity-portal-dated-membership.spec.ts 2>&1 | tee "$out/browser-behavior.log"
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true
   app_pid=""

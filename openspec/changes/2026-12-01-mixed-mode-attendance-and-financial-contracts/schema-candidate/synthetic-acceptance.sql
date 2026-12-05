@@ -374,6 +374,20 @@ BEGIN
  INSERT INTO public.portal_access_grants(id,teacher_id,student_id,contact_id,workplace_id,billing_account_id,permissions,expires_at)
  VALUES(grant_id,t,st,contact,w,payer,ARRAY['finance'],clock_timestamp()+interval '1 day');
  PERFORM set_config('ccp.test_finance_grant',grant_id::text,true);
+ -- Different teacher and venue dates must not split guest authorization.
+ DECLARE
+  venue uuid:=gen_random_uuid(); dated_grant uuid:=gen_random_uuid();
+  teacher_day date:=(statement_timestamp() AT TIME ZONE 'Etc/GMT+12')::date;
+ BEGIN
+  INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
+   VALUES(venue,t,'Synthetic dated portal venue','Pacific/Kiritimati','USD');
+  INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,ends_on,source)
+   VALUES(t,venue,st,teacher_day,teacher_day,'manual');
+  INSERT INTO public.portal_access_grants(id,teacher_id,student_id,contact_id,workplace_id,billing_account_id,permissions,expires_at)
+   VALUES(dated_grant,t,st,contact,venue,payer,ARRAY['calendar','finance'],clock_timestamp()+interval '1 day');
+  PERFORM set_config('ccp.test_dated_grant',dated_grant::text,true);
+ END;
+
  r:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',4,1,NULL,NULL,NULL,NULL,'USD',4800,current_date,current_date,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
  source_id:=(r->'purchaseObligation'->>'id')::uuid;
  r:=public.ccp_coaching_create_invoice_document(payer,'USD',current_date,current_date,ARRAY[source_id],'Private synthetic purchase',gen_random_uuid(),true);
@@ -401,6 +415,31 @@ BEGIN
  UPDATE public.portal_access_grants SET token_digest=encode(extensions.digest(secret,'sha256'),'hex'),issued_at=clock_timestamp()
  WHERE teacher_id=t AND id=g;
  IF public.ccp_coaching_portal_invoices(secret)<>'[]'::jsonb THEN RAISE EXCEPTION 'UNSENT_OR_COACH_ONLY_INVOICE_DISCLOSED'; END IF;
+ DECLARE
+  dated_grant uuid:=current_setting('ccp.test_dated_grant')::uuid;
+  dated_secret text:=repeat('B',43); saved_zone text;
+  teacher_day date:=(statement_timestamp() AT TIME ZONE 'Etc/GMT+12')::date;
+ BEGIN
+  SELECT timezone INTO saved_zone FROM public.teacher_settings WHERE teacher_id=t;
+  UPDATE public.teacher_settings SET timezone='Etc/GMT+12' WHERE teacher_id=t;
+  UPDATE public.portal_access_grants SET token_digest=encode(extensions.digest(dated_secret,'sha256'),'hex'),issued_at=clock_timestamp()
+   WHERE teacher_id=t AND id=dated_grant;
+  IF public.ccp_coaching_feed_projection(dated_secret,true,teacher_day,teacher_day+1) IS DISTINCT FROM '{"occurrences":[],"blocked":[]}'::jsonb
+   OR public.ccp_coaching_portal_invoices(dated_secret) IS DISTINCT FROM '[]'::jsonb THEN
+   RAISE EXCEPTION 'DATED_PORTAL_CURRENT_SCOPE_FAILED'; END IF;
+  UPDATE public.teacher_settings SET timezone='Pacific/Kiritimati' WHERE teacher_id=t;
+  BEGIN
+   PERFORM public.ccp_coaching_feed_projection(dated_secret,true,teacher_day,teacher_day+1);
+   RAISE EXCEPTION 'ENDED_PORTAL_CALENDAR_SCOPE_ACCEPTED';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN
+   PERFORM public.ccp_coaching_portal_invoices(dated_secret);
+   RAISE EXCEPTION 'ENDED_PORTAL_FINANCE_SCOPE_ACCEPTED';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE public.teacher_settings SET timezone=saved_zone WHERE teacher_id=t;
+  UPDATE public.portal_access_grants SET revoked_at=clock_timestamp(),token_digest=NULL WHERE teacher_id=t AND id=dated_grant;
+ END;
+
  PERFORM public.ccp_coaching_claim_invoice_delivery(t,claim,attempt);
  PERFORM public.ccp_coaching_stage_invoice_pdf(t,claim,attempt,
   encode(convert_to('%PDF-1.7 synthetic invoice B','UTF8'),'base64'),encode(extensions.digest(convert_to('%PDF-1.7 synthetic invoice B','UTF8'),'sha256'),'hex'));

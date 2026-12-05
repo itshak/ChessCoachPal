@@ -886,3 +886,34 @@ migration/verification. No DDL, baseline, acceptance threshold or
 production changes. Local PostgreSQL 17 full candidate installation
 and synthetic acceptance, inventory, typecheck, lint, gateway
 contract checks and cutover source audit passed.
+
+### Portal civil-date and period settlement checkpoint
+
+Hosted run 47580600752 for 56b5d0a7fe31db2ed8a3818d05bf90e8b20e415a
+passed exact generated contract (132 tables, 1,461 columns, 23 enums)
+and all 49 focused browser/MCP tests. Full regression was still running
+when this batch was prepared. Do not cancel it by pushing prematurely.
+
+Correct the actual portal calendar and invoice scope discrepancy:
+current enrollment uses the teacher calendar date, contact relationship
+uses the UTC civil date, and occurrence projection uses venue civil
+dates. Preserve all existing owner, active relationship, revocation,
+finance proven-enrollment, and exact invoice attribution checks.
+The calendar adapter accepts stored PostgreSQL GUIDs while retaining
+strict response field validation. Changed-scope denial is opaque 404;
+unavailable projection is 503, not a generic unhandled 500. A synthetic
+SQL regression checks both calendar and finance scopes with teacher
+and venue on opposite sides of the date line, then rejects both after
+the teacher's local day changes. Full candidate installation and
+synthetic acceptance passed locally in isolated PostgreSQL 17.
+
+Port month-end discovery and actuals to reviewed native terms and
+obligations, including explicit base and hourly extra, separate
+participant charge, corrected and allocated balances, currency and
+venue scope, mobile keyboard review, and no implicit posting. Added
+both cases and dated portal membership to focused hosted acceptance.
+New browser cases are not yet independently verified. Candidate
+digest changed only for the two read routine bodies; no physical
+catalog or RPC signature changes. Protected baseline, manifest and
+transition approvals remain unchanged. Local typecheck, lint,
+calendar adapter checks, gateway contracts and field inventory passed.
