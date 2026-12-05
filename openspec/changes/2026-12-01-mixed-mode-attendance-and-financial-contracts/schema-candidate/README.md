@@ -829,3 +829,29 @@ regeneration tests use frozen terms, explicit re-review, pending invoice
 source recipes and one actual posted debt after approved synthetic delivery.
 Focused direct Node adapter checks, typecheck, lint, localization and source
 audit passed; the updated hosted browser scenarios still require execution.
+
+### Hosted regression reconciliation checkpoint
+
+Exact head 9128c41eaf4307cea2763d41f43da267012d5e90 (run
+47562120954) passed generated contract, native SQL/HTTP and application
+build; focused browser acceptance was 38/39 and full regression 393/491.
+The focused failure was a test removing the revision field from only
+one side of the comparison. The wider synthetic regression also exposed
+the read-only projection's rejection of valid PostgreSQL UUID bit
+patterns in seed records. Parse stored identifiers as GUIDs while
+retaining strict native write validation, ownership, revision and
+collision guards. New regression coverage includes malformed identifiers
+and collision checks with seeded-style IDs.
+
+Ported generation and regeneration receipt races to real native period
+obligations, retaining same-key replay, distinct-key duplicate rejection,
+late invalid-source rollback and immutable amounts. Migrated tenant
+receipt/refund, attendance/cancellation, archived funded credit and
+backup review fixtures to the exact native contracts. The full-backup
+tests explicitly prove that neither browser nor delegated MCP can apply
+a backup to a live account; exact trusted fresh-target restoration
+remains an independent SQL/operator acceptance gate. The prior
+regression count is not a claim that the new head passes these tests.
+No DDL, protected baseline, lock, manifest or acceptance thresholds were
+changed. Local typecheck, lint, focused direct Node projection checks,
+gateway tests and final source audit passed.

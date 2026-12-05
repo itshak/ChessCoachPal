@@ -126,7 +126,7 @@ test("PARITY:PARITY-canonical-portal-marked-and-past-guard denies a guest overwr
  const marked=await tool("ccp_session_attendance_set",{
   sessionId:future,studentId,status:"present",note:"Lesson already marked",
   noticeAt:null,cancelReason:"",expectedUpdatedAt:null,
-  idempotencyKey:randomUUID(),notifyFamily:false,confirmed:true,
+  idempotencyKey:randomUUID(),expectedSessionUpdatedAt:(await tool("ccp_sessions_details",{sessionId:future})).data.updated_at,confirmed:true,
  });
  expect(marked.error).toBeUndefined();
  const portal=(sessionId:string)=>"/api/portal/"+encodeURIComponent(token)+

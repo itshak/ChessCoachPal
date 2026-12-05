@@ -7,7 +7,7 @@ import {insertTestBillingAccount} from "./canonical-payer";
  * Every financial write uses the actual signed teacher RPC, including
  * the purchase source and the document. No direct invoice/ledger DML.
  */
-export async function nativeInvoiceFixture(admin:SupabaseClient,teacher:SupabaseClient,input:{
+export async function nativeInvoiceSources(admin:SupabaseClient,teacher:SupabaseClient,input:{
  amounts:number[];source?:"period"|"package";currency?:"USD"|"ILS";email?:string;locale?:"en"|"he"|"ru";notes?:string;name?:string;
 }){
  // This helper only provisions synthetic local Supabase fixtures.
@@ -63,10 +63,15 @@ export async function nativeInvoiceFixture(admin:SupabaseClient,teacher:Supabase
  const obligationIds:string[]=[];
  for(const amount of input.amounts)obligationIds.push(await addCharge(amount));
  const scope={billingAccountId,currency,periodStart:day,periodEnd:day};
- const invoice=await teacher.rpc("ccp_coaching_create_invoice_document",{p_account:billingAccountId,p_currency:currency,p_start:day,p_end:day,
+ return {teacherId,contactId,studentId,workplaceId,scope,obligationIds,packages,addCharge,db:teacher,admin};
+}
+export async function nativeInvoiceFixture(admin:SupabaseClient,teacher:SupabaseClient,input:Parameters<typeof nativeInvoiceSources>[2]){
+ const sources=await nativeInvoiceSources(admin,teacher,input);
+ const {scope,obligationIds}=sources;
+ const invoice=await teacher.rpc("ccp_coaching_create_invoice_document",{p_account:scope.billingAccountId,p_currency:scope.currency,p_start:scope.periodStart,p_end:scope.periodEnd,
   p_obligations:obligationIds,p_notes:input.notes??"",p_request:randomUUID(),p_confirmed:true});
  expect(invoice.error,"Native invoice fixture").toBeNull();
- return {id:invoice.data.invoice.id as string,teacherId,contactId,studentId,workplaceId,scope,obligationIds,packages,addCharge,db:teacher,admin};
+ return {...sources,id:invoice.data.invoice.id as string};
 }
 export const invoiceTestOrigin=new URL(process.env.PLAYWRIGHT_BASE_URL??"http://localhost:3000").origin;
 export const reviewedKey=()=>({idempotencyKey:randomUUID(),confirmed:true as const});

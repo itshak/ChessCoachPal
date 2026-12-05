@@ -23,6 +23,14 @@ describe("teacher calendar projection",()=>{
   expect(mergeTeacherCalendar([saved],[projected])).toEqual([saved]);
   expect(mergeTeacherCalendar([],[projected,projected])).toHaveLength(1);
  });
+ it("accepts stored PostgreSQL UUIDs without RFC version bits but rejects malformed identifiers",async()=>{
+  const stored={...projected,seriesId:"60000000-0000-0000-0000-000000000001",slotId:"60000000-0000-0000-0000-000000000001",participants:[{studentId:"10000000-0000-0000-0000-000000000001",name:"Synthetic learner"}]};
+  const rpc=vi.fn().mockResolvedValue({data:{occurrences:[stored],blocked:[{seriesId:stored.seriesId,on,reason:"Reviewed unavailable occurrence"}]},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  expect((await teacherCalendarProjection(db,null,on,on)).occurrences).toEqual([stored]);
+  rpc.mockResolvedValue({data:{occurrences:[{...stored,slotId:"not-an-id"}],blocked:[]},error:null});
+  await expect(teacherCalendarProjection(db,null,on,on)).rejects.toThrow();
+ });
  it("requires a valid revision in the projection response",async()=>{
   const rpc=vi.fn().mockResolvedValue({data:{occurrences:[{...projected,slotRevision:null}],blocked:[]},error:null});
   await expect(teacherCalendarProjection({rpc} as unknown as SupabaseClient,id(3),on,on)).rejects.toThrow();

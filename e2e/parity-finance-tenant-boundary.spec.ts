@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
 test("PARITY:PARITY-native-finance-receipt and correction stay private to the owning teacher",async({
@@ -13,10 +14,9 @@ test("PARITY:PARITY-native-finance-receipt and correction stay private to the ow
   });
  const otherContext=await browser.newContext({baseURL});
  let neighboringTeacherId:string|undefined;
+ const email="finance-boundary-"+randomUUID()+"@example.invalid",password="Synthetic-Finance-Boundary123!";
  try{
   const owner=await delegatedTool(page,request);
-  const email="finance-boundary-"+randomUUID()+"@example.com";
-  const password="Synthetic-Finance-Boundary123!";
   const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   neighboringTeacherId=identity.data.user!.id;
@@ -33,8 +33,8 @@ test("PARITY:PARITY-native-finance-receipt and correction stay private to the ow
   expect(account.error).toBeUndefined();
   const billingAccountId=account.data.id as string;
   const receipt={
-   billingAccountId,currency:"ILS",amountCents:6000,receivedAt:new Date().toISOString(),
-   method:"bank_transfer",externalReference:"Synthetic prior payment "+randomUUID(),
+   billingAccountId,currency:"ILS",amountMinor:6000,receivedAt:new Date().toISOString(),
+   method:"bank_transfer",methodLabel:null,note:"Confirmed synthetic receipt",reference:"Synthetic prior payment "+randomUUID(),
    idempotencyKey:randomUUID(),confirmed:true,
   };
   const recorded=await page.request.post("/api/finance-ledger/payments",{headers:{origin},data:receipt});
@@ -50,14 +50,13 @@ test("PARITY:PARITY-native-finance-receipt and correction stay private to the ow
   });
   expect(websiteReceipt.status()).toBe(403);
   const modelReceipt=await neighbor("ccp_finance_payment_record",rejectedReceipt);
-  expect(modelReceipt).toEqual({error:{code:"BILLING_ACCOUNT_NOT_ACTIVE_OR_OWNED",
-   message:"billing account not active or owned"}});
+  expect(modelReceipt).toEqual({error:{code:"42501",message:"The record is not available to this teacher."}});
   expect(await websiteReceipt.json()).toEqual({
    code:modelReceipt.error!.code,error:modelReceipt.error!.message,
   });
 
   const rejectedRefund={
-   kind:"payment_refund",targetId:paymentId,amountCents:1000,
+   kind:"payment_refund",targetId:paymentId,amountMinor:1000,effectiveAt:receipt.receivedAt,
    reason:"Synthetic already performed refund evidence",idempotencyKey:randomUUID(),confirmed:true,
   };
   const websiteRefund=await neighborPage.request.post("/api/finance-ledger/reversals",{
@@ -65,7 +64,7 @@ test("PARITY:PARITY-native-finance-receipt and correction stay private to the ow
   });
   expect(websiteRefund.status()).toBe(403);
   const modelRefund=await neighbor("ccp_finance_reversal_record",rejectedRefund);
-  expect(modelRefund).toEqual({error:{code:"PAYMENT_NOT_OWNED",message:"payment not owned"}});
+  expect(modelRefund).toEqual({error:{code:"42501",message:"The record is not available to this teacher."}});
   expect(await websiteRefund.json()).toEqual({
    code:modelRefund.error!.code,error:modelRefund.error!.message,
   });
@@ -95,13 +94,13 @@ test("PARITY:PARITY-native-finance-receipt and correction stay private to the ow
    .eq("received_payment_id",paymentId);
   const invoices=await admin.from("invoices").select("id").eq("billing_account_id",billingAccountId);
   for(const query of [actual,corrections,invoices])expect(query.error).toBeNull();
-  expect(actual.data).toEqual([{id:paymentId,amount_cents:6000,external_reference:receipt.externalReference}]);
+  expect(actual.data).toEqual([{id:paymentId,amount_cents:6000,external_reference:receipt.reference}]);
   expect(corrections.data).toEqual([{id:reversalId,amount_cents:1000}]);
   expect(invoices.data).toEqual([]);
   // The owner's immutable synthetic ledger remains for the isolated DB teardown;
   // the signed-in neighbor did not write a receipt or a reversal and can be removed.
  }finally{
   await otherContext.close();
-  if(neighboringTeacherId)expect((await admin.auth.admin.deleteUser(neighboringTeacherId)).error).toBeNull();
+  if(neighboringTeacherId)await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,neighboringTeacherId,email,password);
  }
 });

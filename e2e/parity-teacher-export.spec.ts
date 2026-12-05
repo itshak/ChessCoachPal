@@ -48,7 +48,9 @@ test("PARITY:PARITY-teacher-export preserves all current records but never resto
  expect(modelGrants.find(g=>g.id===grantId)?.token_digest??null).toBeNull();
  expect(JSON.stringify(safe.data)).not.toContain(token);
  // A copied digest cannot be used to reissue sharing authority.
- expect((await page.request.get("/portal/dev-portal-jordan")).status()).toBe(404);
+ // A streaming page may return an HTTP 200 not-found shell; the
+ // calendar API must reject the old token and provide no private content.
+ expect((await page.request.get("/api/portal/dev-portal-jordan/calendar")).status()).toBe(404);
 });
 
 test("PARITY:PARITY-teacher-all-csv-export website ZIP equals paged MCP sanitized CSV",async({page,request,isolatedTeacher})=>{

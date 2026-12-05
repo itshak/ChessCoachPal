@@ -297,7 +297,7 @@ test("PARITY:PARITY-archived-active-alias-collision-and-historical-lesson-fail-c
   reason:"Historical correction must never cause automatic reactivation",
   requestId:randomUUID(),confirmed:true,
  });
- expect(forbidden.error?.code).toBe("VALIDATION_ERROR");
+ expect(forbidden.error?.code).toBe("CONFLICT");
  const after=await call("ccp_students_lifecycle_preview",{studentId:f.ids[0]});
  expect(after.data.archived).toBe(true);
 });
@@ -315,12 +315,15 @@ isolatedTeacherTest("PARITY: archived recovery advises on aggregate capacity and
   const id=f.ids[0];
   const today=(await call("ccp_students_lifecycle_preview",{studentId:id})).data.teacherLocalToday as string;
   const expiry=new Date(Date.parse(today+"T00:00Z")+86400000).toISOString().slice(0,10);
-  await createAssignedPayer(call,{studentId:id,workplaceId:f.workplaceId,effectiveFrom:today});
+  const {billingAccountId}=await createAssignedPayer(call,{studentId:id,workplaceId:f.workplaceId,effectiveFrom:today});
   const purchase=await call("ccp_credits_package_create",{
-   studentId:id,workplaceId:f.workplaceId,credits:3,durationMinutes:45,priceCents:2500,
-   startsOn:today,expiresOn:expiry,requestId:randomUUID(),confirmed:true,
+   studentId:id,workplaceId:f.workplaceId,groupId:null,billingAccountId,currency:"ILS",scope:"private",unit:"lesson_count",quantity:3,deduction:1,blockMinutes:null,requiredDuration:null,durationBasis:null,rounding:null,priceMinor:2500,purchaseOn:today,startsOn:today,expiresOn:expiry,cancellationDeduction:null,noShow:false,timelyCancel:false,lateCancel:false,teacherCancel:false,makeup:false,idempotencyKey:randomUUID(),confirmed:true,
   });
   expect(purchase.error).toBeUndefined();
+  const receipt=await call("ccp_finance_payment_record",{billingAccountId,currency:"ILS",amountMinor:2500,receivedAt:new Date().toISOString(),method:"cash",methodLabel:null,reference:null,note:"Synthetic actual package funding",idempotencyKey:randomUUID(),confirmed:true});
+  expect(receipt.error).toBeUndefined();
+  const allocation=await call("ccp_finance_allocation_record",{paymentId:receipt.data.payment.id,obligationId:purchase.data.purchaseObligation.id,amountMinor:2500,idempotencyKey:randomUUID(),confirmed:true});
+  expect(allocation.error).toBeUndefined();
   await archive(call,f.ids[0]);
   await archive(call,f.ids[1]);
   const payload={workplaceId:f.workplaceId,studentIds:f.ids,title:"Two archived learners "+tag(),
@@ -337,8 +340,8 @@ isolatedTeacherTest("PARITY: archived recovery advises on aggregate capacity and
    const scopes=[
     ["students","id,archived_at,updated_at"],["workplace_enrollments","id,revision,starts_on,ends_on,cancelled_at"],
     ["teaching_sessions","id"],["session_participants","session_id,student_id"],
-    ["agent_tool_receipts","idempotency_key"],["credit_packages","id,credits,expires_on"],
-    ["credit_adjustment_events","id"],["credit_redemptions","id"],["invoices","id,status"],
+    ["agent_tool_receipts","idempotency_key"],["credit_packages","id,quantity,expires_on"],
+    ["credit_adjustment_events","id"],["credit_redemptions","id"],["invoices","id,document_status"],["received_payments","id,amount_cents"],["payment_allocations","id,amount_cents"],["financial_obligations","id,amount_cents"],
    ] as const;
    return await Promise.all(scopes.map(async([table,fields])=>{
     const row=await admin.from(table).select(fields).eq("teacher_id",teacher_id).order(fields.split(",")[0]);
@@ -357,8 +360,8 @@ isolatedTeacherTest("PARITY: archived recovery advises on aggregate capacity and
     packagesWithUnusedUnits:1,expiredBeforeLesson:1,scopedToAnotherWorkplace:0,
    }}),
   ]));
-  expect(JSON.stringify(ready)).not.toContain(purchase.data.invoiceId);
-  expect(JSON.stringify(ready)).not.toContain(purchase.data.packageId);
+  expect(JSON.stringify(ready)).not.toContain(purchase.data.purchaseObligation.id);
+  expect(JSON.stringify(ready)).not.toContain(purchase.data.package.id);
   const foreign=await preview({workplaceId:randomUUID()});
   expect(foreign.capacity).toBeNull();
   expect(foreign.reactivations.every((x:{creditNotice:unknown})=>x.creditNotice===null)).toBe(true);

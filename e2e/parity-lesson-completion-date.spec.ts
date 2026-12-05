@@ -64,8 +64,8 @@ isolatedTeacherTest("PARITY: lesson completion dates use the frozen or owned wor
  const chooser=page.getByRole("combobox",{name:"Занятие для завершения",exact:true});
  for(const wanted of [{id:ordinaryId,...ordinary},frozen]){
   const row=site.find((x:{id:string})=>x.id===wanted.id);
-  const {revision,...delegated}=mcp.data.find((x:{id:string})=>x.id===wanted.id);
-  expect(revision).toBeTruthy();
+  const delegated=mcp.data.find((x:{id:string})=>x.id===wanted.id);
+  expect(delegated.revision).toBeTruthy();
   expect(delegated).toEqual(row);
   expect(row.sessionTimeZone).toBe(wanted.timeZone);
   expect(new Date(row.starts_at).toISOString()).toBe(wanted.startsAt);

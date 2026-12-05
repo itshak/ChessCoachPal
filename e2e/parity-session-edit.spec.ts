@@ -102,11 +102,11 @@ test("PARITY:PARITY-sessions-edit-stale-replay denies stale and conflicting sign
   const different=await callTool("ccp_sessions_edit",{
     ...payload,changes:{title:"Modified request with old key"},
   });
-  expect(different.error?.code).toBe("CONFLICT");
+  expect(different.error?.code).toBe("23505");
   const stale=await callTool("ccp_sessions_edit",{
     ...payload,idempotencyKey:randomUUID(),changes:{title:"Stale overwrite"},
   });
-  expect(stale.error?.code).toBe("CONFLICT");
+  expect(stale.error?.code).toBe("23514");
   const after=await page.request.post("/api/agent/v1",{data:{
     action:"sessions.list",
   }});

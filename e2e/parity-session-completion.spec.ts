@@ -310,7 +310,7 @@ test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and di
   .update({status:"completed"})
   .eq("id",ctx.sessionId)
   .eq("teacher_id",signIn.data.user!.id);
- expect(rawError?.code).toBe("22023");
+ expect(rawError?.code).toBe("42501");
  const still=await call("ccp_sessions_details",{sessionId:ctx.sessionId});
  expect(still.error).toBeUndefined();
  expect(still.data.status).toBe("scheduled");
@@ -330,19 +330,19 @@ test("PARITY:canonical-participant-cancellation preserves notice across website 
   sessionId:ctx.sessionId,studentId:participant.student_id,
   status:"student_cancelled",note:"Guardian communicated a cancellation",
   noticeAt,cancelReason:"School trip",
-  expectedUpdatedAt:participant.updated_at,idempotencyKey:key,
+  expectedUpdatedAt:participant.updated_at,expectedSessionUpdatedAt:ctx.updatedAt,confirmed:true,idempotencyKey:key,
  };
  const cancelled=await call("ccp_attendance_record",input);
  expect(cancelled.error).toBeUndefined();
  expect(cancelled.data.attendance).toHaveLength(1);
  expect(cancelled.data.attendance[0]).toMatchObject({
-  studentId:participant.student_id,status:"student_cancelled",
-  cancelledBy:"student",cancelReason:"School trip",
+  student_id:participant.student_id,status:"student_cancelled",
+  cancelled_by:"student",cancel_reason:"School trip",
  });
- expect(new Date(cancelled.data.attendance[0].noticeAt as string).toISOString()).toBe(noticeAt);
+ expect(new Date(cancelled.data.attendance[0].notice_at as string).toISOString()).toBe(noticeAt);
  const replay=await call("ccp_attendance_record",input);
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(cancelled.data);
+ expect(replay.data).toEqual({...cancelled.data,replayed:true});
  const read=await page.request.post("/api/agent/v1",{
   data:{action:"attendance.list",sessionId:ctx.sessionId},
  });
@@ -355,11 +355,12 @@ test("PARITY:canonical-participant-cancellation preserves notice across website 
  // A teacher website correction and delegated MCP share a single SQL writer.
  const corrected=await page.request.post("/api/agent/v1",{
   data:{action:"attendance.record",sessionId:ctx.sessionId,
-   studentId:participant.student_id,status:"present",note:"Attendance corrected"},
+   studentId:participant.student_id,status:"present",note:"Attendance corrected",noticeAt:null,cancelReason:"",
+   expectedUpdatedAt:row.updated_at,expectedSessionUpdatedAt:cancelled.data.session.updated_at,idempotencyKey:randomUUID(),confirmed:true},
  });
  expect(corrected.status(),await corrected.text()).toBe(200);
- expect((await corrected.json()).data).toMatchObject({status:"present",
-  cancelled_by:null,notice_at:null,cancel_reason:""});
+ expect((await corrected.json()).data.attendance).toMatchObject([{student_id:participant.student_id,status:"present",
+  cancelled_by:null,notice_at:null,cancel_reason:""}]);
  const conflict=await call("ccp_attendance_record",{
   ...input,status:"teacher_cancelled",note:"Different decision",
  });

@@ -4,15 +4,18 @@ import type {CanonicalCalendarRow} from "./canonical-calendar-read";
 import {occurrenceIdentity} from "./calendar-feed-projection";
 import {coachingSuccessorCall} from "./coaching-successor-service";
 
+// Database UUID columns also permit historical/synthetic UUID bit patterns.
+// This read-only projection parses stored identifiers, not incoming writes.
+const storedId=z.guid();
 const occurrence=z.object({
- seriesId:z.uuid(),slotId:z.uuid(),on:z.iso.date(),slotRevision:z.iso.datetime({offset:true}),
+ seriesId:storedId,slotId:storedId,on:z.iso.date(),slotRevision:z.iso.datetime({offset:true}),
  startsAt:z.iso.datetime({offset:true}),durationMinutes:z.number().int().min(15).max(480),
- workplaceId:z.uuid(),timezone:z.string(),title:z.string(),projected:z.literal(true),
- participants:z.array(z.object({studentId:z.uuid(),name:z.string()}).strict()).min(1),
+ workplaceId:storedId,timezone:z.string(),title:z.string(),projected:z.literal(true),
+ participants:z.array(z.object({studentId:storedId,name:z.string()}).strict()).min(1),
 }).strict();
 const result=z.object({
  occurrences:z.array(occurrence).max(5000),
- blocked:z.array(z.object({seriesId:z.uuid(),on:z.iso.date(),reason:z.string()}).strict()).max(5000),
+ blocked:z.array(z.object({seriesId:storedId,on:z.iso.date(),reason:z.string()}).strict()).max(5000),
 }).strict();
 export type TeacherProjectedOccurrence=z.infer<typeof occurrence>;
 export async function teacherCalendarProjection(db:SupabaseClient,workplaceId:string|null,from:string,to:string){
