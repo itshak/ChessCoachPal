@@ -12,11 +12,39 @@ teacher=""
 first_pid=""
 second_pid=""
 sql(){ docker exec -i "$db" psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+erase_fixture(){
+  # The successor's protected recovery guards deliberately refuse raw
+  # account cascades. Use the owner-confirmed erasure boundary in the
+  # disposable race; the frozen baseline retains its original cleanup.
+  if [[ "$(sql -c "SELECT to_regprocedure('public.ccp_teacher_account_erasure_request(uuid,boolean,text)') IS NOT NULL AND to_regprocedure('public.ccp_successor_teacher_backup_restore(uuid,jsonb,text)') IS NOT NULL")" == t ]]; then
+    local req
+    req="$(sql -c 'SELECT gen_random_uuid()')"
+    [[ "$req" =~ ^[0-9a-f-]{36}$ ]] || return 1
+    if [[ "$(sql -c "SELECT EXISTS(SELECT 1 FROM public.teachers WHERE id='$teacher' AND email='$teacher@synthetic.invalid')")" == t ]]; then
+      sql <<SQL
+BEGIN;
+SET LOCAL ROLE authenticated;
+SET LOCAL "request.jwt.claim.sub"='$teacher';
+SET LOCAL "request.jwt.claim.role"='authenticated';
+SET LOCAL "request.jwt.claims"='{"sub":"$teacher","role":"authenticated"}';
+SELECT public.ccp_teacher_account_erasure_request('$req',true,'DELETE MY ACCOUNT');
+COMMIT;
+BEGIN;
+SET LOCAL ROLE service_role;
+SET LOCAL "request.jwt.claim.role"='service_role';
+SET LOCAL "request.jwt.claims"='{"role":"service_role"}';
+SELECT public.ccp_teacher_account_erase('$teacher','$req');
+COMMIT;
+SQL
+    fi
+  fi
+  sql -c "DELETE FROM auth.users WHERE id='$teacher' AND email='$teacher@synthetic.invalid'"
+}
 cleanup(){
   exec 9>&- || true
   if [[ -n "$first_pid" ]]; then wait "$first_pid" 2>/dev/null || true; fi
   if [[ -n "$second_pid" ]]; then wait "$second_pid" 2>/dev/null || true; fi
-  if [[ -n "$teacher" ]]; then sql -c "DELETE FROM auth.users WHERE id='$teacher' AND email='$teacher@synthetic.invalid'" >/dev/null 2>&1 || true; fi
+  if [[ -n "$teacher" ]]; then erase_fixture >/dev/null 2>&1 || true; fi
   rm -rf -- "$scratch"
 }
 trap cleanup EXIT
@@ -92,7 +120,7 @@ second_pid=""
 grep -Eq 'ERROR: *40001: STALE_REVISION' "$scratch/second.log" || { cat "$scratch/second.log" >&2; exit 1; }
 [[ "$(sql -c "SELECT EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id='$teacher' AND id='$a' AND parent_id='$b') AND EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id='$teacher' AND id='$b' AND parent_id IS NULL) AND EXISTS(SELECT 1 FROM public.material_library_state WHERE teacher_id='$teacher' AND revision=3) AND EXISTS(SELECT 1 FROM public.material_library_receipts WHERE teacher_id='$teacher' AND request_id='$first_request') AND NOT EXISTS(SELECT 1 FROM public.material_library_receipts WHERE teacher_id='$teacher' AND request_id='$second_request')")" == "t" ]] || exit 1
 # Explicitly verify synthetic owner erasure leaves no library state or receipts.
-sql -c "DELETE FROM auth.users WHERE id='$teacher' AND email='$teacher@synthetic.invalid'" >/dev/null
+erase_fixture >/dev/null
 [[ "$(sql -c "SELECT NOT EXISTS(SELECT 1 FROM public.material_library_state WHERE teacher_id='$teacher') AND NOT EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id='$teacher') AND NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE teacher_id='$teacher') AND NOT EXISTS(SELECT 1 FROM public.material_library_receipts WHERE teacher_id='$teacher')")" == "t" ]] || exit 1
 teacher=""
 echo "MATERIAL_LIBRARY_RACE_OK: real lock wait, stale opposite move rejected, no partial receipt, synthetic owner erasure verified"

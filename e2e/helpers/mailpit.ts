@@ -6,7 +6,7 @@ export type MailpitSummary={
 };
 /** CI's local Mailpit server captures synthetic SMTP; no external mail is sent. */
 export async function mailpitMessagesTo(request:APIRequestContext,to:string){
- const url="http://127.0.0.1:54324/api/v1/search?query="+
+ const url=(process.env.CCP_MAIL_TEST_ORIGIN??"http://127.0.0.1:54324")+"/api/v1/search?query="+
    encodeURIComponent('to:"'+to+'"');
  const response=await request.get(url);
  expect(response.status(),await response.text()).toBe(200);

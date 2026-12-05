@@ -1,161 +1,134 @@
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
-import {SEED_TEACHER} from "./helpers/auth";
 import {delegatedTool} from "./helpers/delegated-mcp";
-import {planCanonicalOccurrences,type CanonicalSlot}
- from "../lib/server/canonical-calendar-service";
 
 test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and deletes are atomic, tenant-scoped and protect attended history",
- async({page,request})=>{
- const call=await delegatedTool(page,request);
- const student=await call("ccp_students_create",{
-  name:"Recurring pupil "+randomUUID(),idempotencyKey:randomUUID(),
- });
- expect(student.error).toBeUndefined();
- const studentId=student.data.entityId as string;
- const workplace=await call("ccp_workplaces_create",{
-  name:"Recurring workplace "+randomUUID(),timezone:"UTC",
-  currency:"USD",locale:"en",policy:{},idempotencyKey:randomUUID(),
- });
- expect(workplace.error).toBeUndefined();
- const workplaceId=workplace.data.entityId as string;
- expect((await call("ccp_workplaces_enroll",{
-  workplaceId,studentId,idempotencyKey:randomUUID(),
- })).error).toBeUndefined();
- const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
-  });
- const login=await db.auth.signInWithPassword(SEED_TEACHER);
- expect(login.error).toBeNull();
- const teacherId=login.data.user!.id;
- const offset=14+Number.parseInt(randomUUID().slice(0,8),16)%20;
- const todayUtc=Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z");
- const startMs=todayUtc+offset*86400000;
- const firstDate=new Date(startMs).toISOString().slice(0,10);
- const secondDate=new Date(startMs+7*86400000).toISOString().slice(0,10);
- const dayOfWeek=new Date(startMs).getUTCDay();
- const slotKey=randomUUID();
- const slotInput={studentId,workplaceId,dayOfWeek,startTime:"05:00",
-  durationMinutes:60,startDate:firstDate,endDate:secondDate,
-  rateCents:6500,isHomeVisit:false,idempotencyKey:slotKey};
- const created=await page.request.post("/api/coaching/calendar/slots",{
-  data:slotInput,
- });
+ async({page,request,browser,baseURL})=>{
+ const origin=new URL(baseURL!).origin;
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ const options={auth:{persistSession:false,autoRefreshToken:false}};
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
+ async function teacher(){
+  const credentials={email:"recurrence-"+randomUUID()+"@example.invalid",password:"Recurrence-test-"+randomUUID()};
+  const user=await admin.auth.admin.createUser({...credentials,email_confirm:true});
+  expect(user.error).toBeNull();
+  const id=user.data.user!.id;
+  expect((await admin.from("teachers").insert({id,email:credentials.email,display_name:"Recurring parity",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
+  return {...credentials,id};
+ }
+ const owner=await teacher(),neighbor=await teacher();
+ const call=await delegatedTool(page,request,"coach:read coach:write",owner);
+ const db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
+ expect((await db.auth.signInWithPassword({email:owner.email,password:owner.password})).error).toBeNull();
+ const workplaceId=randomUUID(),studentId=randomUUID();
+ expect((await admin.from("workplaces").insert({id:workplaceId,teacher_id:owner.id,name:"Recurring venue",timezone:"UTC"})).error).toBeNull();
+ expect((await admin.from("students").insert({id:studentId,teacher_id:owner.id,name:"Recurring pupil"})).error).toBeNull();
+ expect((await admin.from("workplace_enrollments").insert({teacher_id:owner.id,workplace_id:workplaceId,student_id:studentId,starts_on:new Date().toISOString().slice(0,10),source:"manual"})).error).toBeNull();
+ const start=new Date(Date.now()+21*86400000);
+ const date=(offset:number)=>new Date(start.getTime()+offset*86400000).toISOString().slice(0,10);
+ const firstDate=date(0),secondDate=date(7),thirdDate=date(14),lastDate=date(21);
+ const key=()=>({confirmed:true,idempotencyKey:randomUUID()});
+ const location={kind:"online",delivery_mode:"video",label:"Recurring video venue",address:null,remote_platform:"Synthetic platform",meeting_url:null};
+ const slotInput={studentId,workplaceId,groupId:null,weekday:start.getUTCDay(),localTime:"05:00",
+  durationMinutes:60,durationResolution:"specified",location,from:firstDate,to:lastDate,...key()};
+ const slotsPath="/api/coaching/calendar/slots";
+ async function web(operation:string,data:Record<string,unknown>,status=200){
+  const r=await page.request.post("/api/coaching/"+operation,{headers:{origin},data});
+  expect(r.status(),await r.text()).toBe(status);return r.json();
+ }
+ async function mcp(name:string,input:Record<string,unknown>){
+  const result=await call(name,input);expect(result.error,name).toBeUndefined();return result.data;
+ }
+ const created=await page.request.post(slotsPath,{headers:{origin},data:slotInput});
  expect(created.status(),await created.text()).toBe(200);
- expect(await created.json()).toMatchObject({id:slotKey,replayed:false});
- const createReplay=await call("ccp_recurring_slots_create",{
-  ...slotInput,confirmed:true,
- });
- expect(createReplay.error).toBeUndefined();
- expect(createReplay.data).toMatchObject({id:slotKey,replayed:true});
- const {data:slot,error:slotError}=await db.from("lesson_slots")
-  .select("*").eq("id",slotKey).single();
- expect(slotError).toBeNull();
- const rows=planCanonicalOccurrences(
-  teacherId,[slot as CanonicalSlot],[{id:workplaceId,timezone:"UTC"}],
-  workplaceId,"UTC",firstDate,secondDate);
- expect(rows).toHaveLength(2);
- const sessions=await db.from("teaching_sessions")
-  .select("id,starts_at,slot_occurrence_date")
-  .eq("teacher_id",teacherId).eq("slot_id",slot!.id)
-  .order("slot_occurrence_date");
- expect(sessions.error).toBeNull();
- expect(sessions.data).toHaveLength(2);
- const protectedId=sessions.data![0].id;
- const initial=await page.request.get(
-  "/api/coaching/calendar/slots?studentId="+studentId);
- expect(initial.status(),await initial.text()).toBe(200);
- const initialList=await initial.json();
- expect(initialList.some((r:{id:string})=>r.id===slot!.id)).toBe(true);
- const modelList=await call("ccp_recurring_slots_list",{studentId});
- expect(modelList.error).toBeUndefined();
- expect(modelList.data).toEqual(initialList);
- const attended=await page.request.put(
-  "/api/coaching/sessions/"+protectedId+"/attendance",{
-   data:{studentId,status:"present",note:"",
-    noticeAt:null,cancelReason:"",expectedUpdatedAt:null,
-    notifyFamily:false,idempotencyKey:randomUUID()},
-  });
- expect(attended.status(),await attended.text()).toBe(200);
- const change={changes:{startTime:"06:00"},
-  expectedUpdatedAt:slot!.updated_at,idempotencyKey:randomUUID()};
- const changed=await page.request.patch(
-  "/api/coaching/calendar/slots/"+slot!.id,{data:change});
+ const root=await created.json(),slot=root.series;
+ expect(root).toMatchObject({replayed:false,series:{student_id:studentId,default_location:location}});
+ expect(await mcp("ccp_recurring_slots_create",slotInput)).toEqual({...root,replayed:true});
+ const readSlots=async()=>{
+  const response=await page.request.get(slotsPath+"?studentId="+studentId);
+  expect(response.status(),await response.text()).toBe(200);
+  const rows=await response.json();
+  expect(await mcp("ccp_recurring_slots_list",{studentId})).toEqual(rows);
+  return rows;
+ };
+ const forecastInput={workplaceId,studentId,from:firstDate,to:lastDate};
+ const forecast=async()=>{
+  const data=await web("calendar.preview",forecastInput);
+  expect(await mcp("ccp_coaching_preview_calendar",forecastInput)).toEqual(data);
+  return data.occurrences;
+ };
+ expect((await forecast()).map((o:{on:string})=>o.on)).toEqual([firstDate,secondDate,thirdDate,lastDate]);
+ expect((await readSlots()).map((r:{id:string})=>r.id)).toEqual([slot.id]);
+ const materialization={seriesId:slot.id,on:firstDate,expectedSlotRevision:slot.updated_at,idempotencyKey:randomUUID()};
+ const materialized=await mcp("ccp_coaching_materialize_occurrence",materialization);
+ expect(await web("series.materialize",materialization)).toEqual({...materialized,replayed:true});
+ const protectedId=materialized.session.id;
+ // Deliberate synthetic attendance evidence on the materialized record;
+ // future rule changes must never replace or detach an existing record.
+ const observed={sessionId:protectedId,expectedUpdatedAt:materialized.session.updated_at,changes:{},
+  attendance:[{studentId,status:"present",note:"Synthetic reviewed attendance",expectedUpdatedAt:null}],...key()};
+ expect(await web("lesson.observe",observed)).toMatchObject({replayed:false});
+ expect(await mcp("ccp_coaching_commit_lesson_observations",observed)).toMatchObject({replayed:true});
+ const protectedBefore=await db.from("teaching_sessions").select("id,slot_id,source_series_id,slot_occurrence_date,starts_at,updated_at").eq("id",protectedId).single();
+ expect(protectedBefore.error).toBeNull();
+ const attendanceBefore=await db.from("session_attendance").select("id,status,updated_at").eq("session_id",protectedId).single();
+ expect(attendanceBefore).toMatchObject({error:null,data:{status:"present"}});
+ const change={cutoff:secondDate,expectedUpdatedAt:slot.updated_at,localTime:"06:00",location,
+  durationResolution:"specified",durationMinutes:75,...key()};
+ const changed=await page.request.patch(slotsPath+"/"+slot.id,{headers:{origin},data:change});
  expect(changed.status(),await changed.text()).toBe(200);
- expect((await changed.json()).replayed).toBe(false);
- const duplicate=await call("ccp_recurring_slots_update",{
-  slotId:slot!.id,...change,confirmed:true,
- });
- expect(duplicate.error).toBeUndefined();
- expect(duplicate.data.replayed).toBe(true);
- const after=await db.from("teaching_sessions")
-  .select("id,slot_id,slot_occurrence_date,starts_at")
-  .eq("teacher_id",teacherId).eq("slot_id",slot!.id)
-  .order("slot_occurrence_date");
- expect(after.error).toBeNull();
- expect(after.data).toHaveLength(2);
- expect(after.data![0]).toMatchObject({
-  id:protectedId,slot_occurrence_date:firstDate,
- });
- expect(new Date(after.data![0].starts_at).toISOString()).toBe(new Date(rows[0].starts_at).toISOString());
- expect(after.data![1].id).not.toBe(sessions.data![1].id);
- expect(new Date(after.data![1].starts_at).toISOString())
-  .toBe(secondDate+"T06:00:00.000Z");
- const stale=await call("ccp_recurring_slots_update",{
-  slotId:slot!.id,changes:{startTime:"07:00"},
-  expectedUpdatedAt:slot!.updated_at,idempotencyKey:randomUUID(),
-  confirmed:true,
- });
- expect(stale.error?.code).toBe("CONFLICT");
- // Disabling a recurrence is revisioned, and attended history must survive.
- const revisionForDisable=await db.from("lesson_slots").select("updated_at")
-  .eq("id",slot!.id).single();
- expect(revisionForDisable.error).toBeNull();
- const disabledRequest={changes:{active:false},
-  expectedUpdatedAt:revisionForDisable.data!.updated_at,idempotencyKey:randomUUID()};
- const disabled=await page.request.patch(
-  "/api/coaching/calendar/slots/"+slot!.id,{data:disabledRequest});
- expect(disabled.status(),await disabled.text()).toBe(200);
- const disableReplay=await call("ccp_recurring_slots_update",{
-  slotId:slot!.id,...disabledRequest,confirmed:true,
- });
- expect(disableReplay.error).toBeUndefined();
- expect(disableReplay.data.replayed).toBe(true);
- const afterDisable=await db.from("lesson_slots").select("active")
-  .eq("id",slot!.id).single();
- expect(afterDisable.error).toBeNull();
- expect(afterDisable.data?.active).toBe(false);
- const stillProtected=await db.from("teaching_sessions").select("id")
-  .eq("id",protectedId).maybeSingle();
- expect(stillProtected.error).toBeNull();
- expect(stillProtected.data?.id).toBe(protectedId);
- const delKey=randomUUID();
- const deleted=await call("ccp_recurring_slots_delete",{
-  slotId:slot!.id,idempotencyKey:delKey,confirmed:true,
- });
- expect(deleted.error).toBeUndefined();
- expect(deleted.data.ok).toBe(true);
- expect(deleted.data.preserved).toBeGreaterThanOrEqual(1);
- const deleteRetry=await page.request.delete(
-  "/api/coaching/calendar/slots/"+slot!.id,{
-   data:{idempotencyKey:delKey},
-  });
- expect(deleteRetry.status(),await deleteRetry.text()).toBe(200);
- expect((await deleteRetry.json()).replayed).toBe(true);
- const preserved=await db.from("teaching_sessions")
-  .select("id,slot_id").eq("id",protectedId).single();
- expect(preserved.error).toBeNull();
- expect(preserved.data).toMatchObject({id:protectedId,slot_id:null});
- const removed=await db.from("teaching_sessions")
-  .select("id").eq("id",after.data![1].id).maybeSingle();
- expect(removed.error).toBeNull();
- expect(removed.data).toBeNull();
- const foreign=await call("ccp_recurring_slots_update",{
-  slotId:randomUUID(),changes:{startTime:"08:00"},
-  expectedUpdatedAt:slot!.updated_at,idempotencyKey:randomUUID(),
-  confirmed:true,
- });
- expect(foreign.error?.code).toBe("NOT_FOUND");
+ const split=await changed.json(),tail=split.tail;
+ expect(split).toMatchObject({root:slot.id,cutoff:secondDate,replayed:false,tail:{series_id:slot.id,start_date:secondDate,duration_minutes:75}});
+ expect(tail.id).not.toBe(slot.id);
+ expect(await mcp("ccp_recurring_slots_update",{slotId:slot.id,...change})).toEqual({...split,replayed:true});
+ expect((await forecast()).map((o:{on:string;durationMinutes:number})=>({on:o.on,durationMinutes:o.durationMinutes})))
+  .toEqual([secondDate,thirdDate,lastDate].map(on=>({on,durationMinutes:75})));
+ expect((await readSlots()).map((r:{id:string})=>r.id).sort()).toEqual([slot.id,tail.id].sort());
+ const stale={...change,idempotencyKey:randomUUID()};
+ expect((await page.request.patch(slotsPath+"/"+slot.id,{headers:{origin},data:stale})).status()).toBe(409);
+ expect((await call("ccp_recurring_slots_update",{slotId:slot.id,...stale})).error?.code).toBe("23514");
+ // Cancel and revoke one exact unmaterialized date without changing its root.
+ const cancel={seriesId:slot.id,on:thirdDate,expectedUpdatedAt:tail.updated_at,action:"cancel",newStart:null,
+  location:null,durationResolution:"inherit",durationMinutes:null,reason:"Synthetic reviewed cancellation",...key()};
+ const cancelled=await web("series.changeOccurrence",cancel);
+ expect(cancelled).toMatchObject({replayed:false,exception:{series_id:slot.id,original_occurrence_on:thirdDate,action:"cancel"}});
+ expect(await mcp("ccp_coaching_change_occurrence",cancel)).toEqual({...cancelled,replayed:true});
+ expect((await forecast()).map((o:{on:string})=>o.on)).toEqual([secondDate,lastDate]);
+ const revoke={exceptionId:cancelled.exception.id,expectedRevision:cancelled.exception.revision,...key()};
+ const revoked=await mcp("ccp_coaching_revoke_cancelled_occurrence",revoke);
+ expect(revoked.exception.revoked_at).not.toBeNull();
+ expect(await web("series.revokeCancellation",revoke)).toEqual({...revoked,replayed:true});
+ expect((await forecast()).map((o:{on:string})=>o.on)).toEqual([secondDate,thirdDate,lastDate]);
+ const history=await db.from("slot_occurrence_exceptions").select("action,revision,revoked_at").eq("id",cancelled.exception.id).single();
+ expect(history).toMatchObject({error:null,data:{action:"cancel",revision:2,revoked_at:revoked.exception.revoked_at}});
+ // Materializing the revised segment retains the original series root.
+ const secondInput={seriesId:slot.id,on:secondDate,expectedSlotRevision:tail.updated_at,idempotencyKey:randomUUID()};
+ const second=await web("series.materialize",secondInput);
+ expect(await mcp("ccp_coaching_materialize_occurrence",secondInput)).toEqual({...second,replayed:true});
+ expect(second.session).toMatchObject({source_series_id:slot.id,slot_id:tail.id,duration_minutes:75});
+ expect(new Date(second.session.starts_at).toISOString()).toBe(secondDate+"T06:00:00.000Z");
+ const retire={cutoff:lastDate,expectedUpdatedAt:tail.updated_at,...key()};
+ const deleted=await mcp("ccp_recurring_slots_delete",{slotId:tail.id,...retire});
+ expect(deleted).toMatchObject({root:slot.id,cutoff:lastDate,replayed:false,tail:null});
+ const retry=await page.request.delete(slotsPath+"/"+tail.id,{headers:{origin},data:retire});
+ expect(retry.status(),await retry.text()).toBe(200);
+ expect(await retry.json()).toEqual({...deleted,replayed:true});
+ expect((await forecast()).map((o:{on:string})=>o.on)).toEqual([thirdDate]);
+ expect(await db.from("teaching_sessions").select("id,slot_id,source_series_id,slot_occurrence_date,starts_at,updated_at").eq("id",protectedId).single())
+  .toEqual(protectedBefore);
+ expect(await db.from("session_attendance").select("id,status,updated_at").eq("session_id",protectedId).single()).toEqual(attendanceBefore);
+ const preserved=await db.from("teaching_sessions").select("id,slot_id,source_series_id").eq("source_series_id",slot.id);
+ expect(preserved.error).toBeNull();expect(preserved.data?.map(r=>r.id).sort()).toEqual([protectedId,second.session.id].sort());
+ const foreignContext=await browser.newContext({baseURL});
+ try{
+  const foreignPage=await foreignContext.newPage(),foreign=await delegatedTool(foreignPage,request,"coach:read coach:write",neighbor);
+  const foreignEdit={...change,expectedUpdatedAt:tail.updated_at,idempotencyKey:randomUUID()};
+  expect((await foreignPage.request.patch(slotsPath+"/"+tail.id,{headers:{origin},data:foreignEdit})).status()).toBe(409);
+  expect((await foreign("ccp_recurring_slots_update",{slotId:tail.id,...foreignEdit})).error?.code).toBe("23514");
+  expect((await foreignPage.request.post("/api/coaching/calendar.preview",{headers:{origin},data:forecastInput})).status()).toBe(403);
+  expect((await foreign("ccp_coaching_preview_calendar",forecastInput)).error?.code).toBe("42501");
+ }finally{await foreignContext.close();}
+ expect(await db.from("teaching_sessions").select("id,slot_id,source_series_id").eq("source_series_id",slot.id)).toEqual(preserved);
+ // All identities and records are synthetic and isolated by tenant.
 });

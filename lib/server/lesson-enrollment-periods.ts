@@ -1,6 +1,5 @@
 import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {toLocalDateString} from "@/lib/schedule";
 
 export class LessonTimingError extends Error {
   constructor(public code:string,message:string){super(message);}
@@ -9,17 +8,6 @@ export class LessonTimingError extends Error {
 type Period={
   student_id:string;workplace_id:string;starts_on:string|null;ends_on:string|null;
 };
-
-/** Match the frozen enrollment guards: teacher-wide calendar, UTC only when
- * unset, inclusive dates, and an unknown legacy start does not invent a day. */
-export async function lessonEnrollmentCalendar(db:SupabaseClient,teacherId:string){
-  const {data,error}=await db.from("teacher_settings")
-    .select("timezone").eq("teacher_id",teacherId).maybeSingle();
-  if(error)throw new LessonTimingError("ENROLLMENTS_UNAVAILABLE",
-    "Cannot verify the teacher calendar for workplace enrollment");
-  const timezone=data?.timezone??"UTC";
-  return (startsAt:string)=>toLocalDateString(new Date(startsAt),timezone);
-}
 
 export async function lessonEnrollmentPeriods(db:SupabaseClient,teacherId:string,
   studentIds:string[],workplaceId?:string){

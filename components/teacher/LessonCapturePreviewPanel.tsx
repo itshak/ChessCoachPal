@@ -54,7 +54,7 @@ type Preview = {
   selectedChapter:null|{studyId:string;chapterId:string;chapterNumber:number;
     studyName:string;chapterName:string;white:string|null;black:string|null;
     verifiedAt:string;chapterUrl:string;attached:false};
-  review:{ captureState:"awaiting_confirmation"|"learner_review_required"|"other_review_required"; unresolvedInputs:number; duplicateReference:boolean; creates:string;instructorMinutes:number|null; attendance:string; writesPerformed:boolean; timeSource:"explicit"|"weekly_slot";slotIds:string[];localDate:string|null;timezone:string|null };
+  review:{ captureState:"awaiting_confirmation"|"learner_review_required"|"other_review_required"; unresolvedInputs:number; duplicateReference:boolean; creates:string;instructorMinutes:number|null; attendance:string; writesPerformed:boolean; timeSource:"explicit"|"weekly_slot";slotIds:string[];existingBooking?:{calendarPath:string;title:string;startsAt:string;durationMinutes:number;studentIds:string[]};localDate:string|null;timezone:string|null };
 };
 
 const field = "w-full min-w-0 max-w-full rounded-lg border border-border bg-surface p-2 text-foreground";
@@ -264,17 +264,18 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
         body:JSON.stringify({
           action:payload.studentIds.length===1?"sessions.create":"sessions.createAdHoc",
           workplaceId:payload.workplaceId,
-          ...(payload.studentIds.length===1?{studentId:payload.studentIds[0]}:
+          ...(payload.studentIds.length===1?{studentId:payload.studentIds[0],groupId:null,adHocStudents:null,
+            location:null,durationResolution:"specified"}:
             {studentIds:payload.studentIds}),
           title:payload.title,startsAt:payload.startsAt,
           durationMinutes:payload.durationMinutes,lessonNote:payload.lessonNote,
-          requestId:requestRef.current.requestId,
+          idempotencyKey:requestRef.current.requestId,confirmed:true,
         }),cache:"no-store",
       });
-      const result=await response.json() as {ok?:boolean;error?:{message?:string;code?:string};data?:{id?:string}};
+      const result=await response.json() as {ok?:boolean;error?:{message?:string;code?:string};data?:{session?:{id:string}}};
       if(!response.ok || !result.ok)
         throw new Error(result.error?.message??result.error?.code??t("lessonCreateFailed"));
-      const sessionId=result.data?.id;
+      const sessionId=result.data?.session?.id;
       if(!sessionId)throw new Error(t("noSessionId"));
       setReceipt(t("createdReceipt",{id:sessionId}));
       setPendingLink(preview.selectedChapter?{sessionId,chapter:preview.selectedChapter}:null);
@@ -510,6 +511,12 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
           " — "+issue.candidates.map(c=>c.name+" ["+c.id+"]").join(", "):""}
       </p>)}
 
+      {preview.review.existingBooking&&<div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+        <p className="font-semibold"><bdi dir="auto">{preview.review.existingBooking.title}</bdi></p>
+        <p>{t("proposedSession",{minutes:preview.review.existingBooking.durationMinutes,
+          learners:preview.review.existingBooking.studentIds.length,start:new Date(preview.review.existingBooking.startsAt).toLocaleString(locale,{timeZone:preview.workplace?.timezone??"UTC",dateStyle:"medium",timeStyle:"short"}),zone:preview.workplace?.timezone??"UTC"})}</p>
+        <a className="text-primary underline" href={preview.review.existingBooking.calendarPath}>{t("reviewExistingBooking")}</a>
+      </div>}
       {preview.issues.some(i=>i.code==="ARCHIVED_STUDENT_CONFIRMATION_REQUIRED")&&<>
         <div className="space-y-3 rounded-lg border border-amber-400/60 p-3">
           <h4 className="font-semibold">{t("recoveryTitle")}</h4>

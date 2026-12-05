@@ -23,6 +23,22 @@ INSERT INTO public.material_library_collections(id,teacher_id,parent_id,name,nam
 INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,request_id,request_hash)
  SELECT id,'f9100000-0000-4000-8000-000000000001','external_link','Capacity '||i,'https://example.invalid/capacity',gen_random_uuid(),repeat('a',64)
  FROM capacity_materials;
+-- The privileged bulk fixture must satisfy the successor's immutable
+-- material content graph before checking the constraints. Fixed IDs are
+-- synthetic test identifiers, not a supported production catalog writer.
+SELECT to_regprocedure('public.ccp_coaching_capture_material_revision(uuid,uuid,uuid)') IS NOT NULL AS successor_library_capacity \gset
+\if :successor_library_capacity
+SELECT set_config('request.jwt.claim.sub','f9100000-0000-4000-8000-000000000001',true);
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $capacity_revisions$
+DECLARE m record;
+BEGIN
+ FOR m IN SELECT id FROM capacity_materials ORDER BY i LOOP
+  PERFORM public.ccp_coaching_capture_material_revision('f9100000-0000-4000-8000-000000000001',m.id,gen_random_uuid());
+ END LOOP;
+END
+$capacity_revisions$;
+\endif
 INSERT INTO public.material_library_memberships(teacher_id,collection_id,material_id)
  SELECT 'f9100000-0000-4000-8000-000000000001',
  ('f9110000-0000-4000-8000-'||lpad((((m.i-1)*100+g.j-1)%2000+1)::text,12,'0'))::uuid,m.id

@@ -1,61 +1,32 @@
-import { describe, expect, it } from "vitest";
-import { planCanonicalOccurrences, type CanonicalSlot } from "./canonical-calendar-service";
-
-const teacher = "00000000-0000-0000-0000-000000000001";
-const workplace = "00000000-0000-0000-0000-000000000002";
-const otherWorkplace = "00000000-0000-0000-0000-000000000003";
-const student = "00000000-0000-0000-0000-000000000004";
-const slot: CanonicalSlot = {
-  id: "00000000-0000-0000-0000-000000000005",
-  teacher_id: teacher, student_id: student, workplace_id: workplace,
-  day_of_week: 1, start_time: "16:00", duration_minutes: 60,
-  start_date: "2027-03-01", end_date: null, active: true,
-  is_home_visit: true,
-};
-const workplaces = [
-  { id: workplace, timezone: "America/New_York" },
-  { id: otherWorkplace, timezone: "Europe/London" },
-];
-const plan = (slots: CanonicalSlot[] = [slot], from = "2027-03-01", to = "2027-03-15") =>
-  planCanonicalOccurrences(teacher, slots, workplaces, workplace,
-    "America/New_York", from, to);
-
-describe("canonical recurring teaching sessions", () => {
-  it("stores stable local slot occurrence identity across DST changes", () => {
-    const rows = plan();
-    expect(rows).toHaveLength(3);
-    expect(rows.map(row => row.slot_occurrence_date))
-      .toEqual(["2027-03-01", "2027-03-08", "2027-03-15"]);
-    expect(rows.map(row => row.starts_at))
-      .toEqual([
-        "2027-03-01T21:00:00.000Z",
-        "2027-03-08T21:00:00.000Z",
-        "2027-03-15T20:00:00.000Z",
-      ]);
-    expect(rows.every(row => row.slot_id === slot.id
-      && row.workplace_id === workplace && row.student_id === student
-      && row.local_timezone === "America/New_York" && row.is_home_visit))
-      .toBe(true);
-  });
-  it("resolves workplace timezone per slot, never from another tenant", () => {
-    const second = { ...slot, id: "00000000-0000-0000-0000-000000000006",
-      workplace_id: otherWorkplace };
-    const rows = plan([slot, second], "2027-03-08", "2027-03-08");
-    expect(rows).toHaveLength(2);
-    expect(rows.map(row => row.starts_at))
-      .toEqual(["2027-03-08T21:00:00.000Z", "2027-03-08T16:00:00.000Z"]);
-    expect(() => plan([{ ...slot, teacher_id: otherWorkplace }]))
-      .toThrow("Cross-tenant");
-    expect(() => plan([{ ...slot, workplace_id: student }]))
-      .toThrow("Unrecognized teacher workplace");
-  });
-  it("never invents sessions for inactive slots or silently tolerates duplicates", () => {
-    expect(plan([{ ...slot, active: false }])).toEqual([]);
-    expect(() => plan([slot, slot])).toThrow("Duplicate slot/date");
-    expect(() => plan([{ ...slot, duration_minutes: 10 }])).toThrow("15–480");
-  });
-  it("rejects malformed or excessively broad ranges", () => {
-    expect(() => plan([slot], "2027-03-30", "2027-03-01")).toThrow("date range");
-    expect(() => plan([slot], "2027-03-01", "2028-04-01")).toThrow("at most one year");
-  });
+import {describe,it,expect} from "vitest";
+import {planSeriesDates,type NativeSeriesRule} from "./canonical-calendar-service";
+const owner="00000000-0000-4000-8000-000000000001";
+const series="00000000-0000-4000-8000-000000000002";
+const rule:NativeSeriesRule={id:series,teacher_id:owner,series_id:series,day_of_week:1,
+ start_date:"2027-03-01",end_date:null,active:true,updated_at:"2027-01-01T00:00:00Z"};
+const plan=(rules=[rule],from="2027-03-01",to="2027-03-15",occupied=new Set<string>())=>planSeriesDates(owner,rules,from,to,occupied);
+describe("native recurrence identity",()=>{
+ it("retains original wall-date identity through DST, with deterministic request keys",()=>{
+  const result=plan();
+  expect(result.map(r=>r.on)).toEqual(["2027-03-01","2027-03-08","2027-03-15"]);
+  expect(result.every(r=>r.series_id===series)).toBe(true);
+  expect(plan()).toEqual(result);
+  expect(new Set(result.map(r=>r.request)).size).toBe(3);
+ });
+ it("preserves root identity across nonoverlapping future segments",()=>{
+  const result=plan([{...rule,end_date:"2027-03-07"},{...rule,id:owner,start_date:"2027-03-08",updated_at:"2027-02-01T00:00:00Z"}]);
+  expect(result.map(r=>[r.series_id,r.on])).toEqual(plan().map(r=>[r.series_id,r.on]));
+  expect(result[0].request).toBe(plan()[0].request);
+  expect(result[1].request).not.toBe(plan()[1].request);
+ });
+ it("skips cancelled and already materialized identities, never silently tolerates duplicates",()=>{
+  expect(plan([rule],"2027-03-01","2027-03-15",new Set([series+":2027-03-01",series+":2027-03-15"])).map(r=>r.on)).toEqual(["2027-03-08"]);
+  expect(plan([{...rule,active:false}])).toEqual([]);
+  expect(()=>plan([rule,rule])).toThrow("Overlapping");
+  expect(()=>plan([{...rule,teacher_id:series}])).toThrow("Cross-owner");
+ });
+ it("rejects malformed or excessive windows",()=>{
+  expect(()=>plan([rule],"2027-03-30","2027-03-01")).toThrow("window");
+  expect(()=>plan([rule],"2027-03-01","2028-04-01")).toThrow("window");
+ });
 });

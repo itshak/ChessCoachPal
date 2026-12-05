@@ -4,7 +4,8 @@ import {useTranslations} from "next-intl";
 import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
 import { formatEventWhen } from "@/lib/events";
-import type { RsvpStatus } from "@/lib/supabase/types";
+import type {Enums} from "@/lib/supabase/successor-database.generated";
+type RsvpStatus=Enums<"rsvp_status">;
 
 export async function generateMetadata() {const t=await getTranslations("events");return {title:t("title")};}
 

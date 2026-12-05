@@ -50,8 +50,9 @@ test("PARITY: legacy compensation does not reinterpret private recurring terms",
  const saved=await signed.from("teaching_sessions").select("id,slot_occurrence_date").eq("slot_id",slot.data!.id);
  expect(saved.error).toBeNull();
  const [target,override]=[day,end].map(date=>saved.data!.find(row=>row.slot_occurrence_date===date)!.id);
- const extra=(await run("ccp_sessions_create",{studentId,workplaceId,title:"Unrelated bridge control",
-  startsAt:day+"T14:00:00Z",durationMinutes:60,idempotencyKey:randomUUID()})).entityId;
+ const extra=(await run("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", studentId,workplaceId,title:"Unrelated bridge control",
+  startsAt:day+"T14:00:00Z",durationMinutes:60,idempotencyKey:randomUUID()})).session.id;
  for(const sessionId of [target,override,extra]){
   const details=await run("ccp_sessions_details",{sessionId}),roster=await run("ccp_attendance_preview",{sessionId});
   await run("ccp_sessions_complete",{sessionId,expectedUpdatedAt:details.updated_at,...key(),

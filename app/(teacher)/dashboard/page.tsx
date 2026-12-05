@@ -40,7 +40,7 @@ export default async function DashboardPage({ searchParams }: {
   const {summary,students,teacher,daily,nextScheduled}=pageModel;
   const adaptive=rawDate===undefined&&filters.success;
   const home=adaptive&&daily?await loadHomeAgenda(supabase,user.id,summary.workplaceId,daily,agendaStart,now,nextScheduled):null;
-  const prepareTarget=prepareSession??(adaptive?home?.next?.id:undefined);
+  const prepareTarget=prepareSession??(adaptive&&!home?.next?.projection?home?.next?.id:undefined);
   const creditInput=professionalCreditExpiryInput.safeParse({workplaceId:creditExpiryWorkplace});
   const creditExpiry=creditInput.success
     ? await teacherProfessionalCreditExpiry(supabase,user.id,creditInput.data).catch(()=>null) : null;
@@ -235,7 +235,7 @@ export default async function DashboardPage({ searchParams }: {
                   {creditExpiry.packages.map(row => <li key={row.packageId}>
                     <div className="border-b border-border py-3 min-w-0 [overflow-wrap:anywhere]">
                       <p className="font-medium"><bdi dir="auto">{row.studentName}</bdi></p>
-                      <p>{t("creditExpiryUnits",{count:row.unredeemedUnits,date:row.expiresOn})}</p>
+                      <p>{t("creditExpiryUnits",{count:row.unredeemedUnits,date:row.expiresOn,unit:row.unitKind.replaceAll("_"," ")+(row.unitKind==="monetary_minor_unit"?" "+row.currency:"")})}</p>
                       <Link href={row.learnerHref+"#student-finance"} className="text-primary underline">
                         {t("creditExpiryLearner",{name:row.studentName})}</Link>
                     </div>

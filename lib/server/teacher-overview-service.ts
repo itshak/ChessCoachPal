@@ -1,3 +1,4 @@
+import {summarizeFrozenAttendance,type AttendanceAffiliation} from "@/lib/frozen-attendance-summary";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { resolveTeacherWorkplaceFilter, teacherWorkplaceContextGet, WorkplaceContextError } from "@/lib/server/teacher-workplace-context";
@@ -107,13 +108,12 @@ const DAILY_LIMIT = 24;
 
 const ATTENDANCE_SCAN_LIMIT = 96;
 const ATTENDANCE_ROSTER_LIMIT = 256;
-type AttendanceAffiliation = { student_id: string };
 type AttendanceCandidate = {
   id: string; title: string; starts_at: string; duration_minutes: number; workplace_id: string; status:string;
-  roster: AttendanceAffiliation[]; decisions: (AttendanceAffiliation & {status:string})[];
+  roster: AttendanceAffiliation[];
 };
 
-type AttendanceTask = Omit<AttendanceCandidate, "roster" | "decisions" | "status"> & {completionHref?:string} & (
+type AttendanceTask = Omit<AttendanceCandidate, "roster" | "status"> & {completionHref?:string} & (
   | { reason: "ATTENDANCE_MISSING"; missingCount: number; scheduleHref: string | null }
   | { reason: "ROSTER_NOT_RECORDED" | "ROSTER_LIMIT_EXCEEDED"; missingCount: null; scheduleHref: null }
 );
@@ -124,13 +124,12 @@ async function dailyMissingAttendance(db: Db, teacherId: string, scope: Dashboar
   const upper = new Date(Math.min(dayEnd.getTime(), scope.now.getTime()));
   const query = () => db.from("teaching_sessions").select(
     "id,title,starts_at,duration_minutes,workplace_id,status," +
-    "roster:session_participants!session_participants_session_id_teacher_id_fkey(student_id)," +
-    "decisions:session_attendance!session_attendance_session_id_teacher_id_fkey(student_id,status)")
+    "roster:session_participants!session_participants_session_id_teacher_id_fkey(student_id,"+
+    "decision:session_attendance!session_attendance_session_id_student_id_teacher_id_fkey(student_id,status))")
     .eq("teacher_id", teacherId).match(workplaceMatch(scope)).in("status", ["scheduled", "completed"])
     .gte("starts_at", dayStart.toISOString()).lt("starts_at", upper.toISOString())
     .order("starts_at").order("id").limit(ATTENDANCE_SCAN_LIMIT + 1)
     .limit(ATTENDANCE_ROSTER_LIMIT + 1, { referencedTable: "roster" })
-    .limit(ATTENDANCE_ROSTER_LIMIT + 1, { referencedTable: "decisions" })
     .overrideTypes<AttendanceCandidate[], { merge: false }>();
   const [result, scheduleSelection] = await Promise.all([
     dayStart < upper ? query() : {data: [], error: null},
@@ -145,18 +144,18 @@ async function dailyMissingAttendance(db: Db, teacherId: string, scope: Dashboar
     completionHref?: string;
     scheduleHref: string | null;
   })[] = [];
-  for (const {roster, decisions, status, ...session} of result.data.slice(0, ATTENDANCE_SCAN_LIMIT)) {
+  for (const {roster, status, ...session} of result.data.slice(0, ATTENDANCE_SCAN_LIMIT)) {
     const endsAt = Date.parse(session.starts_at) + session.duration_minutes * 60_000;
     if (endsAt > scope.now.getTime()) continue;
     const inSelection = !scheduleSelection || scheduleSelection === session.workplace_id;
     const scheduleHref = inSelection ? "/schedule?session=" + session.id + "#lesson-attendance-" + session.id : null;
-    const hasCancellation = decisions.some(row => row.status === "student_cancelled" || row.status === "teacher_cancelled");
-    const reason = roster.length > ATTENDANCE_ROSTER_LIMIT || decisions.length > ATTENDANCE_ROSTER_LIMIT
+    const reason = roster.length > ATTENDANCE_ROSTER_LIMIT
       ? "ROSTER_LIMIT_EXCEEDED" as const : !roster.length ? "ROSTER_NOT_RECORDED" as const : null;
-    const decided = new Set(decisions.map(row => row.student_id));
-    const missingCount = reason ? null : roster.filter(row => !decided.has(row.student_id)).length;
+    const observed=summarizeFrozenAttendance(roster);
+    const hasCancellation=observed.hasCancellation;
+    const missingCount = reason ? null : observed.missingCount;
     const completionHref = status === "scheduled" && roster.length > 0 && roster.length <= 50 &&
-      decisions.length <= 50 && inSelection && !hasCancellation
+      inSelection && !hasCancellation
       ? "/coaching?recordSession=" + session.id + "&recordWorkplace=" + (scheduleSelection ?? "all") + "#lesson-completion"
       : undefined;
     if (reason) tasks.push({...session, reason, missingCount: null, scheduleHref: null});

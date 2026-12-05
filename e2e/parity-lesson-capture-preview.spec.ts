@@ -100,10 +100,10 @@ test("PARITY:PARITY-conversational-preview-exact-hebrew-alias-and-confirmed-sess
     ...preview.proposedSession,idempotencyKey,confirmed:true,
   });
   expect(confirmed.error).toBeUndefined();
-  const sessionId=confirmed.data.id as string;
+  const sessionId=confirmed.data.session.id as string;
   expect(sessionId).toBeTruthy();
-  expect(confirmed.data.duration_minutes).toBe(90);
-  expect(confirmed.data.status).toBe("scheduled");
+  expect(confirmed.data.session.duration_minutes).toBe(90);
+  expect(confirmed.data.session.status).toBe("scheduled");
 
   const roster=await page.request.post("/api/agent/v1",{
     data:{action:"sessions.participants",sessionId},
@@ -120,10 +120,10 @@ test("PARITY:PARITY-conversational-preview-exact-hebrew-alias-and-confirmed-sess
 
   const replay=await page.request.post("/api/agent/v1",{
     data:{action:"sessions.createAdHoc",
-      ...preview.proposedSession,requestId:idempotencyKey},
+      ...preview.proposedSession,idempotencyKey,confirmed:true},
   });
   expect(replay.status(),await replay.text()).toBe(200);
-  expect((await replay.json()).data.id).toBe(sessionId);
+  expect((await replay.json()).data.session.id).toBe(sessionId);
   const afterReplay=await call("ccp_sessions_details",{sessionId});
   expect(afterReplay.error).toBeUndefined();
   expect(afterReplay.data.id).toBe(sessionId);

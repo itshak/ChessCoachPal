@@ -1,19 +1,11 @@
 import {NextRequest,NextResponse} from "next/server";
-import {z} from "zod";
+import {browserApiOrigin} from "@/lib/server/http";
 import {dailyCloseRosterInput,DailyCloseError,teacherDailyClosePreview} from "@/lib/server/daily-lesson-close";
 import {createClient} from "@/lib/supabase/server";
 import {
  teacherSessionRosterPreview,teacherSessionRosterCorrect,teacherSessionRosterAudit,
- SessionRosterCorrectionError,
+ SessionRosterCorrectionError,rosterCorrectionBodySchema,
 } from "@/lib/server/session-roster-corrections";
-
-const input=z.object({
- studentIds:z.array(z.string().uuid()).min(1).max(100),
- expectedUpdatedAt:z.string().datetime({offset:true}),
- idempotencyKey:z.string().uuid(),
- reason:z.string().trim().min(8).max(1000),
- confirmed:z.literal(true),
-}).strict();
 
 const problem=(e:unknown)=>NextResponse.json({
  error:(e instanceof SessionRosterCorrectionError||e instanceof DailyCloseError)?e.message:"Unable to correct roster",
@@ -59,14 +51,14 @@ export async function GET(request:NextRequest,{
 export async function POST(request:NextRequest,{
  params,
 }:{params:Promise<{id:string}>}){
+ if(request.headers.get("origin")!==browserApiOrigin(request))return NextResponse.json({error:"Forbidden"},{status:403});
  const actor=await teacher();
  if(!actor)return NextResponse.json({error:"Unauthorized"},{status:401});
- const parsed=input.safeParse(await request.json().catch(()=>null));
+ const parsed=rosterCorrectionBodySchema.safeParse(await request.json().catch(()=>null));
  if(!parsed.success)return NextResponse.json({error:"Invalid confirmed roster correction"},{status:400});
  try{
-   const {studentIds,expectedUpdatedAt,idempotencyKey,reason}=parsed.data;
    return NextResponse.json(await teacherSessionRosterCorrect(actor.db,actor.id,
-     (await params).id,{studentIds,expectedUpdatedAt,idempotencyKey,reason}),{
+     (await params).id,parsed.data),{
      headers:{"Cache-Control":"private, no-store"},
    });
  }catch(e){return problem(e);}

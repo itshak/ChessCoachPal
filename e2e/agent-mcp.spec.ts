@@ -1,3 +1,4 @@
+import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {insertTestBillingAccount,createAssignedPayer} from "./helpers/canonical-payer";
 import { createHash, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
@@ -439,14 +440,20 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   expect(invalidHomework.error.code).toBe("NOT_FOUND");
 
   const group=await postDomain({action:"groups.create",workplaceId:workplace.id,name:"Class "+suffix});
-  await postDomain({action:"groups.enroll",groupId:group.id,studentId:student.id});
-  const sessionRecord=await postDomain({action:"sessions.create",requestId:randomUUID(),
-    workplaceId:workplace.id,groupId:group.id,title:"Agent lesson "+suffix,
-    startsAt:"2027-04-12T14:00:00.000Z",durationMinutes:60,lessonNote:"Original"});
+  await postDomain({action:"workplaces.enroll",workplaceId:workplace.id,studentId:student.id});
+  const groupDay=(await mcp("tools/call",{name:"ccp_coaching_list_group_memberships",
+    arguments:{groupId:group.id,on:null,includeHistory:true}})).structuredContent.data.on;
+  await postDomain({action:"groups.enroll",groupId:group.id,studentId:student.id,startsOn:groupDay,
+    endsOn:null,idempotencyKey:randomUUID(),confirmed:true});
+  const sessionRecord=(await postDomain({action:"sessions.create",idempotencyKey:randomUUID(),confirmed:true,
+    workplaceId:workplace.id,groupId:group.id,studentId:null,adHocStudents:null,location:null,
+    durationResolution:"specified",title:"Agent lesson "+suffix,
+    startsAt:"2027-04-12T14:00:00.000Z",durationMinutes:60,lessonNote:"Original"})).session;
   // The history evidence clock counts observed attendance, not booked time.
-  const recorded=await postDomain({action:"attendance.record",
-    sessionId:sessionRecord.id,studentId:student.id,status:"present",
-    note:"Actual coaching completed"});
+  const recorded=await postDomain({action:"sessions.complete",sessionId:sessionRecord.id,
+    observations:reviewedPlannedTeaching(sessionRecord),
+    attendance:[{studentId:student.id,status:"present",note:"Actual coaching completed",expectedUpdatedAt:null}],
+    expectedUpdatedAt:sessionRecord.updated_at,idempotencyKey:randomUUID(),confirmed:true});
   expect(recorded).toBeTruthy();
   // The website and the delegated MCP grant must return identical scoped report data.
   const reportArgs = { workplaceId: workplace.id, from: "2027-04-12", to: "2027-04-12" };
@@ -463,11 +470,11 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
     name: "ccp_reports_workplace_summary", arguments: { ...reportArgs, format: "csv" },
   })).structuredContent;
   expect(csvReport.data.report).toEqual(reportCall.data.report);
-  expect(csvReport.data.export).toContain("Teaching minutes");
+  expect(csvReport.data.export).toContain("Evidenced teaching minutes");
   const textReport = (await mcp("tools/call", {
     name: "ccp_reports_workplace_summary", arguments: { ...reportArgs, format: "text" },
   })).structuredContent;
-  expect(textReport.data.export).toContain("Teaching minutes: 60");
+  expect(textReport.data.export).toContain("Evidenced teaching minutes: 60");
   const invalidReport = (await mcp("tools/call", {
     name: "ccp_reports_workplace_summary", arguments: { ...reportArgs, from: "2027-04-13" },
   })).structuredContent;
@@ -725,12 +732,13 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   const attendanceArgs = {
     sessionId:sessionRecord.id,studentId:student.id,status:"present",
     note:"",expectedUpdatedAt:preview.attendance[0].updated_at,
+    expectedSessionUpdatedAt:current.revision,noticeAt:null,cancelReason:"",confirmed:true,
     idempotencyKey:randomUUID(),
   };
   const first=(await mcp("tools/call",{name:"ccp_attendance_record",arguments:attendanceArgs})).structuredContent;
-  expect(first.data.status).toBe("present");
+  expect(first.data.attendance[0].status).toBe("present");
   const retry=(await mcp("tools/call",{name:"ccp_attendance_record",arguments:attendanceArgs})).structuredContent;
-  expect(retry).toEqual(first);
+  expect(retry.data).toEqual({...first.data,replayed:true});
 
   const conflict=(await mcp("tools/call",{name:"ccp_attendance_record",arguments:{
     ...attendanceArgs,idempotencyKey:randomUUID(),status:"absent",
@@ -740,7 +748,7 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
 
   const update=(await mcp("tools/call",{name:"ccp_sessions_note_update",arguments:{
     sessionId:sessionRecord.id,lessonNote:"Practiced opposition",
-    expectedUpdatedAt:current.revision,idempotencyKey:randomUUID(),
+    expectedUpdatedAt:first.data.session.updated_at,idempotencyKey:randomUUID(),
   }})).structuredContent;
   expect(update.data.operation).toBe("sessions.note.update");
 
@@ -1583,12 +1591,13 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
     "ccp_billing_invoice_checkout","ccp_billing_invoices_bulk",
   ])expect(names).toContain(toolName);
   const generationLesson=(await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:madeWorkplace.entityId,studentId:profileId,
     title:"Generated invoice teaching session",startsAt:"2027-08-18T16:00:00Z",
     durationMinutes:50,lessonNote:"",idempotencyKey:randomUUID(),
   })).structuredContent;
   expect(generationLesson.error).toBeUndefined();
-  const generationLessonId=generationLesson.data.entityId as string;
+  const generationLessonId=generationLesson.data.session.id as string;
   const genAttendance=(await call("ccp_session_attendance_set",{
     sessionId:generationLessonId,studentId:profileId,status:"present",
     note:"",noticeAt:null,cancelReason:"",expectedUpdatedAt:null,

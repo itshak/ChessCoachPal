@@ -12,21 +12,22 @@ import {RecordDialog} from "@/components/ui/record-dialog";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {Button} from "@/components/ui/button";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
-import { workplaceLocalToUtc, utcToWorkplaceLocal } from "@/lib/coaching-time";
+import type {GroupMemberRow} from "@/lib/group-membership";
+import { workplaceLocalToUtc } from "@/lib/coaching-time";
 import {WorkplaceMembershipEndPanel} from "@/components/teacher/WorkplaceMembershipEndPanel";
 
-type Workplace = { id: string; name: string; timezone: string; currency: string; locale: string; policy: Record<string, unknown>; updated_at:string; cancellation_window_hours:number|null };
+type Workplace = { id: string; name: string; timezone: string; currency: string; locale: string; policy: Record<string, unknown>; updated_at:string; cancellation_window_hours:number|null; operational_type:string|null; coaching_contact_id:string|null; coaching_notes:string };
 type Student = { id: string; name: string; level: string | null; updated_at:string };
 type Group = { id: string; name: string; workplace_id: string; updated_at:string };
 type Session = {
-  id: string; title: string; starts_at: string; duration_minutes: number;
+  id: string; title: string; starts_at: string; duration_minutes: number; updated_at: string;
   workplace_id: string; group_id: string | null; student_id: string | null;
   lesson_note: string; studentArchived?:boolean|null; status: "scheduled" | "completed" | "cancelled";
 };
 type Roster = { student_id: string; students: { name: string } | { name: string }[] };
 type Attendance = {
-  student_id: string; status: "unmarked" | "present" | "absent" | "late" | "excused";
-  note: string;
+  student_id: string; status: "unmarked" | "present" | "absent" | "late" | "excused" | "student_cancelled" | "teacher_cancelled";
+  note: string; updated_at:string|null;session_updated_at:string;
 };
 type RosterPreview = {
   sessionId:string;updatedAt:string;studentIds:string[];
@@ -36,7 +37,7 @@ type RosterAudit = {
   previousStudentIds:string[];correctedStudentIds:string[];removedAttendanceCount:number;
 };
 type Result<T> = { ok?: boolean; data?: T; error?: { code: string; message?: string } };
-type AttendanceStatus = Exclude<Attendance["status"], "unmarked">;
+type AttendanceStatus = Extract<Attendance["status"], "present"|"absent"|"late"|"excused">;
 
 const field = "w-full min-w-0 max-w-full rounded-lg border border-border bg-surface p-2 text-foreground";
 const button = "rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50";
@@ -89,6 +90,21 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const [editWorkplacePolicy, setEditWorkplacePolicy] = useState("{}");
   const [newCancellationWindow, setNewCancellationWindow] = useState("");
   const [editCancellationWindow, setEditCancellationWindow] = useState("");
+  const [operationalType,setOperationalType]=useState("");
+  const [coachingNotes,setCoachingNotes]=useState("");
+  const [coachingContactId,setCoachingContactId]=useState("");
+  const [contactOptions,setContactOptions]=useState<{id:string;displayName:string;status:string}[]>([]);
+  const [contactsReady,setContactsReady]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    fetch("/api/contacts",{cache:"no-store"}).then(async r=>{
+      if(!r.ok)throw Error("Contacts unavailable");
+      const rows=await r.json();
+      if(!Array.isArray(rows))throw Error("Invalid contacts");
+      if(active){setContactOptions(rows);setContactsReady(true);}
+    }).catch(()=>{if(active)setContactsReady(false);});
+    return ()=>{active=false;};
+  },[]);
   const createNoticeHint=useId(),editNoticeHint=useId();
   const noticeHours=(value:string)=>value===""?null:Number(value);
   const [newStudentName, setNewStudentName] = useState("");
@@ -99,7 +115,16 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const [workplaceStudentId, setWorkplaceStudentId] = useState("");
   const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
   const [editGroupName, setEditGroupName] = useState("");
-  const [groupMembers, setGroupMembers] = useState<Roster[]>([]);
+  const [groupMembers, setGroupMembers] = useState<GroupMemberRow[]>([]);
+  const [groupStartsOn,setGroupStartsOn]=useState("");
+  const [groupEndsOn,setGroupEndsOn]=useState("");
+  const [groupClose,setGroupClose]=useState<{membershipId:string;mode:"end"|"cancel";endsOn:string;reason:string}|null>(null);
+  const groupMutationRef=useRef<{signature:string;id:string}|null>(null);
+  function groupKey(payload:Record<string,unknown>){
+    const signature=JSON.stringify(payload);
+    if(groupMutationRef.current?.signature!==signature)groupMutationRef.current={signature,id:crypto.randomUUID()};
+    return groupMutationRef.current.id;
+  }
   const [groupMembersId, setGroupMembersId] = useState("");
   const workplaceHeadingRef = useRef<HTMLHeadingElement>(null);
   useEffect(()=>{
@@ -123,10 +148,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const [sessionQuery,setSessionQuery]=useState("");
   const historyText=useTranslations("lessonHistory");
   const [editSessionTitle, setEditSessionTitle] = useState("");
-  const [editStart, setEditStart] = useState("");
-  const [editDuration, setEditDuration] = useState(60);
   const [editSessionNote, setEditSessionNote] = useState("");
-  const [editStatus, setEditStatus] = useState<Session["status"]>("scheduled");
   const requestRef = useRef<{ signature: string; id: string } | null>(null);
   const [roster, setRoster] = useState<Roster[]>([]);
   const [rosterSessionId, setRosterSessionId] = useState("");
@@ -261,6 +283,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
         workplaceId, name: editWorkplaceName.trim(), timezone: editTimezone,
         currency: editCurrency, locale: editLocale, policy,
         cancellationWindowHours:noticeHours(editCancellationWindow),
+        operationalType:operationalType.trim()||null,coachingNotes,
+        ...(contactsReady&&coachingContactId!==(current.coaching_contact_id??"")?{coachingContactId:coachingContactId||null}:{}),
         expectedUpdatedAt:current.updated_at,idempotencyKey:crypto.randomUUID(),
       });
     }, t("workplaceSaved"));
@@ -298,19 +322,27 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
     }, t("workplaceEnrollmentSaved"));
   }
 
-  async function removeFromGroup(student: string) {
-    await perform(async () => {
-      await operation("groups.unenroll", { groupId, studentId: student });
+  async function closeGroupMembership(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();
+    const member=groupMembersId===groupId&&groupMembers.find(m=>m.id===groupClose?.membershipId);
+    if(!member||!groupClose)return;
+    if(!await confirm({message:t("confirmGroupClose",{name:rosterName(member)})}))return;
+    const input={membershipId:member.id,expectedRevision:member.revision,mode:groupClose.mode,
+      endsOn:groupClose.mode==="end"?groupClose.endsOn:null,reason:groupClose.reason.trim(),confirmed:true};
+    await perform(async()=>{
+      await operation("groups.unenroll",{...input,idempotencyKey:groupKey(input)});
+      groupMutationRef.current=null;
       await reloadGroupMembers(groupId);
-    }, t("groupStudentRemoved"));
+    },t("groupStudentRemoved"));
   }
 
   async function reloadGroupMembers(id: string) {
     const request = ++groupLoadRef.current;
     setGroupMembers([]);
+    setGroupClose(null);
     setGroupMembersId("");
     if (!id) return;
-    const people = await operation<Roster[]>("groups.members", { groupId: id });
+    const people = await operation<GroupMemberRow[]>("groups.members", { groupId: id,includeHistory:true });
     if (request === groupLoadRef.current) {
       setGroupMembers(people);
       setGroupMembersId(id);
@@ -337,9 +369,12 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
 
   async function enroll(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if(!groupStartsOn||!groupId||!studentId)return;
+    if(!await confirm({message:t("confirmGroupJoin",{date:groupStartsOn})}))return;
+    const input={groupId,studentId,startsOn:groupStartsOn,endsOn:groupEndsOn||null,confirmed:true};
     await perform(async () => {
-      await operation("groups.enroll", { groupId, studentId });
-      await reloadEnrollments(workplaceId);
+      await operation("groups.enroll", {...input,idempotencyKey:groupKey(input)});
+      groupMutationRef.current=null;
       await reloadGroupMembers(groupId);
     }, t("studentEnrolled"));
   }
@@ -364,8 +399,16 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
       requestRef.current = { signature, id: crypto.randomUUID() };
     }
     await perform(async () => {
-      const created = await operation<Session>(mode==="ad_hoc"?"sessions.createAdHoc":"sessions.create",
-        { ...payload, requestId: requestRef.current!.id });
+      const created = mode==="ad_hoc"
+        ? (await operation<{session:Session}>("sessions.createAdHoc",{
+          workplaceId,studentIds:payload.studentIds,title:payload.title,startsAt,durationMinutes,lessonNote,
+          idempotencyKey:requestRef.current!.id,confirmed:true,
+        })).session
+        : (await operation<{session:Session}>("sessions.create",{
+          workplaceId,groupId:payload.groupId??null,studentId:payload.studentId??null,adHocStudents:null,
+          title:payload.title,startsAt,durationMinutes,lessonNote,location:null,durationResolution:"specified",
+          idempotencyKey:requestRef.current!.id,confirmed:true,
+        })).session;
       requestRef.current = null;
       setSelectedSessionId(created.id);
       setTitle(""); setLessonNote(""); setStart(""); setAdHocIds([]);
@@ -374,16 +417,12 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
 
   async function updateSession(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const current = sessions.find(s => s.id === selectedSessionId);
-    const zone = workplaces.find(w => w.id === current?.workplace_id)?.timezone ?? "UTC";
-    let startsAt: string;
-    try { startsAt = workplaceLocalToUtc(editStart, zone); }
-    catch (e) { setError(toUserError(e,t("invalidLessonTime"))); return; }
+    const current=sessions.find(s=>s.id===selectedSessionId);
+    if(!current)return;
     await perform(() => operation("sessions.update", {
-      sessionId: selectedSessionId, title: editSessionTitle.trim(), startsAt,
-      durationMinutes: editDuration, lessonNote: editSessionNote,
-      ...(editStatus==="completed"?{}:{status:editStatus}),
-    }), t("sessionChangesSaved"));
+      sessionId:current.id,changes:{title:editSessionTitle.trim(),lessonNote:editSessionNote},attendance:[],
+      expectedUpdatedAt:current.updated_at,idempotencyKey:crypto.randomUUID(),confirmed:true,
+    }),t("sessionChangesSaved"));
   }
 
   async function correctHistoricalRoster(e:FormEvent<HTMLFormElement>){
@@ -429,9 +468,17 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   }
 
   async function record(student: string, status: AttendanceStatus, note: string) {
+    const reviewed=attendance.find(a=>a.student_id===student);
+    if(!reviewed||rosterSessionId!==selectedSessionId||["student_cancelled","teacher_cancelled"].includes(reviewed.status))return;
+    if(["present","late"].includes(reviewed.status)&&["absent","excused"].includes(status)&&
+      !await confirm({message:t("attendanceClearActualConfirm")}))return;
     await perform(async () => {
       await operation("attendance.record", {
         sessionId: selectedSessionId, studentId: student, status, note,
+        expectedUpdatedAt:reviewed.updated_at,expectedSessionUpdatedAt:reviewed.session_updated_at,
+        idempotencyKey:crypto.randomUUID(),confirmed:true,noticeAt:null,cancelReason:"",
+        // Omitted actual fields preserve recorded delivery and duration.
+
       });
       setAttendance(await operation<Attendance[]>("attendance.list", { sessionId: selectedSessionId }));
     }, t("attendanceSavedNotice"));
@@ -455,6 +502,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
       setEditCurrency(w.currency); setEditLocale(w.locale);
       setEditWorkplacePolicy(JSON.stringify(w.policy ?? {}, null, 2));
       setEditCancellationWindow(w.cancellation_window_hours==null?"":String(w.cancellation_window_hours));
+      setOperationalType(w.operational_type??"");setCoachingNotes(w.coaching_notes??"");setCoachingContactId(w.coaching_contact_id??"");
     }
     void reloadEnrollments(workplaceId).catch(e => setError(toUserError(e,t("operationFailed"))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -476,9 +524,6 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   useEffect(() => {
     if (!session) return;
     setEditSessionTitle(session.title); setEditSessionNote(session.lesson_note);
-    setEditDuration(session.duration_minutes); setEditStatus(session.status);
-    const zone = workplaces.find(w => w.id === session.workplace_id)?.timezone ?? "UTC";
-    setEditStart(utcToWorkplaceLocal(session.starts_at, zone));
   }, [session, workplaces]);
 
   return (
@@ -556,6 +601,19 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                 value={editCancellationWindow} onChange={e=>setEditCancellationWindow(e.target.value)} />
             </label>
             <p id={editNoticeHint} className="text-xs text-muted">{t("workplaceMakeupNoticeHelp")}</p>
+            <label className="block text-sm">{t("workplaceOperationalType")}
+              <ArkInput className={field} value={operationalType} maxLength={80} onChange={e=>setOperationalType(e.target.value)} />
+            </label>
+            <label className="block text-sm">{t("workplaceCoachingContact")}
+              <ArkSelect className={field} value={coachingContactId} disabled={!contactsReady} onChange={e=>setCoachingContactId(e.target.value)}>
+                <option value="">{t("workplaceNoContact")}</option>
+                {coachingContactId&&!contactOptions.some(c=>c.id===coachingContactId)&&<option value={coachingContactId}>{t("workplaceCurrentContact")}</option>}
+                {contactOptions.filter(c=>c.status==="active"||c.id===coachingContactId).map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}
+              </ArkSelect>
+            </label>
+            <label className="block text-sm">{t("workplaceCoachingNotes")}
+              <ArkTextarea className={field} rows={3} maxLength={5000} value={coachingNotes} onChange={e=>setCoachingNotes(e.target.value)} />
+            </label>
             <label className="block text-sm">{t("workplacePolicy")}
               <ArkTextarea className={field} rows={4} value={editWorkplacePolicy}
                 onChange={e => setEditWorkplacePolicy(e.target.value)} spellCheck={false} />
@@ -622,7 +680,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <p className="text-sm text-muted">{t("enrolledWorkplace",{count:enrolledIds.length})}</p>
           {workplaceId&&<WorkplaceMembershipEndPanel
             key={workplaceId} workplaceId={workplaceId} students={students}
-            enrolledIds={enrolledIds} onEnded={refresh}/>}
+            enrolledIds={enrolledIds} groups={groups} onEnded={refresh}/>}
 
         </section>},
         {id:"admin-groups",label:t("classGroups"),content:<section className={panel}>
@@ -668,13 +726,46 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </ArkSelect>
             </label>
-            <ArkButton className={button} disabled={busy || !localGroups.length}>{t("enrollButton")}</ArkButton>
+            <p className="text-sm text-muted">{t("groupMembershipParent")}</p>
+            <label className="block text-sm">{t("groupMembershipStart")}
+              <ArkInput type="date" className={field} value={groupStartsOn} onChange={e=>setGroupStartsOn(e.target.value)} required/>
+            </label>
+            <label className="block text-sm">{t("groupMembershipEnd")}
+              <ArkInput type="date" className={field} min={groupStartsOn||undefined} value={groupEndsOn} onChange={e=>setGroupEndsOn(e.target.value)}/>
+            </label>
+            <ArkButton className={button} disabled={busy||!groupId||!studentId||!groupStartsOn}>{t("enrollButton")}</ArkButton>
           </form>
           {groupId && <div className="border-t border-border pt-3 text-sm">
-            <h3 className="font-semibold">{t("currentGroupRoster")}</h3>
+            <h3 className="font-semibold">{t("groupMembershipHistory")}</h3>
             {groupMembersId !== groupId && <p>{t("loadingGroupRoster")}</p>}
-            <ul className="space-y-2">{(groupMembersId === groupId ? groupMembers : []).map(m => <li key={m.student_id} className="flex flex-wrap items-center justify-between gap-2"><span>{rosterName(m)}</span><ArkButton type="button" className="rounded border border-border px-2 py-1 text-sm" disabled={busy} onClick={() => void removeFromGroup(m.student_id)} aria-label={t("removeFromGroup",{name:rosterName(m)})}>{t("remove")}</ArkButton></li>)}</ul>
+            <ul className="space-y-2">{(groupMembersId === groupId ? groupMembers : []).map(m=>{
+              const canCancel=!m.start_date_unknown&&!!m.starts_on&&m.starts_on>=m.asOf;
+              const ended=!!m.ends_on&&m.ends_on<m.asOf;
+              return <li key={m.id} className="flex flex-wrap items-center justify-between gap-2">
+                <div><p>{rosterName(m)}</p><p className="text-muted">{m.starts_on??t("groupUnknownStart")} — {m.ends_on??t("groupNoEnd")}</p>
+                <p>{t(m.cancelled_at?"groupCancelled":ended?"groupEnded":m.effectiveOnDate?"groupActive":"groupFuture")}</p></div>
+                {!m.cancelled_at&&!ended&&<ArkButton type="button" className="rounded border border-border px-2 py-1 text-sm" disabled={busy}
+                  onClick={()=>setGroupClose({membershipId:m.id,mode:canCancel?"cancel":"end",endsOn:m.asOf,reason:""})}>{t("groupReviewClose")}</ArkButton>}
+              </li>;
+            })}</ul>
             {groupMembersId === groupId && !groupMembers.length && <p>{t("noStudentsYet")}</p>}
+            {groupClose&&groupMembersId===groupId&&groupMembers.some(m=>m.id===groupClose.membershipId)&&<form onSubmit={closeGroupMembership} className="space-y-2 rounded border border-border p-3">
+              <p className="font-semibold">{rosterName(groupMembers.find(m=>m.id===groupClose.membershipId)!)}</p>
+              <p className="text-muted">{t("groupCloseHelp")}</p>
+              <label className="block">{t("groupCloseMode")}
+                <ArkSelect className={field} value={groupClose.mode} onChange={e=>setGroupClose(old=>old?{...old,mode:e.target.value as "end"|"cancel"}:null)}>
+                  <option value="end">{t("groupEndMode")}</option>
+                  {groupMembers.some(m=>m.id===groupClose.membershipId&&!m.start_date_unknown&&!!m.starts_on&&m.starts_on>=m.asOf)&&<option value="cancel">{t("groupCancelMode")}</option>}
+                </ArkSelect>
+              </label>
+              {groupClose.mode==="end"&&<label className="block">{t("groupMembershipEnd")}
+                <ArkInput type="date" className={field} required value={groupClose.endsOn} onChange={e=>setGroupClose(old=>old?{...old,endsOn:e.target.value}:null)}/>
+              </label>}
+              <label className="block">{t("groupCloseReason")}
+                <ArkTextarea className={field} minLength={8} maxLength={1000} required value={groupClose.reason} onChange={e=>setGroupClose(old=>old?{...old,reason:e.target.value}:null)}/>
+              </label>
+              <div className="flex gap-2"><ArkButton className={button} disabled={busy||groupClose.reason.trim().length<8}>{t("groupReviewClose")}</ArkButton><ArkButton type="button" disabled={busy} onClick={()=>setGroupClose(null)}>{common("cancel")}</ArkButton></div>
+            </form>}
           </div>}
         </section>},
         {id:"admin-schedule",label:t("scheduleLesson"),content:<section className={panel}>
@@ -779,22 +870,10 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             <label className="block text-sm">{t("editSessionTitle")}
               <ArkInput className={field} value={editSessionTitle} onChange={e => setEditSessionTitle(e.target.value)} required maxLength={160} />
             </label>
-            <label className="block text-sm">{t("rescheduleLocal")}
-              <ArkInput className={field} type="datetime-local" value={editStart} onChange={e => setEditStart(e.target.value)} required />
-            </label>
-            <label className="block text-sm">{t("editDuration")}
-              <ArkInput className={field} type="number" min={15} max={480} value={editDuration} onChange={e => setEditDuration(Number(e.target.value))} required />
-            </label>
             <label className="block text-sm">{t("sharedNote")}
               <ArkTextarea className={field} value={editSessionNote} onChange={e => setEditSessionNote(e.target.value)} maxLength={10000} rows={3} />
             </label>
-            <label className="block text-sm">{t("sessionStatus")}
-              <ArkSelect className={field} value={editStatus} onChange={e => setEditStatus(e.target.value as Session["status"])}>
-                <option value="scheduled">{t("scheduled")}</option>
-                {editStatus==="completed"&&<option value="completed" disabled>{t("completedRecorded")}</option>}
-                <option value="cancelled">{t("cancelled")}</option>
-              </ArkSelect>
-            </label>
+            <Link href="/schedule" className="text-primary underline text-sm">{t("rescheduleLocal")}</Link>
             <p className="text-xs text-muted">{t("finishHint")}</p>
             <ArkButton className={button} disabled={busy}>{t("saveSession")}</ArkButton>
           </form>}
@@ -864,14 +943,17 @@ function AttendanceRow({ name, existing, busy, onSave }: {
   busy: boolean;
   onSave: (status: AttendanceStatus, note: string) => void;
 }) {
-  const [status, setStatus] = useState<AttendanceStatus>(existing?.status && existing.status !== "unmarked" ? existing.status : "present");
+  const [status, setStatus] = useState<AttendanceStatus|"">(existing&&attendanceStatuses.includes(existing.status as AttendanceStatus)?existing.status as AttendanceStatus:"");
   const [note, setNote] = useState(existing?.note ?? "");
   const t=useTranslations("coaching");
+  if(existing&&["student_cancelled","teacher_cancelled"].includes(existing.status))
+    return <div className="rounded-lg border border-border p-3 space-y-2"><div className="font-medium">{name}</div><p>{t("attendanceCancellationReview")}</p></div>;
   return <div className="rounded-lg border border-border p-3 space-y-2">
     <div className="font-medium">{name}</div>
     <label className="block text-sm">{t("attendance")}
       <ArkSelect className={field} value={status}
-        onChange={e => setStatus(e.target.value as AttendanceStatus)}>
+        onChange={e => setStatus(e.target.value as AttendanceStatus|"")}>
+        <option value="">{t("attendanceChooseExplicit")}</option>
         {attendanceStatuses.map(s => <option key={s} value={s}>{t(s)}</option>)}
       </ArkSelect>
     </label>
@@ -879,7 +961,7 @@ function AttendanceRow({ name, existing, busy, onSave }: {
       <ArkInput className={field} value={note} maxLength={5000}
         onChange={e => setNote(e.target.value)} />
     </label>
-    <ArkButton className={button} disabled={busy} onClick={() => onSave(status, note)}>
+    <ArkButton className={button} disabled={busy||!status} onClick={() => {if(status)onSave(status,note);}}>
       {existing && existing.status !== "unmarked" ? t("updateAttendance") : t("recordAttendance")}
     </ArkButton>
   </div>;

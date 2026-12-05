@@ -20,12 +20,13 @@ test("PARITY:PARITY-canonical-calendar-all-operations-foreign-coach denies calen
   workplaceId,studentId,idempotencyKey:randomUUID(),
  })).error).toBeUndefined();
  const lesson=await tool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,studentId,title:"Owner-only private meeting",
   startsAt:"2094-04-20T13:00:00Z",durationMinutes:60,
   lessonNote:"Private teacher agenda",idempotencyKey:randomUUID(),
  });
  expect(lesson.error).toBeUndefined();
- const sessionId=lesson.data.entityId as string;
+ const sessionId=lesson.data.session.id as string;
  const note=await page.request.put("/api/coaching/sessions/"+sessionId+"/notes",{
   data:{studentId,body:"Family-safe teaching memory",
    privateBody:"Never cross tenant",sharedWithContacts:false,

@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {createClient} from "@/lib/supabase/server";
+import {browserApiOrigin} from "@/lib/server/http";
 import {commitProfessionalOccurrenceCancellation,previewProfessionalOccurrenceCancellation,
  occurrenceCancellationCommitSchema,occurrenceCancellationPreviewSchema,ProfessionalOccurrenceCancellationError,
 } from "@/lib/server/professional-occurrence-cancellation";
@@ -7,6 +8,8 @@ import {commitProfessionalOccurrenceCancellation,previewProfessionalOccurrenceCa
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
 async function handle(req:NextRequest,commit:boolean){
+ if(req.headers.get("origin")!==browserApiOrigin(req))
+  return NextResponse.json({code:"FORBIDDEN",error:"Forbidden"},{status:403,headers});
  const db=await createClient();
  const {data:{user}}=await db.auth.getUser();
  if(!user)return NextResponse.json({code:"UNAUTHENTICATED",error:"Unauthorized"},{status:401,headers});

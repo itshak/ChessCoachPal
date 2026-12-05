@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -35,20 +36,19 @@ test("FINANCE: group session bills distinct frozen students once and locks paid 
  });
  expect(group.error).toBeUndefined();
  for(const studentId of students)
-  expect((await call("ccp_groups_enroll",{
-   groupId:group.data.entityId,studentId,idempotencyKey:randomUUID(),
-  })).error).toBeUndefined();
+  expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,group.data.entityId,studentId))).error).toBeUndefined();
  const date=new Date(Date.UTC(2085,0,1)+
   (Number.parseInt(randomUUID().slice(0,8),16)%366)*86400000)
    .toISOString().slice(0,10);
  const lesson=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,groupId:group.data.entityId,
   title:"One instructor hour, two participants",
   startsAt:date+"T13:00:00Z",durationMinutes:60,
   lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(lesson.error).toBeUndefined();
- const sessionId=lesson.data.entityId as string;
+ const sessionId=lesson.data.session.id as string;
  const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
    auth:{persistSession:false,autoRefreshToken:false},

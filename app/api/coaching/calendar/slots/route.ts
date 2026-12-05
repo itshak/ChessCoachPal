@@ -1,4 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
+import {browserApiOrigin} from "@/lib/server/http";
 import {createClient} from "@/lib/supabase/server";
 import {canonicalSlotsList,canonicalSlotCreate,CanonicalSlotError} from "@/lib/server/canonical-slot-service";
 
@@ -22,6 +23,7 @@ export async function GET(req:NextRequest){
 }
 
 export async function POST(req:NextRequest){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const db=await createClient(),{data:{user}}=await db.auth.getUser();
  if(!user)return NextResponse.json({error:"Unauthorized"},{status:401});
  const body=await req.json().catch(()=>null);

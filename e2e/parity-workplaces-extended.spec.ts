@@ -46,6 +46,7 @@ test("PARITY:PARITY-workplaces-rename preserves same ID and session-report histo
   const start=new Date(Date.UTC(2046,0,1)+Math.floor(Math.random()*31536000000));
   const day=start.toISOString().slice(0,10);
   const session=await callTool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:id,studentId:learner,title:unique("Original workplace history"),
     startsAt:start.toISOString(),durationMinutes:45,lessonNote:"Audit-safe synthetic lesson",
     idempotencyKey:randomUUID(),
@@ -168,12 +169,13 @@ test("PARITY:PARITY-workplaces-unenroll-history preserves frozen lessons across 
   const day=2+parseInt(randomUUID().slice(0,8),16)%300;
   const historicalAt=new Date(Date.UTC(2010,0,day,14,0,0)).toISOString();
   const lesson=await callTool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:id,studentId:learner,title:unique("Historical standalone lesson"),
     startsAt:historicalAt,durationMinutes:45,
     lessonNote:"Preserve this teaching snapshot",idempotencyKey:randomUUID(),
   });
   expect(lesson.error).toBeUndefined();
-  const sessionId=lesson.data.entityId as string;
+  const sessionId=lesson.data.session.id as string;
   const before=await page.request.post("/api/agent/v1",{
     data:{action:"sessions.participants",sessionId},
   });

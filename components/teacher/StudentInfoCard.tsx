@@ -5,7 +5,6 @@ import { useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { centsToDollarsInput, dollarsToCents, formatMoney } from "@/lib/billing";
 import {
   createdAtToPracticeStartDate,
   formatPracticeSince,
@@ -15,7 +14,7 @@ import {
 } from "@/lib/students-practice";
 
 /**
- * Editable student details: level, birthday, practicing since, and optional rates.
+ * Editable student details: level, birthday and practicing since.
  */
 export function StudentInfoCard({
   studentId,
@@ -23,16 +22,12 @@ export function StudentInfoCard({
   initialBirthdate,
   initialPracticeStartDate,
   createdAt,
-  initialDefaultRateCents,
-  initialTravelFeeCents = null,
 }: {
   studentId: string;
   initialLevel: string | null;
   initialBirthdate: string | null;
   initialPracticeStartDate: string | null;
   createdAt: string;
-  initialDefaultRateCents: number | null;
-  initialTravelFeeCents?: number | null;
 }) {
   const t=useTranslations("studentInfo"),locale=useLocale();
   return (
@@ -66,21 +61,6 @@ export function StudentInfoCard({
           studentId={studentId}
           initialValue={initialPracticeStartDate}
           createdAt={createdAt}
-        />
-        <MoneyOverrideField
-          studentId={studentId}
-          label={t("rate")}
-          field="defaultRateCents"
-          initialCents={initialDefaultRateCents}
-          displaySuffix={t("hourSuffix")}
-          editTitle={t("rateTitle")}
-        />
-        <MoneyOverrideField
-          studentId={studentId}
-          label={t("travelFee")}
-          field="travelFeeCents"
-          initialCents={initialTravelFeeCents}
-          editTitle={t("travelFeeTitle")}
         />
       </div>
     </Card>
@@ -243,109 +223,6 @@ function PracticeSinceField({
                 " "+t("practiceApproxYears",{count:yearsSincePracticeStart(initialValue)!}):"")}</span>
           ) : (
             <span className="text-muted">{t("setStart")}</span>
-          )}
-        </ArkButton>
-      )}
-    </div>
-  );
-}
-
-function MoneyOverrideField({
-  studentId,
-  label,
-  field,
-  initialCents,
-  displaySuffix = "",
-  editTitle,
-}: {
-  studentId: string;
-  label: string;
-  field: "defaultRateCents" | "travelFeeCents";
-  initialCents: number | null;
-  displaySuffix?: string;
-  editTitle: string;
-}) {
-  const router = useRouter();
-  const t=useTranslations("studentInfo");
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(centsToDollarsInput(initialCents));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function saveCents(cents: number | null) {
-    setSaving(true);
-    setError(null);
-    await fetch(`/api/students/${studentId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [field]: cents }),
-    });
-    setSaving(false);
-    setEditing(false);
-    router.refresh();
-  }
-
-  async function save() {
-    const cents = value.trim() === "" ? null : dollarsToCents(value);
-    if (value.trim() !== "" && cents === null) {
-      setError(t("invalidAmount"));
-      return;
-    }
-    await saveCents(cents);
-  }
-
-  return (
-    <div>
-      <div className="text-xs text-muted font-medium mb-0.5">{label}</div>
-      {editing ? (
-        <span className="inline-flex items-center gap-1.5">
-          <span className="text-sm text-muted">$</span>
-          <ArkInput
-            autoFocus
-            type="text"
-            inputMode="decimal"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") save();
-              if (e.key === "Escape") setEditing(false);
-            }}
-            placeholder={t("useDefault")}
-            className="px-2 py-0.5 rounded border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm w-24"
-          />
-          <ArkButton
-            onClick={save}
-            disabled={saving}
-            className="text-xs text-primary hover:text-primary-dark font-semibold cursor-pointer"
-          >
-            {saving ? "…" : t("save")}
-          </ArkButton>
-          <ArkButton
-            type="button"
-            onClick={() => saveCents(null)}
-            disabled={saving}
-            className="text-xs text-muted hover:text-foreground cursor-pointer"
-          >
-            {t("clear")}
-          </ArkButton>
-          {error && <span className="text-xs text-error">{error}</span>}
-        </span>
-      ) : (
-        <ArkButton
-          onClick={() => {
-            setValue(centsToDollarsInput(initialCents));
-            setEditing(true);
-          }}
-          className="text-sm hover:text-primary transition-colors cursor-pointer"
-          title={editTitle}
-        >
-          {initialCents != null ? (
-            <span className="font-medium">
-              {formatMoney(initialCents)}
-              {displaySuffix}
-            </span>
-          ) : (
-            <span className="text-muted">{t("useDefault")}</span>
           )}
         </ArkButton>
       )}

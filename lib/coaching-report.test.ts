@@ -3,7 +3,7 @@ import { reportCsv, reportText, reportPresentation, summarizeTeaching, validateR
 
 describe("deterministic coaching summaries", () => {
   const sessions = [
-    { id: "group", starts_at: "2027-04-01T16:00:00Z", duration_minutes: 60, status: "completed" },
+    { id: "group", starts_at: "2027-04-01T16:00:00Z", duration_minutes: 60, status: "completed",instructor_outcome:"worked",instructor_outcome_origin:"teacher_observed",actual_duration_minutes:60,actual_duration_origin:"teacher_observed" },
     { id: "private", starts_at: "2027-04-02T14:00:00Z", duration_minutes: 45, status: "cancelled" },
     { id: "outside", starts_at: "2027-04-03T14:00:00Z", duration_minutes: 30, status: "completed" },
   ];
@@ -20,12 +20,12 @@ describe("deterministic coaching summaries", () => {
     expect(result.cancelled).toBe(1);
     expect(result.participants).toBe(4);
     expect(result.attendance).toEqual({ present: 2, absent: 1, late: 1, excused: 0, unmarked: 0 });
-    expect(reportCsv(result)).toContain('"דקות הוראה","60"');
+    expect(reportCsv(result)).toContain('"דקות הוראה מתועדות","60"');
     expect(reportCsv(result)).toMatch(/^\uFEFF/);
-    expect(reportText(result)).toContain("דקות הוראה: 60");
-    expect(reportCsv(result,"ru")).toContain('"Минут занятий","60"');
-    expect(reportText(result,"ru")).toContain("Минут занятий: 60");
-    expect(reportCsv(result,"en")).toContain('"Teaching minutes","60"');
+    expect(reportText(result)).toContain("דקות הוראה מתועדות: 60");
+    expect(reportCsv(result,"ru")).toContain('"Подтверждённые минуты преподавания","60"');
+    expect(reportText(result,"ru")).toContain("Подтверждённые минуты преподавания: 60");
+    expect(reportCsv(result,"en")).toContain('"Evidenced teaching minutes","60"');
   });
   it("separates original workplace locale and machine fields from requested output language", () => {
     const r=summarizeTeaching([sessions[0]],[
@@ -37,10 +37,10 @@ describe("deterministic coaching summaries", () => {
     const russian=reportPresentation(r,"ru");
     const english=reportPresentation(r,"en");
     expect(hebrew).toMatchObject({outputLocale:"he",direction:"rtl",timezone:"Asia/Jerusalem"});
-    expect(hebrew.metrics.find(x=>x.key==="teachingMinutes")?.label).toBe("דקות הוראה");
+    expect(hebrew.metrics.find(x=>x.key==="teachingMinutes")?.label).toBe("דקות הוראה מתועדות");
     expect(russian).toMatchObject({outputLocale:"ru",direction:"ltr"});
-    expect(russian.metrics.find(x=>x.key==="teachingMinutes")?.label).toBe("Минут занятий");
-    expect(english.metrics.find(x=>x.key==="teachingMinutes")?.label).toBe("Teaching minutes");
+    expect(russian.metrics.find(x=>x.key==="teachingMinutes")?.label).toBe("Подтверждённые минуты преподавания");
+    expect(english.metrics.find(x=>x.key==="teachingMinutes")?.label).toBe("Evidenced teaching minutes");
     expect(russian.attendance.find(x=>x.status==="absent")?.value).toBe("1");
     expect(english.period).toMatch(/Apr/);
     expect(russian.period).not.toBe(english.period);
@@ -48,12 +48,26 @@ describe("deterministic coaching summaries", () => {
     expect(JSON.stringify(r)).toBe(before);
     expect(reportCsv(r,"ru")).toMatch(/^\uFEFF/);
     expect(reportCsv(r,"ru")).not.toContain("group");
-    expect(reportText(r,"en")).toContain("Teaching minutes: 60");
+    expect(reportText(r,"en")).toContain("Evidenced teaching minutes: 60");
   });
   it("uses the workplace's local day, not the server's UTC day", () => {
     const rows = [{ id: "late", starts_at: "2027-03-31T22:30:00Z", duration_minutes: 30, status: "scheduled" }];
-    expect(summarizeTeaching(rows, [], "2027-04-01", "2027-04-01", "Asia/Jerusalem", "he").teachingMinutes).toBe(30);
+    expect(summarizeTeaching(rows, [], "2027-04-01", "2027-04-01", "Asia/Jerusalem", "he").bookedMinutes).toBe(30);
     expect(summarizeTeaching(rows, [], "2027-04-01", "2027-04-01", "UTC", "en").teachingMinutes).toBe(0);
+  });
+  it("does not infer delivered work from attendance, completion or paid availability",()=>{
+    const start="2027-04-01T12:00:00Z";
+    const rows=[
+      {id:"observed",starts_at:start,duration_minutes:60,status:"completed",instructor_outcome:"worked",instructor_outcome_origin:"teacher_observed",actual_duration_minutes:40,actual_duration_origin:"teacher_observed"},
+      {id:"unknown",starts_at:start,duration_minutes:60,status:"completed"},
+      {id:"available",starts_at:start,duration_minutes:60,status:"completed",instructor_outcome:"available",instructor_outcome_origin:"teacher_observed",actual_duration_minutes:60,actual_duration_origin:"teacher_observed"},
+      {id:"unverified",starts_at:start,duration_minutes:60,status:"completed",instructor_outcome:"worked",instructor_outcome_origin:"restored_unverified",actual_duration_minutes:60,actual_duration_origin:"teacher_observed"},
+      {id:"no-duration",starts_at:start,duration_minutes:60,status:"completed",instructor_outcome:"worked",instructor_outcome_origin:"teacher_observed"},
+      {id:"scheduled",starts_at:start,duration_minutes:60,status:"scheduled"},
+    ];
+    const result=summarizeTeaching(rows,[{session_id:"unknown",status:"present"}],"2027-04-01","2027-04-01","UTC","en");
+    expect(result).toMatchObject({bookedMinutes:360,teachingMinutes:40,unknownTeachingSessions:3});
+    expect(result.attendance.present).toBe(1);
   });
   it("rejects invalid or oversized ranges", () => {
     expect(() => validateReportRange("2027-02-29", "2027-03-01")).toThrow();

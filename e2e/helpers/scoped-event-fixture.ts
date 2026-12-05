@@ -5,8 +5,8 @@ const origin="http://localhost:3000";
 
 /** Synthetic, teacher-owned test data. No Family/guardian schema or tokens. */
 export async function scopedEmailEventFixture(page:Page,request:APIRequestContext,
-  options:{locale?:"en"|"he"|"ru";recipient?:string}={}){
-  const call=await delegatedTool(page,request);
+  options:{locale?:"en"|"he"|"ru";recipient?:string;credentials?:{email:string;password:string};call?:Awaited<ReturnType<typeof delegatedTool>>}={}){
+  const call=options.call??await delegatedTool(page,request,"coach:read coach:write",options.credentials);
   const student=await call("ccp_students_create",{
     name:"Event pupil "+randomUUID(),idempotencyKey:randomUUID(),
   });

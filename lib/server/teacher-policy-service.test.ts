@@ -17,8 +17,8 @@ describe("studio policy website/MCP field validation",()=>{
   await invalid({businessWebsite:"x".repeat(301)},"businessWebsite");
   await invalid({lessonLabel:42},"lessonLabel");
  });
- it("does not turn string false into a true billing, reminder or notification flag",async()=>{
-  for(const field of ["billAttended","notifyInApp","teacherCancelEarnsMakeup","bccContactEmails"]){
+ it("does not turn string false into a true reminder or notification flag",async()=>{
+  for(const field of ["notifyInApp","teacherCancelEarnsMakeup","bccContactEmails"]){
    await invalid({[field]:"false"},field);
   }
  });
@@ -28,17 +28,11 @@ describe("studio policy website/MCP field validation",()=>{
    await invalid({[field]:false},field);
   }
  });
- it("rejects rounded or clamped monetary inputs before mutating settings",async()=>{
-  for(const value of [-100,0.7,10_000_001,Number.NaN,"2.5","1e4","invalid"]){
-   await invalid({defaultRateCents:value},"whole cents");
-   await invalid({travelFeeCents:value},"whole cents");
-  }
- });
- it("rejects invalid duration mappings instead of silently dropping them",async()=>{
-  for(const map of [
-   {"0":100},{"300":100},{"60":1.5},{"60":-20},{"60":"8000"},
-   {"90":10_000_001},
-  ])await invalid({durationRateCents:map},"Duration rates");
+ it("rejects all retired global financial authorities, even valid former values",async()=>{
+  const obsolete={defaultRateCents:5400,travelFeeCents:500,durationRateCents:{"45":3000},rateBasis:"per_hour",
+   billAttended:true,billNoShow:true,billTeacherCancel:false,billTimelyStudentCancel:false,billLateStudentCancel:true,billMakeup:false};
+  for(const [field,value] of Object.entries(obsolete))
+   await invalid({[field]:value},"Unsupported policy field: "+field);
  });
  it("rejects invalid duration blocks, expiry and currency instead of coercing",async()=>{
   for(const duration of [[15,"20"],[0,60],[60,245],[],Array(21).fill(45)]){

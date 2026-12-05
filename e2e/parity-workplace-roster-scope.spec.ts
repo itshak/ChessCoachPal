@@ -38,10 +38,11 @@ test("PARITY: dated workplace roster follows a moved and archived learner withou
    membership(privateFormer.id,privateId),membership(future.id,schoolId,"2088-01-01"),
    membership(cancelledFuture.id,schoolId,"2088-01-01"),
   ])).error).toBeNull();
-  const session=await call("ccp_sessions_create",{workplaceId:schoolId,studentId:moved.id,title:"Synthetic historical school lesson",
+  const session=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId:schoolId,studentId:moved.id,title:"Synthetic historical school lesson",
    startsAt:"2022-02-01T13:00:00Z",durationMinutes:45,idempotencyKey:randomUUID()});
   expect(session.error).toBeUndefined();
-  const sessionId=session.data.entityId as string;
+  const sessionId=session.data.session.id as string;
   const flags=(archivedOnly=false,includeArchived=false)=>({archivedOnly,includeArchived,limit:5,offset:0});
   const idList=(rows:{id:string}[])=>rows.map(x=>x.id).sort();
   const parity=async(workplaceId:string|null,archivedOnly=false,includeArchived=false)=>{

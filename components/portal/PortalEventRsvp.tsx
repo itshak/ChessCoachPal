@@ -7,7 +7,8 @@ import { useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import type { RsvpStatus } from "@/lib/supabase/types";
+import type {Enums} from "@/lib/supabase/successor-database.generated";
+type RsvpStatus=Enums<"rsvp_status">;
 
 type RespondStatus = "yes" | "no" | "maybe";
 

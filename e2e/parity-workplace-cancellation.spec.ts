@@ -80,10 +80,11 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
   };
   const createLesson=async(workplaceId:string,startsAt:string,title:string)=>{
    const result=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId,studentId,startsAt,title,durationMinutes:45,lessonNote:"",idempotencyKey:randomUUID(),
    });
    expect(result.error).toBeUndefined();
-   const id=result.data.entityId as string;
+   const id=result.data.session.id as string;
    const row=await owner.from("teaching_sessions").select("id,starts_at,updated_at").eq("id",id).single();
    expect(row.error).toBeNull();
    return row.data!;

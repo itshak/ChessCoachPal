@@ -25,6 +25,7 @@ test("PARITY:PARITY-reports-hebrew-rtl-csv renders RTL and exports exact MCP-loc
  // 22:30 UTC is already the next day in Jerusalem summer time.
  for(const startsAt of ["2042-07-14T22:30:00.000Z","2042-07-15T22:30:00.000Z"]){
    const created=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
      workplaceId,studentId,title:"סיום צריח",startsAt,durationMinutes:50,
      lessonNote:"No accidental public student details",
      idempotencyKey:randomUUID(),
@@ -44,7 +45,7 @@ test("PARITY:PARITY-reports-hebrew-rtl-csv renders RTL and exports exact MCP-loc
  expect(mcp.error).toBeUndefined();
  expect(mcp.data).toEqual(site);
  expect(site.report.sessions).toBe(1);
- expect(site.report.teachingMinutes).toBe(50);
+ expect(site.report).toMatchObject({bookedMinutes:50,teachingMinutes:0});
  expect(site.report.locale).toBe("he");
  await page.goto("/reports");
  const region=page.locator('section[aria-label="Teaching activity report"]');
@@ -59,7 +60,7 @@ test("PARITY:PARITY-reports-hebrew-rtl-csv renders RTL and exports exact MCP-loc
  await expect(output).toBeVisible();
  // Report content follows the workplace output locale, independently.
  await expect(output).toHaveAttribute("dir","rtl");
- await expect(output).toContainText("דקות הוראה: 50");
+ await expect(output).toContainText("דקות הוראה משוריינות: 50");
  await expect(output).toContainText("אזור זמן: Asia/Jerusalem");
  const [download]=await Promise.all([
    page.waitForEvent("download"),

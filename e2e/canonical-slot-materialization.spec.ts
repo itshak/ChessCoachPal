@@ -2,107 +2,85 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
-import {planCanonicalOccurrences, type CanonicalSlot}
-  from "../lib/server/canonical-calendar-service";
 
-test("SCHEMA: one canonical session per recurrence identity, no teacher-owned duplicate on replay",async({page,request})=>{
- // A fresh authenticated owner is the isolation boundary, not a randomly
- // chosen date on the shared seed teacher's calendar.
- const credentials={
-  email:"canonical-slot-"+randomUUID()+"@example.com",
-  password:"Canonical-test-"+randomUUID(),
- };
- const signup=await request.post("/api/auth/signup",{data:{
-  email:credentials.email,password:credentials.password,
-  displayName:"Canonical Slot E2E",timezone:"UTC",
- }});
- expect(signup.status(),await signup.text()).toBe(200);
- expect(await signup.json()).toMatchObject({ok:true});
- const tool=await delegatedTool(page,request,undefined,credentials);
- const learner=await tool("ccp_students_create",{
-  name:"Canonical slot learner "+randomUUID(),idempotencyKey:randomUUID(),
- });
- expect(learner.error).toBeUndefined();
- const studentId=learner.data.entityId as string;
- const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
-    auth:{persistSession:false,autoRefreshToken:false},
-  });
- const login=await db.auth.signInWithPassword(credentials);
- expect(login.error).toBeNull();
- const teacher=login.data.user!.id;
- const {data:workplaces,error:workError}=await db.from("workplaces")
-  .select("id,timezone").eq("teacher_id",teacher)
-  .order("created_at").order("id");
- expect(workError).toBeNull();
- expect(workplaces?.length).toBeGreaterThan(0);
- const {data:policy,error:policyError}=await db.from("teacher_settings")
-  .select("timezone").eq("teacher_id",teacher).maybeSingle();
- expect(policyError).toBeNull();
- const timezone=policy?.timezone ?? "UTC";
- // Deliberately fixed: the newly provisioned teacher has no prior lessons,
- // making replays deterministic and independent of other acceptance tests.
- const {data:existing,error:existingError}=await db.from("teaching_sessions")
-  .select("id").eq("teacher_id",teacher).limit(1);
- expect(existingError).toBeNull();
- expect(existing).toEqual([]);
- const date="2080-01-01";
- const day=new Date(date+"T00:00:00.000Z").getUTCDay();
- const enrolled=await tool("ccp_workplaces_enroll",{
-  workplaceId:workplaces![0].id,studentId,idempotencyKey:randomUUID(),
- });
- expect(enrolled.error).toBeUndefined();
- const {data:slot,error:slotError}=await db.from("lesson_slots").insert({
-   teacher_id:teacher,student_id:studentId,
-   workplace_id:workplaces![0].id,day_of_week:day,
-   start_time:"15:00",duration_minutes:45,start_date:date,end_date:date,
-   active:true,is_home_visit:false,
-  }).select("*").single();
- expect(slotError).toBeNull();
- const rows=planCanonicalOccurrences(teacher,[slot as CanonicalSlot],
-    workplaces!,workplaces![0].id,timezone,date,date);
- expect(rows).toHaveLength(1);
- const first=await db.rpc("ccp_canonical_slot_materialize",{p_rows:rows});
- expect(first.error).toBeNull();
- expect(first.data).toMatchObject({planned:1,inserted:1});
- const replay=await db.rpc("ccp_canonical_slot_materialize",{p_rows:rows});
- expect(replay.error).toBeNull();
- expect(replay.data).toMatchObject({planned:1,inserted:0});
- const sessions=await db.from("teaching_sessions").select(
-  "id,student_id,slot_id,slot_occurrence_date,starts_at"
- ).eq("slot_id",slot.id);
+test("SCHEMA: one canonical session per recurrence identity, no teacher-owned duplicate on replay",async({page,request,browser,baseURL})=>{
+ const origin=new URL(baseURL!).origin;
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ const options={auth:{persistSession:false,autoRefreshToken:false}};
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
+ async function teacher(){
+  const credentials={email:"canonical-slot-"+randomUUID()+"@example.invalid",password:"Canonical-test-"+randomUUID()};
+  const user=await admin.auth.admin.createUser({...credentials,email_confirm:true});
+  expect(user.error).toBeNull();
+  const id=user.data.user!.id;
+  expect((await admin.from("teachers").insert({id,email:credentials.email,display_name:"Canonical Slot E2E",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
+  return {...credentials,id};
+ }
+ const owner=await teacher(),other=await teacher();
+ const call=await delegatedTool(page,request,"coach:read coach:write",owner);
+ const db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
+ expect((await db.auth.signInWithPassword({email:owner.email,password:owner.password})).error).toBeNull();
+ const workplaceId=randomUUID(),studentId=randomUUID();
+ expect((await admin.from("workplaces").insert({id:workplaceId,teacher_id:owner.id,name:"Canonical slot venue",timezone:"UTC"})).error).toBeNull();
+ expect((await admin.from("students").insert({id:studentId,teacher_id:owner.id,name:"Canonical slot learner"})).error).toBeNull();
+ const date=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
+ const weekday=new Date(date+"T00:00:00Z").getUTCDay();
+ expect((await admin.from("workplace_enrollments").insert({teacher_id:owner.id,workplace_id:workplaceId,student_id:studentId,starts_on:new Date().toISOString().slice(0,10),source:"manual"})).error).toBeNull();
+ const input={workplaceId,studentId,groupId:null,weekday,localTime:"15:00",from:date,to:date,
+  location:null,durationResolution:"specified",durationMinutes:45,idempotencyKey:randomUUID(),confirmed:true};
+ const created=await page.request.post("/api/coaching/calendar/slots",{headers:{origin},data:input});
+ expect(created.status(),await created.text()).toBe(200);
+ const rule=await created.json();
+ expect(rule).toMatchObject({replayed:false,series:{student_id:studentId}});
+ const slot=rule.series;
+ expect(await call("ccp_recurring_slots_create",input)).toMatchObject({data:{series:{id:slot.id},replayed:true}});
+ const readSessions=()=>db.from("teaching_sessions").select("id,student_id,slot_id,source_series_id,slot_occurrence_date,starts_at").eq("source_series_id",slot.id);
+ expect(await readSessions()).toMatchObject({error:null,data:[]});
+ const projection={workplaceId,studentId,from:date,to:date};
+ const preview=await page.request.post("/api/coaching/calendar.preview",{headers:{origin},data:projection});
+ expect(preview.status(),await preview.text()).toBe(200);
+ const forecast=await preview.json();
+ expect(forecast.occurrences).toMatchObject([{seriesId:slot.id,on:date,durationMinutes:45,projected:true,participants:[{studentId}]}]);
+ expect((await call("ccp_coaching_preview_calendar",projection)).data).toEqual(forecast);
+ const materialize={seriesId:slot.id,on:date,expectedSlotRevision:slot.updated_at,idempotencyKey:randomUUID()};
+ const materializeWeb=(data:Record<string,unknown>)=>page.request.post("/api/coaching/series.materialize",{headers:{origin},data});
+ const [response,agent]=await Promise.all([materializeWeb(materialize),call("ccp_coaching_materialize_occurrence",materialize)]);
+ expect(response.status(),await response.text()).toBe(200);
+ expect(agent.error).toBeUndefined();
+ const first=await response.json();
+ expect(first.session.id).toBe(agent.data.session.id);
+ expect([first.replayed,agent.data.replayed].sort()).toEqual([false,true]);
+ const replay=await call("ccp_coaching_materialize_occurrence",{...materialize,idempotencyKey:randomUUID()});
+ expect(replay.error).toBeUndefined();
+ expect(replay.data).toMatchObject({existing:true,session:{id:first.session.id}});
+ const sessions=await readSessions();
  expect(sessions.error).toBeNull();
  expect(sessions.data).toHaveLength(1);
- expect(sessions.data![0]).toMatchObject({
-  student_id:studentId,slot_occurrence_date:date,
- });
- expect(new Date(sessions.data![0].starts_at).toISOString()).toBe(rows[0].starts_at);
- const roster=await db.from("session_participants").select("student_id")
-  .eq("session_id",sessions.data![0].id);
- expect(roster.error).toBeNull();
- expect(roster.data).toEqual([{student_id:studentId}]);
- // Real overlapping sessions must still fail: never bypass the SQL schedule
- // guard just to make the positive replay test pass.
- const {data:overlapSlot,error:overlapError}=await db.from("lesson_slots").insert({
-  teacher_id:teacher,student_id:studentId,workplace_id:workplaces![0].id,
-  day_of_week:day,start_time:"15:15",duration_minutes:45,
-  start_date:date,end_date:date,active:true,is_home_visit:false,
- }).select("*").single();
- expect(overlapError).toBeNull();
- const overlappingRows=planCanonicalOccurrences(teacher,[overlapSlot as CanonicalSlot],
-  workplaces!,workplaces![0].id,timezone,date,date);
- expect(overlappingRows).toHaveLength(1);
- const conflict=await db.rpc("ccp_canonical_slot_materialize",{p_rows:overlappingRows});
- expect(conflict.error).toMatchObject({code:"23P01",message:"SESSION_CONFLICT"});
- const {data:overlapSessions,error:overlapSessionsError}=await db.from("teaching_sessions")
-  .select("id").eq("slot_id",overlapSlot!.id);
- expect(overlapSessionsError).toBeNull();
- expect(overlapSessions).toEqual([]);
- const invalid=await db.rpc("ccp_canonical_slot_materialize",{
-  p_rows:[{...rows[0],teacher_id:randomUUID()}],
- });
- expect(invalid.error).not.toBeNull();
- const intact=await db.from("teaching_sessions").select("id")
-  .eq("slot_id",slot.id);
- expect(intact.data).toHaveLength(1);
+ expect(sessions.data![0]).toMatchObject({id:first.session.id,student_id:studentId,slot_id:slot.id,source_series_id:slot.id,slot_occurrence_date:date});
+ expect(new Date(sessions.data![0].starts_at).toISOString()).toBe(date+"T15:00:00.000Z");
+ expect(await db.from("session_participants").select("student_id").eq("session_id",first.session.id)).toMatchObject({error:null,data:[{student_id:studentId}]});
+ const after=await materializeWeb({...materialize,idempotencyKey:randomUUID()});
+ expect(after.status(),await after.text()).toBe(200);
+ expect(await after.json()).toMatchObject({existing:true,session:{id:first.session.id}});
+ // The successor rejects conflicting intent before it creates a slot.
+ const overlap={...input,localTime:"15:15",idempotencyKey:randomUUID()};
+ const rejected=await page.request.post("/api/coaching/calendar/slots",{headers:{origin},data:overlap});
+ expect(rejected.status(),await rejected.text()).toBe(409);
+ expect((await rejected.json()).code).toBe("23P01");
+ expect((await call("ccp_recurring_slots_create",overlap)).error?.code).toBe("23P01");
+ expect(await db.from("lesson_slots").select("id").eq("workplace_id",workplaceId)).toMatchObject({error:null,data:[{id:slot.id}]});
+ // Cross-tenant IDs and injected owner identity cannot write a recurrence.
+ const foreignContext=await browser.newContext({baseURL});
+ try{
+  const foreignPage=await foreignContext.newPage();
+  const foreign=await delegatedTool(foreignPage,request,"coach:read coach:write",other);
+  const foreignRequest={...materialize,idempotencyKey:randomUUID()};
+  const forbidden=await foreignPage.request.post("/api/coaching/series.materialize",{headers:{origin},data:foreignRequest});
+  expect(forbidden.status()).toBe(409); // non-owned series is not discoverable
+  expect((await foreign("ccp_coaching_materialize_occurrence",foreignRequest)).error).toBeDefined();
+  expect((await materializeWeb({...materialize,teacherId:other.id})).status()).toBe(400);
+  expect((await call("ccp_coaching_materialize_occurrence",{...materialize,teacherId:other.id})).error).toBeDefined();
+ }finally{await foreignContext.close();}
+ expect(await readSessions()).toMatchObject({error:null,data:[{id:first.session.id}]});
+ // The CI runner destroys its isolated synthetic database after the suite.
 });

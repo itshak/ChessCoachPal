@@ -4,7 +4,7 @@ import {expect,test} from "@playwright/test";
 import {SEED_TEACHER} from "./helpers/auth";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {planCanonicalOccurrences,type CanonicalSlot}
- from "../lib/server/canonical-calendar-service";
+ from "./helpers/predecessor-occurrence-fixture";
 
 /** Holidays are explicit teacher-approved occurrence cancellations, not
  * silently invented jurisdictional holiday calendars. A cancelled session

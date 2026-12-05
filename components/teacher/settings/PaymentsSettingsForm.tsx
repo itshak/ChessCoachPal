@@ -22,6 +22,8 @@ import {
   PAYMENT_QR_MAX_INPUT_BYTES,
 } from "@/lib/payment-qr";
 
+const STRIPE_EVENT_NAMES=["checkout.session.completed","checkout.session.async_payment_succeeded","checkout.session.expired","refund.created","refund.updated"] as const;
+
 const inputClass =
   "px-3 py-2 rounded-lg border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm";
 
@@ -266,7 +268,7 @@ export function PaymentsSettingsForm({
                 <code className="text-[11px]">sk_live_…</code> {t("and")} <code className="text-[11px]">pk_live_…</code>.
                 {t("stepKeysC")} <code className="text-[11px]">rk_…</code> {t("or")} <code className="text-[11px]">sk_test_…</code>.</li>
               <li>{t("stepWebhookA")} <strong>Workbench → Webhooks</strong> {t("stepWebhookB")}
-                <code className="text-[11px]">checkout.session.completed</code>. {t("stepWebhookC")}
+                <code className="text-[11px]">{STRIPE_EVENT_NAMES.join(", ")}</code>. {t("stepWebhookC")}
                 <code className="text-[11px]">whsec_…</code> {t("stepWebhookD")}</li>
               <li>{t("stepRisk")}</li>
             </ol>
@@ -326,7 +328,7 @@ export function PaymentsSettingsForm({
               {webhookUrl}
             </code>
             <span className="block text-xs text-muted mt-1">
-              {t("listenFor")} <code className="text-[11px]">checkout.session.completed</code> {t("listenOnly")}
+              {t("listenFor")} <code className="text-[11px]">{STRIPE_EVENT_NAMES.join(", ")}</code> {t("listenOnly")}
             </span>
           </div>
         </div>

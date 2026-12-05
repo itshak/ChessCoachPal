@@ -3,7 +3,7 @@ import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {getPolicy} from "@/lib/server/scheduling";
 import {recordedWorkplaceTimezones,resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/teacher-workplace-context";
-import {validateReportRange,workplaceDay} from "@/lib/coaching-report";
+import {validateReportRange,workplaceDay,reviewedInstructorWork,evidencedInstructorDuration,evidencedInstructorStart,type InstructorEvidence} from "@/lib/coaching-report";
 import {unionMinutes,type LessonTimelineItem} from "@/lib/unified-lesson-history";
 
 type Db=SupabaseClient;
@@ -19,7 +19,7 @@ export class UnifiedHistoryError extends Error{
 }
 const fail=(status:number,code:string,message:string)=>new UnifiedHistoryError(status,code,message);
 type Filter=z.infer<typeof unifiedLessonFilter>;
-type Session={
+type Session=InstructorEvidence & {
  id:string;starts_at:string;duration_minutes:number;status:string;
  student_id:string|null;workplace_id:string;group_id:string|null;
  title:string;local_timezone:string|null;
@@ -72,7 +72,7 @@ export async function teacherUnifiedLessonHistory(
  const end=new Date(Date.parse(filter.to+"T00:00:00Z")+3*86400000).toISOString();
  const sessions=await collectPages<Session>(offset=>{
   let q=db.from("teaching_sessions").select(
-   "id,starts_at,duration_minutes,status,student_id,workplace_id,group_id,title,local_timezone"
+   "id,starts_at,duration_minutes,status,student_id,workplace_id,group_id,title,local_timezone,instructor_outcome,instructor_outcome_origin,actual_duration_minutes,actual_duration_origin,actual_starts_at,actual_start_origin"
   ).eq("teacher_id",teacherId).gte("starts_at",start).lt("starts_at",end)
    .order("starts_at").order("id").range(offset,offset+PAGE-1);
   if(workplaceId)q=q.eq("workplace_id",workplaceId);
@@ -103,8 +103,6 @@ export async function teacherUnifiedLessonHistory(
   const ids=rosterBySession.get(row.session_id)??[];
   ids.push(row.student_id);rosterBySession.set(row.session_id,ids);
  }
- const evidenceBySession=new Set(register.filter(r=>
-  r.status==="present"||r.status==="late").map(r=>r.session_id));
  const records:LessonTimelineItem[]=[];
  const timezonesUsed=new Set<string>();
  for(const session of sessions){
@@ -120,23 +118,26 @@ export async function teacherUnifiedLessonHistory(
    durationMinutes:session.duration_minutes,studentIds:students,
    status:session.status,workplaceId:session.workplace_id,
    booked:session.status!=="cancelled",
-   delivered:session.status==="completed"||evidenceBySession.has(session.id),
+   delivered:reviewedInstructorWork(session),
+   actualStartsAt:evidencedInstructorStart(session),actualDurationMinutes:evidencedInstructorDuration(session),
   });
  }
  const ordered=records.sort((a,b)=>b.startsAt.localeCompare(a.startsAt)||
   a.id.localeCompare(b.id));
+ const includedIds=new Set(records.map(row=>row.id));
  const limit=filter.limit??50,offset=filter.offset??0;
  return {entries:ordered.slice(offset,offset+limit),total:ordered.length,
   nextOffset:offset+limit<ordered.length?offset+limit:null,
   summary:{
    bookedInstructorMinutes:unionMinutes(records,"booked"),
    evidencedInstructorMinutes:unionMinutes(records,"delivered"),
+   evidencedMinutesWithoutStart:records.reduce((sum,row)=>sum+(row.delivered&&row.actualStartsAt===null?(row.actualDurationMinutes??0):0),0),
    canonicalSessionCount:records.length,
-   participantAttendanceDecisions:register.length,
+   participantAttendanceDecisions:register.filter(row=>includedIds.has(row.session_id)&&(!filter.studentId||row.student_id===filter.studentId)).length,
   },
   filter:{...filter,workplaceId,timezone:zone,timezoneSource:workplace?"workplace":"studio_policy",
     dateBasis:"session_local_timezone_with_fallback"},
   timezonesUsed:[...timezonesUsed].sort(),
-  warnings:["Booked minutes do not prove material was taught. Evidenced minutes require completed sessions or recorded attendance."],
+  warnings:["Booked minutes do not prove instruction. Evidenced interval minutes require reviewed instructor work, actual start and duration; recorded durations without start are reported separately."],
   summaryScope:"complete_bounded_date_range"};
 }

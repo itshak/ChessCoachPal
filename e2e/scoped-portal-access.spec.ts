@@ -30,12 +30,14 @@ test("PARITY:PARITY-scoped-guest-calendar and cancellation cannot access the sam
     expect(enrolled.error).toBeUndefined();
   }
   const schoolLesson=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:school.data.entityId,studentId,title:"School chess",startsAt:future(8),
     durationMinutes:50,lessonNote:"Shared school",idempotencyKey:randomUUID(),
   });
   expect(schoolLesson.error,"independent school lesson").toBeUndefined();
   const privateLessonTitle="Private coaching "+randomUUID();
   const privateLesson=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:privatePlace.data.entityId,studentId,title:privateLessonTitle,startsAt:future(9),
     durationMinutes:45,lessonNote:"Private coaching",idempotencyKey:randomUUID(),
   });
@@ -74,13 +76,13 @@ test("PARITY:PARITY-scoped-guest-calendar and cancellation cannot access the sam
   expect(content).not.toContain("Private practice");
   expect(content).not.toContain(privateLessonTitle);
   const wrong="/api/portal/"+encodeURIComponent(secret)+"/sessions/"+
-    privateLesson.data.entityId+"/students/"+studentId+"/cancel";
+    privateLesson.data.session.id+"/students/"+studentId+"/cancel";
   const forbidden=await page.request.post(wrong,{data:{note:"Unauthorised private lesson"}});
   expect(forbidden.status()).toBe(404);
   expect(forbidden.headers()["cache-control"]).toContain("no-store");
   expect(forbidden.headers()["referrer-policy"]).toBe("no-referrer");
   const correct="/api/portal/"+encodeURIComponent(secret)+"/sessions/"+
-    schoolLesson.data.entityId+"/students/"+studentId+"/cancel";
+    schoolLesson.data.session.id+"/students/"+studentId+"/cancel";
   const cancelled=await page.request.post(correct,{data:{note:"School notice"}});
   expect(cancelled.status(),await cancelled.text()).toBe(200);
   expect(cancelled.headers()["cache-control"]).toContain("no-store");
@@ -136,12 +138,13 @@ test("TCH-04 scoped guest renders the approved note but never serializes private
   const notes=new Map<string,typeof fixtures[number]>();
   for(const [i,note] of fixtures.entries()){
     const session=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
       workplaceId,studentId,title:"Synthetic guest note lesson "+i,
       startsAt:future(12+i),durationMinutes:45,lessonNote:"",
       idempotencyKey:randomUUID(),
     });
     expect(session.error).toBeUndefined();
-    const sessionId=session.data.entityId as string;
+    const sessionId=session.data.session.id as string;
     const saved=await call("ccp_session_notes_save",{
       ...note,sessionId,studentId,sendEmail:false,confirmed:true,
       expectedUpdatedAt:null,idempotencyKey:randomUUID(),

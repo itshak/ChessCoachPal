@@ -1,3 +1,6 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {fixtureOwner,fixtureGroupJoin,fixtureLesson,fixtureAttendanceReview} from "./helpers/native-daily-fixture";
+import {reviewedGroupEnd} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -7,16 +10,17 @@ import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlemen
 test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
   test.setTimeout(120_000);
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
   const auth={persistSession:false,autoRefreshToken:false};
   const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth});
-  const identities:string[]=[];
+  const identities:{id:string;email:string}[]=[];
   const password="SyntheticDailyAttendance456!";
   async function tenant(){
     const email="daily-attendance-"+randomUUID()+"@example.invalid";
     const result=await admin.auth.admin.createUser({email,password,email_confirm:true});
     expect(result.error).toBeNull();
     const id=result.data.user!.id;
-    identities.push(id);
+    identities.push({id,email});
     expect((await admin.from("teachers").insert({id,email,display_name:"Attendance fixture",
       preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
     return {id,email};
@@ -28,6 +32,8 @@ test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
   }
   try{
     const owner=await tenant(), foreign=await tenant(), teacher_id=owner.id;
+    const ownerDb=await fixtureOwner(url,{email:owner.email,password});
+    const foreignDb=await fixtureOwner(url,{email:foreign.email,password});
     await configureSyntheticStudentCapacity(admin,teacher_id,8,4);
     const place=(teacher_id:string,name:string)=>insert("workplaces",{
       teacher_id,name,timezone:"UTC",currency:"USD",locale:"en",kind:"professional",policy:{},
@@ -47,17 +53,17 @@ test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
       expect((await admin.from("workplace_enrollments").insert({
         teacher_id,workplace_id:first,student_id,starts_on:old.slice(0,10),source:"manual",
       })).error).toBeNull();
-      expect((await admin.from("group_enrollments").insert({
-        teacher_id,workplace_id:first,group_id:group,student_id,created_at:old,
-      })).error).toBeNull();
+      await fixtureGroupJoin(ownerDb,group,student_id,old.slice(0,10));
     }
-    const lesson=(title:string,starts_at:string,options:Record<string,unknown>={})=>
-      insert("teaching_sessions",{teacher_id,workplace_id:first,group_id:group,title,starts_at,
-        duration_minutes:30,status:"scheduled",local_timezone:"UTC",...options});
+    const lesson=(title:string,starts_at:string,options:{teacher_id?:string;workplace_id?:string;group_id?:string;status?:"cancelled"}={})=>
+      fixtureLesson(options.teacher_id===foreign.id?foreignDb:ownerDb,{
+       workplaceId:options.workplace_id??first,groupId:options.group_id??group,
+       title,startsAt:starts_at,...(options.status==="cancelled"?{cancelledStudentIds:students}:{}),
+      });
     const ended=await lesson("Mixed evidence attendance",yesterday+"T08:00:00Z");
     const marked=await lesson("All decisions recorded",yesterday+"T09:00:00Z");
     const missingRoster=await lesson("No recorded roster",yesterday+"T10:00:00Z",{group_id:emptyGroup});
-    await lesson("Cancelled not actionable",yesterday+"T11:00:00Z",{status:"cancelled",group_id:emptyGroup});
+    await lesson("Cancelled not actionable",yesterday+"T11:00:00Z",{status:"cancelled"});
     const other=await lesson("Other school roster unknown",yesterday+"T12:00:00Z",{workplace_id:second,group_id:secondGroup});
     const outside=await lesson("Foreign not visible",yesterday+"T08:00:00Z",
       {teacher_id:foreign.id,workplace_id:external,group_id:foreignGroup});
@@ -72,21 +78,17 @@ test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
     expect(rosters.error).toBeNull();
     expect(rosters.data?.filter(x=>x.session_id===ended).map(x=>x.student_id)).toEqual([...students].sort());
     expect(rosters.data?.filter(x=>x.session_id===missingRoster)).toEqual([]);
-    const recorded=await tool("ccp_attendance_record",{
-      sessionId:ended,studentId:students[0],status:"present",note:"Private fixture evidence never returned",
-      expectedUpdatedAt:null,idempotencyKey:randomUUID(),
-    });
+    const recorded=await tool("ccp_attendance_record",await fixtureAttendanceReview(tool,ended,students[0],"present","Private fixture evidence never returned"));
     expect(recorded.error).toBeUndefined();
     const revision=await admin.from("teaching_sessions").select("updated_at").eq("id",marked).single();
     expect(revision.error).toBeNull();
     const done=await tool("ccp_sessions_complete",{
       sessionId:marked,expectedUpdatedAt:revision.data!.updated_at,idempotencyKey:randomUUID(),confirmed:true,
-      attendance:students.map(studentId=>({studentId,status:"present",expectedUpdatedAt:null})),
+      attendance:students.map(studentId=>({studentId,status:"present",expectedUpdatedAt:null,note:""})),
+      observations:{instructorOutcome:"worked",instructorOutcomeNote:"Synthetic reviewed service"},
     });
     expect(done.error).toBeUndefined();
-    const removedMembership=await tool("ccp_groups_unenroll",{
-      groupId:group,studentId:students[1],idempotencyKey:randomUUID(),confirmed:true,
-    });
+    const removedMembership=await tool("ccp_groups_unenroll",await reviewedGroupEnd(tool,group,students[1],yesterday));
     expect(removedMembership.error).toBeUndefined();
     const lifecycle=await tool("ccp_students_lifecycle_preview",{studentId:students[1]});
     expect(lifecycle.error).toBeUndefined();
@@ -157,6 +159,7 @@ test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
     expect(after.data).toEqual(before.data);
     expect((await sessions()).data).toEqual(originalSessions.data);
   }finally{
-    for(const id of identities) expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+    for(const identity of identities)await eraseNativeSeriesFixture(admin,url,identity.id,identity.email,password);
   }
+
 });

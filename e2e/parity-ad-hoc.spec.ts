@@ -27,13 +27,14 @@ test("PARITY:PARITY-ad-hoc-three-students freezes exact roster across website an
   const startsAt="2040-05-19T12:00:00.000Z",requestId=randomUUID();
   const args={
     workplaceId:wp.entityId,studentIds:members,title:"Three-person pawn endgame",
-    startsAt,durationMinutes:45,lessonNote:"No permanent class",requestId,
+    startsAt,durationMinutes:45,lessonNote:"No permanent class",idempotencyKey:requestId,
   };
   const site=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.createAdHoc",...args,
+    action:"sessions.createAdHoc",...args,confirmed:true,
   }});
   expect(site.status(),await site.text()).toBe(200);
-  const siteLesson=(await site.json()).data as {id:string;roster_mode:string;group_id:null;student_id:null};
+  const siteReceipt=(await site.json()).data;
+  const siteLesson=siteReceipt.session as {id:string;roster_mode:string;group_id:null;student_id:null};
   expect(siteLesson).toMatchObject({roster_mode:"ad_hoc",group_id:null,student_id:null});
   const pageRoster=await page.request.post("/api/agent/v1",{data:{
     action:"sessions.participants",sessionId:siteLesson.id,
@@ -52,20 +53,20 @@ test("PARITY:PARITY-ad-hoc-three-students freezes exact roster across website an
   const attendance=(await webAttendance.json()).data as Array<{student_id:string;status:string}>;
   expect(attendance).toHaveLength(3);
   expect(attendance.every(a=>a.status==="unmarked")).toBe(true);
-  const {requestId: _websiteRequestId,...mcpArgs}=args;
+  const mcpArgs=args;
   const replay=await callTool("ccp_sessions_ad_hoc_create",{
     ...mcpArgs,idempotencyKey:requestId,confirmed:true,
   });
   expect(replay.error).toBeUndefined();
-  expect(replay.data).toEqual(siteLesson);
+  expect(replay.data).toEqual({...siteReceipt,replayed:true});
   const changed=await callTool("ccp_sessions_ad_hoc_create",{
     ...mcpArgs,title:"Changed topic",idempotencyKey:requestId,confirmed:true,
   });
   expect(changed.error?.code).toBe("CONFLICT");
   const overlap=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.create",workplaceId:wp.entityId,studentId:members[0],
+    action:"sessions.create",groupId:null,adHocStudents:null,location:null,durationResolution:"specified",workplaceId:wp.entityId,studentId:members[0],
     startsAt:"2040-05-19T12:10:00.000Z",durationMinutes:30,
-    title:"Overlapping private session",lessonNote:"",requestId:randomUUID(),
+    title:"Overlapping private session",lessonNote:"",idempotencyKey:randomUUID(),confirmed:true,
   }});
   expect(overlap.status()).toBe(409);
 
@@ -119,7 +120,7 @@ test("PARITY:PARITY-ad-hoc-mcp-create stays visible through website attendance a
     lessonNote:"Two learner shared lesson",idempotencyKey:key,confirmed:true,
   });
   expect(made.error).toBeUndefined();
-  const sessionId=(made.data as {id:string}).id;
+  const sessionId=made.data.session.id as string;
   const webRoster=await page.request.post("/api/agent/v1",{data:{
     action:"sessions.participants",sessionId,
   }});

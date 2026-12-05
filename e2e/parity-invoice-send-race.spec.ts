@@ -1,4 +1,4 @@
-import {insertTestBillingAccount,prepareSendableInvoice} from "./helpers/canonical-payer";
+import {nativeInvoiceFixture,invoiceTestOrigin,reviewedKey} from "./helpers/native-invoice";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -18,29 +18,10 @@ test("PARITY:PARITY-billing-send-concurrent-claim rejects duplicate website/MCP 
  const signed=await auth.auth.signInWithPassword(SEED_TEACHER);
  expect(signed.error).toBeNull();
  const recipient="send-once-"+randomUUID()+"@example.com";
- const guardian=await insertTestBillingAccount(admin,{teacherId:signed.data.user!.id,displayName:"Send-once family "+randomUUID(),email:recipient});
- expect(guardian.error).toBeNull();
- const invoice=await admin.from("invoices").insert({
-   teacher_id:signed.data.user!.id,billing_account_id:guardian.data!.id,
-   status:"draft",period_start:"2042-11-01",period_end:"2042-11-30",
-   currency:"USD",subtotal_cents:12000,
- }).select("id").single();
- expect(invoice.error).toBeNull();
- const invoiceId=invoice.data!.id as string;
- const item=await admin.from("invoice_items").insert({
-   invoice_id:invoiceId,session_id:null,student_id:null,kind:"lesson",
-   description:"Chess lesson package",quantity:1,unit_cents:12000,
-   amount_cents:12000,sort_order:0,
- });
- expect(item.error).toBeNull();
- await prepareSendableInvoice(admin,{
-   teacherId:signed.data.user!.id,invoiceId,
-   billingAccountId:guardian.data!.id,contactId:guardian.data!.contactId!,
-   periodStart:"2042-11-01",
- });
- const previewSite=await page.request.get("/api/billing/invoices/"+invoiceId+"/send");
+ const {id:invoiceId}=await nativeInvoiceFixture(admin,auth,{amounts:[12000],email:recipient});
+ const previewSite=await page.request.get("/api/billing/invoices/"+invoiceId+"/send?includeRecipients=true");
  expect(previewSite.status(),await previewSite.text()).toBe(200);
- const previewMcp=await call("ccp_billing_invoice_send_preview",{invoiceId});
+ const previewMcp=await call("ccp_billing_invoice_send_preview",{invoiceId,includeRecipients:true,confirmed:true});
  expect(previewMcp.error).toBeUndefined();
  expect(previewMcp.data).toEqual(await previewSite.json());
  expect(previewMcp.data.subtotalCents).toBe(12000);
@@ -51,11 +32,10 @@ test("PARITY:PARITY-billing-send-concurrent-claim rejects duplicate website/MCP 
  expect(unapproved.error?.code).toBe("VALIDATION_ERROR");
  // CI uses Mailpit SMTP: this exercises a real provider response while
  // never sending external mail or touching real family inboxes.
+ const approval={approvalDigest:previewMcp.data.approvalDigest,confirmedEmail:true,...reviewedKey()};
  const [website,mcp]=await Promise.all([
-   page.request.post("/api/billing/invoices/"+invoiceId+"/send"),
-   call("ccp_billing_invoice_send",{
-     invoiceId,confirmed:true,confirmedEmail:true,
-   }),
+   page.request.post("/api/billing/invoices/"+invoiceId+"/send",{headers:{origin:invoiceTestOrigin},data:approval}),
+   call("ccp_billing_invoice_send",{invoiceId,...approval,idempotencyKey:randomUUID()}),
  ]);
  const siteWon=website.status()===200;
  const mcpWon=mcp.error===undefined;
@@ -73,18 +53,18 @@ test("PARITY:PARITY-billing-send-concurrent-claim rejects duplicate website/MCP 
  expect(browserDetail.status(),await browserDetail.text()).toBe(200);
  const body=await browserDetail.json();
  expect(body.status).toBe("sent");
- expect(body.sent_at).toBeTruthy();
+ expect(body.sentAt).toBeTruthy();
  const model=await call("ccp_billing_invoice_detail",{invoiceId});
  expect(model.error).toBeUndefined();
  expect(model.data.status).toBe("sent");
- const duplicateSite=await page.request.post("/api/billing/invoices/"+invoiceId+"/send");
+ const duplicateSite=await page.request.post("/api/billing/invoices/"+invoiceId+"/send",{headers:{origin:invoiceTestOrigin},data:approval});
  expect(duplicateSite.status()).toBe(409);
  const duplicateMcp=await call("ccp_billing_invoice_send",{
-   invoiceId,confirmed:true,confirmedEmail:true,
+   invoiceId,...approval,
  });
  expect(duplicateMcp.error?.code).toBe("CONFLICT");
  const final=await page.request.get("/api/billing/invoices/"+invoiceId);
  expect(final.status()).toBe(200);
- expect((await final.json()).sent_at).toBe(body.sent_at);
+ expect((await final.json()).sentAt).toBe(body.sentAt);
  expect((await mailpitMessagesTo(request,recipient)).length).toBe(1);
 });

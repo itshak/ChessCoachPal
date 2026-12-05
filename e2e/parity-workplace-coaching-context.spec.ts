@@ -1,3 +1,5 @@
+import {createNativeLesson} from "./helpers/native-lesson";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -37,13 +39,10 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
   for(const [workplaceId,id] of [[school,studentId],[privateId,studentId],[privateId,privateStudentId]]){
    expect((await call("ccp_workplaces_enroll",{workplaceId,studentId:id,idempotencyKey:randomUUID()})).error).toBeUndefined();
   }
-  const schoolLesson=randomUUID(),privateLesson=randomUUID();
-  const rows=[
-   {id:schoolLesson,workplace_id:school,title:"Synthetic School lesson",starts_at:"2063-02-02T12:00:00Z"},
-   {id:privateLesson,workplace_id:privateId,title:"Synthetic private lesson",starts_at:"2063-02-03T12:00:00Z"},
-  ];
-  expect((await admin.from("teaching_sessions").insert(rows.map(row=>({...row,teacher_id:teacherId,student_id:studentId,
-   duration_minutes:45,local_timezone:"UTC"})))).error).toBeNull();
+  const schoolLesson=(await createNativeLesson(call,{workplaceId:school,studentId,
+   title:"Synthetic School lesson",startsAt:"2063-02-02T12:00:00Z",durationMinutes:45})).id;
+  const privateLesson=(await createNativeLesson(call,{workplaceId:privateId,studentId,
+   title:"Synthetic private lesson",startsAt:"2063-02-03T12:00:00Z",durationMinutes:45})).id;
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:school,expectedSelectedWorkplaceId:null,confirmed:true})).error).toBeUndefined();
   await page.goto("/coaching#lesson-capture");
   const capture=page.getByRole("region",{name:"Multi-student lesson capture"});
@@ -92,11 +91,12 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
   const before=await admin.from("teaching_sessions").select("id",{count:"exact",head:true}).eq("teacher_id",teacherId);
   expect(before.error).toBeNull();expect(before.count).toBe(2);
   const upcoming=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId:school,studentId,title:"Synthetic next lesson",durationMinutes:45,
    startsAt:new Date(Date.now()+2*86400000).toISOString(),idempotencyKey:randomUUID(),
   });
   expect(upcoming.error).toBeUndefined();
-  const upcomingId=upcoming.data.entityId as string;
+  const upcomingId=upcoming.data.session.id as string;
   const prepare=await call("ccp_lesson_preparation_get",{sessionId:upcomingId});
   expect(prepare.error).toBeUndefined();
   expect(prepare.data.lesson).toMatchObject({id:upcomingId,title:"Synthetic next lesson"});
@@ -116,6 +116,6 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
    await expect(picker.locator('option[value="'+privateLesson+'"]')).toHaveCount(1);
   }
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacherId,email,password);
  }
 });

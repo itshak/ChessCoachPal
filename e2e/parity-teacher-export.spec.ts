@@ -1,10 +1,12 @@
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
+import Papa from "papaparse";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {createScopedPortalAccess} from "./helpers/canonical-payer";
 
-test("PARITY:PARITY-teacher-export preserves all current records but never restores old portal credentials",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-teacher-export preserves all current records but never restores old portal credentials",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const student=await call("ccp_students_create",{
    name:"Export student "+randomUUID(),idempotencyKey:randomUUID(),
  });
@@ -46,15 +48,21 @@ test("PARITY:PARITY-teacher-export preserves all current records but never resto
  expect(modelGrants.find(g=>g.id===grantId)?.token_digest??null).toBeNull();
  expect(JSON.stringify(safe.data)).not.toContain(token);
  // A copied digest cannot be used to reissue sharing authority.
- expect((await page.request.get("/portal/dev-portal-jordan")).status()).toBe(404);
+ // A streaming page may return an HTTP 200 not-found shell; the
+ // calendar API must reject the old token and provide no private content.
+ expect((await page.request.get("/api/portal/dev-portal-jordan/calendar")).status()).toBe(404);
 });
 
-test("PARITY:PARITY-teacher-all-csv-export website ZIP equals paged MCP sanitized CSV",async({page,request})=>{
+test("PARITY:PARITY-teacher-all-csv-export website ZIP equals paged MCP sanitized CSV",async({page,request,isolatedTeacher})=>{
  const {unzipSync,strFromU8}=await import("fflate");
- const call=await delegatedTool(page,request);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const name="CSV student "+randomUUID();
- const created=await page.request.post("/api/students",{data:{name}});
- expect(created.status(),await created.text()).toBe(201);
+ // Isolated snapshot: force at least two pages without other test writers.
+ const ids:string[]=[];
+ for(let i=0;i<23;i++){
+  const result=await call("ccp_students_create",{name:name+" "+i,idempotencyKey:randomUUID()});
+  expect(result.error).toBeUndefined();ids.push(result.data.entityId);
+ }
  const exportedContactEmail="test-export-"+randomUUID()+"@example.com";
  const contact=await call("ccp_contacts_create",{
   displayName:"Sanitized contact "+randomUUID(),
@@ -102,7 +110,22 @@ test("PARITY:PARITY-teacher-all-csv-export website ZIP equals paged MCP sanitize
   offset=data.nextOffset;
   if(tries===199)throw new Error("CSV pagination did not terminate");
  }
- expect(chunks.join("")).toBe(studentsCsv);
+ const modelCsv=chunks.join("");
+ // The owner ZIP and model-safe projection are intentionally not byte
+ // identical: sensitive columns (e.g. parent_contact) must be absent in MCP.
+ // Parse the CSVs independently, require the same row identities/order and
+ // exact allowed values, and verify that the privacy difference is real.
+ const parse=(csv:string)=>Papa.parse<Record<string,string>>(csv,{header:true,skipEmptyLines:true});
+ const fullStudents=parse(studentsCsv),safeStudents=parse(modelCsv);
+ expect(fullStudents.errors).toEqual([]);expect(safeStudents.errors).toEqual([]);
+ const allowed=safeStudents.meta.fields??[];
+ expect(fullStudents.meta.fields).toContain("parent_contact");
+ expect(allowed).not.toContain("parent_contact");
+ expect(allowed).toContain("id");expect(allowed).toContain("name");
+ expect(allowed.every(key=>fullStudents.meta.fields?.includes(key))).toBe(true);
+ expect(safeStudents.data).toEqual(fullStudents.data.map(row=>Object.fromEntries(allowed.map(key=>[key,row[key]]))));
+ expect(safeStudents.data.map(row=>row.id).sort()).toEqual(ids.sort());
+ expect(chunks.length).toBeGreaterThan(1);
  const contacts=await call("ccp_settings_export_csv",{
   confirmed:true,table:"contacts",offset:0,limit:200,
  });

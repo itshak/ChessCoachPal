@@ -78,7 +78,7 @@ export async function teacherCompletedArchivedRecoveryPreview(
  const periods=await lessonEnrollmentPeriods(db,teacherId,args.studentIds,args.workplaceId);
  for(const s of roster){
   if(s.archived_at===null){
-   if(!effectiveLessonWorkplaces(periods,s.id,pin.teacherDay).has(args.workplaceId))
+   if(!effectiveLessonWorkplaces(periods,s.id,pin.venueDay).has(args.workplaceId))
     issues.push({code:"STUDENT_NOT_ENROLLED",studentId:s.id});
   }else{
    if(start<Date.parse(s.archived_at))issues.push({code:"COMPLETED_RECOVERY_PRE_ARCHIVE_HISTORY",studentId:s.id});
@@ -111,24 +111,31 @@ export async function teacherCompletedArchivedRecoveryCommit(
  db:SupabaseClient,input:z.infer<typeof completedArchivedRecoveryCommitSchema>,
 ){
  const a=completedArchivedRecoveryCommitSchema.parse(input);
- const {data,error:dbError}=await db.rpc("ccp_teacher_completed_archived_recovery_commit",{
-  p_workplace_id:a.workplaceId,p_student_ids:a.studentIds,p_reactivations:a.reactivations,
-  p_title:a.title,p_starts_at:a.startsAt,p_duration_minutes:a.durationMinutes,
-  p_reviewed_teacher_day:a.calendar.teacherDay,p_reviewed_teacher_timezone:a.calendar.teacherTimezone,
-  p_reviewed_venue_day:a.calendar.venueDay,p_reviewed_venue_timezone:a.calendar.venueTimezone,
-  p_reviewed_local_start:a.localStart,p_reviewed_offset_minutes:a.offsetMinutes,
-  p_attendance:a.attendance,p_request_id:a.requestId,p_reason:a.reason,p_confirmed:true,
+ const {data,error:dbError}=await db.rpc("ccp_coaching_archived_student_recovery",{
+  p_workplace:a.workplaceId,p_student_ids:a.studentIds,p_reactivations:a.reactivations,
+  p_mode:"complete",p_title:a.title,p_starts_at:a.startsAt,
+  p_duration_resolution:"specified",p_duration:a.durationMinutes,p_location:null,
+  p_calendar_review:{...a.calendar,localStart:a.localStart,offsetMinutes:a.offsetMinutes},
+  p_attendance:a.attendance.map(row=>({...row,note:"",expectedUpdatedAt:null})),
+  p_observation_changes:{},p_request:a.requestId,p_reason:a.reason,p_confirmed:a.confirmed,
  });
  if(dbError){
   if(dbError.message==="COMPLETED_RECOVERY_PREVIEW_CHANGED")
    throw error(409,"PREVIEW_CHANGED","Recovery calendar, roster or learner revision changed. Review again.");
   if(dbError.message==="CAPACITY_EXCEEDED")throw error(409,"CAPACITY_EXCEEDED","The roster cannot fit available capacity.");
   if(dbError.code==="42501")throw error(404,"NOT_FOUND","An owned learner or verified workplace is unavailable.");
-  if(dbError.code==="23P01"||dbError.code==="23505")
+  if(dbError.code==="23P01"||dbError.code==="23505"||dbError.code==="23514")
    throw error(409,"CONFLICT","The lesson or confirmation conflicts with current records.");
   if(dbError.code==="22023"||dbError.code==="22P02"||dbError.code==="22007")
    throw error(400,"VALIDATION_ERROR","Invalid completed lesson review. Nothing was saved.");
   throw error(503,"DATABASE_ERROR","Completed recovery confirmation is unavailable.");
  }
- return data;
+ if(!data?.session?.id||data.session.status!=="completed"||
+   !Array.isArray(data.reactivatedStudentIds)||data.oneTransaction!==true)
+  throw error(503,"DATABASE_ERROR","Incomplete native recovery receipt");
+ return {sessionId:data.session.id,status:"completed",workplaceId:data.session.workplace_id,
+  teacherDay:data.calendarReview.teacherDay,venueDay:data.calendarReview.venueDay,
+  venueTimezone:data.calendarReview.venueTimezone,startsAt:data.session.starts_at,
+  plannedDurationMinutes:data.session.duration_minutes,instructorMinutes:data.session.actual_duration_minutes,
+  attendance:a.attendance,reactivatedStudentIds:data.reactivatedStudentIds,oneTransaction:true,replayed:data.replayed};
 }

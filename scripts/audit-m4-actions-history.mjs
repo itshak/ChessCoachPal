@@ -21,8 +21,15 @@ async function api(path, asBytes = false) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const response = await fetch(base + path, { headers, redirect: "follow" });
     if (response.status === 404 || response.status === 410) return null;
-    if ([429, 502, 503, 504].includes(response.status)) {
-      await sleep(400 * (attempt + 1));
+    const retryHeader=response.headers.get("retry-after");
+    const retrySeconds=retryHeader===null?NaN:Number(retryHeader);
+    const exhausted=response.headers.get("x-ratelimit-remaining")==="0";
+    const reset=Number(response.headers.get("x-ratelimit-reset"))*1000-Date.now();
+    const rateLimited=response.status===429||(response.status===403&&(retryHeader!==null||exhausted));
+    if(rateLimited||[502,503,504].includes(response.status)){
+      const delay=Number.isFinite(retrySeconds)?retrySeconds*1000:exhausted?Math.max(0,reset)+1000:1000*(attempt+1);
+      if(delay>90000||attempt===3)throw Error("GitHub API audit rate limit/retry budget exceeded for "+path+"; scan incomplete");
+      await sleep(Math.max(400,delay));
       continue;
     }
     if (!response.ok) throw new Error("GitHub API HTTP " + response.status + " for " + path);

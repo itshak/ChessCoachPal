@@ -2,6 +2,7 @@ import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {zonedTimeToUtc} from "@/lib/schedule";
+import {successorCommands} from "@/lib/server/coaching-successor-service";
 
 const uuid=z.string().uuid(),date=z.string().date(),instant=z.string().datetime({offset:true});
 const revision=z.string().regex(/^[1-9][0-9]{0,18}$/)
@@ -76,7 +77,7 @@ export async function previewProfessionalOccurrenceCancellation(db:SupabaseClien
   if(!matching)reject("CANONICAL_SLOT_REVISION_CONFLICT");
  }
  const day=new Date(input.originalOccurrenceOn+"T12:00:00Z").getUTCDay();
- if(!slot.active||slot.duration_minutes<15||slot.duration_minutes>480||
+ if(!slot.active||
     !/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(slot.start_time)||day!==slot.day_of_week||input.originalOccurrenceOn<slot.start_date||
     (slot.end_date&&input.originalOccurrenceOn>slot.end_date))reject("SLOT_CANCELLATION_NOT_A_RULE_DATE");
  const workplaceQuery=db.from("workplaces").select("timezone,archived_at").eq("teacher_id",teacherId);
@@ -96,29 +97,19 @@ export async function previewProfessionalOccurrenceCancellation(db:SupabaseClien
  try{startsAt=zonedTimeToUtc(input.originalOccurrenceOn,slot.start_time,zone,"reject").getTime();}
  catch{reject("SLOT_CANCELLATION_NOT_FUTURE");}
  if(startsAt<=Date.now())reject("SLOT_CANCELLATION_NOT_FUTURE");
- // Use physical IDs from the exact owned series, including older segments.
- // Keep each filter short and fail closed if the response hits its cap.
- const {data:segments,error:seriesError}=await db.from("lesson_slots").select("id")
-  .eq("teacher_id",teacherId).eq("series_id",slot.series_id).limit(1000);
- if(seriesError)reject(seriesError.message);
- if(!segments?.length||segments.length>=1000)reject("INCOMPLETE_SERIES");
- let cancellation:{id:string;action:string;session_id:string|null;revision:string}|null=null;
- for(let i=0;i<segments.length;i+=100){
-  const ids=segments.slice(i,i+100).map(s=>String(s.id));
-  const [lesson,exceptions]=await Promise.all([
-   db.from("teaching_sessions").select("id").eq("teacher_id",teacherId)
-    .in("slot_id",ids).eq("slot_occurrence_date",input.originalOccurrenceOn).limit(1),
-   db.from("slot_occurrence_exceptions").select("id,action,session_id,revision::text")
-    .eq("teacher_id",teacherId).in("slot_id",ids)
-    .eq("original_occurrence_on",input.originalOccurrenceOn).is("revoked_at",null).limit(2),
-  ]);
-  if(lesson.error||exceptions.error)reject("UNVERIFIED_ORIGINAL_DATE");
-  if(lesson.data?.length)reject("SLOT_OCCURRENCE_ALREADY_MATERIALIZED");
-  for(const candidate of exceptions.data??[]){
-   if(input.action==="cancel"||cancellation)reject("SLOT_OCCURRENCE_ALREADY_HAS_EXCEPTION");
-   cancellation=candidate;
-  }
- }
+ const [lesson,exceptions]=await Promise.all([
+  db.from("teaching_sessions").select("id").eq("teacher_id",teacherId)
+   .eq("source_series_id",slot.series_id).eq("slot_occurrence_date",input.originalOccurrenceOn).limit(1),
+  db.from("slot_occurrence_exceptions").select("id,action,session_id,revision::text")
+   .eq("teacher_id",teacherId).eq("series_id",slot.series_id)
+   .eq("original_occurrence_on",input.originalOccurrenceOn).is("revoked_at",null).limit(2),
+ ]);
+ if(lesson.error||exceptions.error)reject("UNVERIFIED_ORIGINAL_DATE");
+ if(lesson.data?.length)reject("SLOT_OCCURRENCE_ALREADY_MATERIALIZED");
+ const activeExceptions=exceptions.data??[];
+ if(activeExceptions.length>1||input.action==="cancel"&&activeExceptions.length)
+  reject("SLOT_OCCURRENCE_ALREADY_HAS_EXCEPTION");
+ const cancellation=activeExceptions[0];
  const facts={originalOccurrenceOn:input.originalOccurrenceOn,requiresExplicitApproval:true,writesPerformed:false};
  if(input.action==="cancel")return {...facts,action:"cancel" as const,slotId:slot.id,expectedUpdatedAt:slot.updated_at};
  if(!cancellation)reject("SLOT_CANCELLATION_NOT_FOUND");
@@ -131,22 +122,45 @@ export async function previewProfessionalOccurrenceCancellation(db:SupabaseClien
 export async function commitProfessionalOccurrenceCancellation(db:SupabaseClient,
  input:z.infer<typeof occurrenceCancellationCommitSchema>){
  if(input.action==="cancel"){
-  const {data,error}=await db.rpc("ccp_canonical_slot_cancel_unmaterialized",{
-   p_slot_id:input.slotId,p_original_occurrence_on:input.originalOccurrenceOn,
-   p_expected_updated_at:input.expectedUpdatedAt,p_idempotency_key:input.idempotencyKey,
-   p_reason:input.reason,p_confirmed:input.confirmed,
-  });
-  if(error)reject(error.message);
-  const result=cancelReceipt.safeParse(data);
+  // A segment ID remains an immutable anchor to its series. Replays use the
+  // original revision; do not preflight the current mutable state.
+  const {data:slot,error:readError}=await db.from("lesson_slots").select("series_id")
+   .eq("id",input.slotId).maybeSingle();
+  if(readError||!slot)reject("CANONICAL_SLOT_NOT_FOUND");
+  const cmd=successorCommands["series.changeOccurrence"];
+  const {data,error}=await db.rpc(cmd.rpc,cmd.encode({seriesId:slot.series_id,on:input.originalOccurrenceOn,
+   expectedUpdatedAt:input.expectedUpdatedAt,action:"cancel",newStart:null,location:null,
+   durationResolution:"inherit",durationMinutes:null,reason:input.reason,
+   idempotencyKey:input.idempotencyKey,confirmed:input.confirmed}));
+  if(error){
+   if(error.code==="23505")reject("SLOT_CANCELLATION_REPLAY_CONFLICT");
+   if(error.message==="STALE_SERIES_REVISION")reject("CANONICAL_SLOT_REVISION_CONFLICT");
+   if(error.message==="OCCURRENCE_ALREADY_HAS_RECORD")reject("SLOT_OCCURRENCE_ALREADY_HAS_EXCEPTION");
+   if(error.message==="NOT_A_SERIES_RULE_DATE")reject("SLOT_CANCELLATION_NOT_A_RULE_DATE");
+   if(error.message==="OCCURRENCE_NOT_FUTURE")reject("SLOT_CANCELLATION_NOT_FUTURE");
+   reject(error.message);
+  }
+  const result=cancelReceipt.safeParse({exceptionId:data?.exception?.id,slotId:data?.exception?.slot_id,
+   originalOccurrenceOn:data?.exception?.original_occurrence_on,slotRevision:input.expectedUpdatedAt,
+   idempotencyKey:input.idempotencyKey,replayed:data?.replayed});
   if(!result.success)reject("UNVERIFIED_CANCELLATION");
   return {...result.data,action:input.action};
  }
- const {data,error}=await db.rpc("ccp_canonical_slot_revoke_unmaterialized_cancellation",{
-  p_exception_id:input.exceptionId,p_expected_revision:input.expectedRevision,
-  p_idempotency_key:input.idempotencyKey,p_confirmed:input.confirmed,
+ // Keep bigint exact; the public RPC accepts its decimal string wire value.
+ const {data,error}=await db.rpc("ccp_coaching_revoke_cancelled_occurrence",{
+  p_exception:input.exceptionId,p_expected_revision:input.expectedRevision,
+  p_request:input.idempotencyKey,p_confirmed:input.confirmed,
  });
- if(error)reject(error.message);
- const result=restoreReceipt.safeParse(data);
+ if(error){
+  if(error.code==="42501")reject("SLOT_CANCELLATION_NOT_FOUND");
+  if(error.code==="23505")reject("SLOT_CANCELLATION_REVOCATION_REPLAY_CONFLICT");
+  if(error.message==="STALE_OR_NONCANCEL_EXCEPTION")reject("SLOT_CANCELLATION_REVISION_CONFLICT");
+  if(error.message==="OCCURRENCE_NOT_FUTURE")reject("SLOT_CANCELLATION_NOT_FUTURE");
+  reject(error.message);
+ }
+ const result=restoreReceipt.safeParse({exceptionId:data?.exception?.id,slotId:data?.exception?.slot_id,
+  originalOccurrenceOn:data?.exception?.original_occurrence_on,revokedAt:data?.exception?.revoked_at,
+  idempotencyKey:input.idempotencyKey,replayed:data?.replayed});
  if(!result.success)reject("UNVERIFIED_RESTORATION");
  return {...result.data,action:input.action};
 }

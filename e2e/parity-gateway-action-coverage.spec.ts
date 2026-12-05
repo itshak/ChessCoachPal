@@ -1,3 +1,4 @@
+import {reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool,type TestMcpReply} from "./helpers/delegated-mcp";
@@ -53,8 +54,7 @@ test("PARITY:PARITY-gateway-student-search-and-workplace-unenroll uses both real
   expect(joined.error).toBeUndefined();
  }
  const removedWeb=await page.request.post("/api/agent/v1",{
-  data:{action:"workplaces.unenroll",workplaceId:ctx.workplaceId,
-   studentId:a,confirmed:true},
+  data:{action:"workplaces.unenroll",...await reviewedWorkplaceEnd(call,ctx.workplaceId,a)},
  });
  expect(removedWeb.status(),await removedWeb.text()).toBe(200);
  const deletedWeb=(await removedWeb.json()).data;
@@ -64,9 +64,7 @@ test("PARITY:PARITY-gateway-student-search-and-workplace-unenroll uses both real
  });
  expect(afterWeb.error).toBeUndefined();
  expect(afterWeb.data.some((x:{student_id:string})=>x.student_id===a)).toBe(false);
- const removedMcp=await call("ccp_workplaces_unenroll",{
-  workplaceId:ctx.workplaceId,studentId:b,confirmed:true,
- });
+ const removedMcp=await call("ccp_workplaces_unenroll",await reviewedWorkplaceEnd(call,ctx.workplaceId,b));
  expect(removedMcp.error).toBeUndefined();
  // Both transports return the same response schema, but these two
  // independent removal operations intentionally target DIFFERENT pupils.
@@ -108,15 +106,21 @@ test("PARITY:PARITY-gateway-group-create-enroll has reverse-direction membership
  expect(siteGroups.status(),await siteGroups.text()).toBe(200);
  expect((await siteGroups.json()).data.some((x:{id:string})=>x.id===mcpGroup.data.entityId)).toBe(true);
 
+ for(const studentId of ctx.students){
+  expect((await call("ccp_workplaces_enroll",{workplaceId:ctx.workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+ }
+ const dated=await call("ccp_coaching_list_group_memberships",{groupId,on:null,includeHistory:true});
+ expect(dated.error).toBeUndefined();
+ const startsOn=dated.data.on;
  const siteEnroll=await page.request.post("/api/agent/v1",{data:{
-  action:"groups.enroll",groupId,studentId:ctx.students[0],
+  action:"groups.enroll",groupId,studentId:ctx.students[0],startsOn,endsOn:null,confirmed:true,idempotencyKey:randomUUID(),
  }});
  expect(siteEnroll.status(),await siteEnroll.text()).toBe(200);
  const modelMembers=await call("ccp_groups_members",{groupId});
  expect(modelMembers.error).toBeUndefined();
  expect(modelMembers.data.some((x:{student_id:string})=>x.student_id===ctx.students[0])).toBe(true);
  const modelEnroll=await call("ccp_groups_enroll",{
-  groupId,studentId:ctx.students[1],idempotencyKey:randomUUID(),
+  groupId,studentId:ctx.students[1],startsOn,endsOn:null,confirmed:true,idempotencyKey:randomUUID(),
  });
  expect(modelEnroll.error).toBeUndefined();
  const siteMembers=await page.request.post("/api/agent/v1",{
@@ -139,23 +143,25 @@ test("PARITY:PARITY-gateway-sessions-list matches one current frozen session on 
  const minute=parseInt(randomUUID().slice(0,8),16)%(365*8*24*60);
  const startsAt=new Date(Date.UTC(2058,0,1)+minute*60_000).toISOString();
  const session=await page.request.post("/api/agent/v1",{data:{
-  action:"sessions.create",workplaceId:ctx.workplaceId,studentId,
+  action:"sessions.create",groupId:null,adHocStudents:null,location:null,durationResolution:"specified",workplaceId:ctx.workplaceId,studentId,
   title:unique("Website lesson"),startsAt,
-  durationMinutes:45,lessonNote:"One current session",requestId:randomUUID(),
+  durationMinutes:45,lessonNote:"One current session",idempotencyKey:randomUUID(),confirmed:true,
  }});
  expect(session.status(),await session.text()).toBe(201);
- const id=(await session.json()).data.id as string;
+ const id=(await session.json()).data.session.id as string;
+ const siteDetails=await page.request.post("/api/agent/v1",{data:{action:"sessions.details",sessionId:id}});
+ expect(siteDetails.status(),await siteDetails.text()).toBe(200);
+ const modelDetails=await call("ccp_sessions_details",{sessionId:id});
+ expect(modelDetails.error).toBeUndefined();
+ expect((await siteDetails.json()).data).toEqual(modelDetails.data);
  const siteList=await page.request.post("/api/agent/v1",{data:{action:"sessions.list"}});
  expect(siteList.status(),await siteList.text()).toBe(200);
  const rows=(await siteList.json()).data as Array<{id:string;title:string;student_id:string}>;
  expect(rows.find(x=>x.id===id)?.student_id).toBe(studentId);
  const mcpList=await call("ccp_sessions_list",{});
  expect(mcpList.error).toBeUndefined();
- // Delegated MCP additionally returns the revision required for safe edits.
- // The historical website gateway projection omits that one capability.
- const comparable=(mcpList.data as Array<Record<string,unknown>>)
-  .map(({revision,...rest})=>rest);
- expect(comparable).toEqual(rows);
+ // Both transports now expose the exact same owner-scoped revision.
+ expect(mcpList.data).toEqual(rows);
  expect((mcpList.data as Array<{id:string;revision:string}>)
   .find(x=>x.id===id)?.revision).toBeTruthy();
 });

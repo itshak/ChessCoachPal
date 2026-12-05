@@ -3,7 +3,7 @@ import {unzipSync,strFromU8} from "fflate";
 import {historicalDatesInputSchema,historicalDatesCommitSchema,toHistoricalFlatRows}
  from "@/lib/server/teacher-historical-attendance-dates";
 import {csvTables,tableCsv,makeTeacherCsvZip} from "@/lib/server/teacher-csv-export";
-import type {StudioDataExport} from "@/lib/data-transfer";
+import {BACKUP_CONTRACT,type StudioDataExport} from "@/lib/data-transfer";
 
 const studentId="00000000-0000-4000-8000-000000000001";
 const workplaceId="00000000-0000-4000-8000-000000000002";
@@ -41,14 +41,14 @@ describe("generic attendance by-date MCP contract",()=>{
 });
 
 describe("all-data CSV privacy, schema and portability",()=>{
- const sample:StudioDataExport={exportedAt:"2026-11-17T09:00:00.000Z",
-  teacherId:studentId,teacher_profile:{display_name:"Coach"},tables:{
+ const sample:StudioDataExport={contract:BACKUP_CONTRACT,exported_at:"2026-11-17T09:00:00.000Z",
+  owner_id:studentId,teacher_profile:{display_name:"Coach"},tables:{
    portal_access_grants:[{id:"grant",contact_id:"person",token_digest:"SECRET-DIGEST"}],
    contacts:[{id:"person",display_name:"מורה",email:"x@y.tld"}],
    students:[{id:"student",name:"=HYPERLINK('http://evil')",notes:{level:"+SUM(1)"}}],
    workplaces:[],
    ccp_historical_attendance_evidence:[{attended_on:"2026-01-05",student_id:"student"}],
-   teacher_settings:{stripe_secret_key:null,ai_api_key:"PRIVATE_KEY",currency:"ILS"},
+   teacher_settings:[{stripe_secret_key:null,ai_api_key:"PRIVATE_KEY",currency:"ILS"}],
   }};
  it("makes one CSV per table and excludes credential columns while preserving pedagogical data",()=>{
   const tables=csvTables(sample);

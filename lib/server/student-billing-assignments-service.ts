@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import type {Database} from "@/lib/supabase/types";
+import type {Database} from "@/lib/supabase/successor-database.generated";
 import {teacherStudentProfile,StudentProfileError} from "./student-profile-service";
 
 /** Payer selection requires an explicit teacher-attested contract. Never infer

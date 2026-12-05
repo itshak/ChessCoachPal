@@ -5,7 +5,7 @@ import {formatLocalizedInstantDate} from "@/i18n/date-time";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
-import {useLessonDrafts,type LessonDecision as Decision} from "./LessonDraftProvider";
+import {useLessonDrafts,type LessonDecision as Decision,type InstructorServiceChoice} from "./LessonDraftProvider";
 import {useLocale,useTranslations} from "next-intl";
 import type { DailyCombinedCommitInput } from "@/lib/server/daily-lesson-combined";
 
@@ -58,6 +58,14 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
  const [roster,setRoster]=useState<Roster|null>(null);
  const [decisions,setDecisions]=useState<Record<string,Decision>>({});
  const [lessonNote,setLessonNote]=useState("");
+ const [instructorOutcome,setInstructorOutcome]=useState<InstructorServiceChoice>("keep");
+ const [instructorNote,setInstructorNote]=useState("");
+ const requestReview=useRef<{signature:string;key:string}|null>(null);
+ function requestKey(payload:unknown){
+  const signature=JSON.stringify(payload);
+  if(requestReview.current?.signature!==signature)requestReview.current={signature,key:crypto.randomUUID()};
+  return requestReview.current.key;
+ }
  const [confirmed,setConfirmed]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
@@ -76,9 +84,9 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
  // Never store a reviewed payload, replay key or confirmation.
  useEffect(()=>{
   if(!dirty||busy||!roster||roster.sessionId!==sessionId)return;
-  getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote,
+  getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote,instructor:{outcome:instructorOutcome,note:instructorNote},
    ...(pinned?{material:{enabled:withMaterial,query:materialQuery,choices:materialChoices,id:materialId,taught}}:{})});
- },[dirty,busy,roster,sessionId,decisions,lessonNote,pinned,withMaterial,materialQuery,materialChoices,materialId,taught,getDrafts]);
+ },[dirty,busy,roster,sessionId,decisions,lessonNote,instructorOutcome,instructorNote,pinned,withMaterial,materialQuery,materialChoices,materialId,taught,getDrafts]);
  const clearApproval=useCallback(()=>{setConfirmed(false);setReview(null);setCombinedKey(null);},[]);
 
  // A slow roster read must never replace the learner decisions for a newer
@@ -143,12 +151,12 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   const drafts=getDrafts(),draft=drafts.get(id);
   const valid=draft&&draft.revision===revisionOf(details,savedDecisions);
   if(valid){
-   setDecisions(draft.decisions);setLessonNote(draft.lessonNote);setDirty(true);setDraftNotice(t("draftRestored"));
+   setDecisions(draft.decisions);setLessonNote(draft.lessonNote);setInstructorOutcome(draft.instructor?.outcome??"keep");setInstructorNote(draft.instructor?.note??"");setDirty(true);setDraftNotice(t("draftRestored"));
    setWithMaterial(draft.material?.enabled??false);setMaterialQuery(draft.material?.query??"");
    setMaterialChoices(draft.material?.choices??null);setMaterialId(draft.material?.id??"");setTaught(draft.material?.taught??[]);
   }else{
    if(draft)drafts.delete(id);
-   setDecisions(savedDecisions);setLessonNote("");setDirty(false);setDraftNotice(draft?t("draftChanged"):"");
+   setDecisions(savedDecisions);setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setDirty(false);setDraftNotice(draft?t("draftChanged"):"");
    setWithMaterial(false);setMaterialQuery("");setMaterialChoices(null);setMaterialId("");setTaught([]);
   }
   setConfirmed(false);
@@ -168,10 +176,10 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
  function switchLesson(id:string){
   if(id===sessionId||busy)return;
   if(roster&&dirty&&roster.sessionId===sessionId){
-   getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote});
+   getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote,instructor:{outcome:instructorOutcome,note:instructorNote}});
   }
   rosterLoad.current++;setRoster(null);setDecisions({});setSessionId(id);
-  setLessonNote("");setDirty(false);setDraftNotice("");clearApproval();setNotice("");setError("");
+  setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setDirty(false);setDraftNotice("");clearApproval();setNotice("");setError("");
  }
 
  function change(studentId:string,patch:Partial<Decision>){
@@ -203,6 +211,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
    const result=await combinedRequest<CombinedReview>("preview",{
     sessionId:roster.sessionId,dailyWorkplaceId:pinned.workplaceId,expectedUpdatedAt:roster.updatedAt,
     materialId,taughtStudentIds:taught,attendance,...(lessonNote.trim()?{lessonNote}:{}),
+    instructorObservation:instructorOutcome==="keep"?{}:{instructorOutcome,instructorOutcomeNote:instructorOutcome==="unknown"?"":instructorNote},
    });
    setReview(result);setCombinedKey(crypto.randomUUID());
   }catch(e){
@@ -215,7 +224,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   setBusy(true);setError("");setNotice("");
   try{
    await combinedRequest("commit",{...review.proposed,requestId:combinedKey,confirmed:true});
-   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setTaught([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
+   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setTaught([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
   }catch(e){
    // Unknown connection/result keeps the identical reviewed payload and key
    // for replay. A typed refusal requires a separate review.
@@ -247,23 +256,24 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     }
    }
    if(complete){
-    await api("sessions.complete",{
-     sessionId:roster.sessionId,expectedUpdatedAt:roster.updatedAt,
-     idempotencyKey:crypto.randomUUID(),attendance,
-     ...(lessonNote.trim()?{lessonNote}:{}),confirmed:true,
-    },t("completionFailed"));
+    const payload={sessionId:roster.sessionId,expectedUpdatedAt:roster.updatedAt,attendance,
+     ...(lessonNote.trim()?{lessonNote}:{}),
+     ...(instructorOutcome==="keep"?{}:{observations:{instructorOutcome,instructorOutcomeNote:instructorOutcome==="unknown"?"":instructorNote}}),
+     confirmed:true};
+    await api("sessions.complete",{...payload,idempotencyKey:requestKey(payload)},t("completionFailed"));
+    requestReview.current=null;
     setSessions(old=>old.map(x=>x.id===roster.sessionId?{...x,status:"completed"}:x));
    }else{
     await api("attendance.bulkRecord",{
-     sessionId:roster.sessionId,idempotencyKey:crypto.randomUUID(),attendance,
+     sessionId:roster.sessionId,expectedUpdatedAt:roster.updatedAt,idempotencyKey:crypto.randomUUID(),attendance,confirmed:true,
     },t("attendanceFailed"));
    }
    setNotice(complete?t("committed"):t("attendanceSaved"));
    setConfirmed(false);
    getDrafts().delete(roster.sessionId);setDirty(false);setDraftNotice("");
-   if(complete)setLessonNote("");
+   if(complete){setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");}
    if(pinned&&complete)setRoster(null);
-   else {await refresh(roster.sessionId);if(!complete&&lessonNote.trim()){setLessonNote(lessonNote);setDirty(true);}}
+   else {await refresh(roster.sessionId);if(!complete&&(lessonNote.trim()||instructorOutcome!=="keep")){setLessonNote(lessonNote);setInstructorOutcome(instructorOutcome);setInstructorNote(instructorNote);setDirty(true);}}
   }catch(e){if(pinned){setRoster(null);setConfirmed(false);}
    setError(e instanceof ExactReviewError?e.message:toUserError(e, t("attendanceFailed")));}
   finally{setBusy(false);}
@@ -325,6 +335,18 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     <ArkTextarea className={select} maxLength={10000} rows={4} disabled={Boolean(pinned)&&busy} value={lessonNote}
      onChange={e=>{setLessonNote(e.target.value);setDirty(true);clearApproval();}}/>
    </label>
+   {<fieldset className="rounded-lg border border-border p-3 space-y-2" disabled={busy}>
+    <legend className="font-medium">{t("instructorService")}</legend>
+    <p className="text-sm text-muted">{t("instructorServiceHelp")}</p>
+    <label className="block">{t("instructorService")}
+     <ArkSelect className={select} value={instructorOutcome} onChange={e=>{setInstructorOutcome(e.target.value as InstructorServiceChoice);setDirty(true);clearApproval();}}>
+      {(["keep","unknown","worked","available","not_performed"] as const).map(outcome=><option key={outcome} value={outcome}>{t(`instructor_${outcome}` as const)}</option>)}
+     </ArkSelect>
+    </label>
+    {instructorOutcome!=="keep"&&instructorOutcome!=="unknown"&&<label className="block">{t("instructorEvidence")}
+     <ArkTextarea className={select} rows={2} maxLength={1000} value={instructorNote} onChange={e=>{setInstructorNote(e.target.value);setDirty(true);clearApproval();}}/>
+    </label>}
+   </fieldset>}
    {pinned&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
     <legend className="font-medium">{t("combinedHeading")}</legend>
     <label className="flex gap-2 items-center">
@@ -332,6 +354,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
      {t("combinedUseMaterial")}
     </label>
     {withMaterial&&<>
+     <p className="text-sm text-muted">{t("combinedContentAttestation")}</p>
      <label className="block">{t("combinedSearchLabel")}
       <ArkInput className={select} maxLength={120} value={materialQuery}
        onChange={e=>{setDirty(true);setMaterialQuery(e.target.value);}}
@@ -363,7 +386,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
      </ArkButton>
      {review&&<div role="status" className="rounded border border-border p-3">
       <p>{t("combinedReviewReady",{date:review.proposed.occurredOn,count:review.proposed.taughtStudentIds.length})}
-       {" "}<bdi dir="auto">{review.material.title}</bdi></p>
+       {" "}<bdi dir="auto">{review.material.title}</bdi> · {t("combinedContentRevision",{revision:review.proposed.contentRevision})}</p>
      </div>}
     </>}
    </fieldset>}

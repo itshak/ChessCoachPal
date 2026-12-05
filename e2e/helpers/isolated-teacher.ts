@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
+import {eraseNativeSeriesFixture} from "./native-series";
 
 /** Give a scheduling test its own disposable calendar instead of the shared seed calendar. */
 export const isolatedTeacherTest=test.extend<{isolatedTeacher:{email:string;password:string}}>({
@@ -21,7 +22,11 @@ export const isolatedTeacherTest=test.extend<{isolatedTeacher:{email:string;pass
       expect(profile.error).toBeNull();
       await run({email,password});
     }finally{
-      expect((await db.auth.admin.deleteUser(id)).error).toBeNull();
+      if(process.env.CCP_SUCCESSOR_BROWSER_TEST==="1"){
+        const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+        expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+        await eraseNativeSeriesFixture(db,url,id,email,password);
+      }else expect((await db.auth.admin.deleteUser(id)).error).toBeNull();
     }
   },
 });

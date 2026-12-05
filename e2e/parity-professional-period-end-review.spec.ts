@@ -2,69 +2,53 @@ import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {financeClient} from "./helpers/native-finance";
+import {reviewedKey} from "./helpers/native-invoice";
 
 test("PARITY:PARITY-professional-period-end-review finds fixed unposted amounts without approving them",async({page,request,isolatedTeacher})=>{
- const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
- const confirm=()=>({idempotencyKey:randomUUID(),confirmed:true as const});
- const run=async(name:string,args:Record<string,unknown>)=>{
-  const result=await call(name,args);
-  expect(result.error,name).toBeUndefined();
-  return result.data;
- };
- const makeVenue=async(name:string)=>String((await run("ccp_workplaces_create",{
-  name:name+" "+randomUUID(),timezone:"Asia/Jerusalem",currency:"ILS",locale:"en",policy:{},idempotencyKey:randomUUID(),
- })).entityId);
- const workplaceId=await makeVenue("Synthetic fixed approval"),otherVenue=await makeVenue("Irrelevant venue");
- const payer=async(name:string)=>String((await run("ccp_billing_accounts_create",{
-  displayName:name+" "+randomUUID(),accountKind:"organization",...confirm(),
- })).id);
- const billingAccountId=await payer("Synthetic payer"),otherPayer=await payer("Irrelevant payer");
- const monthStart="2048-02-01",monthEnd="2048-02-29";
- const makeTerm=(venue:string,account:string,effectiveFrom=monthStart,effectiveTo=monthEnd)=>run(
-  "ccp_compensation_agreements_create",{workplaceId:venue,billingAccountId:account,model:"fixed_period",
-   rateCents:60000,currency:"ILS",effectiveFrom,effectiveTo,agreementRole:"coach_earning",...confirm()});
- const term=await makeTerm(workplaceId,billingAccountId);
- await makeTerm(workplaceId,billingAccountId,"2048-03-02","2048-03-31");
- await makeTerm(otherVenue,otherPayer);
- const tool="ccp_finance_period_end_review", scope={workplaceId,monthStart,currency:"ILS"};
- const path=(args:Record<string,string>)=>"/api/finance-ledger/period-end-review?"+new URLSearchParams(args);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),f=financeClient(page,call);
+ const workplaceId=await f.venue("ILS"),otherVenue=await f.venue("ILS"),billingAccountId=await f.payer(),otherPayer=await f.payer();
+ const periodStart="2048-02-01",periodEnd="2048-02-29";
+ const terms=(venue:string,account:string,from=periodStart,to=periodEnd)=>f.coachTerms(venue,account,from,[f.component("fixed_period",60000,{periodCadence:"calendar_month"})],{currency:"ILS",to});
+ const term=await f.save(terms(workplaceId,billingAccountId));
+ await f.save(terms(workplaceId,billingAccountId,"2048-03-02","2048-03-31"));
+ await f.save(terms(otherVenue,otherPayer));
+ const tool="ccp_coaching_review_periods",scope={workplaceId,periodStart,periodEnd,currency:"ILS",billingAccountId:null,offset:0,limit:30};
  expect((await call.listTools()).some(entry=>entry.name===tool)).toBe(true);
- const before=await run("ccp_finance_ledger_list",{});
- const http=await page.request.get(path(scope));
- expect(http.status(),await http.text()).toBe(200);
- expect(http.headers()["cache-control"]).toBe("no-store");
- const result=await run(tool,scope);
- expect(result).toEqual(await http.json());
- expect(result).toEqual({...scope,monthEnd,billingAccountId:null,reviewBasis:"fixed_period_only",
-  approvalRequired:true,snapshot:"advisory",items:[{agreementId:term.id,billingAccountId,
-   revision:term.revision,proposedCents:60000,reviewStatus:"review_required"}]});
- expect((await run(tool,{...scope,billingAccountId:otherPayer})).items).toEqual([]);
- expect((await run(tool,{...scope,currency:"USD"})).items).toEqual([]);
- expect((await run(tool,{...scope,monthStart:"2048-03-01"})).items).toEqual([]);
- expect((await call(tool,{...scope,workplaceId:randomUUID()})).error?.code).toBe("PERIOD_END_REVIEW_SCOPE_NOT_OWNED");
- expect((await call(tool,{...scope,billingAccountId:randomUUID()})).error?.code).toBe("PERIOD_END_REVIEW_SCOPE_NOT_OWNED");
- expect((await request.get(path(scope))).status()).toBe(401);
- expect((await page.request.get(path(scope)+"&currency=USD")).status()).toBe(400);
-
+ const before=await f.ledger();
+ const read=(filters:Record<string,unknown>)=>f.paired("period.review",tool,filters);
+ const result=await read(scope);
+ expect(result).toMatchObject({...scope,total:1,items:[{versionId:term.version.id,agreementId:term.agreement.id,billingAccountId,revision:1,amountMinor:60000,status:"review_required",blockedReason:null}]});
+ expect(result.items[0].previewHash).toMatch(/^[a-f0-9]{64}$/);
+ expect((await read({...scope,billingAccountId:otherPayer})).items).toEqual([]);
+ expect((await read({...scope,currency:"USD"})).items).toEqual([]);
+ expect((await read({...scope,periodStart:"2048-03-01",periodEnd:"2048-03-31"})).items).toEqual([]);
+ expect((await call(tool,{...scope,workplaceId:randomUUID()})).error?.code).toBe("42501");
+ expect((await call(tool,{...scope,billingAccountId:randomUUID()})).error?.code).toBe("42501");
+ expect((await request.post("/api/coaching/period.review",{headers:f.headers,data:scope})).status()).toBe(401);
  await page.setViewportSize({width:320,height:780});
  await page.goto("/billing#ledger");
- await page.getByRole("button",{name:"Review month-end settlement"}).click();
- const panel=page.getByRole("region",{name:"Month-end settlement"});
- await panel.getByLabel("Workplace").selectOption(workplaceId);
- await panel.getByLabel("Obligation month").fill("2048-02");
- await panel.getByLabel("Currency").fill("ILS");
- await panel.getByRole("button",{name:"Review unposted fixed compensation"}).focus();
- await page.keyboard.press("Enter");
- const review=panel.getByRole("region",{name:"Fixed compensation to review"});
- await expect(review.getByText(/ILS\s+600\.00/)).toBeVisible();
- await review.getByRole("button",{name:"Open approval for agreement "+term.id.slice(0,8)}).focus();
- await page.keyboard.press("Enter");
- const approval=page.locator("select").filter({has:page.locator('option[value="'+term.id+'"]')}).last();
- await expect(approval).toHaveValue(term.id);
- await expect(approval).toBeFocused();
- expect(await run("ccp_finance_ledger_list",{})).toEqual(before);
-
- await run("ccp_finance_obligation_approve",{agreementId:term.id,expectedRevision:term.revision,
-  expectedAmountCents:60000,sessionId:null,studentId:null,periodStart:monthStart,periodEnd:monthEnd,...confirm()});
- expect((await run(tool,scope)).items).toEqual([]);
+ const panel=page.getByRole("region",{name:"Native finance ledger"});
+ await panel.getByLabel("Action",{exact:true}).selectOption("periodReview");
+ await panel.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
+ await panel.getByLabel("Period start",{exact:true}).fill(periodStart);
+ await panel.getByLabel("Period end",{exact:true}).fill(periodEnd);
+ await panel.getByRole("button",{name:"Find unposted period compensation",exact:true}).press("Enter");
+ const review=panel.getByRole("region",{name:"Find unposted period compensation"});
+ await expect(review.getByText(/600\.00/)).toBeVisible();
+ await review.getByRole("button",{name:"Calculate and review",exact:true}).press("Enter");
+ const select=panel.getByLabel("Exact agreement version");
+ await expect(select).toHaveValue(term.version.id);
+ await panel.getByRole("button",{name:"Calculate and review",exact:true}).press("Enter");
+ await expect(panel.getByRole("region",{name:"Exact reviewed calculation"})).toContainText("600.00");
+ expect(await f.ledger()).toEqual(before);
+ const input={versionId:term.version.id,studentId:null,groupId:null,periodStart,periodEnd};
+ const preview=await f.paired("period.preview","ccp_coaching_preview_period",input);
+ expect(preview.previewHash).toBe(result.items[0].previewHash);
+ const approval={...input,expectedHash:preview.previewHash,...reviewedKey()};
+ const posted=await f.run("ccp_coaching_post_period",approval);
+ expect(await f.web("period.post",approval)).toEqual({...posted,replayed:true});
+ expect(posted.obligation).toMatchObject({kind:"period_compensation",amount_cents:60000});
+ expect((await read(scope)).items).toEqual([]);
+ expect((await f.ledger()).receivedPayments).toEqual([]);
 });

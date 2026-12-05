@@ -1,694 +1,283 @@
-import {insertTestBillingAccount,prepareSendableInvoice} from "./helpers/canonical-payer";
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect,test,type Page} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
+import {nativeInvoiceFixture,invoiceTestOrigin,reviewedKey} from "./helpers/native-invoice";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {SEED_TEACHER} from "./helpers/auth";
+import {mailpitMessagesTo} from "./helpers/mailpit";
 
-type InvoiceApiRow = {
- id: string; status: string; subtotal_cents: number; updated_at: string;
- sent_at: string | null; stripe_checkout_session_id: string | null;
- stripe_checkout_url: string | null;
- invoice_items: { description: string; amount_cents: number }[];
- payments: { id: string; amount_cents: number }[];
-};
-async function invoice(status:"sent"|"draft",subtotal=12500){
- const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
- const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
- });
- const auth=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
- });
- const login=await auth.auth.signInWithPassword(SEED_TEACHER);
- expect(login.error).toBeNull();
- const teacherId=login.data.user!.id;
- const suffix=randomUUID().slice(0,9);
- const portalToken=randomUUID();
- const guardian=await insertTestBillingAccount(admin,{teacherId:teacherId,displayName:"Billing family "+suffix,email:"billing-"+suffix+"@example.com"});
- expect(guardian.error).toBeNull();
- const made=await admin.from("invoices").insert({
-   teacher_id:teacherId,billing_account_id:guardian.data!.id,status,
-   period_start:"2027-03-01",period_end:"2027-03-31",
-   currency:"USD",subtotal_cents:subtotal,
-    ...(status==="sent"?{sent_at:new Date().toISOString()}:{}),
- }).select("id").single();
- expect(made.error).toBeNull();
- return {id:made.data!.id as string,guardianId:guardian.data!.id as string,
-  contactId:guardian.data!.contactId!,teacherId,portalToken,admin};
+const headers={origin:invoiceTestOrigin};
+type Caller=Awaited<ReturnType<typeof delegatedTool>>;
+type Fixture=Awaited<ReturnType<typeof nativeInvoiceFixture>>;
+const path=(id:string)=>"/api/billing/invoices/"+id;
+async function detail(page:Page,id:string){
+ const r=await page.request.get(path(id));expect(r.status(),await r.text()).toBe(200);return r.json();
 }
-/** Any household-wide pre-v1 link is invalid after the single final cutover.
- * A delivered invoice does not reinstate broad guest access. Scoped portal
- * grants are covered separately by the authorized-grant E2E suite.
- */
-async function expectLegacyPortalDenied(page:import("@playwright/test").Page,
- token:string, invoiceId:string){
- const response=await page.goto("/portal/"+token);
- expect(response?.status()).toBeLessThan(500);
- const body=await page.locator("body").innerText();
- expect(body).not.toContain(invoiceId);
- expect(body).not.toContain("Billing family");
- expect(body).not.toContain("2027-03-01");
- expect(body).not.toContain("Paid chess lesson");
+async function approval(call:Caller,id:string){
+ const r=await call("ccp_billing_invoice_send_preview",{invoiceId:id,includeRecipients:true,confirmed:true});
+ expect(r.error).toBeUndefined();
+ return {approvalDigest:r.data.approvalDigest,confirmedEmail:true,...reviewedKey()};
 }
-
-async function siteInvoice(page:import("@playwright/test").Page,id:string){
- const r=await page.request.get("/api/billing/invoices/"+id);
- expect(r.status(),await r.text()).toBe(200);
- return await r.json() as InvoiceApiRow;
+async function fixture(page:Page,call:Caller,amount:number,sent=false,source:"period"|"package"="period"){
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!,options={auth:{persistSession:false,autoRefreshToken:false}};
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options),db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
+ expect((await db.auth.signInWithPassword(SEED_TEACHER)).error).toBeNull();
+ const email="billing-"+randomUUID()+"@example.invalid";
+ const f=await nativeInvoiceFixture(admin,db,{amounts:[amount],source,email});
+ if(sent){const r=await page.request.post(path(f.id)+"/send",{headers,data:await approval(call,f.id)});expect(r.status(),await r.text()).toBe(200);}
+ return {...f,email,portalToken:randomUUID()};
 }
-
+async function payment(page:Page,id:string,amountMinor:number){
+ const before=await detail(page,id);
+ return {expectedHash:before.previewHash,amountMinor,receivedAt:new Date().toISOString(),method:"cash",methodLabel:null,reference:null,
+  note:"Synthetic received cash",allocations:[{lineId:before.items[0].lineId,amountMinor}],...reviewedKey()};
+}
+type Payment=Awaited<ReturnType<typeof payment>>;
+async function webPay(page:Page,id:string,data:Payment){
+ const r=await page.request.post(path(id)+"/mark-paid",{headers,data});expect(r.status(),await r.text()).toBe(200);return r.json();
+}
+async function mcpPay(call:Caller,id:string,data:Payment){
+ const r=await call("ccp_billing_manual_payment_record",{invoiceId:id,...data});expect(r.error).toBeUndefined();return r.data;
+}
+function correction(p:{allocations:{allocation:{id:string}}[]},amountMinor:number){
+ return {allocationId:p.allocations[0].allocation.id,amountMinor,reason:"Reviewed correction of allocation",...reviewedKey()};
+}
+type Correction=ReturnType<typeof correction>;
+async function webUndo(page:Page,id:string,paymentId:string,data:Correction){
+ const r=await page.request.delete(path(id)+"/payments/"+paymentId,{headers,data});expect(r.status(),await r.text()).toBe(200);return r.json();
+}
+async function mcpUndo(call:Caller,id:string,paymentId:string,data:Correction){
+ const r=await call("ccp_billing_manual_payment_delete",{invoiceId:id,paymentId,...data});expect(r.error).toBeUndefined();return r.data;
+}
+async function cashRows(f:Fixture){
+ const r=await f.admin.from("received_payments").select("id,amount_cents").eq("teacher_id",f.teacherId).eq("billing_account_id",f.scope.billingAccountId);
+ expect(r.error).toBeNull();return r.data!;
+}
+async function checkout(page:Page,f:Fixture){
+ const before=await detail(page,f.id),session="cs_test_"+randomUUID().replaceAll("-",""),account="acct_synthetic_"+randomUUID().replaceAll("-","");
+ // Synthetic verified-provider boundary; no real provider call.
+ const r=await f.admin.rpc("ccp_coaching_claim_verified_checkout",{p_teacher:f.teacherId,p_invoice:f.id,p_expected_revision:before.revision,
+  p_expected_amount:before.balance.outstanding,p_provider_account:account,p_checkout_session:session,p_checkout_url:"https://checkout.stripe.com/c/pay/"+session,p_previous_checkout:null});
+ expect(r.error).toBeNull();return {id:r.data.checkout.id,session,account};
+}
+async function checkOpen(f:Fixture,c:Awaited<ReturnType<typeof checkout>>){
+ const r=await f.admin.from("invoice_checkout_attempts").select("state,checkout_session_id").eq("teacher_id",f.teacherId).eq("id",c.id).single();
+ expect(r.error).toBeNull();expect(r.data).toMatchObject({state:"open",checkout_session_id:c.session});
+}
+async function edit(page:Page,f:Fixture,obligationIds=f.obligationIds){
+ return {...f.scope,obligationIds,sources:[],notes:"Reviewed revision",expectedHash:(await detail(page,f.id)).previewHash,...reviewedKey()};
+}
+async function voidReview(page:Page,id:string){return {expectedRevision:(await detail(page,id)).revision,...reviewedKey()};}
+async function denyLegacyPortal(page:Page,f:Fixture&{portalToken:string}){
+ const r=await page.goto("/portal/"+f.portalToken);expect(r?.status()).toBeLessThan(500);
+ expect(await page.locator("body").innerText()).not.toContain(f.id);
+}
 test("PARITY:PARITY-billing-invoice-read-list mirrors owned totals and masks family credentials",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("sent",16500);
- const website=await siteInvoice(page,seeded.id);
- expect(website.id).toBe(seeded.id);
- expect(website.subtotal_cents).toBe(16500);
- const detail=await call("ccp_billing_invoice_detail",{invoiceId:seeded.id});
- expect(detail.error).toBeUndefined();
- expect(detail.data.id).toBe(website.id);
- expect(detail.data.subtotal_cents).toBe(website.subtotal_cents);
- expect(JSON.stringify(detail.data)).not.toMatch(/token_digest|portal_token/i);
- expect(detail.data.billingAccount).toBeTruthy();
- expect(detail.data.billingAccount.contactId).toBeUndefined();
+ const call=await delegatedTool(page,request),f=await fixture(page,call,16500,true);
+ expect(await detail(page,f.id)).toMatchObject({invoiceId:f.id,status:"sent",previewTotalMinor:16500});
+ const r=await call("ccp_billing_invoice_detail",{invoiceId:f.id});
+ expect(r.error).toBeUndefined();expect(r.data).toMatchObject({invoiceId:f.id,status:"sent",previewTotalMinor:16500});
+ expect(r.data.billingAccount.contactId).toBeUndefined();expect(JSON.stringify(r.data)).not.toMatch(/token_digest|portal_token|checkout_url/i);
  const list=await call("ccp_billing_invoices_list",{status:"sent",limit:100,offset:0});
- expect(list.error).toBeUndefined();
- expect(list.data.invoices.some((x:{id:string;subtotal_cents:number})=>
-   x.id===seeded.id&&x.subtotal_cents===16500)).toBe(true);
+ expect(list.error).toBeUndefined();expect(list.data.invoices).toEqual(expect.arrayContaining([expect.objectContaining({id:f.id,previewTotalMinor:16500})]));
 });
 
 test("PARITY:PARITY-billing-manual-payment record reverse and replay match website ledger",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("sent",12000);
- const idempotencyKey=randomUUID();
- const first=await call("ccp_billing_manual_payment_record",{
-   invoiceId:seeded.id,amountCents:3000,note:"Cash collected",
-   idempotencyKey,confirmed:true,
- });
- expect(first.error).toBeUndefined();
- expect(first.data.amountCents).toBe(3000);
- const replay=await call("ccp_billing_manual_payment_record",{
-   invoiceId:seeded.id,amountCents:3000,note:"Cash collected",
-   idempotencyKey,confirmed:true,
- });
- expect(replay.error).toBeUndefined();
- expect(replay.data.replayed).toBe(true);
- let browser=await siteInvoice(page,seeded.id);
- expect(browser.payments.some((x:{id:string;amount_cents:number})=>
-   x.id===first.data.paymentId&&x.amount_cents===3000)).toBe(true);
- const viaBrowser=await page.request.post("/api/billing/invoices/"+seeded.id+"/mark-paid",{
-   data:{amountCents:2500,note:"Second check"},
- });
- expect(viaBrowser.status(),await viaBrowser.text()).toBe(200);
- const detail=await call("ccp_billing_invoice_detail",{invoiceId:seeded.id});
- expect(detail.error).toBeUndefined();
- expect(detail.data.payments.some((x:{amount_cents:number})=>x.amount_cents===2500))
-   .toBe(true);
- const reversed=await call("ccp_billing_manual_payment_delete",{
-   invoiceId:seeded.id,paymentId:first.data.paymentId,confirmed:true,
- });
- expect(reversed.error).toBeUndefined();
- browser=await siteInvoice(page,seeded.id);
- expect(browser.payments.some((x:{id:string})=>x.id===first.data.paymentId)).toBe(false);
- expect(browser.payments.some((x:{amount_cents:number})=>x.amount_cents===2500))
-   .toBe(true);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,12000,true);
+ const data=await payment(page,f.id,3000);
+ const recorded=await call("ccp_billing_manual_payment_record",{invoiceId:f.id,...data});
+ expect(recorded.error).toBeUndefined();
+ const first=recorded.data;
+ const replay=await page.request.post(path(f.id)+"/mark-paid",{headers,data});
+ expect(replay.status(),await replay.text()).toBe(200);
+ expect(await replay.json()).toEqual({...first,replayed:true});
+ await webPay(page,f.id,await payment(page,f.id,2500));
+ expect((await detail(page,f.id)).balance).toMatchObject({net_allocated:5500,outstanding:6500});
+ const undo=correction(first,3000),r=await mcpUndo(call,f.id,first.payment.id,undo);
+ expect(await webUndo(page,f.id,first.payment.id,undo)).toEqual({...r,replayed:true});
+ expect((await detail(page,f.id)).balance).toMatchObject({net_allocated:2500,outstanding:9500});
+ expect((await cashRows(f)).map(x=>x.amount_cents).sort()).toEqual([2500,3000]);
 });
 
 test("PARITY:PARITY-billing-void-delete refuses silent paid erasure and preserves invoice status",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const draft=await invoice("draft",7500);
- const initial=await siteInvoice(page,draft.id);
- expect(initial.status).toBe("draft");
- const voided=await call("ccp_billing_invoice_void",{
-   invoiceId:draft.id,confirmed:true,
- });
- expect(voided.error).toBeUndefined();
- const website=await siteInvoice(page,draft.id);
- expect(website.status).toBe("void");
- const websiteDelete=await page.request.delete("/api/billing/invoices/"+draft.id);
- expect(websiteDelete.status(),await websiteDelete.text()).toBe(200);
- const gone=await call("ccp_billing_invoice_detail",{invoiceId:draft.id});
- expect(gone.error?.code).toBe("NOT_FOUND");
- const another=await invoice("draft",8300);
- const deleted=await call("ccp_billing_invoice_delete",{
-   invoiceId:another.id,confirmed:true,
- });
- expect(deleted.error).toBeUndefined();
- const missing=await page.request.get("/api/billing/invoices/"+another.id);
- expect(missing.status()).toBe(404);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,7500);
+ expect((await page.request.delete(path(f.id),{headers})).status()).toBe(409);
+ expect((await call("ccp_billing_invoice_delete",{invoiceId:f.id,confirmed:true})).error?.code).toBe("DOCUMENT_HISTORY_IMMUTABLE");
+ const review=await voidReview(page,f.id);
+ expect((await call("ccp_billing_invoice_void",{invoiceId:f.id,...review})).error).toBeUndefined();
+ expect((await detail(page,f.id)).status).toBe("void");expect((await page.request.delete(path(f.id),{headers})).status()).toBe(409);
+ const r=await call("ccp_coaching_create_invoice_document",{...f.scope,obligationIds:f.obligationIds,notes:"Replacement document",...reviewedKey()});
+ expect(r.error).toBeUndefined();expect(r.data.balance.net_due).toBe(7500);
 });
 
 test("PARITY:PARITY-billing-manual-payment-open-checkout-fails-closed in browser and MCP",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const policy=await page.request.get("/api/settings/policy");
- expect(policy.status()).toBe(200);
- const currentPolicy=await policy.json();
- test.skip(currentPolicy.payment_provider==="stripe",
-   "Synthetic fail-closed test requires the local manual studio without real Stripe credentials");
- const seeded=await invoice("sent",6000);
- const sessionId="cs_test_"+randomUUID().replaceAll("-","");
- const saved=await seeded.admin.from("invoices").update({
-   stripe_checkout_session_id:sessionId,
-   stripe_checkout_url:"https://checkout.stripe.com/c/pay/"+sessionId,
- }).eq("id",seeded.id);
- expect(saved.error).toBeNull();
- const web=await page.request.post("/api/billing/invoices/"+seeded.id+"/mark-paid",{
-   data:{amountCents:2000,note:"Never record while Stripe link cannot be retired"},
- });
- expect(web.status(),await web.text()).toBe(409);
- expect((await web.json()).error).toContain("Reconnect Stripe");
- const mcp=await call("ccp_billing_manual_payment_record",{
-   invoiceId:seeded.id,amountCents:2000,note:"Never record while Stripe link cannot be retired",
-   idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(mcp.error?.code).toBe("CHECKOUT_RECONCILIATION_REQUIRED");
- const details=await siteInvoice(page,seeded.id);
- expect(details.status).toBe("sent");
- expect(details.payments).toHaveLength(0);
- const {data:unchanged,error}=await seeded.admin.from("invoices")
-   .select("stripe_checkout_session_id").eq("id",seeded.id).single();
- expect(error).toBeNull();
- expect(unchanged?.stripe_checkout_session_id).toBe(sessionId);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,6000),c=await checkout(page,f);
+ const data=await payment(page,f.id,2000);
+ expect((await page.request.post(path(f.id)+"/mark-paid",{headers,data})).status()).toBe(409);
+ expect((await call("ccp_billing_manual_payment_record",{invoiceId:f.id,...data})).error?.code).toBe("CONFLICT");
+ expect(await cashRows(f)).toHaveLength(0);expect((await detail(page,f.id)).balance.outstanding).toBe(6000);await checkOpen(f,c);
 });
-
 
 test("PARITY:PARITY-billing-atomic-manual-payment-settlement serializes browser and MCP retries",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("sent",10000);
- const key=randomUUID();
- const url="/api/billing/invoices/"+seeded.id+"/mark-paid";
- const payload={amountCents:3000,note:"Cash exactly once",idempotencyKey:key};
- const [browser,agent]=await Promise.all([
-   page.request.post(url,{data:payload}),
-   call("ccp_billing_manual_payment_record",{
-     invoiceId:seeded.id,...payload,confirmed:true,
-   }),
- ]);
- expect(browser.status(),await browser.text()).toBe(200);
- expect(agent.error).toBeUndefined();
- const browserResult=await browser.json();
- expect(browserResult.paymentId).toBe(agent.data.paymentId);
- expect([browserResult.replayed,agent.data.replayed].filter(Boolean)).toHaveLength(1);
- const after=await siteInvoice(page,seeded.id);
- expect(after.status).toBe("sent");
- expect(after.payments.filter((p:{id:string})=>p.id===browserResult.paymentId)).toHaveLength(1);
- expect(after.payments.reduce((sum:number,p:{amount_cents:number})=>
-   sum+p.amount_cents,0)).toBe(3000);
-
- const settled=await page.request.post(url,{data:{
-   amountCents:7000,note:"Remaining cash balance",idempotencyKey:randomUUID(),
- }});
- expect(settled.status(),await settled.text()).toBe(200);
- expect((await settled.json()).paid).toBe(true);
- const paid=await call("ccp_billing_invoice_detail",{invoiceId:seeded.id});
- expect(paid.error).toBeUndefined();
- expect(paid.data.status).toBe("paid");
- expect(paid.data.payments.reduce((sum:number,p:{amount_cents:number})=>
-   sum+p.amount_cents,0)).toBe(10000);
-
- const delayedRetry=await call("ccp_billing_manual_payment_record",{
-   invoiceId:seeded.id,...payload,confirmed:true,
- });
- expect(delayedRetry.error).toBeUndefined();
- expect(delayedRetry.data.replayed).toBe(true);
- expect(delayedRetry.data.paymentId).toBe(browserResult.paymentId);
- const conflict=await page.request.post(url,{data:{
-   amountCents:3001,note:"Cash exactly once",idempotencyKey:key,
- }});
- expect(conflict.status(),await conflict.text()).toBe(409);
- const last=await siteInvoice(page,seeded.id);
- expect(last.payments).toHaveLength(2);
- expect(last.status).toBe("paid");
+ const call=await delegatedTool(page,request),f=await fixture(page,call,10000,true),data=await payment(page,f.id,3000);
+ const [w,m]=await Promise.all([webPay(page,f.id,data),mcpPay(call,f.id,data)]);
+ expect(w.payment.id).toBe(m.payment.id);expect([w.replayed,m.replayed].filter(Boolean)).toHaveLength(1);
+ expect(await cashRows(f)).toHaveLength(1);await webPay(page,f.id,await payment(page,f.id,7000));
+ expect(await detail(page,f.id)).toMatchObject({status:"sent",balance:{settled:true,outstanding:0,net_allocated:10000}});
+ expect((await mcpPay(call,f.id,data)).replayed).toBe(true);
+ expect((await page.request.post(path(f.id)+"/mark-paid",{headers,data:{...data,note:"Changed same-key request"}})).status()).toBe(409);
+ expect(await cashRows(f)).toHaveLength(2);
 });
-
 
 test("PARITY:PARITY-billing-atomic-payment-correction reopens settled invoice from MCP and website",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("sent",5000);
- const paid=await call("ccp_billing_manual_payment_record",{
-   invoiceId:seeded.id,amountCents:5000,note:"Mistaken paid entry",
-   idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(paid.error).toBeUndefined();
- expect(paid.data.paid).toBe(true);
- expect((await siteInvoice(page,seeded.id)).status).toBe("paid");
- const corrected=await page.request.delete(
-   "/api/billing/invoices/"+seeded.id+"/payments/"+paid.data.paymentId,
- );
- expect(corrected.status(),await corrected.text()).toBe(200);
- expect((await corrected.json()).status).toBe("sent");
- expect((await siteInvoice(page,seeded.id)).payments).toHaveLength(0);
- const second=await page.request.post("/api/billing/invoices/"+seeded.id+"/mark-paid",{
-   data:{amountCents:5000,note:"Correct actual payment",idempotencyKey:randomUUID()},
- });
- expect(second.status(),await second.text()).toBe(200);
- const secondPayment=(await second.json()).paymentId as string;
- const removed=await call("ccp_billing_manual_payment_delete",{
-   invoiceId:seeded.id,paymentId:secondPayment,confirmed:true,
- });
- expect(removed.error).toBeUndefined();
- expect(removed.data.status).toBe("sent");
- const final=await siteInvoice(page,seeded.id);
- expect(final.status).toBe("sent");
- expect(final.payments).toHaveLength(0);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,5000,true);
+ const a=await mcpPay(call,f.id,await payment(page,f.id,5000));
+ expect((await detail(page,f.id)).balance.settled).toBe(true);
+ await webUndo(page,f.id,a.payment.id,correction(a,5000));
+ expect((await detail(page,f.id)).balance).toMatchObject({outstanding:5000,net_allocated:0,settled:false});
+ const b=await webPay(page,f.id,await payment(page,f.id,5000));
+ await mcpUndo(call,f.id,b.payment.id,correction(b,5000));
+ expect(await detail(page,f.id)).toMatchObject({status:"sent",balance:{outstanding:5000,net_allocated:0}});
+ const refund={kind:"payment_refund",targetId:b.payment.id,amountMinor:5000,reason:"Actual synthetic cash returned",effectiveAt:new Date().toISOString(),...reviewedKey()};
+ const r=await page.request.post("/api/finance-ledger/reversals",{headers,data:refund});expect(r.status(),await r.text()).toBe(201);
+ expect((await call("ccp_finance_reversal_record",refund)).data).toMatchObject({replayed:true});expect(await cashRows(f)).toHaveLength(2);
 });
 
-
 test("PARITY:PARITY-billing-shared-payment-validation rejects unknown fields in website and MCP",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("sent",5000);
- const payload={amountCents:2000,note:"Valid cash",idempotencyKey:randomUUID()};
- const invalidWeb=await page.request.post(
-  "/api/billing/invoices/"+seeded.id+"/mark-paid",{
-    data:{...payload,stripeToken:"must never accept"},
-  });
- expect(invalidWeb.status(),await invalidWeb.text()).toBe(400);
- const invalidModel=await call("ccp_billing_manual_payment_record",{
-   invoiceId:seeded.id,...payload,stripeToken:"must never accept",confirmed:true,
- });
- expect(invalidModel.error?.code).toBe("VALIDATION_ERROR");
- const detail=await siteInvoice(page,seeded.id);
- expect(detail.payments).toHaveLength(0);
- const valid=await page.request.post(
-  "/api/billing/invoices/"+seeded.id+"/mark-paid",{data:payload});
- expect(valid.status(),await valid.text()).toBe(200);
- const replay=await call("ccp_billing_manual_payment_record",{
-   invoiceId:seeded.id,...payload,confirmed:true,
- });
- expect(replay.error).toBeUndefined();
- expect(replay.data.paymentId).toBe((await valid.json()).paymentId);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,5000),data=await payment(page,f.id,2000);
+ const invalid={...data,stripeToken:"synthetic forbidden field"};
+ expect((await page.request.post(path(f.id)+"/mark-paid",{headers,data:invalid})).status()).toBe(400);
+ expect((await call("ccp_billing_manual_payment_record",{invoiceId:f.id,...invalid})).error?.code).toBe("VALIDATION_ERROR");
+ expect(await cashRows(f)).toHaveLength(0);const r=await webPay(page,f.id,data);
+ expect(await mcpPay(call,f.id,data)).toEqual({...r,replayed:true});
 });
 
 test("PARITY:PARITY-billing-manual-payment-foreign-tenant-denial blocks website and MCP record and reversal",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
-  });
- const email="foreign-payment-"+randomUUID()+"@example.com";
- const password="SyntheticPaymentTenant-123!";
- const identity=await admin.auth.admin.createUser({
-  email,password,email_confirm:true,
- });
- expect(identity.error).toBeNull();
- const teacherId=identity.data.user!.id;
+ const call=await delegatedTool(page,request),owned=await fixture(page,call,5000);
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!,email="foreign-payment-"+randomUUID()+"@example.invalid",password=randomUUID()+"-Aa123!";
+ const user=await owned.admin.auth.admin.createUser({email,password,email_confirm:true});expect(user.error).toBeNull();const teacherId=user.data.user!.id;
  try{
-  expect((await admin.from("teachers").insert({
-   id:teacherId,email,display_name:"Unrelated finance teacher",
-   })).error).toBeNull();
-  const guardian=await insertTestBillingAccount(admin,{teacherId:teacherId,displayName:"Other studio family"});
-  expect(guardian.error).toBeNull();
-  const invoice=await admin.from("invoices").insert({
-   teacher_id:teacherId,billing_account_id:guardian.data!.id,
-   status:"sent",subtotal_cents:5600,currency:"USD",
-   period_start:"2040-01-01",period_end:"2040-01-31",
-  }).select("id").single();
-  expect(invoice.error).toBeNull();
-  const invoiceId=invoice.data!.id as string;
-  const paid=await admin.from("payments").insert({
-   invoice_id:invoiceId,amount_cents:900,method:"manual",
-   note:"Other studio payment",
-  }).select("id").single();
-  expect(paid.error).toBeNull();
-  const paymentId=paid.data!.id as string;
-  const webRecord=await page.request.post("/api/billing/invoices/"+invoiceId+"/mark-paid",{
-   data:{amountCents:500,idempotencyKey:randomUUID()},
-  });
-  expect(webRecord.status()).toBe(404);
-  const modelRecord=await call("ccp_billing_manual_payment_record",{
-   invoiceId,amountCents:500,idempotencyKey:randomUUID(),confirmed:true,
-  });
-  expect(modelRecord.error?.code).toBe("NOT_FOUND");
-  const webDelete=await page.request.delete(
-   "/api/billing/invoices/"+invoiceId+"/payments/"+paymentId);
-  expect(webDelete.status()).toBe(404);
-  const modelDelete=await call("ccp_billing_manual_payment_delete",{
-   invoiceId,paymentId,confirmed:true,
-  });
-  expect(modelDelete.error?.code).toBe("NOT_FOUND");
-  const unaffected=await admin.from("payments").select("id,amount_cents")
-   .eq("id",paymentId).single();
-  expect(unaffected.error).toBeNull();
-  expect(unaffected.data?.amount_cents).toBe(900);
- }finally{
-  await admin.auth.admin.deleteUser(teacherId);
- }
+  expect((await owned.admin.from("teachers").insert({id:teacherId,email,display_name:"Synthetic foreign owner"})).error).toBeNull();
+  const db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+  expect((await db.auth.signInWithPassword({email,password})).error).toBeNull();
+  const f=await nativeInvoiceFixture(owned.admin,db,{source:"period",amounts:[5600]});
+  const before=await db.rpc("ccp_coaching_preview_invoice",{p_invoice:f.id});expect(before.error).toBeNull();
+  const paid=await db.rpc("ccp_coaching_record_invoice_payment",{p_invoice:f.id,p_expected_hash:before.data.previewHash,p_amount:900,p_received_at:new Date().toISOString(),
+   p_method:"cash",p_method_label:null,p_reference:null,p_note:"Synthetic foreign cash",p_allocations:[{lineId:before.data.items[0].lineId,amountMinor:900}],p_request:randomUUID(),p_confirmed:true});
+  expect(paid.error).toBeNull();const data=await payment(page,owned.id,500);
+  expect((await page.request.post(path(f.id)+"/mark-paid",{headers,data})).status()).toBe(404);
+  expect((await call("ccp_billing_manual_payment_record",{invoiceId:f.id,...data})).error?.code).toBe("NOT_FOUND");
+  const undo=correction(paid.data,900);
+  expect((await page.request.delete(path(f.id)+"/payments/"+paid.data.payment.id,{headers,data:undo})).status()).toBe(404);
+  expect((await call("ccp_billing_manual_payment_delete",{invoiceId:f.id,paymentId:paid.data.payment.id,...undo})).error?.code).toBe("NOT_FOUND");
+  expect((await db.rpc("ccp_coaching_preview_invoice",{p_invoice:f.id})).data.balance.net_allocated).toBe(900);
+ }finally{await eraseNativeSeriesFixture(owned.admin,url,teacherId,email,password);}
 });
 
 test("PARITY:PARITY-billing-manual-payment-reverse-race leaves one ordered ledger correction across website and MCP",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("sent",7700);
- const record=await call("ccp_billing_manual_payment_record",{
-  invoiceId:seeded.id,amountCents:7700,note:"Duplicate coaching receipt",
-  idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(record.error).toBeUndefined();
- const paymentId=record.data.paymentId as string;
- const [website,mcp]=await Promise.all([
-  page.request.delete("/api/billing/invoices/"+seeded.id+"/payments/"+paymentId),
-  call("ccp_billing_manual_payment_delete",{
-   invoiceId:seeded.id,paymentId,confirmed:true,
-  }),
- ]);
- const websiteWon=website.status()===200;
- const mcpWon=mcp.error===undefined;
- expect(Number(websiteWon)+Number(mcpWon)).toBe(1);
- if(!websiteWon)expect(website.status()).toBe(404);
- if(!mcpWon)expect(mcp.error?.code).toBe("NOT_FOUND");
- const final=await siteInvoice(page,seeded.id);
- expect(final.status).toBe("sent");
- expect(final.payments.some((p:{id:string})=>p.id===paymentId)).toBe(false);
- const after=await call("ccp_billing_invoice_detail",{invoiceId:seeded.id});
- expect(after.error).toBeUndefined();
- expect(after.data.status).toBe("sent");
- expect(after.data.payments).toHaveLength(0);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,7700,true);
+ const p=await mcpPay(call,f.id,await payment(page,f.id,7700)),a=correction(p,7700),b={...a,...reviewedKey()};
+ const [w,m]=await Promise.all([page.request.delete(path(f.id)+"/payments/"+p.payment.id,{headers,data:a}),call("ccp_billing_manual_payment_delete",{invoiceId:f.id,paymentId:p.payment.id,...b})]);
+ expect(Number(w.ok())+Number(!m.error)).toBe(1);if(!w.ok())expect(w.status()).toBe(409);if(m.error)expect(m.error.code).toBe("CONFLICT");
+ expect(await cashRows(f)).toHaveLength(1);expect((await detail(page,f.id)).balance).toMatchObject({net_allocated:0,outstanding:7700});
+ const rows=await f.admin.from("financial_reversals").select("id").eq("teacher_id",f.teacherId).eq("allocation_id",a.allocationId);
+ expect(rows.error).toBeNull();expect(rows.data).toHaveLength(1);
 });
 
 test("PARITY:PARITY-billing-invoice-void-atomic-replay serializes browser and MCP and rejects changed-key reuse",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("sent",8000);
- const key=randomUUID();
- const [website,model]=await Promise.all([
-  page.request.post("/api/billing/invoices/"+seeded.id+"/void",{
-   data:{idempotencyKey:key},
-  }),
-  call("ccp_billing_invoice_void",{
-   invoiceId:seeded.id,idempotencyKey:key,confirmed:true,
-  }),
- ]);
- expect(website.status(),await website.text()).toBe(200);
- expect(model.error).toBeUndefined();
- const browserReceipt=await website.json() as {ok:boolean;replayed:boolean;
-  invoiceId:string;idempotencyKey:string};
- expect(browserReceipt).toMatchObject({ok:true,invoiceId:seeded.id,idempotencyKey:key});
- expect(model.data).toMatchObject({ok:true,invoiceId:seeded.id,idempotencyKey:key});
- expect(Number(browserReceipt.replayed)+Number(model.data.replayed)).toBe(1);
- expect((await siteInvoice(page,seeded.id)).status).toBe("void");
- const other=await invoice("draft",4500);
- const reused=await call("ccp_billing_invoice_void",{
-  invoiceId:other.id,idempotencyKey:key,confirmed:true,
- });
- expect(reused.error?.code).toBe("IDEMPOTENCY_CONFLICT");
- expect((await siteInvoice(page,other.id)).status).toBe("draft");
- const invalidWeb=await page.request.post(
-  "/api/billing/invoices/"+other.id+"/void",{data:{
-   idempotencyKey:randomUUID(),forcePaid:true,
-  }});
- expect(invalidWeb.status(),await invalidWeb.text()).toBe(400);
- const invalidModel=await call("ccp_billing_invoice_void",{
-  invoiceId:other.id,idempotencyKey:randomUUID(),forcePaid:true,confirmed:true,
- });
- expect(invalidModel.error?.code).toBe("VALIDATION_ERROR");
+ const call=await delegatedTool(page,request),f=await fixture(page,call,8000,true),data=await voidReview(page,f.id);
+ const [w,m]=await Promise.all([page.request.post(path(f.id)+"/void",{headers,data}),call("ccp_billing_invoice_void",{invoiceId:f.id,...data})]);
+ expect(w.status()).toBe(200);expect(m.error).toBeUndefined();expect([(await w.json()).replayed,m.data.replayed].filter(Boolean)).toHaveLength(1);
+ expect((await detail(page,f.id)).status).toBe("void");const other=await fixture(page,call,4500);
+ const reused={...data,expectedRevision:(await detail(page,other.id)).revision};
+ expect((await call("ccp_billing_invoice_void",{invoiceId:other.id,...reused})).error?.code).toBe("CONFLICT");
+ expect((await detail(page,other.id)).status).toBe("draft");
+ const invalid={...reused,...reviewedKey(),forcePaid:true};
+ expect((await page.request.post(path(other.id)+"/void",{headers,data:invalid})).status()).toBe(400);
+ expect((await call("ccp_billing_invoice_void",{invoiceId:other.id,...invalid})).error?.code).toBe("VALIDATION_ERROR");
 });
 
 test("PARITY:PARITY-billing-invoice-void-financial-guards refuse paid value and unresolved checkout",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const cash=await invoice("sent",9000);
- const payment=await cash.admin.from("payments").insert({
-  invoice_id:cash.id,amount_cents:1900,method:"manual",
-  note:"Actual customer funds require reconciliation",
- });
- expect(payment.error).toBeNull();
- const denyWebsite=await page.request.post(
-  "/api/billing/invoices/"+cash.id+"/void",{data:{
-   idempotencyKey:randomUUID(),
-  }});
- expect(denyWebsite.status(),await denyWebsite.text()).toBe(409);
- const denyMcp=await call("ccp_billing_invoice_void",{
-  invoiceId:cash.id,idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(denyMcp.error?.code).toBe("CONFLICT");
- expect((await siteInvoice(page,cash.id)).status).toBe("sent");
- const checkout=await invoice("sent",6500);
- const update=await checkout.admin.from("invoices").update({
-  stripe_checkout_session_id:"cs_test_"+randomUUID().replaceAll("-",""),
- }).eq("id",checkout.id);
- expect(update.error).toBeNull();
- const denyCheckout=await call("ccp_billing_invoice_void",{
-  invoiceId:checkout.id,idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(denyCheckout.error?.code).toBe("CONFLICT");
- expect((await siteInvoice(page,checkout.id)).status).toBe("sent");
+ const call=await delegatedTool(page,request),cash=await fixture(page,call,9000);
+ await webPay(page,cash.id,await payment(page,cash.id,1900));const open=await fixture(page,call,6500);await checkout(page,open);
+ for(const f of [cash,open]){const before=await detail(page,f.id),data=await voidReview(page,f.id);
+  expect((await page.request.post(path(f.id)+"/void",{headers,data})).status()).toBe(409);
+  expect((await call("ccp_billing_invoice_void",{invoiceId:f.id,...data})).error?.code).toBe("CONFLICT");expect(await detail(page,f.id)).toEqual(before);}
 });
 
 test("PARITY:PARITY-billing-invoice-void-credit-guard refuses to orphan issued prepaid lessons",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("draft",12000);
- const row=await seeded.admin.from("invoices").select("teacher_id")
-  .eq("id",seeded.id).single();
- expect(row.error).toBeNull();
- const student=await seeded.admin.from("students").insert({
-  teacher_id:row.data!.teacher_id,name:"Prepaid student "+randomUUID(),
- }).select("id").single();
- expect(student.error).toBeNull();
- const workplace=await seeded.admin.from("workplaces").insert({
-  teacher_id:row.data!.teacher_id,name:"Prepaid workplace "+randomUUID(),
-  timezone:"UTC",currency:"ILS",locale:"en",policy:{},
- }).select("id").single();
- expect(workplace.error).toBeNull();
- const enrollment=await seeded.admin.from("workplace_enrollments").insert({
-  teacher_id:row.data!.teacher_id,student_id:student.data!.id,
-  workplace_id:workplace.data!.id,
- });
- expect(enrollment.error).toBeNull();
- const packageRow=await seeded.admin.from("credit_packages").insert({
-  teacher_id:row.data!.teacher_id,student_id:student.data!.id,
-  workplace_id:workplace.data!.id,
-  invoice_id:seeded.id,credits:5,duration_minutes:45,
-  price_cents:12000,starts_on:"2049-01-01",
- }).select("id").single();
- expect(packageRow.error).toBeNull();
- const website=await page.request.post("/api/billing/invoices/"+seeded.id+"/void",{
-  data:{idempotencyKey:randomUUID()},
- });
- expect(website.status(),await website.text()).toBe(409);
- const mcp=await call("ccp_billing_invoice_void",{
-  invoiceId:seeded.id,idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(mcp.error?.code).toBe("CREDITS_EXIST");
- expect((await siteInvoice(page,seeded.id)).status).toBe("draft");
- const remains=await seeded.admin.from("credit_packages").select("id")
-  .eq("id",packageRow.data!.id).single();
- expect(remains.error).toBeNull();
+ const call=await delegatedTool(page,request),f=await fixture(page,call,12000,false,"package"),packageId=f.packages[0];
+ const initial=await f.db.rpc("ccp_coaching_credit_preview",{p_package:packageId});expect(initial.error).toBeNull();
+ expect(initial.data).toMatchObject({fundedQuantity:0,purchaseDueMinor:12000});
+ // Void releases only the document association; the purchase remains.
+ const review=await voidReview(page,f.id);
+ expect((await page.request.post(path(f.id)+"/void",{headers,data:review})).status()).toBe(200);
+ expect((await call("ccp_billing_invoice_void",{invoiceId:f.id,...review})).data).toMatchObject({replayed:true});
+ expect((await f.db.rpc("ccp_coaching_credit_preview",{p_package:packageId})).data).toEqual(initial.data);
+ const replacement=await call("ccp_coaching_create_invoice_document",{...f.scope,obligationIds:f.obligationIds,notes:"Same purchase debt",...reviewedKey()});
+ expect(replacement.error).toBeUndefined();const id=replacement.data.invoice.id,p=await webPay(page,id,await payment(page,id,12000));
+ expect((await f.db.rpc("ccp_coaching_credit_preview",{p_package:packageId})).data.fundedQuantity).toBe(1);
+ const data=await voidReview(page,id);expect((await page.request.post(path(id)+"/void",{headers,data})).status()).toBe(409);
+ expect((await call("ccp_billing_invoice_void",{invoiceId:id,...data})).error?.code).toBe("CONFLICT");
+ expect((await call("ccp_billing_manual_payment_delete",{invoiceId:id,paymentId:p.payment.id,...correction(p,12000)})).error?.code).toBe("CONFLICT");
 });
 
-
 test("PARITY:PARITY-billing-regenerate-checkout-reconciliation blocks stale payment links for browser, MCP and SQL",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const seeded=await invoice("draft",5500);
- const {error:lineError}=await seeded.admin.from("invoice_items").insert({
-   invoice_id:seeded.id,session_id:null,student_id:null,kind:"lesson",
-   description:"Original chess lesson invoice",quantity:1,unit_cents:5500,
-   amount_cents:5500,sort_order:0,
- });
- expect(lineError).toBeNull();
- const checkoutId="cs_test_"+randomUUID().replaceAll("-","");
- const checkoutUrl="https://checkout.stripe.com/c/pay/"+checkoutId;
- const {error:linkError}=await seeded.admin.from("invoices").update({
-   stripe_checkout_session_id:checkoutId,stripe_checkout_url:checkoutUrl,
- }).eq("id",seeded.id);
- expect(linkError).toBeNull();
- const before=await siteInvoice(page,seeded.id);
- expect(before.status).toBe("draft");
- expect(before.invoice_items).toHaveLength(1);
- expect(before.subtotal_cents).toBe(5500);
-
- const browser=await page.request.post(
-   "/api/billing/invoices/"+seeded.id+"/regenerate"
- );
- expect(browser.status(),await browser.text()).toBe(409);
- expect((await browser.json()).error).toContain("Reconcile");
- const model=await call("ccp_billing_invoice_regenerate",{
-   invoiceId:seeded.id,confirmed:true,
- });
- expect(model.error?.code).toBe("CONFLICT");
-
- // Even a direct authenticated RPC may not bypass the shared guard, since
- // the transaction locks the invoice before deleting any existing line.
- const auth=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
-     auth:{persistSession:false,autoRefreshToken:false},
-   });
- const signedIn=await auth.auth.signInWithPassword(SEED_TEACHER);
- expect(signedIn.error).toBeNull();
- const direct=await auth.rpc("ccp_canonical_invoice_regenerate_atomic",{
-   p_invoice_id:seeded.id,p_items:[],p_redemptions:[],
-   p_expected_updated_at:before.updated_at,p_request_id:randomUUID(),
- });
- expect(direct.error?.message).toContain("INVOICE_REGENERATION_BLOCKED");
-
- const after=await siteInvoice(page,seeded.id);
- expect(after.status).toBe("draft");
- expect(after.subtotal_cents).toBe(before.subtotal_cents);
- expect(after.stripe_checkout_session_id).toBe(checkoutId);
- expect(after.stripe_checkout_url).toBe(checkoutUrl);
- expect(after.invoice_items.map((x:{description:string;amount_cents:number})=>({
-   description:x.description,amount_cents:x.amount_cents,
- }))).toEqual(before.invoice_items.map((x:{description:string;amount_cents:number})=>({
-   description:x.description,amount_cents:x.amount_cents,
- })));
+ const call=await delegatedTool(page,request),f=await fixture(page,call,5500),c=await checkout(page,f);
+ const before=await detail(page,f.id),data=await edit(page,f);
+ expect((await page.request.post(path(f.id)+"/regenerate",{headers,data})).status()).toBe(409);
+ expect((await call("ccp_billing_invoice_regenerate",{invoiceId:f.id,...data})).error?.code).toBe("CONFLICT");
+ const direct=await f.db.rpc("ccp_coaching_save_invoice_draft",{p_invoice:f.id,p_expected_hash:data.expectedHash,p_account:f.scope.billingAccountId,p_currency:f.scope.currency,
+  p_start:f.scope.periodStart,p_end:f.scope.periodEnd,p_obligations:data.obligationIds,p_sources:[],p_notes:data.notes,p_request:randomUUID(),p_confirmed:true});
+ expect(direct.error?.message).toContain("STALE_OR_UNEDITABLE_DRAFT");expect(await detail(page,f.id)).toEqual(before);await checkOpen(f,c);
+ expect((await f.admin.rpc("ccp_coaching_expire_verified_checkout",{p_teacher:f.teacherId,p_provider_account:c.account,p_checkout_session:c.session})).error).toBeNull();
+ expect((await page.request.post(path(f.id)+"/regenerate",{headers,data:await edit(page,f)})).status()).toBe(200);
 });
 
 test("PARITY:PARITY-billing-draft-partial-payment stays private and reopens to draft",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const created=await invoice("draft",9000);
- const item=await created.admin.from("invoice_items").insert({
-  invoice_id:created.id,kind:"lesson",description:"Chess coaching",
-  quantity:1,unit_cents:9000,amount_cents:9000,sort_order:0,
- });
- expect(item.error).toBeNull();
- const key=randomUUID();
- const data={amountCents:3200,note:"Paid before delivery",idempotencyKey:key};
- const url="/api/billing/invoices/"+created.id;
- const [browser,model]=await Promise.all([
-  page.request.post(url+"/mark-paid",{data}),
-  call("ccp_billing_manual_payment_record",{invoiceId:created.id,...data,confirmed:true}),
- ]);
- expect(browser.status(),await browser.text()).toBe(200);
- expect(model.error).toBeUndefined();
- const result=await browser.json();
- expect(result.paymentId).toBe(model.data.paymentId);
- expect(Number(Boolean(result.replayed))+Number(Boolean(model.data.replayed))).toBe(1);
- expect((await siteInvoice(page,created.id)).status).toBe("draft");
- await expectLegacyPortalDenied(page,created.portalToken,created.id);
- const before=await siteInvoice(page,created.id);
- const refused=await page.request.put(url,{data:{
-  items:[{description:"Adjusted",quantity:1,unitCents:1000,amountCents:1000}],
-  expectedUpdatedAt:before.updated_at,idempotencyKey:randomUUID(),
- }});
- expect(refused.status(),await refused.text()).toBe(409);
- expect((await siteInvoice(page,created.id)).subtotal_cents).toBe(9000);
- const deletion=await page.request.delete(url);
- expect(deletion.status(),await deletion.text()).toBe(409);
- const mcpDelete=await call("ccp_billing_invoice_delete",{
-  invoiceId:created.id,confirmed:true,
- });
- expect(mcpDelete.error?.code).toBe("CONFLICT");
- const pdf=await page.request.get(url+"/pdf");
- expect(pdf.status(),await pdf.text()).toBe(200);
- const final=await call("ccp_billing_manual_payment_record",{
-  invoiceId:created.id,amountCents:5800,note:"Remaining cash",
-  idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(final.error).toBeUndefined();
- expect((await siteInvoice(page,created.id)).status).toBe("paid");
- await expectLegacyPortalDenied(page,created.portalToken,created.id);
- const reversal=await page.request.delete(url+"/payments/"+final.data.paymentId);
- expect(reversal.status(),await reversal.text()).toBe(200);
- expect((await reversal.json()).status).toBe("draft");
- const last=await siteInvoice(page,created.id);
- expect(last.status).toBe("draft");
- expect(last.payments).toHaveLength(1);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,9000),data=await payment(page,f.id,3200);
+ const [w,m]=await Promise.all([webPay(page,f.id,data),mcpPay(call,f.id,data)]);
+ expect(w.payment.id).toBe(m.payment.id);expect([w.replayed,m.replayed].filter(Boolean)).toHaveLength(1);
+ expect(await detail(page,f.id)).toMatchObject({status:"draft",sentAt:null,balance:{outstanding:5800}});await denyLegacyPortal(page,f);
+ const other=await f.addCharge(1000);expect((await page.request.put(path(f.id),{headers,data:await edit(page,f,[other])})).status()).toBe(409);
+ expect((await page.request.delete(path(f.id),{headers})).status()).toBe(409);
+ expect((await call("ccp_billing_invoice_delete",{invoiceId:f.id,confirmed:true})).error?.code).toBe("DOCUMENT_HISTORY_IMMUTABLE");
+ expect((await page.request.get(path(f.id)+"/pdf")).status()).toBe(200);
+ const p=await mcpPay(call,f.id,await payment(page,f.id,5800));
+ expect(await detail(page,f.id)).toMatchObject({status:"draft",sentAt:null,balance:{settled:true,outstanding:0}});await denyLegacyPortal(page,f);
+ await webUndo(page,f.id,p.payment.id,correction(p,5800));expect(await detail(page,f.id)).toMatchObject({status:"draft",balance:{net_allocated:3200,outstanding:5800}});
+ expect(await cashRows(f)).toHaveLength(2);
 });
 
 test("PARITY:PARITY-billing-regenerate-draft-with-payments protects the received balance",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const created=await invoice("draft",6500);
- const line=await created.admin.from("invoice_items").insert({
-  invoice_id:created.id,kind:"lesson",description:"Original chess lesson",
-  quantity:1,unit_cents:6500,amount_cents:6500,sort_order:0,
- });
- expect(line.error).toBeNull();
- const payment=await page.request.post("/api/billing/invoices/"+created.id+"/mark-paid",{
-  data:{amountCents:2000,note:"Partial deposit",idempotencyKey:randomUUID()},
- });
- expect(payment.status(),await payment.text()).toBe(200);
- const before=await siteInvoice(page,created.id);
- const auth=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
-  });
- expect((await auth.auth.signInWithPassword(SEED_TEACHER)).error).toBeNull();
- const refused=await auth.rpc("ccp_canonical_invoice_regenerate_atomic",{
-  p_invoice_id:created.id,p_items:[],p_redemptions:[],
-  p_expected_updated_at:before.updated_at,p_request_id:randomUUID(),
- });
- expect(refused.error?.message).toContain("INVOICE_TOTAL_BELOW_PAID");
- const after=await siteInvoice(page,created.id);
- expect(after.status).toBe("draft");
- expect(after.subtotal_cents).toBe(6500);
- expect(after.invoice_items).toHaveLength(1);
- const mcp=await call("ccp_billing_invoice_detail",{invoiceId:created.id});
- expect(mcp.error).toBeUndefined();
- expect(mcp.data.status).toBe("draft");
- expect(mcp.data.subtotal_cents).toBe(6500);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,6500);
+ await webPay(page,f.id,await payment(page,f.id,2000));const before=await detail(page,f.id),other=await f.addCharge(1000),data=await edit(page,f,[other]);
+ const direct=await f.db.rpc("ccp_coaching_save_invoice_draft",{p_invoice:f.id,p_expected_hash:data.expectedHash,p_account:f.scope.billingAccountId,p_currency:f.scope.currency,
+  p_start:f.scope.periodStart,p_end:f.scope.periodEnd,p_obligations:data.obligationIds,p_sources:[],p_notes:data.notes,p_request:randomUUID(),p_confirmed:true});
+ expect(direct.error?.message).toContain("PAID_OBLIGATION_CANNOT_BE_REMOVED");
+ expect((await page.request.post(path(f.id)+"/regenerate",{headers,data})).status()).toBe(409);
+ expect((await call("ccp_billing_invoice_regenerate",{invoiceId:f.id,...data})).error?.code).toBe("CONFLICT");expect(await detail(page,f.id)).toEqual(before);
 });
 
 test("PARITY:PARITY-billing-send-claim rejects stale payment snapshots before email",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const created=await invoice("draft",7000);
- const item=await created.admin.from("invoice_items").insert({
-  invoice_id:created.id,kind:"lesson",description:"Scheduled chess tuition",
-  quantity:1,unit_cents:7000,amount_cents:7000,sort_order:0,
- });
- expect(item.error).toBeNull();
- const before=await siteInvoice(page,created.id);
- const deposit=await call("ccp_billing_manual_payment_record",{
-  invoiceId:created.id,amountCents:1800,note:"Already collected",
-  idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(deposit.error).toBeUndefined();
- const auth=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
-  });
- expect((await auth.auth.signInWithPassword(SEED_TEACHER)).error).toBeNull();
- const stale=await auth.rpc("ccp_invoice_send_claim",{
-  p_invoice_id:created.id,p_expected_updated_at:before.updated_at,
-  p_expected_paid_cents:0,
- });
- expect(stale.error?.message).toContain("INVOICE_SEND_BALANCE_CHANGED");
- const current=await siteInvoice(page,created.id);
- expect(current.status).toBe("draft");
- expect(current.sent_at).toBeNull();
- expect(current.payments).toHaveLength(1);
- await expectLegacyPortalDenied(page,created.portalToken,created.id);
- const preview=await call("ccp_billing_invoice_send_preview",{invoiceId:created.id});
- expect(preview.error).toBeUndefined();
- expect(preview.data.balanceCents).toBe(5200);
+ const call=await delegatedTool(page,request),f=await fixture(page,call,7000),before=await detail(page,f.id),data=await approval(call,f.id);
+ await mcpPay(call,f.id,await payment(page,f.id,1800));expect((await page.request.post(path(f.id)+"/send",{headers,data})).status()).toBe(409);
+ expect((await call("ccp_billing_invoice_send",{invoiceId:f.id,...data})).error?.code).toBe("CONFLICT");
+ const direct=await f.db.rpc("ccp_coaching_issue_invoice",{p_invoice:f.id,p_expected_hash:before.previewHash,p_request:randomUUID(),p_confirmed:true});
+ expect(direct.error?.code).toBe("23514");expect(await detail(page,f.id)).toMatchObject({status:"draft",sentAt:null,balance:{outstanding:5200}});
+ expect(await mailpitMessagesTo(request,f.email)).toHaveLength(0);
 });
 
 test("PARITY:PARITY-billing-paid-before-send remains private until deliberate delivery",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const created=await invoice("draft",5400);
- const item=await created.admin.from("invoice_items").insert({
-  invoice_id:created.id,kind:"lesson",description:"Paid chess lesson",
-  quantity:1,unit_cents:5400,amount_cents:5400,sort_order:0,
- });
- expect(item.error).toBeNull();
- // Sending a paid-but-never-delivered invoice still requires a real lesson
- // attribution, the dated payer and explicit student/contact message consent.
- await prepareSendableInvoice(created.admin,{
-   teacherId:created.teacherId,invoiceId:created.id,
-   billingAccountId:created.guardianId,contactId:created.contactId,
-   periodStart:"2027-03-01",
- });
- const url="/api/billing/invoices/"+created.id;
- const payment=await page.request.post(url+"/mark-paid",{
-  data:{amountCents:5400,note:"Cash received before email",
-    idempotencyKey:randomUUID()},
- });
- expect(payment.status(),await payment.text()).toBe(200);
- const before=await siteInvoice(page,created.id);
- expect(before.status).toBe("paid");
- expect(before.sent_at).toBeNull();
- await expectLegacyPortalDenied(page,created.portalToken,created.id);
- const preview=await call("ccp_billing_invoice_send_preview",{
-  invoiceId:created.id,confirmed:true,
- });
- expect(preview.error).toBeUndefined();
- expect(preview.data.paidCents).toBe(5400);
- expect(preview.data.balanceCents).toBe(0);
- const sent=await page.request.post(url+"/send");
- expect(sent.status(),await sent.text()).toBe(200);
- const delivered=await siteInvoice(page,created.id);
- expect(delivered.status).toBe("paid");
- expect(delivered.sent_at).not.toBeNull();
- // Delivery to a named approved contact must not grant any old household
- // token access; only a separately issued explicit scoped grant may do so.
- await expectLegacyPortalDenied(page,created.portalToken,created.id);
- const duplicate=await call("ccp_billing_invoice_send",{
-  invoiceId:created.id,confirmed:true,confirmedEmail:true,
- });
- expect(duplicate.error?.code).toBe("CONFLICT");
+ const call=await delegatedTool(page,request),f=await fixture(page,call,5400);
+ await webPay(page,f.id,await payment(page,f.id,5400));
+ expect(await detail(page,f.id)).toMatchObject({status:"draft",sentAt:null,balance:{settled:true,outstanding:0}});await denyLegacyPortal(page,f);
+ const preview=await call("ccp_billing_invoice_send_preview",{invoiceId:f.id,includeRecipients:true,confirmed:true});
+ expect(preview.error).toBeUndefined();expect(preview.data).toMatchObject({paidCents:5400,balanceCents:0});
+ const data={approvalDigest:preview.data.approvalDigest,confirmedEmail:true,...reviewedKey()};
+ expect((await page.request.post(path(f.id)+"/send",{headers,data})).status()).toBe(200);
+ expect(await detail(page,f.id)).toMatchObject({status:"sent",balance:{settled:true,outstanding:0}});expect((await detail(page,f.id)).sentAt).toBeTruthy();
+ await denyLegacyPortal(page,f);expect((await call("ccp_billing_invoice_send",{invoiceId:f.id,...data})).error?.code).toBe("CONFLICT");
+ await expect.poll(async()=> (await mailpitMessagesTo(request,f.email)).length,{timeout:10000}).toBe(1);
 });

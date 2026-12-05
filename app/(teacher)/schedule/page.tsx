@@ -4,7 +4,7 @@ import {createClient} from "@/lib/supabase/server";
 import {getPolicy} from "@/lib/server/scheduling";
 import {addDays,isDateString,toLocalDateString} from "@/lib/schedule";
 import {formatEventDateKey} from "@/lib/events";
-import {materializeCanonicalSessions} from "@/lib/server/canonical-calendar-service";
+import {teacherCalendarProjection,mergeTeacherCalendar} from "@/lib/server/teacher-calendar-projection";
 import {canonicalCalendarWindow} from "@/lib/server/canonical-calendar-read";
 import {canonicalSlotsList} from "@/lib/server/canonical-slot-service";
 import {canonicalMakeupCreditsList} from "@/lib/server/canonical-makeup-service";
@@ -44,7 +44,7 @@ export default async function SchedulePage({
  const workplaceTimezones=Object.fromEntries((workplacesRes.data??[]).map(w=>[w.id,w.timezone]));
  const workplaceNames=Object.fromEntries((workplacesRes.data??[]).map(w=>[w.id,w.name]));
  const workplaces=(workplacesRes.data??[]).filter(w=>!w.archived_at&&(!selection||w.id===selection))
-   .map(w=>({id:w.id,name:w.name,localToday:toLocalDateString(now,w.timezone)}));
+   .map(w=>({id:w.id,name:w.name,localToday:toLocalDateString(now,w.timezone),timezone:w.timezone}));
  // Navigation only: recognize an exact owned session in the visible
  // workplace context. Invalid, missing and excluded IDs stay indistinguishable.
  let noteTarget:null|{id:string;date:string}=null;
@@ -61,24 +61,13 @@ export default async function SchedulePage({
  const range=calendarRange(anchorDate,view);
  const weekStart=range.start,weekEnd=range.end;
 
- // Materialize the normal near-term horizon and separately the requested
- // week. This avoids one unbounded window when a teacher looks far back or
- // forward in history. Existing marked, noted, moved or paid occurrence IDs
- // are never overwritten by recurrence materialization.
- const normalEnd=addDays(teacherToday,56);
- let materializationIncomplete=false;
- if(requestedSession===undefined){
-  try{
-   await materializeCanonicalSessions(db,user.id,teacherToday,normalEnd);
-   if(weekStart<teacherToday||weekEnd>normalEnd)
-    await materializeCanonicalSessions(db,user.id,weekStart,weekEnd);
-  }catch{materializationIncomplete=true;}
- }
-
- const [calendar,slots,makeup,studentsRes,eventsRes]=
+ // GET is read-only. A projection is not a persistent lesson; explicit
+ // book/record/prepare actions resolve the exact occurrence first.
+ const [calendar,projection,slots,makeup,studentsRes,eventsRes,groupsRes]=
   await Promise.all([
    canonicalCalendarWindow(db,user.id,weekStart,weekEnd,timezone,undefined,workplaceTimezones)
     .then(rows=>({ok:true as const,rows})).catch(()=>({ok:false as const,rows:[]})),
+   teacherCalendarProjection(db,selection,weekStart,weekEnd).catch(()=>null),
    canonicalSlotsList(db,user.id),
    canonicalMakeupCreditsList(db,user.id),
    db.from("students").select("id,name")
@@ -88,15 +77,17 @@ export default async function SchedulePage({
     .gte("starts_at",addDays(weekStart,-2)+"T00:00:00Z")
     .lt("starts_at",addDays(weekEnd,3)+"T00:00:00Z")
     .order("starts_at"),
+   db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",user.id).order("name").limit(1000),
   ]);
- if(studentsRes.error||eventsRes.error)
+ if(studentsRes.error||eventsRes.error||groupsRes.error)
   throw new Error("Unable to load the canonical teaching schedule");
 
  const students=(studentsRes.data??[]).filter(s=>!currentStudentIds||currentStudentIds.has(s.id));
  // Global context affects presentation only: recurrence generation and frozen
  // historical lesson attribution are never mutated by changing a filter.
- const scopedCalendar=selection?calendar.rows.filter(session=>session.workplace_id===selection):calendar.rows;
- const calendarStatus=!calendar.ok?"unavailable":materializationIncomplete?"partial":"ready";
+ const actualRows=selection?calendar.rows.filter(session=>session.workplace_id===selection):calendar.rows;
+ const scopedCalendar=mergeTeacherCalendar(actualRows,projection?.occurrences??[]);
+ const calendarStatus=!calendar.ok&&!projection?"unavailable":!calendar.ok||!projection||projection.blocked.length?"partial":"ready";
  const scopedSlots=selection?slots.filter(slot=>slot.workplace_id===selection):slots;
  const scopedMakeup=selection?makeup.filter(credit=>credit.workplaceId===selection):makeup;
  const events=(eventsRes.data??[]).filter(event=>!selection||event.workplace_id===selection).map(event=>({
@@ -119,8 +110,8 @@ export default async function SchedulePage({
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>
 </>},
 {id:"recurring-slots",label:v("slots"),content:<>
-<CanonicalSlotManager slots={scopedSlots as Slot[]}
-    students={students} workplaces={workplaces}
+<CanonicalSlotManager slots={scopedSlots as unknown as Slot[]}
+    students={students} groups={groupsRes.data??[]} workplaces={workplaces}
     today={today} personalToday={teacherToday} selectedWorkplaceId={selection} durationOptions={policy.lesson_duration_options}/>
 </>},
 {id:"makeup",label:v("makeup"),content:<>

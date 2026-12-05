@@ -2,7 +2,9 @@
 import {createContext,useContext,useEffect,useState,useCallback,type ReactNode} from "react";
 
 export type LessonDecision={studentId:string;status:""|"present"|"absent"|"late"|"excused";note:string;expectedUpdatedAt:string|null};
+export type InstructorServiceChoice="keep"|"unknown"|"worked"|"available"|"not_performed";
 export type LessonDraft={revision:string;decisions:Record<string,LessonDecision>;lessonNote:string;
+ instructor?:{outcome:InstructorServiceChoice;note:string};
  material?:{enabled:boolean;query:string;choices:{materials:{id:string;title:string}[];total:number}|null;id:string;taught:string[]}};
 type Drafts=Map<string,LessonDraft>;
 type WorkspaceDrafts=Map<string,Drafts>;
