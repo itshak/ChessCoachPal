@@ -943,3 +943,35 @@ The previous portal/period batch is now safe to push together with
 this source-only batch. No protected baseline, manifest, lock,
 acceptance threshold or production change. Typecheck, lint, 12
 gateway contract tests, 3,956 locale entries and cutover audit passed.
+
+### Native credit lifecycle and expiry parity checkpoint
+
+Pushed head 848d7720244355f70431bbc92b3e9ab3e10bd2f7 is undergoing
+both hosted successor runs (47583917893 and 47583914808).
+Preserve the active full regressions before pushing the next batch.
+The last completed full regression remains 417/491; no new passing
+hosted count is claimed.
+
+Preserve the three existing credit lifecycle scenario identities
+while replacing retired invoice-backed entitlement fixtures with
+native reviewed purchases, actual cash and allocations, prepaid
+terms, explicit coverage and append-only settlement returns.
+Exercise concurrent same-key browser DELETE / delegated MCP return,
+stale and unreviewed denial, original expiry immutability, foreign
+scope isolation, and the rendered Student Finance return workflow
+followed by native replay. Confirm a draft, sent or void invoice is
+not funding evidence, and an allocated fully funded purchase is
+spendable. The paid invoice remains a sent document with a settled
+balance; settlement is not a mutable invoice workflow status.
+
+The professional expiry scenario now creates real native grants
+and an unfunded paid package; exact effective expiry extensions,
+forfeiture, future start, archived learner, other workplace and
+unfunded exclusion remain covered. Historical membership fixtures
+remain restricted to the disposable database. Both credit-specific
+HTTP adapters now preserve the shared machine-readable error code
+for website/MCP comparison. Add four scenarios to focused hosted
+acceptance. Typecheck, lint, localization, 12 gateway checks,
+cutover audit and focused direct Node service checks passed.
+No DDL, baseline, protected manifest, lock or release policy
+changes. New browser scenarios require hosted execution.
