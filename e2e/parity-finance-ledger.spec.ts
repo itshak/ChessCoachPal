@@ -1,56 +1,24 @@
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
+import {financeClient} from "./helpers/native-finance";
+import {reviewedKey,invoiceTestOrigin} from "./helpers/native-invoice";
 import {delegatedTool} from "./helpers/delegated-mcp";
-const origin="http://localhost:3000";
+const origin=invoiceTestOrigin;
 
-test("PARITY native ledger: confirm a group earning once, record real cash separately, allocate partially and reverse without editing history",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const workplace=await call("ccp_workplaces_create",{
-  name:"Finance school "+randomUUID(),timezone:"Asia/Jerusalem",
-  currency:"ILS",locale:"he",policy:{},idempotencyKey:randomUUID(),
- });
- expect(workplace.error).toBeUndefined();
- const workplaceId=workplace.data.entityId as string;
- const school=await call("ccp_billing_accounts_create",{
-  displayName:"School counterparty "+randomUUID(),accountKind:"organization",
-  idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(school.error).toBeUndefined();
- const billingAccountId=school.data.id as string;
+test("PARITY native ledger: confirm a group earning once, record real cash separately, allocate partially and reverse without editing history",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),f=financeClient(page,call);
+ const workplaceId=await f.venue("ILS"),billingAccountId=await f.payer();
  const studentIds:string[]=[];
- for(let i=0;i<8;i++){
-  const learner=await call("ccp_students_create",{
-   name:"Ledger group pupil "+i+" "+randomUUID(),idempotencyKey:randomUUID(),
-  });
-  expect(learner.error).toBeUndefined();
-  const studentId=learner.data.entityId as string;
-  studentIds.push(studentId);
-  expect((await call("ccp_workplaces_enroll",{
-   studentId,workplaceId,idempotencyKey:randomUUID(),
-  })).error).toBeUndefined();
- }
- const completed=await call("ccp_lessons_capture_completed",{
-  workplaceId,studentIds,title:"Finance 90-minute group "+randomUUID(),
-  startsAt:"2046-02-05T09:00:00+02:00",durationMinutes:90,
-  lessonNote:"One instructor occurrence; no payment implied",
-  attendance:studentIds.map(studentId=>({studentId,status:"present",note:""})),
-  requestId:randomUUID(),confirmed:true,
- });
- expect(completed.error).toBeUndefined();
- const sessionId=completed.data.sessionId as string;
- expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
- const agreement=await call("ccp_compensation_agreements_create",{
-  workplaceId,billingAccountId,agreementRole:"coach_earning",model:"hourly",
-  rateCents:12000,currency:"ILS",effectiveFrom:"2046-01-01",
-  idempotencyKey:randomUUID(),confirmed:true,
- });
- expect(agreement.error).toBeUndefined();
- const approved={
-  agreementId:agreement.data.id as string,expectedRevision:1,
-  expectedAmountCents:18000,sessionId,studentId:null,
-  periodStart:"2046-02-05",periodEnd:"2046-02-05",
-  idempotencyKey:randomUUID(),confirmed:true as const,
- };
+ for(let i=0;i<8;i++)studentIds.push(await f.learner(workplaceId));
+ const groupId=await f.group(workplaceId,studentIds);
+ const agreement=await f.save(f.coachTerms(workplaceId,billingAccountId,"2046-01-01",[f.component("hourly",12000,{hourlyBasis:"instructor_actual"})],{currency:"ILS"}));
+ const sessionId=await f.lesson({workplaceId,groupId,startsAt:"2046-02-05T09:00:00Z",durationMinutes:90},studentIds);
+ const preview=await f.occurrence(sessionId);
+ expect(preview).toMatchObject({amountMinor:18000,actualMinutes:90,versionId:agreement.version.id});
+ expect(preview.attendance).toHaveLength(8);
+ expect((await f.ledger()).obligations).toEqual([]);
+ const approved={...f.source(sessionId),expectedHash:preview.previewHash,...reviewedKey()};
  const approval=await call("ccp_finance_obligation_approve",approved);
  expect(approval.error).toBeUndefined();
  const obligationId=approval.data.obligation.id as string;
@@ -68,9 +36,9 @@ test("PARITY native ledger: confirm a group earning once, record real cash separ
  });
  expect(double.error).toBeDefined(); // unique instructor occurrence
  const receipt={
-  billingAccountId,currency:"ILS",amountCents:6000,
+  billingAccountId,currency:"ILS",amountMinor:6000,
   receivedAt:new Date().toISOString(),method:"bank_transfer" as const,
-  externalReference:"synthetic "+randomUUID(),
+  methodLabel:null,reference:"synthetic "+randomUUID(),note:"Actual synthetic receipt",
   idempotencyKey:randomUUID(),confirmed:true as const,
  };
  const recorded=await page.request.post("/api/finance-ledger/payments",{
@@ -82,7 +50,7 @@ test("PARITY native ledger: confirm a group earning once, record real cash separ
  expect(replay.error).toBeUndefined();
  expect(replay.data.replayed).toBe(true);
  const allocation={
-  receivedPaymentId:paymentId,obligationId,amountCents:2500,
+  paymentId,obligationId,amountMinor:2500,
   idempotencyKey:randomUUID(),confirmed:true as const,
  };
  const allocated=await call("ccp_finance_allocation_record",allocation);
@@ -95,7 +63,7 @@ test("PARITY native ledger: confirm a group earning once, record real cash separ
  expect((await webAllocation.json()).replayed).toBe(true);
  const reversal={
   kind:"allocation_reversal" as const,targetId:allocationId,
-  amountCents:500,reason:"Correct an erroneously allocated amount",
+  amountMinor:500,reason:"Correct an erroneously allocated amount",effectiveAt:receipt.receivedAt,
   idempotencyKey:randomUUID(),confirmed:true as const,
  };
  const reversed=await page.request.post("/api/finance-ledger/reversals",{
@@ -104,20 +72,20 @@ test("PARITY native ledger: confirm a group earning once, record real cash separ
  expect(reversed.status(),await reversed.text()).toBe(201);
  expect((await call("ccp_finance_reversal_record",reversal)).data.replayed).toBe(true);
  const refund=await call("ccp_finance_reversal_record",{
-  kind:"payment_refund",targetId:paymentId,amountCents:1000,
-  reason:"Teacher confirmed money returned outside the app",
+  kind:"payment_refund",targetId:paymentId,amountMinor:1000,
+  reason:"Teacher confirmed money returned outside the app",effectiveAt:receipt.receivedAt,
   idempotencyKey:randomUUID(),confirmed:true,
  });
  expect(refund.error).toBeUndefined();
  const overRefund=await call("ccp_finance_reversal_record",{
-  kind:"payment_refund",targetId:paymentId,amountCents:4000,
-  reason:"Must fail because allocation remains outstanding",
+  kind:"payment_refund",targetId:paymentId,amountMinor:4000,
+  reason:"Must fail because allocation remains outstanding",effectiveAt:receipt.receivedAt,
   idempotencyKey:randomUUID(),confirmed:true,
  });
- expect(overRefund.error?.code).toBe("PAYMENT_REFUND_EXCEEDS_UNALLOCATED_BALANCE");
+ expect(overRefund.error?.code).toBe("23514");
  const correction=await call("ccp_finance_reversal_record",{
-  kind:"obligation_correction",targetId:obligationId,amountCents:2000,
-  reason:"Teacher corrected projected billing amount",
+  kind:"obligation_correction",targetId:obligationId,amountMinor:2000,
+  reason:"Teacher corrected projected billing amount",effectiveAt:receipt.receivedAt,
   idempotencyKey:randomUUID(),confirmed:true,
  });
  expect(correction.error).toBeUndefined();

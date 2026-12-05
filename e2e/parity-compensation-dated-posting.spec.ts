@@ -2,158 +2,68 @@ import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {financeClient} from "./helpers/native-finance";
+import {reviewedKey} from "./helpers/native-invoice";
 
 test("PARITY: dated compensation preserves posted rates, binds one payer per lesson and posts a full fixed month only",async({page,request,isolatedTeacher})=>{
  test.setTimeout(120_000);
- const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
- const origin=new URL(page.url()).origin;
- const approvalEndpoint="/api/finance-ledger/obligations";
- const key=()=>({idempotencyKey:randomUUID(),confirmed:true as const});
- const run=async(name:string,args:Record<string,unknown>)=>{
-  const result=await call(name,args);
-  expect(result.error,name).toBeUndefined();
-  return result.data;
- };
- const venue=async(name:string)=>String((await run("ccp_workplaces_create",{
-  name:name+" "+randomUUID(),timezone:"UTC",currency:"ILS",locale:"en",policy:{},idempotencyKey:randomUUID(),
- })).entityId);
- const account=async(displayName:string,accountKind:"organization"|"person")=>String((await run("ccp_billing_accounts_create",{
-  displayName:displayName+" "+randomUUID(),accountKind,...key(),
- })).id);
- const school=await venue("Synthetic school"),privateVenue=await venue("Synthetic private workplace");
- const schoolPayer=await account("School debtor","organization");
- const guardian=await account("Guardian debtor","person");
- const federation=await account("Federation sponsor","organization");
- const pupil=String((await run("ccp_students_create",{name:"Synthetic same learner "+randomUUID(),idempotencyKey:randomUUID()})).entityId);
- for(const workplaceId of [school,privateVenue]){
-  await run("ccp_workplaces_enroll",{workplaceId,studentId:pupil,idempotencyKey:randomUUID()});
- }
- const completed=async(workplaceId:string,date:string)=>{
-  const scheduled=await run("ccp_sessions_create",{
-  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
-   workplaceId,studentId:pupil,title:"Synthetic compensation lesson",
-   startsAt:date+"T09:00:00Z",durationMinutes:90,idempotencyKey:randomUUID(),
-  });
-  const sessionId=String(scheduled.session.id);
-  const detail=await run("ccp_sessions_details",{sessionId});
-  const roster=await run("ccp_attendance_preview",{sessionId});
-  expect(roster.attendance).toHaveLength(1);
-  expect(roster.attendance[0].student_id).toBe(pupil);
-  await run("ccp_sessions_complete",{
-   sessionId,expectedUpdatedAt:detail.updated_at,...key(),attendance:[{
-    studentId:pupil,status:"present",note:"",expectedUpdatedAt:roster.attendance[0].updated_at,
-   }],
-  });
-  return sessionId;
- };
- const agreement=async(workplaceId:string,billingAccountId:string,rateCents:number,
-    effectiveFrom:string,effectiveTo:string|null,terms:Record<string,unknown>={})=>
-   run("ccp_compensation_agreements_create",{
-    workplaceId,billingAccountId,rateCents,effectiveFrom,effectiveTo,
-    agreementRole:"coach_earning",model:"hourly",currency:"ILS",...terms,...key(),
-   });
- const approve=(a:{id:string;revision:number},amount:number,sessionId:string|null,
-    periodStart:string,periodEnd=periodStart,studentId:string|null=null)=>({
-  agreementId:a.id,expectedRevision:a.revision,expectedAmountCents:amount,
-  sessionId,studentId,periodStart,periodEnd,...key(),
- });
- const websiteApprove=(data:Record<string,unknown>)=>page.request.post(approvalEndpoint,{headers:{origin},data});
-
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),f=financeClient(page,call);
+ const school=await f.venue("ILS"),privateVenue=await f.venue("ILS"),schoolPayer=await f.payer(),guardian=await f.payer(),federation=await f.payer();
+ const pupil=await f.learner(school);
+ await f.run("ccp_workplaces_enroll",{workplaceId:privateVenue,studentId:pupil,idempotencyKey:randomUUID()});
+ const completed=(workplaceId:string,date:string)=>f.lesson({workplaceId,studentId:pupil,startsAt:date+"T09:00:00Z",durationMinutes:90},[pupil]);
  const oldDay="2049-02-10",newDay="2049-03-10";
- const oldSession=await completed(school,oldDay);
- const newSession=await completed(school,newDay);
- const old=await agreement(school,schoolPayer,12000,"2049-02-01",null);
- const oldInput=approve(old,18000,oldSession,oldDay);
- const oldPosted=await run("ccp_finance_obligation_approve",oldInput);
- expect(oldPosted).toMatchObject({replayed:false,obligation:{amount_cents:18000,agreement_revision:1,
-  billing_account_id:schoolPayer,session_id:oldSession}});
- expect(oldPosted.obligation.agreement_snapshot).toMatchObject({rateCents:12000,revision:1});
- const revised=await run("ccp_compensation_agreements_update",{
-  id:old.id,expectedRevision:1,changes:{effectiveTo:"2049-02-28"},...key(),
- });
- expect(revised).toMatchObject({revision:2,effectiveTo:"2049-02-28"});
- const next=await agreement(school,schoolPayer,14000,"2049-03-01","2049-04-30");
- const staleDate=await call("ccp_finance_obligation_approve",approve(revised,18000,newSession,newDay));
- expect(staleDate.error?.code).toBe("AGREEMENT_DATE_MISMATCH");
- const nextInput=approve(next,21000,newSession,newDay);
- const webNew=await websiteApprove(nextInput);
- expect(webNew.status(),await webNew.text()).toBe(201);
- const newPosted=await webNew.json();
- expect(newPosted).toMatchObject({replayed:false,obligation:{amount_cents:21000,agreement_id:next.id,
-  agreement_snapshot:{rateCents:14000},billing_account_id:schoolPayer,session_id:newSession}});
- const oldReplay=await websiteApprove(oldInput);
- expect(oldReplay.status(),await oldReplay.text()).toBe(201);
- expect(await oldReplay.json()).toEqual({replayed:true,obligation:oldPosted.obligation});
- const earningsScope={workplaceId:school,from:oldDay,to:newDay,currency:"ILS",billingAccountId:schoolPayer};
- const schoolEarnings=await run("ccp_finance_earning_summary",earningsScope);
- expect(schoolEarnings).toMatchObject({obligationCount:2,grossPostedCents:39000,outstandingCents:39000,netAllocatedReceivedCents:0});
-
- const oldPrivateDay="2049-03-09",sponsorDay="2049-03-12";
- const schoolAssignment=await run("ccp_student_billing_assignments_create",{
-  studentId:pupil,workplaceId:school,billingAccountId:schoolPayer,effectiveFrom:"2049-02-01",...key(),
- });
- expect(schoolAssignment.billingAccountId).toBe(schoolPayer);
- const privateAssignment=await run("ccp_student_billing_assignments_create",{
-  studentId:pupil,workplaceId:privateVenue,billingAccountId:guardian,effectiveFrom:"2049-03-01",...key(),
- });
- const guardianTerms=await agreement(privateVenue,guardian,8000,"2049-03-01","2049-03-31",{
-  agreementRole:"participant_charge",model:"per_student",
- });
- const firstPrivate=await completed(privateVenue,oldPrivateDay);
- const privateInput=approve(guardianTerms,8000,firstPrivate,oldPrivateDay,oldPrivateDay,pupil);
- const currentPrivate=await run("ccp_finance_obligation_approve",privateInput);
- expect(currentPrivate.obligation).toMatchObject({kind:"participant_charge",billing_account_id:guardian,student_id:pupil,session_id:firstPrivate});
- await run("ccp_student_billing_assignments_end",{
-  studentId:pupil,assignmentId:privateAssignment.id,expectedRevision:1,effectiveTo:"2049-03-11",...key(),
- });
- await run("ccp_student_billing_assignments_create",{
-  studentId:pupil,workplaceId:privateVenue,billingAccountId:federation,
-  effectiveFrom:sponsorDay,effectiveTo:sponsorDay,...key(),
- });
- const sponsorTerms=await agreement(privateVenue,federation,9000,sponsorDay,sponsorDay,{
-  studentId:pupil,agreementRole:"participant_charge",model:"per_student",
- });
+ const base=f.coachTerms(school,schoolPayer,"2049-02-01",[f.component("hourly",12000,{hourlyBasis:"instructor_actual"})],{currency:"ILS"});
+ const old=await f.save(base),oldSession=await completed(school,oldDay);
+ const post=async(sessionId:string,amount:number,studentId:string|null=null)=>{
+  const preview=await f.occurrence(sessionId,studentId);expect(preview.amountMinor).toBe(amount);
+  const approval={...f.source(sessionId,studentId),expectedHash:preview.previewHash,...reviewedKey()};
+  const saved=await f.web("occurrence.post",approval,201,"/api/finance-ledger/obligations");
+  expect(await f.run("ccp_finance_obligation_approve",approval)).toEqual({...saved,replayed:true});
+  return {saved,approval,preview};
+ };
+ const oldPosted=await post(oldSession,18000);
+ expect(oldPosted.saved.obligation).toMatchObject({session_id:oldSession,agreement_version_id:old.version.id,billing_account_id:schoolPayer,amount_cents:18000});
+ // Effective closure is append-only; a new version cannot erase the
+ // already posted historical terms. Pin the next version before teaching.
+ const versions=await f.paired("agreement.list","ccp_coaching_list_agreements",{workplaceId:school,agreementId:old.agreement.id,offset:0,limit:30});
+ const previousComponentId=versions.agreements[0].versions[0].components[0].id;
+ const next=await f.save({...base,agreementId:old.agreement.id,expectedRevision:1,from:"2049-03-01",to:"2049-04-30",closePrevious:old.version.id,
+  components:[f.component("hourly",14000,{hourlyBasis:"instructor_actual",previousComponentId:previousComponentId})],...reviewedKey()});
+ expect(next.agreement.revision).toBe(2);
+ const newSession=await completed(school,newDay),newPosted=await post(newSession,21000);
+ expect(newPosted.saved.obligation).toMatchObject({agreement_version_id:next.version.id,billing_account_id:schoolPayer,amount_cents:21000});
+ expect(await f.web("occurrence.post",oldPosted.approval,201,"/api/finance-ledger/obligations")).toEqual({...oldPosted.saved,replayed:true});
+ const schoolScope={workplaceId:school,from:oldDay,to:newDay,currency:"ILS",billingAccountId:schoolPayer};
+ expect(await f.paired("finance.read","ccp_coaching_obligation_read",schoolScope)).toMatchObject({teachingEarnings:{obligationCount:2,grossPostedMinor:39000,outstandingMinor:39000,netAllocatedMinor:0}});
+ const privateDay="2049-03-09",sponsorDay="2049-03-12";
+ const assign=await f.run("ccp_student_billing_assignments_create",{studentId:pupil,workplaceId:privateVenue,billingAccountId:guardian,effectiveFrom:"2049-03-01",...reviewedKey()});
+ const participant=f.coachTerms(privateVenue,guardian,"2049-03-01",[f.component("per_session",8000)],{role:"participant_charge",payerMode:"assignment",billingAccountId:null,model:"per_lesson",currency:"ILS",studentId:pupil,to:"2049-03-31"});
+ const terms=await f.save(participant),firstPrivate=await completed(privateVenue,privateDay);
+ const privatePosted=await post(firstPrivate,8000,pupil);
+ expect(privatePosted.saved.obligation).toMatchObject({agreement_version_id:terms.version.id,billing_account_id:guardian,student_id:pupil});
+ await f.run("ccp_student_billing_assignments_end",{studentId:pupil,assignmentId:assign.id,expectedRevision:1,effectiveTo:"2049-03-11",...reviewedKey()});
+ await f.run("ccp_student_billing_assignments_create",{studentId:pupil,workplaceId:privateVenue,billingAccountId:federation,effectiveFrom:sponsorDay,effectiveTo:sponsorDay,...reviewedKey()});
  const sponsored=await completed(privateVenue,sponsorDay);
- const wrong=await websiteApprove(approve(guardianTerms,8000,sponsored,sponsorDay,sponsorDay,pupil));
- expect(wrong.status(),await wrong.text()).toBe(409);
- expect((await wrong.json()).code).toBe("EXPLICIT_PAYER_ASSIGNMENT_REQUIRED");
- const sponsorInput=approve(sponsorTerms,9000,sponsored,sponsorDay,sponsorDay,pupil);
- const sponsor=await run("ccp_finance_obligation_approve",sponsorInput);
- expect(sponsor).toMatchObject({obligation:{kind:"participant_charge",billing_account_id:federation,student_id:pupil,session_id:sponsored},replayed:false});
- const guardianReplay=await websiteApprove(privateInput);
- expect(guardianReplay.status(),await guardianReplay.text()).toBe(201);
- expect(await guardianReplay.json()).toEqual({...currentPrivate,replayed:true});
-
- const salary=await agreement(school,schoolPayer,60000,"2049-05-01","2049-05-31",{model:"fixed_period"});
- const partialInput=approve(salary,60000,null,"2049-05-02","2049-05-31");
- const partial=await websiteApprove(partialInput);
- expect(partial.status(),await partial.text()).toBe(400);
- expect((await partial.json()).code).toBe("FIXED_PERIOD_MONTH_REQUIRED");
- expect((await call("ccp_finance_obligation_approve",partialInput)).error?.code).toBe("FIXED_PERIOD_MONTH_REQUIRED");
- const salaryInput=approve(salary,60000,null,"2049-05-01","2049-05-31");
- const fixedResponse=await websiteApprove(salaryInput);
- expect(fixedResponse.status(),await fixedResponse.text()).toBe(201);
- const fixed=await fixedResponse.json();
- expect(fixed).toMatchObject({replayed:false,obligation:{kind:"period_compensation",session_id:null,student_id:null,
-  amount_cents:60000,billing_account_id:schoolPayer,period_start:"2049-05-01",period_end:"2049-05-31"}});
- expect(await run("ccp_finance_obligation_approve",salaryInput)).toEqual({...fixed,replayed:true});
-
- const expected=new Map([
-  [oldPosted.obligation.id,[schoolPayer,18000]], [newPosted.obligation.id,[schoolPayer,21000]],
-  [currentPrivate.obligation.id,[guardian,8000]], [sponsor.obligation.id,[federation,9000]],
-  [fixed.obligation.id,[schoolPayer,60000]],
- ]);
- const web=await page.request.get("/api/finance-ledger");
- expect(web.status(),await web.text()).toBe(200);
- const native=await run("ccp_finance_ledger_list",{});
- expect(native).toEqual(await web.json());
- expect(Object.fromEntries(native.obligations.map((x:{id:string;billing_account_id:string;amount_cents:number})=>
-  [x.id,[x.billing_account_id,x.amount_cents]]))).toEqual(Object.fromEntries(expected));
- expect(native.receivedPayments).toEqual([]);
- expect(native.allocations).toEqual([]);
- expect(await run("ccp_finance_earning_summary",{...earningsScope,to:"2049-05-31"})).toMatchObject({
-  obligationCount:2,grossPostedCents:39000,netAllocatedReceivedCents:0,
- });
- expect(await run("ccp_finance_earning_summary",{workplaceId:privateVenue,from:oldPrivateDay,to:sponsorDay,currency:"ILS"}))
-  .toMatchObject({obligationCount:0,grossPostedCents:0});
+ const original=await f.occurrence(sponsored,pupil);expect(original).toMatchObject({accountId:federation,amountMinor:8000});
+ const sponsorTerms=await f.save({...participant,sessionId:sponsored,payerMode:"exact",billingAccountId:federation,from:sponsorDay,to:sponsorDay,components:[f.component("per_session",9000)],...reviewedKey()});
+ expect((await f.occurrence(sponsored,pupil)).previewHash).toBe(original.previewHash);
+ await f.review(sponsored,pupil);
+ const sponsorPosted=await post(sponsored,9000,pupil);
+ expect(sponsorPosted.saved.obligation).toMatchObject({billing_account_id:federation,agreement_version_id:sponsorTerms.version.id,student_id:pupil,session_id:sponsored});
+ expect(await f.web("occurrence.post",privatePosted.approval,201,"/api/finance-ledger/obligations")).toEqual({...privatePosted.saved,replayed:true});
+ const salary=await f.save({...base,agreementId:old.agreement.id,expectedRevision:2,from:"2049-05-01",to:"2049-05-31",components:[f.component("fixed_period",60000,{periodCadence:"calendar_month"})],...reviewedKey()});
+ const period={versionId:salary.version.id,studentId:null,groupId:null,periodStart:"2049-05-01",periodEnd:"2049-05-31"};
+ expect((await call("ccp_coaching_preview_period",{...period,periodStart:"2049-05-02"})).error?.code).toBe("23514");
+ const month=await f.paired("period.preview","ccp_coaching_preview_period",period);
+ expect(month.amountMinor).toBe(60000);
+ const salaryApproval={...period,expectedHash:month.previewHash,...reviewedKey()};
+ const fixed=await f.web("period.post",salaryApproval);
+ expect(await f.run("ccp_coaching_post_period",salaryApproval)).toEqual({...fixed,replayed:true});
+ expect(fixed.obligation).toMatchObject({kind:"period_compensation",session_id:null,student_id:null,amount_cents:60000,billing_account_id:schoolPayer,period_start:"2049-05-01",period_end:"2049-05-31"});
+ const expected=new Map([[oldPosted.saved.obligation.id,[schoolPayer,18000]],[newPosted.saved.obligation.id,[schoolPayer,21000]],[privatePosted.saved.obligation.id,[guardian,8000]],[sponsorPosted.saved.obligation.id,[federation,9000]],[fixed.obligation.id,[schoolPayer,60000]]]);
+ const ledger=await f.ledger();
+ expect(Object.fromEntries(ledger.obligations.map((x:{id:string;billing_account_id:string;amount_cents:number})=>[x.id,[x.billing_account_id,x.amount_cents]]))).toEqual(Object.fromEntries(expected));
+ expect(ledger.receivedPayments).toEqual([]);expect(ledger.allocations).toEqual([]);
+ expect(await f.paired("finance.read","ccp_coaching_obligation_read",{...schoolScope,to:"2049-05-31"})).toMatchObject({teachingEarnings:{obligationCount:3,grossPostedMinor:99000,netAllocatedMinor:0}});
 });

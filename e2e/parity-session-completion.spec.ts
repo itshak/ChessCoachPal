@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {SEED_TEACHER} from "./helpers/auth";
 import {expect,test} from "@playwright/test";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
 type Tool=Awaited<ReturnType<typeof delegatedTool>>;
@@ -320,8 +321,8 @@ test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and di
 });
 
 
-test("PARITY:canonical-participant-cancellation preserves notice across website and MCP",async({page,request})=>{
- const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:canonical-participant-cancellation preserves notice across website and MCP",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  const participant=ctx.rows[0];
  const noticeAt="2057-12-21T09:30:00.000Z";

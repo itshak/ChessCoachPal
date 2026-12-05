@@ -77,7 +77,7 @@ test("PARITY:PARITY-safety-long-running-receipts confirms export/import/send wit
 
   // Preview reveals a count but never the portal token. External sends require
   // a second, explicit email approval, and a cross-client retry returns skipped.
-  const {eventId,recipient}=await scopedEmailEventFixture(page,request,{credentials:isolatedTeacher});
+  const {eventId,recipient}=await scopedEmailEventFixture(page,request,{call});
   const path="/api/events/"+eventId+"/email";
   const browserPreview=await page.request.get(path);
   expect(browserPreview.status(),await browserPreview.text()).toBe(200);

@@ -855,3 +855,34 @@ regression count is not a claim that the new head passes these tests.
 No DDL, protected baseline, lock, manifest or acceptance thresholds were
 changed. Local typecheck, lint, focused direct Node projection checks,
 gateway tests and final source audit passed.
+
+### Finance regression migration checkpoint
+
+Hosted run 47574488172 for ae2c7a4ea8b4e33835cf1c631b9e274cd0c5a72e
+passed 42/43 focused and 408/491 full browser scenarios (15 fewer
+failures than 9128c41); adaptive Home/Calendar, Compose, backup smoke,
+and security history audit passed. The focused failure was a shared
+seed-teacher login in a non-seeded targeted run; the fixture now creates
+its own isolated teacher. Reuse the existing delegated session in the
+event fixture, isolate the participant cancellation test, and verify
+opaque historical portal denial rather than an out-of-scope disclosure.
+
+Migrate the independent ledger, compensation agreement, dated
+compensation and credit adjustment tests to authenticated native
+commands, with exact web/MCP readbacks and reviewed mutation replay.
+Verify eight learners do not multiply instructor hours, close-time
+terms remain pinned until explicit review, version lineage and
+effective closures preserve posted historical debt, missing payer
+blocks positive posting, and a fixed calendar-month amount requires
+the entire month. Credit tests separate paid source lots from noncash
+grants and require real allocation before transfer. The successor
+intentionally requires compatible same-workplace packages: test
+cross-workplace denial and compatible transfer, including preserved
+funding provenance, exact grouped refund, and replay. These are
+migrated acceptance fixtures, not evidence of passing hosted tests
+on the new head. The remaining legacy compensation UI, credit
+redemption lifecycle, recurrence and security fixtures still require
+migration/verification. No DDL, baseline, acceptance threshold or
+production changes. Local PostgreSQL 17 full candidate installation
+and synthetic acceptance, inventory, typecheck, lint, gateway
+contract checks and cutover source audit passed.

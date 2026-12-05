@@ -138,7 +138,8 @@ test("PARITY:PARITY-canonical-portal-marked-and-past-guard denies a guest overwr
  const deniedPast=await page.request.post(portal(past),{
   data:{note:"Too late to cancel"},
  });
- expect(deniedPast.status(),await deniedPast.text()).toBe(400);
+ // Historical session lies outside current grant scope; opaque denial.
+ expect(deniedPast.status(),await deniedPast.text()).toBe(404);
  const teacherFuture=await tool("ccp_session_attendance_list",{sessionId:future});
  expect(teacherFuture.error).toBeUndefined();
  expect(teacherFuture.data).toHaveLength(1);

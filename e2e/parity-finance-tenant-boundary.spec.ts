@@ -1,11 +1,12 @@
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {createClient} from "@supabase/supabase-js";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
 test("PARITY:PARITY-native-finance-receipt and correction stay private to the owning teacher",async({
- page,request,browser,baseURL,
+ page,request,browser,baseURL,isolatedTeacher,
 })=>{
  const origin=new URL(baseURL!).origin;
  const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -16,7 +17,7 @@ test("PARITY:PARITY-native-finance-receipt and correction stay private to the ow
  let neighboringTeacherId:string|undefined;
  const email="finance-boundary-"+randomUUID()+"@example.invalid",password="Synthetic-Finance-Boundary123!";
  try{
-  const owner=await delegatedTool(page,request);
+  const owner=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   neighboringTeacherId=identity.data.user!.id;
