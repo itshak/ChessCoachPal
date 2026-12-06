@@ -1333,15 +1333,45 @@ SET LOCAL ROLE authenticated;
 DO $timezone_lifecycle$
 DECLARE t uuid:=auth.uid(); east uuid:=current_setting('ccp.test_timezone_east')::uuid; west uuid:=current_setting('ccp.test_timezone_west')::uuid;
  st uuid:=current_setting('ccp.test_timezone_learner')::uuid; r jsonb; snap jsonb;
+ payer uuid:='00000000-0000-4000-8000-000000000004';
+ expired_pkg uuid; unpaid_pkg uuid; purchase uuid; payment uuid;
+ old_expired jsonb; old_unpaid jsonb; held jsonb;
+ archive_key uuid:=gen_random_uuid(); archive_revision timestamptz;
  east_day date:=(statement_timestamp() AT TIME ZONE 'Pacific/Kiritimati')::date;
  west_day date:=(statement_timestamp() AT TIME ZONE 'Etc/GMT+12')::date;
 BEGIN
  IF east_day<=west_day THEN RAISE EXCEPTION 'FIXTURE_DATES_NOT_DISTINCT'; END IF;
+ r:=public.ccp_coaching_create_credit_package(st,east,payer,NULL,'private','lesson_count',
+  3,1,NULL,NULL,NULL,NULL,'USD',7500,east_day-6,east_day-6,east_day-1,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ expired_pkg:=(r->'package'->>'id')::uuid;purchase:=(r->'purchaseObligation'->>'id')::uuid;
+ r:=public.ccp_coaching_record_receipt(payer,'USD',7500,clock_timestamp()-interval '5 days','cash',NULL,NULL,'Synthetic funded historic package',gen_random_uuid(),true);
+ payment:=(r->'payment'->>'id')::uuid;
+ PERFORM public.ccp_coaching_allocate_receipt(payment,purchase,7500,gen_random_uuid(),true);
+ r:=public.ccp_coaching_create_credit_package(st,west,payer,NULL,'private','lesson_count',
+  2,1,NULL,NULL,NULL,NULL,'USD',5000,west_day,west_day,west_day+30,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ unpaid_pkg:=(r->'package'->>'id')::uuid;
+ old_expired:=public.ccp_coaching_credit_preview(expired_pkg);
+ old_unpaid:=public.ccp_coaching_credit_preview(unpaid_pkg);
+ IF (old_expired->>'fundedQuantity')::int<>3 OR (old_expired->>'allocatedFundingMinor')::int<>7500
+ OR (old_unpaid->>'fundedQuantity')::int<>0 OR (old_unpaid->>'remainingQuantity')::int<>2
+ THEN RAISE EXCEPTION 'LIFECYCLE_CREDIT_FIXTURE_FAILED'; END IF;
  snap:=public.ccp_student_lifecycle_preview(st);
  IF jsonb_array_length(snap->'currentMemberships')<>2 OR (snap->>'canArchive')::boolean IS DISTINCT FROM true THEN
   RAISE EXCEPTION 'MULTI_VENUE_ARCHIVE_PREVIEW_FAILED'; END IF;
- r:=public.ccp_student_lifecycle_commit(st,'archive',(snap->>'expectedUpdatedAt')::timestamptz,ARRAY[]::uuid[],
-  gen_random_uuid(),'Synthetic review of two civil dates',true);
+ archive_revision:=(snap->>'expectedUpdatedAt')::timestamptz;
+ r:=public.ccp_student_lifecycle_commit(st,'archive',archive_revision,ARRAY[]::uuid[],
+  archive_key,'Synthetic review of two civil dates',true);
+ IF public.ccp_student_lifecycle_commit(st,'archive',archive_revision,ARRAY[]::uuid[],
+  archive_key,'Synthetic review of two civil dates',true) IS DISTINCT FROM (r||'{"replayed":true}'::jsonb)
+ THEN RAISE EXCEPTION 'ARCHIVE_CREDIT_REPLAY_FAILED'; END IF;
+ held:=public.ccp_coaching_credit_preview(expired_pkg);
+ IF held->>'studentArchived' IS DISTINCT FROM 'true' OR
+  (held-'studentArchived'-'previewHash') IS DISTINCT FROM (old_expired-'studentArchived'-'previewHash')
+ THEN RAISE EXCEPTION 'ARCHIVE_CHANGED_FUNDED_CREDIT'; END IF;
+ held:=public.ccp_coaching_credit_preview(unpaid_pkg);
+ IF held->>'studentArchived' IS DISTINCT FROM 'true' OR
+  (held-'studentArchived'-'previewHash') IS DISTINCT FROM (old_unpaid-'studentArchived'-'previewHash')
+ THEN RAISE EXCEPTION 'ARCHIVE_CHANGED_UNFUNDED_CREDIT'; END IF;
  IF (r->>'closedPeriods')::int<>2 OR (r->>'archived')::boolean IS DISTINCT FROM true OR
   NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=east AND ends_on=east_day-1) OR
   NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=west AND ends_on=west_day-1) THEN
@@ -1355,6 +1385,9 @@ BEGIN
   NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=east AND starts_on=east_day AND ends_on IS NULL) OR
   NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=west AND starts_on=west_day AND ends_on IS NULL) THEN
   RAISE EXCEPTION 'REACTIVATION_WRONG_WORKPLACE_CIVIL_DATE'; END IF;
+ IF public.ccp_coaching_credit_preview(expired_pkg) IS DISTINCT FROM old_expired
+ OR public.ccp_coaching_credit_preview(unpaid_pkg) IS DISTINCT FROM old_unpaid THEN
+  RAISE EXCEPTION 'REACTIVATION_CHANGED_CREDIT_HISTORY'; END IF;
 END;
 $timezone_lifecycle$;
 -- Combined close must pin the reviewed content rather than infer a

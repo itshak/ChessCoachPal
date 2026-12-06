@@ -2,12 +2,17 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {createNativeLesson} from "./helpers/native-lesson";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {reviewedKey} from "./helpers/native-invoice";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 import {addDays,formatLessonDate,startOfWeek,toLocalDateString,zonedTimeToUtc} from "../lib/schedule";
 
 test("PARITY: calendar venue context sets local defaults, preserves snapshot dates and shares confirmed creation with MCP",async({page,request})=>{
  test.setTimeout(90000);
- const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
  const email="calendar-context-"+randomUUID()+"@example.com",password="SyntheticCalendarContext-123!";
@@ -21,7 +26,7 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
    teacher_cancel_earns_makeup:true})).error).toBeNull();
   await configureSyntheticStudentCapacity(admin,teacherId,5,2);
   const call=await delegatedTool(page,request,"coach:read coach:write",{email,password});
-  const venue=await call("ccp_workplaces_create",{name:"Synthetic Date Line School "+randomUUID(),timezone:venueTimezone,
+  const venue=await call("ccp_workplaces_create",{name:"Synthetic Date Line School "+randomUUID(),timezone:"UTC",
    currency:"USD",locale:"en",policy:{},idempotencyKey:randomUUID()});
   expect(venue.error).toBeUndefined();
   const workplaceId=venue.data.entityId as string;
@@ -36,17 +41,20 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   expect(venueToday).not.toBe(personalToday);
 
   const legacyInstant="2063-01-10T21:15:00Z",missedInstant="2022-02-03T23:30:00Z";
-  const snapshotId=randomUUID(),missedId=randomUUID();
-  expect((await admin.from("teaching_sessions").insert([
-   {id:snapshotId,starts_at:legacyInstant},{id:missedId,starts_at:missedInstant},
-  ].map(row=>({...row,teacher_id:teacherId,student_id:studentId,workplace_id:workplaceId,
-   local_timezone:"UTC",title:"Synthetic frozen lesson",duration_minutes:45})))).error).toBeNull();
+  // Create lessons while the workplace uses UTC, then change its current
+  // calendar. Historical session dates remain frozen without direct DML.
+  const frozen=await createNativeLesson(call,{workplaceId,studentId,startsAt:legacyInstant,title:"Synthetic frozen lesson",durationMinutes:45});
+  const missed=await createNativeLesson(call,{workplaceId,studentId,startsAt:missedInstant,title:"Synthetic cancelled lesson",durationMinutes:45});
+  const snapshotId=frozen.id,missedId=missed.id;
+  const revision=await admin.from("workplaces").select("updated_at").eq("teacher_id",teacherId).eq("id",workplaceId).single();
+  expect(revision.error).toBeNull();
+  expect((await call("ccp_workplaces_update",{workplaceId,timezone:venueTimezone,expectedUpdatedAt:revision.data!.updated_at,idempotencyKey:randomUUID()})).error).toBeUndefined();
   const eventName="Synthetic selected event "+randomUUID();
   expect((await admin.from("events").insert({teacher_id:teacherId,workplace_id:workplaceId,
    starts_at:legacyInstant,title:eventName})).error).toBeNull();
   const attendance=await call("ccp_session_attendance_set",{sessionId:missedId,studentId,
-   status:"teacher_cancelled",noticeAt:null,cancelReason:"Synthetic teacher cancellation",expectedUpdatedAt:null,
-   confirmed:true,idempotencyKey:randomUUID()});
+   status:"teacher_cancelled",noticeAt:null,note:"Synthetic cancellation",cancelReason:"Synthetic teacher cancellation",expectedUpdatedAt:null,
+   expectedSessionUpdatedAt:missed.updated_at,...reviewedKey()});
   expect(attendance.error).toBeUndefined();
   const credits=await call("ccp_canonical_makeup_credits_list",{});
   expect(credits.error).toBeUndefined();
@@ -119,12 +127,13 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   const website=await result.json();
   const replay=await call("ccp_private_sessions_create",{...requestBody,confirmed:true});
   expect(replay.error).toBeUndefined();
-  expect(replay.data).toMatchObject({id:website.id,replayed:true,workplace_id:workplaceId});
-  expect(new Date(replay.data.starts_at).toISOString()).toBe(zonedTimeToUtc(date,time,venueTimezone).toISOString());
+  expect(replay.data).toEqual({...website,replayed:true});
+  expect(replay.data.session).toMatchObject({id:website.session.id,workplace_id:workplaceId});
+  expect(new Date(replay.data.session.starts_at).toISOString()).toBe(zonedTimeToUtc(date,time,venueTimezone).toISOString());
   const after=await admin.from("teaching_sessions").select("id,local_timezone").eq("teacher_id",teacherId);
   expect(after.error).toBeNull();expect(after.data).toHaveLength(3);
   expect(after.data?.find(row=>row.id===snapshotId)?.local_timezone).toBe("UTC");
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,url,teacherId,email,password);
  }
 });

@@ -1193,3 +1193,36 @@ Typecheck, lint, localization, thirteen gateway checks and cutover source
 audit passed. No SQL schema or release gate changes. These browser
 scenarios are unverified on the accumulated head; strict parity remains
 incomplete. Preserve the combined local delivery and production state.
+
+### Archive credit review and scoped portal finance
+
+The archive/reactivation UI now exposes native remaining and funded
+quantities, unit semantics, allocated funding, purchase amount and
+effective expiry rather than only a package count. Retained funded
+quantity is not a promise that an expired or archived entitlement can
+be redeemed. The lifecycle tests exercise a paid, expired purchase
+funded by a real recorded and allocated receipt, an unpaid purchase,
+dated membership closure, same-day cancellation, exact cross-surface
+replay, and foreign scope denial. Cancelled same-day enrollment alone
+is not proof of a previously attended workplace. The expanded native
+PG17 acceptance passed with two opposite civil calendars and exact
+credit preview readback after archive and reactivation.
+
+Migrate the workplace cancellation policy and venue calendar tests
+to native reviewed writes, exact revisions and frozen lesson timezone.
+A sparse legacy restore cannot fabricate cancellation evidence.
+Migrate the two portal invoice scenarios to native obligations,
+explicit contact consent, real document approval, isolated synthetic
+trusted delivery and recorded allocation. Mixed venue, unrelated
+learner/payer, instructor earnings and draft invoices remain
+nonvisible. A synthetic verified checkout is expired through its
+exact trusted command before fixture erasure. No live provider traffic
+or email delivery is involved. Browser cases are included in focused
+acceptance, but have not yet been executed on this accumulated head.
+
+Typecheck, ESLint, 3,968 locale entries per language, 13 gateway tests,
+four inventory tests, cutover audit and full disposable native SQL
+acceptance passed. No production SQL or schema digest changed.
+Strict parity is not promoted. The remaining prior security and
+integration regression fixtures still require reconciliation and
+exact-head hosted verification before release.
