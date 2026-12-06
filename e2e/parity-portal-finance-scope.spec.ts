@@ -114,7 +114,7 @@ test("PARITY: scoped guest sees only complete invoices for the exact authorized 
  const charge=async(sessionId:string,workplaceId:string,learnerId:string,billingAccountId:string,date:string,amount:number,coach=false)=>{
   await f.save(f.coachTerms(workplaceId,billingAccountId,date,[f.component("per_session",amount)],{
    to:date,sessionId,studentId:coach?null:learnerId,
-   ...(coach?{}:{role:"participant_charge",model:"per_lesson",payerMode:"assignment",billingAccountId:null}),
+   ...(coach?{}:{role:"participant_charge",model:"per_lesson",payerMode:"exact",billingAccountId}),
   }));
   const session=await f.run("ccp_sessions_details",{sessionId});
   await f.run("ccp_sessions_complete",{sessionId,expectedUpdatedAt:session.updated_at,

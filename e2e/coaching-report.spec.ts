@@ -23,7 +23,7 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jerusalem",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const today=["year","month","day"].map(part=>parts.find(p=>p.type===part)?.value).join("-");
   for(const student of [student1,student2]){
-    await action("workplaces.enroll",{workplaceId:workplace.id,studentId:student.id});
+    await action("workplaces.enroll",{workplaceId:workplace.id,studentId:student.id,idempotencyKey:crypto.randomUUID()});
     await action("groups.enroll",{groupId:group.id,studentId:student.id,startsOn:today,endsOn:null,
       confirmed:true,idempotencyKey:crypto.randomUUID()});
   }

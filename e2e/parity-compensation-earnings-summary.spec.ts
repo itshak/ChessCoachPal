@@ -62,7 +62,7 @@ test("PARITY:PARITY-earnings-summary displays exact posted, applied and outstand
  await panel.getByLabel("Period start",{exact:true}).fill(from);
  await panel.getByLabel("Period end",{exact:true}).fill(to);
  const show=panel.getByRole("button",{name:"Read posted balances",exact:true}),region=panel.getByRole("region",{name:"Read posted balances"});
- const category=()=>region.locator("div.border-b").filter({has:region.getByRole("heading",{name:"Occurrence earnings",exact:true})});
+ const category=()=>region.getByRole("heading",{name:"Occurrence earnings",exact:true}).locator("..");
  await show.press("Enter");await expect(category()).toContainText("720.00");
  await panel.getByLabel("Currency",{exact:true}).fill("USD");
  await expect(region).toHaveCount(0);

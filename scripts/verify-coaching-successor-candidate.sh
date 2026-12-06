@@ -108,9 +108,9 @@ export CCP_SYNTHETIC_AI_ORIGIN=http://127.0.0.1:3996
 export EMAIL_PROVIDER=smtp SMTP_HOST=127.0.0.1 EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test
 export SMTP_PORT="$(python3 -c 'import tomllib; print(tomllib.load(open("supabase/config.toml","rb"))["local_smtp"]["smtp_port"])')"
 export CCP_MAIL_TEST_ORIGIN="http://127.0.0.1:$(python3 -c 'import tomllib; print(tomllib.load(open("supabase/config.toml","rb"))["local_smtp"]["port"])')"
-if [[ "$mode" == regression ]]; then
-  docker exec -i "$db" psql -Xq -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/coaching-successor-synthetic-seed.sql"
-fi
+# Both suites include scenarios which explicitly sign in as the disposable
+# seed teacher. Each isolated-tenant scenario still creates its own owner.
+docker exec -i "$db" psql -Xq -U postgres -d postgres -v ON_ERROR_STOP=1 < "$root/scripts/coaching-successor-synthetic-seed.sql"
 cd "$root"
 npm run build 2>&1 | tee "$out/app-build.log"
 ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3000 > "$out/app-runtime.log" 2>&1 &

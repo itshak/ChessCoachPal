@@ -192,8 +192,8 @@ test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays
  expect(rows.find((x:{student_id:string})=>x.student_id===attendance[1].studentId).status).toBe("late");
 });
 
-test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner approval",async({page,request})=>{
- const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-sessions-complete-website form requires explicit per-learner approval",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  await page.goto("/coaching#lesson-completion");
  const panel=page.locator('section[aria-label="Complete coaching lesson"]');

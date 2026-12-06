@@ -52,9 +52,10 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   const eventName="Synthetic selected event "+randomUUID();
   expect((await admin.from("events").insert({teacher_id:teacherId,workplace_id:workplaceId,
    starts_at:legacyInstant,title:eventName})).error).toBeNull();
-  const attendance=await call("ccp_session_attendance_set",{sessionId:missedId,studentId,
-   status:"teacher_cancelled",noticeAt:null,note:"Synthetic cancellation",cancelReason:"Synthetic teacher cancellation",expectedUpdatedAt:null,
-   expectedSessionUpdatedAt:missed.updated_at,...reviewedKey()});
+  const attendance=await call("ccp_sessions_cancel",{sessionId:missedId,expectedUpdatedAt:missed.updated_at,
+   changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Synthetic cancellation"},
+   attendance:[{studentId,status:"teacher_cancelled",noticeAt:null,note:"Synthetic cancellation",
+    cancelReason:"Synthetic teacher cancellation",expectedUpdatedAt:null}],...reviewedKey()});
   expect(attendance.error).toBeUndefined();
   const credits=await call("ccp_canonical_makeup_credits_list",{});
   expect(credits.error).toBeUndefined();

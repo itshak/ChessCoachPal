@@ -303,6 +303,9 @@ test("archived lesson recovery serializes concurrent capacity reactivations usin
       id:teacherId,email,display_name:"Archived recovery quota test",
     });
     expect(teacherInsert.error).toBeNull();
+    // The recovery command requires a reviewed civil calendar. Set the
+    // synthetic coach's timezone before attempting either quota contender.
+    expect((await admin.from("teacher_settings").upsert({teacher_id:teacherId,timezone:"UTC"})).error).toBeNull();
     await configureSyntheticStudentCapacity(admin,teacherId,2);
     const auth=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
       auth:{persistSession:false,autoRefreshToken:false},
@@ -368,7 +371,7 @@ test("archived lesson recovery serializes concurrent capacity reactivations usin
       auth.rpc("ccp_coaching_archived_student_recovery",args)));
     const successes=attempts.filter(x=>!x.error);
     const rejected=attempts.filter(x=>x.error);
-    expect(successes).toHaveLength(1);
+    expect(successes,JSON.stringify(attempts.map(x=>x.error))).toHaveLength(1);
     expect(rejected).toHaveLength(1);
     expect(rejected[0].error!.code).toBe("23514");
     expect(rejected[0].error!.message).toContain("CAPACITY_EXCEEDED");

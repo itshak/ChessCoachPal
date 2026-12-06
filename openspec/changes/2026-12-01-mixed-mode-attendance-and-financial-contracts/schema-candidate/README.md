@@ -1264,3 +1264,19 @@ and immutable posted invoice sources with discard and reviewed note
 changes. These tests compile; rendered acceptance remains outstanding.
 No SQL or activation change. Preserve this local follow-up until the
 running combined batch yields exact-head evidence.
+
+### Hosted regression follow-up
+
+Exact construction head 8d0b562, Actions run 47596204396: full browser
+regression 460 passed / 32 failed, targeted 94 passed / 23 failed.
+The focused runner omitted the synthetic seed teacher used by several
+shared-seed tests; both suites now install the same disposable seed.
+Follow-up corrects composite participant ordering, report locator
+scoping, reviewed enrollment keys, isolated lesson-completion and
+read-only payer contexts, exact-session payer selection, closing a
+cancellation before reading make-up eligibility, and explicit UTC
+settings in the archived-recovery quota fixture. Local typecheck,
+ESLint, locale validation, 13 gateway tests and source cutover audit
+pass. These follow-ups require fresh hosted verification; no test
+failure has been counted as a pass. The strict parity inventory and
+independent restore requirements remain unchanged.

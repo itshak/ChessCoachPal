@@ -20,7 +20,9 @@ export async function recurrenceReviewFixture(page:Page,call:Call,email:string,t
  const workplaceId=(await f.run("ccp_workplaces_create",{name:"Synthetic review venue "+randomUUID(),timezone,currency:"USD",idempotencyKey:randomUUID()})).entityId;
  const studentId=await f.learner(workplaceId);
  const rows=async(table:string)=>{
-  const result=await admin.from(table).select("*").eq("teacher_id",teacherId).order(table==="agent_tool_receipts"?"idempotency_key":"id");
+  const query=admin.from(table).select("*").eq("teacher_id",teacherId);
+  const result=await (table==="session_participants"?query.order("session_id").order("student_id"):
+   query.order(table==="agent_tool_receipts"?"idempotency_key":"id"));
   expect(result.error,table).toBeNull();return result.data!;
  };
  const state=()=>Promise.all(["lesson_slots","teaching_sessions","slot_occurrence_exceptions","agent_tool_receipts"].map(rows));
