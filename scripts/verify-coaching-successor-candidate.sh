@@ -149,7 +149,7 @@ if [[ "$mode" == targeted ]]; then
     e2e/parity-configured-stripe.spec.ts e2e/parity-configured-stripe-race.spec.ts \
     e2e/parity-payment-pdf-ledger-preflight.spec.ts e2e/parity-accounting-export.spec.ts \
     e2e/parity-completed-roster-correction.spec.ts e2e/parity-lesson-completion-date.spec.ts \
-    e2e/parity-invoice-generation-rates.spec.ts e2e/parity-lesson-schedule-inference.spec.ts \
+    e2e/parity-invoice-generation-rates.spec.ts e2e/parity-lesson-schedule-inference.spec.ts e2e/parity-lesson-capture-preview.spec.ts \
     e2e/parity-billing-finance-receipts.spec.ts e2e/parity-billing-lifecycle.spec.ts \
     e2e/parity-invoice-pdf-pages.spec.ts e2e/parity-invoice-send-race.spec.ts \
     e2e/parity-invoice-bulk-send.spec.ts e2e/parity-bulk-preview-race.spec.ts \

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
 import { isolatedTeacherTest } from "./helpers/isolated-teacher";
 
@@ -29,8 +29,8 @@ async function teacherFixture(call:Call) {
   return {tag,names,ids,workplaceId};
 }
 
-test("PARITY:PARITY-conversational-preview-exact-hebrew-alias-and-confirmed-session",async({page,request})=>{
-  const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-conversational-preview-exact-hebrew-alias-and-confirmed-session",async({page,request,isolatedTeacher})=>{
+  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   const {tag,names,ids,workplaceId}=await teacherFixture(call);
   const alias="Shoshi "+tag;
   const patched=await page.request.put("/api/students/"+ids[0],{
@@ -52,8 +52,9 @@ test("PARITY:PARITY-conversational-preview-exact-hebrew-alias-and-confirmed-sess
   });
   expect(duplicate.data.issues[0].message).toContain("not duplicate student records");
 
-  const day=new Date(Date.UTC(2058,1,1)+(parseInt(tag,16)%(365*24*60))*60_000)
-    .toISOString();
+  // Each fixture owns its calendar, so no random interval can overlap
+  // another scenario or an existing projected recurrence.
+  const day="2058-02-01T10:00:00.000Z";
   const payload={names:[alias,names[1],names[2]],workplaceId,
     title:"Chess endgames "+tag,startsAt:day,durationMinutes:90,
     lessonNote:"Lucena chapter — comprehension unknown"};
@@ -62,8 +63,8 @@ test("PARITY:PARITY-conversational-preview-exact-hebrew-alias-and-confirmed-sess
   });
   expect(fromWeb.status(),await fromWeb.text()).toBe(200);
   const preview=await fromWeb.json();
+  expect(preview.issues,JSON.stringify(preview.issues)).toEqual([]);
   expect(preview.canCommit).toBe(true);
-  expect(preview.issues).toEqual([]);
   expect(preview.resolutions.map((r:{studentId:string})=>r.studentId))
     .toEqual(ids);
   expect(preview.proposedSession).toMatchObject({
@@ -132,10 +133,30 @@ test("PARITY:PARITY-conversational-preview-exact-hebrew-alias-and-confirmed-sess
     ...preview.proposedSession,title:"Different lesson",idempotencyKey,confirmed:true,
   });
   expect(changedReplay.error?.code).toBe("CONFLICT");
+  // Isolation must not remove conflict coverage: the exact saved lesson
+  // now occupies this interval and both previews must fail closed.
+  const conflictWeb=await page.request.post("/api/coaching/lesson-capture/preview",{data:payload});
+  expect(conflictWeb.status(),await conflictWeb.text()).toBe(200);
+  const conflict=await conflictWeb.json();
+  expect(conflict).toMatchObject({canCommit:false,proposedSession:null,review:{writesPerformed:false}});
+  expect(conflict.issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({code:"SCHEDULE_CONFLICT",candidates:expect.arrayContaining([
+      {id:sessionId,name:payload.title},
+    ])}),
+  ]));
+  const conflictMcp=await call("ccp_lessons_capture_preview",payload);
+  expect(conflictMcp.error).toBeUndefined();
+  expect(conflictMcp.data).toEqual(conflict);
+  const preserved=await call("ccp_sessions_list",{query:payload.title,workplaceId});
+  expect(preserved.error).toBeUndefined();
+  expect(preserved.data.filter((r:{id:string;title:string})=>r.title===payload.title)).toEqual([
+    expect.objectContaining({id:sessionId,title:payload.title}),
+  ]);
+
 });
 
-test("PARITY:PARITY-conversational-preview-fails-closed-for-missing-duplicate-ambiguous-and-foreign-enrollment",async({page,request})=>{
-  const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-conversational-preview-fails-closed-for-missing-duplicate-ambiguous-and-foreign-enrollment",async({page,request,isolatedTeacher})=>{
+  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   const {tag,names,ids,workplaceId}=await teacherFixture(call);
   const shared="Shared synthetic nickname "+tag;
   for(const id of ids.slice(0,2)){
@@ -224,8 +245,8 @@ test("PARITY:PARITY-conversational-preview-fails-closed-for-missing-duplicate-am
     i.code==="STUDENT_NOT_ENROLLED")).toBe(true);
 });
 
-test("PARITY:PARITY-archived-exact-lesson-candidate-is-clarification-not-not-found",async({page,request})=>{
-  const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-archived-exact-lesson-candidate-is-clarification-not-not-found",async({page,request,isolatedTeacher})=>{
+  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   const {names,ids,workplaceId,tag}=await teacherFixture(call);
   const archivePreview=await call("ccp_students_lifecycle_preview",{studentId:ids[0]});
   expect(archivePreview.error).toBeUndefined();

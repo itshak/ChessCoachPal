@@ -24,6 +24,9 @@ jobs:
       tag: v${{ steps.candidate.outputs.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      CCP_RUNTIME_SCHEMA: baseline
+      CCP_SUCCESSOR_BROWSER_TEST: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,20 +83,23 @@ jobs:
       - name: Fresh database bootstrap
         if: steps.candidate.outputs.publish == 'true'
         run: |
-          supabase start
-          supabase db reset --yes
+          bash scripts/start-runtime-test-schema.sh
+          bash scripts/check-runtime-test-schema.sh
       - name: Configure isolated test environment
         if: steps.candidate.outputs.publish == 'true'
         run: |
           eval "$(supabase status -o env)"
           token_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
           echo "::add-mask::$token_key"
+          cron_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+          echo "::add-mask::$cron_key"
           echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
           {
             echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
             echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
             echo "TOKEN_ENCRYPTION_KEY=$token_key"
+            echo "CRON_SECRET=$cron_key"
             echo "MCP_PUBLIC_ORIGIN=http://localhost:3000"
             echo "LICHESS_API_ORIGIN=http://127.0.0.1:3999"
             echo "CCP_SYNTHETIC_VISION_ORIGIN=http://127.0.0.1:3998"
@@ -118,7 +124,15 @@ jobs:
         run: npx playwright install chromium
       - name: Browser E2E
         if: steps.candidate.outputs.publish == 'true'
-        run: npm run test:e2e
+        env:
+          PWA_E2E: "1"
+        run: |
+          umask 077
+          export CCP_COMPLETED_RECOVERY_FIXTURE
+          CCP_COMPLETED_RECOVERY_FIXTURE="$(mktemp "$RUNNER_TEMP/completed-recovery.XXXXXX")"
+          trap 'rm -f "$CCP_COMPLETED_RECOVERY_FIXTURE"' EXIT
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/completed-archived-recovery-app-fixture.sql > "$CCP_COMPLETED_RECOVERY_FIXTURE"
+          npm run test:e2e
       - name: E2E failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
