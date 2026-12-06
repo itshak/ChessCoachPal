@@ -2,6 +2,7 @@ import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
 test("PARITY:PARITY-professional-learner-report-preview shows only verified attendance for one learner and workplace",async({page,request,browser})=>{
@@ -9,14 +10,14 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- const users:string[]=[];
+ const users:{id:string;email:string}[]=[];
  const password="SyntheticLearnerReport8!";
  async function tenant(){
   const email="learner-report-"+randomUUID()+"@example.invalid";
   const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   const id=identity.data.user!.id;
-  users.push(id);
+  users.push({id,email});
   expect((await admin.from("teachers").insert({id,email,display_name:"Learner report fixture",
    preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
   await configureSyntheticStudentCapacity(admin,id,8,4);
@@ -44,39 +45,43 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
    {teacher_id,workplace_id:otherWorkplace,student_id:studentId,starts_on:day(30),source:"manual"},
   ])).error).toBeNull();
   const call=await delegatedTool(page,request,undefined,{email:owner.email,password});
-  async function lesson(venue:string,startsAt:string,timezone:string|null,students:string[],
-     mode:"attested"|"unmarked"|"scheduled"){
-   const sessionId=await row("teaching_sessions",{teacher_id,workplace_id:venue,roster_mode:"ad_hoc",
-    local_timezone:timezone,starts_at:startsAt,duration_minutes:30,title:"Private lesson title",
-    request_id:randomUUID()});
-   expect((await admin.from("session_participants").insert(students.map(student_id=>({
-     teacher_id,session_id:sessionId,student_id,
-   })))).error).toBeNull();
-   if(mode==="unmarked"){
-    // Trusted disposable compatibility fixture: old completion without an attendance decision.
-    expect((await admin.from("teaching_sessions").update({status:"completed"})
-      .eq("id",sessionId).eq("teacher_id",teacher_id)).error).toBeNull();
-   }
-   if(mode==="attested"){
-    const roster=await call("ccp_sessions_roster_preview",{sessionId});
-    expect(roster.error).toBeUndefined();
-    const saved=await call("ccp_sessions_complete",{sessionId,expectedUpdatedAt:roster.data.updatedAt,
-     attendance:students.map(studentId=>({studentId,status:studentId===otherStudent?"absent":"present",
+  async function lesson(venue:string,startsAt:string,students:string[],
+     mode:"attested"|"excused"|"scheduled"|"reject-incomplete"|"reject-undated"){
+   const made=await call("ccp_sessions_create",{
+    workplaceId:venue,studentId:students.length===1?students[0]:null,groupId:null,
+    adHocStudents:students.length>1?students:null,startsAt,durationMinutes:30,title:"Private lesson title",
+    location:null,durationResolution:"specified",confirmed:true,idempotencyKey:randomUUID(),
+   });
+   expect(made.error).toBeUndefined();
+   const sessionId=made.data.session.id as string;
+   if(mode==="reject-incomplete"){
+    const incomplete=await call("ccp_sessions_complete",{sessionId,expectedUpdatedAt:made.data.session.updated_at,
+     attendance:[],confirmed:true,idempotencyKey:randomUUID()});
+    expect(incomplete.error).toBeDefined();
+   }else if(mode==="reject-undated"){
+    const invalid=await admin.from("teaching_sessions").update({local_timezone:null})
+     .eq("id",sessionId).eq("teacher_id",teacher_id);
+    expect(invalid.error).not.toBeNull();
+   }else if(mode==="attested"||mode==="excused"){
+    const saved=await call("ccp_sessions_complete",{sessionId,expectedUpdatedAt:made.data.session.updated_at,
+     attendance:students.map(studentId=>({studentId,status:mode==="excused"?"excused":studentId===otherStudent?"absent":"present",
       note:"Private attendance text",expectedUpdatedAt:null})),confirmed:true,idempotencyKey:randomUUID()});
     expect(saved.error).toBeUndefined();
    }
    return sessionId;
   }
-  const group=await lesson(workplaceId,day(8)+"T23:00:00Z","Asia/Jerusalem",[studentId,otherStudent],"attested");
-  const unknown=await lesson(workplaceId,day(6)+"T08:00:00Z","Asia/Jerusalem",[studentId],"unmarked");
-  const otherVenueSession=await lesson(otherWorkplace,day(5)+"T08:00:00Z","Asia/Jerusalem",[studentId],"attested");
-  const notDated=await lesson(workplaceId,day(4)+"T08:00:00Z",null,[studentId],"attested");
-  const notCompleted=await lesson(workplaceId,day(3)+"T08:00:00Z","Asia/Jerusalem",[studentId],"scheduled");
-  const otherLearner=await lesson(workplaceId,day(2)+"T08:00:00Z","Asia/Jerusalem",[otherStudent],"attested");
-  const outOfRange=await lesson(workplaceId,day(10)+"T08:00:00Z","Asia/Jerusalem",[studentId],"attested");
-  await row("session_notes",{teacher_id,session_id:group,student_id:studentId,
+  const group=await lesson(workplaceId,day(8)+"T23:00:00Z",[studentId,otherStudent],"attested");
+  const unknown=await lesson(workplaceId,day(6)+"T08:00:00Z",[studentId],"reject-incomplete");
+  const excused=await lesson(workplaceId,day(6)+"T10:00:00Z",[studentId],"excused");
+  const otherVenueSession=await lesson(otherWorkplace,day(5)+"T08:00:00Z",[studentId],"attested");
+  const notDated=await lesson(workplaceId,day(4)+"T08:00:00Z",[studentId],"reject-undated");
+  const notCompleted=await lesson(workplaceId,day(3)+"T08:00:00Z",[studentId],"scheduled");
+  const otherLearner=await lesson(workplaceId,day(2)+"T08:00:00Z",[otherStudent],"attested");
+  const outOfRange=await lesson(workplaceId,day(10)+"T08:00:00Z",[studentId],"attested");
+  expect((await call("ccp_session_notes_save",{sessionId:group,studentId,
     body:"Previously shared narrative is not automatically report evidence",
-    private_body:"Private coach narrative",shared_with_contacts:false});
+    privateBody:"Private coach narrative",sharedWithContacts:false,sendEmail:false,
+    expectedUpdatedAt:null,confirmed:true,idempotencyKey:randomUUID()})).error).toBeUndefined();
   await row("ccp_historical_attendance_evidence",{teacher_id,student_id:studentId,workplace_id:workplaceId,
    mode:"aggregate",period_start:day(6),period_end:day(4),attendance_status:"absent",lesson_count:17,
    source_row:2,source_label:"Private source label",source_timezone:"Asia/Jerusalem",school_year_start:day(20),
@@ -100,10 +105,10 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
   const data=await r.json();
   expect(data).toEqual({status:"teacher_preview_only",writesPerformed:false,
    candidate:{from:args.from,to:args.to,outputLocale:"he",dateBasis:"recorded_session_local_date",records:[
-    {localDate:day(7),attendance:"present"},{localDate:day(6),attendance:"unknown"},
+    {localDate:day(7),attendance:"present"},{localDate:day(6),attendance:"excused"},
    ]}});
   const encoded=JSON.stringify(data);
-  for(const banned of [studentId,otherStudent,group,unknown,otherVenueSession,notDated,notCompleted,
+  for(const banned of [studentId,otherStudent,group,unknown,excused,otherVenueSession,notDated,notCompleted,
     otherLearner,outOfRange,"Private","Separate",workplaceId,otherWorkplace,"mastery","payer","recipient"])
    expect(encoded).not.toContain(banned);
   const readPage=await browser.newPage();
@@ -152,12 +157,12 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
   await expect(report).toHaveAttribute("dir","rtl");
   await expect(report).toHaveAttribute("lang","he");
   await expect(report.getByRole("listitem")).toHaveCount(2);
-  await expect(report.getByRole("listitem").nth(1)).toContainText("לא תועד");
+  await expect(report.getByRole("listitem").nth(1)).toContainText("היעדרות מוצדקת");
   expect(await panel.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await panel.evaluate(el=>el.clientWidth)+1);
   await panel.getByLabel("Workplace").selectOption(otherWorkplace);
   await expect(report).toHaveCount(0);
   expect(await snapshot()).toEqual(before);
  }finally{
-  for(const id of users)expect((await admin.auth.admin.deleteUser(id,true)).error).toBeNull();
+  for(const {id,email} of users)await eraseNativeSeriesFixture(admin,url,id,email,password);
  }
 });

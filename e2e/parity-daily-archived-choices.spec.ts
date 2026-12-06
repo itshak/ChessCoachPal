@@ -1,3 +1,5 @@
+import {fixturePriorMembership} from "./helpers/native-daily-fixture";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -27,7 +29,7 @@ test("PARITY:PARITY-daily-archived-choices preserves no-write options and retrie
    const r=await call("ccp_students_create",{name,idempotencyKey:randomUUID()});
    expect(r.error).toBeUndefined();
    const id=r.data.entityId as string;
-   expect((await call("ccp_workplaces_enroll",{workplaceId,studentId:id,idempotencyKey:randomUUID()})).error).toBeUndefined();
+   await fixturePriorMembership(admin,url,workplaceId,id,new Date(Date.now()-30*86400000).toISOString().slice(0,10));
    return id;
   }
   const archived=await student(name),alternative=await student(another),alias="דניאל Павлов";
@@ -138,5 +140,5 @@ test("PARITY:PARITY-daily-archived-choices preserves no-write options and retrie
   const exact=await admin.from("teaching_sessions").select("id,student_id,workplace_id").eq("teacher_id",teacher_id);
   expect(exact.error).toBeNull();
   expect(exact.data).toEqual([{id:proof.data.id,student_id:archived,workplace_id:workplaceId}]);
- }finally{expect((await admin.auth.admin.deleteUser(teacher_id,true)).error).toBeNull();}
+ }finally{await eraseNativeSeriesFixture(admin,url,teacher_id,email,password);}
 });

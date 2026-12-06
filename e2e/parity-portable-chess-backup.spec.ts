@@ -1,9 +1,11 @@
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("PARITY:PARITY-portable-chess-backup-restores-typed-content-homework-goals-and-audit-atomically",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-portable-chess-backup-restores-typed-content-homework-goals-and-audit-atomically",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const headers={origin:new URL(page.url()).origin};
  const suffix=randomUUID().slice(0,9);
  const student=(await call("ccp_students_create",{
    name:"Backup learner "+suffix,idempotencyKey:randomUUID(),
@@ -34,62 +36,49 @@ test("PARITY:PARITY-portable-chess-backup-restores-typed-content-homework-goals-
  expect(plan.error).toBeUndefined();
  const planId=plan.data.plan.id as string;
 
+ // Create actual native collection membership, never fabricate backup rows.
+ const list=await call("ccp_material_library_collections_list",{});
+ expect(list.error).toBeUndefined();
+ const create={requestId:randomUUID(),expectedLibraryRevision:list.data.libraryRevision,parentId:null,name:"Portable endgames "+suffix,description:"",beforeId:null};
+ const collection=await call("ccp_material_library_collection_create",create);
+ expect(collection.error).toBeUndefined();
+ const libraryId=collection.data.collectionIds[0] as string;
+ const add=await call("ccp_material_library_membership_add",{requestId:randomUUID(),expectedLibraryRevision:collection.data.libraryRevision,collectionId:libraryId,materialId});
+ expect(add.error).toBeUndefined();
  const response=await page.request.get("/api/settings/export");
  expect(response.status(),await response.text()).toBe(200);
  const backup=await response.json();
- expect(Object.keys(backup).sort()).toEqual(["exportedAt","tables","teacherId","teacher_profile"].sort());
+ expect(backup.contract).toBe("chesscoachpal-clean-successor-2026-12-03");
  const only=(table:string,field:string,value:string)=>
-   (backup.tables[table] as Array<Record<string,unknown>>)
-     .filter(row=>row[field]===value);
- const libraryId=randomUUID();
- const tables={
-   material_library_collections:[{id:libraryId,teacher_id:backup.teacherId,parent_id:null,
-     name:"Portable endgames "+suffix,description:"",sort_order:0,archived_at:null,archived_batch_id:null}],
-   material_library_memberships:[{teacher_id:backup.teacherId,collection_id:libraryId,material_id:materialId}],
+   (backup.tables[table] as Array<Record<string,unknown>>).filter(row=>row[field]===value);
+ for(const [table,rows] of Object.entries({
+   material_library_collections:only("material_library_collections","id",libraryId),
+   material_library_memberships:only("material_library_memberships","collection_id",libraryId),
    learning_materials:only("learning_materials","id",materialId),
+   material_content_revisions:only("material_content_revisions","material_id",materialId),
    chess_games:only("chess_games","material_id",materialId),
    training_assignments:only("training_assignments","id",assignmentId),
    student_training_plans:only("student_training_plans","id",planId),
    student_training_plan_revisions:only("student_training_plan_revisions","plan_id",planId),
- };
- for(const [table,rows] of Object.entries(tables))
-   expect(rows,table).toHaveLength(1);
- expect(tables.chess_games[0].pgn).toContain("d4");
- expect(tables.student_training_plan_revisions[0].snapshot).toBeDefined();
-
- const payload={teacherId:backup.teacherId,
-   exportedAt:new Date().toISOString(),tables};
- const websitePreview=await page.request.put("/api/settings/import",{data:{payload}});
+ }))expect(rows,table).toHaveLength(1);
+ expect(only("chess_games","material_id",materialId)[0].pgn).toContain("d4");
+ expect(only("student_training_plan_revisions","plan_id",planId)[0].snapshot).toBeDefined();
+ const websitePreview=await page.request.put("/api/settings/import",{headers,data:{payload:backup}});
  expect(websitePreview.status(),await websitePreview.text()).toBe(200);
  const preview=await websitePreview.json();
- expect(preview.counts).toMatchObject({
-   learning_materials:1,chess_games:1,training_assignments:1,
-   student_training_plans:1,student_training_plan_revisions:1,
- });
- const mcpPreview=await call("ccp_settings_import_preview",{payload});
+ expect(preview).toMatchObject({operatorRestoreRequired:true,counts:{learning_materials:1,chess_games:1,training_assignments:1,student_training_plans:1,student_training_plan_revisions:1,material_library_memberships:1}});
+ const mcpPreview=await call("ccp_settings_import_preview",{payload:backup});
  expect(mcpPreview.error).toBeUndefined();
- expect(mcpPreview.data.sha256).toBe(preview.sha256);
- const apply=await page.request.post("/api/settings/import",{
-   data:{payload,expectedSha256:preview.sha256,confirmed:true},
- });
- expect(apply.status(),await apply.text()).toBe(200);
- const accepted=await apply.json();
- expect(accepted.ok).toBe(true);
- expect(accepted.counts.learning_materials).toBe(1);
- expect(accepted.counts.material_library_collections).toBe(1);
- expect(accepted.counts.material_library_memberships).toBe(1);
- expect(accepted.counts.student_training_plan_revisions).toBe(1);
-
- const replay=await call("ccp_settings_import_apply",{
-   payload,expectedSha256:preview.sha256,confirmed:true,
- });
- expect(replay.error).toBeUndefined();
- expect(replay.data.counts).toEqual(accepted.counts);
+ expect(mcpPreview.data).toEqual(preview);
+ const approval={payload:backup,expectedSha256:preview.sha256,confirmed:true};
+ const apply=await page.request.post("/api/settings/import",{headers,data:approval});
+ expect(apply.status(),await apply.text()).toBe(409);
+ expect((await apply.json()).code).toBe("OPERATOR_RESTORE_REQUIRED");
+ expect((await call("ccp_settings_import_apply",approval)).error?.code).toBe("OPERATOR_RESTORE_REQUIRED");
  const exportedAgain=await page.request.get("/api/settings/export");
  expect(exportedAgain.status(),await exportedAgain.text()).toBe(200);
  const organization=(await exportedAgain.json()).tables;
- expect(organization.material_library_collections).toContainEqual(expect.objectContaining({id:libraryId,parent_id:null,name:"Portable endgames "+suffix}));
- expect(organization.material_library_memberships).toContainEqual(expect.objectContaining({collection_id:libraryId,material_id:materialId}));
+ expect(organization).toEqual(backup.tables);
  expect(organization).not.toHaveProperty("material_library_receipts");
  const materialViaMcp=await call("ccp_learning_materials_get",{materialId});
  expect(materialViaMcp.error).toBeUndefined();
@@ -103,28 +92,17 @@ test("PARITY:PARITY-portable-chess-backup-restores-typed-content-homework-goals-
  expect(planAudit.status(),await planAudit.text()).toBe(200);
  expect((await planAudit.json()).revisions).toHaveLength(1);
 
- // An invalid *late* training plan must roll back an earlier catalog edit:
- // website and MCP may not return a partial success for failed restore.
- const originalTitle=tables.learning_materials[0].title;
- const poisonedId=randomUUID();
- const invalidPayload={...payload,exportedAt:new Date().toISOString(),tables:{
-   learning_materials:[{...tables.learning_materials[0],
-     title:"INVALID UNCOMMITTED overwrite "+suffix}],
-   student_training_plans:[{
-     id:poisonedId,student_id:randomUUID(),title:"Cannot import foreign student",
-     summary:"",status:"draft",goals:[],revision:1,
-   }],
+ // A malformed late table must never change the existing material.
+ const originalTitle=only("learning_materials","id",materialId)[0].title;
+ const invalidPayload={...backup,tables:{...backup.tables,
+   learning_materials:backup.tables.learning_materials.map((row:Record<string,unknown>)=>row.id===materialId?{...row,title:"Uncommitted overwrite"}:row),
+   student_training_plan_revisions:{invalid:true},
  }};
- const badPreview=await page.request.put("/api/settings/import",{data:{payload:invalidPayload}});
- expect(badPreview.status(),await badPreview.text()).toBe(200);
- const digest=(await badPreview.json()).sha256;
- const rejected=await call("ccp_settings_import_apply",{
-   payload:invalidPayload,expectedSha256:digest,confirmed:true,
- });
- expect(rejected.error).toBeDefined();
+ const badPreview=await page.request.put("/api/settings/import",{headers,data:{payload:invalidPayload}});
+ expect(badPreview.status()).toBe(400);
+ expect((await call("ccp_settings_import_preview",{payload:invalidPayload})).error?.code).toBe("VALIDATION_ERROR");
+ expect((await call("ccp_settings_import_apply",{payload:invalidPayload,expectedSha256:preview.sha256,confirmed:true})).error?.code).toBe("VALIDATION_ERROR");
  const materialAfter=await page.request.get("/api/training/materials?id="+materialId);
  expect(materialAfter.status(),await materialAfter.text()).toBe(200);
  expect((await materialAfter.json()).title).toBe(originalTitle);
- const absent=await call("ccp_training_plans_get",{planId:poisonedId});
- expect(absent.error?.code).toBe("NOT_FOUND");
 });

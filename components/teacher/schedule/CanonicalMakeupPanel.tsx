@@ -1,6 +1,8 @@
 "use client";
 
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
+import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
+import {coachingLocationSchema,type CoachingLocation} from "@/lib/coaching-location";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {useState} from "react";
@@ -8,43 +10,47 @@ import {useTranslations,useLocale} from "next-intl";
 import {useRouter} from "next/navigation";
 import {useToast} from "@/components/ui/toast";
 import type {CanonicalMakeupCredit} from "@/lib/server/canonical-makeup-service";
-import {formatLessonDate} from "@/lib/schedule";
+import {formatLessonDate,zonedTimeToUtc} from "@/lib/schedule";
 
-type Workplace={id:string;name:string;localToday:string};
+type Workplace={id:string;name:string;localToday:string;timezone:string};
 const field="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm";
 export function CanonicalMakeupPanel({
- credits,workplaces,timezone,personalToday,selectedWorkplaceId,
-}:{credits:CanonicalMakeupCredit[];workplaces:Workplace[];timezone:string;personalToday:string;selectedWorkplaceId:string|null}){
+ credits,workplaces,timezone,personalToday,
+}:{credits:CanonicalMakeupCredit[];workplaces:Workplace[];timezone:string;personalToday:string}){
  const router=useRouter(),{showToast}=useToast();
- const t=useTranslations("scheduling"),locale=useLocale();
+ const t=useTranslations("scheduling"),d=useTranslations("nativeDefaults"),locale=useLocale();
   const toUserError=useLocalizedApiError();
  const [selected,setSelected]=useState<CanonicalMakeupCredit|null>(null);
+ const targetVenue=selected?workplaces.find(w=>w.id===selected.workplaceId):undefined;
  const [date,setDate]=useState(personalToday);
- const [dateEdited,setDateEdited]=useState(false);
  const [time,setTime]=useState("16:00");
- const [workplaceId,setWorkplaceId]=useState("");
- const [homeVisit,setHomeVisit]=useState(false);
+ const [location,setLocation]=useState<CoachingLocation|null>(null);
+ const [durationResolution,setDurationResolution]=useState<"inherit"|"specified"|"unspecified">("specified");
+ const [duration,setDuration]=useState("45");
  const [requestId,setRequestId]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  function choose(credit:CanonicalMakeupCredit){
-  const venue=workplaces.find(w=>w.id===credit.workplaceId)??workplaces.find(w=>w.id===selectedWorkplaceId);
-  setSelected(credit);setDate(venue?.localToday??personalToday);setDateEdited(false);setTime("16:00");
-  setWorkplaceId(venue?.id??"");setHomeVisit(false);setRequestId(null);
+  const venue=workplaces.find(w=>w.id===credit.workplaceId);
+  setSelected(credit);setDate(venue?.localToday??personalToday);setTime("16:00");setLocation(null);setDurationResolution("specified");setDuration(String(credit.durationMinutes));setRequestId(null);
  }
+ const validDuration=durationResolution!=="specified"||(duration.trim()!==""&&Number.isInteger(Number(duration))&&Number(duration)>=15&&Number(duration)<=480);
+ const validLocation=location===null||coachingLocationSchema.safeParse(location).success;
  async function save(){
-  if(!selected)return;
-  if(!date||!time){showToast(t("makeupDateError"),"error");return;}
+  if(!selected||!validDuration||!validLocation)return;
+  if(!targetVenue||!date||!time){showToast(t("makeupDateError"),"error");return;}
   setBusy(true);
   const idempotencyKey=requestId??crypto.randomUUID();
   setRequestId(idempotencyKey);
   try{
-   const res=await fetch("/api/coaching/calendar/private-sessions",{
+   const res=await fetch("/api/coaching/makeup.create",{
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({
-     studentId:selected.studentId,workplaceId:workplaceId||null,
-     makeupForSessionId:selected.sourceSessionId,
-     date,time,durationMinutes:selected.durationMinutes,
-     isHomeVisit:homeVisit,idempotencyKey,
+     studentId:selected.studentId,sourceSessionId:selected.sourceSessionId,
+     expectedSourceRevision:selected.sourceRevision,expectedAttendanceRevision:selected.attendanceRevision,
+     startsAt:zonedTimeToUtc(date,time,targetVenue.timezone,"reject").toISOString(),
+     durationResolution,durationMinutes:durationResolution==="specified"?Number(duration):null,
+     location,
+     idempotencyKey,confirmed:true,
     }),
    });
    const result=await res.json().catch(()=>({}));
@@ -82,28 +88,27 @@ export function CanonicalMakeupPanel({
    <div className="grid sm:grid-cols-2 gap-3">
     <label className="text-sm">{t("date")}
      <ArkInput type="date" className={field} value={date}
-      onChange={e=>{setDate(e.target.value);setDateEdited(true);setRequestId(null)}}/>
+      onChange={e=>{setDate(e.target.value);setRequestId(null)}}/>
     </label>
     <label className="text-sm">{t("localTime")}
      <ArkInput type="time" className={field} value={time}
       onChange={e=>{setTime(e.target.value);setRequestId(null)}}/>
     </label>
-    <label className="text-sm">{t("teachingWorkplace")}
-     <ArkSelect className={field} value={workplaceId}
-      onChange={e=>{const id=e.target.value;setWorkplaceId(id);setRequestId(null);
-       if(!dateEdited)setDate(workplaces.find(w=>w.id===id)?.localToday??personalToday);}}>
-      <option value="">{t("personal")}</option>
-      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+    <div className="text-sm">{t("teachingWorkplace")}: {targetVenue?.name??selected.sourceTimezone}{targetVenue&&" · "+targetVenue.timezone}</div>
+    <label className="text-sm">{d("duration")}
+     <ArkSelect className={field} aria-label={d("duration")} value={durationResolution}
+      onChange={e=>{setDurationResolution(e.target.value as typeof durationResolution);setRequestId(null)}}>
+      {(["specified","inherit","unspecified"] as const).map(mode=><option key={mode} value={mode}>{d(mode)}</option>)}
      </ArkSelect>
     </label>
-    <label className="flex gap-2 items-center text-sm">
-     <ArkInput type="checkbox" checked={homeVisit}
-      onChange={e=>{setHomeVisit(e.target.checked);setRequestId(null)}}/>
-     {t("homeVisit")}
-    </label>
+    {durationResolution==="specified"&&<label className="text-sm">{d("minutes")}
+     <ArkInput className={field} type="number" min={15} max={480} step={1} required value={duration}
+      aria-invalid={!validDuration} onChange={e=>{setDuration(e.target.value);setRequestId(null)}}/>
+    </label>}
    </div>
+   <CoachingLocationFields value={location} onChange={next=>{setLocation(next);setRequestId(null)}} nullLabel="inherit"/>
    <div className="flex gap-3">
-    <ArkButton disabled={busy} onClick={save}
+    <ArkButton disabled={busy||!targetVenue||!validDuration||!validLocation} onClick={save}
      className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
      {busy?t("booking"):t("confirmMakeup")}
     </ArkButton>

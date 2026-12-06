@@ -1,27 +1,12 @@
 import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
+import {successorCommands} from "@/lib/server/coaching-successor-service";
 
 const uuid=z.string().uuid();
 const date=z.string().date();
-const time=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/);
-const changes=z.object({
- startTime:time.optional(),
- durationMinutes:z.number().int().min(15).max(480).optional(),
- dayOfWeek:z.number().int().min(0).max(6).optional(),
-}).strict().refine(v=>Object.keys(v).length>0,"Provide a changed start time, duration, or bounded weekday");
-const fields=z.object({
- slotId:uuid,scope:z.enum(["this_and_future","entire_series"]),
- originalCutoff:date.nullable(),reviewThrough:date,successorId:uuid.nullable(),
- expectedUpdatedAt:z.string().datetime({offset:true}),changes,
-}).strict();
-const scopeConsistent=(v:z.infer<typeof fields>)=>
- v.slotId!==v.successorId&&((v.scope==="this_and_future"&&v.originalCutoff!==null&&v.originalCutoff<=v.reviewThrough)||
- (v.scope==="entire_series"&&v.originalCutoff===null));
-export const recurrencePreviewSchema=fields.refine(scopeConsistent,"Use an original date only with this-and-future scope");
-export const recurrenceCommitSchema=fields.extend({
- reviewDigest:z.string().regex(/^[0-9a-f]{64}$/),idempotencyKey:uuid,confirmed:z.literal(true),
-}).refine(scopeConsistent,"Use an original date only with this-and-future scope");
+export const recurrencePreviewSchema=successorCommands["series.previewScopedEdit"].schema;
+export const recurrenceCommitSchema=successorCommands["series.commitScopedEdit"].schema;
 type Preview=z.infer<typeof recurrencePreviewSchema>;
 type Commit=z.infer<typeof recurrenceCommitSchema>;
 export class ProfessionalRecurrenceError extends Error{
@@ -29,6 +14,7 @@ export class ProfessionalRecurrenceError extends Error{
 }
 // Do not expose SQL details or treat an unknown result as proof of rollback.
 const denied={
+ RECURRENCE_SCOPE_INVALID_FIELDS:[400,"Review valid series edit fields and confirm the exact change"],
  CANONICAL_SLOT_NOT_FOUND:[404,"Not an owned recurring slot"],
  RECURRENCE_SCOPE_NOT_FOUND:[404,"Not an owned recurring slot"],
  RECURRENCE_SCOPE_WORKPLACE_REQUIRED:[409,"The series workplace is unavailable"],
@@ -60,17 +46,16 @@ const previewReceipt=z.object({
  sourceRevision:z.string().datetime({offset:true}),planned:z.number().int().nonnegative(),
  affectedSegments:z.number().int().nonnegative(),replaceableDrafts:z.number().int().nonnegative(),
  preservedHistory:z.number().int().nonnegative(),
+ occurrences:z.array(z.object({on:date,startsAt:z.string().datetime({offset:true}),localTime:z.string(),timezone:z.string(),durationMinutes:z.number().int().min(15).max(480),targetSlotId:uuid,context:z.record(z.string(),z.unknown())})).max(100),
  weekdayDateChanges:z.array(weekdayDateChange).max(64).optional(),
 });
 const commitReceipt=previewReceipt.extend({
  idempotencyKey:uuid,removedFutureDrafts:z.number().int().nonnegative(),replayed:z.boolean(),
 });
-function args(input:Preview){
- return {p_slot_id:input.slotId,p_scope:input.scope,p_cutoff:input.originalCutoff,p_tail_id:input.successorId,
-  p_changes:input.changes,p_to:input.reviewThrough,p_expected_updated_at:input.expectedUpdatedAt};
-}
-function reject(error:{message:string}){
- const key=error.message;
+function reject(error:{message:string;code?:string}){
+ const key=error.message==="REQUEST_CONFLICT"?"RECURRENCE_SCOPE_REPLAY_CONFLICT":
+  error.code==="23P01"?"SESSION_CONFLICT":
+  ["STUDENT_NOT_ENROLLED_ON_DATE","STUDENT_REACTIVATION_OR_SELECTION_REQUIRED","STUDENT_NOT_OWNED","GROUP_NOT_OWNED"].includes(error.message)?"RECURRENCE_SCOPE_ENROLLMENT_REQUIRED":error.message;
  if(Object.hasOwn(denied,key)){
   const [status,message]=denied[key as keyof typeof denied];
   throw new ProfessionalRecurrenceError(status,key,message);
@@ -78,18 +63,16 @@ function reject(error:{message:string}){
  throw new ProfessionalRecurrenceError(503,"RECURRENCE_UNAVAILABLE","The operation could not be verified");
 }
 export async function previewProfessionalRecurrence(db:SupabaseClient,input:Preview){
- const {data,error}=await db.rpc("ccp_canonical_slot_edit_scoped",{
-  ...args(input),p_review_digest:null,p_idempotency_key:null,p_confirmed:false,
- });
+ const command=successorCommands["series.previewScopedEdit"];
+ const {data,error}=await db.rpc(command.rpc,command.encode(input));
  if(error)reject(error);
  const review=previewReceipt.safeParse(data);
  if(!review.success||(input.changes.dayOfWeek!==undefined&&review.data.weekdayDateChanges===undefined))throw new ProfessionalRecurrenceError(503,"RECURRENCE_UNAVAILABLE","The review could not be verified");
  return {...review.data,changes:input.changes,requiresExplicitApproval:true,writesPerformed:false};
 }
 export async function commitProfessionalRecurrence(db:SupabaseClient,input:Commit){
- const {data,error}=await db.rpc("ccp_canonical_slot_edit_scoped",{
-  ...args(input),p_review_digest:input.reviewDigest,p_idempotency_key:input.idempotencyKey,p_confirmed:true,
- });
+ const command=successorCommands["series.commitScopedEdit"];
+ const {data,error}=await db.rpc(command.rpc,command.encode(input));
  if(error)reject(error);
  const receipt=commitReceipt.safeParse(data);
  if(!receipt.success||(input.changes.dayOfWeek!==undefined&&receipt.data.weekdayDateChanges===undefined))throw new ProfessionalRecurrenceError(503,"RECURRENCE_UNAVAILABLE","The receipt could not be verified");

@@ -57,7 +57,7 @@ export async function teacherPortalGrantsList(db:Db,teacherId:string,contactId?:
   const rows:PortalGrantView[]=[];
   for(let offset=0;offset<10000;offset+=250){
     let query=db.from("portal_access_grants").select(columns)
-      .eq("teacher_id",teacherId).order("created_at",{ascending:false}).range(offset,offset+249);
+      .eq("teacher_id",teacherId).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+249);
     if(contactId)query=query.eq("contact_id",contactId);
     if(studentId)query=query.eq("student_id",studentId);
     const {data,error}=await query;
@@ -70,15 +70,16 @@ export async function teacherPortalGrantsList(db:Db,teacherId:string,contactId?:
 export async function teacherPortalGrantGet(db:Db,teacherId:string,id:string){
   return safePortalGrant(await grant(db,teacherId,id));
 }
-/** Match the frozen cancellation/RSVP teacher-calendar predicate. Existing
- * periods establish history, not current guest access. Filter before limiting. */
+/** Current venue enrollment governs guest scope; a teacher's reporting
+ * timezone cannot shift an enrollment interval. Filter before limiting. */
 async function hasCurrentPortalEnrollment(db:Db,teacherId:string,studentId:string,
   workplaceId:string,now:Date){
-  const settings=await db.from("teacher_settings").select("timezone")
-    .eq("teacher_id",teacherId).maybeSingle();
-  if(settings.error)fail(500,"DATABASE_ERROR","Cannot verify the enrollment calendar");
+  const venue=await db.from("workplaces").select("timezone")
+    .eq("teacher_id",teacherId).eq("id",workplaceId).is("archived_at",null).maybeSingle();
+  if(venue.error)fail(500,"DATABASE_ERROR","Cannot verify the enrollment calendar");
+  if(!venue.data)return false;
   let today:string;
-  try{today=toLocalDateString(now,settings.data?.timezone??"UTC");}
+  try{today=toLocalDateString(now,venue.data.timezone);}
   catch{return fail(500,"DATABASE_ERROR","Cannot verify the enrollment calendar");}
   const {data,error}=await db.from("workplace_enrollments").select("id")
     .eq("teacher_id",teacherId).eq("student_id",studentId).eq("workplace_id",workplaceId)

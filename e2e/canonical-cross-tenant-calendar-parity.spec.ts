@@ -1,10 +1,14 @@
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {invoiceTestOrigin,reviewedKey} from "./helpers/native-invoice";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("PARITY:PARITY-canonical-calendar-all-operations-foreign-coach denies calendar, private, recurrence, attendance and notes across both clients",async({page,request,browser})=>{
- const tool=await delegatedTool(page,request);
+test("PARITY:PARITY-canonical-calendar-all-operations-foreign-coach denies calendar, private, recurrence, attendance and notes across both clients",async({page,request,browser,isolatedTeacher})=>{
+ const tool=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const headers={origin:invoiceTestOrigin};
  const learner=await tool("ccp_students_create",{
   name:"Protected tenant lesson "+randomUUID(),idempotencyKey:randomUUID(),
  });
@@ -20,12 +24,13 @@ test("PARITY:PARITY-canonical-calendar-all-operations-foreign-coach denies calen
   workplaceId,studentId,idempotencyKey:randomUUID(),
  })).error).toBeUndefined();
  const lesson=await tool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,studentId,title:"Owner-only private meeting",
   startsAt:"2094-04-20T13:00:00Z",durationMinutes:60,
   lessonNote:"Private teacher agenda",idempotencyKey:randomUUID(),
  });
  expect(lesson.error).toBeUndefined();
- const sessionId=lesson.data.entityId as string;
+ const sessionId=lesson.data.session.id as string;
  const note=await page.request.put("/api/coaching/sessions/"+sessionId+"/notes",{
   data:{studentId,body:"Family-safe teaching memory",
    privateBody:"Never cross tenant",sharedWithContacts:false,
@@ -35,18 +40,19 @@ test("PARITY:PARITY-canonical-calendar-all-operations-foreign-coach denies calen
  const date=new Date(Date.UTC(2094,0,1)+
   (Number.parseInt(randomUUID().slice(0,8),16)%250)*86400000)
   .toISOString().slice(0,10);
- const slotId=randomUUID();
- const slot=await page.request.post("/api/coaching/calendar/slots",{
-  data:{studentId,workplaceId,dayOfWeek:new Date(date+"T00:00:00Z").getUTCDay(),
-   startTime:"09:00",durationMinutes:45,startDate:date,endDate:date,
-   rateCents:4000,isHomeVisit:false,idempotencyKey:slotId},
- });
+ const create={studentId,workplaceId,groupId:null,weekday:new Date(date+"T00:00:00Z").getUTCDay(),
+  localTime:"09:00",durationMinutes:45,durationResolution:"specified",location:null,from:date,to:date,...reviewedKey()};
+ const slot=await page.request.post("/api/coaching/calendar/slots",{headers,data:create});
  expect(slot.status(),await slot.text()).toBe(200);
+ const receipt=await slot.json(),slotId=receipt.series.id;
+ const replay=await tool("ccp_recurring_slots_create",create);
+ expect(replay.error).toBeUndefined();expect(replay.data).toEqual({...receipt,replayed:true});
  const ownerSlots=await page.request.get("/api/coaching/calendar/slots?studentId="+studentId);
  expect(ownerSlots.status()).toBe(200);
  const record=(await ownerSlots.json()).find((x:{id:string})=>x.id===slotId);
  expect(record?.updated_at).toBeTruthy();
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!, service=process.env.SUPABASE_SERVICE_ROLE_KEY!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,service,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
@@ -85,37 +91,32 @@ test("PARITY:PARITY-canonical-calendar-all-operations-foreign-coach denies calen
   expect((await otherTool("ccp_sessions_details",{
    sessionId,
   })).error?.code).toBe("NOT_FOUND");
-  const foreignSlot=await otherTool("ccp_recurring_slots_update",{
-   slotId,changes:{startTime:"10:00"},
-   expectedUpdatedAt:record.updated_at,idempotencyKey:randomUUID(),confirmed:true,
-  });
-  expect(foreignSlot.error?.code).toBe("NOT_FOUND");
-  const siteSlot=await otherPage.request.patch(
-   "/api/coaching/calendar/slots/"+slotId,{data:{
-    changes:{startTime:"10:00"},
-    expectedUpdatedAt:record.updated_at,idempotencyKey:randomUUID(),
-   }});
+  const edit={slotId,cutoff:date,localTime:"10:00",location:null,durationResolution:"specified",
+   durationMinutes:45,expectedUpdatedAt:record.updated_at,...reviewedKey()};
+  const foreignSlot=await otherTool("ccp_recurring_slots_update",edit);
+  expect(foreignSlot.error?.code).toBe("42501");
+  const {slotId:ownedId,...change}=edit;
+  const siteSlot=await otherPage.request.patch("/api/coaching/calendar/slots/"+ownedId,{headers,data:change});
   expect(siteSlot.status()).toBe(404);
-  const input={studentId,workplaceId,date:"2094-07-20",time:"11:00",
-   durationMinutes:45,isHomeVisit:false,idempotencyKey:randomUUID()};
-  expect((await otherTool("ccp_private_sessions_create",{
-   ...input,confirmed:true,
-  })).error?.code).toBe("NOT_FOUND");
-  const deniedPrivate=await otherPage.request.post(
-   "/api/coaching/calendar/private-sessions",{data:input});
+  expect((await siteSlot.json()).code).toBe(foreignSlot.error?.code);
+  const retirement={cutoff:date,expectedUpdatedAt:record.updated_at,...reviewedKey()};
+  const siteRetire=await otherPage.request.delete("/api/coaching/calendar/slots/"+slotId,{headers,data:retirement});
+  expect(siteRetire.status()).toBe(404);
+  expect((await otherTool("ccp_recurring_slots_delete",{slotId,...retirement})).error?.code).toBe((await siteRetire.json()).code);
+  const input={studentId,workplaceId,date:"2094-07-20",time:"11:00",durationMinutes:45,
+   durationResolution:"specified",location:null,...reviewedKey()};
+  expect((await otherTool("ccp_private_sessions_create",input)).error?.code).toBe("NOT_FOUND");
+  const deniedPrivate=await otherPage.request.post("/api/coaching/calendar/private-sessions",{headers,data:input});
   expect(deniedPrivate.status(),await deniedPrivate.text()).toBe(404);
-  const deniedAttendance=await otherTool("ccp_session_attendance_set",{
-   sessionId,studentId,status:"present",note:"",noticeAt:null,cancelReason:"",
-   expectedUpdatedAt:null,idempotencyKey:randomUUID(),
-   notifyFamily:false,confirmed:true,
-  });
+  const attendance={studentId,status:"present",note:"",noticeAt:null,cancelReason:"",
+   expectedSessionUpdatedAt:lesson.data.session.updated_at,expectedUpdatedAt:null,notifyFamily:false,...reviewedKey()};
+  const deniedAttendance=await otherTool("ccp_session_attendance_set",{sessionId,...attendance});
   expect(deniedAttendance.error?.code).toBe("NOT_FOUND");
-  const deniedWeb=await otherPage.request.put(
-   "/api/coaching/sessions/"+sessionId+"/attendance",{data:{
-    studentId,status:"present",note:"",noticeAt:null,cancelReason:"",
-    expectedUpdatedAt:null,idempotencyKey:randomUUID(),notifyFamily:false,
-   }});
+  const deniedWeb=await otherPage.request.put("/api/coaching/sessions/"+sessionId+"/attendance",{headers,data:attendance});
   expect(deniedWeb.status()).toBe(404);
+  const notesInput={studentId,body:"Unauthorized synthetic edit",privateBody:"",sharedWithContacts:false,sendEmail:false,expectedUpdatedAt:null,...reviewedKey()};
+  expect((await otherPage.request.put("/api/coaching/sessions/"+sessionId+"/notes",{headers,data:notesInput})).status()).toBe(404);
+  expect((await otherTool("ccp_session_notes_save",{sessionId,...notesInput})).error?.code).toBe("NOT_FOUND");
   // Owner's browser still reads exactly the unchanged source of truth.
   const owner=await page.request.get("/api/coaching/calendar/slots?studentId="+studentId);
   expect(owner.status()).toBe(200);
@@ -128,6 +129,6 @@ test("PARITY:PARITY-canonical-calendar-all-operations-foreign-coach denies calen
   expect(notes.data[0].private_body).toBe("Never cross tenant");
  }finally{
   await contextB.close();
-  expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,url,teacherId,email,password);
  }
 });

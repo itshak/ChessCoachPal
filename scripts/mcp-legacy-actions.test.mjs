@@ -12,6 +12,17 @@ test("every current domain action has a registered MCP tool or reviewed teacher 
   assert.equal(Object.keys(legacyActionTools).length,46);
   assert.deepEqual(validateLegacyActionCoverage(gateway,catalogue),[]);
 });
+test("retired credit adjustment gateway commands have native reviewed replacements",()=>{
+  const native=readFileSync(new URL("../lib/server/coaching-successor-service.ts",import.meta.url),"utf8");
+  for(const old of ["credits.adjustmentPreview","credits.adjustmentCommit"]){
+    assert.ok(!(old in legacyActionTools));
+    assert.ok(!gateway.includes('z.literal("'+old+'")'));
+  }
+  for(const [operation,tool] of [["package.preview","ccp_coaching_credit_preview"],["package.adjust","ccp_coaching_adjust_package"]]){
+    assert.ok(native.includes('"'+operation+'":command("'+tool+'"'));
+    assert.ok(catalogue.includes('name:"'+tool+'"'));
+  }
+});
 test("a new website gateway action without MCP coverage cannot pass",()=>{
   const edited=gateway.replace(/action\s*:\s*z\.literal\("workplaces.list"\)/,
     'action:z.literal("unreviewed.action")');

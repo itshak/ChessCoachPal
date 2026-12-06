@@ -12,17 +12,26 @@ export function validateCheckedParityRow(row, ordinal, exists, read) {
       errors.push("Checked parity scenario " + ordinal + " has missing or unsafe file " + path);
       continue;
     }
-    const lines = read(path).split("\n");
-    const testIndex = lines.findIndex(line =>
-      line.includes('test("PARITY:' + id) ||
-      line.includes("test('PARITY:" + id) ||
-      line.includes('it("PARITY:' + id) ||
-      line.includes("it('PARITY:" + id));
+    const source = read(path);
+    const lines = source.split("\n");
+    // The isolated teacher fixture extends Playwright's real test runner.
+    // Only recognize that wrapper when imported from its canonical helper.
+    const isolated = /\bimport\s*\{\s*isolatedTeacherTest\s*\}\s*from\s*["']\.\/helpers\/isolated-teacher["']/.test(source);
+    const runners = isolated ? "(?:test|it|isolatedTeacherTest)" : "(?:test|it)";
+    const declaration = new RegExp("^\\s*" + runners + "\\s*\\(");
+    const testIndex = lines.findIndex(line => {
+      const match = line.match(declaration);
+      if (!match) return false;
+      const title = line.slice(match[0].length).trimStart();
+      return ['"', "'"].some(quote =>
+        title.startsWith(quote + "PARITY:" + id + quote) ||
+        title.startsWith(quote + "PARITY:" + id + " "));
+    });
     if (testIndex < 0) {
       errors.push("Checked parity scenario " + ordinal + " has no test titled PARITY:" + id);
       continue;
     }
-    const next = lines.findIndex((line, i) => i > testIndex && /^\s*(test|it)\s*\(/.test(line));
+    const next = lines.findIndex((line, i) => i > testIndex && declaration.test(line));
     const body = lines.slice(testIndex, next < 0 ? testIndex + 250 : next).join("\n");
     // Canonical E2E tests name their real OAuth/MCP helper "tool".
     // Require both initialization and a named authenticated MCP call.

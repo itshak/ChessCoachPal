@@ -46,6 +46,7 @@ test("PARITY:PARITY-workplaces-rename preserves same ID and session-report histo
   const start=new Date(Date.UTC(2046,0,1)+Math.floor(Math.random()*31536000000));
   const day=start.toISOString().slice(0,10);
   const session=await callTool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:id,studentId:learner,title:unique("Original workplace history"),
     startsAt:start.toISOString(),durationMinutes:45,lessonNote:"Audit-safe synthetic lesson",
     idempotencyKey:randomUUID(),
@@ -119,7 +120,7 @@ test("PARITY:PARITY-workplaces-enrollments compares complete current owned roste
   expect(learner.error).toBeUndefined();expect(second.error).toBeUndefined();
   const laterId=learner.data.entityId,earlierId=second.data.entityId;
   const create=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:id,studentId:laterId,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:id,studentId:laterId,
   }});
   expect(create.status(),await create.text()).toBe(200);
   expect((await callTool("ccp_workplaces_enroll",{workplaceId:id,studentId:earlierId,idempotencyKey:randomUUID()})).error)
@@ -168,12 +169,13 @@ test("PARITY:PARITY-workplaces-unenroll-history preserves frozen lessons across 
   const day=2+parseInt(randomUUID().slice(0,8),16)%300;
   const historicalAt=new Date(Date.UTC(2010,0,day,14,0,0)).toISOString();
   const lesson=await callTool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:id,studentId:learner,title:unique("Historical standalone lesson"),
     startsAt:historicalAt,durationMinutes:45,
     lessonNote:"Preserve this teaching snapshot",idempotencyKey:randomUUID(),
   });
   expect(lesson.error).toBeUndefined();
-  const sessionId=lesson.data.entityId as string;
+  const sessionId=lesson.data.session.id as string;
   const before=await page.request.post("/api/agent/v1",{
     data:{action:"sessions.participants",sessionId},
   });
@@ -217,7 +219,7 @@ test("PARITY:PARITY-workplaces-unenroll-history preserves frozen lessons across 
   expect((await historical.json()).data).toEqual(roster);
   expect((await callTool("ccp_sessions_participants",{sessionId})).data).toEqual(roster);
   const siteJoin=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:id,studentId:learner,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:id,studentId:learner,
   }});
   expect(siteJoin.status(),await siteJoin.text()).toBe(200);
   const restoredMembers=(await callTool("ccp_workplaces_enrollments",{workplaceId:id}))

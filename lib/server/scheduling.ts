@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DEFAULT_POLICY,
-  normalizeDurationRates,
   type TeacherPolicy,
 } from "@/lib/schedule";
 
@@ -34,17 +33,18 @@ export async function getPolicy(
   supabase: SupabaseClient,
   teacherId: string
 ): Promise<TeacherPolicy> {
-  const { data } = await supabase
+  const { data,error } = await supabase
     .from("teacher_settings")
     .select("*")
     .eq("teacher_id", teacherId)
     .maybeSingle();
-  if (!data) return DEFAULT_POLICY;
-  const policy = { ...DEFAULT_POLICY, ...data };
+  if(error)throw new Error("Unable to read teacher policy");
+  if (!data) return {...DEFAULT_POLICY};
+  const policy:TeacherPolicy={...DEFAULT_POLICY};
+  for(const key of Object.keys(DEFAULT_POLICY) as (keyof TeacherPolicy)[]){
+   if(Object.hasOwn(data,key))Object.assign(policy,{[key]:data[key]});
+  }
   policy.cancellation_window_hours = normalizeCancellationWindowHours(data.cancellation_window_hours);
-  policy.duration_rate_cents = normalizeDurationRates(
-    (data as { duration_rate_cents?: unknown }).duration_rate_cents
-  );
   // BYO secrets are encrypted at rest; every server-side consumer reads
   // policies through here, so this is the single decryption point.
   const { decryptSecret } = await import("@/lib/token");

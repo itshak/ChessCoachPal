@@ -37,12 +37,12 @@ test("SECURITY: canonical note approval queues deduplicated private-safe deliver
   workplaceId,studentId,idempotencyKey:randomUUID(),
  })).error).toBeUndefined();
  const session=await call("ccp_sessions_create",{
-  workplaceId,studentId,title:"Approved teaching notes",
+  workplaceId,studentId,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Approved teaching notes",
   startsAt:"2061-10-02T11:00:00Z",durationMinutes:30,
   lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(session.error).toBeUndefined();
- const sessionId=session.data.entityId as string;
+ const sessionId=session.data.session.id as string;
  const secret="Private teacher detail "+randomUUID();
  const key=randomUUID();
  const input={sessionId,studentId,body:"Practised rook endings",

@@ -6,11 +6,14 @@ async function auth(){
  return user?{db,id:user.id}:null;
 }
 const fail=(error:unknown)=>NextResponse.json({
+ ...(error instanceof CreditServiceError?{code:error.code}:{}),
  error:error instanceof CreditServiceError?error.message:"Credit service unavailable",
 },{status:error instanceof CreditServiceError?error.status:500});
+import {browserApiOrigin} from "@/lib/server/http";
 import {parseBody,creditPackageUpdateSchema} from "@/lib/server/api-schemas";
 import {teacherCreditPackageExpiry} from "@/lib/server/teacher-credit-service";
 export async function PATCH(req:NextRequest,{params}:{params:Promise<{id:string}>}){
+ if(req.headers.get("origin")!==browserApiOrigin(req))return NextResponse.json({error:"Forbidden"},{status:403});
  const teacher=await auth();if(!teacher)return NextResponse.json({error:"Unauthorized"},{status:401});
  const parsed=parseBody(creditPackageUpdateSchema,await req.json().catch(()=>null));
  if(!parsed.ok)return parsed.response;

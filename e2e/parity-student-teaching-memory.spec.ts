@@ -1,9 +1,10 @@
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("PARITY:PARITY-students-teaching-memory reads canonical private notes, attendance and skills",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-students-teaching-memory reads canonical private notes, attendance and skills",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const student=await call("ccp_students_create",{
    name:"Canonical teaching memory "+randomUUID(),
    idempotencyKey:randomUUID(),
@@ -21,12 +22,12 @@ test("PARITY:PARITY-students-teaching-memory reads canonical private notes, atte
  });
  expect(enrolled.error).toBeUndefined();
  const modern=await call("ccp_sessions_create",{
-   workplaceId,studentId,title:"Endgame planning",
+   workplaceId,studentId,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Endgame planning",
    startsAt:"2042-07-10T15:00:00.000Z",durationMinutes:45,
    lessonNote:"King opposition",idempotencyKey:randomUUID(),
  });
  expect(modern.error).toBeUndefined();
- const sessionId=modern.data.entityId as string;
+ const sessionId=modern.data.session.id as string;
  const noteInput={studentId,body:"Practiced knight forks",
    privateBody:"Coach: review calculation discipline",
    sharedWithContacts:false,sendEmail:false,
@@ -50,10 +51,12 @@ test("PARITY:PARITY-students-teaching-memory reads canonical private notes, atte
  expect(privateSite.status(),await privateSite.text()).toBe(200);
  expect(privateNote.data).toEqual(await privateSite.json());
  const attendanceUrl="/api/coaching/sessions/"+sessionId+"/attendance";
- const markedCanonical=await page.request.put(attendanceUrl,{data:{
+ const prior=await call("ccp_session_attendance_list",{sessionId});
+ expect(prior.error).toBeUndefined();
+ const markedCanonical=await page.request.put(attendanceUrl,{headers:{origin:new URL(page.url()).origin},data:{
    studentId,status:"present",note:"Excellent preparation",
-   noticeAt:null,cancelReason:"",expectedUpdatedAt:null,
-   idempotencyKey:randomUUID(),notifyFamily:false,confirmed:true,
+   noticeAt:null,cancelReason:"",expectedUpdatedAt:null,expectedSessionUpdatedAt:prior.data[0].sessionUpdatedAt,
+   idempotencyKey:randomUUID(),confirmed:true,
  }});
  expect(markedCanonical.status(),await markedCanonical.text()).toBe(200);
  const siteAttendance=await page.request.get(attendanceUrl);
@@ -64,7 +67,9 @@ test("PARITY:PARITY-students-teaching-memory reads canonical private notes, atte
  expect(mcpAttendance.data[0].status).toBe("present");
  const marked=await page.request.post("/api/agent/v1",{
    data:{action:"attendance.record",sessionId,studentId,
-     status:"present",note:"Excellent preparation"},
+     status:"present",note:"Excellent preparation",noticeAt:null,cancelReason:"",
+     expectedSessionUpdatedAt:mcpAttendance.data[0].sessionUpdatedAt,expectedUpdatedAt:mcpAttendance.data[0].updatedAt,
+     idempotencyKey:randomUUID(),confirmed:true},
  });
  expect(marked.status(),await marked.text()).toBe(200);
  const participants=await page.request.post("/api/agent/v1",{

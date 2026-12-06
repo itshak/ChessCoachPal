@@ -50,3 +50,15 @@ test("accepts real bound delegated OAuth/MCP tool calls but rejects unbound tool
  assert.match(check(source.replace('tool("ccp_students_archive_preview"',
   'tool("fake_tool"'))[0],/MCP invocation/);
 });
+
+
+test("recognizes the imported isolated Playwright teacher fixture without borrowing evidence from its next test", () => {
+  const fixture = 'import {isolatedTeacherTest} from "./helpers/isolated-teacher";';
+  const source = fixture + "\n" + valid.replace('test(', 'isolatedTeacherTest(');
+  assert.deepEqual(check(source), []);
+  assert.match(check(source.replace(fixture, ''))[0], /no test/);
+  const empty = fixture + '\nisolatedTeacherTest("PARITY:PARITY-student-archive empty", async () => {});\n' +
+    valid.replace('test(', 'isolatedTeacherTest(').replace('PARITY-student-archive', 'PARITY-other');
+  assert.match(check(empty)[0], /MCP invocation/);
+  assert.match(check(source.replace('PARITY-student-archive compares', 'PARITY-student-archive-other compares'))[0], /no test/);
+});

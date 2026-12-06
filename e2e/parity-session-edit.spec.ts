@@ -14,23 +14,23 @@ test("PARITY:PARITY-sessions-title-completion shares web and MCP revisioned less
     name:"Session edit learner "+randomUUID(),idempotencyKey:randomUUID(),
   })).data as {entityId:string};
   const joined=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:workplace.entityId,studentId:pupil.entityId,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:workplace.entityId,studentId:pupil.entityId,
   }});
   expect(joined.status(),await joined.text()).toBe(200);
   const created=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.create",workplaceId:workplace.entityId,studentId:pupil.entityId,
+    action:"sessions.create",groupId:null,adHocStudents:null,location:null,durationResolution:"specified",workplaceId:workplace.entityId,studentId:pupil.entityId,
     title:"Original chess topic",startsAt:at(120),durationMinutes:45,
-    lessonNote:"Original coach note",requestId:randomUUID(),
+    lessonNote:"Original coach note",idempotencyKey:randomUUID(),confirmed:true,
   }});
   expect(created.status(),await created.text()).toBe(201);
-  const sessionId=(await created.json()).data.id as string;
+  const sessionId=(await created.json()).data.session.id as string;
   const before=await callTool("ccp_sessions_details",{sessionId});
   expect(before.error).toBeUndefined();
   const key=randomUUID();
   const mcp=await callTool("ccp_sessions_edit",{
     sessionId,expectedUpdatedAt:before.data.updated_at,
     idempotencyKey:key,confirmed:true,
-    changes:{title:"Revised chess topic",lessonNote:"Teacher confirmed progress"},
+    changes:{title:"Revised chess topic",lessonNote:"Teacher confirmed progress"},attendance:[],
   });
   expect(mcp.error).toBeUndefined();
   const beforeCompletion=await callTool("ccp_sessions_details",{sessionId});
@@ -57,8 +57,8 @@ test("PARITY:PARITY-sessions-title-completion shares web and MCP revisioned less
     title:"Revised chess topic",status:"completed",lesson_note:"Teacher confirmed progress",
   });
   const browserEdit=await page.request.post("/api/agent/v1",{data:{
-    action:"sessions.update",sessionId,title:"Website title correction",
-    lessonNote:"Website corrected progress",
+    action:"sessions.update",sessionId,changes:{title:"Website title correction",lessonNote:"Website corrected progress"},attendance:[],
+    expectedUpdatedAt:completed.data.session.updated_at,idempotencyKey:randomUUID(),confirmed:true,
   }});
   expect(browserEdit.status(),await browserEdit.text()).toBe(200);
   const detail=await callTool("ccp_sessions_details",{sessionId});
@@ -81,15 +81,16 @@ test("PARITY:PARITY-sessions-edit-stale-replay denies stale and conflicting sign
     idempotencyKey:randomUUID(),
   })).error).toBeUndefined();
   const lesson=await callTool("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId:workplace.entityId,studentId:pupil.entityId,
     title:"Replay test",startsAt:at(140),durationMinutes:40,
     lessonNote:"",idempotencyKey:randomUUID(),
   });
   expect(lesson.error).toBeUndefined();
-  const sessionId=lesson.data.entityId as string;
+  const sessionId=lesson.data.session.id as string;
   const before=(await callTool("ccp_sessions_details",{sessionId})).data;
   const payload={
-    sessionId,changes:{title:"Revision-checked title"},
+    sessionId,changes:{title:"Revision-checked title"},attendance:[],
     expectedUpdatedAt:before.updated_at as string,idempotencyKey:randomUUID(),
     confirmed:true,
   };
@@ -97,15 +98,15 @@ test("PARITY:PARITY-sessions-edit-stale-replay denies stale and conflicting sign
   expect(first.error).toBeUndefined();
   const replay=await callTool("ccp_sessions_edit",payload);
   expect(replay.error).toBeUndefined();
-  expect(replay.data).toEqual(first.data);
+  expect(replay.data).toEqual({...first.data,replayed:true});
   const different=await callTool("ccp_sessions_edit",{
     ...payload,changes:{title:"Modified request with old key"},
   });
-  expect(different.error?.code).toBe("CONFLICT");
+  expect(different.error?.code).toBe("23505");
   const stale=await callTool("ccp_sessions_edit",{
     ...payload,idempotencyKey:randomUUID(),changes:{title:"Stale overwrite"},
   });
-  expect(stale.error?.code).toBe("CONFLICT");
+  expect(stale.error?.code).toBe("23514");
   const after=await page.request.post("/api/agent/v1",{data:{
     action:"sessions.list",
   }});

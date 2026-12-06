@@ -1,19 +1,23 @@
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teacher MCP operation and roundtrips chess fields",async({page,request})=>{
-  const call=await delegatedTool(page,request);
+test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teacher MCP operation and roundtrips chess fields",async({page,request,isolatedTeacher})=>{
+  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+  const headers={origin:new URL(page.url()).origin};
   const catalogue=await call.listTools();
   const byName=new Map(catalogue.map(tool=>[tool.name,tool]));
   const inventory=JSON.parse(readFileSync(resolve("scripts/mcp-website-parity.json"),"utf8"));
   const routes=(inventory.apiRoutes as Array<{
     path:string;kind:string;parity:string;existingTools:string[];
   }>).filter(x=>x.kind==="teacher");
-  expect(routes.length).toBeGreaterThanOrEqual(59);
+  expect(routes.length).toBeGreaterThanOrEqual(138);
+  expect(new Set(routes.map(route=>route.path)).size).toBe(routes.length);
   expect(byName.size).toBeGreaterThan(100);
+  expect(byName.size).toBe(catalogue.length);
   for(const route of routes){
     expect(route.parity,route.path).toBe("mcp");
     expect(route.existingTools.length,route.path).toBeGreaterThan(0);
@@ -32,11 +36,13 @@ test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teac
   const changes=editSchema.properties?.changes?.properties??{};
   for(const field of ["nameAliases","strength","lichessUsername",
     "chesscomUsername","lichessRating","chesscomRating","chessGoals",
-    "teacherNotes","defaultRateCents","travelFeeCents"])
+    "teacherNotes"])
     expect(Object.hasOwn(changes,field),"student edit field "+field).toBe(true);
   // Lifecycle status is deliberately NOT a generic profile edit. Its
   // review/commit pair must still be independently advertised by MCP.
   expect(Object.hasOwn(changes,"archived")).toBe(false);
+  expect(Object.hasOwn(changes,"defaultRateCents")).toBe(false);
+  expect(Object.hasOwn(changes,"travelFeeCents")).toBe(false);
   expect(byName.has("ccp_students_lifecycle_preview")).toBe(true);
   expect(byName.has("ccp_students_lifecycle_commit")).toBe(true);
   const newName="Parity catalog learner "+randomUUID().slice(0,8);
@@ -46,7 +52,7 @@ test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teac
   expect(created.error).toBeUndefined();
   const studentId=created.data.entityId as string;
   const alias="Player "+randomUUID().slice(0,8);
-  const website=await page.request.put("/api/students/"+studentId,{data:{
+  const website=await page.request.put("/api/students/"+studentId,{headers,data:{
     nameAliases:[alias],strength:7,lichessUsername:"PlayerLichess",
     chesscomUsername:"PlayerChessCom",lichessRating:1710,
     chesscomRating:1820,chessGoals:"Endgames and tactics",

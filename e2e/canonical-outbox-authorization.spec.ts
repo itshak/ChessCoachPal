@@ -34,12 +34,12 @@ test("SECURITY: approved canonical note intent is durable, private, and unique o
   workplaceId,studentId,idempotencyKey:randomUUID(),
  })).error).toBeUndefined();
  const session=await call("ccp_sessions_create",{
-  workplaceId,studentId,title:"Outbox consent check",
+  workplaceId,studentId,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Outbox consent check",
   startsAt:"2080-10-14T13:00:00Z",durationMinutes:60,
   lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(session.error).toBeUndefined();
- const sessionId=session.data.entityId as string;
+ const sessionId=session.data.session.id as string;
  const key=randomUUID(),shared="Teacher approved family note "+randomUUID();
  const body={
   studentId,body:shared,privateBody:"Do not email this coaching observation",

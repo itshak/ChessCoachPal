@@ -3,7 +3,9 @@
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useRef,useState} from "react";
-import {useTranslations} from "next-intl";
+import {useLocale,useTranslations} from "next-intl";
+import {formatMoney} from "@/lib/billing";
+import type {AppLocale} from "@/i18n/locales";
 import {useRouter} from "next/navigation";
 import {Button} from "@/components/ui/button";
 import {useToast} from "@/components/ui/toast";
@@ -15,9 +17,9 @@ type Preview={
  futureMemberships:Array<{workplaceId:string}>;
  previousWorkplaceIds:string[];activeGroupMemberships:number;
  activeRecurringSlots:number;futureSessions:number;
- creditPackages:Array<{packageId:string;purchasedCredits:number;
-  redeemedCredits:number;adjustmentCredits:number;expiresOn:string|null;
-  invoiceStatus:string;recordedLegacyInvoicePaymentsCents:number}>;
+ creditPackages:Array<{packageId:string;workplaceId:string;currency:string;unitKind:"lesson_count"|"group_seat"|"duration_block"|"monetary_minor_unit";
+  originalQuantity:number;remainingQuantity:number;fundedQuantity:number;
+  allocatedFundingMinor:number;purchaseDueMinor:number;fullyFunded:boolean;expiresOn:string|null}>;
  creditPolicy:string;
 };
 type Workplace={id:string;name:string};
@@ -43,6 +45,7 @@ export function ArchiveStudentButton({
  const confirmAction=useConfirm();
  const router=useRouter();
  const t=useTranslations("studentArchive");
+ const locale=useLocale() as AppLocale;
  const {showToast}=useToast();
  const [busy,setBusy]=useState(false);
  const [preview,setPreview]=useState<Preview|null>(null);
@@ -110,8 +113,15 @@ export function ArchiveStudentButton({
     future:preview.futureMemberships.length,
    })}</p>
    <p>{t("creditHoldPolicy")}</p>
-   {preview.creditPackages.length>0&&
-    <p>{t("creditPackageCount",{count:preview.creditPackages.length})}</p>}
+   {preview.creditPackages.length>0&&<section aria-label={t("creditPackageCount",{count:preview.creditPackages.length})} className="space-y-2">
+    <p className="font-medium">{t("creditPackageCount",{count:preview.creditPackages.length})}</p>
+    {preview.creditPackages.map(p=><article key={p.packageId} className="rounded-md border border-border p-2 space-y-1 break-words">
+     <p>{t("creditBalance",{remaining:p.remainingQuantity,funded:p.fundedQuantity,original:p.originalQuantity,unit:t(({lesson_count:"lessonUnits",group_seat:"seatUnits",duration_block:"blockUnits",monetary_minor_unit:"moneyUnits"} as const)[p.unitKind])})}</p>
+     <p>{t("creditFunding",{allocated:formatMoney(p.allocatedFundingMinor,p.currency,locale),due:formatMoney(p.purchaseDueMinor,p.currency,locale)})}</p>
+     <p>{p.expiresOn?t("creditExpiry",{date:p.expiresOn}):t("creditNoExpiry")}</p>
+     <p className="text-muted text-xs">{p.packageId}</p>
+    </article>)}
+   </section>}
    {archived&&<>
     <p>{t("reactivateWorkplaces")}</p>
     {preview.previousWorkplaceIds.length===0&&<p>{t("noPreviousWorkplaces")}</p>}

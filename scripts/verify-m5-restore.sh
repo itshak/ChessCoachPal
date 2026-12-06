@@ -61,27 +61,33 @@ docker inspect "$source_db" "$source_storage" >/dev/null
 
 echo "==> insert synthetic coaching relationships and individual attendance"
 docker exec -i "$source_db" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+BEGIN;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 INSERT INTO public.class_groups (teacher_id, workplace_id, name)
 SELECT '00000000-0000-0000-0000-000000000001', id, 'Restore smoke group'
 FROM public.workplaces WHERE teacher_id = '00000000-0000-0000-0000-000000000001'
 ORDER BY id LIMIT 1;
-INSERT INTO public.workplace_enrollments (teacher_id, workplace_id, student_id)
-SELECT '00000000-0000-0000-0000-000000000001', id,
-'10000000-0000-0000-0000-000000000001'
-FROM public.workplaces WHERE teacher_id = '00000000-0000-0000-0000-000000000001'
-ORDER BY id LIMIT 1 ON CONFLICT DO NOTHING;
-INSERT INTO public.group_enrollments (teacher_id, workplace_id, group_id, student_id)
-SELECT teacher_id, workplace_id, id, '10000000-0000-0000-0000-000000000001'
-FROM public.class_groups WHERE name = 'Restore smoke group';
+INSERT INTO public.group_enrollments (teacher_id, workplace_id, group_id, student_id, workplace_enrollment_id, starts_on)
+SELECT g.teacher_id, g.workplace_id, g.id, e.student_id, e.id, e.starts_on
+FROM public.class_groups g
+JOIN public.workplace_enrollments e
+  ON e.teacher_id=g.teacher_id AND e.workplace_id=g.workplace_id
+ AND e.student_id='10000000-0000-0000-0000-000000000001'
+ AND e.cancelled_at IS NULL
+WHERE g.name = 'Restore smoke group'
+ORDER BY e.starts_on DESC LIMIT 1;
 INSERT INTO public.teaching_sessions
-(teacher_id, workplace_id, group_id, title, starts_at, duration_minutes, request_id)
+(teacher_id, workplace_id, group_id, title, starts_at, duration_minutes, local_timezone,
+ planned_location, planned_location_source, planned_duration_source, request_id)
 SELECT teacher_id, workplace_id, id, 'Restore smoke lesson',
-'2027-04-01T16:00:00Z'::timestamptz, 60, gen_random_uuid()
+'2027-04-01T16:00:00Z'::timestamptz, 60, 'America/Chicago',
+ROW('unspecified','unspecified',NULL,NULL,NULL,NULL)::public.coaching_location,
+'unspecified', 'occurrence', gen_random_uuid()
 FROM public.class_groups WHERE name = 'Restore smoke group';
 -- Privileged synthetic fixture: an unmarked participant has no attendance
 -- row. Normal authenticated writers use the revisioned session commit RPC.
-INSERT INTO public.session_attendance (teacher_id, session_id, student_id, status)
-SELECT p.teacher_id, p.session_id, p.student_id, 'present'
+INSERT INTO public.session_attendance (teacher_id, session_id, student_id, status, status_origin, actual_delivery_mode, actual_attended_minutes, delivery_origin, duration_origin)
+SELECT p.teacher_id, p.session_id, p.student_id, 'present', 'teacher_observed', 'unknown', 60, 'unknown', 'teacher_observed'
 FROM public.session_participants p
 JOIN public.teaching_sessions s ON s.id=p.session_id
 WHERE s.title='Restore smoke lesson';
@@ -94,6 +100,7 @@ BEGIN
   END IF;
 END
 $block$;
+COMMIT;
 SQL
 
 echo "==> create explicit synthetic contact, payer, guest grant and event RSVP evidence"
@@ -153,6 +160,11 @@ BEGIN;
 INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,request_id,request_hash)
 VALUES('f9100000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000001',
  'external_link','Synthetic restore material','https://example.invalid/library-restore',gen_random_uuid(),repeat('b',64));
+INSERT INTO public.material_content_revisions(teacher_id,material_id,revision,kind,representation,payload,payload_hash,source_provenance,request_id)
+SELECT '00000000-0000-0000-0000-000000000001'::uuid,'f9100000-0000-4000-8000-000000000001'::uuid,1,'external_link','external_reference',
+ p,public.ccp_coaching_command_hash(p),'external_unknown',gen_random_uuid()
+FROM (SELECT public.ccp_coaching_material_payload('00000000-0000-0000-0000-000000000001'::uuid,'f9100000-0000-4000-8000-000000000001'::uuid) AS p) x;
+UPDATE public.learning_materials SET current_content_revision=1 WHERE id='f9100000-0000-4000-8000-000000000001';
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claim.sub"='00000000-0000-0000-0000-000000000001';
 SET LOCAL "request.jwt.claim.role"='authenticated';

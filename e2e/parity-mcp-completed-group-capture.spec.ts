@@ -41,6 +41,7 @@ test("PARITY:PARITY-mcp-completed-group-capture one verified lesson and distinct
  expect(mcpPreview.error).toBeUndefined();
  expect(mcpPreview.data).toEqual(preview);
  const payload={...preview.proposedSession,
+  observations:{actualDuration:90,actualDurationOrigin:"teacher_confirmed_planned"},
   attendance:[
    {studentId:studentIds[0],status:"present",note:"Daniel needs more practice on Lucena"},
    {studentId:studentIds[1],status:"present",note:"Michael followed the worked example"},
@@ -49,7 +50,7 @@ test("PARITY:PARITY-mcp-completed-group-capture one verified lesson and distinct
  expect(website.status(),await website.text()).toBe(200);
  const receipt=await website.json();
  expect(receipt).toMatchObject({status:"completed",rosterMode:"ad_hoc",
-  participantCount:2,instructorMinutes:90,oneTransaction:true,inferredMastery:false,replayed:false});
+  participantCount:2,plannedDurationMinutes:90,instructorMinutes:90,oneTransaction:true,inferredMastery:false,replayed:false});
  expect(receipt.attendance).toEqual([
   {studentId:studentIds[0],status:"present",hasNote:true},
   {studentId:studentIds[1],status:"present",hasNote:true},

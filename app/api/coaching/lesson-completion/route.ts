@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import {browserApiOrigin} from "@/lib/server/http";
 import { createClient } from "@/lib/supabase/server";
 import { DailyCloseError } from "@/lib/server/daily-lesson-close";
 import {
@@ -11,7 +12,8 @@ const invalid = () => NextResponse.json(
   { code: "VALIDATION_ERROR", error: "Invalid reviewed lesson completion" }, { status: 400, headers },
 );
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  if(request.headers.get("origin")!==browserApiOrigin(request))return NextResponse.json({error:"Forbidden"},{status:403,headers});
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers });

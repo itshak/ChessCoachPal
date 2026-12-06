@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 const read=(file)=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
 const sql=read("supabase/migrations/20261107000000_chesscoachpal_baseline.sql");
 const manifest=JSON.parse(read("scripts/schema-transition-manifest.json"));
-const types=read("lib/supabase/types.ts");
+const types=read("lib/supabase/successor-database.generated.ts");
+const hasTableType=(name)=>types.includes(`"${name}": {`)||types.includes(`      ${name}: {`);
 const tables=["student_rating_sync_consents","student_rating_refresh_jobs",
  "student_rating_refresh_receipts"];
 
@@ -15,7 +16,7 @@ test("unified rating schema is in the one checked baseline and typed contract",(
  for(const name of tables){
    ok(sql.includes("CREATE TABLE public."+name+" ("),"Missing table "+name);
    ok(manifest.baselineRequiredObjects.includes(name),"Missing manifest "+name);
-   ok(types.includes("      "+name+": {"),"Missing types "+name);
+   ok(hasTableType(name),"Missing types "+name);
    ok(sql.includes("ALTER TABLE public."+name+" ENABLE ROW LEVEL SECURITY"));
    ok(sql.includes("GRANT SELECT ON TABLE public."+name+" TO authenticated"));
  }
@@ -48,25 +49,23 @@ test("canonical temporal enrollments support ordered historical periods and guar
   "LEGACY_ENROLLMENT_OPERATOR_ONLY",
   "ENROLLMENT_IDENTITY_OR_START_IMMUTABLE",
   "ccp_group_enrollment_period_guard",
-  "ccp_direct_session_enrollment_guard",
-  "ALTER TABLE public.teaching_sessions",
-  "ADD CONSTRAINT ccp_session_student_owner_fk"
+  "ccp_coaching_validate_schedule_scope",
+  "ALTER TABLE public.teaching_sessions ADD FOREIGN KEY (student_id, teacher_id) REFERENCES public.students (id, teacher_id) ON DELETE RESTRICT"
  ]) ok(sql.includes(marker),"Missing temporal invariant: "+marker);
- ok(types.includes("      workplace_enrollments: {"),"Temporal types missing");
+ ok(hasTableType("workplace_enrollments"),"Temporal types missing");
 });
 test("credit entitlement adjustment history is append-only, tenant-owned and not another cash ledger",()=>{
  const name="credit_adjustment_events";
  ok(sql.includes("CREATE TABLE public."+name+" ("),"Missing event ledger");
  ok(manifest.baselineRequiredObjects.includes(name),"Missing event ledger manifest");
- ok(types.includes("      "+name+": {"),"Missing event ledger types");
+ ok(hasTableType(name),"Missing event ledger types");
  for(const marker of [
-  "UNIQUE(teacher_id,approved_request_id)",
-  "FOREIGN KEY(package_id,teacher_id,student_id)",
-  "FOREIGN KEY(source_payment_id,teacher_id)",
-  "credit_adjustment_kind_shape",
-  "credit_adjustment_events_owner_read",
+  "UNIQUE (teacher_id, approved_request_id)",
+  "FOREIGN KEY (package_id, teacher_id, student_id, unit_kind, currency)",
+  "FOREIGN KEY (funding_allocation_id, teacher_id, source_payment_id, purchase_obligation_id)",
+  "FOREIGN KEY (refund_reversal_id, teacher_id, source_payment_id, refund_reversal_kind)",
   "ALTER TABLE public.credit_adjustment_events ENABLE ROW LEVEL SECURITY",
-  "GRANT SELECT,INSERT ON TABLE public.credit_adjustment_events TO service_role"
+  "GRANT SELECT ON TABLE public.credit_adjustment_events TO authenticated,service_role"
  ]) ok(sql.includes(marker),"Missing credit invariant: "+marker);
  ok(!sql.includes("GRANT INSERT ON TABLE public.credit_adjustment_events TO authenticated"));
  ok(!sql.includes("GRANT UPDATE ON TABLE public.credit_adjustment_events TO authenticated"));
@@ -93,7 +92,7 @@ test("unified canonical owner isolation and typed finance schema stays synchroni
     ok(table, "Missing canonical table " + name);
     ok(manifest.baselineRequiredObjects.includes(name),
       "Required-object manifest omits " + name);
-    ok(types.includes("      " + name + ": {"),
+    ok(hasTableType(name),
       "TypeScript Database contract omits " + name);
     const declaration = sql.slice(table.index, table.index + 800);
     ok(/"?teacher_id"?\s+"?uuid"?\s+NOT\s+NULL/i.test(declaration),
@@ -119,7 +118,7 @@ test("payer assignment SQL and TypeScript contracts reject unproven enrollment d
   "PAYER_ASSIGNMENT_IDENTITY_IMMUTABLE",
   "PAYER_ASSIGNMENT_CANNOT_EXTEND_HISTORY"
  ])ok(fn.includes(marker),"Payer guard missing "+marker);
- ok(types.includes("      student_billing_assignments: {"));
+ ok(hasTableType("student_billing_assignments"));
  ok(manifest.baselineRequiredObjects.includes("student_billing_assignments"));
  const service=read("lib/server/student-billing-assignments-service.ts");
  for(const marker of [
@@ -145,50 +144,40 @@ test("current students use the owned workplace day and exclude future, ended, ca
 });
 
 test("student-specific compensation agreements require teacher-owned dated enrollment",()=>{
- const clause=sql.split("CREATE OR REPLACE FUNCTION public.ccp_compensation_agreement_no_overlap()")[1]
-  ?.split("$ccp_compensation_agreement_no_overlap$;")[0];
- ok(clause,"Missing compensation guard");
+ const writer=sql.split("CREATE FUNCTION public.ccp_coaching_save_agreement_version(")[1]
+  ?.split("$save_agreement$;")[0];
+ ok(writer,"Missing canonical successor compensation writer");
  for(const marker of [
+  "public.ccp_finance_enrollment_period_lock(t,p_student,p_workplace,p_from,p_to)",
   "STUDENT_COMPENSATION_OUTSIDE_ENROLLMENT",
-  "public.ccp_finance_enrollment_period_lock",
- ])ok(clause.includes(marker),"Compensation guard missing "+marker);
- const source=read("lib/server/compensation-agreements-service.ts");
- for(const marker of [
-  "COMPENSATION_ENROLLMENT_RANGE_REQUIRED",
-  '.is("cancelled_at",null)',
-  '.lte("starts_on",value.effectiveFrom)',
-  'membership=membership.is("ends_on",null)'
- ])ok(source.includes(marker),"Compensation service missing "+marker);
+  "ccp_coaching_begin_command('coaching.agreement.saveVersion'",
+ ])ok(writer.includes(marker),"Successor compensation guard missing "+marker);
 });
 
 test("portal grants and dated scheduling reject out-of-period membership",()=>{
- for(const fn of ["ccp_scoped_portal_cancel","ccp_scoped_portal_rsvp"]){
-  const body=sql.split("CREATE OR REPLACE FUNCTION public."+fn+"(")[1]
-   ?.split("$"+fn+"$;")[0];
-  ok(body,"Missing guest portal RPC "+fn);
-  for(const marker of ["we.cancelled_at IS NULL","we.starts_on IS NULL","we.ends_on IS NULL"])
-   ok(body.includes(marker),"Portal missing date-scoped membership "+fn+" "+marker);
- }
- // Match the writer itself, not a later routine that happens to contain a marker.
- const adhoc=sql.split("CREATE FUNCTION public.ccp_teacher_ad_hoc_session_create_internal(")[1]
-  ?.split("$$;")[0];
- ok(adhoc,"Missing canonical ad hoc session writer");
+ const cancelBody=sql.split("CREATE FUNCTION public.ccp_scoped_portal_cancel(")[1]
+  ?.split("$portal_cancel$;")[0];
+ ok(cancelBody,"Missing guest portal RPC ccp_scoped_portal_cancel");
+ for(const marker of ["e.cancelled_at IS NULL","e.starts_on IS NULL","e.ends_on IS NULL"])
+  ok(cancelBody.includes(marker),"Portal missing date-scoped membership ccp_scoped_portal_cancel "+marker);
+ const rsvpBody=sql.split("CREATE OR REPLACE FUNCTION public.ccp_scoped_portal_rsvp(")[1]
+  ?.split("$ccp_scoped_portal_rsvp$;")[0];
+ ok(rsvpBody,"Missing guest portal RPC ccp_scoped_portal_rsvp");
+ for(const marker of ["we.cancelled_at IS NULL","we.starts_on IS NULL","we.ends_on IS NULL"])
+  ok(rsvpBody.includes(marker),"Portal missing date-scoped membership ccp_scoped_portal_rsvp "+marker);
+ const scheduleHelper=sql.split("CREATE FUNCTION public.ccp_coaching_create_schedule_session(")[1]
+  ?.split("$create_session$;")[0];
+ ok(scheduleHelper,"Missing canonical schedule session writer");
  for(const marker of [
-  "count(DISTINCT s.id)","e.cancelled_at IS NULL",
-  "e.starts_on IS NULL OR e.starts_on<=","e.ends_on IS NULL OR e.ends_on>=",
-  "p_starts_at AT TIME ZONE",
- ])ok(adhoc.includes(marker),"Canonical ad hoc writer missing "+marker);
- const adhocWrapper=sql.split("CREATE OR REPLACE FUNCTION public.ccp_teacher_ad_hoc_session_create(")[1]
-  ?.split("$ccp_canonical_adhoc_wrapper$;")[0];
- ok(adhocWrapper,"Missing public ad hoc session wrapper");
- ok(/SELECT public\.ccp_teacher_ad_hoc_session_create_internal\(\s*p_workplace_id,\s*p_student_ids,\s*p_title,\s*p_starts_at,\s*p_duration_minutes,\s*p_lesson_note,\s*p_request_id,\s*NULL\s*\);/.test(adhocWrapper),
-  "Public ad hoc wrapper must delegate the exact reviewed inputs without an explicit timezone override");
- const slots=sql.split("CREATE OR REPLACE FUNCTION public.ccp_canonical_slot_create(")[1];
- ok(slots?.includes("e.starts_on<=p_start_date"));
- ok(slots?.includes("p_end_date IS NULL AND e.ends_on IS NULL"));
- const privateLesson=sql.split("CREATE OR REPLACE FUNCTION public.ccp_canonical_private_session_create(")[1];
- ok(privateLesson?.includes("e.starts_on<=p_date"));
- ok(privateLesson?.includes("e.ends_on>=p_date"));
+  "public.ccp_coaching_validate_schedule_scope(p_teacher,p_workplace,p_student,p_group,d)",
+  "public.ccp_coaching_validate_schedule_scope(p_teacher,p_workplace,learner,NULL,d)",
+  "p_start AT TIME ZONE w.timezone",
+  "INVALID_AD_HOC_ROSTER",
+ ])ok(scheduleHelper.includes(marker),"Canonical schedule writer missing "+marker);
+ const seriesWriter=sql.split("CREATE FUNCTION public.ccp_coaching_create_series(")[1]
+  ?.split("$create_series$;")[0];
+ ok(seriesWriter,"Missing canonical series writer");
+ ok(seriesWriter.includes("public.ccp_coaching_validate_schedule_scope(t,p_workplace,p_student,p_group,p_from)"));
 });
 
 test("finance enrollment lock uses tenant-scoped security definer without granting direct membership edits",()=>{
@@ -211,7 +200,7 @@ test("first-class workplace/group/material tables have typed current-schema cont
  for(const name of ["workplaces","class_groups","group_enrollments","learning_materials"]){
   ok(new RegExp('CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:"?public"?\\.)?"?'+name+'"?\\s*\\(','i').test(sql),
    "Missing current physical table "+name);
-  ok(types.includes("      "+name+": {"),"Missing typed domain table "+name);
+  ok(hasTableType(name),"Missing typed domain table "+name);
   ok(new RegExp('ALTER\\s+TABLE\\s+(?:"?public"?\\.)?"?'+name+'"?\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY','i').test(sql),
    "Missing RLS enablement "+name);
  }

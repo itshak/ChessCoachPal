@@ -1,5 +1,6 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
@@ -9,6 +10,7 @@ type Slot={id:string;updated_at:string};
 type Review={
  cutoff:string;reviewThrough:string;reviewDigest:string;
  affectedSegments:number;planned:number;replaceableDrafts:number;preservedHistory:number;
+ occurrences:{on:string;startsAt:string;localTime:string;timezone:string;durationMinutes:number;targetSlotId:string}[];
  weekdayDateChanges?:{sourceSlotId:string;targetSlotId:string;oldOriginalDates:string[];newOriginalDates:string[]}[];
 };
 type Scope="this_and_future"|"entire_series";
@@ -111,7 +113,14 @@ export function ScopedSeriesEditor({slot,learner,onClose}:{slot:Slot;learner:str
   {review&&<div className="space-y-2">
    <p role="status">{t("reviewCounts",{from:review.receipt.cutoff,to:review.receipt.reviewThrough,
     segments:review.receipt.affectedSegments,planned:review.receipt.planned,
-    drafts:review.receipt.replaceableDrafts,protected:review.receipt.preservedHistory})}</p>
+    protected:review.receipt.preservedHistory})}</p>
+   <Disclosure className="rounded-lg border border-border p-2" triggerClassName="font-medium" label={t("reviewOccurrences")}>
+    {review.receipt.occurrences.length===0?<p>{t("noUnmaterialized")}</p>:<ul className="list-inside list-disc text-sm">
+     {review.receipt.occurrences.map(o=><li key={o.targetSlotId+o.on}>
+      {t("occurrenceLine",{when:new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:o.timezone}).format(new Date(o.startsAt)),zone:o.timezone,minutes:o.durationMinutes})}
+     </li>)}
+    </ul>}
+   </Disclosure>
    {review.receipt.weekdayDateChanges&&<section className="space-y-2" aria-label={t("weekdayDates")}>
     <h4 className="font-medium">{t("weekdayDates")}</h4>
     {review.receipt.weekdayDateChanges.length===0&&<p>{t("noWeekdayDates")}</p>}

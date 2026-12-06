@@ -43,3 +43,35 @@ test("browser↔MCP same-key replays cannot disagree merely because clientId dif
  assert.ok(!/v_hash\s*:=\s*md5\(jsonb_build_array\([^;]*p_client_id/.test(func),
   "Transport must not be a component of cross-interface replay identity");
 });
+
+test("native lesson writes share strict command schemas and one transaction across the gateway and MCP",()=>{
+ for(const [action,command,tool] of [
+  ["sessions.create","session.create","ccp_sessions_create"],
+  ["sessions.update","lesson.observe","ccp_sessions_edit"],
+  ["sessions.reschedule","session.reschedule","ccp_sessions_reschedule"],
+ ]){
+  assert.ok(web.includes('successorCommands["'+command+'"].schema.safeExtend({action:z.literal("'+action+'")})'));
+  const block=web.split('case "'+action+'":')[1]?.split('case "')[0];
+  assert.ok(block?.includes('coachingSuccessorCall(db,"'+command+'",input)'));
+  const definition=mcp.split('name:"'+tool+'"')[1]?.split('name:"')[0];
+  assert.ok(definition?.includes('schema:successorCommands["'+command+'"].schema'));
+ }
+});
+
+test("ad hoc scheduling uses the identical strict task schema and native receipt",()=>{
+ assert.ok(web.includes('adHocSessionCreateSchema.safeExtend({action:z.literal("sessions.createAdHoc")})'));
+ assert.ok(mcp.split('name:"ccp_sessions_ad_hoc_create"')[1]?.split('name:"')[0]?.includes("schema:adHocSessionCreateSchema"));
+ assert.ok(web.includes("sessionsAdHocCreate(db,input)"));
+ assert.ok(mcp.includes("sessionsAdHocCreate(db,args as z.input<typeof adHocSessionCreateSchema>)"));
+ assert.ok(coach.includes('return await nativeCommand(db,"session.create"'));
+});
+
+test("workplace joins share exact input, durable request and canonical SQL writer",()=>{
+ assert.ok(web.includes('workplaceMembershipJoinSchema.safeExtend({action:z.literal("workplaces.enroll")})'));
+ assert.ok(mcp.includes('schema:workplaceMembershipJoinSchema'));
+ const block=web.split('case "workplaces.enroll":')[1]?.split('case "')[0];
+ assert.ok(block?.includes('writeRevisionedCoaching(db,"workplaces.enroll"'));
+ assert.ok(block?.includes('idempotencyKey:call.idempotencyKey'));
+ assert.ok(mcp.includes('ccp_workplaces_enroll:"workplaces.enroll"'));
+ assert.ok(!coach.includes('export async function workplacesEnroll('));
+});

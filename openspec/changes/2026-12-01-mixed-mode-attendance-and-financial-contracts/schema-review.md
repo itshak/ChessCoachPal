@@ -1,0 +1,25 @@
+# Post-freeze change-control request — not a permit
+
+**Status:** PROPOSED. See [pinned source review](source-review.md) and [target design](design.md). The owner requested a single clean schema redesign and no compatibility. This document specifies the requested scope; it does not replace the separate exact-successor ADR-0020 mechanism.
+
+**December 3 review checkpoint:** [Pre-freeze architecture review](pre-freeze-architecture-review.md) identifies concrete unresolved target-design issues. Resolve and record these in the single coordinated design before continuing schema-dependent implementation or authorizing an exact successor. This is not a permit.
+
+**Owner-accepted continuation:** [Implementation handoff](IMPLEMENTATION_HANDOFF.md) records the concrete target choices and implementation mandate, including bounded split liabilities and explicit package coverage. Apply it in this same coordinated successor. Exact-source approval is still separate.
+
+## Required physical design sign-off
+
+One schema authority must inventory every affected relation, view, trigger, function, ACL, RLS policy, index, generated type, backup/restore/erasure path and caller from the then-current base. Classify each object/field as keep, replace, drop or add; map every agreed persisted requirement to one authoritative relation. Review all remaining active proposals and in-flight schema successors for conflicts. Produce exact proposed types, nullability, defaults, checked enum/shape constraints, owner-leading indexes, FK/action semantics, effective dates, versioning, cancellation and financial source uniqueness, lock order, audit, replay/receipt and privacy rules. Include type-level and database-level field inventory. No speculative duplicate ledger, location catalog or generic expression engine.
+
+Review decisions explicitly: no legacy compatibility; one native monetary authority and invoice projection; package redemption only from funded/free/explicit granted entitlement by default; one active package coverage decision per participant with exact monetary residual where explicitly approved; unknown attendance/duration/location allowed; canonical group recurrence; role-specific compensation precedence, bounded hybrid/revenue-share/period models; exact package funding provenance and append-only return. These are proposed concrete resolutions, not proof of owner approval for every implementation detail.
+
+## Mandatory order
+
+1. Authorize complete logical/physical design and nominate one schema owner. Pin base and keep prior accepted source ancestry. Do not edit canonical SQL before this design is resolved.
+2. Build ALL approved physical changes in the single fresh baseline `supabase/migrations/20261107000000_chesscoachpal_baseline.sql`, corresponding manifest, generated types, SQL RPC contracts, constraints and fixtures together. Remove obsolete physical objects and compatibility paths in target design. Do not run schema-dependent tests against partial candidate. Do not add per-feature migration.
+3. After entire candidate assembled, execute isolated schema/security/ACL/typed inventory, fresh independent catalog comparisons, SQL invariants/concurrency, synthetic backup and restore checks. Old lock remains active on main; candidate verification must be isolated and must not disable protected CI guard. Record genuine expected failures separately, do not weaken tests.
+4. Implement feature/service/API/MCP/UI/exports against that candidate. If a genuine missed schema requirement emerges, stop feature development, reopen the **same** coordinated design review, assemble complete corrected candidate and repeat schema tests. No separate downstream DDL.
+5. Run complete exact integrated CI, strict schema and parity, security, auth browser/delegated MCP, Compose and restore. Independently review exact candidate commit/tree/digests and evidence. Construct proposed successor lock with distinct verified accepted source commit and both file SHA-256 digests.
+6. Under ADR-0020, separately land `scripts/approved-schema-freeze-successor.json` and numbered reviewed ADR on protected base with old SQL and lock untouched, binding exact previous and successor lock file digests. Integrate that approved base into activation branch; preserve both accepted source ancestors. Base guard reads separate permit; never self-authorize, weaken guard, bypass required checks, or squash away ancestry. Exact post-integration checks must pass before activation merge. Once accepted, freeze schema and forbid unreviewed edits.
+7. Operational cutover remains separate ADR-0017: prefer fresh empty target and no legacy migration; identify exact target, separately authorize deletion/discard scope, verify encrypted off-host backup and independent restore, select retained Auth/Storage/financial/portal data only if explicitly approved, verify clean provision, access and rollback. No live target reset authorized here.
+
+Documentation validation and automatically triggered PR CI on unchanged schema are distinct from candidate schema acceptance. No implementation tasks complete from this review.

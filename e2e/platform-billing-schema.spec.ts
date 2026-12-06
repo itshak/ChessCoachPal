@@ -72,16 +72,17 @@ test("PAY-06 provider and merchant namespaces coexist without changing teacher f
  expect(account.error).toBeNull();
  const billingAccountId=account.data!.id;
  // One teacher-owned synthetic cashier receipt exists before any platform state.
- const receipt=await auth.rpc("ccp_finance_record_payment",{
-  p_billing_account_id:billingAccountId,p_currency:"USD",p_amount_cents:4200,
-  p_received_at:new Date().toISOString(),p_method:"cash",
-  p_external_reference:"Synthetic offline teaching receipt "+nonce,p_request_id:randomUUID(),
+ const receipt=await auth.rpc("ccp_coaching_record_receipt",{
+  p_account:billingAccountId,p_currency:"USD",p_amount_minor:4200,
+  p_received_at:new Date().toISOString(),p_method:"cash",p_method_label:null,
+  p_reference:"Synthetic offline teaching receipt "+nonce,p_note:"Synthetic cashier receipt",
+  p_request:randomUUID(),p_confirmed:true,
  });
  expect(receipt.error).toBeNull();
  const ledger=async()=>{
   const payments=await auth.from("received_payments").select("id,amount_cents,currency,external_reference")
    .eq("billing_account_id",billingAccountId);
-  const invoices=await auth.from("invoices").select("id,status,subtotal_cents")
+  const invoices=await auth.from("invoices").select("id,document_status,revision")
    .eq("billing_account_id",billingAccountId);
   expect(payments.error).toBeNull();
   expect(invoices.error).toBeNull();

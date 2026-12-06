@@ -19,7 +19,6 @@ test("PARITY:PARITY-student-delete-impact-current-material-schema denies histori
  const call=await delegatedTool(page,request);
  const {admin,browserDb}=clients();
  expect((await browserDb.auth.signInWithPassword(SEED_TEACHER)).error).toBeNull();
- const teacherId=(await browserDb.auth.getUser()).data.user!.id;
  const student=await call("ccp_students_create",{
   name:"Delete history guard "+randomUUID(),idempotencyKey:randomUUID(),
  });
@@ -40,26 +39,19 @@ test("PARITY:PARITY-student-delete-impact-current-material-schema denies histori
  expect(empty.blockers.materialTeachingEvidence).toBe(0);
  // A real current-schema typed material and two different historical links
  // must block student deletion; no legacy resource/progress tables exist.
- const material=await admin.from("learning_materials").insert({
-  teacher_id:teacherId,kind:"external_link",
-  title:"Synthetic rook ending "+randomUUID(),
-  source_url:"https://lichess.org/study/abcdef",
-  description:"Review past practice",
-  request_id:randomUUID(),request_hash:randomUUID(),
- }).select("id").single();
- expect(material.error).toBeNull();
- const materialId=material.data!.id as string;
- const relation=await admin.from("material_links").insert({
-  teacher_id:teacherId,student_id:studentId,material_id:materialId,
-  request_id:randomUUID(),
+ const material=await call("ccp_learning_materials_create",{
+  kind:"external_link",title:"Synthetic rook ending "+randomUUID(),sourceUrl:"https://example.invalid/rook-endings",
+  description:"Review past practice",details:{},requestId:randomUUID(),
  });
- expect(relation.error).toBeNull();
- const taught=await admin.from("material_teaching_evidence").insert({
-  teacher_id:teacherId,student_id:studentId,material_id:materialId,
-  stage:"assigned",occurred_on:"2055-06-20",
-  note:"Teacher assigned the rook ending",request_id:randomUUID(),
+ expect(material.error).toBeUndefined();
+ const materialId=material.data.material.id as string;
+ const relation=await call("ccp_material_links_create",{studentId,materialId,requestId:randomUUID(),confirmed:true});
+ expect(relation.error).toBeUndefined();
+ const taught=await call("ccp_materials_history_record",{
+  studentId,materialId,stage:"assigned",occurredOn:"2055-06-20",
+  note:"Teacher assigned the rook ending",requestId:randomUUID(),confirmed:true,
  });
- expect(taught.error).toBeNull();
+ expect(taught.error).toBeUndefined();
  const blocked=await read();
  expect(blocked.canDelete).toBe(false);
  expect(blocked.blockers.materialLinks).toBe(1);

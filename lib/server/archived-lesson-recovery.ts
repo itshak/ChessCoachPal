@@ -42,8 +42,7 @@ const issue=(code:string,message:string,studentId?:string)=>
  ({code,message,...(studentId?{studentId}:{})});
 
 type CreditPackageSummary={
- workplaceId:string|null;purchasedCredits:number;redeemedCredits:number;
- adjustmentCredits:number;expiresOn:string|null;
+ workplaceId:string|null;remainingQuantity:number;expiresOn:string|null;
 };
 
 function retainedCreditNotice(packages:unknown,workplaceId:string,lessonDate:string){
@@ -51,9 +50,13 @@ function retainedCreditNotice(packages:unknown,workplaceId:string,lessonDate:str
   throw new CoachError("PREVIEW_UNAVAILABLE",503,"Cannot verify held credit evidence");
  const counts={packagesWithUnusedUnits:0,expiredBeforeLesson:0,scopedToAnotherWorkplace:0};
  for(const p of packages as CreditPackageSummary[]){
-  if(!p||![p.purchasedCredits,p.redeemedCredits,p.adjustmentCredits].every(Number.isSafeInteger))
+  if(!p||!Number.isSafeInteger(p.remainingQuantity)||p.remainingQuantity<0||
+   (p.workplaceId!==null&&typeof p.workplaceId!=="string")||
+   (p.expiresOn!==null&&(typeof p.expiresOn!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(p.expiresOn))))
    throw new CoachError("PREVIEW_UNAVAILABLE",503,"Cannot verify held credit balances");
-  if(p.purchasedCredits-p.redeemedCredits+p.adjustmentCredits<=0)continue;
+  // Native remaining quantity includes append-only returns and adjustments.
+  // This notice deliberately does not authorize spending funded units.
+  if(p.remainingQuantity===0)continue;
   counts.packagesWithUnusedUnits++;
   if(p.expiresOn!==null&&p.expiresOn<lessonDate)counts.expiredBeforeLesson++;
   if(p.workplaceId!==null&&p.workplaceId!==workplaceId)counts.scopedToAnotherWorkplace++;
@@ -100,21 +103,19 @@ export async function teacherArchivedLessonRecoveryPreview(
   issues.push(issue("HISTORICAL_LESSON_NO_REACTIVATION",
    "A past lesson must be handled as a historical correction, not by reactivating a student"));
  const [{data:workplace,error:workplaceError},
-  {data:students,error:studentsError},
-  {data:settings,error:settingsError}]=await Promise.all([
-  db.from("workplaces").select("id,name").eq("teacher_id",teacherId)
-   .eq("id",args.workplaceId).maybeSingle(),
+  {data:students,error:studentsError}]=await Promise.all([
+  db.from("workplaces").select("id,name,timezone").eq("teacher_id",teacherId)
+   .eq("id",args.workplaceId).is("archived_at",null).maybeSingle(),
   db.from("students").select("id,name,archived_at,updated_at")
    .eq("teacher_id",teacherId).in("id",args.studentIds),
-  db.from("teacher_settings").select("timezone").eq("teacher_id",teacherId).maybeSingle(),
  ]);
- if(workplaceError||studentsError||settingsError)
+ if(workplaceError||studentsError)
   throw new CoachError("DATABASE_ERROR",500,"Lesson recovery preview unavailable");
  if(!workplace)issues.push(issue("WORKPLACE_NOT_FOUND","Select an owned workplace"));
  const byId=new Map((students??[]).map(s=>[s.id,s]));
  for(const id of args.studentIds)
   if(!byId.has(id))issues.push(issue("STUDENT_NOT_FOUND","Student ID is not available to this teacher",id));
- const timezone=settings?.timezone??"UTC";
+ const timezone=workplace?.timezone??"UTC";
  const day=lessonDay(args.startsAt,timezone);
  const {data:enrollments,error:enrollError}=await db.from("workplace_enrollments")
   .select("student_id,starts_on,ends_on,cancelled_at")
@@ -200,12 +201,12 @@ export async function teacherArchivedLessonRecoveryCommit(
  void teacherId; // SQL uses auth.uid() and enforces tenant isolation.
  const args=archivedLessonRecoveryCommitSchema.parse(input);
  assertSessionSchedule(args.startsAt,args.durationMinutes);
- const {data,error}=await db.rpc("ccp_teacher_archived_lesson_recovery_commit",{
-  p_workplace_id:args.workplaceId,p_student_ids:args.studentIds,
-  p_reactivations:args.reactivations,p_title:args.title,
-  p_starts_at:args.startsAt,p_duration_minutes:args.durationMinutes,
-  p_lesson_note:args.lessonNote,p_request_id:args.requestId,
-  p_reason:args.reason,p_confirmed:true,
+ const {data,error}=await db.rpc("ccp_coaching_archived_student_recovery",{
+  p_workplace:args.workplaceId,p_student_ids:args.studentIds,
+  p_reactivations:args.reactivations,p_mode:"schedule",p_title:args.title,
+  p_starts_at:args.startsAt,p_duration_resolution:"specified",p_duration:args.durationMinutes,
+  p_location:null,p_attendance:[],p_observation_changes:{lessonNote:args.lessonNote},
+  p_request:args.requestId,p_reason:args.reason,p_confirmed:true,
  });
  if(error){
   const message=error.message??"";
@@ -224,5 +225,8 @@ export async function teacherArchivedLessonRecoveryCommit(
    throw new CoachError("VALIDATION_ERROR",400,"Invalid reviewed archived lesson request");
   throw new CoachError("DATABASE_ERROR",500,"Combined lesson and reactivation failed atomically");
  }
- return data;
+ if(!data?.session?.id||!Array.isArray(data.reactivatedStudentIds)||data.oneTransaction!==true)
+  throw new CoachError("DATABASE_ERROR",503,"Incomplete native recovery receipt");
+ return {...data.session,reactivatedStudentIds:data.reactivatedStudentIds,
+  reactivatedCount:data.reactivatedStudentIds.length,replayed:data.replayed};
 }

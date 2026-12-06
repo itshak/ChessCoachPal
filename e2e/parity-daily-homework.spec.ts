@@ -1,3 +1,5 @@
+import {fixtureOwner} from "./helpers/native-daily-fixture";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -6,17 +8,19 @@ import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlemen
 
 test("PARITY:PARITY-daily-homework due-through review uses current evidence in All only",async({page,request})=>{
   test.setTimeout(150_000);
-  const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
     auth:{persistSession:false,autoRefreshToken:false},
   });
-  const identities:string[]=[];
+  const identities:{id:string;email:string}[]=[];
   const password="SyntheticHomeworkReview456!";
   async function tenant(){
     const email="daily-homework-"+randomUUID()+"@example.invalid";
     const auth=await admin.auth.admin.createUser({email,password,email_confirm:true});
     expect(auth.error).toBeNull();
     const id=auth.data.user!.id;
-    identities.push(id);
+    identities.push({id,email});
     expect((await admin.from("teachers").insert({id,email,display_name:"Daily homework fixture",
       preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
     await configureSyntheticStudentCapacity(admin,id,8,4);
@@ -81,16 +85,25 @@ test("PARITY:PARITY-daily-homework due-through review uses current evidence in A
     await review(reviewed,null,"reviewed");
     await review(again,await attempt(again,"submitted"),"reviewed");
     await attempt(again,"submitted");
-    const foreignMaterial=await row("learning_materials",{
-      teacher_id:foreign.id,title:"Foreign homework must never appear",kind:"external_link",
-      source_url:"https://example.invalid/foreign",request_id:randomUUID(),request_hash:"synthetic-foreign-material",
+    const foreignDb=await fixtureOwner(url,{email:foreign.email,password});
+    const foreignCatalog=await foreignDb.rpc("ccp_material_catalog_create",{
+      p_kind:"external_link",p_title:"Foreign homework must never appear",p_description:"",
+      p_source_url:"https://example.invalid/foreign",p_details:{},p_request_id:randomUUID(),
     });
-    const seed=(teacher_id:string,student_id:string,material_id:string,due_on:string)=>({
-      teacher_id,student_id,material_id,due_on,batch_request_id:randomUUID(),request_hash:"synthetic-daily-fixture",
+    expect(foreignCatalog.error).toBeNull();
+    const foreignMaterial=foreignCatalog.data.id as string;
+    const foreignAssignment=await foreignDb.rpc("ccp_assign_material",{
+      p_student_ids:[foreignStudent],p_material_id:foreignMaterial,p_instructions:"",
+      p_due_on:"2026-07-01",p_request_id:randomUUID(),
     });
-    const foreignId=await row("training_assignments",seed(foreign.id,foreignStudent,foreignMaterial,"2026-07-01"));
+    expect(foreignAssignment.error).toBeNull();
+    const foreignId=foreignAssignment.data.assignmentIds[0] as string;
     const archivedStudent=await row("students",{teacher_id,name:"Archived fixture learner"});
-    const archivedAssignment=await row("training_assignments",seed(teacher_id,archivedStudent,materialId,"2026-07-01"));
+    const archivedResult=await tool("ccp_training_assignments_create",{
+      studentIds:[archivedStudent],materialId,instructions:"",dueOn:"2026-07-01",requestId:randomUUID(),confirmed:true,
+    });
+    expect(archivedResult.error).toBeUndefined();
+    const archivedAssignment=archivedResult.data.assignmentIds[0] as string;
     const archivePreview=await tool("ccp_students_lifecycle_preview",{studentId:archivedStudent});
     expect(archivePreview.error).toBeUndefined();
     const archive=await tool("ccp_students_lifecycle_commit",{
@@ -98,10 +111,9 @@ test("PARITY:PARITY-daily-homework due-through review uses current evidence in A
       selectedWorkplaceIds:[],requestId:randomUUID(),reason:"Keep inactive homework out of current action queue",confirmed:true,
     });
     expect(archive.error).toBeUndefined();
-    const ties=await admin.from("training_assignments").insert(Array.from({length:25},()=>
-      seed(teacher_id,student,materialId,date))).select("id");
-    expect(ties.error).toBeNull();
-    const tieIds=ties.data!.map(row=>row.id as string).sort();
+    const tieIds:string[]=[];
+    for(let i=0;i<25;i++)tieIds.push(await assign(date));
+    tieIds.sort();
     const snapshot=async()=>{
       const results=await Promise.all([
         admin.from("training_assignments").select("id,updated_at").eq("teacher_id",teacher_id).order("id"),
@@ -216,6 +228,6 @@ test("PARITY:PARITY-daily-homework due-through review uses current evidence in A
     await expect(region.getByRole("listitem")).toHaveCount(6);
     expect(await snapshot()).toEqual(before);
   }finally{
-    for(const id of identities) expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+    for(const {id,email} of identities)await eraseNativeSeriesFixture(admin,url,id,email,password);
   }
 });

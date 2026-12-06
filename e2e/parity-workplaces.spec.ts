@@ -119,7 +119,7 @@ test("PARITY:PARITY-workplaces-enroll records only owned students through both s
   expect(websiteStudent.status()).toBe(201);
   const secondId=(await websiteStudent.json()).data.id as string;
   const websiteEnrollment=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:workplace.entityId,studentId:secondId,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:workplace.entityId,studentId:secondId,
   }});
   expect(websiteEnrollment.status(),await websiteEnrollment.text()).toBe(200);
   const websiteMembers=await page.request.post("/api/agent/v1",{data:{
@@ -155,7 +155,7 @@ test("PARITY:PARITY-workplaces-enroll records only owned students through both s
   });
   expect(deniedMcp.error?.code).toBe("NOT_FOUND");
   const deniedSite=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:workplace.entityId,studentId:foreign!.id,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:workplace.entityId,studentId:foreign!.id,
   }});
   expect(deniedSite.status()).toBe(404);
   expect((await callTool("ccp_workplaces_enrollments",{

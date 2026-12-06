@@ -4,7 +4,8 @@ import {expect,test} from "@playwright/test";
 import {SEED_TEACHER} from "./helpers/auth";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("AUDIT: canonical attendance keeps immutable mark, correction and clear history across web/MCP",async({page,request})=>{
+test("AUDIT: canonical attendance keeps immutable mark, correction and clear history across web/MCP",async({page,request,baseURL})=>{
+ const headers={origin:new URL(baseURL!).origin};
  const tool=await delegatedTool(page,request);
  const person=await tool("ccp_students_create",{
   name:"Audit attendee "+randomUUID(),idempotencyKey:randomUUID(),
@@ -21,29 +22,33 @@ test("AUDIT: canonical attendance keeps immutable mark, correction and clear his
   workplaceId,studentId,idempotencyKey:randomUUID(),
  })).error).toBeUndefined();
  const created=await tool("ccp_sessions_create",{
-  workplaceId,studentId,title:"Chess tactics audit",
+  workplaceId,studentId,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Chess tactics audit",
   startsAt:new Date(Date.UTC(2070,0,1)+
     (Number.parseInt(randomUUID().slice(0,8),16)%250)*86400000).toISOString(),
   durationMinutes:60,lessonNote:"",idempotencyKey:randomUUID(),
  });
  expect(created.error).toBeUndefined();
- const sessionId=created.data.entityId as string;
+ const sessionId=created.data.session.id as string;
  const body={studentId,status:"present",note:"Accurate forks",
   noticeAt:null,cancelReason:"",expectedUpdatedAt:null,
-  idempotencyKey:randomUUID(),notifyFamily:false,confirmed:true};
+  expectedSessionUpdatedAt:created.data.session.updated_at,actualMode:"video",attendedMinutes:60,
+  provider:"Synthetic video",privateLocationNote:null,leftEarly:false,deliveryOrigin:"teacher_observed",durationOrigin:"teacher_observed",
+  idempotencyKey:randomUUID(),confirmed:true};
  const web=await page.request.put("/api/coaching/sessions/"+sessionId+"/attendance",{
-  data:body,
+  headers,data:body,
  });
  expect(web.status(),await web.text()).toBe(200);
  const first=await web.json();
  const correction=await tool("ccp_session_attendance_set",{
   sessionId,...body,status:"late",note:"Arrived ten minutes late",
-  expectedUpdatedAt:first.revision,idempotencyKey:randomUUID(),
+  expectedSessionUpdatedAt:first.session.updated_at,expectedUpdatedAt:first.attendance[0].updated_at,
+  attendedMinutes:50,idempotencyKey:randomUUID(),
  });
  expect(correction.error).toBeUndefined();
  const clear=await page.request.put("/api/coaching/sessions/"+sessionId+"/attendance",{
-  data:{...body,status:null,note:"",
-   expectedUpdatedAt:correction.data.revision,idempotencyKey:randomUUID()},
+  headers,data:{...body,status:null,note:"",actualMode:null,attendedMinutes:null,provider:null,leftEarly:null,
+   deliveryOrigin:"unknown",durationOrigin:"unknown",expectedSessionUpdatedAt:correction.data.session.updated_at,
+   expectedUpdatedAt:correction.data.attendance[0].updated_at,idempotencyKey:randomUUID()},
  });
  expect(clear.status(),await clear.text()).toBe(200);
  const signed=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -63,6 +68,9 @@ test("AUDIT: canonical attendance keeps immutable mark, correction and clear his
  expect(audits?.[0].after_value.status).toBe("present");
  expect(audits?.[1].before_value.status).toBe("present");
  expect(audits?.[1].after_value.status).toBe("late");
+ expect(audits?.[0].after_value.actual_attended_minutes).toBe(60);
+ expect(audits?.[1].after_value.actual_attended_minutes).toBe(50);
+ expect(audits?.[1].after_value.delivery_origin).toBe("teacher_observed");
  expect(audits?.[2].before_value.status).toBe("late");
  expect(audits?.[2].after_value).toBeNull();
  expect(JSON.stringify(audits)).not.toContain("portal_token");

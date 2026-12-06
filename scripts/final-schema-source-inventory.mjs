@@ -6,48 +6,47 @@
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 const sql=readFileSync(new URL("../supabase/migrations/20261107000000_chesscoachpal_baseline.sql",import.meta.url),"utf8");
-const types=readFileSync(new URL("../lib/supabase/types.ts",import.meta.url),"utf8");
+const types=readFileSync(new URL("../lib/supabase/successor-database.generated.ts",import.meta.url),"utf8");
 const names=[...sql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"public"|public)\.(?:"([^"]+)"|([a-z_][a-z0-9_]*))\s*\(/gi)]
  .map(m=>m[1]??m[2]).sort();
 const duplicate=names.filter((n,i)=>names.indexOf(n)!==i);
 if(duplicate.length)throw new Error("Duplicate CREATE TABLE: "+duplicate.join(", "));
-// Explicit ownership for SQL-only relations. These are intentionally omitted from
-// the browser's manually maintained Supabase Tables contract: access is through
-// server RPCs, SECURITY DEFINER functions, or internal worker/service paths.
-// Any new untyped relation must be reviewed and added here, or typed explicitly.
-const internalSqlOnly=new Set([
- "agent_oauth_clients","agent_oauth_codes","agent_oauth_grants","agent_tool_receipts",
- "chess_skill_categories","skill_assessments","skill_dimensions","material_links",
- "chess_games","chess_puzzles","chess_drills","chess_study_chapters",
- "learning_material_relations","training_assignments","assignment_attempts",
- "assignment_reviews","teacher_spreadsheet_import_receipts","event_email_deliveries",
- "student_chess_profile_history","chess_material_defaults","chess_material_default_history",
- "ccp_credit_redemption_return_receipts","session_roster_corrections",
- "skill_assessment_write_receipts","teacher_lichess_connections",
- "teacher_lichess_connection_events","lichess_puzzle_publications",
- "teacher_backup_import_receipts","ccp_event_request_receipts",
- "ccp_student_create_receipts","learning_material_edit_receipts",
- "learning_material_relation_receipts","learning_material_lifecycle_receipts",
- "student_training_plans","student_training_plan_revisions",
- "student_training_plan_receipts","skill_dimension_create_receipts",
- "ccp_delivery_outbox","ccp_session_note_audit","ccp_session_attendance_audit",
- "teacher_study_chapter_index","lichess_puzzle_series","teacher_study_preferences",
- "ccp_historical_attendance_evidence","ccp_historical_import_stages",
- // The sealed report payload/provenance has no direct API role grants.
- "report_publication_snapshots",
- // Provider request reservations, cooldowns and quotas are server-only state.
- "online_rating_provider_budget",
- // Teacher-library receipts have no direct application role grants.
- "material_library_receipts",
-]);
+// All 132 physical public tables in the ADR-0040 successor baseline are
+// generated directly into lib/supabase/successor-database.generated.ts.
+const internalSqlOnly=new Set([]);
+const tablesBlock=types.slice(types.indexOf("Tables: {"),types.indexOf("Views: {"));
+function extractColumns(section){
+ const open=section.indexOf("(");
+ if(open<0)return [];
+ let depth=0,start=open+1,inQuote=false;
+ const items=[];
+ for(let i=open;i<section.length;i++){
+  const ch=section[i];
+  if(ch==="'"){inQuote=!inQuote;continue;}
+  if(inQuote)continue;
+  if(ch==="("){depth++;if(depth===1)start=i+1;}
+  else if(ch===")"){
+   if(depth===1){items.push(section.slice(start,i));break;}
+   depth--;
+  }else if(ch===","&&depth===1){items.push(section.slice(start,i));start=i+1;}
+ }
+ const colRe=/^(?:--[^\n]*\n\s*)*(?:"([^"]+)"|([a-z_][a-z0-9_]*))\s+"?(?:public\.)?(uuid|text|integer|bigint|boolean|numeric|date|timestamptz|timestamp|jsonb|json|smallint|time|character varying|double precision|real|coaching_[a-z0-9_]+|rsvp_status)\b/i;
+ const reserved=new Set(["constraint","primary","foreign","unique","check","exclude"]);
+ const cols=[];
+ for(const raw of items){
+  const m=colRe.exec(raw.trim());
+  const col=m?(m[1]??m[2]):null;
+  if(col&&!reserved.has(col.toLowerCase()))cols.push(col);
+ }
+ return cols;
+}
 const rows=names.map(name=>{
  const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
- const rls=new RegExp('ALTER\\s+TABLE\\s+(?:"public"|public)\\.(?:"'+escaped+'"|'+escaped+')\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY','i').test(sql);
+ const rls=new RegExp('ALTER\\s+TABLE\\s+(?:ONLY\\s+)?(?:"public"|public)\\.(?:"'+escaped+'"|'+escaped+')\\s+ENABLE\\s+ROW\\s+LEVEL\\s+SECURITY','i').test(sql);
  const tableStart=new RegExp('CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:"public"|public)\\.(?:"'+escaped+'"|'+escaped+')\\s*\\(','i').exec(sql);
  const section=tableStart?sql.slice(tableStart.index,sql.indexOf(";",tableStart.index)+1):"";
- const declaredColumns=[...section.matchAll(/^\s*(?:"([^"]+)"|([a-z_][a-z0-9_]*))\s+"?(uuid|text|integer|bigint|boolean|numeric|date|timestamptz|timestamp|jsonb|json|smallint|time|character varying|double precision|real)\b/gim)]
-  .map(m=>m[1]??m[2]);
- const typed=new RegExp('^\\s{6}'+escaped+':\\s*\\{','m').test(types);
+ const declaredColumns=extractColumns(section);
+ const typed=new RegExp('(?:"'+escaped+'"|\\b'+escaped+'):\\s*\\{\\s*Row:\\s*\\{').test(tablesBlock);
  return {table:name,column_count:declaredColumns.length,columns:declaredColumns,rls_enabled:rls,typescript_contract:typed,
   type_ownership:typed?"declared":internalSqlOnly.has(name)?"internal_sql_only":"unreviewed"};
 });

@@ -1,5 +1,8 @@
 "use client";
 
+import {SessionObservationsEditor} from "./SessionObservationsEditor";
+import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
+import type {CoachingLocation} from "@/lib/coaching-location";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -19,7 +22,9 @@ type Workplace={id:string;name:string;localToday:string};
 type Event={id:string;title:string;startsAt:string;localDate:string};
 type AttendanceRow={
  studentId:string;status:string;note:string;noticeAt:string|null;
- cancelReason:string;updatedAt:string|null;
+ cancelReason:string;updatedAt:string|null;sessionUpdatedAt:string;
+ actualMode:string|null;attendedMinutes:number|null;provider:string|null;privateLocationNote:string|null;leftEarly:boolean|null;
+ deliveryOrigin:string;durationOrigin:string;statusOrigin:string;
 };
 type NoteRow={
  id:string;student_id:string|null;body:string;private_body?:string;
@@ -33,6 +38,7 @@ const DECISIONS:Record<Decision,string>={
  excused:"Excused",student_cancelled:"Student cancelled",
  teacher_cancelled:"Teacher cancelled",
 };
+const EARLY_OPTIONS=["unknown","yes","no"] as const;
 const field="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 async function jsonResponse(res:Response){
  const data=await res.json().catch(()=>null);
@@ -57,7 +63,7 @@ export function CanonicalScheduleBoard({
  const confirmAction=useConfirm();
  const currentPage="page" as const;
  const router=useRouter(),{showToast}=useToast();
- const t=useTranslations("calendar");
+ const t=useTranslations("calendar"),locationText=useTranslations("nativeSeries.locationKind"),durationText=useTranslations("nativeSeries.duration");
  const toUserError=useLocalizedApiError();
  const uiLocale=useLocale();
  const words=calendarCopy(uiLocale);
@@ -74,7 +80,7 @@ export function CanonicalScheduleBoard({
  const [moveDate,setMoveDate]=useState(today);
  const [moveTime,setMoveTime]=useState("16:00");
  const [moveDuration,setMoveDuration]=useState(60);
- const [moveHomeVisit,setMoveHomeVisit]=useState(false);
+ const [moveReason,setMoveReason]=useState("");
  const [bulkDecision,setBulkDecision]=useState<"present"|"absent"|"teacher_cancelled">("present");
  const [register,setRegister]=useState<AttendanceRow[]>([]);
  const [notes,setNotes]=useState<NoteRow[]>([]);
@@ -82,8 +88,12 @@ export function CanonicalScheduleBoard({
  const [draftStatus,setDraftStatus]=useState<Decision|null>(null);
  const [attendanceNote,setAttendanceNote]=useState("");
  const [cancelReason,setCancelReason]=useState("");
+ const [notifyFamily,setNotifyFamily]=useState(false),[bulkNotify,setBulkNotify]=useState(false);
+ const attendanceRequest=useRef<{signature:string;id:string}|null>(null);
  const [noticeAt,setNoticeAt]=useState("");
- const [notifyFamily,setNotifyFamily]=useState(false);
+ const [actualMode,setActualMode]=useState("unknown");
+ const [attendedMinutes,setAttendedMinutes]=useState("");
+ const [leftEarly,setLeftEarly]=useState<boolean|null>(null);
  const [body,setBody]=useState("");
  const [privateBody,setPrivateBody]=useState("");
  const [shareWithContacts,setShareWithContacts]=useState(false);
@@ -96,7 +106,10 @@ export function CanonicalScheduleBoard({
  const [addDate,setAddDate]=useState(today);
  const [addTime,setAddTime]=useState("16:00");
  const [addDuration,setAddDuration]=useState(60);
- const [addHomeVisit,setAddHomeVisit]=useState(false);
+ const [addResolution,setAddResolution]=useState<"inherit"|"specified"|"unspecified">("inherit");
+ const [addLocation,setAddLocation]=useState<CoachingLocation|null>(null);
+ const [provider,setProvider]=useState("");
+ const [privateLocationNote,setPrivateLocationNote]=useState("");
  const days=useMemo(()=>calendarDates(weekStart,rangeEnd),[weekStart,rangeEnd]);
  const openId=open?.id;
  useEffect(()=>{
@@ -135,7 +148,7 @@ export function CanonicalScheduleBoard({
    readSequence.current+=1;
    setNotes([]);setPrivateBody("");setBody("");setRegister([]);
    if(id){
-    const session=sessions.find(row=>row.id===id);
+    const session=sessions.find(row=>row.id===id||(row.source_series_id&&row.slot_occurrence_date&&id==='series-'+row.source_series_id+'-'+row.slot_occurrence_date));
     setOpen(session??null);setDetailMissing(!session);setTab("overview");if(!writePending.current)setBusy(false);
    }else if(previousId){
     setOpen(null);setDetailMissing(false);if(!writePending.current)setBusy(false);
@@ -184,8 +197,12 @@ export function CanonicalScheduleBoard({
   setDraftStatus(item?.status&&item.status!=="unmarked"?item.status as Decision:null);
   setAttendanceNote(item?.note??"");
   setCancelReason(item?.cancelReason??"");
+  setNotifyFamily(false);setBulkNotify(false);
   setNoticeAt(item?.noticeAt??"");
-  setNotifyFamily(false);
+  setActualMode(item?.actualMode??"unknown");
+  setAttendedMinutes(item?.attendedMinutes==null?"":String(item.attendedMinutes));
+  setLeftEarly(item?.leftEarly??null);
+  setProvider(item?.provider??"");setPrivateLocationNote(item?.privateLocationNote??"");
  }
  function loadNote(studentId:string,rows:NoteRow[]){
   const item=rows.find(x=>x.student_id===studentId);
@@ -195,7 +212,27 @@ export function CanonicalScheduleBoard({
   setShareWithContacts(item?.shared_with_contacts??false);
   setEmailContacts(false);
  }
+ // The only operation for a projected row is an explicit booking. Fetch
+ // the canonical row on navigation; never send a synthetic ID to a writer.
+ async function bookProjection(session:CanonicalCalendarRow){
+  if(!session.projection||writePending.current||busy)return;
+  if(!(await confirmAction({message:words.bookConfirm})))return;
+  writePending.current=true;setBusy(true);
+  try{
+   const p=session.projection;
+   const saved=await jsonResponse(await fetch("/api/coaching/series.materialize",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify({seriesId:p.seriesId,on:p.on,
+     expectedSlotRevision:p.slotRevision,idempotencyKey:crypto.randomUUID()})}));
+   if(!saved?.session?.id||!/^[0-9a-f-]{36}$/i.test(saved.session.id))throw new Error(t("saveError"));
+   setOpen(null);lastDetailId.current=null;ownsDetailEntry.current=false;
+   router.push(calendarHref(p.on,view)+"&session="+encodeURIComponent(saved.session.id)+calendarDetailHash(saved.session.id));
+   router.refresh();
+  }catch(e){showToast(toUserError(e,t("saveError")),"error")}
+  finally{writePending.current=false;setBusy(false)}
+ }
  async function openSession(session:CanonicalCalendarRow,section:EditorTab){
+  if(session.projection){await bookProjection(session);return;}
+
   rememberOrigin();
   const sequence=++readSequence.current;
   setBusy(true);
@@ -217,7 +254,7 @@ export function CanonicalScheduleBoard({
     setMoveTime(new Intl.DateTimeFormat("en-GB",{timeZone:zone,
       hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(session.starts_at)));
     setMoveDuration(session.duration_minutes);
-    setMoveHomeVisit(session.is_home_visit);
+    setMoveReason("");
     return;
    }
    const first=session.participants[0]?.studentId??"";
@@ -230,29 +267,41 @@ export function CanonicalScheduleBoard({
   finally{if(sequence===readSequence.current)setBusy(false)}
  }
  async function saveAttendance(){
-  if(!open||!selectedStudent)return;
+  if(!open||!selectedStudent||!chosen)return;
+  if(draftStatus===null&&chosen.updatedAt===null)return;
   if(draftStatus==="student_cancelled"&&!noticeAt){
    showToast(t("studentNoticeRequired"),"error");return;
   }
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   const result=await jsonResponse(await fetch(
-    "/api/coaching/sessions/"+open.id+"/attendance",{
-     method:"PUT",headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({
+   const payload={
       studentId:selectedStudent,status:draftStatus,
       note:attendanceNote,cancelReason:draftStatus?.endsWith("_cancelled")?cancelReason:"",
       noticeAt:draftStatus==="student_cancelled"?new Date(noticeAt).toISOString():null,
       expectedUpdatedAt:chosen?.updatedAt??null,
-      idempotencyKey:crypto.randomUUID(),notifyFamily:draftStatus==="teacher_cancelled"&&notifyFamily,
-      confirmed:true,confirmedEmail:draftStatus==="teacher_cancelled"&&notifyFamily,
-     }),
-    }));
+      expectedSessionUpdatedAt:chosen.sessionUpdatedAt,
+      notifyFamily:draftStatus==="teacher_cancelled"&&notifyFamily,confirmed:true,
+      actualMode:draftStatus==="present"||draftStatus==="late"?actualMode:null,
+      attendedMinutes:draftStatus==="present"||draftStatus==="late"?(attendedMinutes===""?null:Number(attendedMinutes)):0,
+      provider:(draftStatus==="present"||draftStatus==="late")&&["video","telephone","mixed","other"].includes(actualMode)?provider.trim()||null:null,
+      privateLocationNote:draftStatus==="present"||draftStatus==="late"?privateLocationNote||null:null,
+      leftEarly:draftStatus==="present"||draftStatus==="late"?leftEarly:null,
+      deliveryOrigin:draftStatus==="present"||draftStatus==="late"?actualMode==="unknown"?"unknown":actualMode===chosen.actualMode&&chosen.deliveryOrigin!=="unknown"?chosen.deliveryOrigin:"teacher_observed":"unknown",
+      durationOrigin:draftStatus==="present"||draftStatus==="late"?attendedMinutes===""?"unknown":Number(attendedMinutes)===chosen.attendedMinutes&&chosen.durationOrigin!=="unknown"?chosen.durationOrigin:"teacher_observed":"unknown",
+   };
+   const signature=JSON.stringify([open.id,payload]);
+   if(attendanceRequest.current?.signature!==signature)
+    attendanceRequest.current={signature,id:crypto.randomUUID()};
+   const result=await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{
+    method:"PUT",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({...payload,idempotencyKey:attendanceRequest.current.id}),
+   }));
    const fresh=await jsonResponse(await fetch(
     "/api/coaching/sessions/"+open.id+"/attendance",{cache:"no-store"}));
    if(selectionSequence===readSequence.current){setRegister(fresh);loadDecision(selectedStudent,fresh);}
-   showToast(result.emailQueued?t("attendanceSavedEmailQueued"):"Attendance saved");
+   attendanceRequest.current=null;
+   showToast(t(result.notificationsQueued?"attendanceNoticeQueued":"saveAttendance"));
    router.refresh();
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
   finally{writePending.current=false;setBusy(false)}
@@ -284,7 +333,7 @@ export function CanonicalScheduleBoard({
  }
 
  async function saveSchedule(){
-  if(!open)return;
+  if(!open||moveReason.trim().length<8)return;
   let startsAt:string;
   try{
    startsAt=zonedTimeToUtc(moveDate,moveTime,open.local_timezone||workplaceTimezones[open.workplace_id]||timezone,"reject").toISOString();
@@ -292,10 +341,13 @@ export function CanonicalScheduleBoard({
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/lifecycle",{
-    method:"PATCH",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({startsAt,durationMinutes:moveDuration,
-      isHomeVisit:moveHomeVisit,
+   await jsonResponse(await fetch("/api/coaching/session.reschedule",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({sessionId:open.id,newStart:startsAt,
+      reviewedLocalStart:moveDate+"T"+moveTime+":00",
+      reviewedOffsetMinutes:(Date.parse(moveDate+"T"+moveTime+":00Z")-Date.parse(startsAt))/60000,
+      durationResolution:"specified",durationMinutes:moveDuration,location:open.planned_location??null,
+      reason:moveReason.trim(),confirmed:true,
       expectedUpdatedAt:open.updated_at,idempotencyKey:crypto.randomUUID()}),
    }));
    if(selectionSequence===readSequence.current)closeDetail();showToast(t("rescheduled"));router.refresh();
@@ -308,10 +360,13 @@ export function CanonicalScheduleBoard({
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/lifecycle",{
-    method:"PATCH",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({status:"cancelled",
-      expectedUpdatedAt:open.updated_at,idempotencyKey:crypto.randomUUID()}),
+   const rows=await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{cache:"no-store"})) as AttendanceRow[];
+   if(!rows.length||rows.some(row=>row.status!=="unmarked"))throw Error(t("cancelRequiresRosterReview"));
+   await jsonResponse(await fetch("/api/coaching/lesson.observe",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({sessionId:open.id,expectedUpdatedAt:rows[0].sessionUpdatedAt,
+     changes:{status:"cancelled"},attendance:rows.map(row=>({studentId:row.studentId,status:"teacher_cancelled",note:"",expectedUpdatedAt:null})),
+     idempotencyKey:crypto.randomUUID(),confirmed:true}),
    }));
    if(selectionSequence===readSequence.current)closeDetail();showToast(t("sessionCancelled"));router.refresh();
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
@@ -319,28 +374,37 @@ export function CanonicalScheduleBoard({
  }
  async function bulkAttendance(){
   if(!open||!register.length)return;
-  if(bulkDecision==="teacher_cancelled"&&notifyFamily&&
-    !(await confirmAction({message:t("confirmFamilyCancellation")})))return;
+  if(!(await confirmAction({message:t("applyToAll",{count:register.length})})))return;
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({
-     idempotencyKey:crypto.randomUUID(),
+   const payload={
+     confirmed:true,expectedSessionUpdatedAt:register[0].sessionUpdatedAt,
      attendance:register.map(row=>({
       studentId:row.studentId,status:bulkDecision,note:row.note??"",
       noticeAt:null,cancelReason:bulkDecision==="teacher_cancelled"?cancelReason:"",
+      notifyFamily:bulkDecision==="teacher_cancelled"&&bulkNotify,
       expectedUpdatedAt:row.updatedAt??null,
-      notifyFamily:bulkDecision==="teacher_cancelled"&&notifyFamily,
-      confirmed:true,confirmedEmail:bulkDecision==="teacher_cancelled"&&notifyFamily,
+      actualMode:bulkDecision==="present"?(row.actualMode??"unknown"):null,
+      attendedMinutes:bulkDecision==="present"&&(row.status==="present"||row.status==="late")?row.attendedMinutes:bulkDecision==="present"?null:0,
+      provider:bulkDecision==="present"?row.provider:null,privateLocationNote:bulkDecision==="present"?row.privateLocationNote:null,
+      leftEarly:bulkDecision==="present"?row.leftEarly:null,
+      deliveryOrigin:bulkDecision==="present"&&row.actualMode&&row.actualMode!=="unknown"?row.deliveryOrigin:"unknown",
+      durationOrigin:bulkDecision==="present"&&(row.status==="present"||row.status==="late")&&row.attendedMinutes!==null?row.durationOrigin:"unknown",
      })),
-    }),
+   };
+   const signature=JSON.stringify([open.id,"bulk",payload]);
+   if(attendanceRequest.current?.signature!==signature)
+    attendanceRequest.current={signature,id:crypto.randomUUID()};
+   const result=await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({...payload,idempotencyKey:attendanceRequest.current.id}),
    }));
    const fresh=await jsonResponse(await fetch(
     "/api/coaching/sessions/"+open.id+"/attendance",{cache:"no-store"}));
    if(selectionSequence===readSequence.current){setRegister(fresh);loadDecision(selectedStudent,fresh);}
-   showToast(t("allAttendanceUpdated"));router.refresh();
+   attendanceRequest.current=null;
+   showToast(t(result.notificationsQueued?"attendanceNoticeQueued":"allAttendanceUpdated"));router.refresh();
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
   finally{writePending.current=false;setBusy(false)}
  }
@@ -352,8 +416,9 @@ export function CanonicalScheduleBoard({
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({
      studentId:addStudent,workplaceId:addWorkplace||null,
-     date:addDate,time:addTime,durationMinutes:addDuration,
-     isHomeVisit:addHomeVisit,idempotencyKey:crypto.randomUUID(),
+     date:addDate,time:addTime,durationResolution:addResolution,durationMinutes:addResolution==="specified"?addDuration:null,
+     location:addLocation,
+     confirmed:true,idempotencyKey:crypto.randomUUID(),
     }),
    }));
    setAddOpen(false);showToast(t("privateSessionScheduled"));
@@ -408,22 +473,24 @@ export function CanonicalScheduleBoard({
      </ArkSelect>
     </label>
     <label className="text-sm">{t("duration")}
+     <ArkSelect className={field} value={addResolution} onChange={e=>setAddResolution(e.target.value as typeof addResolution)}>
+       {(["inherit","specified","unspecified"] as const).map(x=><option key={x} value={x}>{durationText(x)}</option>)}
+     </ArkSelect>
+    </label>
+    {addResolution==="specified"&&<label className="text-sm">{t("duration")}
      <ArkSelect className={field} value={addDuration} onChange={e=>setAddDuration(Number(e.target.value))}>
       {[...new Set([...durationOptions,30,45,60,90].filter(x=>x>=15&&x<=480))]
        .sort((a,b)=>a-b).map(d=><option key={d} value={d}>{t("minutes",{count:d})}</option>)}
      </ArkSelect>
-    </label>
+    </label>}
     <label className="text-sm">{t("date")}
      <ArkInput className={field} type="date" value={addDate} onChange={e=>{setAddDate(e.target.value);setAddDateEdited(true)}}/>
     </label>
     <label className="text-sm">{t("localTime")}
      <ArkInput className={field} type="time" value={addTime} onChange={e=>setAddTime(e.target.value)}/>
     </label>
-    <label className="text-sm flex gap-2 items-end pb-2">
-     <ArkInput type="checkbox" checked={addHomeVisit} onChange={e=>setAddHomeVisit(e.target.checked)}/>
-     {t("homeVisit")}
-    </label>
    </div>
+   <CoachingLocationFields value={addLocation} onChange={setAddLocation} nullLabel="inherit"/>
    <ArkButton className="rounded-lg bg-primary px-4 py-2 text-primary-foreground text-sm"
     disabled={busy} onClick={addPrivateSession}>{t("createSession")}</ArkButton>
   </div>}
@@ -444,20 +511,21 @@ export function CanonicalScheduleBoard({
       <b>{t("event")}</b> {e.title}
     </Link>)}
     {(byDay.get(date)??[]).map(session=><div key={session.id}
-      data-calendar-session={session.id} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
+      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
       <ArkButton className="block text-start font-medium hover:underline w-full [overflow-wrap:anywhere]" disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
        <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>{" · "}<bdi dir="auto">{session.title}</bdi>
       </ArkButton>
       <div className="text-foreground [overflow-wrap:anywhere]">{session.participants.map(p=>p.name).join(", ")}</div>
-      <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
+      <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
       <div className="ccp-calendar-row-actions flex flex-wrap gap-2 text-sm">
+       {session.projection?<ArkButton disabled={busy} onClick={()=>bookProjection(session)}>{words.book}</ArkButton>:<>
        <ArkButton id={"lesson-attendance-"+session.id} disabled={busy} className="text-primary hover:underline"
         onClick={()=>openSession(session,"attendance")}>{t("attendance")}</ArkButton>
        <ArkButton id={"lesson-notes-"+session.id} disabled={busy} className="text-primary hover:underline"
         onClick={()=>openSession(session,"notes")}>{t("notes")}</ArkButton>
        {session.status==="scheduled"&&<ArkButton disabled={busy}
         className="text-primary hover:underline"
-        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</ArkButton>}
+        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</ArkButton>}</>}
       </div>
      </div>)}
    </div>)}
@@ -475,7 +543,7 @@ export function CanonicalScheduleBoard({
    <div className="flex flex-wrap gap-3 border-b border-border">
     <ArkButton disabled={busy} aria-pressed={tab==="overview"} className={"pb-2 "+(tab==="overview"?"border-b-2 border-primary text-primary":"text-muted")}
       onClick={()=>selectSession(sessions.find(row=>row.id===open.id)??open)}>{words.overview}</ArkButton>
-    {(["attendance","notes","schedule"] as const).map(x=><ArkButton key={x} disabled={busy} aria-pressed={tab===x}
+    {!open.projection&&(["attendance","notes","schedule"] as const).map(x=><ArkButton key={x} disabled={busy} aria-pressed={tab===x}
       className={"pb-2 "+(tab===x?"border-b-2 border-primary text-primary":"text-muted")}
       onClick={()=>openSession(open,x)}>{t(x)}</ArkButton>)}
    </div>
@@ -490,14 +558,20 @@ export function CanonicalScheduleBoard({
    </label>}
    {tab==="overview"?<div className="space-y-5">
     <div className="flex flex-wrap gap-x-4 gap-y-1">
-     <p className="font-semibold">{open.status==="scheduled"?t("scheduled"):open.status==="completed"?t("completed"):open.status==="cancelled"?t("cancelled"):words.unknownStatus}</p>
+     <p className="font-semibold">{open.projection?words.projected:open.status==="scheduled"?t("scheduled"):open.status==="completed"?t("completed"):open.status==="cancelled"?t("cancelled"):words.unknownStatus}</p>
      <p>{t("minutes",{count:open.duration_minutes})}</p>
     </div>
     <div>
      <p className="font-medium"><bdi dir="auto">{workplaceNames[open.workplace_id]??words.workplaceUnavailable}</bdi></p>
      <p className="text-muted"><bdi>{open.local_timezone||workplaceTimezones[open.workplace_id]||timezone}</bdi></p>
-     {open.is_home_visit&&<p>{t("homeVisit")}</p>}
+     <dl className="mt-2 space-y-1 text-sm">
+      <div><dt className="inline font-medium">{t("plannedContext")} </dt><dd className="inline"><bdi>{open.planned_location?.kind?locationText(open.planned_location.kind):t("unknownObservation")}{open.planned_location?.label?" · "+open.planned_location.label:""}</bdi></dd></div>
+      {open.status==="completed"&&<><div><dt className="inline font-medium">{t("observedContext")} </dt><dd className="inline"><bdi>{open.actual_location?.kind?locationText(open.actual_location.kind):t("unknownObservation")}{open.actual_location?.label?" · "+open.actual_location.label:""}</bdi>{open.actual_location_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div>
+       <div><dt className="inline font-medium">{t("observedDuration")} </dt><dd className="inline">{open.actual_duration_minutes==null?t("unknownObservation"):t("minutes",{count:open.actual_duration_minutes})}{open.actual_duration_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div>
+       <div><dt className="inline font-medium">{t("observedStart")} </dt><dd className="inline">{open.actual_starts_at?formatLessonTime(open.actual_starts_at,open.local_timezone):t("unknownObservation")}{open.actual_start_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div></>}
+     </dl>
     </div>
+    {(open.status==="completed"||open.status==="cancelled")&&<SessionObservationsEditor key={open.id+":"+open.updated_at} session={open} onSaved={()=>{closeDetail();router.refresh();showToast(t("observationsSaved"));}}/>}
     <section className="space-y-2">
      <h3 className="font-semibold">{words.participants} <span className="text-muted">{open.participants.length}</span></h3>
      <ul className="divide-y divide-border">
@@ -508,11 +582,12 @@ export function CanonicalScheduleBoard({
       </li>)}
      </ul>
     </section>
-    {open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="text-primary underline" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}>{words.prepare}</Link>}
+    {open.projection&&<ArkButton disabled={busy} onClick={()=>bookProjection(open)}>{words.book}</ArkButton>}
+    {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="text-primary underline" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}>{words.prepare}</Link>}
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}
      <ArkSelect className={field} value={draftStatus??""}
-      onChange={e=>{setDraftStatus((e.target.value||null) as Decision|null);setNotifyFamily(false)}}>
+      onChange={e=>{setDraftStatus((e.target.value||null) as Decision|null);setNotifyFamily(false);}}>
       <option value="">{t("unmarked")}</option>
       {Object.entries(DECISIONS).map(([v])=><option key={v} value={v}>{t(v as keyof typeof DECISIONS)}</option>)}
      </ArkSelect>
@@ -533,13 +608,19 @@ export function CanonicalScheduleBoard({
        new Date(noticeAt).getTimezoneOffset()*60_000).toISOString().slice(0,16):""}
       onChange={e=>setNoticeAt(e.target.value?new Date(e.target.value).toISOString():"")}/>
     </label>}
-    {draftStatus==="teacher_cancelled"&&<div>
-     <label className="flex items-center gap-2 text-sm">
-      <ArkInput type="checkbox" checked={notifyFamily} aria-describedby="cancel-contact-email-hint"
-       onChange={e=>setNotifyFamily(e.target.checked)}/>
-      {t("queueFamilyCancellation")}
-     </label>
-     <p id="cancel-contact-email-hint" className="mt-1 text-xs text-muted">{t("ambiguousContactEmailHint")}</p>
+    {(draftStatus==="present"||draftStatus==="late")&&<div className="space-y-3">
+     <label className="block text-sm">{t("actualDelivery")}<ArkSelect className={field} value={actualMode} onChange={e=>{setActualMode(e.target.value);setProvider("");}}>
+      {(["unknown","in_person","video","telephone","mixed","other"] as const).map(mode=><option key={mode} value={mode}>{t(`deliveryMode.${mode}` as const)}</option>)}
+     </ArkSelect></label>
+     <label className="block text-sm">{t("actualMinutes")}<ArkInput className={field} type="number" min="1" max="480" step="1" value={attendedMinutes}
+      placeholder={t("unknownObservation")} onChange={e=>setAttendedMinutes(e.target.value)}/></label>
+     {["video","telephone","mixed","other"].includes(actualMode)&&<label className="block text-sm">{t("actualProvider")}<ArkInput className={field} maxLength={120} value={provider} onChange={e=>setProvider(e.target.value)}/></label>}
+     <label className="block text-sm">{t("privateLocationNote")}<ArkTextarea className={field} rows={2} maxLength={1000} value={privateLocationNote} onChange={e=>setPrivateLocationNote(e.target.value)}/></label>
+     <label className="block text-sm">{t("leftEarly")}<ArkSelect className={field} value={EARLY_OPTIONS[leftEarly===null?0:leftEarly?1:2]} onChange={e=>setLeftEarly(e.target.value==="unknown"?null:e.target.value==="yes")}>{EARLY_OPTIONS.map((v,i)=><option key={v} value={v}>{t(i===0?"unknownObservation":i===1?"observedYes":"observedNo")}</option>)}</ArkSelect></label>
+    </div>}
+    {draftStatus==="teacher_cancelled"&&<div className="space-y-1">
+     <label className="flex gap-2 items-start text-sm"><ArkInput type="checkbox" checked={notifyFamily} onChange={e=>setNotifyFamily(e.target.checked)}/>{t("attendanceNotifyContact")}</label>
+     <p className="text-xs text-muted">{t("attendanceNoticeHelp")}</p>
     </div>}
     <ArkButton disabled={busy} onClick={saveAttendance}
      className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
@@ -548,10 +629,11 @@ export function CanonicalScheduleBoard({
     {register.length>1&&<div className="mt-4 border-t border-border pt-3 flex flex-wrap items-end gap-3">
      <label className="text-sm">{t("entireRoster")}
       <ArkSelect className={field} value={bulkDecision} onChange={e=>
-       setBulkDecision(e.target.value as typeof bulkDecision)}>
+       {setBulkDecision(e.target.value as typeof bulkDecision);setBulkNotify(false);}}>
        <option value="present">{t("present")}</option><option value="absent">{t("absentShort")}</option>
        <option value="teacher_cancelled">{t("teacher_cancelled")}</option>
       </ArkSelect></label>
+     {bulkDecision==="teacher_cancelled"&&<label className="flex gap-2 items-start text-sm"><ArkInput type="checkbox" checked={bulkNotify} onChange={e=>setBulkNotify(e.target.checked)}/>{t("attendanceNotifyAll")}</label>}
      <ArkButton disabled={busy} onClick={bulkAttendance}
       className="rounded-lg border border-primary px-3 py-2 text-primary text-sm">
       {t("applyToAll",{count:register.length})}
@@ -598,13 +680,9 @@ export function CanonicalScheduleBoard({
       <ArkInput type="number" className={field} min={15} max={480}
        value={moveDuration} onChange={e=>setMoveDuration(Number(e.target.value))}/></label>
     </div>
-    <label className="flex items-center gap-2 text-sm">
-     <ArkInput type="checkbox" checked={moveHomeVisit}
-      onChange={e=>setMoveHomeVisit(e.target.checked)}/>
-     {t("homeVisit")}
-    </label>
+    <label className="block text-sm">{t("rescheduleReason")}<ArkTextarea className={field} minLength={8} maxLength={1000} value={moveReason} onChange={e=>setMoveReason(e.target.value)}/></label>
     <div className="flex flex-wrap gap-3">
-     <ArkButton disabled={busy||open.status!=="scheduled"} onClick={saveSchedule}
+     <ArkButton disabled={busy||open.status!=="scheduled"||moveReason.trim().length<8} onClick={saveSchedule}
       className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
       {t("saveSessionChanges")}
      </ArkButton>

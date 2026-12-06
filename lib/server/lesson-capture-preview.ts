@@ -7,8 +7,8 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertSessionSchedule } from "@/lib/server/coach-service";
 import {resolveTeacherWorkplaceFilter} from "@/lib/server/teacher-workplace-context";
-import {effectiveLessonWorkplaces,lessonEnrollmentCalendar,lessonEnrollmentPeriods} from "@/lib/server/lesson-enrollment-periods";
-import { isDateString } from "@/lib/schedule";
+import {effectiveLessonWorkplaces,lessonEnrollmentPeriods} from "@/lib/server/lesson-enrollment-periods";
+import { isDateString,toLocalDateString } from "@/lib/schedule";
 import {teacherStudyIndexSearch} from "@/lib/server/teacher-study-index";
 import { inferOwnedWeeklyLessonTime,lessonIntervalConflicts,type LessonTiming } from "@/lib/server/lesson-schedule-inference";
 
@@ -213,14 +213,14 @@ export async function teacherLessonCapturePreview(
       timeSource:"explicit",slotIds:[],
     }:null;
   const contextId=await resolveTeacherWorkplaceFilter(db,teacherId,input.workplaceId);
-  const [periods,calendarDate]=ids.length?await Promise.all([
-    lessonEnrollmentPeriods(db,teacherId,[...new Set(ids)],contextId??undefined),
-    lessonEnrollmentCalendar(db,teacherId),
-  ]):[[],null] as [Awaited<ReturnType<typeof lessonEnrollmentPeriods>>,null];
-  const eligible=(studentId:string,start=timing?.startsAt)=>
-    effectiveLessonWorkplaces(periods,studentId,start&&calendarDate?calendarDate(start):undefined);
+  const periods=ids.length?await lessonEnrollmentPeriods(db,teacherId,[...new Set(ids)],contextId??undefined):[];
+  const eligible=(studentId:string)=>effectiveLessonWorkplaces(periods,studentId);
+  // Native scheduling checks enrollment on the VENUE civil date, not the
+  // teacher profile's timezone. For explicit instants use each candidate
+  // workplace zone; for date-only review the original venue date is given.
   const unenrolled=(workplace:Workplace,start=timing?.startsAt)=>resolutions
-    .filter(r=>r.archived===false&&r.studentId&&!eligible(r.studentId,start).has(workplace.id));
+    .filter(r=>r.archived===false&&r.studentId&&!effectiveLessonWorkplaces(periods,r.studentId,
+      input.localDate??(start?toLocalDateString(new Date(start),workplace.timezone):undefined)).has(workplace.id));
   const addEnrollmentIssues=(workplace:Workplace,start=timing?.startsAt)=>{
     for(const r of unenrolled(workplace,start))issues.push({
       code:"STUDENT_NOT_ENROLLED",input:r.input,
@@ -246,15 +246,7 @@ export async function teacherLessonCapturePreview(
       if(error||!data||data.length!==common.length)
         throw fail("WORKPLACE_UNAVAILABLE","Cannot verify common workplaces safely");
       let candidates=data as Workplace[];
-      if(input.localDate&&candidates.length>1){
-        // A workplace-local date is not the writer's teacher-calendar date.
-        // Discard a candidate only when its actual inferred start proves the
-        // enrollment is ineffective. Unresolved times stay ambiguous.
-        const timed=await Promise.all(candidates.map(workplace=>
-          inferOwnedWeeklyLessonTime(db,teacherId,workplace,input.localDate!,ids)));
-        candidates=candidates.filter((workplace,i)=>
-          !timed[i].timing||unenrolled(workplace,timed[i].timing!.startsAt).length===0);
-      }
+      candidates=candidates.filter(workplace=>unenrolled(workplace).length===0);
       if(candidates.length===1)selectedWorkplace=candidates[0];
       else if(candidates.length===0)issues.push({code:"NO_COMMON_WORKPLACE",
         message:"No workplace contains effective enrollment for every selected student on the inferred lesson date"});
@@ -400,6 +392,7 @@ export async function teacherLessonCapturePreview(
       attendance:"unmarked",
       timeSource:timing?.timeSource??(input.localDate?"weekly_slot":"explicit"),
       slotIds:timing?.slotIds??[],
+      existingBooking:timing?.existingBooking??null,
       localDate:input.localDate??null,
       timezone:selectedWorkplace?.timezone??null,
       inferredComprehension:false,writesPerformed:false,
@@ -408,7 +401,8 @@ export async function teacherLessonCapturePreview(
         "For a 1:1 lesson, create the reviewed session first; then separately approve chapter assignment. Do not infer attendance or mastery.":selectedChapter?
         "Approve one combined atomic lesson+chapter commit to avoid partial writes, or use the original separately approved session and chapter operations. Both leave attendance unmarked and mastery unknown.":
         "No verified study chapter selected. Do not invent material history.",
-      nextStep:issues.some(issue=>issue.code==="ARCHIVED_STUDENT_CONFIRMATION_REQUIRED")?
+      nextStep:timing?.existingBooking?
+        "Review the existing calendar booking with its exact full roster. Do not create an ad-hoc duplicate. If projected, open the exact recurrence in Calendar; or after teacher confirmation and a fresh roster/calendar review, use ccp_coaching_materialize_occurrence with its seriesId, on and slotRevision as expectedSlotRevision. If already saved, use its session ID for reviewed edits or completion. No attendance is inferred.":issues.some(issue=>issue.code==="ARCHIVED_STUDENT_CONFIRMATION_REQUIRED")?
         "Offer Keep archived (no write), Choose another learner, or Review history by exact owned ID. Only if asked to reactivate, separately review the exact learner IDs, workplace and lesson through the appropriate scheduled or completed recovery preview. Never reactivate automatically.":!canCommit?
         (captureState==="learner_review_required"?
           "Review the unresolved learner inputs or duplicate roster references, then request a fresh preview. Do not call a write tool.":

@@ -38,10 +38,11 @@ test("PARITY: dated workplace roster follows a moved and archived learner withou
    membership(privateFormer.id,privateId),membership(future.id,schoolId,"2088-01-01"),
    membership(cancelledFuture.id,schoolId,"2088-01-01"),
   ])).error).toBeNull();
-  const session=await call("ccp_sessions_create",{workplaceId:schoolId,studentId:moved.id,title:"Synthetic historical school lesson",
+  const session=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId:schoolId,studentId:moved.id,title:"Synthetic historical school lesson",
    startsAt:"2022-02-01T13:00:00Z",durationMinutes:45,idempotencyKey:randomUUID()});
   expect(session.error).toBeUndefined();
-  const sessionId=session.data.entityId as string;
+  const sessionId=session.data.session.id as string;
   const flags=(archivedOnly=false,includeArchived=false)=>({archivedOnly,includeArchived,limit:5,offset:0});
   const idList=(rows:{id:string}[])=>rows.map(x=>x.id).sort();
   const parity=async(workplaceId:string|null,archivedOnly=false,includeArchived=false)=>{
@@ -166,8 +167,7 @@ test("PARITY: named current enrollment uses venue day and excludes stale archive
    {teacher_id:teacherId,workplace_id:workplaceId,student_id:ends.id,starts_on:"2020-01-01",ends_on:venueDay},
    {teacher_id:teacherId,workplace_id:workplaceId,student_id:archived.id,starts_on:"2020-01-01"},
   ])).error).toBeNull();
-  // Normal archive closes on teacher day minus one: the inclusive end
-  // is still today at this venue, so the learner's archived flag matters.
+  // Archive closes on venue day minus one, independently of reporting timezone.
   const call=await delegatedTool(page,request,undefined,{email,password});
   const archivePreview=await call("ccp_students_lifecycle_preview",{studentId:archived.id});
   expect(archivePreview.error).toBeUndefined();
@@ -179,7 +179,7 @@ test("PARITY: named current enrollment uses venue day and excludes stale archive
   const period=await admin.from("workplace_enrollments").select("ends_on,cancelled_at")
    .eq("teacher_id",teacherId).eq("workplace_id",workplaceId).eq("student_id",archived.id).single();
   expect(period.error).toBeNull();
-  expect(period.data).toEqual({ends_on:venueDay,cancelled_at:null});
+  expect(period.data).toEqual({ends_on:new Date(Date.parse(venueDay+"T00:00:00Z")-86400000).toISOString().slice(0,10),cancelled_at:null});
   const named=await call("ccp_workplaces_enrollments",{workplaceId});
   expect(named.error).toBeUndefined();
   expect(named.data).toEqual([expect.objectContaining({

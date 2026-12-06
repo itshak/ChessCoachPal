@@ -1,7 +1,9 @@
+import {instructorObservationSchema} from "@/lib/lesson-completion";
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { DailyCloseError, dailyCloseScope, teacherDailyClosePreview } from "@/lib/server/daily-lesson-close";
+import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import { toLocalDateString } from "@/lib/schedule";
 
 const uuid = z.string().uuid();
@@ -11,6 +13,13 @@ const decisionsSchema = z.array(z.object({
   status: z.enum(["present", "late", "absent", "excused"]),
   note: z.string().max(5000),
   expectedUpdatedAt: originalRevision.nullable(),
+  actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
+  attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
+  provider:z.string().max(120).nullable().optional(),
+  privateLocationNote:z.string().max(1000).nullable().optional(),
+  leftEarly:z.boolean().nullable().optional(),
+  deliveryOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
+  durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
 }).strict()).min(1).max(50);
 const taughtIds = z.array(uuid).min(1).max(50);
 
@@ -20,6 +29,7 @@ const proposed = {
   dailyWorkplaceId: dailyCloseScope,
   materialId: uuid,
   lessonNote: z.string().max(10000).optional(),
+  instructorObservation:instructorObservationSchema.default({}),
   taughtStudentIds: taughtIds,
 };
 function verifyRoster(x: {
@@ -44,6 +54,8 @@ export const dailyCombinedCommitInput = z.object({
   // PostgREST accepts a decimal parameter without letting JavaScript round bigint.
   materialRevision: z.string().regex(/^[1-9][0-9]{0,18}$/)
     .refine(revision => revision.length < 19 || revision <= "9223372036854775807"),
+  contentRevision:z.string().regex(/^[1-9][0-9]{0,18}$/)
+    .refine(revision=>revision.length<19||revision<="9223372036854775807"),
   occurredOn: z.iso.date(),
   attendance: decisionsSchema,
   requestId: uuid,
@@ -71,9 +83,9 @@ export async function teacherDailyCombinedPreview(db: Db, teacherId: string, inp
     db.from("teaching_sessions").select("starts_at,local_timezone,updated_at")
       .eq("teacher_id", teacherId).eq("id", roster.sessionId).maybeSingle(),
     db.from("workplaces").select("timezone").eq("teacher_id", teacherId).eq("id", roster.workplaceId).maybeSingle(),
-    db.from("learning_materials").select("id,title,kind,revision:revision::text")
+    db.from("learning_materials").select("id,title,kind,revision:revision::text,contentRevision:current_content_revision::text")
       .eq("teacher_id", teacherId).eq("id", x.materialId).is("archived_at", null).maybeSingle()
-      .overrideTypes<{id:string;title:string;kind:string;revision:string},{merge:false}>(),
+      .overrideTypes<{id:string;title:string;kind:string;revision:string;contentRevision:string},{merge:false}>(),
   ]);
   if (session.error || venue.error || material.error) {
     throw fail(503, "DATABASE_ERROR", "Unable to verify the exact lesson, workplace or material");
@@ -84,6 +96,11 @@ export async function teacherDailyCombinedPreview(db: Db, teacherId: string, inp
   if (session.data.updated_at !== roster.updatedAt) {
     throw fail(409, "DAILY_LESSON_NOT_ACTIONABLE", "Lesson changed during review");
   }
+  for(const revision of [material.data.revision,material.data.contentRevision]){
+    const number=Number(revision);
+    if(!Number.isSafeInteger(number)||number<1||String(number)!==revision)
+      throw fail(503,"DATABASE_ERROR","Cannot verify the material revision precisely");
+  }
   const occurredOn = toLocalDateString(new Date(session.data.starts_at), session.data.local_timezone ?? venue.data.timezone);
   const attendance = roster.attendance.map(row => proposedById.get(row.student_id)!);
   return {
@@ -91,7 +108,7 @@ export async function teacherDailyCombinedPreview(db: Db, teacherId: string, inp
     title: roster.title, roster: roster.participants, material: material.data,
     proposed: {
       ...x, attendance, occurredOn, workplaceId: roster.workplaceId,
-      expectedUpdatedAt: roster.updatedAt, materialRevision: material.data.revision,
+      expectedUpdatedAt: roster.updatedAt, materialRevision: material.data.revision,contentRevision:material.data.contentRevision,
       taughtStudentIds: [...x.taughtStudentIds].sort(),
     },
   };
@@ -99,6 +116,7 @@ export async function teacherDailyCombinedPreview(db: Db, teacherId: string, inp
 
 const confirmedReceipt = z.object({
   sessionId: uuid, workplaceId: uuid, materialId: uuid, materialRevision: z.string(),
+  contentRevision:z.string(),instructorOutcome:z.enum(["unknown","worked","available","not_performed"]),instructorOutcomeNote:z.string(),
   status: z.literal("completed"), attendanceCount: z.number().int().min(1).max(50), linkId: uuid,
   evidenceIds: z.array(uuid).min(1).max(50), oneTransaction: z.literal(true),
   inferredMastery: z.literal(false), replayed: z.boolean(),
@@ -106,34 +124,21 @@ const confirmedReceipt = z.object({
 
 export async function teacherDailyCombinedCommit(db: Db, input: DailyCombinedCommitInput) {
   const x = dailyCombinedCommitInput.parse(input);
-  const { data, error } = await db.rpc("ccp_teacher_daily_session_complete_with_material", {
-    p_session_id: x.sessionId, p_workplace_id: x.workplaceId, p_context_workplace_id: x.dailyWorkplaceId,
-    p_expected_updated_at: x.expectedUpdatedAt, p_lesson_note: x.lessonNote ?? null,
-    p_attendance: x.attendance, p_material_id: x.materialId, p_material_revision: x.materialRevision,
-    p_taught_students: x.taughtStudentIds, p_occurred_on: x.occurredOn,
-    p_request_id: x.requestId, p_confirmed: x.confirmed,
-  });
-  if (error) {
-    const code = error.message;
-    if (error.code === "42501") throw fail(404, "NOT_FOUND", "The exact lesson or material is not available");
-    if (error.code === "55P03") throw fail(409, "DAILY_MATERIAL_REVIEW_BUSY", "This material is being edited; review again");
-    const scopedCodes = [
-      "STALE_DAILY_MATERIAL_REVISION", "STALE_WORKPLACE_CONTEXT", "DAILY_LESSON_NOT_ACTIONABLE",
-      "LESSON_CANCELLATION_REVIEW_REQUIRED", "DAILY_COMBINED_REPLAY_CONFLICT",
-      "ATTENDANCE_REVISION_CONFLICT_OR_NOT_FOUND", "MATERIAL_ALREADY_LINKED",
-      "MATERIAL_LEARNER_NOT_PRESENT", "MATERIAL_DATE_MISMATCH",
-    ];
-    if (scopedCodes.includes(code)) {
-      throw fail(409, code, "The exact lesson or material review changed; review again before saving");
-    }
-    if (error.code === "22023" || error.code === "23514" || error.code === "22P02") {
-      throw fail(400, "VALIDATION_ERROR", "The reviewed completion is not valid");
-    }
-    throw fail(503, "DATABASE_ERROR", "Unable to verify the atomic completion result");
-  }
+  const revision=Number(x.materialRevision),contentRevision=Number(x.contentRevision);
+  if(!Number.isSafeInteger(revision)||String(revision)!==x.materialRevision||!Number.isSafeInteger(contentRevision)||String(contentRevision)!==x.contentRevision)throw fail(400,"VALIDATION_ERROR","Material revision exceeds exact supported range");
+  let data:unknown;
+  try{data=await coachingSuccessorCall(db,"daily.completeWithMaterial",{
+   sessionId:x.sessionId,workplaceId:x.workplaceId,contextWorkplaceId:x.dailyWorkplaceId,expectedUpdatedAt:x.expectedUpdatedAt,
+   lessonNote:x.lessonNote??null,attendance:x.attendance,materialId:x.materialId,materialRevision:revision,contentRevision,instructorObservation:x.instructorObservation,
+   taughtStudents:x.taughtStudentIds,occurredOn:x.occurredOn,idempotencyKey:x.requestId,confirmed:true,
+  });}
+  catch(error){if(error instanceof SuccessorCommandError)throw fail(error.status===403?404:error.status,error.status===403?"NOT_FOUND":error.code,error.message);throw error;}
+  if(data&&typeof data==="object"&&"materialRevision" in data&&data.materialRevision===revision&&"contentRevision" in data&&data.contentRevision===contentRevision)
+   data={...data,materialRevision:String(revision),contentRevision:String(contentRevision)};
   const receipt = confirmedReceipt.safeParse(data);
   if (!receipt.success || receipt.data.sessionId !== x.sessionId || receipt.data.materialId !== x.materialId ||
-      receipt.data.materialRevision !== x.materialRevision || receipt.data.workplaceId !== x.workplaceId ||
+      receipt.data.materialRevision !== x.materialRevision || receipt.data.contentRevision!==x.contentRevision ||
+      (x.instructorObservation.instructorOutcome!==undefined&&(receipt.data.instructorOutcome!==x.instructorObservation.instructorOutcome||receipt.data.instructorOutcomeNote!==x.instructorObservation.instructorOutcomeNote))|| receipt.data.workplaceId !== x.workplaceId ||
       receipt.data.attendanceCount !== x.attendance.length || receipt.data.evidenceIds.length !== x.taughtStudentIds.length) {
     throw fail(503, "DATABASE_ERROR", "Unable to verify the atomic completion receipt; retry the same approved request");
   }

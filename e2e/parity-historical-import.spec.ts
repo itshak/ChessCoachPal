@@ -1,5 +1,7 @@
+import {reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {createClient} from "@supabase/supabase-js";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
@@ -102,9 +104,7 @@ test("PARITY:PARITY-history-bulk-denials rejects current workplace, duplicates, 
     expectedUpdatedAt:before.updated_at}],
  });
  expect(foreign.error?.code).toBe("NOT_FOUND");
- const noMembership=await call("ccp_workplaces_unenroll",{
-  workplaceId,studentId,confirmed:true,
- });
+ const noMembership=await call("ccp_workplaces_unenroll",await reviewedWorkplaceEnd(call,workplaceId,studentId));
  expect(noMembership.error).toBeUndefined();
  const ready=(await page.request.post("/api/students/bulk-lifecycle",{
   data:{rows},
@@ -123,8 +123,9 @@ test("PARITY:PARITY-history-bulk-denials rejects current workplace, duplicates, 
  expect((await profile(page,studentId)).archived_at).toBeNull();
 });
 
-test("PARITY:PARITY-history-staged-aggregate staged two-year multi-workplace dated and aggregate evidence",async({page,request})=>{
- const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-history-staged-aggregate staged two-year multi-workplace dated and aggregate evidence",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const headers={origin:new URL(page.url()).origin};
  const name=unique("History pupil");
  const studentId=await teacherStudent(page,name);
  const workplaceA=await makeWorkplace(call),workplaceB=await makeWorkplace(call);
@@ -217,25 +218,20 @@ test("PARITY:PARITY-history-staged-aggregate staged two-year multi-workplace dat
   Array<{id:string;student_id:string}>)
   .filter(r=>r.student_id===studentId);
  expect(exportedHistory).toHaveLength(3);
- const historyPayload={teacherId:exported.teacherId,
-  exportedAt:new Date().toISOString(),
-  tables:{ccp_historical_attendance_evidence:exportedHistory}};
+ const historyPayload=exported;
  const backupPreviewResponse=await page.request.put("/api/settings/import",{
-  data:{payload:historyPayload},
+  headers,data:{payload:historyPayload},
  });
  expect(backupPreviewResponse.status(),await backupPreviewResponse.text()).toBe(200);
- const backupDigest=(await backupPreviewResponse.json()).sha256 as string;
- const restored=await page.request.post("/api/settings/import",{
-  data:{payload:historyPayload,expectedSha256:backupDigest,confirmed:true},
- });
- expect(restored.status(),await restored.text()).toBe(200);
- expect((await restored.json()).counts.ccp_historical_attendance_evidence).toBe(3);
- const restoredReplay=await call("ccp_settings_import_apply",{
-  payload:historyPayload,expectedSha256:backupDigest,confirmed:true,
- });
- expect(restoredReplay.error).toBeUndefined();
- expect((restoredReplay.data as {counts:Record<string,number>}).counts
-  .ccp_historical_attendance_evidence).toBe(3);
+ const backupPreview=await backupPreviewResponse.json();
+ expect(backupPreview).toMatchObject({operatorRestoreRequired:true,counts:{ccp_historical_attendance_evidence:3}});
+ expect((await call("ccp_settings_import_preview",{payload:historyPayload})).data).toEqual(backupPreview);
+ const approval={payload:historyPayload,expectedSha256:backupPreview.sha256,confirmed:true};
+ const restored=await page.request.post("/api/settings/import",{headers,data:approval});
+ expect(restored.status()).toBe(409);
+ expect((await restored.json()).code).toBe("OPERATOR_RESTORE_REQUIRED");
+ expect((await call("ccp_settings_import_apply",approval)).error?.code).toBe("OPERATOR_RESTORE_REQUIRED");
+ expect((await call("ccp_historical_attendance_report",{studentId})).data).toEqual(report);
  expect(report.records.map((r:{mode:string})=>r.mode).sort())
   .toEqual(["aggregate","dated","dated"]);
  const removed=await call("ccp_historical_import_stage_delete",{

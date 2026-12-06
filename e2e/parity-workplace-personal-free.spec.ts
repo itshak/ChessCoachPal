@@ -1,3 +1,5 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -16,7 +18,7 @@ async function freshTeacher(){
     preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()});
   expect(profile.error).toBeNull();
   return {admin,teacherId,email,password,cleanup:async()=>{
-    expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();
+    await eraseNativeSeriesFixture(admin,url,teacherId,email,password);
   }};
 }
 
@@ -44,18 +46,20 @@ test("PARITY: a default-Free Personal group teaches existing learners without cr
       activeStudentCount:2,activeProfessionalWorkplaceCount:0,
       workplaceCapacity:{planCode:"free"},reportPublishing:{planCode:"free",enabled:false},
     });
-    const compensation=await call("ccp_compensation_agreements_list",{workplaceId});
+    const agreementFilter={workplaceId,agreementId:null,offset:0,limit:30};
+    const compensation=await call("ccp_coaching_list_agreements",agreementFilter);
     expect(compensation.error).toBeUndefined();
     const group=await call("ccp_groups_create",{workplaceId,name:"Personal sibling group",idempotencyKey:randomUUID()});
     expect(group.error).toBeUndefined();
     const groupId=group.data.entityId as string;
     for(const studentId of studentIds)
-      expect((await call("ccp_groups_enroll",{groupId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+      expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId))).error).toBeUndefined();
     const date=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
-    const lesson=await call("ccp_sessions_create",{workplaceId,groupId,title:"Personal opposition class",
+    const lesson=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,groupId,title:"Personal opposition class",
       startsAt:date+"T14:00:00Z",durationMinutes:45,idempotencyKey:randomUUID()});
     expect(lesson.error).toBeUndefined();
-    const sessionId=lesson.data.entityId as string;
+    const sessionId=lesson.data.session.id as string;
     const detail=await call("ccp_sessions_details",{sessionId});
     const attendance=await call("ccp_attendance_preview",{sessionId});
     expect(detail.error).toBeUndefined();
@@ -64,6 +68,7 @@ test("PARITY: a default-Free Personal group teaches existing learners without cr
       .toEqual([...studentIds].sort());
     const complete=await page.request.post("/api/agent/v1",{data:{
       action:"sessions.complete",sessionId,expectedUpdatedAt:detail.data.updated_at,confirmed:true,
+      observations:{instructorOutcome:"worked",instructorOutcomeNote:"Teacher reviewed actual teaching",actualStart:lesson.data.session.starts_at,actualStartOrigin:"teacher_observed",actualDuration:45,actualDurationOrigin:"teacher_observed"},
       idempotencyKey:randomUUID(),lessonNote:"Reviewed Personal group lesson",
       attendance:attendance.data.attendance.map((row:{student_id:string;updated_at:string|null})=>({
         studentId:row.student_id,status:"present",expectedUpdatedAt:row.updated_at,note:"Attended",
@@ -101,7 +106,7 @@ test("PARITY: a default-Free Personal group teaches existing learners without cr
         workplaceCapacity:cap(value.workplaceCapacity),reportPublishing:cap(value.reportPublishing)};
     };
     expect(policy(after.data.entitlements)).toEqual(policy(before.data.entitlements));
-    expect(await call("ccp_compensation_agreements_list",{workplaceId})).toEqual(compensation);
+    expect(await call("ccp_coaching_list_agreements",agreementFilter)).toEqual(compensation);
     const endLocations=await readLocations();
     expect(endLocations.error).toBeNull();
     expect(endLocations.data).toEqual(locations.data);

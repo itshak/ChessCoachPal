@@ -1,7 +1,8 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
-import {SEED_TEACHER} from "./helpers/auth";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
 type Tool=Awaited<ReturnType<typeof delegatedTool>>;
@@ -31,21 +32,17 @@ async function fixture(call:Tool){
  expect(group.error).toBeUndefined();
  const groupId=group.data.entityId as string;
  for(const studentId of students)
-  expect((await call("ccp_groups_enroll",{
-   groupId,studentId,idempotencyKey:randomUUID(),
-  })).error).toBeUndefined();
+  expect((await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,groupId,studentId))).error).toBeUndefined();
  const created=await call("ccp_sessions_create",{
+  studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,groupId,title:name("Endgame session"),
-  // A large dedicated synthetic time horizon avoids collisions with
-  // hundreds of other teacher fixtures, including a retry after an assertion
-  // failure. The old single-year pool intermittently hit the SQL overlap guard.
-  startsAt:new Date(Date.UTC(2200,0,1)+
-   (Number.parseInt(randomUUID().slice(0,12),16)%(100*365*24*60))*60_000).toISOString(),
+  // Each test owns its own disposable calendar; no random collision risk.
+  startsAt:new Date(Date.now()+14*86400000).toISOString(),
   durationMinutes:60,
   lessonNote:"Original teacher note stays unless explicitly changed",idempotencyKey:randomUUID(),
  });
  expect(created.error).toBeUndefined();
- const sessionId=created.data.entityId as string;
+ const sessionId=created.data.session.id as string;
  const details=await call("ccp_sessions_details",{sessionId});
  expect(details.error).toBeUndefined();
  const attendance=await call("ccp_attendance_preview",{sessionId});
@@ -55,18 +52,18 @@ async function fixture(call:Tool){
  }>;
  expect(rows).toHaveLength(2);
  return {workplaceId,studentIds:students,sessionId,
-  updatedAt:details.data.updated_at as string,rows};
+  updatedAt:details.data.updated_at as string,startsAt:details.data.starts_at as string,rows};
 }
 
-test("SCHEMA: absent attendance row represents an unmarked frozen participant",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("SCHEMA: absent attendance row represents an unmarked frozen participant",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  expect(ctx.rows.every(row=>row.status==="unmarked"&&row.updated_at===null)).toBe(true);
  const client=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
- const signIn=await client.auth.signInWithPassword(SEED_TEACHER);
+ const signIn=await client.auth.signInWithPassword(isolatedTeacher);
  expect(signIn.error).toBeNull();
  const {data:physical,error:readError}=await client.from("session_attendance")
   .select("student_id").eq("session_id",ctx.sessionId);
@@ -74,12 +71,12 @@ test("SCHEMA: absent attendance row represents an unmarked frozen participant",a
  expect(physical).toHaveLength(0);
  const studentId=ctx.studentIds[0],key=randomUUID();
  const first={sessionId:ctx.sessionId,studentId,status:"present",
-  note:"First attendance decision",expectedUpdatedAt:null,idempotencyKey:key};
+  note:"First attendance decision",expectedUpdatedAt:null,expectedSessionUpdatedAt:ctx.updatedAt,noticeAt:null,cancelReason:"",confirmed:true,idempotencyKey:key};
  const marked=await call("ccp_attendance_record",first);
  expect(marked.error).toBeUndefined();
  const replay=await call("ccp_attendance_record",first);
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(marked.data);
+ expect(replay.data).toEqual({...marked.data,replayed:true});
  const stale=await call("ccp_attendance_record",{
   ...first,idempotencyKey:randomUUID(),
  });
@@ -93,14 +90,14 @@ test("SCHEMA: absent attendance row represents an unmarked frozen participant",a
  });
 });
 
-test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback and replay identically",async({page,request})=>{
- const call=await delegatedTool(page,request),ctx=await fixture(call);
+test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback and replay identically",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),ctx=await fixture(call);
  const attendance=ctx.rows.map((row,i)=>({
   studentId:row.student_id,status:i===0?"present" as const:"late" as const,
   note:"Bulk decision "+i,expectedUpdatedAt:row.updated_at,
  }));
  const wrong=await page.request.post("/api/agent/v1",{data:{
-  action:"attendance.bulkRecord",sessionId:ctx.sessionId,
+  action:"attendance.bulkRecord",sessionId:ctx.sessionId,expectedUpdatedAt:ctx.updatedAt,confirmed:true,
   idempotencyKey:randomUUID(),attendance:[
    attendance[0],{...attendance[1],expectedUpdatedAt:"2000-01-01T00:00:00.000Z"},
   ],
@@ -109,7 +106,7 @@ test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback an
  const still=await call("ccp_attendance_preview",{sessionId:ctx.sessionId});
  expect(still.error).toBeUndefined();
  expect(still.data.attendance.every((row:{status:string})=>row.status==="unmarked")).toBe(true);
- const input={sessionId:ctx.sessionId,idempotencyKey:randomUUID(),attendance};
+ const input={sessionId:ctx.sessionId,idempotencyKey:randomUUID(),attendance,expectedUpdatedAt:ctx.updatedAt,confirmed:true};
  const web=await page.request.post("/api/agent/v1",{
   data:{action:"attendance.bulkRecord",...input},
  });
@@ -118,7 +115,7 @@ test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback an
  expect(receipt.attendance).toHaveLength(2);
  const replay=await call("ccp_attendance_bulk_record",input);
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(receipt);
+ expect(replay.data).toEqual({...receipt,replayed:true});
  const fresh=await call("ccp_attendance_bulk_record",{
   ...input,idempotencyKey:randomUUID(),
  });
@@ -131,8 +128,8 @@ test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback an
   .toEqual(["late","present"]);
 });
 
-test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays across website/MCP",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays across website/MCP",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  const attendance=ctx.rows.map((row,i)=>({
   studentId:row.student_id,status:i===0?"present" as const:"late" as const,
@@ -163,18 +160,18 @@ test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays
  const partial=await call("ccp_sessions_complete",{
   ...mcpPayload,attendance:[attendance[0]],idempotencyKey:randomUUID(),
  });
- expect(partial.error?.code).toBe("VALIDATION_ERROR");
+ expect(partial.error?.code).toBe("CONFLICT");
  const committed=await page.request.post("/api/agent/v1",{data:payload});
  expect(committed.status(),await committed.text()).toBe(200);
  const receipt=(await committed.json()).data;
- expect(receipt).toMatchObject({operation:"sessions.commit",sessionId:ctx.sessionId});
+ expect(receipt).toMatchObject({session:{id:ctx.sessionId,status:"completed"},replayed:false});
  expect(receipt.attendance).toHaveLength(2);
  const replay=await call("ccp_sessions_complete",{
   sessionId:payload.sessionId,expectedUpdatedAt:payload.expectedUpdatedAt,
   idempotencyKey:payload.idempotencyKey,attendance,lessonNote:payload.lessonNote,confirmed:true,
  });
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(receipt);
+ expect(replay.data).toEqual({...receipt,replayed:true});
  const changedKey=await call("ccp_sessions_complete",{
   ...mcpPayload,lessonNote:"Different confirmation",
  });
@@ -191,8 +188,8 @@ test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays
  expect(rows.find((x:{student_id:string})=>x.student_id===attendance[1].studentId).status).toBe("late");
 });
 
-test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner approval",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner approval",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  await page.goto("/coaching#lesson-completion");
  const panel=page.locator('section[aria-label="Complete coaching lesson"]');
@@ -214,12 +211,13 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  const detailBefore=await call("ccp_sessions_details",{sessionId:ctx.sessionId});
  expect(detailBefore.error).toBeUndefined();
  const second=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId:ctx.workplaceId,studentId:ctx.studentIds[0],title:name("Draft isolation"),
   startsAt:new Date(Date.parse(detailBefore.data.starts_at)+2*86400000).toISOString(),
   durationMinutes:45,idempotencyKey:randomUUID(),
  });
  expect(second.error).toBeUndefined();
- const secondId=second.data.entityId as string;
+ const secondId=second.data.session.id as string;
  await panel.getByRole("button",{name:"Refresh lessons"}).click();
  const draftNote="Unsaved synthetic draft for exact group";
  const note=selected.locator("textarea").first();
@@ -287,8 +285,8 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  await expect(page.getByText(noteInput.privateBody,{exact:true})).toHaveCount(0);
 });
 
-test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and direct RLS completion",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and direct RLS completion",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  const directWebsite=await page.request.post("/api/agent/v1",{
   data:{action:"sessions.update",sessionId:ctx.sessionId,status:"completed"},
@@ -303,13 +301,13 @@ test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and di
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
- const signIn=await client.auth.signInWithPassword(SEED_TEACHER);
+ const signIn=await client.auth.signInWithPassword(isolatedTeacher);
  expect(signIn.error).toBeNull();
  const {error:rawError}=await client.from("teaching_sessions")
   .update({status:"completed"})
   .eq("id",ctx.sessionId)
   .eq("teacher_id",signIn.data.user!.id);
- expect(rawError?.code).toBe("22023");
+ expect(rawError?.code).toBe("42501");
  const still=await call("ccp_sessions_details",{sessionId:ctx.sessionId});
  expect(still.error).toBeUndefined();
  expect(still.data.status).toBe("scheduled");
@@ -319,29 +317,29 @@ test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and di
 });
 
 
-test("PARITY:canonical-participant-cancellation preserves notice across website and MCP",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:canonical-participant-cancellation preserves notice across website and MCP",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  const participant=ctx.rows[0];
- const noticeAt="2057-12-21T09:30:00.000Z";
+ const noticeAt=new Date(Date.parse(ctx.startsAt)-86400000).toISOString();
  const key=randomUUID();
  const input={
   sessionId:ctx.sessionId,studentId:participant.student_id,
   status:"student_cancelled",note:"Guardian communicated a cancellation",
   noticeAt,cancelReason:"School trip",
-  expectedUpdatedAt:participant.updated_at,idempotencyKey:key,
+  expectedUpdatedAt:participant.updated_at,expectedSessionUpdatedAt:ctx.updatedAt,confirmed:true,idempotencyKey:key,
  };
  const cancelled=await call("ccp_attendance_record",input);
  expect(cancelled.error).toBeUndefined();
  expect(cancelled.data.attendance).toHaveLength(1);
  expect(cancelled.data.attendance[0]).toMatchObject({
-  studentId:participant.student_id,status:"student_cancelled",
-  cancelledBy:"student",cancelReason:"School trip",
+  student_id:participant.student_id,status:"student_cancelled",
+  cancelled_by:"student",cancel_reason:"School trip",
  });
- expect(new Date(cancelled.data.attendance[0].noticeAt as string).toISOString()).toBe(noticeAt);
+ expect(new Date(cancelled.data.attendance[0].notice_at as string).toISOString()).toBe(noticeAt);
  const replay=await call("ccp_attendance_record",input);
  expect(replay.error).toBeUndefined();
- expect(replay.data).toEqual(cancelled.data);
+ expect(replay.data).toEqual({...cancelled.data,replayed:true});
  const read=await page.request.post("/api/agent/v1",{
   data:{action:"attendance.list",sessionId:ctx.sessionId},
  });
@@ -354,11 +352,12 @@ test("PARITY:canonical-participant-cancellation preserves notice across website 
  // A teacher website correction and delegated MCP share a single SQL writer.
  const corrected=await page.request.post("/api/agent/v1",{
   data:{action:"attendance.record",sessionId:ctx.sessionId,
-   studentId:participant.student_id,status:"present",note:"Attendance corrected"},
+   studentId:participant.student_id,status:"present",note:"Attendance corrected",noticeAt:null,cancelReason:"",
+   expectedUpdatedAt:row.updated_at,expectedSessionUpdatedAt:cancelled.data.session.updated_at,idempotencyKey:randomUUID(),confirmed:true},
  });
  expect(corrected.status(),await corrected.text()).toBe(200);
- expect((await corrected.json()).data).toMatchObject({status:"present",
-  cancelled_by:null,notice_at:null,cancel_reason:""});
+ expect((await corrected.json()).data.attendance).toMatchObject([{student_id:participant.student_id,status:"present",
+  cancelled_by:null,notice_at:null,cancel_reason:""}]);
  const conflict=await call("ccp_attendance_record",{
   ...input,status:"teacher_cancelled",note:"Different decision",
  });

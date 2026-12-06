@@ -15,7 +15,7 @@ function App(){
   const [palette,setPalette]=useState(()=>palettes.findIndex(p=>p.name==="Graphite, Iris & Champagne"));
   const [density,setDensity]=useState("comfortable");
   const [typography,setTypography]=useState("system");
-  const drafts=useRef(new Map());
+  const [drafts,setDrafts]=useState(()=>new Map());
   const [nextAction,setNextAction]=useState("");
   const [logo,setLogo]=useState("mentor");
   const [lightStyle,setLightStyle]=useState("theme");
@@ -51,7 +51,7 @@ function App(){
   useEffect(()=>{let live=true;loaders[foundation]().then(module=>{if(live)setLoaded({foundation,module});}).catch(error=>{if(live)setLoadError(String(error));});return()=>{live=false;};},[foundation]);
   useEffect(()=>{const el=document.documentElement;el.lang=locale;el.dir=direction;el.style.colorScheme=theme;for(const [key,value] of Object.entries(tone))el.style.setProperty("--"+key,value);},[locale,direction,theme,rawTone]);
   useEffect(()=>{function key(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setCommand(true);}}window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);},[]);
-  function chooseLesson(id){const s=sessions.find(s=>s.id===id);if(!s)return;setPreviewLesson(id);if(id!==lesson){drafts.current.set(lesson,{objective,attendance,privateNote,sharedNote,nextAction,receipt});const d=drafts.current.get(id);setLesson(id);setObjective(d?.objective??s.objective);setAttendance(d?.attendance??[...s.participants]);setPrivateNote(d?.privateNote??"");setSharedNote(d?.sharedNote??"");setNextAction(d?.nextAction??"");setReceipt(d?.receipt??null);setValidation(false);}setView("lesson");}
+  function chooseLesson(id){const s=sessions.find(s=>s.id===id);if(!s)return;setPreviewLesson(id);if(id!==lesson){const next=new Map(drafts);next.set(lesson,{objective,attendance,privateNote,sharedNote,nextAction,receipt});setDrafts(next);const d=next.get(id);setLesson(id);setObjective(d?.objective??s.objective);setAttendance(d?.attendance??[...s.participants]);setPrivateNote(d?.privateNote??"");setSharedNote(d?.sharedNote??"");setNextAction(d?.nextAction??"");setReceipt(d?.receipt??null);setValidation(false);}setView("lesson");}
   function chooseStudent(id){setStudent(id);const s=students.find(s=>s.id===id);if(s?.archived)setIncludeArchived(true);setView("students");}
   function showInspector(){if(window.matchMedia("(max-width: 900px)").matches)requestAnimationFrame(()=>inspectorRef.current?.scrollIntoView({block:"start",behavior:"instant"}));}
   function selectLesson(id){setPreviewLesson(id);if(split){showInspector();}else chooseLesson(id);}
@@ -86,7 +86,7 @@ function App(){
         <label>{t.privateNote}<textarea value={privateNote} onChange={e=>{setPrivateNote(e.target.value);setReceipt(null);}}/></label><label>{t.sharedNote}<textarea value={sharedNote} onChange={e=>{setSharedNote(e.target.value);setReceipt(null);}}/></label>
         <button type="submit" className="primary">{t.save}</button>{receipt&&<p role="status">{t.saved} · {receipt.attendance.length}/{session.participants.length}</p>}
       </form>}
-      </section>{split&&<Inspector rootRef={inspectorRef} view={view} student={selected} session={view==="today"?preview:session} locale={locale} t={t} onStudent={chooseStudent} onLesson={chooseLesson} workplace={workplace} draft={view==="today"?(preview?.id===lesson?{objective,receipt,nextAction}:drafts.current.get(preview?.id)):undefined}/>}
+      </section>{split&&<Inspector rootRef={inspectorRef} view={view} student={selected} session={view==="today"?preview:session} locale={locale} t={t} onStudent={chooseStudent} onLesson={chooseLesson} workplace={workplace} draft={view==="today"?(preview?.id===lesson?{objective,receipt,nextAction}:drafts.get(preview?.id)):undefined}/>}
     </div><C.Modal open={command} onOpenChange={setCommand} label={t.commands} returnFocus={commandTrigger}><C.Picker label={t.commands} items={commandItems} onPick={runCommand}/>{views.map(v=><button key={v} onClick={()=>{setView(v);setCommand(false);}}>{t[v]}</button>)}</C.Modal></C.Provider>}
   </main>;
 }

@@ -1,269 +1,89 @@
 import {randomUUID} from "node:crypto";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {financeClient,packageInput} from "./helpers/native-finance";
+import {reviewedKey} from "./helpers/native-invoice";
 import {createAssignedPayer} from "./helpers/canonical-payer";
 
-test("PARITY:PARITY-credit-adjustment-review proves website and MCP funding, grant, forfeiture and idempotency",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const learner=await call("ccp_students_create",{
-  name:"Adjustment learner "+randomUUID(),idempotencyKey:randomUUID(),
- });
- expect(learner.error).toBeUndefined();
- const studentId=learner.data.entityId as string;
- const campus=await call("ccp_workplaces_create",{
-  name:"Adjustment campus "+randomUUID(),timezone:"UTC",currency:"USD",
-  locale:"en",policy:{},idempotencyKey:randomUUID(),
- });
- expect(campus.error).toBeUndefined();
- const workplaceId=campus.data.entityId as string;
- expect((await call("ccp_workplaces_enroll",{
-  workplaceId,studentId,idempotencyKey:randomUUID(),
- })).error).toBeUndefined();
- await createAssignedPayer(call,{workplaceId,studentId,effectiveFrom:"2040-01-01"});
- const purchased=await call("ccp_credits_package_create",{
-  studentId,workplaceId,credits:3,durationMinutes:45,priceCents:7500,
-  startsOn:"2042-01-01",expiresOn:"2042-12-31",
-  requestId:randomUUID(),confirmed:true,
- });
- expect(purchased.error).toBeUndefined();
- const packageId=purchased.data.packageId as string;
- const webPreview=await page.request.post("/api/agent/v1",{data:{
-  action:"credits.adjustmentPreview",packageId,
- }});
- expect(webPreview.status(),await webPreview.text()).toBe(200);
- const before=(await webPreview.json()).data;
- const modelPreview=await call("ccp_credits_adjustment_preview",{packageId});
- expect(modelPreview.error).toBeUndefined();
- expect(modelPreview.data).toEqual(before);
- expect(before).toMatchObject({
-  availableCredits:3,redeemedCredits:0,adjustmentCredits:0,
-  invoiceStatus:"draft",fullyFunded:false,receivedOnInvoiceCents:0,
- });
- // A confirmed grant is a noncash teacher concession, not an implicit
- // payment, refund, transfer or a made-up paid invoice.
- const grant={packageId,kind:"manual_grant",credits:2,expectedBalance:3,
-  requestId:randomUUID(),confirmed:true,
-  reason:"Teacher approved two goodwill training credits without collecting cash",
- };
- const siteGrant=await page.request.post("/api/agent/v1",{data:{
-  action:"credits.adjustmentCommit",...grant,
- }});
- expect(siteGrant.status(),await siteGrant.text()).toBe(200);
- const grantReceipt=(await siteGrant.json()).data;
- expect(grantReceipt).toMatchObject({
-  balanceBefore:3,balanceAfter:5,cashMoved:false,replayed:false,
- });
- const retry=await call("ccp_credits_adjustment_commit",grant);
- expect(retry.error).toBeUndefined();
- expect(retry.data).toMatchObject({
-  eventId:grantReceipt.eventId,balanceAfter:5,replayed:true,
- });
- const changedTerms=await call("ccp_credits_adjustment_commit",{
-  ...grant,credits:1,
- });
- expect(changedTerms.error?.code).toBe("CONFLICT");
- const stale=await call("ccp_credits_adjustment_commit",{
-  ...grant,requestId:randomUUID(),expectedBalance:3,
- });
- expect(stale.error?.code).toBe("CONFLICT");
- const afterGrant=await call("ccp_credits_adjustment_preview",{packageId});
- expect(afterGrant.error).toBeUndefined();
- expect(afterGrant.data.availableCredits).toBe(5);
- expect(afterGrant.data.fullyFunded).toBe(false);
- const forfeit={packageId,kind:"forfeiture",credits:1,expectedBalance:5,
-  requestId:randomUUID(),confirmed:true,
-  reason:"Teacher approved one explicitly forfeited unused training credit",
- };
- const modelForfeit=await call("ccp_credits_adjustment_commit",forfeit);
- expect(modelForfeit.error).toBeUndefined();
- expect(modelForfeit.data.balanceAfter).toBe(4);
- const siteRetry=await page.request.post("/api/agent/v1",{
-  data:{action:"credits.adjustmentCommit",...forfeit},
- });
- expect(siteRetry.status(),await siteRetry.text()).toBe(200);
- expect((await siteRetry.json()).data.replayed).toBe(true);
- const extend=await call("ccp_credits_adjustment_commit",{
-  packageId,kind:"expiry_extension",credits:0,expectedBalance:4,
-  newExpiresOn:"2043-12-31",requestId:randomUUID(),confirmed:true,
-  reason:"Teacher explicitly extended this unused training entitlement",
- });
- expect(extend.error).toBeUndefined();
- const finalPreview=await page.request.post("/api/agent/v1",{
-  data:{action:"credits.adjustmentPreview",packageId},
- });
- expect(finalPreview.status(),await finalPreview.text()).toBe(200);
- expect((await finalPreview.json()).data).toMatchObject({
-  availableCredits:4,expiresOn:"2043-12-31",fullyFunded:false,
- });
- const unsupportedRefund=await call("ccp_credits_adjustment_commit",{
-  packageId,kind:"refund_entitlement",credits:1,expectedBalance:4,
-  sourcePaymentId:randomUUID(),refundReversalId:randomUUID(),
-  requestId:randomUUID(),confirmed:true,
-  reason:"A refund must have verified original funding and reversal provenance",
- });
- expect(unsupportedRefund.error?.code).toBe("CONFLICT");
- const foreign=await call("ccp_credits_adjustment_preview",{packageId:randomUUID()});
- expect(foreign.error?.code).toBe("NOT_FOUND");
- const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
-  });
- const events=await admin.from("credit_adjustment_events")
-  .select("kind,credits_delta,source_payment_id,refund_reversal_id,evidence")
-  .eq("package_id",packageId);
- expect(events.error).toBeNull();
- expect(events.data).toHaveLength(3);
- expect(events.data!.map(x=>x.credits_delta).sort((a,b)=>a-b)).toEqual([-1,0,2]);
- expect(events.data!.every(x=>x.source_payment_id===null&&
-  x.refund_reversal_id===null&&x.evidence.cashMoved===false)).toBe(true);
+test("PARITY:PARITY-credit-adjustment-review proves website and MCP funding, grant, forfeiture and idempotency",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),f=financeClient(page,call);
+ const workplaceId=await f.venue(),studentId=await f.learner(workplaceId);
+ const {billingAccountId}=await createAssignedPayer(call,{studentId,workplaceId,effectiveFrom:"2040-01-01"});
+ const bought=await f.run("ccp_coaching_create_credit_package",packageInput({studentId,workplaceId,billingAccountId,quantity:3,priceMinor:7500,startsOn:"2042-01-01",expiresOn:"2042-12-31"}));
+ const packageId=bought.package.id;
+ const read=()=>f.paired("package.preview","ccp_coaching_credit_preview",{packageId});
+ expect(await read()).toMatchObject({originalQuantity:3,remainingQuantity:3,redeemedQuantity:0,adjustmentQuantity:0,fullyFunded:false,fundedQuantity:0,allocatedFundingMinor:0});
+ // Manual grants create independent spendable noncash lots; the original
+ // purchase remains unfunded until real money is allocated.
+ const grant={packageId,kind:"manual_grant",quantity:2,expectedBalance:3,newExpiry:null,reason:"Teacher approved two goodwill training credits",...reviewedKey()};
+ const saved=await f.web("package.adjust",grant);
+ expect(saved.balance).toMatchObject({quantity_remaining:5,spendable_quantity:2});
+ expect(await f.run("ccp_coaching_adjust_package",grant)).toEqual({...saved,replayed:true});
+ expect((await call("ccp_coaching_adjust_package",{...grant,quantity:1})).error?.code).toBe("23505");
+ expect((await call("ccp_coaching_adjust_package",{...grant,...reviewedKey()})).error?.code).toBe("23514");
+ expect(await read()).toMatchObject({remainingQuantity:5,fundedQuantity:2,fullyFunded:false,adjustmentQuantity:2});
+ const forfeit={...grant,kind:"forfeiture",quantity:1,expectedBalance:5,reason:"Teacher approved one forfeited unused credit",...reviewedKey()};
+ const reduced=await f.run("ccp_coaching_adjust_package",forfeit);
+ expect(reduced.balance.quantity_remaining).toBe(4);
+ expect(await f.web("package.adjust",forfeit)).toEqual({...reduced,replayed:true});
+ const extend={...grant,kind:"expiry_extension",quantity:0,expectedBalance:4,newExpiry:"2043-12-31",reason:"Teacher explicitly extended this entitlement",...reviewedKey()};
+ const extended=await f.web("package.adjust",extend);
+ expect(await f.run("ccp_coaching_adjust_package",extend)).toEqual({...extended,replayed:true});
+ const final=await read();expect(final).toMatchObject({remainingQuantity:4,expiresOn:"2043-12-31",fullyFunded:false,adjustmentQuantity:1});
+ const fakeRefund={packageId,fundingAllocationId:randomUUID(),quantity:1,amountMinor:2500,expectedBalance:4,reason:"Unverified refund must not be accepted",effectiveAt:new Date().toISOString(),...reviewedKey()};
+ expect((await page.request.post("/api/coaching/package.refund",{headers:f.headers,data:fakeRefund})).status()).toBe(409);
+ expect((await call("ccp_coaching_record_package_refund",fakeRefund)).error?.code).toBe("23514");
+ expect((await call("ccp_coaching_credit_preview",{packageId:randomUUID()})).error?.code).toBe("42501");
+ expect(await read()).toEqual(final);
+ expect(await f.ledger()).toMatchObject({receivedPayments:[],allocations:[],reversals:[]});
+ const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const events=await admin.from("credit_adjustment_events").select("kind,quantity_delta,source_payment_id,refund_reversal_id").eq("package_id",packageId);
+ expect(events.error).toBeNull();expect(events.data).toHaveLength(3);
+ expect(events.data!.map(x=>x.quantity_delta).sort((a,b)=>a-b)).toEqual([-1,0,2]);
+ expect(events.data!.every(x=>x.source_payment_id===null&&x.refund_reversal_id===null)).toBe(true);
 });
 
-
-test("FINANCE: funded cross-workplace transfer and refund entitlement require verified payer, credits and reversal",async({page,request})=>{
- const call=await delegatedTool(page,request);
- const student=await call("ccp_students_create",{
-  name:"Funded transfer learner "+randomUUID(),idempotencyKey:randomUUID(),
- });
- expect(student.error).toBeUndefined();
- const studentId=student.data.entityId as string;
- const places:string[]=[];
- for(const label of ["Source","Destination"]){
-  const place=await call("ccp_workplaces_create",{
-   name:label+" funded transfer "+randomUUID(),timezone:"UTC",
-   currency:"USD",locale:"en",policy:{},idempotencyKey:randomUUID(),
-  });
-  expect(place.error).toBeUndefined();
-  const workplaceId=place.data.entityId as string;
-  places.push(workplaceId);
-  expect((await call("ccp_workplaces_enroll",{
-   workplaceId,studentId,idempotencyKey:randomUUID(),
-  })).error).toBeUndefined();
- }
- const {billingAccountId}=await createAssignedPayer(call,{
-  studentId,workplaceId:places[0],effectiveFrom:"2040-01-01",
- });
- expect((await call("ccp_student_billing_assignments_create",{
-  studentId,workplaceId:places[1],billingAccountId,
-  effectiveFrom:"2040-01-01",idempotencyKey:randomUUID(),confirmed:true,
- })).error).toBeUndefined();
- const bought:{packageId:string;invoiceId:string}[]=[];
- for(const workplaceId of places){
-  const product=await call("ccp_credits_package_create",{
-   studentId,workplaceId,credits:3,durationMinutes:45,priceCents:6000,
-   startsOn:"2042-01-01",expiresOn:"2042-12-31",
-   requestId:randomUUID(),confirmed:true,
-  });
-  expect(product.error).toBeUndefined();
-  bought.push({packageId:product.data.packageId as string,
-   invoiceId:product.data.invoiceId as string});
- }
- const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,{
-   auth:{persistSession:false,autoRefreshToken:false},
-  });
- // Isolated, synthetic local-DB funding evidence: unlike a draft invoice,
- // actual paid state must have a matching positive legacy receipt amount.
- for(const invoice of bought){
-  const receipt=await admin.from("payments").insert({
-   invoice_id:invoice.invoiceId,amount_cents:6000,method:"manual",
-   note:"Synthetic CI-only externally verified package receipt",
-  });
-  expect(receipt.error).toBeNull();
-  const paid=await admin.from("invoices").update({
-   status:"paid",paid_at:new Date().toISOString(),payment_method:"manual",
-  }).eq("id",invoice.invoiceId);
-  expect(paid.error).toBeNull();
- }
- const source=await call("ccp_credits_adjustment_preview",{packageId:bought[0].packageId});
- expect(source.error).toBeUndefined();
- expect(source.data.fullyFunded).toBe(true);
- const dest=await call("ccp_credits_adjustment_preview",{packageId:bought[1].packageId});
- expect(dest.error).toBeUndefined();
- expect(dest.data.fullyFunded).toBe(true);
- const transfer={
-  packageId:bought[0].packageId,kind:"transfer",credits:1,
-  expectedBalance:3,destinationPackageId:bought[1].packageId,
-  requestId:randomUUID(),confirmed:true,
-  reason:"Teacher approved a reviewed one-lesson entitlement transfer to the same payer",
- };
- const transferWebsite=await page.request.post("/api/agent/v1",{
-  data:{action:"credits.adjustmentCommit",...transfer},
- });
- expect(transferWebsite.status(),await transferWebsite.text()).toBe(200);
- const receipt=(await transferWebsite.json()).data;
- expect(receipt).toMatchObject({balanceBefore:3,balanceAfter:2,cashMoved:false});
- const replay=await call("ccp_credits_adjustment_commit",transfer);
- expect(replay.error).toBeUndefined();
- expect(replay.data).toMatchObject({eventId:receipt.eventId,replayed:true});
- const afterSource=await call("ccp_credits_adjustment_preview",{packageId:bought[0].packageId});
- const afterDest=await call("ccp_credits_adjustment_preview",{packageId:bought[1].packageId});
- expect(afterSource.error).toBeUndefined();
- expect(afterDest.error).toBeUndefined();
- expect(afterSource.data.availableCredits).toBe(2);
- expect(afterDest.data.availableCredits).toBe(4);
- const events=await admin.from("credit_adjustment_events")
-  .select("package_id,kind,credits_delta,transfer_id")
-  .eq("transfer_id",transfer.requestId);
- expect(events.error).toBeNull();
- expect(events.data).toHaveLength(2);
- expect(events.data!.map(x=>x.credits_delta).sort((a,b)=>a-b)).toEqual([-1,1]);
- const overdraw=await call("ccp_credits_adjustment_commit",{
-  ...transfer,credits:3,expectedBalance:2,requestId:randomUUID(),
- });
- expect(overdraw.error?.code).toBe("CONFLICT");
-
- // The separate native finance ledger records a REAL refund that already
- // occurred outside the app; credit adjustment never emits cash events.
- const receivedRequestId=randomUUID();
- const cash=await call("ccp_finance_payment_record",{
-  billingAccountId,currency:"USD",amountCents:3000,
-  receivedAt:new Date().toISOString(),method:"bank_transfer",
-  externalReference:"Synthetic verified payment "+randomUUID(),
-  idempotencyKey:receivedRequestId,confirmed:true,
- });
- expect(cash.error).toBeUndefined();
- const paymentId=cash.data.payment.id as string;
- const reversalRequestId=randomUUID();
- const refund=await call("ccp_finance_reversal_record",{
-  kind:"payment_refund",targetId:paymentId,amountCents:2500,
-  reason:"Teacher verified this external payment refund before entitlement reduction",
-  idempotencyKey:reversalRequestId,confirmed:true,
- });
- expect(refund.error).toBeUndefined();
- const refundRow=await admin.from("financial_reversals")
-  .select("id,amount_cents,kind").eq("request_id",reversalRequestId).single();
- expect(refundRow.error).toBeNull();
- expect(refundRow.data).toMatchObject({kind:"payment_refund",amount_cents:2500});
- const refundTerms={
-  packageId:bought[0].packageId,kind:"refund_entitlement",credits:1,
-  expectedBalance:2,sourcePaymentId:paymentId,
-  refundReversalId:refundRow.data!.id as string,
-  requestId:randomUUID(),confirmed:true,
-  reason:"Reduce one unused prepaid credit after the independent verified refund",
- };
- const refunded=await call("ccp_credits_adjustment_commit",refundTerms);
- expect(refunded.error).toBeUndefined();
- expect(refunded.data).toMatchObject({
-  balanceBefore:2,balanceAfter:1,cashMoved:false,replayed:false,
- });
- const receiptReplay=await page.request.post("/api/agent/v1",{
-  data:{action:"credits.adjustmentCommit",...refundTerms},
- });
- expect(receiptReplay.status(),await receiptReplay.text()).toBe(200);
- expect((await receiptReplay.json()).data.replayed).toBe(true);
- const twice=await call("ccp_credits_adjustment_commit",{
-  ...refundTerms,requestId:randomUUID(),expectedBalance:1,
- });
- expect(twice.error?.code).toBe("CONFLICT");
- const final=await call("ccp_credits_adjustment_preview",{packageId:bought[0].packageId});
- expect(final.error).toBeUndefined();
- expect(final.data.availableCredits).toBe(1);
- const allEvents=await admin.from("credit_adjustment_events")
-  .select("kind,credits_delta,refund_reversal_id")
-  .eq("package_id",bought[0].packageId);
- expect(allEvents.error).toBeNull();
- expect(allEvents.data).toHaveLength(2);
- expect(allEvents.data!.find(x=>x.kind==="refund_entitlement")?.refund_reversal_id)
-  .toBe(refundRow.data!.id);
+test("FINANCE: funded cross-workplace transfer and refund entitlement require verified payer, credits and reversal",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),f=financeClient(page,call);
+ const workplaceId=await f.venue(),otherVenue=await f.venue(),studentId=await f.learner(workplaceId);
+ await f.run("ccp_workplaces_enroll",{workplaceId:otherVenue,studentId,idempotencyKey:randomUUID()});
+ const {billingAccountId}=await createAssignedPayer(call,{studentId,workplaceId,effectiveFrom:"2040-01-01"});
+ await f.run("ccp_student_billing_assignments_create",{studentId,workplaceId:otherVenue,billingAccountId,effectiveFrom:"2040-01-01",...reviewedKey()});
+ const input=packageInput({studentId,workplaceId,billingAccountId,quantity:3,priceMinor:6000,startsOn:"2042-01-01",expiresOn:"2042-12-31"});
+ const source=await f.run("ccp_coaching_create_credit_package",input);
+ const destination=await f.run("ccp_coaching_create_credit_package",{...input,...reviewedKey()});
+ const incompatible=await f.run("ccp_coaching_create_credit_package",{...input,workplaceId:otherVenue,...reviewedKey()});
+ const sourceId=source.package.id,destinationId=destination.package.id;
+ const read=(packageId:string)=>f.paired("package.preview","ccp_coaching_credit_preview",{packageId});
+ const transfer={sourceId,destinationId,quantity:1,expectedSource:3,expectedDestination:3,reason:"Teacher reviewed a compatible funded transfer",...reviewedKey()};
+ // A purchase promise is not cash. No transfer from an unfunded lot.
+ expect((await call("ccp_coaching_transfer_package_units",transfer)).error?.code).toBe("23514");
+ const receipt={billingAccountId,currency:"USD",amountMinor:6000,receivedAt:new Date().toISOString(),method:"cash",methodLabel:null,reference:null,note:"Synthetic confirmed actual receipt",...reviewedKey()};
+ const cash=await f.web("receipt.record",receipt,201,"/api/finance-ledger/payments");
+ expect(await f.run("ccp_finance_payment_record",receipt)).toEqual({...cash,replayed:true});
+ const allocation={paymentId:cash.payment.id,obligationId:source.purchaseObligation.id,amountMinor:6000,...reviewedKey()};
+ const funded=await f.run("ccp_finance_allocation_record",allocation);
+ expect(await f.web("receipt.allocate",allocation,201,"/api/finance-ledger/allocations")).toEqual({...funded,replayed:true});
+ expect(await read(sourceId)).toMatchObject({fundedQuantity:3,remainingQuantity:3,allocatedFundingMinor:6000,fullyFunded:true});
+ const wrong={...transfer,destinationId:incompatible.package.id,...reviewedKey()};
+ expect((await page.request.post("/api/coaching/package.transfer",{headers:f.headers,data:wrong})).status()).toBe(409);
+ expect((await call("ccp_coaching_transfer_package_units",wrong)).error?.code).toBe("23514");
+ expect((await read(sourceId)).remainingQuantity).toBe(3);
+ const moved=await f.web("package.transfer",transfer);
+ expect(await f.run("ccp_coaching_transfer_package_units",transfer)).toEqual({...moved,replayed:true});
+ expect(await read(sourceId)).toMatchObject({remainingQuantity:2,fundedQuantity:2});
+ expect(await read(destinationId)).toMatchObject({remainingQuantity:4,fundedQuantity:1,fullyFunded:false});
+ const refund={packageId:sourceId,fundingAllocationId:funded.allocation.id,quantity:1,amountMinor:2000,expectedBalance:2,reason:"Teacher confirmed one unused paid credit already refunded",effectiveAt:receipt.receivedAt,...reviewedKey()};
+ const bad={...refund,fundingAllocationId:randomUUID(),...reviewedKey()};
+ expect((await call("ccp_coaching_record_package_refund",bad)).error?.code).toBe("23514");
+ const reversed=await f.run("ccp_coaching_record_package_refund",refund);
+ expect(await f.web("package.refund",refund)).toEqual({...reversed,replayed:true});
+ expect(reversed).toMatchObject({adjustment:{quantity_delta:-1,source_payment_id:cash.payment.id,refund_reversal_id:reversed.refund.id},refund:{amount_cents:2000},unallocation:{amount_cents:2000},obligationCorrection:{amount_cents:2000}});
+ expect(await read(sourceId)).toMatchObject({remainingQuantity:1,fundedQuantity:1,purchaseDueMinor:4000,allocatedFundingMinor:4000});
+ expect(await read(destinationId)).toMatchObject({remainingQuantity:4,fundedQuantity:1});
+ const ledger=await f.ledger();
+ expect(ledger.receivedPayments).toHaveLength(1);expect(ledger.allocations).toHaveLength(1);expect(ledger.reversals).toHaveLength(3);
+ expect(ledger.reversals.every((r:{operation_request_id:string})=>r.operation_request_id===refund.idempotencyKey)).toBe(true);
 });

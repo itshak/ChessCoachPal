@@ -1,237 +1,102 @@
-import { describe, expect, it } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  parseExportPayload, importStudioExport,
-  buildStudioExport, EXPORT_PAGE_SIZE,
-  type StudioDataExport,
-} from "@/lib/data-transfer";
-
-const TEACHER="00000000-0000-0000-0000-000000000002";
-const DIGEST="a".repeat(64);
-
-function currentPayload(): StudioDataExport {
-  return {
-    exportedAt:new Date().toISOString(),
-    teacherId:"00000000-0000-0000-0000-000000000001",
-    tables:{teacher_settings:null,contacts:[],students:[]},
-  };
+import {describe,it,expect,vi} from "vitest";
+import {readFileSync} from "node:fs";
+import type {SupabaseClient} from "@supabase/supabase-js";
+import {backupImportPreviewSchema,backupImportApplySchema,backupImportReviewSchema,BACKUP_CONTRACT,BACKUP_TABLES,buildStudioExport,parseExportPayload,type StudioDataExport} from "./data-transfer";
+import {teacherImportApply,teacherImportPreview,teacherSafeExport} from "@/lib/server/teacher-transfer-service";
+const owner="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002";
+function backup():StudioDataExport{
+ const tables:StudioDataExport["tables"]=Object.fromEntries(BACKUP_TABLES.map(t=>[t,[]]));
+ tables.session_notes=[{teacher_id:owner,private_body:"synthetic private note"}];
+ tables.ccp_session_note_audit=[{teacher_id:owner,before_value:{privateBody:"synthetic historical private note"},after_value:{privateBody:"synthetic updated private note"}}];
+ tables.contacts=[{teacher_id:owner,id:other,email:"synthetic@example.invalid",phone:"synthetic"}];
+ tables.invoice_checkout_attempts=[{teacher_id:owner,id:other,checkout_url:"https://checkout.stripe.com/c/pay/cs_test_synthetic"}];
+ tables.invoice_delivery_claims=[{teacher_id:owner,id:other,recipient_snapshot:{email:"synthetic@example.invalid"},pdf_base64:"synthetic-original-pdf"}];
+ return {contract:BACKUP_CONTRACT,owner_id:owner,exported_at:"2026-12-03T10:00:00Z",
+ teacher_profile:{display_name:"Coach",preferred_locale:"en",created_at:"2026-12-03T10:00:00Z",selected_workplace_id:null,onboarding_tour_completed_at:null,default_national_federation_code:null},tables};
 }
-
-type RpcCall={name:string;args:Record<string,unknown>};
-function stubSupabase(calls:RpcCall[], failure?:string):SupabaseClient {
-  return {
-    rpc(name:string,args:Record<string,unknown>){
-      calls.push({name,args});
-      return Promise.resolve(failure
-        ? {data:null,error:{message:failure}}
-        : {data:{counts:{contacts:0,students:1}},error:null});
-    },
-  } as unknown as SupabaseClient;
-}
-
-describe("ChessCoachPal portable backup", () => {
-  it("accepts one current schema and rejects unsupported fields", () => {
-    expect(parseExportPayload(currentPayload())).not.toBeNull();
-    expect(parseExportPayload({...currentPayload(),version:1})).toBeNull();
-    expect(parseExportPayload({...currentPayload(),tables:{unrecognized:[]}})).toBeNull();
-    expect(parseExportPayload({tables:{}})).toBeNull();
-  });
-
-  it("sends all coaching records to one authenticated, atomic RPC without spoofable teacher ID",async()=>{
-    const calls:RpcCall[]=[];
-    const payload=currentPayload();
-    payload.tables.students=[{id:"s1",name:"Ada",teacher_id:"old"}];
-    payload.tables.workplaces=[{id:"w1",name:"Chess club",teacher_id:"old"}];
-    payload.tables.teaching_sessions=[{id:"t1",title:"Endgames",teacher_id:"old"}];
-    payload.tables.chess_observations=[{id:"c1",observation:"Knows opposition",teacher_id:"old"}];
-    payload.tables.events=[{id:"e1",title:"Tournament",teacher_id:"old"}];
-    payload.tables.event_students=[{id:"es1",event_id:"e1"}];
-    payload.tables.learning_materials=[{id:"m1",kind:"game",title:"A recorded game",teacher_id:"old"}];
-    payload.tables.chess_games=[{material_id:"m1",teacher_id:"old",pgn:"1. e4 *"}];
-    payload.tables.material_teaching_evidence=[{id:"ev1",teacher_id:"old",student_id:"s1",material_id:"m1",stage:"taught"}];
-    payload.tables.training_assignments=[{id:"ha1",teacher_id:"old",material_id:"m1"}];
-    payload.tables.student_training_plans=[{id:"tp1",teacher_id:"old",title:"Endgames",goals:[]}];
-    payload.tables.student_training_plan_revisions=[{plan_id:"tp1",teacher_id:"old",revision:1}];
-    const result=await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST);
-    expect(result).toEqual({ok:true,counts:{contacts:0,students:1}});
-    expect(calls).toHaveLength(1);
-    expect(calls[0].name).toBe("ccp_teacher_backup_restore");
-    expect(calls[0].args.p_digest).toBe(DIGEST);
-    expect(calls[0].args).not.toHaveProperty("teacher_id");
-    const tables=calls[0].args.p_tables as StudioDataExport["tables"];
-    for(const table of ["students","workplaces","teaching_sessions",
-      "chess_observations","events","event_students",
-      "learning_materials","chess_games","material_teaching_evidence","training_assignments",
-      "student_training_plans","student_training_plan_revisions"]) {
-      expect(tables[table]).toEqual(payload.tables[table]);
-    }
-  });
-
-  it("restores contacts, preserved student relationships and payer identity in the same atomic receipt",async()=>{
-    const calls:RpcCall[]=[];
-    const payload=currentPayload();
-    payload.tables.contacts=[{
-      id:"contact-1",teacher_id:"old",display_name:"Club contact",email:"coach@club.invalid",
-      kind:"organization",status:"active",
-    }];
-    payload.tables.student_contacts=[{
-      id:"link-1",teacher_id:"old",student_id:"student-1",contact_id:"contact-1",
-      relationship_label:"School contact",is_legal_guardian:false,may_receive_messages:false,
-    }];
-    payload.tables.billing_accounts=[{
-      id:"payer-1",teacher_id:"old",display_name:"Chess club",
-      account_kind:"organization",contact_id:"contact-1",
-    }];
-    expect(parseExportPayload(payload)).not.toBeNull();
-    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(true);
-    expect(calls).toHaveLength(1);
-    const restored=calls[0].args.p_tables as StudioDataExport["tables"];
-    for(const table of ["contacts","student_contacts","billing_accounts"])
-      expect(restored[table]).toEqual(payload.tables[table]);
-  });
-
-  it("forwards active same-owner organization in one atomic backup",async()=>{
-    const calls:RpcCall[]=[];
-    const payload={...currentPayload(),teacherId:TEACHER};
-    payload.tables.material_library_collections=[{id:"c1",teacher_id:TEACHER,parent_id:null,name:"Endgames",archived_at:null,archived_batch_id:null}];
-    payload.tables.material_library_memberships=[{teacher_id:TEACHER,collection_id:"c1",material_id:"m1"}];
-    expect(parseExportPayload(payload)).not.toBeNull();
-    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(true);
-    expect(calls).toHaveLength(1);
-    const tables=calls[0].args.p_tables as StudioDataExport["tables"];
-    expect(tables.material_library_collections).toEqual(payload.tables.material_library_collections);
-    expect(tables.material_library_memberships).toEqual(payload.tables.material_library_memberships);
-    expect(tables).not.toHaveProperty("material_library_receipts");
-  });
-
-  it("rejects incomplete, archived or foreign library imports before writes",async()=>{
-    const calls:RpcCall[]=[];
-    const payload={...currentPayload(),teacherId:TEACHER};
-    payload.tables.material_library_collections=[];
-    expect(parseExportPayload(payload)).toBeNull();
-    payload.tables.material_library_memberships=[];
-    payload.tables.material_library_collections=[{id:"c1",teacher_id:TEACHER,archived_at:"2026-11-01"}];
-    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(false);
-    payload.tables.material_library_collections=[{id:"c1",teacher_id:"foreign",archived_at:null}];
-    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(false);
-    expect(calls).toEqual([]);
-  });
-
-  it("rejects unrecognized table names before any RPC", async()=>{
-    const calls:RpcCall[]=[];
-    const payload=currentPayload();
-    payload.tables.unrecognized_materials=[{id:"unrecognized"}];
-    expect(parseExportPayload(payload)).toBeNull();
-    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(false);
-    expect(calls).toEqual([]);
-  });
-
-  it("omits policy credentials in the current authenticated restore", async()=>{
-    const calls:RpcCall[]=[];
-    const payload=currentPayload();
-    payload.tables.teacher_settings={teacher_id:"old",timezone:"UTC",stripe_secret_key:"secret",ai_api_key:"secret"};
-    expect((await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST)).ok).toBe(true);
-    expect((calls[0].args.p_tables as StudioDataExport["tables"]).teacher_settings)
-      .toEqual({teacher_id:"old",timezone:"UTC"});
-  });
-
-  it("rejects malformed later tables before invoking the database transaction",async()=>{
-    const calls:RpcCall[]=[];
-    const payload=currentPayload();
-    payload.tables.students=[{id:"must-not-be-imported",name:"Early table"}];
-    payload.tables.student_training_plan_revisions=[{plan_id:"valid"},null as unknown as Record<string,unknown>];
-    expect(parseExportPayload(payload)).toBeNull();
-    const result=await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST);
-    expect(result.ok).toBe(false);
-    expect(calls).toEqual([]);
-  });
-
-  it("rejects non-array records and malformed policies before any SQL",async()=>{
-    for(const malformed of [
-      {students:{id:"incorrect-object"}},
-      {payments:"not an array"},
-      {teacher_settings:[{id:"must-be-object"}]},
-      {contacts:[[],{id:"g"}]},
-    ]) {
-      const calls:RpcCall[]=[];
-      const payload=currentPayload();
-      payload.tables.students=[{id:"should-not-be-written",name:"Ada"}];
-      Object.assign(payload.tables,malformed);
-      expect(parseExportPayload(payload)).toBeNull();
-      const result=await importStudioExport(stubSupabase(calls),TEACHER,payload,DIGEST);
-      expect(result.ok).toBe(false);
-      expect(calls).toEqual([]);
-    }
-  });
-
-  it("rejects extra root fields and missing teacher before RPC",async()=>{
-    const calls:RpcCall[]=[];
-    const malformed={...currentPayload(),unknown:"not part of the schema"};
-    expect((await importStudioExport(stubSupabase(calls),TEACHER,malformed,DIGEST)).ok).toBe(false);
-    expect((await importStudioExport(stubSupabase(calls),"",currentPayload(),DIGEST)).ok).toBe(false);
-    expect(calls).toEqual([]);
-  });
-
-  it("returns transactional failure without claiming a partial success",async()=>{
-    const calls:RpcCall[]=[];
-    const result=await importStudioExport(stubSupabase(calls,"violates not-null constraint"),
-      TEACHER,currentPayload(),DIGEST);
-    expect(result).toEqual({ok:false,error:"violates not-null constraint"});
-    expect(calls).toHaveLength(1);
-  });
-  it("exports more than Supabase's default 1000 rows, including dependent history",async()=>{
-    const teacherId=TEACHER;
-    const students=Array.from({length:1205},(_,i)=>({
-      id:"student-"+String(i).padStart(5,"0"),teacher_id:teacherId,name:"Student "+i,
-    }));
-    const assessments=Array.from({length:1205},(_,i)=>({
-      id:"assessment-"+String(i).padStart(5,"0"),student_id:students[0].id,
-      rating:3,dimension_id:"dimension-1",
-    }));
-    const source:Record<string,Record<string,unknown>[]>={students,
-      skill_assessments:assessments,teachers:[{id:teacherId,display_name:"Coach"}]};
-    const ranges:Record<string,number>={};
-    const db={
-      from(table:string){
-        let records=[...(source[table]??[])];
-        const query={
-          select(_columns:string){return query;},
-          eq(key:string,value:unknown){
-            records=records.filter(x=>x[key]===value);return query;
-          },
-          in(key:string,values:string[]){
-            records=records.filter(x=>values.includes(String(x[key])));return query;
-          },
-          order(key:string){
-            records.sort((a,b)=>String(a[key]??"").localeCompare(String(b[key]??"")));
-            return query;
-          },
-          range(from:number,to:number){
-            ranges[table]=(ranges[table]??0)+1;
-            return Promise.resolve({data:records.slice(from,to+1),error:null});
-          },
-          maybeSingle(){
-            return Promise.resolve({data:records[0]??null,error:null});
-          },
-        };
-        return query;
-      },
-    } as unknown as SupabaseClient;
-    const backup=await buildStudioExport(db,teacherId);
-    expect(EXPORT_PAGE_SIZE).toBeLessThan(1000);
-    expect((backup.tables.students as unknown[])).toHaveLength(1205);
-    expect((backup.tables.skill_assessments as unknown[])).toHaveLength(1205);
-    for(const table of ["contacts","student_contacts","billing_accounts"])
-      expect(backup.tables).toHaveProperty(table);
-    expect(backup.tables).toHaveProperty("learning_materials");
-    expect(backup.tables).toHaveProperty("material_library_collections");
-    expect(backup.tables).toHaveProperty("material_library_memberships");
-    expect(backup.tables).not.toHaveProperty("material_library_receipts");
-    expect(backup.tables).toHaveProperty("material_teaching_evidence");
-    expect(backup.tables).toHaveProperty("training_assignments");
-    expect(backup.tables).toHaveProperty("student_training_plans");
-    expect(backup.tables).toHaveProperty("student_training_plan_revisions");
-    expect(ranges.students).toBeGreaterThan(1);
-    expect(ranges.skill_assessments).toBeGreaterThan(1);
-  });
+describe("exact native account backup",()=>{
+ it("uses the complete SQL-owned table inventory with no predecessor payments or omitted native financial facts",()=>{
+  const source=readFileSync("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/restore-erasure.sql","utf8");
+  const list=source.match(/SELECT ARRAY\[([^]*?)\]::text\[\]/);
+  expect(list).not.toBeNull();
+  const sqlNames=[...list![1].matchAll(/'([a-z_][a-z0-9_]*)'/g)].map(x=>x[1]);
+  expect([...BACKUP_TABLES].sort()).toEqual(sqlNames.sort());
+  expect(BACKUP_TABLES).not.toContain("payments");
+  expect(BACKUP_TABLES).toContain("credit_entitlement_lots");
+  expect(BACKUP_TABLES).toContain("compensation_agreement_versions");
+ });
+ it("rejects missing or unknown tables, wrong owners, old shape and capability/secret fields",()=>{
+  const b=backup();expect(parseExportPayload(b)).toEqual(b);
+  const {students:_students,...remaining}=b.tables;
+  for(const wrong of [{...b,tables:remaining},{...b,tables:{...b.tables,payments:[]}},{...b,tables:{...b.tables,students:[{teacher_id:other}]}},{...b,tables:{...b.tables,portal_access_grants:[{teacher_id:owner,token_digest:"private"}]}},{...b,tables:{...b.tables,teacher_settings:[{teacher_id:owner,ai_api_key:"private"}]}},{exportedAt:b.exported_at,teacherId:owner,tables:b.tables}]){
+   expect(parseExportPayload(wrong)).toBeNull();
+  }
+ });
+ it("requires both parent-owned references in the same snapshot and denies foreign-owner previews",()=>{
+  const b=backup();
+  b.tables.students=[{teacher_id:owner,id:other}];
+  b.tables.events=[{teacher_id:owner,id:owner}];
+  b.tables.skill_dimensions=[{teacher_id:owner,id:owner}];
+  b.tables.event_students=[{student_id:other,event_id:owner}];
+  b.tables.skill_assessments=[{student_id:other,dimension_id:owner}];
+  expect(parseExportPayload(b)).toEqual(b);
+  expect(teacherImportPreview(b,owner).counts).toMatchObject({event_students:1,skill_assessments:1});
+  expect(()=>teacherImportPreview(b,other)).toThrow("Cross-owner restore");
+  for(const table of ["students","events","skill_dimensions"]){
+   expect(parseExportPayload({...b,tables:{...b.tables,[table]:[]}})).toBeNull();
+  }
+  expect(parseExportPayload({...b,tables:{...b.tables,event_students:[{student_id:other,event_id:other}]}})).toBeNull();
+  expect(parseExportPayload({...b,tables:{...b.tables,skill_assessments:[{student_id:owner,dimension_id:owner}]}})).toBeNull();
+ });
+ it("preserves a valid PostgreSQL UUID even without RFC version bits",async()=>{
+  const b=backup(),databaseOwner="00000000-0000-0000-0000-000000000001";
+  b.owner_id=databaseOwner;
+  for(const rows of Object.values(b.tables))for(const row of rows)row.teacher_id=databaseOwner;
+  expect(parseExportPayload(b)).toEqual(b);
+  const db={rpc:vi.fn().mockResolvedValue({data:b,error:null})} as unknown as SupabaseClient;
+  expect(await buildStudioExport(db,databaseOwner)).toEqual(b);
+  await expect(buildStudioExport(db,owner)).rejects.toThrow();
+  expect(parseExportPayload({...b,owner_id:"not-a-uuid"})).toBeNull();
+ });
+ it("exports one native snapshot, not individual table reads, and fails closed on missing or foreign data",async()=>{
+  const b=backup(),rpc=vi.fn().mockResolvedValue({data:b,error:null}),db={rpc} as unknown as SupabaseClient;
+  expect(await buildStudioExport(db,owner)).toEqual(b);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("ccp_successor_teacher_backup_export",{p_owner:owner});
+  await expect(buildStudioExport(db,other)).rejects.toThrow();
+  rpc.mockResolvedValueOnce({data:null,error:{code:"42501"}});
+  await expect(buildStudioExport(db,owner)).rejects.toThrow();
+ });
+ it("redacts nested private and bearer fields for the non-restorable model projection",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:backup(),error:null}),db={rpc} as unknown as SupabaseClient;
+  const result=await teacherSafeExport(db,owner);
+  expect(result.restorable).toBe(false);
+  const json=JSON.stringify(result);
+  expect(json).not.toContain("synthetic@example.invalid");expect(json).not.toContain("cs_test_synthetic");expect(json).not.toContain("synthetic-original-pdf");
+  expect(json).not.toContain("synthetic private note");expect(json).not.toContain("synthetic historical private note");expect(json).not.toContain("synthetic updated private note");
+ });
+ it("uses strict identical root-object review and confirmation inputs and a typed non-mutating receipt",()=>{
+  const payload=backup(),review=teacherImportPreview(payload,owner);
+  const approval={payload,expectedSha256:review.sha256,confirmed:true};
+  expect(backupImportPreviewSchema.parse({payload})).toEqual({payload});
+  expect(backupImportApplySchema.parse(approval)).toEqual(approval);
+  expect(backupImportPreviewSchema.safeParse({payload,confirmed:true}).success).toBe(false);
+  for(const invalid of [{payload},{...approval,confirmed:false},{...approval,expectedSha256:"bad"},{...approval,ownerId:other}]){
+   expect(backupImportApplySchema.safeParse(invalid).success).toBe(false);
+  }
+  const receipt=review;
+  expect(receipt).not.toHaveProperty("payload");
+  expect(backupImportReviewSchema.parse(receipt)).toEqual(receipt);
+  expect(backupImportReviewSchema.safeParse({...receipt,operatorRestoreRequired:false}).success).toBe(false);
+  expect(backupImportReviewSchema.safeParse({...receipt,counts:{students:-1}}).success).toBe(false);
+ });
+ it("never grants operator authority by uploading or approving arbitrary financial data",async()=>{
+  const b=backup(),preview=teacherImportPreview(b,owner);
+  const rpc=vi.fn(),db={rpc} as unknown as SupabaseClient;
+  expect(preview.operatorRestoreRequired).toBe(true);
+  expect(preview.counts.contacts).toBe(1);
+  await expect(teacherImportApply(db,owner,b,"a".repeat(64))).rejects.toMatchObject({code:"PREVIEW_CHANGED"});
+  await expect(teacherImportApply(db,other,b,preview.sha256)).rejects.toMatchObject({code:"BACKUP_OWNER_MISMATCH"});
+  await expect(teacherImportApply(db,owner,b,preview.sha256)).rejects.toMatchObject({code:"OPERATOR_RESTORE_REQUIRED"});
+  expect(rpc).not.toHaveBeenCalled();
+ });
 });

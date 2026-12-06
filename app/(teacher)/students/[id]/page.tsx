@@ -26,11 +26,11 @@ import { UnifiedLessonHistoryPanel } from "@/components/teacher/UnifiedLessonHis
 import { CoachBriefingPanel } from "@/components/teacher/CoachBriefingPanel";
 import { EditableStudentName } from "@/components/teacher/EditableStudentName";
 import { SkillsPanel } from "@/components/teacher/skills/SkillsPanel";
-import { CreditPackagesCard } from "@/components/teacher/billing/CreditPackagesCard";
+import {NativeDefaultsEditor} from "@/components/teacher/NativeDefaultsEditor";
+import {NativeCreditEditor} from "@/components/teacher/NativeTermsEditors";
 import { getOrSeedDimensions } from "@/lib/server/skills";
 import { getPolicy } from "@/lib/server/scheduling";
-import {loadCanonicalCreditBalances} from "@/lib/server/canonical-credits";
-import {withCreditFundingReport} from "@/lib/server/credit-package-funding";
+import {studentCurrentWorkplaces} from "@/lib/server/workplace-student-scope";
 import { oneToOne, toLocalDateString } from "@/lib/schedule";
 import {StudentDirectory} from "../StudentDirectory";
 import {RouteMasterDetail} from "@/components/ui/workspace-layout";
@@ -90,34 +90,11 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     }];
   });
 
-  const [creditPackages, { data: activeSlot }] = await Promise.all([
-    loadCanonicalCreditBalances(supabase,user.id,policy,[id],toLocalDateString(new Date(),policy.timezone),{includeClosed:true})
-      .then(packages=>withCreditFundingReport(supabase,packages)),
-    supabase.from("lesson_slots").select("duration_minutes, rate_cents")
-      .eq("student_id", id).eq("active", true).order("start_date", { ascending: false }).limit(1).maybeSingle(),
-  ]);
-
   const today=toLocalDateString(new Date(),policy.timezone);
-  const [{data:enrollmentRows},{data:workplaceRows}]=await Promise.all([
-    supabase.from("workplace_enrollments").select("workplace_id")
-      .eq("teacher_id",user.id).eq("student_id",id)
-      .is("cancelled_at",null)
-      .or(`starts_on.is.null,starts_on.lte.${today}`)
-      .or(`ends_on.is.null,ends_on.gte.${today}`),
+  const [sharingWorkplaces,{data:workplaceRows}]=await Promise.all([
+    studentCurrentWorkplaces(supabase,user.id,id),
     supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
   ]);
-  const enrolledIds=new Set((enrollmentRows??[]).map(x=>x.workplace_id));
-  const sharingWorkplaces=(workplaceRows??[]).filter(w=>enrolledIds.has(w.id));
-  // The UI can offer purchase only with a dated, explicitly attested payer.
-  // Database RPC independently rechecks workplace, payer, and date atomically.
-  const {data:payerAssignments,error:payerReadError}=await supabase
-    .from("student_billing_assignments")
-    .select("workplace_id,effective_from,effective_to")
-    .eq("teacher_id",user.id).eq("student_id",id);
-  const activePayers=new Set((payerAssignments??[])
-    .filter(a=>a.effective_from<=today&&(a.effective_to===null||a.effective_to>=today))
-    .map(a=>a.workplace_id));
-  const creditWorkplaces=sharingWorkplaces.filter(w=>activePayers.has(w.id));
   const rosterParams=await searchParams;
   const directoryParams={show: rosterParams.show ?? (student.archived_at ? "archived" : undefined), q: typeof rosterParams.q==="string" ? rosterParams.q.slice(0,80) : undefined};
   const backQuery=new URLSearchParams();
@@ -178,8 +155,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         initialBirthdate={student.birthdate ?? null}
         initialPracticeStartDate={student.practice_start_date ?? null}
         createdAt={student.created_at}
-        initialDefaultRateCents={student.default_rate_cents ?? null}
-        initialTravelFeeCents={student.travel_fee_cents ?? null}
+
+
       />
 </>},
 {id:"student-learning",label:history("title"),content:<>
@@ -211,29 +188,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
 </>},
 {id:"student-finance",label:v("finance"),content:<>
-<CreditPackagesCard
-        studentId={id}
-        hasBillingAccount={!payerReadError&&creditWorkplaces.length>0}
-        workplaces={creditWorkplaces}
-        currency={policy.currency}
-        packages={creditPackages.map(pkg => ({
-          id: pkg.id, invoiceId: pkg.invoiceId, fundingReport:pkg.fundingReport,
-          credits: pkg.credits, adjustmentCredits:pkg.adjustmentCredits??0,
-          durationMinutes: pkg.durationMinutes,
-          priceCents: pkg.priceCents, startsOn: pkg.startsOn, expiresOn: pkg.expiresOn,
-          usedCredits: pkg.balance.usedCredits, pendingCredits: pkg.balance.pendingCredits,
-          remainingCredits: pkg.balance.remainingCredits, state: pkg.balance.state,
-          redemptions: pkg.redemptions,
-        }))}
-        defaultDurationMinutes={activeSlot?.duration_minutes ?? 30}
-        rate={{
-          slotRateCents: activeSlot?.rate_cents ?? null,
-          studentDefaultRateCents: student.default_rate_cents ?? null,
-          studioDefaultRateCents: policy.default_rate_cents,
-        }}
-        durationRates={policy.duration_rate_cents}
-        rateBasis={policy.rate_basis}
-      />
+{!student.archived_at&&<NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>}
+<NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
 </>},
 {id:"student-progress",label:t("progress"),content:<>
 <h2  className="scroll-mt-4 text-lg font-semibold mb-3">{t("progress")}</h2>

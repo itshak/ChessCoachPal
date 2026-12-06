@@ -54,9 +54,11 @@
         "ccp_groups_unenroll",
         "ccp_groups_members",
         "ccp_sessions_list",
+        "ccp_sessions_details",
         "ccp_sessions_create",
         "ccp_sessions_ad_hoc_create",
         "ccp_sessions_edit",
+        "ccp_sessions_reschedule",
         "ccp_sessions_complete",
         "ccp_sessions_participants",
         "ccp_attendance_preview",
@@ -75,14 +77,12 @@
         "ccp_material_links_update",
         "ccp_material_links_unlink_impact",
         "ccp_material_links_unlink",
-        "ccp_credits_adjustment_preview",
-        "ccp_credits_adjustment_commit",
         "ccp_students_lifecycle_preview",
         "ccp_students_lifecycle_commit",
         "ccp_lessons_archived_recovery_preview",
         "ccp_lessons_archived_recovery_commit"
       ],
-      "explanation": "Exact source c80b85c: 38/38 website gateway actions have independently named authenticated website/delegated MCP evidence. 36 are equivalent owner-scoped MCP operations and two are narrowly approved browser-only teacher-attestation exceptions with negative bearer tests. The action-evidence audit found zero missing; 225 authenticated E2E passed and all five workflow families were green. Legacy calendar vs canonical session double writers and four outstanding historical release cases remain separate blockers. Canonical per-participant cancellation is being implemented through the existing shared session commit, website attendance.record/list and ccp_attendance_record/preview MCP actions. Notice timestamp, initiator and reason are independently checked in e2e/parity-session-completion.spec.ts; these new assertions still require CI confirmation. This is an incremental change only: legacy private-calendar attendance and the unresolved historical parity cases remain strict release blockers. Historical attendance import dropdown reads workplaces.list via this authenticated website action; ccp_workplaces_list uses the same owner-scoped workplacesList service. Browser regression covers independent student/workplace load failures and retry in e2e/parity-historical-import.spec.ts; no new domain capability was added. v0.1.9 corrects the cookie-based website agent gateway CSRF origin check behind Coolify's reverse proxy to prefer the configured public site origin; delegated MCP bearer authentication, workplace data selection and scope enforcement are unchanged. Same-origin and cross-origin authenticated browser regression assertions were added. Dated workplace-membership end now has a browser teacher review panel and the two shared website/MCP operations workplaces.unenrollPreview/ccp_workplaces_unenroll_preview and workplaces.unenroll/ccp_workplaces_unenroll. Both use owner-scoped SQL and return current-period impact/credit-hold policy; confirming end is non-destructive and receipt/revision controlled. e2e/parity-workplaces-extended.spec.ts pairs the two transports and tests preserved frozen lessons, replay and changed-key conflict. Acceptance is not inferred from source inventory; the new exact-head E2E and dedicated finance adjustment workflows are outstanding. Explicit credit-adjustment preview/commit now exposes shared website/MCP service and owner-scoped SQL receipt/revision transaction. Grants, forfeitures, expiry extensions, transfer pairing and refund-reversal funding provenance are audited independently of invoice/payments. Paired action E2E e2e/parity-credit-adjustments.spec.ts covers teacher concession vs paid status, changed-key replay, stale credit balance, and noncash outcomes; funded transfer and refund E2E are still required before release acceptance. Teacher student credit UI now includes funding-aware review/confirmation for all adjustment types. The shared canonical credit read and allocation model includes approved adjustment deltas and effective expiry; no archive or workplace exit silently modifies the ledger. Dedicated existing billing API expiry edit remains separate and must be reconciled before freeze. Shared student lifecycle preview/commit now shows actual current/future periods and funding-aware held-credit data. Teacher archive closes/cancels only active/future memberships transactionally; reactivation inserts ONLY previously verified selected workplaces. The same SQL and teacher service handles browser and MCP, with E2E pairing in e2e/parity-student-lifecycle.spec.ts. Do not mark accepted without exact-head DB-backed E2E. Archived-learner lesson recovery has exact-ID audited preview and one SQL transactional teacher-approved reactivation plus new lesson, identical to the delegated MCP tools. sessions.list and ccp_sessions_list accept the same optional owned venue discovery filter and report owner-scoped studentArchived for direct lessons; e2e/parity-archived-lesson-recovery.spec.ts verifies this feeds an exact historical Notes link without rewriting the old summary; Completion and Learning send selected context without changing exact-ID frozen reads. e2e/parity-workplace-coaching-context.spec.ts. The completion chooser presents the date using the existing read-only sessions.list / ccp_sessions_list sessionTimeZone (frozen session or owned workplace fallback), without altering starts_at. Signed browser + MCP evidence: e2e/parity-lesson-completion-date.spec.ts.",
+      "explanation": "All 46 exact legacy gateway actions have distinct executable E2E evidence. Signed native membership, lesson history, completion, archived recovery and chess workflows passed the targeted and full regressions. Independent Web and MCP acceptance run 47655809206 job 146101814815 passed. Verified at 6338ce620d130ce08d6257f4aa95eb8d8e4dd465, GitHub Actions run 47655809208 targeted job 146101914228 (160 passed, 3 unrelated invoice UI/receipt failures) and full E2E run 47655809196 job 146101909888 (491 passed, 4 failures including strict release gate).",
       "evidenceTest": "e2e/parity-gateway-action-coverage.spec.ts"
     },
     {
@@ -169,8 +169,8 @@
       "existingTools": [
         "ccp_credits_package_expiry"
       ],
-      "explanation": "142-pass authenticated E2E on PR commit 12ec30b verifies website PATCH ↔ MCP confirmed expiry edit, cleared/extended expiry, redeemed lesson prohibition, foreign-tenant denial and direct database trigger refusal. Package UPDATE row locking serializes against redemption INSERT locks so historical paid lessons cannot be invalidated by racing direct writes.",
-      "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: revision-checked expiry extension and refusal to shorten non-expiring credit. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/credit-packages/route.ts",
@@ -184,8 +184,8 @@
         "ccp_credits_packages_list",
         "ccp_credits_package_create"
       ],
-      "explanation": "142-pass authenticated E2E on PR commit 12ec30b verifies website↔MCP prepaid package GET and transactional POST, durable requestId replay and changed-payload conflict, invalid/foreign student isolation, no phantom draft invoice and shared balances. Listing and the student card distinguish invoice workflow, invoice-mapped payment amounts and issued entitlement without exposing payer or payment records or changing sent/paid usability; both clients use atomic owner-scoped ccp_credit_package_create SQL transaction.",
-      "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: native package creation, replay and owned/foreign list. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/credit-redemptions/[id]/route.ts",
@@ -197,7 +197,7 @@
       "existingTools": [
         "ccp_credits_redemption_return"
       ],
-      "explanation": "Teacher-owned credit redemption returns use one authenticated atomic SQL transaction and a durable replay receipt. Delegated MCP approval and website DELETE race on the same redeemed credit; exactly one first-return and one replay result are accepted, balances are read back from both surfaces, and unknown IDs are denied. All five PR-head workflows passed on ac60c348; no external side effect.",
+      "explanation": "Rendered learner settlement return, exact scoped redemption/review, independent persisted entitlement and replay, and foreign-tenant denial passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
     },
     {
@@ -210,8 +210,8 @@
       "existingTools": [
         "ccp_billing_payments_export"
       ],
-      "explanation": "Shared owner-scoped accountant CSV is accessible on signed-in website and only through confirmed MCP export, with HTML/CSV formula prefix escaping and Hebrew content; independent website/MCP E2E passed at bf7c205.",
-      "evidenceTest": "e2e/parity-accounting-export.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: exact native receipt CSV equality. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/generate/route.ts",
@@ -222,22 +222,27 @@
       "parity": "mcp",
       "existingTools": [
         "ccp_billing_generation_preview",
-        "ccp_billing_generation_commit"
+        "ccp_billing_generation_commit",
+        "ccp_coaching_preview_invoice_source"
       ],
-      "explanation": "Cross-interface invoice generation preview and confirmed commit now use one current-schema database transaction with teacher-period locks, idempotent receipts and rollback-safe credit allocation. Two actual browser/delegated MCP E2E branches verify concurrency, original invoice replay, strict fields, changed-key conflict, tenant-owned lines, plus original period/rate cases. Tested 205 passing E2E at 155cdb0, full CI/security/Compose/restore green. Broader canonical lesson data model cutover is not part of this route's acceptance.",
+      "explanation": "Shared strict new-draft and revision schemas, exact posted obligation choice, reviewed pending source recipe, rendered period slice review, stale review invalidation, pending draft without debt, exact cross-client receipt replay, immutable document revision and independent readback passed. Native package coverage, provider, PDF and ledger workflows passed their companion suites. Verified on exact head 3f15748d6f930a70742f7a14954f4410ee062309: fresh successor targeted acceptance run 47668470405 job 146141782172 passed all 163 browser/MCP tests and independent restore. Full successor regression job 146141782357 and E2E run 47668470494 job 146141781928 each passed 494/495; sole remaining failure was the strict registry assertion awaiting evidence promotion.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/checkout/route.ts",
       "methods": [
-        "POST"
+        "GET",
+        "POST",
+        "DELETE"
       ],
       "kind": "teacher",
       "parity": "mcp",
       "existingTools": [
-        "ccp_billing_invoice_checkout"
+        "ccp_billing_invoice_checkout",
+        "ccp_billing_invoice_checkout_review",
+        "ccp_billing_invoice_checkout_cancel"
       ],
-      "explanation": "Website and confirmed MCP share configured synthetic Stripe Checkout creation with safe browser handoff, validated owner/current invoice/payable-balance SQL-locked claim, and competing-provider-session expiry or fail-closed handling. Real synthetic Stripe adversarial concurrent website/MCP, same-session retries, privacy and PDF/ledger readback passed at 155cdb0 (205 E2E green). Real external provider credentials/charges not covered by CI; separate prepublication live gate.",
+      "explanation": "Configured synthetic provider creation, explicit consent, replay, independent two-claim race, failed expiry and reviewed reconciliation passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-configured-stripe.spec.ts"
     },
     {
@@ -250,8 +255,8 @@
       "existingTools": [
         "ccp_billing_manual_payment_record"
       ],
-      "explanation": "Shared owner-scoped SQL transaction locks the invoice, enforces outstanding balances and Stripe checkout reconciliation and supports cross-client idempotency. Authenticated browser/MCP cases exercise settlement races, changed-key rejection, foreign-tenant denial, validation and fail-closed unreconciled Stripe; live external Stripe charging remains separately gated. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
-      "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: exact line allocation, native receipt and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/payments/[paymentId]/route.ts",
@@ -263,8 +268,8 @@
       "existingTools": [
         "ccp_billing_manual_payment_delete"
       ],
-      "explanation": "Both clients delete only teacher-owned mistaken manual payments through ccp_manual_payment_remove, with invoice settlement recalculation, reverse-race serialization and foreign-tenant denial E2E. Provider Stripe refunds are not an action of this route and require separate authorization. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
-      "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: append-only allocation correction and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/pdf/route.ts",
@@ -276,7 +281,7 @@
       "existingTools": [
         "ccp_billing_invoice_pdf"
       ],
-      "explanation": "Website and explicitly approved MCP PDF export use the same owner-scoped invoice builder and data source. All 150 line items and long notes paginate instead of truncating. Authenticated E2E verifies same page count, a genuinely foreign teacher's invoice denied, no portal-token leak, sent/draft retrieval, and separate 512 KiB MCP inline limit with authenticated browser fallback. Accepted candidate source 3325b0, 207 authenticated E2E passed (5 skipped). Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
+      "explanation": "Private PDF approval, original issued bytes after later financial/settings changes and provider settlement passed. Multipage and three-locale byte equivalence and foreign ownership were accepted in the full regression. The full successor regression at the same SHA (job 146089089073) passed the named suite; unrelated overall failures remain. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-invoice-pdf-pages.spec.ts"
     },
     {
@@ -289,8 +294,8 @@
       "existingTools": [
         "ccp_billing_invoice_regenerate"
       ],
-      "explanation": "Browser and delegated MCP share one owner-scoped regeneration domain service and database transaction with original invoice revision, immutable replay receipt, exact lesson/credit lines, stale revision rollback and no unreconciled Stripe checkout modification. Synthetic actual DB browser↔MCP concurrency and direct SQL negative tests passed at 155cdb0 (205 E2E green); live provider testing separately required. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
-      "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: reviewed draft revision and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/route.ts",
@@ -306,8 +311,8 @@
         "ccp_billing_invoice_draft_update",
         "ccp_billing_invoice_delete"
       ],
-      "explanation": "Owned invoice GET, strict draft edit and reviewed draft/void deletion share one website/MCP domain service. The SQL draft writer atomically replaces lines with current invoice revision and idempotency receipt; E2E verifies rollback, cross-client replay, changed-key conflict, and deleted readback. Whole billing generation and old calendar occurrence cutover remain separate OpenSpec tasks.",
-      "evidenceTest": "e2e/parity-invoice-draft.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: exact detail, reviewed update, replay and immutable-delete refusal. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/billing/invoices/[id]/send/route.ts",
@@ -321,7 +326,7 @@
         "ccp_billing_invoice_send_preview",
         "ccp_billing_invoice_send"
       ],
-      "explanation": "Identical teacher-scoped PDF, amount and recipient preview plus confirmed invoice delivery in website and MCP. Authenticated Mailpit E2E runs a real synthetic SMTP delivery race, verifies exactly one claimed send across clients, and blocks duplicate retries. Crash-safe provider outbox/live external delivery remain independent C8 release requirements. Draft cash payments share the website/MCP domain service without sending; transactional paid floors, never-sent privacy, and outstanding PDF/email balances are covered by PARITY-billing-draft-partial-payment and PARITY-billing-regenerate-draft-with-payments E2E.",
+      "explanation": "Exact recipient, amount and delivery approval, concurrent SMTP claim, one synthetic email, immutable issued PDF, and replay denial passed; dedicated send-race and bulk-delivery scenarios passed. The full successor regression at the same SHA (job 146089089073) passed the named suite; unrelated overall failures remain. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-invoice-send-race.spec.ts"
     },
     {
@@ -334,7 +339,7 @@
       "existingTools": [
         "ccp_billing_invoice_void"
       ],
-      "explanation": "Current-schema ccp_invoice_void SQL serializes teacher-authorized void against payment and prepaid-credit references with shared browser/MCP idempotency receipts. E2E checks same-key cross-client replay, conflicting key reuse, paid/partial-payment refusal, open-checkout refusal and issued credit protections. Provider refund and full canonical calendar billing cutover remain separate.",
+      "explanation": "Reviewed individual document revision, immutable obligations and credited/paid/open-checkout guards; native invoice lifecycle and replay race tests passed. The full successor regression at the same SHA (job 146089089073) passed the named suite; unrelated overall failures remain. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
     },
     {
@@ -348,7 +353,7 @@
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Shared website/MCP bulk invoice preview with owner-scoped actual email recipients, amount, invoice revision and SHA-256 fingerprint. Approved send requires confirmedEmail plus a still-current recipient-visible preview; an anonymized preview cannot mint send permission. Synthetic Mailpit E2E tests changed recipient and competing cross-client send give exactly one delivery, missing owner/duplicate guards, and full readback. Accepted candidate source 3325b0, 207 E2E passed (5 skipped).",
+      "explanation": "Shared strict recipient-review and send consent, exact approval fingerprint, stale recipient race denial, individual void/delete requirement, actual rendered cancellation of review and confirmed delivery, shared result schema, successful receipt counts, independent invoice readback and captured SMTP at-most-once replay passed. Verified on exact head 3f15748d6f930a70742f7a14954f4410ee062309: fresh successor targeted acceptance run 47668470405 job 146141782172 passed all 163 browser/MCP tests and independent restore. Full successor regression job 146141782357 and E2E run 47668470494 job 146141781928 each passed 494/495; sole remaining failure was the strict registry assertion awaiting evidence promotion.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {
@@ -374,7 +379,7 @@
       "existingTools": [
         "ccp_canonical_makeup_credits_list"
       ],
-      "explanation": "Web and MCP share source lesson timezone and owner-scoped frozen session/student identity. New student cancellations use typed recorded source-venue terms; legacy unknown retains teacher-global behavior, and unverified portable evidence does not authorize a make-up. Enrollment and single-use remain checked at booking. e2e/parity-workplace-cancellation.spec.ts and e2e/parity-workplace-calendar-context.spec.ts.",
+      "explanation": "Frozen credit list and consumed-once readback, typed custom make-up location and duration, current venue timezone booking and exact cross-client replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/canonical-makeup-credits-parity.spec.ts"
     },
     {
@@ -387,8 +392,8 @@
       "existingTools": [
         "ccp_private_sessions_create"
       ],
-      "explanation": "Browser venue-local defaults do not create attendance or a lesson. A confirmed explicit venue UUID and local date/time are sent to the same canonical website/MCP writer; null retains the Personal default. e2e/parity-workplace-calendar-context.spec.ts verifies exact replay and no pre-submit write.",
-      "evidenceTest": "e2e/canonical-private-sessions-parity.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: workplace-local private lesson and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/coaching/calendar/slots/[id]/route.ts",
@@ -402,7 +407,7 @@
         "ccp_recurring_slots_update",
         "ccp_recurring_slots_delete"
       ],
-      "explanation": "Shared canonical transaction protects attendance/notes/billing and rescheduled sessions while reconciling future slots with stable receipt and expected revision.",
+      "explanation": "Rendered split and retirement, hybrid location and arbitrary supported duration, cancellation revocation and same-time override, tenant denial, stable recurrence key, protected attendance and exact replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
     },
     {
@@ -447,8 +452,8 @@
         "ccp_recurring_slots_list",
         "ccp_recurring_slots_create"
       ],
-      "explanation": "Shared recurring intent list and atomic create with preserved ownership and idempotency. Blank browser drafts use the selected venue’s local date and weekday without modifying explicit edits or history. MCP takes the same explicit venue-local input. e2e/parity-workplace-calendar-context.spec.ts.",
-      "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
+      "explanation": "Actual signed-in browser/delegated MCP at 6aae56fd62d09aa77af543380fd62d2b5b4fcde1, GitHub Actions 47121941477 targeted job: native recurrence list/create and cross-interface replay. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/coaching/calendar/slots/scoped/route.ts",
@@ -583,7 +588,7 @@
         "ccp_daily_lesson_complete_with_material_preview",
         "ccp_daily_lesson_complete_with_material_commit"
       ],
-      "explanation": "Same signed exact Daily browser preview, confirmation, and delegated MCP. Reviews the unchanged frozen roster revisions and one active owned material identity and revision, and writes attendance, notes and only explicitly taught learner evidence through one reviewed database routine. Unknown results reuse the same approved payload and receipt key; no partial fallback, outside calls or inferred mastery.",
+      "explanation": "Rendered complete-lesson and material workflow, explicit independent instructor evidence, four learner decisions, revision and tenant guards, atomic material/content evidence and replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-daily-combined-close.spec.ts"
     },
     {
@@ -642,7 +647,7 @@
       "existingTools": [
         "ccp_reports_workplace_summary"
       ],
-      "explanation": "Browser and MCP share one recorded-workplace report service: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly override it, and owned UUIDs select original workplace. Mixed saved timezones and aggregate CSV/TXT count each canonical session once. Scope parity: e2e/parity-workplace-report-scope.spec.ts; existing outputLocale and export proof remains in e2e/parity-reports.spec.ts.",
+      "explanation": "Browser and MCP share one recorded-workplace report service: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly override it, and owned UUIDs select original workplace. Mixed saved timezones and aggregate CSV/TXT count each canonical session once. The successor reader separates booked duration from explicitly reviewed instructor work and actual duration; unverified completed teaching time remains unknown. The signed successor suite compares both report readers on a 60-minute booking with 50 observed minutes; exact-head validation remains pending. Scope parity: e2e/parity-workplace-report-scope.spec.ts; existing outputLocale and export proof remains in e2e/parity-reports.spec.ts.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
@@ -659,7 +664,7 @@
         "ccp_session_attendance_set",
         "ccp_session_attendance_bulk_set"
       ],
-      "explanation": "Canonical participant attendance read, revision-checked mark/correct/clear and atomic batch use identical website/MCP domain service and SQL transaction; no attendance rows represent unmarked frozen participants. Family notifications use teacher-approved deduplicated outbox intents.",
+      "explanation": "Native marks, clear, batch, revision guard, tenant ownership and exact replay passed. Actual scheduler authorization, one captured SMTP delivery, private-note exclusion, replay without duplication and stale recipient cancellation passed in the named cancellation notice test. Verified at 6338ce620d130ce08d6257f4aa95eb8d8e4dd465, GitHub Actions run 47655809208 targeted job 146101914228 (160 passed, 3 unrelated invoice UI/receipt failures) and full E2E run 47655809196 job 146101909888 (491 passed, 4 failures including strict release gate).",
       "evidenceTest": "e2e/canonical-session-attendance-parity.spec.ts"
     },
     {
@@ -670,9 +675,10 @@
       "kind": "teacher",
       "parity": "mcp",
       "existingTools": [
-        "ccp_sessions_edit"
+        "ccp_sessions_edit",
+        "ccp_sessions_reschedule"
       ],
-      "explanation": "Teacher-owned canonical session edit, reschedule and cancel are routed through one revisioned teacher session commit used by website and delegated MCP. Explicit expected revision and idempotency key required.",
+      "explanation": "Reviewed exact reschedule and cancellation, independent preserved frozen roster and historical revision denial, cross-client replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/canonical-session-lifecycle-parity.spec.ts"
     },
     {
@@ -703,7 +709,7 @@
         "ccp_sessions_roster_correct",
         "ccp_sessions_roster_revisions_list"
       ],
-      "explanation": "Website GET/POST and delegated MCP preview/correct/revision-list all execute the same tenant-authorized frozen-roster and append-only correction services. Authenticated E2E covers completed group attendance history, teacher approval, optimistic session revisions, replay/change conflict, original private attendance retention, explicit private audit consent, foreign student denial and a foreign-teacher session/roster denial in both transports. Linked chess/material safeguards stay enforced in SQL. Optional exact Daily preview pins the active workplace, checks the lesson ended and has frozen participants, and shares the precise revisions via GET and delegated MCP before a separately approved existing completion (e2e/parity-daily-lesson-close.spec.ts).",
+      "explanation": "Current and historical roster revisions, original-date membership, immutable correction/audit evidence, cross-client replay, foreign-tenant denial and independent restore passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-completed-roster-correction.spec.ts"
     },
     {
@@ -729,94 +735,8 @@
       "existingTools": [
         "ccp_lessons_history_unified"
       ],
-      "explanation": "Browser/delegated MCP share one bounded lesson history, original workplace attribution and frozen roster filtering. Both interfaces read the recorded title and resolved per-session local timezone, with signed title navigation and read-back coverage in e2e/parity-unified-history.spec.ts. The website timeline presents the existing session status and delivery evidence separately; its text and status selectors only filter loaded rows, not canonical totals. The exact lesson inspector uses the extracted sessionsDetails reader also called by ccp_sessions_details and existing attendanceList; e2e/parity-session-completion.spec.ts checks the signed record against delegated MCP. Scope: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly select All, with saved lesson timezone and recorded workplace fallback. Scope and deduplication are exercised in e2e/parity-workplace-report-scope.spec.ts alongside existing history coverage.",
+      "explanation": "Browser/delegated MCP share one bounded lesson history, original workplace attribution and frozen roster filtering. Both interfaces read the recorded title and resolved per-session local timezone, with signed title navigation and read-back coverage in e2e/parity-unified-history.spec.ts. The website timeline presents existing session status, reviewed instructor work and actual duration independently; interval totals use reviewed actual starts and durations, duration-only evidence is reported separately, and attendance decisions are scoped to included dates and learner. The signed successor suite exercises exact web/MCP readback; its text and status selectors only filter loaded rows, not canonical totals. The exact lesson inspector uses the extracted sessionsDetails reader also called by ccp_sessions_details and existing attendanceList; e2e/parity-session-completion.spec.ts checks the signed record against delegated MCP. Scope: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly select All, with saved lesson timezone and recorded workplace fallback. Scope and deduplication are exercised in e2e/parity-workplace-report-scope.spec.ts alongside existing history coverage.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/[id]/preview/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_agreements_preview"
-      ],
-      "explanation": "Approved and revisioned owner-scoped compensation terms and read-only expected earnings use the same domain schema and rules via website and named MCP operations. 8-student group time counts once; no external payment/invoice or inferred payer. Exact authenticated parity and negative tests in e2e/parity-compensation-agreements.spec.ts. Existing browser and MCP previews refuse possible coverage by separate private-series terms rather than counting those lessons at a broad rate. Frozen active group terms exclude otherwise applicable workplace projections; signed parity in e2e/parity-compensation-group-precedence.spec.ts.",
-      "evidenceTest": "e2e/parity-compensation-agreements.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/[id]/route.ts",
-      "methods": [
-        "GET",
-        "PATCH"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_agreements_get",
-        "ccp_compensation_agreements_update"
-      ],
-      "explanation": "Approved and revisioned owner-scoped compensation terms and read-only expected earnings use the same domain schema and rules via website and named MCP operations. 8-student group time counts once; no external payment/invoice or inferred payer. Exact authenticated parity and negative tests in e2e/parity-compensation-agreements.spec.ts. Existing browser/MCP reads and edits refuse protected private-series IDs.",
-      "evidenceTest": "e2e/parity-compensation-agreements.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/completed-lessons/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_completed_lessons"
-      ],
-      "explanation": "Owner-scoped completed lesson picker, one exact venue and local date, with no roster or notes. Exact scope approval and both live interfaces exercised by signed end-to-end evidence.",
-      "evidenceTest": "e2e/parity-compensation-exact-session.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/exact-sponsor/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_exact_sponsor_review",
-        "ccp_compensation_exact_sponsor_commit"
-      ],
-      "explanation": "Exact owned completed lesson, participant and active sponsor review, then guarded confirmed creation or archival with exact replay; separate from native posting and cash. Archival retains invoice and credit review.",
-      "evidenceTest": "e2e/parity-compensation-exact-sponsor.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/private-series/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_private_series_review",
-        "ccp_compensation_private_series_confirm"
-      ],
-      "explanation": "Owned private recurring roots, existing terms, earned occurrence review and explicit frozen-root approval. Browser and named MCP share exact DTOs, signed source and immutable retry; no invoices, credit or payments.",
-      "evidenceTest": "e2e/parity-compensation-private-series.spec.ts"
-    },
-    {
-      "path": "app/api/compensation-agreements/route.ts",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_compensation_agreements_list",
-        "ccp_compensation_agreements_create"
-      ],
-      "explanation": "Approved and revisioned owner-scoped compensation terms and read-only expected earnings use the same domain schema and rules via website and named MCP operations. 8-student group time counts once; no external payment/invoice or inferred payer. Exact authenticated parity and negative tests in e2e/parity-compensation-agreements.spec.ts. Existing browser/MCP list omits separately managed private-series rows while preserving explicit bounded pagination.",
-      "evidenceTest": "e2e/parity-compensation-agreements.spec.ts"
     },
     {
       "path": "app/api/contacts/[id]/links/route.ts",
@@ -893,8 +813,8 @@
       "existingTools": [
         "ccp_professional_credit_expiry_get"
       ],
-      "explanation": "The optional Dashboard expiry review and delegated read share a scoped current workplace calendar and bounded candidate paths for base expiry and approved extensions. It shows already-issued packages with positive recorded unredeemed units, without implying spending eligibility, funding or estimated use. The signed case compares exact output, excludes other and archived scopes, verifies the effective date and confirms no writes.",
-      "evidenceTest": "e2e/parity-professional-credit-expiry.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: owned expiry list equality. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/dashboard/homework-focus/route.ts",
@@ -919,7 +839,7 @@
       "existingTools": [
         "ccp_dashboard_summary"
       ],
-      "explanation": "Shared dashboard page, HTTP and delegated MCP resolve omitted, explicit All or owned workplace scope alike. An owned historical workplace can be read explicitly; foreign IDs are rejected. The global workplace count remains explicitly teacher-wide; activating the accessible scoped count opens the existing schedule with selected or All context, independent of the Manage Workplaces jump. Optional real civil date also returns nextScheduled from the shared owner/workplace-scoped ascending scheduled-only query (one row, explicit unavailable versus empty; independent of date and history pagination) and returns the same bounded upcoming canonical lessons as the dashboard date view and includes the actual queue timezone and truncation flag plus a scoped continuation by exact start instant and lesson ID; date or resolved workplace/timezone changes reject stale continuation; the unranged response retains its existing counters. Dated attendance review reads only frozen rosters and persisted decisions for ended owned lessons with one task per session, never names or notes; unknown or unavailable evidence is distinct from fully marked. All-only dated homework uses current persisted effort/review evidence, stored due-through date and a bounded continuation cursor; no assignment workplace, participant identities or feedback are inferred or exposed. All-only dated online rating review reports only actual relevant persisted attempt outcomes by provider and reason in the selected civil day, under the same shared service. It omits learner identity, account handle and raw errors; it never fetches live providers or interprets missing evidence as success or failure. Rating-specific signed evidence: e2e/parity-daily-rating-review.spec.ts. Independent opt-in current saved-rating freshness is available only for today in All workplaces; returns per-provider bounded sample counts and unknown/partial status, never names, handles, a cohort total, a historical reconstruction or live activity. Signed evidence: e2e/parity-daily-rating-freshness.spec.ts. Opt-in day-end review for an exact date uses the same bounded frozen-roster scan, but lists ended still-scheduled lessons even when attendance was fully marked. No writes or inferred teaching/billing; exact scoped resolution links. Signed evidence: e2e/parity-professional-day-end-close-review.spec.ts.",
+      "explanation": "Shared dashboard page, HTTP and delegated MCP resolve omitted, explicit All or owned workplace scope alike. An owned historical workplace can be read explicitly; foreign IDs are rejected. The global workplace count remains explicitly teacher-wide; activating the accessible scoped count opens the existing schedule with selected or All context, independent of the Manage Workplaces jump. Optional real civil date also returns nextScheduled from the shared owner/workplace-scoped ascending scheduled-only query (one row, explicit unavailable versus empty; independent of date and history pagination) and returns the same bounded upcoming canonical lessons as the dashboard date view and includes the actual queue timezone and truncation flag plus a scoped continuation by exact start instant and lesson ID; date or resolved workplace/timezone changes reject stale continuation; the unranged response retains its existing counters. Dated attendance review reads only frozen rosters and persisted decisions for ended owned lessons with one task per session, never names or notes; unknown or unavailable evidence is distinct from fully marked. All-only dated homework uses current persisted effort/review evidence, stored due-through date and a bounded continuation cursor; no assignment workplace, participant identities or feedback are inferred or exposed. All-only dated online rating review reports only actual relevant persisted attempt outcomes by provider and reason in the selected civil day, under the same shared service. It omits learner identity, account handle and raw errors; it never fetches live providers or interprets missing evidence as success or failure. Rating-specific signed evidence: e2e/parity-daily-rating-review.spec.ts. Independent opt-in current saved-rating freshness is available only for today in All workplaces; returns per-provider bounded sample counts and unknown/partial status, never names, handles, a cohort total, a historical reconstruction or live activity. Signed evidence: e2e/parity-daily-rating-freshness.spec.ts. Opt-in day-end review for an exact date uses the same bounded frozen-roster scan, but lists ended still-scheduled lessons even when attendance was fully marked. No writes or inferred teaching/billing; exact scoped resolution links. Signed evidence: e2e/parity-professional-day-end-close-review.spec.ts. Native successor attendance reads now traverse the frozen participant relationship and reject inconsistent nested evidence. Fresh exact-head hosted acceptance remains required.",
       "evidenceTest": "e2e/parity-daily-homework.spec.ts"
     },
     {
@@ -1018,21 +938,8 @@
       "existingTools": [
         "ccp_finance_allocation_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
-    },
-    {
-      "path": "app/api/finance-ledger/earnings-summary/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_finance_earning_summary"
-      ],
-      "explanation": "Authoritative posted coaching earnings, net applied receipts and outstanding balance for one owned venue, currency and frozen source-date range. Shared read only; no forecast or unallocated receipt inference.",
-      "evidenceTest": "e2e/parity-compensation-earnings-summary.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: native allocation replay and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/obligations/route.ts",
@@ -1044,8 +951,8 @@
       "existingTools": [
         "ccp_finance_obligation_approve"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts. Shared approval refuses protected private-series agreement IDs pending a dedicated reviewed workflow. On a frozen group occurrence, a lower workplace rate or overlapping applicable group terms require review without posting; signed evidence: e2e/parity-compensation-group-precedence.spec.ts.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: approved obligation replay and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/payments/route.ts",
@@ -1057,34 +964,8 @@
       "existingTools": [
         "ccp_finance_payment_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
-    },
-    {
-      "path": "app/api/finance-ledger/period-end-actuals/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_finance_period_end_actuals"
-      ],
-      "explanation": "Read-only current settlement of exact posted obligations for one owned workplace, full source month and currency. Independent categories and no workplace cash claims.",
-      "evidenceTest": "e2e/parity-professional-period-end-actuals.spec.ts"
-    },
-    {
-      "path": "app/api/finance-ledger/period-end-review/route.ts",
-      "methods": [
-        "GET"
-      ],
-      "kind": "teacher",
-      "parity": "mcp",
-      "existingTools": [
-        "ccp_finance_period_end_review"
-      ],
-      "explanation": "Bounded advisory fixed-period candidates for the exact workplace, month, currency and optional payer; no posting, authorization, forecast of lesson charges or complete accounting assertion. Same signed website and MCP contract.",
-      "evidenceTest": "e2e/parity-professional-period-end-review.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: receipt replay, wallet method preservation and cross-owner/CSRF denial. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/reversals/route.ts",
@@ -1096,8 +977,8 @@
       "existingTools": [
         "ccp_finance_reversal_record"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: allocation correction replay and cross-owner/CSRF denial. Re-run required on subsequent changes. Candidate now forwards effectiveAt and preserves operation identity; new exact readback/replay evidence is in the successor E2E suite, pending fresh hosted acceptance.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/finance-ledger/route.ts",
@@ -1109,8 +990,8 @@
       "existingTools": [
         "ccp_finance_ledger_list"
       ],
-      "explanation": "Native tenant-owned immutable financial ledger uses identical shared website/delegated MCP services, signed-in tenant binding and transaction-level SQL approval guards. Manual receipts are never provider-verified or inferred; partial allocations and explicit append-only refunds/corrections require approval and replay safety. End-to-end acceptance: e2e/parity-finance-ledger.spec.ts.",
-      "evidenceTest": "e2e/parity-finance-ledger.spec.ts"
+      "explanation": "Actual signed-in browser / delegated OAuth MCP parity at 0b84ad946208fee7647588ee7a2fef097a1f4d1b, GitHub Actions 47115676406: native ledger equality. Re-run required on subsequent changes.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
       "path": "app/api/hosted-billing/checkout/route.ts",
@@ -1534,7 +1415,7 @@
         "ccp_settings_export",
         "ccp_settings_export_csv"
       ],
-      "explanation": "Website full JSON backup and complete per-table CSV ZIP are available; MCP provides privacy-filtered bounded JSON and pageable CSV for EVERY exported table. No portal credentials in any CSV; cross-transport CSV and previous JSON backup behavior verified in authenticated E2E.",
+      "explanation": "Exact same-owner JSON backup and privacy-safe MCP analysis projection, paged CSV versus owner ZIP, portal credential exclusion, independent restored source equality passed. Raw private backup remains a trusted signed-in download. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-teacher-export.spec.ts"
     },
     {
@@ -1549,7 +1430,7 @@
         "ccp_settings_import_preview",
         "ccp_settings_import_apply"
       ],
-      "explanation": "Website and delegated OAuth/MCP share reviewed SHA-256 preview, explicit approval, tenant-owned atomic PostgreSQL restore and replay receipt; browser/MCP rollback E2E at d18356c proves a valid guardian insert is rolled back after a later invalid student, and long-running-receipts E2E verifies confirmed success plus cross-client replay. The restore capacity case in e2e/parity-import-atomic.spec.ts verifies typed CAPACITY_EXCEEDED and no earlier contact, learner, receipt or counter write on either interface, then retries the exact same approved digest after capacity is available.",
+      "explanation": "Shared strict metadata-only review, rendered digest and counts, stale upload clearing, owner/digest/capacity denials and trusted same-owner empty-target independent restoration passed. Neither teacher transport authorizes live overwrite. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-import-atomic.spec.ts"
     },
     {
@@ -2326,6 +2207,92 @@
       "parity": "not-applicable",
       "existingTools": [],
       "explanation": "Payment webhook; never expose as chat tool"
+    },
+    {
+      "path": "app/api/coaching/[operation]/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_coaching_preview_context",
+        "ccp_coaching_save_defaults",
+        "ccp_coaching_create_session",
+        "ccp_coaching_capture_completed_group",
+        "ccp_coaching_commit_lesson_observations",
+        "ccp_coaching_correct_roster",
+        "ccp_coaching_clear_attendance",
+        "ccp_coaching_reschedule_scheduled_session",
+        "ccp_coaching_create_series",
+        "ccp_coaching_materialize_occurrence",
+        "ccp_coaching_change_occurrence",
+        "ccp_coaching_preview_occurrence_move",
+        "ccp_coaching_commit_occurrence_move",
+        "ccp_coaching_preview_scoped_series",
+        "ccp_coaching_commit_scoped_series",
+        "ccp_coaching_revoke_cancelled_occurrence",
+        "ccp_coaching_split_series",
+        "ccp_coaching_create_makeup",
+        "ccp_coaching_save_agreement_version",
+        "ccp_coaching_preview_terms_review",
+        "ccp_coaching_commit_terms_review",
+        "ccp_coaching_preview_occurrence",
+        "ccp_finance_obligation_approve",
+        "ccp_coaching_preview_coverage",
+        "ccp_coaching_commit_coverage",
+        "ccp_coaching_preview_period",
+        "ccp_coaching_post_period",
+        "ccp_coaching_reverse_period_liabilities",
+        "ccp_coaching_record_revenue_evidence",
+        "ccp_finance_payment_record",
+        "ccp_finance_allocation_record",
+        "ccp_finance_reversal_record",
+        "ccp_coaching_obligation_read",
+        "ccp_coaching_credit_preview",
+        "ccp_coaching_create_credit_package",
+        "ccp_coaching_adjust_package",
+        "ccp_coaching_transfer_package_units",
+        "ccp_coaching_record_package_refund",
+        "ccp_coaching_reverse_participant_settlement",
+        "ccp_coaching_archived_student_recovery",
+        "ccp_coaching_daily_complete_with_material",
+        "ccp_coaching_create_invoice_document",
+        "ccp_coaching_revise_invoice",
+        "ccp_coaching_preview_invoice",
+        "ccp_coaching_preview_invoice_source",
+        "ccp_coaching_save_invoice_draft",
+        "ccp_coaching_record_invoice_payment",
+        "ccp_coaching_issue_invoice",
+        "ccp_coaching_void_invoice_document",
+        "ccp_coaching_list_agreements",
+        "ccp_coaching_list_packages",
+        "ccp_coaching_finance_options",
+        "ccp_coaching_invoice_choices",
+        "ccp_coaching_review_invoice_delivery",
+        "ccp_coaching_close_agreement_version",
+        "ccp_coaching_review_periods",
+        "ccp_coaching_list_defaults",
+        "ccp_coaching_preview_calendar",
+        "ccp_coaching_list_group_memberships"
+      ],
+      "explanation": "All 59 native operations have corresponding strict discoverable MCP input and OAuth scopes, identical shared owner-scoped RPC contracts, authenticated positive behavior scenarios, malformed input/no-write checks and independent persisted/replay evidence. Exact 59-operation catalogue and native grant/argument tests passed the source suite; the complete signed successor browser/MCP scenario passed. Verified at 6338ce620d130ce08d6257f4aa95eb8d8e4dd465, GitHub Actions run 47655809208 targeted job 146101914228 (160 passed, 3 unrelated invoice UI/receipt failures) and full E2E run 47655809196 job 146101909888 (491 passed, 4 failures including strict release gate).",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
+    },
+    {
+      "path": "app/api/finance-ledger/provider-refunds/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_coaching_preview_provider_refund",
+        "ccp_coaching_reconcile_provider_refund",
+        "ccp_coaching_list_provider_refunds"
+      ],
+      "explanation": "Signed synthetic provider notice, exact owner-scoped list/preview/reviewed reconciliation, replay and resulting cash CSV passed; foreign receipt probes denied. No provider money movement initiated. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
+      "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],
   "teacherPages": [
@@ -2357,8 +2324,8 @@
     "components/teacher/ChessCoachWorkspace.tsx",
     "components/teacher/ChessLearningPanel.tsx",
     "components/teacher/CoachBriefingPanel.tsx",
+    "components/teacher/CoachingLocationFields.tsx",
     "components/teacher/CoachingReportPanel.tsx",
-    "components/teacher/CompensationAgreementsPanel.tsx",
     "components/teacher/CompletedArchivedRecoveryPanel.tsx",
     "components/teacher/ContactsManager.tsx",
     "components/teacher/CopyLinkClient.tsx",
@@ -2379,12 +2346,11 @@
     "components/teacher/LichessStudyExplorer.tsx",
     "components/teacher/MaterialHistoryPanel.tsx",
     "components/teacher/MaterialLibraryNavigation.tsx",
+    "components/teacher/NativeDefaultsEditor.tsx",
     "components/teacher/NativeFinanceLedgerPanel.tsx",
+    "components/teacher/NativeTermsEditors.tsx",
     "components/teacher/NotificationBell.tsx",
     "components/teacher/OnboardingTour.tsx",
-    "components/teacher/PeriodEndActuals.tsx",
-    "components/teacher/PostedEarningsSummary.tsx",
-    "components/teacher/PrivateSeriesCompensationPanel.tsx",
     "components/teacher/PushOwnership.tsx",
     "components/teacher/PuzzleSeriesPanel.tsx",
     "components/teacher/RemoveStudentButton.tsx",
@@ -2409,10 +2375,8 @@
     "components/teacher/WorkplaceMembershipEndPanel.tsx",
     "components/teacher/WorkplaceSwitcher.tsx",
     "components/teacher/billing/BillingList.tsx",
-    "components/teacher/billing/CreditAdjustmentPanel.tsx",
-    "components/teacher/billing/CreditPackagesCard.tsx",
-    "components/teacher/billing/InvoiceDetailClient.tsx",
     "components/teacher/billing/InvoiceList.tsx",
+    "components/teacher/billing/NativeInvoiceEditor.tsx",
     "components/teacher/billing/PaymentSettingsButton.tsx",
     "components/teacher/events/EventDetailClient.tsx",
     "components/teacher/events/EventForm.tsx",
@@ -2425,6 +2389,7 @@
     "components/teacher/schedule/OriginalOccurrenceMove.tsx",
     "components/teacher/schedule/PolicySettings.tsx",
     "components/teacher/schedule/ScopedSeriesEditor.tsx",
+    "components/teacher/schedule/SessionObservationsEditor.tsx",
     "components/teacher/settings/BillingSettingsForm.tsx",
     "components/teacher/settings/BulkStudentLifecyclePanel.tsx",
     "components/teacher/settings/BusinessSettingsForm.tsx",

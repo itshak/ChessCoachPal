@@ -1,17 +1,12 @@
 import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
+import {successorCommands} from "@/lib/server/coaching-successor-service";
 
 const uuid=z.string().uuid(), date=z.string().date(), instant=z.string().datetime({offset:true});
 const digest=z.string().regex(/^[0-9a-f]{64}$/);
-export const occurrenceMovePreviewSchema=z.object({
- slotId:uuid,originalOccurrenceOn:date,revisedDate:date,
- revisedTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/),
- expectedUpdatedAt:instant,reason:z.string().trim().min(4).max(500),
-}).strict();
-export const occurrenceMoveCommitSchema=occurrenceMovePreviewSchema.extend({
- reviewDigest:digest,idempotencyKey:uuid,confirmed:z.literal(true),
-});
+export const occurrenceMovePreviewSchema=successorCommands["series.previewMove"].schema;
+export const occurrenceMoveCommitSchema=successorCommands["series.commitMove"].schema;
 const review=z.object({slotId:uuid,seriesId:uuid,originalOccurrenceOn:date,originalStartsAt:instant,
  revisedStartsAt:instant,timezone:z.string().min(1).max(100),durationMinutes:z.number().int().positive(),
  slotRevision:instant,reviewDigest:digest});
@@ -43,13 +38,16 @@ function reject(error:{message:string}):never{
 async function move(db:SupabaseClient,input:z.infer<typeof occurrenceMovePreviewSchema>,approved?:{
  digest:string;key:string;
 }){
- const {data,error}=await db.rpc("ccp_canonical_reschedule_unmaterialized_slot",{
-  p_slot_id:input.slotId,p_original_occurrence_on:input.originalOccurrenceOn,
-  p_revised_date:input.revisedDate,p_revised_time:input.revisedTime,
-  p_expected_updated_at:input.expectedUpdatedAt,p_reason:input.reason,
-  p_review_digest:approved?.digest??null,p_idempotency_key:approved?.key??null,p_confirmed:!!approved,
- });
- if(error)reject(error);
+ const command=approved?successorCommands["series.commitMove"]:successorCommands["series.previewMove"];
+ const {data,error}=await db.rpc(command.rpc,command.encode({...occurrenceMovePreviewSchema.parse({slotId:input.slotId,originalOccurrenceOn:input.originalOccurrenceOn,revisedDate:input.revisedDate,revisedTime:input.revisedTime,expectedUpdatedAt:input.expectedUpdatedAt,reason:input.reason}),...(approved?{
+  reviewDigest:approved.digest,idempotencyKey:approved.key,confirmed:true}: {})}));
+ if(error){
+  if(error.message==="REQUEST_CONFLICT")reject({message:"SLOT_RESCHEDULE_REPLAY_CONFLICT"});
+  if(error.message==="STUDENT_NOT_ENROLLED_ON_DATE"||error.message==="STUDENT_REACTIVATION_OR_SELECTION_REQUIRED")
+   reject({message:"SLOT_RESCHEDULE_ENROLLMENT_REQUIRED"});
+  if(error.code==="23P01")reject({message:"SESSION_CONFLICT"});
+  reject(error);
+ }
  return data;
 }
 export async function previewProfessionalOccurrenceMove(db:SupabaseClient,input:z.infer<typeof occurrenceMovePreviewSchema>){

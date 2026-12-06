@@ -1,3 +1,4 @@
+import {fixtureNativeSeries,fixtureCancelInput,eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -112,7 +113,7 @@ test("commercial authority readback is tenant-isolated even for the same plan",a
       viewers.push(viewer);
       expect((await viewer.auth.signInWithPassword({email,password})).error).toBeNull();
     }
-    const [first,second]=teachers;
+    const [first]=teachers;
     const issued=await privileged.from("teacher_entitlement_grants").insert({
       teacher_id:first.id,kind:"capability_boost",
       capability_key:"students.active",capability_kind:"integer_limit",
@@ -148,7 +149,9 @@ test("commercial authority readback is tenant-isolated even for the same plan",a
 
 test("populated P0 records are owner-readable only and scoped scheduling RPCs need the owner role",async()=>{
  const privileged=admin();
- const actors=[] as {id:string;session:ReturnType<typeof client>}[];
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const actors=[] as {id:string;email:string;password:string;session:ReturnType<typeof client>}[];
  try{
   for(let i=0;i<2;i++){
    const email="schema-populated-role-"+randomUUID()+"@example.invalid";
@@ -156,7 +159,7 @@ test("populated P0 records are owner-readable only and scoped scheduling RPCs ne
    const created=await privileged.auth.admin.createUser({email,password,email_confirm:true});
    expect(created.error).toBeNull();
    const id=created.data.user!.id,session=client();
-   actors.push({id,session});
+   actors.push({id,email,password,session});
    expect((await privileged.from("teachers").insert({
     id,email,display_name:"Synthetic populated-role teacher",
    })).error).toBeNull();
@@ -193,19 +196,13 @@ test("populated P0 records are owner-readable only and scoped scheduling RPCs ne
   expect(workplace.error).toBeNull();
   const workplace_id=workplace.data!.id as string;
   expect((await privileged.from("workplace_enrollments").insert({
-   teacher_id,student_id,workplace_id,source:"manual",
+   teacher_id,student_id,workplace_id,source:"manual",starts_on:"2025-01-01",
   })).error).toBeNull();
   const utcDay=Date.parse(new Date().toISOString().slice(0,10));
   const date=(n:number)=>new Date(utcDay+n*86400000).toISOString().slice(0,10);
-  const slot=await privileged.from("lesson_slots").insert({
-   teacher_id,student_id,workplace_id,start_date:date(7),end_date:date(21),
-   start_time:"09:00",day_of_week:new Date(date(7)).getUTCDay(),duration_minutes:45,
-  }).select("id,updated_at").single();
-  expect(slot.error).toBeNull();
-  const exception=await privileged.from("slot_occurrence_exceptions").insert({
-   teacher_id,slot_id:slot.data!.id,original_occurrence_on:date(21),action:"cancel",
-   reason:"Synthetic private occurrence",approved_by:teacher_id,request_id:randomUUID(),
-  }).select("id").single();
+  const slot=await fixtureNativeSeries(owner.session,{workplaceId:workplace_id,studentId:student_id,
+   from:date(7),to:date(21),time:"09:00"});
+  const exception=await owner.session.rpc("ccp_coaching_change_occurrence",fixtureCancelInput(slot,date(21)));
   expect(exception.error).toBeNull();
 
   expect((await privileged.from("teacher_entitlement_grants").insert({
@@ -238,7 +235,7 @@ test("populated P0 records are owner-readable only and scoped scheduling RPCs ne
    ["student_rating_sync_consents","id",consent.data!.id],
    ["student_rating_refresh_jobs","id",job.data!.id],
    ["student_rating_refresh_receipts","id",receipt.data!.id],
-   ["slot_occurrence_exceptions","id",exception.data!.id],
+   ["slot_occurrence_exceptions","id",exception.data.exception.id],
    ["report_publications","id",report.data!.id],
    ["report_publication_audiences","publication_id",audience.data!.publication_id],
   ] as const;
@@ -260,18 +257,17 @@ test("populated P0 records are owner-readable only and scoped scheduling RPCs ne
   const rawReceiptDelete=await privileged.from("student_rating_refresh_receipts").delete().eq("id",receipt.data!.id);
   expect(rawReceiptDelete.error?.code).toBe("42501");
 
-  const args={
-   p_slot_id:slot.data!.id,p_cutoff:date(14),p_tail_id:randomUUID(),p_changes:{startTime:"10:00"},
-   p_to:date(21),p_expected_updated_at:slot.data!.updated_at,p_review_digest:null,
-   p_idempotency_key:randomUUID(),p_confirmed:false,
-  };
-  for(const [name,request] of [
-   ["ccp_canonical_terminal_slot_split",args],
-   ["ccp_canonical_slot_edit_scoped",{...args,p_scope:"this_and_future"}],
-  ] as const){
-   const ownerPreview=await owner.session.rpc(name,request);
-   expect(ownerPreview.error,name+" own preview").toBeNull();
-   expect(ownerPreview.data?.reviewDigest).toMatch(/^[a-f0-9]{64}$/);
+  const args={p_slot_id:slot.id,p_scope:"this_and_future",p_cutoff:date(14),p_tail_id:randomUUID(),
+   p_changes:{startTime:"10:00"},p_to:date(21),p_expected_updated_at:slot.updated_at};
+  const clean=await fixtureNativeSeries(owner.session,{workplaceId:workplace_id,studentId:student_id,
+   from:date(7),to:date(21),time:"11:00"});
+  const previewArgs={...args,p_slot_id:clean.id,p_expected_updated_at:clean.updated_at};
+  const accepted=await owner.session.rpc("ccp_coaching_preview_scoped_series",previewArgs);
+  expect(accepted.error).toBeNull();
+  expect(accepted.data?.reviewDigest).toMatch(/^[a-f0-9]{64}$/);
+  expect(accepted.data).toMatchObject({writesPerformed:false,requiresExplicitApproval:true});
+  const commitArgs={...previewArgs,p_review_digest:accepted.data.reviewDigest,p_request:randomUUID(),p_confirmed:true};
+  for(const [name,request] of [["ccp_coaching_preview_scoped_series",previewArgs],["ccp_coaching_commit_scoped_series",commitArgs]] as const){
    const foreignPreview=await foreigner.session.rpc(name,request);
    expect(foreignPreview.error?.code,name+" foreign owner").toBe("42501");
    expect(foreignPreview.error?.message,name+" foreign slot identity").toMatch(/NOT_FOUND$/);
@@ -283,9 +279,9 @@ test("populated P0 records are owner-readable only and scoped scheduling RPCs ne
   }
   const stored=await privileged.from("lesson_slots").select("id").eq("teacher_id",teacher_id);
   expect(stored.error).toBeNull();
-  expect(stored.data).toEqual([{id:slot.data!.id}]);
+  expect(stored.data?.map(row=>row.id).sort()).toEqual([slot.id,clean.id].sort());
  }finally{
   for(const actor of actors)await actor.session.auth.signOut();
-  for(const actor of actors)expect((await privileged.auth.admin.deleteUser(actor.id)).error).toBeNull();
+  for(const actor of actors)await eraseNativeSeriesFixture(privileged,url,actor.id,actor.email,actor.password);
  }
 });

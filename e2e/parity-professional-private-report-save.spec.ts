@@ -1,3 +1,5 @@
+import {createNativeLesson,correctNativeAttendance} from "./helpers/native-lesson";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -9,14 +11,14 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- const users:string[]=[];
+ const users:{id:string;email:string}[]=[];
  const password="SyntheticPrivateReport9!";
  async function tenant(){
   const email="private-seal-"+randomUUID()+"@example.invalid";
   const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   const id=identity.data.user!.id;
-  users.push(id);
+  users.push({id,email});
   expect((await admin.from("teachers").insert({id,email,display_name:"Private report fixture",
    preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
   await configureSyntheticStudentCapacity(admin,id,8,4);
@@ -52,13 +54,11 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
   const act=["present","excused"] as const;
   const sessions:string[]=[];
   for(let i=0;i<2;i++){
-   const sessionId=await row("teaching_sessions",{teacher_id,workplace_id:workplaceId,roster_mode:"ad_hoc",
-    local_timezone:"Asia/Jerusalem",starts_at:from+"T"+(10+i)+":00:00Z",duration_minutes:30,
-    title:"Excluded school lesson title",lesson_note:"Private coach lesson note",request_id:randomUUID()});
+   const native=await createNativeLesson(call,{workplaceId,adHocStudents:[studentId,another],
+    startsAt:from+"T"+(10+i)+":00:00Z",durationMinutes:30,
+    title:"Excluded school lesson title",lessonNote:"Private coach narrative"});
+   const sessionId=native.id;
    sessions.push(sessionId);
-   expect((await admin.from("session_participants").insert([studentId,another].map(student_id=>({
-    teacher_id,session_id:sessionId,student_id,
-   })))).error).toBeNull();
    const roster=await call("ccp_sessions_roster_preview",{sessionId});
    expect(roster.error).toBeUndefined();
    expect((await call("ccp_sessions_complete",{sessionId,expectedUpdatedAt:roster.data.updatedAt,confirmed:true,
@@ -67,12 +67,7 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
     idempotencyKey:randomUUID()})).error).toBeUndefined();
   }
   async function correct(sessionId:string,status:string){
-   const {data,error}=await admin.from("session_attendance").select("updated_at")
-    .eq("session_id",sessionId).eq("student_id",studentId).single();
-   expect(error).toBeNull();
-   expect((await call("ccp_attendance_record",{sessionId,studentId,status,
-    note:"Private corrected explanation",expectedUpdatedAt:data!.updated_at,
-    idempotencyKey:randomUUID()})).error).toBeUndefined();
+   await correctNativeAttendance(call,{sessionId,studentId,status,note:"Private corrected explanation"});
   }
   async function publications(){
    const result=await admin.from("report_publications").select("id,request_id,snapshot_digest").eq("teacher_id",teacher_id);
@@ -217,6 +212,6 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
   expect(await publications()).toEqual(durable);
   expect(await unaffected()).toEqual(unaffectedBefore);
  }finally{
-  for(const id of users)expect((await admin.auth.admin.deleteUser(id,true)).error).toBeNull();
+  for(const {id,email} of users)await eraseNativeSeriesFixture(admin,url,id,email,password);
  }
 });

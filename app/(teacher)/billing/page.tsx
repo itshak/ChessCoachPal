@@ -3,28 +3,34 @@ import {getTranslations} from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
 import { toLocalDateString } from "@/lib/schedule";
+import {teacherInvoicesList} from "@/lib/server/teacher-billing-read-service";
+import Link from "next/link";
 import {
   defaultInvoicePeriod,
   stripeStatusFromPolicy,
-  sumAmountCents,
 } from "@/lib/billing";
-import { oneToOne } from "@/lib/schedule";
 import { Card } from "@/components/ui/card";
-import { BillingListActions } from "@/components/teacher/billing/BillingList";
+import {NativeInvoiceDraftEditor} from "@/components/teacher/billing/NativeInvoiceEditor";
 import { InvoiceList } from "@/components/teacher/billing/InvoiceList";
 import { NativeFinanceLedgerPanel } from "@/components/teacher/NativeFinanceLedgerPanel";
 import { PaymentSettingsButton } from "@/components/teacher/billing/PaymentSettingsButton";
+
+const LEDGER_VIEW="ledger";
 
 export async function generateMetadata(){const t=await getTranslations("billingPage");return {title:t("title")};}
 
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paymentSettings?: string }>;
+  searchParams: Promise<{ paymentSettings?: string; offset?: string; reviewReceipt?:string; reviewRefund?:string }>;
 }) {
   const t=await getTranslations("billingPage");
   const v=await getTranslations("workspaceViews");
-  const showPaymentCredentials=(await searchParams).paymentSettings==="1";
+  const billingList=await getTranslations("billingList");
+  const params=await searchParams;
+  const showPaymentCredentials=params.paymentSettings==="1";
+  const refundReview=typeof params.reviewReceipt==="string"&&/^[0-9a-f-]{36}$/i.test(params.reviewReceipt)&&typeof params.reviewRefund==="string"&&/^re_[A-Za-z0-9_]{1,237}$/.test(params.reviewRefund)?{paymentId:params.reviewReceipt,refundId:params.reviewRefund}:null;
+  const offset=/^\d{1,5}$/.test(params.offset??"")?Number(params.offset):0;
   const supabase = await createClient();
   const {
     data: { user },
@@ -36,32 +42,12 @@ export default async function BillingPage({
   const today = toLocalDateString(new Date(), policy.timezone);
   const period = defaultInvoicePeriod(today, policy.invoice_cadence);
 
-  const { data: invoices } = await supabase
-    .from("invoices")
-    .select(
-      "id, period_start, period_end, status, subtotal_cents, currency, created_at, billing_accounts ( display_name ), payments ( amount_cents )"
-    )
-    .eq("teacher_id", user.id)
-    .order("created_at", { ascending: false });
-
-  const rows = (invoices ?? []).map((inv) => {
-    const account=oneToOne(inv.billing_accounts as
-      {display_name:string}|{display_name:string}[]|null);
-    return {
-      id: inv.id,
-      billingAccountName: account?.display_name??t("family"),
-      periodStart: inv.period_start,
-      periodEnd: inv.period_end,
-      status: inv.status,
-      subtotalCents: inv.subtotal_cents,
-      paidCents: sumAmountCents(
-        ((inv.payments as { amount_cents: number }[] | null) ?? []).map(
-          (p) => ({ amountCents: p.amount_cents })
-        )
-      ),
-      currency: inv.currency,
-    };
-  });
+  const {invoices,nextOffset}=await teacherInvoicesList(supabase,user.id,{offset,limit:50});
+  const rows=invoices.map(inv=>({
+    id:inv.id,billingAccountName:inv.billingAccountName,periodStart:inv.periodStart,periodEnd:inv.periodEnd,
+    status:inv.status,subtotalCents:inv.balance.net_due,paidCents:inv.balance.net_allocated,currency:inv.currency,
+    pendingMinor:inv.previewTotalMinor-inv.balance.net_due,settled:inv.balance.settled,
+  }));
 
   const clientPolicy = {
     ...policy,
@@ -87,16 +73,13 @@ export default async function BillingPage({
             teacherId={user.id}
             stripeStatus={stripeStatusFromPolicy(policy)}
           />
-          <BillingListActions
-            defaultStart={period.start}
-            defaultEnd={period.end}
-            currency={policy.currency}
-          />
+          <a href="/api/billing/export" className="ccp-primary-action">{billingList("exportCsv")}</a>
         </div>
       </div>
 
-<WorkspaceViews label={t("title")} views={[
+<WorkspaceViews label={t("title")} initialView={refundReview?LEDGER_VIEW:undefined} views={[
 {id:"invoices",label:v("invoice"),content:<>
+<NativeInvoiceDraftEditor defaultStart={period.start} defaultEnd={period.end} defaultCurrency={policy.currency}/>
 <Card padding="sm">
         {!rows.length ? (
           <p className="text-sm text-muted py-4 text-center">
@@ -106,9 +89,13 @@ export default async function BillingPage({
           <InvoiceList invoices={rows} />
         )}
       </Card>
+      <nav className="flex justify-between gap-3 mt-3 text-sm">
+       {offset>0?<Link href={`/billing?offset=${Math.max(0,offset-50)}`}>← {t("previousPage")}</Link>:<span/>}
+       {nextOffset!==null&&<Link href={`/billing?offset=${nextOffset}`}>{t("nextPage")} →</Link>}
+      </nav>
 </>},
 {id:"ledger",label:v("ledger"),content:<>
-<NativeFinanceLedgerPanel/>
+<NativeFinanceLedgerPanel initialRefund={refundReview}/>
 </>}
 ]}/>    </div>
   );

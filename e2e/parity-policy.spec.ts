@@ -2,7 +2,7 @@ import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("PARITY:PARITY-studio-policy covers timezone scheduling rates invoices and notifications on both clients",async({page,request})=>{
+test("PARITY:PARITY-studio-policy covers timezone scheduling invoice defaults and notifications on both clients",async({page,request})=>{
  const call=await delegatedTool(page,request);
  const first=await page.request.get("/api/settings/policy");
  expect(first.status(),await first.text()).toBe(200);
@@ -15,7 +15,7 @@ test("PARITY:PARITY-studio-policy covers timezone scheduling rates invoices and 
  const changes={
    businessName:"Parity chess academy "+randomUUID().slice(0,9),
    timezone:"Asia/Jerusalem",cancellationWindowHours:13,
-   defaultRateCents:5400,invoiceCadence:"manual",notifyInApp:false,
+   currency:"EUR",invoiceCadence:"manual",notifyInApp:false,
  };
  try{
    const updated=await call("ccp_teacher_settings_update",{
@@ -27,23 +27,23 @@ test("PARITY:PARITY-studio-policy covers timezone scheduling rates invoices and 
    const view=await website.json();
    expect(view).toMatchObject({
      business_name:changes.businessName,timezone:changes.timezone,
-     cancellation_window_hours:13,default_rate_cents:5400,
+     cancellation_window_hours:13,currency:"EUR",
      invoice_cadence:"manual",notify_in_app:false,
    });
    const browserEdit=await page.request.put("/api/settings/policy",{data:{
-     defaultRateCents:5800,notifyInApp:true,
+     currency:"ILS",notifyInApp:true,
    }});
    expect(browserEdit.status(),await browserEdit.text()).toBe(200);
    const mcpFinal=await call("ccp_teacher_settings_get",{});
    expect(mcpFinal.error).toBeUndefined();
-   expect(mcpFinal.data.default_rate_cents).toBe(5800);
+   expect(mcpFinal.data.currency).toBe("ILS");
    expect(mcpFinal.data.notify_in_app).toBe(true);
  }finally{
    const restore=await page.request.put("/api/settings/policy",{data:{
      businessName:original.business_name,
      timezone:original.timezone,
      cancellationWindowHours:original.cancellation_window_hours,
-     defaultRateCents:original.default_rate_cents,
+     currency:original.currency,
      invoiceCadence:original.invoice_cadence,
      notifyInApp:original.notify_in_app,
    }});
@@ -114,6 +114,9 @@ test("PARITY:PARITY-policy-invalid-field-validation rejects coercion equally on 
  for(const changes of [
    {notifyInApp:"false"},
    {billAttended:"false"},
+   {defaultRateCents:5400},
+   {travelFeeCents:500},
+   {rateBasis:"per_hour"},
    {defaultRateCents:2.5},
    {travelFeeCents:-300},
    {durationRateCents:{"45":2.5}},
@@ -127,12 +130,11 @@ test("PARITY:PARITY-policy-invalid-field-validation rejects coercion equally on 
  const after=await page.request.get("/api/settings/policy");
  expect(after.status(),await after.text()).toBe(200);
  const final=await after.json();
- for(const field of ["default_rate_cents","travel_fee_cents",
-   "notify_in_app","bill_attended","makeup_credit_expiry_days"])
+ for(const field of ["currency","notify_in_app","makeup_credit_expiry_days"])
    expect(final[field]).toEqual(original[field]);
 });
 
-test("PARITY:PARITY-studio-policy-fields-all preserves ordinary profile, rate and nullable clear edits across both clients",async({page,request})=>{
+test("PARITY:PARITY-studio-policy-fields-all preserves ordinary profile, invoice and nullable clear edits across both clients",async({page,request})=>{
  const call=await delegatedTool(page,request);
  const initial=await page.request.get("/api/settings/policy");
  expect(initial.status(),await initial.text()).toBe(200);
@@ -142,8 +144,7 @@ test("PARITY:PARITY-studio-policy-fields-all preserves ordinary profile, rate an
   businessWebsite:newWebsite,businessContact:"Academy desk "+randomUUID().slice(0,5),
   businessInfo:"Test coaching studio",lessonLabel:"Chess class",
   lessonDurationOptions:[30,45,60],
-  travelFeeCents:2100,rateBasis:"per_hour" as const,
-  billNoShow:true,notifyEmailInvoicePaid:false,
+  notifyEmailInvoicePaid:false,
   paymentInstructions:"Please use bank transfer",
   bccEmail:"coach-parity@example.org",
  };
@@ -156,14 +157,12 @@ test("PARITY:PARITY-studio-policy-fields-all preserves ordinary profile, rate an
    business_website:changes.businessWebsite,business_contact:changes.businessContact,
    business_info:changes.businessInfo,lesson_label:changes.lessonLabel,
    lesson_duration_options:[30,45,60],
-   travel_fee_cents:2100,rate_basis:"per_hour",bill_no_show:true,
    notify_email_invoice_paid:false,payment_instructions:changes.paymentInstructions,
    bcc_email:changes.bccEmail,
   });
   const cleared=await page.request.put("/api/settings/policy",{data:{
    businessWebsite:"https://chesscoachpal.example/edited",
-   businessInfo:"Updated by website",travelFeeCents:null,
-   defaultRateCents:null,makeupCreditExpiryDays:null,bccEmail:null,
+   businessInfo:"Updated by website",makeupCreditExpiryDays:null,bccEmail:null,
   }});
   expect(cleared.status(),await cleared.text()).toBe(200);
   const read=await call("ccp_teacher_settings_get",{});
@@ -171,7 +170,6 @@ test("PARITY:PARITY-studio-policy-fields-all preserves ordinary profile, rate an
   expect(read.data).toMatchObject({
    business_website:"https://chesscoachpal.example/edited",
    business_info:"Updated by website",
-   travel_fee_cents:null,default_rate_cents:null,
    makeup_credit_expiry_days:null,bcc_email:null,
   });
   const bad=await call("ccp_teacher_settings_update",{
@@ -186,11 +184,7 @@ test("PARITY:PARITY-studio-policy-fields-all preserves ordinary profile, rate an
    businessInfo:original.business_info??"",
    lessonLabel:original.lesson_label,
    lessonDurationOptions:original.lesson_duration_options,
-   travelFeeCents:original.travel_fee_cents,
-   defaultRateCents:original.default_rate_cents,
    makeupCreditExpiryDays:original.makeup_credit_expiry_days,
-   rateBasis:original.rate_basis,
-   billNoShow:original.bill_no_show,
    notifyEmailInvoicePaid:original.notify_email_invoice_paid,
    paymentInstructions:original.payment_instructions??"",
    bccEmail:original.bcc_email??null,
@@ -214,13 +208,7 @@ test("PARITY:PARITY-studio-policy-ordinary-fields-roundtrip persists every coach
   ["noShowEarnsMakeup","no_show_earns_makeup"],
   ["teacherCancelEarnsMakeup","teacher_cancel_earns_makeup"],
   ["makeupCreditExpiryDays","makeup_credit_expiry_days"],
-  ["billAttended","bill_attended"],["billNoShow","bill_no_show"],
-  ["billTeacherCancel","bill_teacher_cancel"],
-  ["billTimelyStudentCancel","bill_timely_student_cancel"],
-  ["billLateStudentCancel","bill_late_student_cancel"],
-  ["billMakeup","bill_makeup"],["defaultRateCents","default_rate_cents"],
-  ["travelFeeCents","travel_fee_cents"],["durationRateCents","duration_rate_cents"],
-  ["rateBasis","rate_basis"],["currency","currency"],
+  ["currency","currency"],
   ["invoiceCadence","invoice_cadence"],["paymentInstructions","payment_instructions"],
   ["paymentProvider","payment_provider"],["notifyInApp","notify_in_app"],
   ["notifyEmailPortalCancel","notify_email_portal_cancel"],
@@ -236,11 +224,7 @@ test("PARITY:PARITY-studio-policy-ordinary-fields-roundtrip persists every coach
   timezone:"Europe/London",cancellationWindowHours:24,
   timelyCancelEarnsMakeup:true,lateCancelEarnsMakeup:false,
   noShowEarnsMakeup:false,teacherCancelEarnsMakeup:true,
-  makeupCreditExpiryDays:60,billAttended:true,billNoShow:true,
-  billTeacherCancel:false,billTimelyStudentCancel:false,
-  billLateStudentCancel:true,billMakeup:false,
-  defaultRateCents:4200,travelFeeCents:500,
-  durationRateCents:{"30":3000,"45":3800},rateBasis:"per_lesson",
+  makeupCreditExpiryDays:60,
   currency:"USD",invoiceCadence:"manual",
   paymentInstructions:"Payment instructions confirmed by teacher",
   paymentProvider:"manual",notifyInApp:false,
@@ -268,16 +252,14 @@ test("PARITY:PARITY-studio-policy-ordinary-fields-roundtrip persists every coach
   }
   const webEdit=await page.request.put("/api/settings/policy",{
    data:{lessonLabel:"Reviewed website lesson",cancellationWindowHours:12,
-    billTeacherCancel:true,defaultRateCents:null,
-    travelFeeCents:null,bccEmail:null},
+    teacherCancelEarnsMakeup:false,bccEmail:null},
   });
   expect(webEdit.status(),await webEdit.text()).toBe(200);
   const mcpRead=await call("ccp_teacher_settings_get",{});
   expect(mcpRead.error).toBeUndefined();
   expect(mcpRead.data).toMatchObject({
    lesson_label:"Reviewed website lesson",cancellation_window_hours:12,
-   bill_teacher_cancel:true,default_rate_cents:null,
-   travel_fee_cents:null,bcc_email:null,
+   teacher_cancel_earns_makeup:false,bcc_email:null,
   });
   expect(mcpRead.data.stripe_secret_key).toBeNull();
   expect(mcpRead.data.ai_api_key).toBeNull();

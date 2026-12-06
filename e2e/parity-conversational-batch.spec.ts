@@ -504,7 +504,7 @@ test("PARITY:PARITY-actual-lichess-chapter32-atomic-three-student-coverage",asyn
    idempotencyKey:uuid(),confirmed:true,
   });
   expect(session.error).toBeUndefined();
-  const sessionId=session.data.id as string;
+  const sessionId=session.data.session.id as string;
   const payload={sessionId,studyId:"StUd1234",chapterId:"Ch000032",
    stage:"assigned",note:"Chapter assigned to all learners; comprehension unknown"};
   const preview=await page.request.post("/api/coaching/chapter-evidence",{

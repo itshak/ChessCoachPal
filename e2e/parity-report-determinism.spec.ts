@@ -21,12 +21,13 @@ test("PARITY:PARITY-reports-shared-determinism gives identical website/MCP total
  });
  expect(enrolled.error).toBeUndefined();
  const session=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
    workplaceId,studentId,title:"Endgame interval",
    startsAt:day+"T10:00:00.000Z",durationMinutes:45,
    lessonNote:"Synthetic comparison",idempotencyKey:randomUUID(),
  });
  expect(session.error).toBeUndefined();
- const sessionId=session.data.entityId as string;
+ const sessionId=session.data.session.id as string;
  const path="/api/coaching/report?"+new URLSearchParams({
    workplaceId,from:day,to:day,
  });
@@ -39,10 +40,11 @@ test("PARITY:PARITY-reports-shared-determinism gives identical website/MCP total
  expect(mcpBefore.error).toBeUndefined();
  expect(mcpBefore.data).toEqual(before);
  expect(before.report.sessions).toBe(1);
- expect(before.report.teachingMinutes).toBe(45);
+ expect(before.report).toMatchObject({bookedMinutes:45,teachingMinutes:0});
  const correction=await page.request.post("/api/agent/v1",{data:{
    action:"attendance.record",sessionId,studentId,status:"late",
-   note:"Synthetic late arrival",
+   note:"Synthetic late arrival",expectedUpdatedAt:null,noticeAt:null,cancelReason:"",
+   expectedSessionUpdatedAt:session.data.session.updated_at,confirmed:true,idempotencyKey:randomUUID(),
  }});
  expect(correction.status(),await correction.text()).toBe(200);
  const siteAfter=await page.request.get(path);
@@ -54,9 +56,16 @@ test("PARITY:PARITY-reports-shared-determinism gives identical website/MCP total
  expect(mcpAfter.error).toBeUndefined();
  expect(mcpAfter.data).toEqual(corrected);
  expect(corrected.report.attendance.late).toBe(1);
- expect(corrected.report.teachingMinutes).toBe(45);
+ expect(corrected.report).toMatchObject({bookedMinutes:45,teachingMinutes:0});
+ const detail=await call("ccp_sessions_details",{sessionId});
+ const done=await call("ccp_sessions_complete",{sessionId,expectedUpdatedAt:detail.data.updated_at,confirmed:true,idempotencyKey:randomUUID(),
+  observations:{instructorOutcome:"worked",instructorOutcomeNote:"Reviewed distinct instructor evidence",actualDuration:35,actualDurationOrigin:"teacher_observed"},
+  attendance:[{studentId,status:"late",note:"Synthetic late arrival",expectedUpdatedAt:(await call("ccp_attendance_preview",{sessionId})).data.attendance[0].updated_at}]});
+ expect(done.error).toBeUndefined();
  const again=await call("ccp_reports_workplace_summary",{
    workplaceId,from:day,to:day,format:"json",
  });
- expect(again.data).toEqual(mcpAfter.data);
+ expect(again.error).toBeUndefined();
+ expect(again.data.report).toMatchObject({bookedMinutes:45,teachingMinutes:35,unknownTeachingSessions:0});
+ expect(again.data).toEqual(await (await page.request.get(path)).json());
 });

@@ -95,53 +95,24 @@ describe("complete owner-scoped student paging",()=>{
 });
 
 
-describe("teacher student monetary field parity",()=>{
- function fakeProfileDb(writes:Record<string,unknown>[]){
-  const student={id:"student-one",teacher_id:"teacher-one",name:"Student One",
-   updated_at:"2099-01-01T00:00:00Z",archived_at:null};
-  return {from(table:string){
-   expect(table).toBe("students");
-   let patch:Record<string,unknown>|null=null;
-   const q={
-    select(_columns:string){return q;},
-    eq(_column:string,_value:unknown){return q;},
-    update(changes:Record<string,unknown>){patch=changes;writes.push(changes);return q;},
-    async maybeSingle(){return {data:{...student,...(patch??{})},error:null};},
-   };
-   return q;
-  }} as unknown as SupabaseClient;
- }
- it("rejects all malformed/negative/fractional/out-of-range website money strings",()=>{
-  for(const value of ["-12","1.5","2e3","banana","Infinity","10000001"]){
-   expect(studentUpdateSchema.safeParse({defaultRateCents:value}).success).toBe(false);
-   expect(studentUpdateSchema.safeParse({travelFeeCents:value}).success).toBe(false);
+describe("retired student pricing fields",()=>{
+ it("rejects even well-formed predecessor rates on the shared website/MCP schema",()=>{
+  for(const value of [0,4500,null,"4500","",12.4,-100]){
+   for(const field of ["defaultRateCents","travelFeeCents"])
+    expect(studentUpdateSchema.safeParse({[field]:value}).success).toBe(false);
   }
-  for(const value of [-1,0.5,10_000_001,Number.POSITIVE_INFINITY])
-   expect(studentUpdateSchema.safeParse({defaultRateCents:value}).success).toBe(false);
  });
- it("rejects invalid direct-service monetary values without a database write",async()=>{
-  const writes:Record<string,unknown>[]=[];
-  const db=fakeProfileDb(writes);
-  for(const amount of ["-100","junk","2.9",3.5,10_000_001]){
-   await expect(teacherStudentPatch(db,"teacher-one","student-one",{
-    defaultRateCents:amount,
-   })).rejects.toMatchObject({code:"VALIDATION_ERROR",status:400});
+ it("rejects obsolete fields before any database read or write, including direct service calls",async()=>{
+  for(const field of ["defaultRateCents","travelFeeCents"]){
+   await expect(teacherStudentPatch({} as SupabaseClient,"teacher","student",{
+    [field]:4500,
+   } as unknown as Parameters<typeof teacherStudentPatch>[3])).rejects.toMatchObject({code:"VALIDATION_ERROR",status:400});
   }
-  expect(writes).toHaveLength(0);
  });
- it("preserves whole-cent values and explicit clearing across website-compatible inputs",async()=>{
-  const writes:Record<string,unknown>[]=[];
-  const db=fakeProfileDb(writes);
-  const edited=await teacherStudentPatch(db,"teacher-one","student-one",{
-   defaultRateCents:"4500",travelFeeCents:"",
-  });
-  expect(writes).toEqual([{default_rate_cents:4500,travel_fee_cents:null}]);
-  expect(edited).toMatchObject({default_rate_cents:4500,travel_fee_cents:null});
-  expect(studentUpdateSchema.safeParse({defaultRateCents:"4500",travelFeeCents:""}).success)
-   .toBe(true);
+ it("still accepts the current chess profile and explicit clear fields",()=>{
+  expect(studentUpdateSchema.safeParse({name:"Updated learner",strength:8,teacherNotes:null,lichessRating:null}).success).toBe(true);
  });
 });
-
 
 describe("student chess history pagination parity",()=>{
  it("refuses malformed or unbounded browser query parameters before any DB call",async()=>{

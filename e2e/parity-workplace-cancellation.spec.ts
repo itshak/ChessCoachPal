@@ -2,21 +2,25 @@ import {createHash,randomBytes,randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {reviewedKey,invoiceTestOrigin} from "./helpers/native-invoice";
+import {financeClient} from "./helpers/native-finance";
 
 /** Cancellation windows determine make-up eligibility, not charges or posted finance. */
 test("PARITY: workplace cancellation uses typed inherited or explicit terms and preserves the original decision",async({page,request})=>{
  test.setTimeout(90_000);
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const options={auth:{persistSession:false,autoRefreshToken:false}};
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
  const client=()=>createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
- const owner=client(),foreign=client(),teacherIds:string[]=[];
+ const owner=client(),foreign=client(),identities:{id:string;email:string;password:string}[]=[];
  const provision=async(viewer:ReturnType<typeof client>)=>{
   const email="cancellation-"+randomUUID()+"@example.invalid",password="SyntheticCancelWindow-123!";
   const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   const id=identity.data.user!.id;
-  teacherIds.push(id);
+  identities.push({id,email,password});
   expect((await admin.from("teachers").insert({
    id,email,display_name:"Synthetic cancellation coach",onboarding_tour_completed_at:new Date().toISOString(),
   })).error).toBeNull();
@@ -35,6 +39,7 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
   const coach=await provision(owner), outsider=await provision(foreign);
   const teacher_id=coach.id;
   const call=await delegatedTool(page,request,"coach:read coach:write",coach);
+  const f=financeClient(page,call);
   const global=async(hours:number,timely:boolean,late:boolean)=>{
    const result=await admin.from("teacher_settings").upsert({
     teacher_id,cancellation_window_hours:hours,timely_cancel_earns_makeup:timely,
@@ -60,14 +65,14 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
   const patch=(id:string,revision:string,hours:number|null)=>({
    workplaceId:id,expectedUpdatedAt:revision,cancellationWindowHours:hours,idempotencyKey:randomUUID(),
   });
-  const fromSite=await page.request.post("/api/agent/v1",{data:{
+  const fromSite=await page.request.post("/api/agent/v1",{headers:f.headers,data:{
    action:"workplaces.update",...patch(schoolId,(await readWorkplace(schoolId)).updated_at,48),
   }});
   expect(fromSite.status(),await fromSite.text()).toBe(200);
   expect((await readWorkplace(schoolId)).cancellation_window_hours).toBe(48);
   expect((await readWorkplace(personalId)).cancellation_window_hours).toBeNull();
   const denied=await page.request.post("/api/agent/v1",{
-   headers:{Authorization:"Bearer "+outsider.bearer},data:{
+   headers:{origin:invoiceTestOrigin,Authorization:"Bearer "+outsider.bearer},data:{
     action:"workplaces.update",...patch(schoolId,(await readWorkplace(schoolId)).updated_at,99),
    },
   });
@@ -80,10 +85,11 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
   };
   const createLesson=async(workplaceId:string,startsAt:string,title:string)=>{
    const result=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
     workplaceId,studentId,startsAt,title,durationMinutes:45,lessonNote:"",idempotencyKey:randomUUID(),
    });
    expect(result.error).toBeUndefined();
-   const id=result.data.entityId as string;
+   const id=result.data.session.id as string;
    const row=await owner.from("teaching_sessions").select("id,starts_at,updated_at").eq("id",id).single();
    expect(row.error).toBeNull();
    return row.data!;
@@ -93,13 +99,13 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
   const late=await createLesson(schoolId,at(9),"Meeting late cancellation threshold");
   const inherited=await createLesson(personalId,at(10),"Private inherited threshold");
   const guest=await createLesson(schoolId,at(5),"Guest cancellation threshold");
-  const mark=async(session:{id:string;starts_at:string},advanceHours:number,extraMs=0)=>{
+  const mark=async(session:{id:string;starts_at:string;updated_at:string},advanceHours:number,extraMs=0)=>{
    const noticeAt=new Date(Date.parse(session.starts_at)-advanceHours*3600000+extraMs).toISOString();
-   const result=await owner.rpc("ccp_teacher_session_commit",{
-    p_session_id:session.id,p_changes:{},p_expected_updated_at:null,p_idempotency_key:randomUUID(),
-    p_attendance:[{studentId,status:"student_cancelled",noticeAt,expectedUpdatedAt:null}],
-   });
-   expect(result.error).toBeNull();
+   const input={studentId,status:"student_cancelled",noticeAt,expectedUpdatedAt:null,
+    expectedSessionUpdatedAt:session.updated_at,note:"Observed cancellation",cancelReason:"",...reviewedKey()};
+   const result=await page.request.put("/api/coaching/sessions/"+session.id+"/attendance",{headers:f.headers,data:input});
+   expect(result.status(),await result.text()).toBe(200);
+   expect(await f.run("ccp_session_attendance_set",{sessionId:session.id,...input})).toEqual({...await result.json(),replayed:true});
   };
   await mark(equal,48);
   await mark(late,48,1);
@@ -163,20 +169,19 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
   expect(changedSnapshot.error?.code).toBe("42501");
   const preserved=await snapshot(equal.id);
   expect(readTerms(preserved)).toEqual(readTerms(existing));
-  const corrected=await owner.rpc("ccp_teacher_session_commit",{
-   p_session_id:equal.id,p_changes:{},p_expected_updated_at:null,p_idempotency_key:randomUUID(),
-   p_attendance:[{studentId,status:"student_cancelled",noticeAt:existing.notice_at,
-    expectedUpdatedAt:preserved.updated_at,note:"Reviewed note correction"}],
-  });
-  expect(corrected.error).toBeNull();
+  const detail=await f.run("ccp_sessions_details",{sessionId:equal.id});
+  const correction={sessionId:equal.id,studentId,status:"student_cancelled",noticeAt:existing.notice_at,
+   expectedSessionUpdatedAt:detail.updated_at,expectedUpdatedAt:preserved.updated_at,note:"Reviewed note correction",
+   cancelReason:existing.cancel_reason??"",...reviewedKey()};
+  await f.run("ccp_session_attendance_set",correction);
   expect(readTerms(await snapshot(equal.id))).toEqual(readTerms(existing));
   expect((await snapshot(guest.id)).cancel_reason).toBe("Approved guest notice");
   const after=await createLesson(schoolId,at(12),"Cancellation after the policy changed");
   await mark(after,96);
   expect(readTerms(await snapshot(after.id))).toMatchObject({windowHours:96,timely:false,late:false});
 
-  // The imported snapshot is testimony from an unverified backup, not
-  // permission to redeem a new make-up lesson.
+  // A caller cannot fabricate historical cancellation evidence or use a
+  // sparse predecessor backup to overwrite current attendance.
   const restored=await createLesson(schoolId,at(13),"Unverified restored cancellation");
   const restoreRow={
    id:randomUUID(),teacher_id,session_id:restored.id,student_id:studentId,status:"student_cancelled",
@@ -185,15 +190,41 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
    cancellation_timely_earns_makeup_snapshot:true,cancellation_late_earns_makeup_snapshot:false,
    cancellation_policy_snapshot_origin:"observed",cancellation_was_timely_snapshot:true,
   };
+  const {cancellation_was_timely_snapshot:generatedTimeliness,...legacyInsert}=restoreRow;
+  expect(generatedTimeliness).toBe(true);
+  expect((await admin.from("session_attendance").insert(legacyInsert)).error?.code).toBe("42501");
   const restoreTables={session_attendance:[restoreRow]};
-  const restoration=await owner.rpc("ccp_teacher_backup_restore",{
-   p_tables:restoreTables,p_display_name:null,p_digest:digest(JSON.stringify(restoreTables)),
-  });
-  expect(restoration.error).toBeNull();
-  expect(readTerms(await snapshot(restored.id))).toMatchObject({
-   windowHours:48,timely:true,late:false,origin:"restored_unverified",
-  });
+  expect((await call("ccp_settings_import_preview",{payload:{tables:restoreTables}})).error?.code).toBe("VALIDATION_ERROR");
+  expect((await owner.from("session_attendance").select("id").eq("session_id",restored.id)).data).toEqual([]);
 
+  // An open schedule and a contact report alone do not create redeemable
+  // entitlements. Explicitly review every source lesson before closing it.
+  const pending=await f.run("ccp_canonical_makeup_credits_list",{});
+  expect(pending.credits).toEqual([]);
+  for(const lesson of [equal,late,inherited,zero,guest,after]){
+   const previous=await snapshot(lesson.id);
+   const current=await f.run("ccp_sessions_details",{sessionId:lesson.id});
+   if(lesson.id===guest.id)expect(previous.status_origin).toBe("contact_reported");
+   const input={
+    expectedUpdatedAt:current.updated_at,
+    changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Reviewed cancellation; lesson not performed"},
+    attendance:[{studentId,status:"student_cancelled",noticeAt:previous.notice_at,
+     note:previous.note,cancelReason:previous.cancel_reason??"",expectedUpdatedAt:previous.updated_at}],
+    ...reviewedKey(),
+   };
+   const closed=await page.request.patch("/api/coaching/sessions/"+lesson.id+"/lifecycle",{
+    headers:f.headers,data:{operation:"lesson.observe",...input},
+   });
+   expect(closed.status(),await closed.text()).toBe(200);
+   const receipt=await closed.json();
+   expect(receipt.session.status).toBe("cancelled");
+   expect(await f.run("ccp_sessions_cancel",{sessionId:lesson.id,...input})).toEqual({...receipt,replayed:true});
+   const observed=await snapshot(lesson.id);
+   expect(observed.status_origin).toBe("teacher_observed");
+   expect(readTerms(observed)).toEqual(readTerms(previous));
+   expect(observed.makeup_eligible_snapshot).toBe(previous.makeup_eligible_snapshot);
+   expect(observed.makeup_expires_at_snapshot).toBe(previous.makeup_expires_at_snapshot);
+  }
   const creditRead=await page.request.get("/api/coaching/calendar/makeup-credits");
   expect(creditRead.status(),await creditRead.text()).toBe(200);
   const site=(await creditRead.json()).credits;
@@ -202,21 +233,26 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
   expect(mcp.data.credits).toEqual(site);
   const ids=site.map((row:{sourceSessionId:string})=>row.sourceSessionId);
   expect(ids.sort()).toEqual([equal.id,inherited.id,zero.id,guest.id].sort());
-  const redeem=(source:string,day:string)=>({
-   studentId,workplaceId:schoolId,date:day,time:"10:00",isHomeVisit:false,
-   makeupForSessionId:source,idempotencyKey:randomUUID(),confirmed:true,
-  });
-  const valid=redeem(equal.id,"2082-08-18");
-  const created=await call("ccp_private_sessions_create",valid);
-  expect(created.error).toBeUndefined();
-  expect(created.data).toMatchObject({makeup_for_session_id:equal.id,replayed:false});
-  const again=await call("ccp_private_sessions_create",valid);
-  expect(again.error).toBeUndefined();
-  expect(again.data).toMatchObject({id:created.data.id,replayed:true});
-  expect((await call("ccp_private_sessions_create",redeem(equal.id,"2082-08-19"))).error).toBeDefined();
-  expect((await call("ccp_private_sessions_create",redeem(late.id,"2082-08-20"))).error).toBeDefined();
-  expect((await call("ccp_private_sessions_create",redeem(restored.id,"2082-08-21"))).error).toBeDefined();
+  const redeem=async(source:string,day:string)=>{
+   const credit=site.find((row:{sourceSessionId:string})=>row.sourceSessionId===source);
+   const session=await f.run("ccp_sessions_details",{sessionId:source});
+   const mark=await owner.from("session_attendance").select("updated_at").eq("session_id",source).eq("student_id",studentId).maybeSingle();
+   expect(mark.error).toBeNull();
+   return {studentId,sourceSessionId:source,startsAt:day+"T10:00:00Z",location:null,
+    durationResolution:"specified",durationMinutes:45,
+    expectedSourceRevision:credit?.sourceRevision??session.updated_at,
+    expectedAttendanceRevision:credit?.attendanceRevision??mark.data?.updated_at??session.updated_at,...reviewedKey()};
+  };
+  const valid=await redeem(equal.id,"2082-08-18");
+  const created=await f.web("makeup.create",valid);
+  expect(created.session).toMatchObject({makeup_for_session_id:equal.id,makeup_for_student_id:studentId});
+  expect(await f.run("ccp_coaching_create_makeup",valid)).toEqual({...created,replayed:true});
+  expect((await call("ccp_coaching_create_makeup",{...valid,...reviewedKey()})).error).toBeDefined();
+  expect((await call("ccp_coaching_create_makeup",await redeem(late.id,"2082-08-20"))).error).toBeDefined();
+  expect((await call("ccp_coaching_create_makeup",await redeem(restored.id,"2082-08-21"))).error).toBeDefined();
+  const ledger=await f.ledger();
+  expect(ledger.obligations).toEqual([]);expect(ledger.receivedPayments).toEqual([]);expect(ledger.allocations).toEqual([]);
  }finally{
-  for(const id of teacherIds.reverse())expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+  for(const identity of identities.reverse())await eraseNativeSeriesFixture(admin,url,identity.id,identity.email,identity.password);
  }
 });

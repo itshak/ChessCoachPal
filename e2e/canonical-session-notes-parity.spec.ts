@@ -19,12 +19,12 @@ test("PARITY:PARITY-canonical-session-private-shared-notes canonical session not
   workplaceId,studentId,idempotencyKey:randomUUID(),
  })).error).toBeUndefined();
  const created=await call("ccp_sessions_create",{
-  workplaceId,studentId,title:"Private chess coaching",
+  workplaceId,studentId,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Private chess coaching",
   startsAt:"2058-05-20T14:00:00Z",durationMinutes:60,
   lessonNote:"Opening principles",idempotencyKey:randomUUID(),
  });
  expect(created.error).toBeUndefined();
- const sessionId=created.data.entityId as string;
+ const sessionId=created.data.session.id as string;
  const base="/api/coaching/sessions/"+sessionId+"/notes";
  const initial=await page.request.get(base);
  expect(initial.status(),await initial.text()).toBe(200);

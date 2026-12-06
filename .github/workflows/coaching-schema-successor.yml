@@ -1,0 +1,103 @@
+name: Coaching schema successor (disposable)
+on:
+  push:
+    branches:
+      - implementation/2026-12-02-coaching-schema-successor
+      - construction/2026-12-03-coaching-schema-successor
+  pull_request:
+    paths:
+      - 'openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/**'
+      - '.github/workflows/coaching-schema-successor.yml'
+      - 'lib/server/coaching-successor*'
+      - 'e2e/**'
+      - 'scripts/verify-coaching-successor-candidate.sh'
+      - 'scripts/successor-acceptance-source*'
+      - 'scripts/check-successor-adoption-review.mjs'
+      - 'supabase/migrations/**'
+      - 'scripts/schema-transition-manifest.json'
+      - 'scripts/schema-freeze-lock.json'
+      - 'scripts/verify-successor-independent-restore.sh'
+      - 'scripts/coaching-successor-synthetic-seed.sql'
+      - 'app/api/coaching/**'
+      - 'lib/supabase/successor-database.generated.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: coaching-successor-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fresh-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [targeted, regression]
+    env:
+      CI: "true"
+      CCP_SUCCESSOR_CI_MODE: ${{ matrix.mode }}
+      CCP_SYNTHETIC_SCHEMA: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Verify disposable runtime provisioning guards
+        run: python3 scripts/test-runtime-test-schema.py
+      - name: Verify deterministic source assembly
+        run: |
+          set -euo pipefail
+          candidate=openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate
+          node --test scripts/successor-acceptance-source.test.mjs
+          source_mode="$(node scripts/successor-acceptance-source.mjs)"
+          if [[ "$source_mode" == inactive ]]; then
+            python -m pip install -r "$candidate/source-assembly-requirements.txt"
+            python "$candidate/assemble_successor.py" --draft
+            git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
+          else
+            [[ "$source_mode" == activated ]]
+            echo "Reviewed draft body and activated canonical source match exactly."
+          fi
+      - name: Verify successor shared command contracts
+        run: npm exec -- vitest run lib/server/coaching-successor-service.test.ts lib/group-membership.test.ts lib/server/teacher-overview-service.test.ts lib/server/teacher-invoice-actions.test.ts lib/server/teacher-policy-service.test.ts lib/server/student-profile-service.test.ts lib/billing.test.ts lib/data-transfer.test.ts lib/server/teacher-import-csv.test.ts lib/server/compensation-series-bridge.test.ts lib/server/portal-finance-scope.test.ts lib/server/calendar-feed-projection.test.ts lib/server/teacher-calendar-projection.test.ts lib/server/successor-provider-refund.test.ts lib/server/provider-payment-notices.test.ts lib/payments.test.ts lib/server/teacher-billing-operations.test.ts lib/server/invoice-pdf-data.test.ts lib/server/invoice-contact-authorization.test.ts lib/server/canonical-calendar-service.test.ts lib/server/scheduling.test.ts lib/lesson-completion.test.ts
+      - name: Install browser for successor parity
+        run: npm exec -- playwright install chromium
+      - name: Install exact reviewed source in isolated fresh Supabase
+        run: |
+          bash scripts/verify-coaching-successor-candidate.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coaching-successor-evidence-${{ matrix.mode }}
+          path: ${{ runner.temp }}/coaching-successor-evidence/
+          if-no-files-found: warn
+  source-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+        if: success() || failure()
+      - run: npm run mcp:parity:strict
+        if: success() || failure()

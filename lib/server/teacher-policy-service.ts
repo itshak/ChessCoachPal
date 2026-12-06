@@ -1,12 +1,10 @@
+import {isSupportedCurrency} from "@/lib/currency-contract";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPolicy } from "@/lib/server/scheduling";
 import { maskSecret, validateLiveStripeKeys } from "@/lib/billing";
 import {
-  normalizeDurationRates,
-  serializeDurationRates,
   type InvoiceCadence,
   type PaymentProvider,
-  type RateBasis,
 } from "@/lib/schedule";
 import type { AiProviderId } from "@/lib/ai/provider";
 import { isValidPaymentQrDataUrl } from "@/lib/payment-qr";
@@ -83,10 +81,7 @@ export async function teacherPolicyUpdate(
     "businessName","businessWebsite","businessContact","businessInfo","lessonLabel",
     "lessonDurationOptions","timezone","cancellationWindowHours",
     "timelyCancelEarnsMakeup","lateCancelEarnsMakeup","noShowEarnsMakeup",
-    "teacherCancelEarnsMakeup","makeupCreditExpiryDays","billAttended",
-    "billNoShow","billTeacherCancel","billTimelyStudentCancel",
-    "billLateStudentCancel","billMakeup","defaultRateCents",
-    "durationRateCents","travelFeeCents","rateBasis","currency",
+    "teacherCancelEarnsMakeup","makeupCreditExpiryDays","currency",
     "invoiceCadence","paymentInstructions","paymentQrCode","paymentProvider",
     "notifyInApp","notifyEmailPortalCancel","notifyEmailInvoicePaid",
     "bccContactEmails","bccEmail","aiProvider","aiApiKey",
@@ -112,9 +107,7 @@ export async function teacherPolicyUpdate(
   // particular Boolean("false") is true, and rounding cents changes intent.
   const booleanFields=[
     "timelyCancelEarnsMakeup","lateCancelEarnsMakeup","noShowEarnsMakeup",
-    "teacherCancelEarnsMakeup","billAttended","billNoShow",
-    "billTeacherCancel","billTimelyStudentCancel","billLateStudentCancel",
-    "billMakeup","notifyInApp","notifyEmailPortalCancel",
+    "teacherCancelEarnsMakeup","notifyInApp","notifyEmailPortalCancel",
     "notifyEmailInvoicePaid","bccContactEmails",
   ];
   for(const key of booleanFields){
@@ -126,22 +119,6 @@ export async function teacherPolicyUpdate(
     if(body[key]!==undefined&&body[key]!==true)
       return Response.json({error:key+" must be true when present"},{status:400});
   }
-  const wholeCents=(value:unknown):number|null|undefined=>{
-    if(value===null||value==="")return null;
-    if(typeof value==="string"){
-      const normalized=value.trim();
-      if(normalized==="")return null;
-      if(!/^[0-9]{1,8}$/.test(normalized))return undefined;
-      value=Number(normalized);
-    }
-    return typeof value==="number"&&Number.isSafeInteger(value)&&
-      value>=0&&value<=10_000_000?value:undefined;
-  };
-  const defaultRate=body.defaultRateCents===undefined?undefined:wholeCents(body.defaultRateCents);
-  const travelRate=body.travelFeeCents===undefined?undefined:wholeCents(body.travelFeeCents);
-  if(body.defaultRateCents!==undefined&&defaultRate===undefined ||
-     body.travelFeeCents!==undefined&&travelRate===undefined)
-    return Response.json({error:"Rates and travel fees must be 0–10,000,000 whole cents"},{status:400});
   if(body.cancellationWindowHours!==undefined&&(
     typeof body.cancellationWindowHours!=="number"||
     !Number.isFinite(body.cancellationWindowHours)||
@@ -152,17 +129,8 @@ export async function teacherPolicyUpdate(
     !Number.isSafeInteger(body.makeupCreditExpiryDays)||
     body.makeupCreditExpiryDays<0||body.makeupCreditExpiryDays>3650))
     return Response.json({error:"Invalid makeup credit expiry days"},{status:400});
-  if(body.durationRateCents!==undefined){
-    const rates=body.durationRateCents;
-    if(!rates||typeof rates!=="object"||Array.isArray(rates)||
-      Object.entries(rates).some(([minutes,cents])=>
-        !/^[0-9]{1,3}$/.test(minutes)||Number(minutes)<5||Number(minutes)>240||
-        typeof cents!=="number"||!Number.isSafeInteger(cents)||
-        cents<0||cents>10_000_000))
-      return Response.json({error:"Duration rates must map 5–240 minutes to whole cents"},{status:400});
-  }
   if(body.currency!==undefined&&(
-    typeof body.currency!=="string"||!/^[a-zA-Z]{3}$/.test(body.currency.trim())))
+    typeof body.currency!=="string"||!isSupportedCurrency(body.currency.trim().toUpperCase())))
     return Response.json({error:"Currency must be a three-letter code"},{status:400});
 
   if (body.timezone !== undefined) {
@@ -197,18 +165,6 @@ export async function teacherPolicyUpdate(
   if (cadence !== undefined && cadence !== "monthly" && cadence !== "manual") {
     return Response.json(
       { error: "invoiceCadence must be monthly or manual" },
-      { status: 400 }
-    );
-  }
-
-  const rateBasis = body.rateBasis as RateBasis | undefined;
-  if (
-    rateBasis !== undefined &&
-    rateBasis !== "per_lesson" &&
-    rateBasis !== "per_hour"
-  ) {
-    return Response.json(
-      { error: "rateBasis must be per_lesson or per_hour" },
       { status: 400 }
     );
   }
@@ -308,39 +264,6 @@ export async function teacherPolicyUpdate(
     ...(body.makeupCreditExpiryDays !== undefined && {
       makeup_credit_expiry_days: body.makeupCreditExpiryDays === null ? null : body.makeupCreditExpiryDays,
     }),
-    // Billing
-    ...(body.billAttended !== undefined && {
-      bill_attended: Boolean(body.billAttended),
-    }),
-    ...(body.billNoShow !== undefined && {
-      bill_no_show: Boolean(body.billNoShow),
-    }),
-    ...(body.billTeacherCancel !== undefined && {
-      bill_teacher_cancel: Boolean(body.billTeacherCancel),
-    }),
-    ...(body.billTimelyStudentCancel !== undefined && {
-      bill_timely_student_cancel: Boolean(body.billTimelyStudentCancel),
-    }),
-    ...(body.billLateStudentCancel !== undefined && {
-      bill_late_student_cancel: Boolean(body.billLateStudentCancel),
-    }),
-    ...(body.billMakeup !== undefined && {
-      bill_makeup: Boolean(body.billMakeup),
-    }),
-    ...(body.defaultRateCents !== undefined && {
-      default_rate_cents:
-        defaultRate,
-    }),
-    ...(body.durationRateCents !== undefined && {
-      duration_rate_cents: serializeDurationRates(
-        normalizeDurationRates(body.durationRateCents)
-      ),
-    }),
-    ...(body.travelFeeCents !== undefined && {
-      travel_fee_cents:
-        travelRate,
-    }),
-    ...(rateBasis !== undefined && { rate_basis: rateBasis }),
     ...(body.currency !== undefined && {
       currency: (body.currency as string).trim().toUpperCase(),
     }),
@@ -455,12 +378,6 @@ export async function teacherPolicyUpdate(
     "no_show_earns_makeup",
     "teacher_cancel_earns_makeup",
     "makeup_credit_expiry_days",
-    "bill_attended",
-    "bill_no_show",
-    "bill_teacher_cancel",
-    "bill_timely_student_cancel",
-    "bill_late_student_cancel",
-    "bill_makeup",
     "invoice_cadence",
   ] as const;
   const familyRelevantChanged = FAMILY_RELEVANT_FIELDS.some(

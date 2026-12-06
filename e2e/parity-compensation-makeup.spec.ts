@@ -1,104 +1,74 @@
-import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {financeClient} from "./helpers/native-finance";
+import {reviewedKey} from "./helpers/native-invoice";
+import {createNativeLesson,reviewedPlannedTeaching} from "./helpers/native-lesson";
 
 test("PARITY: canceled and unattended lessons do not post native earnings; a taught make-up earns once without implying payment",async({page,request,isolatedTeacher})=>{
  test.setTimeout(120_000);
- const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
- const origin=new URL(page.url()).origin;
- const key=()=>({idempotencyKey:randomUUID(),confirmed:true as const});
- const run=async(name:string,args:Record<string,unknown>)=>{
-  const result=await call(name,args);
-  expect(result.error,name).toBeUndefined();
-  return result.data;
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),f=financeClient(page,call);
+ const workplaceId=await f.venue("ILS"),studentId=await f.learner(workplaceId),billingAccountId=await f.payer();
+ const sourceDay="2051-04-08",makeupDay="2051-04-09",absentDay="2051-04-10";
+ const terms=await f.save(f.coachTerms(workplaceId,billingAccountId,"2051-04-01",[f.component("hourly",12000,{hourlyBasis:"instructor_actual"})],
+  {currency:"ILS",to:"2051-04-30",makeup:true,instructorPolicy:{worked:true,availability:false}}));
+ const lesson=(date:string,title:string)=>createNativeLesson(call,{workplaceId,studentId,title,startsAt:date+"T14:00:00Z",durationMinutes:90});
+ const original=await lesson(sourceDay,"Teacher-canceled original lesson");
+ const sourceSessionId=original.id;
+ const cancellation={sessionId:sourceSessionId,expectedUpdatedAt:original.updated_at,
+  changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Teacher absence, no work performed"},
+  attendance:[{studentId,status:"teacher_cancelled",note:"Teacher absence",cancelReason:"Teacher sick",noticeAt:null,expectedUpdatedAt:null}],...reviewedKey()};
+ const cancelled=await f.run("ccp_sessions_cancel",cancellation);
+ const web=await page.request.get("/api/coaching/calendar/makeup-credits");expect(web.status(),await web.text()).toBe(200);
+ const credits=await web.json();expect(await f.run("ccp_canonical_makeup_credits_list",{})).toEqual(credits);
+ expect(credits.credits).toHaveLength(1);
+ const credit=credits.credits[0];
+ expect(credit).toMatchObject({sourceSessionId,studentId,status:"teacher_cancelled",sourceRevision:cancelled.session.updated_at});
+ const scope={workplaceId,billingAccountId,from:sourceDay,to:absentDay,currency:"ILS"};
+ const check=async(count:number,amount:number)=>{
+  const report=await f.paired("finance.read","ccp_coaching_obligation_read",scope);
+  expect(report.categories[0]).toMatchObject({kind:"coach_earning",obligationCount:count,grossPostedMinor:amount,outstandingMinor:amount,netAllocatedMinor:0});
+  const ledger=await f.ledger();expect(ledger.obligations).toHaveLength(count);
+  expect(ledger.receivedPayments).toEqual([]);expect(ledger.allocations).toEqual([]);return ledger;
  };
- const studentId=String((await run("ccp_students_create",{
-  name:"Synthetic make-up finance learner "+randomUUID(),idempotencyKey:randomUUID(),
- })).entityId);
- const workplaceId=String((await run("ccp_workplaces_create",{
-  name:"Synthetic make-up finance workplace "+randomUUID(),timezone:"UTC",currency:"ILS",
-  locale:"en",policy:{},idempotencyKey:randomUUID(),
- })).entityId);
- await run("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()});
- const billingAccountId=String((await run("ccp_billing_accounts_create",{
-  displayName:"Synthetic make-up counterparty "+randomUUID(),accountKind:"organization",...key(),
- })).id);
- const agreement=await run("ccp_compensation_agreements_create",{
-  workplaceId,billingAccountId,agreementRole:"coach_earning",model:"hourly",
-  rateCents:12000,currency:"ILS",effectiveFrom:"2051-04-01",effectiveTo:"2051-04-30",...key(),
- });
- const sourceDay="2051-04-08",makeUpDay="2051-04-09",absentDay="2051-04-10";
- const session=async(date:string,title:string)=>String((await run("ccp_sessions_create",{
-  workplaceId,studentId,title,startsAt:date+"T14:00:00Z",durationMinutes:90,idempotencyKey:randomUUID(),
- })).entityId);
- const complete=async(sessionId:string,status:"present"|"absent")=>{
-  const details=await run("ccp_sessions_details",{sessionId});
-  const preview=await run("ccp_attendance_preview",{sessionId});
-  expect(preview.attendance).toHaveLength(1);
-  expect(preview.attendance[0].student_id).toBe(studentId);
-  await run("ccp_sessions_complete",{
-   sessionId,expectedUpdatedAt:details.updated_at,...key(),
-   attendance:[{studentId,status,note:"",expectedUpdatedAt:preview.attendance[0].updated_at}],
-  });
-  expect((await run("ccp_sessions_details",{sessionId})).status).toBe("completed");
+ const zero=async(sessionId:string)=>{
+  const preview=await f.occurrence(sessionId);
+  expect(preview).toMatchObject({versionId:terms.version.id,billable:false,amountMinor:0});
+  const approval={...f.source(sessionId),expectedHash:preview.previewHash,...reviewedKey()};
+  const posted=await f.web("occurrence.post",approval,201,"/api/finance-ledger/obligations");
+  expect(posted.obligation).toBeNull();
+  expect(await f.run("ccp_finance_obligation_approve",approval)).toEqual({...posted,replayed:true});
  };
- const approve=(sessionId:string,date:string)=>({
-  agreementId:agreement.id,expectedRevision:agreement.revision,expectedAmountCents:18000,
-  sessionId,studentId:null,periodStart:date,periodEnd:date,...key(),
- });
- const webApprove=(data:Record<string,unknown>)=>page.request.post("/api/finance-ledger/obligations",{headers:{origin},data});
- const readback=async(expectedCount:number,expectedCents:number)=>{
-  const scope={workplaceId,billingAccountId,from:sourceDay,to:absentDay,currency:"ILS"};
-  const web=await page.request.get("/api/finance-ledger/earnings-summary?"+new URLSearchParams(scope));
-  expect(web.status(),await web.text()).toBe(200);
-  const summary=await run("ccp_finance_earning_summary",scope);
-  expect(summary).toEqual(await web.json());
-  expect(summary).toMatchObject({obligationCount:expectedCount,grossPostedCents:expectedCents,
-   outstandingCents:expectedCents,netAllocatedReceivedCents:0});
-  const ledger=await run("ccp_finance_ledger_list",{});
-  expect(ledger.obligations).toHaveLength(expectedCount);
-  expect(ledger.receivedPayments).toEqual([]);
-  expect(ledger.allocations).toEqual([]);
-  return ledger;
- };
-
- const sourceId=await session(sourceDay,"Teacher-canceled original lesson");
- await run("ccp_session_attendance_set",{
-  sessionId:sourceId,studentId,status:"teacher_cancelled",noticeAt:null,
-  expectedUpdatedAt:null,notifyFamily:false,note:"Synthetic teacher absence",...key(),
- });
- const credits=await run("ccp_canonical_makeup_credits_list",{});
- expect(credits.credits).toEqual([expect.objectContaining({sourceSessionId:sourceId,studentId,status:"teacher_cancelled"})]);
- const originalDenial=await webApprove(approve(sourceId,sourceDay));
- expect(originalDenial.status(),await originalDenial.text()).toBe(403);
- expect((await originalDenial.json()).code).toBe("COMPLETED_SESSION_NOT_OWNED");
- await readback(0,0);
-
- const makeup=await run("ccp_private_sessions_create",{
-  studentId,workplaceId,date:makeUpDay,time:"10:00",durationMinutes:90,isHomeVisit:false,
-  makeupForSessionId:sourceId,...key(),
- });
- expect(makeup).toMatchObject({makeup_for_session_id:sourceId});
- const makeupId=String(makeup.id);
- const scheduled=await call("ccp_finance_obligation_approve",approve(makeupId,makeUpDay));
- expect(scheduled.error?.code).toBe("COMPLETED_SESSION_NOT_OWNED");
- const absent=await session(absentDay,"Actually marked no-show");
- await complete(absent,"absent");
- const noShow=await call("ccp_finance_obligation_approve",approve(absent,absentDay));
- expect(noShow.error?.code).toBe("UNCONFIRMED_OR_NO_SHOW_ATTENDANCE");
- await readback(0,0);
-
- await complete(makeupId,"present");
- await readback(0,0); // Even documented teaching needs explicit financial approval.
- const input=approve(makeupId,makeUpDay);
- const posting=await run("ccp_finance_obligation_approve",input);
- expect(posting).toMatchObject({replayed:false,obligation:{
-  kind:"coach_earning",session_id:makeupId,billing_account_id:billingAccountId,amount_cents:18000,
- }});
- const replay=await webApprove(input);
- expect(replay.status(),await replay.text()).toBe(201);
- expect(await replay.json()).toEqual({...posting,replayed:true});
- const final=await readback(1,18000);
- expect(final.obligations[0]).toMatchObject({id:posting.obligation.id,session_id:makeupId});
+ await zero(sourceSessionId);await check(0,0);
+ const create={sourceSessionId,studentId,expectedSourceRevision:credit.sourceRevision,expectedAttendanceRevision:credit.attendanceRevision,
+  startsAt:makeupDay+"T10:00:00Z",location:null,durationResolution:"specified",durationMinutes:90,...reviewedKey()};
+ const makeup=await f.web("makeup.create",create);
+ expect(await f.run("ccp_coaching_create_makeup",create)).toEqual({...makeup,replayed:true});
+ expect(makeup.session).toMatchObject({makeup_for_session_id:sourceSessionId,makeup_for_student_id:studentId});
+ const makeupId=makeup.session.id;
+ expect((await call("ccp_coaching_preview_occurrence",f.source(makeupId))).error?.code).toBe("23514");
+ expect((await f.run("ccp_canonical_makeup_credits_list",{})).credits).toEqual([]);
+ expect((await call("ccp_coaching_create_makeup",{...create,...reviewedKey()})).error?.code).toBe("23514");
+ const absent=await lesson(absentDay,"No-show, no instructor work");
+ await f.run("ccp_sessions_complete",{sessionId:absent.id,expectedUpdatedAt:absent.updated_at,
+  observations:{instructorOutcome:"not_performed",instructorOutcomeNote:"No teaching or availability"},attendance:[{studentId,status:"absent",note:"Synthetic no-show",expectedUpdatedAt:null}],...reviewedKey()});
+ await zero(absent.id);await check(0,0);
+ await f.run("ccp_sessions_complete",{sessionId:makeupId,expectedUpdatedAt:makeup.session.updated_at,
+  observations:reviewedPlannedTeaching(makeup.session),attendance:[{studentId,status:"present",note:"Synthetic observed teaching",expectedUpdatedAt:null}],...reviewedKey()});
+ await check(0,0);
+ const preview=await f.occurrence(makeupId);
+ expect(preview).toMatchObject({amountMinor:18000,actualMinutes:90,billable:true,instructorOutcome:"worked"});
+ const approval={...f.source(makeupId),expectedHash:preview.previewHash,...reviewedKey()};
+ const posted=await f.run("ccp_finance_obligation_approve",approval);
+ expect(posted.obligation).toMatchObject({session_id:makeupId,kind:"coach_earning",billing_account_id:billingAccountId,amount_cents:18000});
+ expect(await f.web("occurrence.post",approval,201,"/api/finance-ledger/obligations")).toEqual({...posted,replayed:true});
+ expect((await call("ccp_finance_obligation_approve",{...approval,...reviewedKey()})).error?.code).toBe("23514");
+ expect((await check(1,18000)).obligations[0].id).toBe(posted.obligation.id);
+ // A learner's absence alone cannot rule out instructor earnings.
+ const worked=await f.lesson({workplaceId,studentId,startsAt:absentDay+"T17:00:00Z",durationMinutes:90},[studentId],false);
+ const details=await f.run("ccp_sessions_details",{sessionId:worked});
+ await f.run("ccp_sessions_complete",{sessionId:worked,expectedUpdatedAt:details.updated_at,observations:reviewedPlannedTeaching(details),
+  attendance:[{studentId,status:"absent",note:"Instructor explicitly worked",expectedUpdatedAt:null}],...reviewedKey()});
+ expect(await f.occurrence(worked)).toMatchObject({amountMinor:18000,billable:true,instructorOutcome:"worked"});
+ await check(1,18000);
 });

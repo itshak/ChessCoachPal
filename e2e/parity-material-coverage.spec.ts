@@ -1,3 +1,4 @@
+import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test,type Page} from "@playwright/test";
 import {delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
@@ -25,19 +26,17 @@ async function fixture(call:Tool,hour:number){
    expect(m.error).toBeUndefined();
    const studentId=m.data.entityId as string;
    studentIds.push(studentId);
-   const enrolled=await call("ccp_groups_enroll",{
-     groupId:group.data.entityId,studentId,idempotencyKey:randomUUID(),
-   });
+   const enrolled=await call("ccp_groups_enroll",await reviewedJoin(call,workplaceId,group.data.entityId,studentId));
    expect(enrolled.error).toBeUndefined();
  }
  const made=await call("ccp_sessions_create",{
-   workplaceId,groupId:group.data.entityId,
+   workplaceId,groupId:group.data.entityId,studentId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,
    title:"Endgame coverage "+suffix,startsAt:"2041-03-01T"+String(hour).padStart(2,"0")+":00:00+02:00",
    durationMinutes:60,lessonNote:"Two pupils, one instructor session",
    idempotencyKey:randomUUID(),
  });
  expect(made.error).toBeUndefined();
- const sessionId=made.data.entityId as string;
+ const sessionId=made.data.session.id as string;
  const material=await call("ccp_learning_materials_create",{
    kind:"study_chapter",title:"King and pawn "+suffix,
    description:"",sourceUrl:"https://lichess.org/study/AbCd1234",

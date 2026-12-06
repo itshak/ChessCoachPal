@@ -1,10 +1,11 @@
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 const origin="http://localhost:3000";
 
-test("PARITY:PARITY-student-billing-assignment one explicit payer with effective dates, replay and website/MCP parity",async({page,request})=>{
- const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-student-billing-assignment one explicit payer with effective dates, replay and website/MCP parity",async({page,request,browser,baseURL,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const student=await call("ccp_students_create",{name:"Payer learner "+randomUUID(),idempotencyKey:randomUUID()});
  expect(student.error).toBeUndefined();
  const studentId=student.data.entityId as string;
@@ -80,10 +81,13 @@ test("PARITY:PARITY-student-billing-assignment one explicit payer with effective
   headers:{origin},data:input,
  });
  expect(wrong.status()).toBe(400);
- const readOnly=await delegatedTool(page,request,"coach:read");
- const tools=await readOnly.listTools();
- expect(tools.some((x:{name:string})=>x.name==="ccp_student_billing_assignments_list")).toBe(true);
- expect(tools.some((x:{name:string})=>x.name==="ccp_student_billing_assignments_create")).toBe(false);
+ const reader=await browser.newContext({baseURL});
+ try{
+  const readOnly=await delegatedTool(await reader.newPage(),request,"coach:read",isolatedTeacher);
+  const tools=await readOnly.listTools();
+  expect(tools.some((x:{name:string})=>x.name==="ccp_student_billing_assignments_list")).toBe(true);
+  expect(tools.some((x:{name:string})=>x.name==="ccp_student_billing_assignments_create")).toBe(false);
+ }finally{await reader.close();}
  await page.goto(`/students/${studentId}#student-relationships`);
  await expect(page.getByTestId("payer-workplace")).toHaveValue(workplaceId);
 });

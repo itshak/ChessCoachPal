@@ -10,6 +10,8 @@ on:
       - 'lib/adaptive-home-calendar-presentation.test.ts'
       - 'e2e/parity-daily-coaching.spec.ts'
       - '.github/workflows/adaptive-home-calendar-review.yml'
+      - 'scripts/*runtime-test-schema.sh'
+      - 'openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/**'
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,8 @@ concurrency:
 jobs:
   synthetic-browser:
     runs-on: ubuntu-latest
+    env:
+      CCP_RUNTIME_SCHEMA: baseline
     timeout-minutes: 30
 
     steps:
@@ -41,19 +45,14 @@ jobs:
 
       - name: Start local Supabase (migrations + seed)
         run: |
-          # Dedicated disposable review runner: avoid normal local Mailpit ports.
-          sed -i -e 's/^port = 54324$/port = 55424/' -e 's/^smtp_port = 54325$/smtp_port = 55425/' supabase/config.toml
-          supabase start
-          supabase db reset --yes
+          # Dedicated disposable review runner: avoid every normal local
+          # Supabase port (including the runner's preinstalled PostgreSQL).
+          sed -i -E 's/^(port|shadow_port|smtp_port) = 5432([0-9])$/\1 = 5542\2/; s/^inspector_port = 8083$/inspector_port = 8183/' supabase/config.toml
+          bash scripts/start-runtime-test-schema.sh
 
       - name: Check declared row types against the materialized schema
         run: |
-          {
-            printf 'BEGIN READ ONLY;\n'
-            cat scripts/schema-freeze-metadata.sql
-            printf 'ROLLBACK;\n'
-          } | docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/ccp-schema-types.json"
-          node scripts/check-db-row-contracts.mjs "$RUNNER_TEMP/ccp-schema-types.json"
+          bash scripts/check-runtime-test-schema.sh
 
       - name: Export Supabase keys to environment
         run: |
@@ -62,7 +61,7 @@ jobs:
           echo "::add-mask::$token_key"
           echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
           {
-            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
+            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:55421}"
             echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
             echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
             echo "TOKEN_ENCRYPTION_KEY=$token_key"
@@ -75,6 +74,7 @@ jobs:
             echo "EMAIL_PROVIDER=smtp"
             echo "SMTP_HOST=127.0.0.1"
             echo "SMTP_PORT=55425"
+            echo "CCP_MAIL_TEST_ORIGIN=http://127.0.0.1:55424"
             echo "EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test"
           } >> "$GITHUB_ENV"
 

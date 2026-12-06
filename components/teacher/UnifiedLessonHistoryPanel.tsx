@@ -12,12 +12,12 @@ type Workplace={id:string;name:string};
 type Row={id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
  status:string;studentIds:string[];workplaceId:string|null;booked:boolean;delivered:boolean};
 type Response={entries:Row[];total:number;nextOffset:number|null;summary:{
- bookedInstructorMinutes:number;evidencedInstructorMinutes:number;
+ bookedInstructorMinutes:number;evidencedInstructorMinutes:number;evidencedMinutesWithoutStart:number;
  canonicalSessionCount:number;participantAttendanceDecisions:number};
  warnings:string[];filter:{timezone:string;from:string;to:string;workplaceId:string|null}};
 type HistoryQuery={from:string;to:string;workplaceId:string;offset:number};
 const classes="min-w-0 w-full max-w-full rounded-lg border border-border bg-surface px-3 py-2 min-h-11 text-base text-foreground";
-const warning="Booked minutes do not prove material was taught. Evidenced minutes require completed sessions or recorded attendance.";
+const warning="Booked minutes do not prove instruction. Evidenced interval minutes require reviewed instructor work, actual start and duration; recorded durations without start are reported separately.";
 
 export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,initialDate,includeUpcoming=false}:{
  fixedStudentId?:string;initialWorkplaceId?:string|null;initialDate:string;includeUpcoming?:boolean;
@@ -131,6 +131,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     <dl className="ccp-metrics">
      <div><dt>{t("bookedMinutes")}</dt><dd>{result.summary.bookedInstructorMinutes}</dd></div>
      <div><dt>{t("teachingMinutes")}</dt><dd>{result.summary.evidencedInstructorMinutes}</dd></div>
+     <div><dt>{t("minutesWithoutStart")}</dt><dd>{result.summary.evidencedMinutesWithoutStart}</dd></div>
      <div><dt>{t("attendanceDecisions")}</dt><dd>{result.summary.participantAttendanceDecisions}</dd></div>
     </dl>
     <p className="text-sm text-muted">{t("loadedFilter")}</p>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {addDays} from "@/lib/schedule";
+import {calendarCopy,calendarDetailHash} from "@/components/teacher/schedule/calendar-view";
 import {homeCopy,type AgendaRow} from "./home-agenda";
 import type {HomeAgendaModel} from "./home-agenda-data";
 
@@ -20,13 +21,14 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
  const selectedCurrent="true" as const;
  const row=(session:AgendaRow,withDate=false)=><li key={session.id} data-session-id={session.id} data-next-lesson={session.id===model.next?.id}
   className="border-b border-border min-w-0">
-  <Link id={"agenda-record-"+session.id} href={agendaHref(model.start,session.id)} aria-current={selectedId===session.id?selectedCurrent:undefined} aria-label={t("dailyPrepareOpen",{title:session.title})} className="ccp-agenda-link" prefetch={false}>
+  <Link id={"agenda-record-"+session.id} href={session.projection?"/schedule?week="+session.projection.on+calendarDetailHash(session.id):agendaHref(model.start,session.id)} aria-current={selectedId===session.id?selectedCurrent:undefined} aria-label={session.projection?calendarCopy(locale).projected+": "+session.title:t("dailyPrepareOpen",{title:session.title})} className="ccp-agenda-link" prefetch={false}>
   <time dateTime={session.starts_at} className="font-medium tabular-nums shrink-0">
    <bdi>{(withDate?instantFormat:timeFormat).format(new Date(session.starts_at))}</bdi>
   </time>
   <div className="flex-1 min-w-0">
    {session.id===model.next?.id&&<p className="text-primary font-medium">{w.next}</p>}
    <p className="font-semibold [overflow-wrap:anywhere]"><bdi dir="auto">{session.title}</bdi></p>
+   {session.projection&&<p className="text-muted">{calendarCopy(locale).projected}</p>}
    <p className="text-muted"><bdi dir="auto">{model.workplaceNames[session.workplace_id]??w.venueUnavailable}</bdi>{" · "}{t("minutes",{count:session.duration_minutes})}</p>
    {session.sessionTimeZone&&session.sessionTimeZone!==model.timeZone&&<p className="text-muted">
     {w.localTime}{": "}<bdi>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:session.sessionTimeZone}).format(new Date(session.starts_at))}{" · "}{session.sessionTimeZone}</bdi>

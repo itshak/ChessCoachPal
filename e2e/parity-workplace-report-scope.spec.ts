@@ -1,3 +1,5 @@
+import {createNativeLesson,reviewedPlannedTeaching} from "./helpers/native-lesson";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -32,13 +34,18 @@ test("PARITY: workplace report and lesson history inherit the selected classroom
   for(const workplaceId of [schoolId,personalId]){
    expect((await call("ccp_workplaces_enroll",{studentId,workplaceId,idempotencyKey:randomUUID()})).error).toBeUndefined();
   }
-  const schoolSession=randomUUID(),privateSession=randomUUID();
   const day="2063-01-10";
-  const seed=await admin.from("teaching_sessions").insert([
-   {id:schoolSession,workplace_id:schoolId,starts_at:"2063-01-09T22:30:00Z",local_timezone:"Asia/Jerusalem",duration_minutes:45},
-   {id:privateSession,workplace_id:personalId,starts_at:"2063-01-10T01:00:00Z",local_timezone:null,duration_minutes:60},
-  ].map(row=>({...row,teacher_id:teacherId,student_id:studentId,title:"Synthetic scoped lesson"})));
-  expect(seed.error).toBeNull();
+  const schoolLesson=await createNativeLesson(call,{workplaceId:schoolId,studentId,startsAt:"2063-01-09T22:30:00Z",durationMinutes:45,title:"Synthetic scoped lesson"});
+  const privateLesson=await createNativeLesson(call,{workplaceId:personalId,studentId,startsAt:"2063-01-10T01:00:00Z",durationMinutes:60,title:"Synthetic scoped lesson"});
+  const schoolSession=schoolLesson.id,privateSession=privateLesson.id;
+  for(const lesson of [schoolLesson,privateLesson]){
+   const complete=await call("ccp_sessions_complete",{sessionId:lesson.id,expectedUpdatedAt:lesson.updated_at,
+    observations:reviewedPlannedTeaching(lesson),attendance:[{studentId,status:"present",note:"Synthetic actual work",expectedUpdatedAt:null}],
+    confirmed:true,idempotencyKey:randomUUID()});
+   expect(complete.error).toBeUndefined();
+  }
+  // Retain the saved original timezone after a current workplace edit.
+  expect((await admin.from("workplaces").update({timezone:"UTC"}).eq("teacher_id",teacherId).eq("id",schoolId)).error).toBeNull();
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:schoolId,expectedSelectedWorkplaceId:null,confirmed:true})).error)
    .toBeUndefined();
   await page.goto("/reports");
@@ -101,6 +108,6 @@ test("PARITY: workplace report and lesson history inherit the selected classroom
   await page.goto("/reports");
   await expect(picker).toHaveValue("all");
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacherId,email,password);
  }
 });

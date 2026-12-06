@@ -1,8 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { signInAsTeacher } from "./helpers/auth";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 
-test("fresh website workflow: two workplaces, canonical student, group/private lessons, notes and reload", async ({ page }) => {
-  await signInAsTeacher(page);
+isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, group/private lessons, notes and reload", async ({ page,isolatedTeacher }) => {
+  await page.goto("/login");
+  await page.locator('form input[type="email"]').fill(isolatedTeacher.email);
+  await page.locator('form input[type="password"]').fill(isolatedTeacher.password);
+  await page.locator('form button[type="submit"]').click();
+  await page.waitForURL("**/dashboard");
   await page.goto("/coaching#coaching-admin");
   await expect(page.getByRole("heading", { name: "Chess coaching" })).toBeVisible();
   const workspace = page.getByRole("heading", { name: "Chess coaching", exact: true }).locator("../..");
@@ -18,6 +23,7 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
 
   await page.getByTestId("admin-create-workplace").click();
   await page.getByRole("dialog",{name:"Create workplace"}).getByLabel("New workplace name").fill(workplaceA);
+  await page.getByRole("dialog",{name:"Create workplace"}).getByLabel("IANA timezone").fill("UTC");
   await page.getByRole("dialog",{name:"Create workplace"}).getByRole("button",{name:"Create workplace"}).click();
   await expect(workspace.getByRole("status")).toContainText("Workplace created.");
   await page.getByTestId("admin-create-workplace").click();
@@ -54,9 +60,11 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await expect(workspace.getByRole("status")).toContainText("Class group created.");
   await page.getByLabel("Group to enroll").selectOption({ label: group });
   await page.getByLabel("Student to enroll").selectOption({ label: student });
+  await page.getByLabel("First day (inclusive)").fill(new Date().toISOString().slice(0,10));
   await page.getByRole("button", { name: "Enroll student", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
   await expect(workspace.getByRole("status")).toContainText("Student enrolled.");
-  await expect(page.getByText("Current group register").locator("..")).toContainText(student);
+  await expect(page.getByRole("heading",{name:"Membership history"}).locator("..")).toContainText(student);
 
   await page.goto("/coaching#admin-schedule");
   await page.getByLabel("Session group").selectOption({ label: group });
@@ -80,6 +88,8 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await completion.getByRole("button",{name:"Refresh lessons"}).click();
   await completion.getByLabel("Lesson to complete").selectOption(completedSessionId);
   await completion.getByLabel("Attendance for "+student).selectOption("absent");
+  await completion.getByLabel("Instructor service",{exact:true}).selectOption("worked");
+  await completion.getByLabel("Instructor service evidence").fill("Instructor independently confirmed that work was performed.");
   await completion.getByRole("checkbox",{name:/I confirm these attendance statuses/}).check();
   await completion.getByRole("button",{name:"Complete lesson"}).click();
   await expect(completion.getByRole("status")).toContainText("committed atomically");
@@ -92,11 +102,19 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await page.getByLabel("Local date and time (selected workplace timezone)").fill("2047-10-14T15:00");
   await page.getByRole("button", { name: "Create lesson" }).click();
   await expect(workspace.getByRole("status")).toContainText("Lesson session created");
-  await expect(page.getByText(/Instructor time in this workplace/)).toContainText("120 minutes");
+  await expect(page.getByText(/Booked duration in this workplace/)).toContainText("120 minutes");
   await page.goto("/coaching#admin-sessions");
-  await page.getByLabel("Session status").selectOption("cancelled");
-  await page.getByRole("button", { name: "Save session changes" }).click();
-  await expect(page.getByText(/Instructor time in this workplace/)).toContainText("60 minutes");
+  const privateId=await page.getByRole("combobox",{name:"Lesson",exact:true}).inputValue();
+  expect(privateId).not.toBe(completedSessionId);
+  await page.goto("/schedule?session="+privateId);
+  await page.locator('[data-calendar-session="'+privateId+'"] > button').first().click();
+  await page.getByRole("button",{name:"Reschedule",exact:true}).click();
+  await page.getByRole("button",{name:"Cancel teaching session",exact:true}).click();
+  await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
+  await expect(page.locator('[data-calendar-session="'+privateId+'"]')).toContainText("Cancelled");
+  await page.goto("/coaching#admin-sessions");
+  await page.getByTestId("coaching-workplace-select").selectOption({label:workplaceA});
+  await expect(page.getByText(/Booked duration in this workplace/)).toContainText("60 minutes");
 
   await page.goto("/coaching#admin-students");
   // The same student identity may enroll elsewhere; no duplicate student is created.
@@ -123,8 +141,8 @@ test("fresh website workflow: two workplaces, canonical student, group/private l
   await expect(page.getByLabel("Shared session note")).toHaveValue("Improved opposition and calculation");
   await expect(page.getByRole("combobox", { name: "Attendance", exact: true })).toHaveValue("absent");
   await expect(page.getByLabel("Student note")).toHaveValue("Absent with notice");
-  await expect(page.getByLabel("Session status")).toHaveValue("completed");
-  await expect(page.getByText(/Instructor time in this workplace/)).toContainText("60 minutes");
+  await expect(lesson.locator("option:checked")).toContainText("(completed)");
+  await expect(page.getByText(/Booked duration in this workplace/)).toContainText("60 minutes");
 });
 
 

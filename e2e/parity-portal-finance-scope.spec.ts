@@ -1,15 +1,44 @@
-import {randomUUID} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
+import {financeClient,packageInput} from "./helpers/native-finance";
+import {reviewedKey} from "./helpers/native-invoice";
+import {reviewedPlannedTeaching} from "./helpers/native-lesson";
+import type {SupabaseClient} from "@supabase/supabase-js";
 
 const origin=new URL(process.env.PLAYWRIGHT_BASE_URL??"http://localhost:3000").origin;
 const future=(days:number)=>new Date(Date.now()+days*86400000).toISOString();
+/** Only a disposable provider fixture may attest simulated delivery.
+ * Approval and issuance still use real native transaction contracts. */
+async function issueFixture(admin:SupabaseClient,f:ReturnType<typeof financeClient>,teacherId:string,invoiceId:string){
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const preview=await f.run("ccp_coaching_preview_invoice",{invoiceId});
+ const approved=await f.run("ccp_coaching_issue_invoice",{invoiceId,expectedHash:preview.previewHash,...reviewedKey()});
+ const claim=approved.deliveryClaimId,attempt=randomUUID();
+ const payload={p_teacher:teacherId,p_claim:claim,p_attempt:attempt};
+ const data=Buffer.from("%PDF-1.7 synthetic isolated portal invoice");
+ const digest=createHash("sha256").update(data).digest("hex");
+ expect((await admin.rpc("ccp_coaching_claim_invoice_delivery",payload)).error).toBeNull();
+ expect((await admin.rpc("ccp_coaching_stage_invoice_pdf",{...payload,p_pdf_base64:data.toString("base64"),p_pdf_sha256:digest})).error).toBeNull();
+ expect((await admin.rpc("ccp_coaching_resolve_invoice_delivery",{...payload,p_outcome:"delivered",p_transport_reference:"synthetic-"+randomUUID(),p_pdf_sha256:digest})).error).toBeNull();
+ return f.run("ccp_billing_invoice_detail",{invoiceId,includePrivate:true,confirmed:true});
+}
+async function document(f:ReturnType<typeof financeClient>,billingAccountId:string,date:string,obligationIds:string[]){
+ const made=await f.run("ccp_coaching_create_invoice_document",{billingAccountId,currency:"USD",periodStart:date,periodEnd:date,obligationIds,notes:"Private synthetic history item",...reviewedKey()});
+ return made.invoice.id as string;
+}
+
 
 test("PARITY: scoped guest sees only complete invoices for the exact authorized payer, learner and venue",async({page,request,playwright,browser,isolatedTeacher})=>{
+ test.setTimeout(150_000);
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
- const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+ const f=financeClient(page,call);
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
  const owner=await admin.from("teachers").select("id").eq("email",isolatedTeacher.email).single();
@@ -31,14 +60,15 @@ test("PARITY: scoped guest sees only complete invoices for the exact authorized 
  const school=await venue("School"),privateVenue=await venue("Private");
  const marker=(n:number)=>`2041-02-${String(n).padStart(2,"0")}`;
  const lesson=async(workplaceId:string,day:number,hour="10",learnerId=studentId)=>{
-  const created=await call("ccp_sessions_create",{workplaceId,studentId:learnerId,title:"Synthetic chess "+id(),
+  const created=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,studentId:learnerId,title:"Synthetic chess "+id(),
    startsAt:marker(day)+"T"+hour+":00:00Z",durationMinutes:45,idempotencyKey:id()});
   expect(created.error).toBeUndefined();
-  return created.data.entityId as string;
+  return created.data.session.id as string;
  };
  const schoolSession=await lesson(school,1),mixedSchool=await lesson(school,2);
  const mixedPrivate=await lesson(privateVenue,2,"12");
- const alternateDebtorSession=await lesson(school,4),draftSession=await lesson(school,5);
+ const unattributed=await lesson(school,3),alternateDebtorSession=await lesson(school,4),draftSession=await lesson(school,5);
  const zeroSettledSession=await lesson(school,7),trustedLinkSession=await lesson(school,8);
  const contact=await call("ccp_contacts_create",{displayName:"Synthetic school recipient",
   idempotencyKey:id(),confirmed:true});
@@ -46,8 +76,12 @@ test("PARITY: scoped guest sees only complete invoices for the exact authorized 
  const contactId=contact.data.id as string;
  expect((await call("ccp_student_contacts_link",{studentId,contactId,relationshipLabel:"School liaison",
   idempotencyKey:id(),confirmed:true})).error).toBeUndefined();
+ const recipients:string[]=[];
  const account=async(displayName:string)=>{
-  const result=await call("ccp_billing_accounts_create",{displayName,accountKind:"organization",
+  const recipient=await f.run("ccp_contacts_create",{displayName:displayName+" recipient",email:id()+"@example.invalid",...reviewedKey()});
+  recipients.push(recipient.id);
+  await f.run("ccp_student_contacts_link",{studentId,contactId:recipient.id,relationshipLabel:"Approved invoice recipient",mayReceiveMessages:true,...reviewedKey()});
+  const result=await call("ccp_billing_accounts_create",{displayName,accountKind:"organization",contactId:recipient.id,
    idempotencyKey:id(),confirmed:true});
   expect(result.error).toBeUndefined();
   return result.data.id as string;
@@ -72,37 +106,55 @@ test("PARITY: scoped guest sees only complete invoices for the exact authorized 
   effectiveFrom:marker(6),idempotencyKey:id(),confirmed:true,
  })).error).toBeUndefined();
  const otherPupilSession=await lesson(school,6,"10",otherStudentId);
- const invoiceIds:string[]=[];
- const seedInvoice=async(day:number,billingAccountId:string,sessions:(string|null)[],status:"draft"|"sent"|"paid"="sent",learnerId=studentId,amount=1250,approvedLink:string|null=null)=>{
-  // Build finished synthetic rows without initiating send, payment or checkout.
+ for(const recipient of recipients)await f.run("ccp_student_contacts_link",{studentId:otherStudentId,contactId:recipient,relationshipLabel:"Approved invoice recipient",mayReceiveMessages:true,...reviewedKey()});
+ const providerAccount="acct_synthetic_portal",checkoutSession="cs_test_"+id().replaceAll("-","");
+ let checkoutClaimed=false;
+ // Each financial source is a genuine posted obligation with immutable
+ // terms; deliberately out-of-scope documents remain valid owner documents.
+ const charge=async(sessionId:string,workplaceId:string,learnerId:string,billingAccountId:string,date:string,amount:number,coach=false)=>{
+  await f.save(f.coachTerms(workplaceId,billingAccountId,date,[f.component("per_session",amount)],{
+   to:date,sessionId,studentId:coach?null:learnerId,
+   ...(coach?{}:{role:"participant_charge",model:"per_lesson",payerMode:"exact",billingAccountId}),
+  }));
+  const session=await f.run("ccp_sessions_details",{sessionId});
+  await f.run("ccp_sessions_complete",{sessionId,expectedUpdatedAt:session.updated_at,
+   observations:reviewedPlannedTeaching(session),attendance:[{studentId:learnerId,status:"present",note:"Synthetic teaching",expectedUpdatedAt:null}],...reviewedKey()});
+  const quote=await f.occurrence(sessionId,coach?null:learnerId);
+  expect(quote).toMatchObject({amountMinor:amount,accountId:billingAccountId});
+  const approved=await f.run("ccp_finance_obligation_approve",{...f.source(sessionId,coach?null:learnerId),expectedHash:quote.previewHash,...reviewedKey()});
+  return approved.obligation.id as string;
+ };
+ const seedInvoice=async(day:number,billingAccountId:string,sessions:{id:string;venue:string;learner?:string;coach?:boolean}[],status:"draft"|"sent"|"paid"="sent",amount=1250,approvedLink:string|null=null)=>{
   const date=marker(day);
-  const base=await admin.from("invoices").insert({teacher_id:teacherId,billing_account_id:billingAccountId,
-   period_start:date,period_end:date,status:"draft",subtotal_cents:amount,currency:"USD"}).select("id").single();
-  expect(base.error).toBeNull();
-  const invoiceId=base.data!.id as string;invoiceIds.push(invoiceId);
-  for(const [position,sessionId] of sessions.entries()){
-   const line=await admin.from("invoice_items").insert({invoice_id:invoiceId,session_id:sessionId,
-    student_id:sessionId?learnerId:null,description:"Synthetic history item",kind:"lesson",quantity:1,
-    unit_cents:amount,amount_cents:amount,sort_order:position});
-   expect(line.error).toBeNull();
+  const sources=[];
+  for(const session of sessions)sources.push(await charge(session.id,session.venue,session.learner??studentId,billingAccountId,date,amount,session.coach));
+  const invoiceId=await document(f,billingAccountId,date,sources);
+  if(status==="draft")return invoiceId;
+  if(status==="paid"){
+   const receipt=await f.run("ccp_finance_payment_record",{billingAccountId,currency:"USD",amountMinor:amount*sources.length,receivedAt:new Date().toISOString(),method:"cash",methodLabel:null,reference:null,note:"Synthetic verified receipt",...reviewedKey()});
+   for(const obligationId of sources)await f.run("ccp_finance_allocation_record",{paymentId:receipt.payment.id,obligationId,amountMinor:amount,...reviewedKey()});
   }
-  if(status!=="draft")expect((await admin.from("invoices").update({
-   status:"sent",sent_at:new Date().toISOString(),stripe_checkout_url:approvedLink,
-  }).eq("teacher_id",teacherId).eq("id",invoiceId)).error).toBeNull();
-  if(status==="paid")expect((await admin.from("invoices").update({status:"paid"})
-   .eq("teacher_id",teacherId).eq("id",invoiceId)).error).toBeNull();
+  const issued=await issueFixture(admin,f,teacherId,invoiceId);
+  expect(issued.status).toBe("sent");
+  if(approvedLink){
+   const claim=await admin.rpc("ccp_coaching_claim_verified_checkout",{p_teacher:teacherId,p_invoice:invoiceId,p_expected_revision:issued.revision,p_expected_amount:amount,p_provider_account:providerAccount,p_checkout_session:checkoutSession,p_checkout_url:approvedLink,p_previous_checkout:null});
+   expect(claim.error).toBeNull();
+   checkoutClaimed=true;expect(claim.data.checkout.state).toBe("open");
+  }
+  return invoiceId;
  };
  const guest=await playwright.request.newContext({baseURL:origin});
  try{
-  await seedInvoice(1,debtor,[schoolSession]);
-  await seedInvoice(2,debtor,[mixedSchool,mixedPrivate]);
-  await seedInvoice(3,debtor,[null]);
-  await seedInvoice(4,another,[alternateDebtorSession]);
-  await seedInvoice(5,debtor,[draftSession],"draft");
-  await seedInvoice(6,debtor,[otherPupilSession],"sent",otherStudentId);
-  await seedInvoice(7,debtor,[zeroSettledSession],"paid",studentId,0);
+  const atSchool=(id:string)=>({id,venue:school});
+  await seedInvoice(1,debtor,[atSchool(schoolSession)]);
+  await seedInvoice(2,debtor,[atSchool(mixedSchool),{id:mixedPrivate,venue:privateVenue}]);
+  await seedInvoice(3,debtor,[{...atSchool(unattributed),coach:true}]);
+  await seedInvoice(4,another,[atSchool(alternateDebtorSession)]);
+  await seedInvoice(5,debtor,[atSchool(draftSession)],"draft");
+  await seedInvoice(6,debtor,[{...atSchool(otherPupilSession),learner:otherStudentId}]);
+  await seedInvoice(7,debtor,[atSchool(zeroSettledSession)],"paid");
   const storedLink="https://checkout.stripe.com/c/pay/cs_test_disposable_fixture";
-  await seedInvoice(8,debtor,[trustedLinkSession],"sent",studentId,600,storedLink);
+  await seedInvoice(8,debtor,[atSchool(trustedLinkSession)],"sent",600,storedLink);
   const grants=await call("ccp_portal_grants_list",{studentId});
   expect(grants.error).toBeUndefined();
   expect(grants.data).toEqual([]);
@@ -174,20 +226,19 @@ test("PARITY: scoped guest sees only complete invoices for the exact authorized 
   await read(expired,false);
  }finally{
   await guest.dispose();
-  if(invoiceIds.length){
-   // Use the normal sent-to-void transition before removing these exact
-   // never-delivered fixtures. Nothing has payments or provider activity.
-   expect((await admin.from("invoices").update({status:"void"})
-    .eq("teacher_id",teacherId).in("id",invoiceIds).in("status",["sent","paid"])).error).toBeNull();
-   expect((await admin.from("invoices").delete().eq("teacher_id",teacherId).in("id",invoiceIds)).error).toBeNull();
-  }
+  // Resolve this exact synthetic unpaid provider attempt before canonical
+  // account erasure. No real provider credentials or network calls.
+  if(checkoutClaimed)expect((await admin.rpc("ccp_coaching_expire_verified_checkout",{p_teacher:teacherId,p_provider_account:providerAccount,p_checkout_session:checkoutSession})).error).toBeNull();
  }
 });
 
 test("PARITY: three guest contacts see only their own calendars, RSVP and prepaid purchase",async({page,request,playwright,isolatedTeacher})=>{
- test.setTimeout(60_000);
+ test.setTimeout(150_000);
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
- const admin=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+ const f=financeClient(page,call);
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
  const owner=await admin.from("teachers").select("id").eq("email",isolatedTeacher.email).single();
@@ -209,8 +260,11 @@ test("PARITY: three guest contacts see only their own calendars, RSVP and prepai
  const contact=await run("ccp_contacts_create",{displayName:"Synthetic sponsor "+randomUUID(),...key()});
  const contactId=contact.id as string;
  await run("ccp_student_contacts_link",{studentId,contactId,relationshipLabel:"Sponsor",...key()});
- const account=async()=> (await run("ccp_billing_accounts_create",{displayName:"Synthetic payer "+randomUUID(),
-  accountKind:"organization",...key()})).id as string;
+ const account=async()=>{
+  const recipient=await run("ccp_contacts_create",{displayName:"Synthetic payer recipient",email:randomUUID()+"@example.invalid",...key()});
+  for(const learner of [studentId,otherStudent])await run("ccp_student_contacts_link",{studentId:learner,contactId:recipient.id,relationshipLabel:"Approved invoice recipient",mayReceiveMessages:true,...key()});
+  return (await run("ccp_billing_accounts_create",{displayName:"Synthetic payer "+randomUUID(),accountKind:"organization",contactId:recipient.id,...key()})).id as string;
+ };
  const payer=await account(),otherPayer=await account();
  const assign=async(studentId:string,workplaceId:string,billingAccountId:string,effectiveFrom:string,effectiveTo:string|null=null)=>
   run("ccp_student_billing_assignments_create",{studentId,workplaceId,billingAccountId,effectiveFrom,effectiveTo,...key()});
@@ -218,33 +272,30 @@ test("PARITY: three guest contacts see only their own calendars, RSVP and prepai
  await assign(studentId,workplaceId,otherPayer,"2040-01-06");
  await assign(otherStudent,workplaceId,payer,"2040-01-01");
  await assign(studentId,otherVenue,payer,"2040-01-01");
- const invoiceIds:string[]=[];
- const purchase=async(studentId:string,workplaceId:string,priceCents:number,startsOn:string)=>{
-  const got=await run("ccp_credits_package_create",{studentId,workplaceId,credits:17,durationMinutes:45,
-   priceCents,startsOn,expiresOn:"2042-01-01",requestId:randomUUID(),confirmed:true});
-  invoiceIds.push(got.invoiceId);
-  return got.invoiceId as string;
+ const purchase=async(studentId:string,workplaceId:string,billingAccountId:string,priceMinor:number,startsOn:string)=>{
+  return f.run("ccp_coaching_create_credit_package",packageInput({studentId,workplaceId,billingAccountId,quantity:17,priceMinor,startsOn,expiresOn:"2042-01-01"}));
  };
- const issuedStatus=async(id:string)=>expect((await admin.from("invoices").update({status:"sent",sent_at:new Date().toISOString()})
-  .eq("teacher_id",teacherId).eq("id",id)).error).toBeNull();
+ const single=async(studentId:string,venue:string,billingAccountId:string,priceMinor:number,day:string,issue=true)=>{
+  const pkg=await purchase(studentId,venue,billingAccountId,priceMinor,day);
+  const invoiceId=await document(f,billingAccountId,day,[pkg.purchaseObligation.id]);
+  if(issue)await issueFixture(admin,f,teacherId,invoiceId);
+  return {invoiceId,packageId:pkg.package.id as string,obligationId:pkg.purchaseObligation.id as string};
+ };
  const guest=await playwright.request.newContext({baseURL:origin});
  try{
-  const wanted=await purchase(studentId,workplaceId,3718,"2040-01-02");
-  const wrongPayer=await purchase(studentId,workplaceId,4829,"2040-01-06");
-  const wrongChild=await purchase(otherStudent,workplaceId,5937,"2040-01-02");
-  const wrongVenue=await purchase(studentId,otherVenue,6043,"2040-01-02");
-  await purchase(studentId,workplaceId,7152,"2040-01-03"); // Draft stays private.
-  const mixed=await purchase(studentId,workplaceId,8261,"2040-01-04");
-  expect((await admin.from("invoice_items").insert({invoice_id:mixed,kind:"lesson",
-   description:"Synthetic unresolved mixed-history marker",quantity:1,unit_cents:0,amount_cents:0,sort_order:1})).error).toBeNull();
-  const missing=await admin.from("invoices").insert({teacher_id:teacherId,billing_account_id:payer,
-   period_start:"2040-01-05",period_end:"2040-01-05",status:"draft",subtotal_cents:9374,currency:"USD"})
-   .select("id").single();
-  expect(missing.error).toBeNull();
-  invoiceIds.push(missing.data!.id);
-  expect((await admin.from("invoice_items").insert({invoice_id:missing.data!.id,kind:"credit_package",
-   description:"Synthetic package evidence absent",quantity:1,unit_cents:9374,amount_cents:9374})).error).toBeNull();
-  for(const id of [wanted,wrongPayer,wrongChild,wrongVenue,mixed,missing.data!.id])await issuedStatus(id);
+  const wanted=await single(studentId,workplaceId,payer,3718,"2040-01-02");
+  await single(studentId,workplaceId,otherPayer,4829,"2040-01-06");
+  await single(otherStudent,workplaceId,payer,5937,"2040-01-02");
+  await single(studentId,otherVenue,payer,6043,"2040-01-02");
+  await single(studentId,workplaceId,payer,7152,"2040-01-03",false); // Draft stays private.
+  const mixed=await purchase(studentId,workplaceId,payer,8261,"2040-01-04");
+  const outside=await purchase(studentId,otherVenue,payer,9374,"2040-01-04");
+  const mixedId=await document(f,payer,"2040-01-04",[mixed.purchaseObligation.id,outside.purchaseObligation.id]);
+  await issueFixture(admin,f,teacherId,mixedId);
+  // A malformed line can no longer be introduced even by a fixture
+  // administrator; all issued rows have genuine source obligations.
+  const rejected=await admin.from("invoice_items").insert({teacher_id:teacherId,invoice_id:mixedId,description:"Unattributed forbidden line"});
+  expect(rejected.error?.code).toBe("42501");
   const grant=await run("ccp_portal_grants_create",{studentId,workplaceId,contactId,billingAccountId:payer,
    permissions:["finance"],expiresAt:future(2),...key()});
   const issued=await page.request.post("/api/portal-grants/"+grant.id+"/issue",{
@@ -277,8 +328,8 @@ test("PARITY: three guest contacts see only their own calendars, RSVP and prepai
    event:"School event "+randomUUID(),uninvited:"Uninvited school event "+randomUUID()};
   const sessions=[];
   for(const [venue,title,days,durationMinutes] of [[workplaceId,titles.school,3,45],[otherVenue,titles.private,4,50]] as const){
-   sessions.push(await run("ccp_sessions_create",{studentId,workplaceId:venue,title,
-    startsAt:future(days),durationMinutes,...idem()}));
+   sessions.push(await run("ccp_sessions_create",{studentId,workplaceId:venue,title,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",
+    startsAt:future(days),durationMinutes,...key()}));
   }
   const event=await run("ccp_events_create",{title:titles.event,workplaceId,
    startsAt:future(5),studentIds:[studentId],...key()});
@@ -318,13 +369,13 @@ test("PARITY: three guest contacts see only their own calendars, RSVP and prepai
   expect(schoolIcs.headers()["cache-control"]).toContain("no-store");
   expect(schoolIcs.headers()["referrer-policy"]).toBe("no-referrer");
   const schoolFeed=await schoolIcs.text();
-  expect(schoolFeed).toContain(sessions[0].entityId);
-  expect(schoolFeed).not.toContain(sessions[1].entityId);
+  expect(schoolFeed).toContain(sessions[0].session.id);
+  expect(schoolFeed).not.toContain(sessions[1].session.id);
   const motherIcs=await guest.get("/api"+mother.path+"/calendar");
   expect(motherIcs.status()).toBe(200);
   const motherFeed=await motherIcs.text();
-  expect(motherFeed).toContain(sessions[1].entityId);
-  expect(motherFeed).not.toContain(sessions[0].entityId);
+  expect(motherFeed).toContain(sessions[1].session.id);
+  expect(motherFeed).not.toContain(sessions[0].session.id);
   // Even a valid school calendar and RSVP grant cannot respond for an
   // uninvited event in the same workplace with the same enrolled learner.
   const beforeUninvited=await rsvpEffects();
@@ -343,8 +394,8 @@ test("PARITY: three guest contacts see only their own calendars, RSVP and prepai
   const stillAuthorized=await guest.get("/api"+schoolGuest.path+"/calendar");
   expect(stillAuthorized.status()).toBe(200);
   const stillAuthorizedFeed=await stillAuthorized.text();
-  expect(stillAuthorizedFeed).toContain(sessions[0].entityId);
-  expect(stillAuthorizedFeed).not.toContain(sessions[1].entityId);
+  expect(stillAuthorizedFeed).toContain(sessions[0].session.id);
+  expect(stillAuthorizedFeed).not.toContain(sessions[1].session.id);
   const rsvp=await guest.post("/api"+schoolGuest.path+"/events/"+event.event.id+"/rsvp",{
    data:{status:"yes",partySize:1,note:""},
   });
@@ -373,9 +424,9 @@ test("PARITY: three guest contacts see only their own calendars, RSVP and prepai
   // intentionally block the independent learner-archive assertion.
   for(const lesson of sessions){
    const live=await admin.from("teaching_sessions").select("updated_at")
-    .eq("teacher_id",teacherId).eq("id",lesson.entityId).single();
+    .eq("teacher_id",teacherId).eq("id",lesson.session.id).single();
    expect(live.error).toBeNull();
-   await run("ccp_sessions_cancel",{sessionId:lesson.entityId,expectedUpdatedAt:live.data!.updated_at,...key()});
+   await run("ccp_sessions_cancel",{sessionId:lesson.session.id,expectedUpdatedAt:live.data!.updated_at,changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Synthetic cancellation"},attendance:[{studentId,status:"teacher_cancelled",note:"Synthetic cancellation",expectedUpdatedAt:null}],...key()});
   }
   const lifecycle=await run("ccp_students_lifecycle_preview",{studentId});
   expect(lifecycle.canArchive).toBe(true);
@@ -383,15 +434,10 @@ test("PARITY: three guest contacts see only their own calendars, RSVP and prepai
    expectedUpdatedAt:lifecycle.expectedUpdatedAt,selectedWorkplaceIds:[],requestId:randomUUID(),
    reason:"Synthetic archived learner retains private purchase record",confirmed:true});
   expect(await (await guest.get(path)).text()).not.toContain("$37.18");
-  const retained=await admin.from("credit_packages").select("invoice_id").eq("teacher_id",teacherId).eq("invoice_id",wanted).single();
-  expect(retained.data?.invoice_id).toBe(wanted);
+  const retained=await f.run("ccp_coaching_credit_preview",{packageId:wanted.packageId});
+  expect(retained).toMatchObject({purchaseObligationId:wanted.obligationId,studentArchived:true,remainingQuantity:17,allocatedFundingMinor:0});
  }finally{
   await guest.dispose();
-  if(invoiceIds.length){
-   expect((await admin.from("credit_packages").delete().eq("teacher_id",teacherId).in("invoice_id",invoiceIds)).error).toBeNull();
-   expect((await admin.from("invoices").update({status:"void"}).eq("teacher_id",teacherId)
-    .in("id",invoiceIds).eq("status","sent")).error).toBeNull();
-   expect((await admin.from("invoices").delete().eq("teacher_id",teacherId).in("id",invoiceIds)).error).toBeNull();
-  }
+
  }
 });

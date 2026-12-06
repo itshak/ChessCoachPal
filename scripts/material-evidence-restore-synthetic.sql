@@ -11,6 +11,15 @@ INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,reques
   'external_link','Synthetic active material','https://example.invalid/active',gen_random_uuid(),repeat('a',64)),
  ('cc770000-0000-4000-8000-000000000002','00000000-0000-0000-0000-000000000001',
   'external_link','Synthetic later archived material','https://example.invalid/archive',gen_random_uuid(),repeat('b',64));
+INSERT INTO public.material_content_revisions(teacher_id,material_id,revision,kind,representation,payload,payload_hash,source_provenance,request_id,recorded_at)
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, x.material_id, 1, 'external_link', 'external_reference',
+ x.payload, public.ccp_coaching_command_hash(x.payload), 'external_unknown', gen_random_uuid(), '2024-01-01 00:00Z'
+FROM (VALUES
+ ('cc770000-0000-4000-8000-000000000001'::uuid, '{"format":1,"kind":"external_link","details":{"sourceUrl":"https://example.invalid/active"}}'::jsonb),
+ ('cc770000-0000-4000-8000-000000000002'::uuid, '{"format":1,"kind":"external_link","details":{"sourceUrl":"https://example.invalid/archive"}}'::jsonb)
+) AS x(material_id, payload);
+UPDATE public.learning_materials SET current_content_revision=1
+ WHERE id IN ('cc770000-0000-4000-8000-000000000001','cc770000-0000-4000-8000-000000000002');
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
@@ -55,8 +64,8 @@ BEGIN
  SELECT payload INTO STRICT archived_source FROM synthetic_material_export
  WHERE payload->>'id'='cc770000-0000-4000-8000-000000000012';
  batch:=jsonb_build_object('material_teaching_evidence',jsonb_build_array(source));
- result:=public.ccp_teacher_backup_restore(batch,NULL,repeat('6',64));
- IF result->'counts'->>'material_teaching_evidence' IS DISTINCT FROM '1' THEN
+ result:=public.ccp_restore_canonical_chess_rows(batch);
+ IF result->>'material_teaching_evidence' IS DISTINCT FROM '1' THEN
   RAISE EXCEPTION 'MATERIAL_RESTORE_COUNT_WRONG';
  END IF;
  SELECT * INTO STRICT prior FROM public.material_teaching_evidence
@@ -65,16 +74,14 @@ BEGIN
   RAISE EXCEPTION 'MATERIAL_RESTORED_HISTORY_CHANGED';
  END IF;
  prior_clock:=prior.updated_at;
- -- Prove both outer digest replay and a fresh digest with identical content:
- -- historical replay must not invoke the one-way void UPDATE a second time.
- IF public.ccp_teacher_backup_restore(batch,NULL,repeat('6',64)) IS DISTINCT FROM result
- OR public.ccp_teacher_backup_restore(batch,NULL,repeat('7',64)) IS DISTINCT FROM result
+ -- Prove identical replay does not invoke the one-way void UPDATE a second time.
+ IF public.ccp_restore_canonical_chess_rows(batch) IS DISTINCT FROM result
  OR (SELECT updated_at FROM public.material_teaching_evidence WHERE id=prior.id) IS DISTINCT FROM prior_clock THEN
   RAISE EXCEPTION 'MATERIAL_RESTORE_REPLAY_CHANGED_HISTORY';
  END IF;
  BEGIN
-  PERFORM public.ccp_teacher_backup_restore(jsonb_build_object('material_teaching_evidence',
-   jsonb_build_array(source||jsonb_build_object('learning_stage','practiced'))),NULL,repeat('8',64));
+  PERFORM public.ccp_restore_canonical_chess_rows(jsonb_build_object('material_teaching_evidence',
+   jsonb_build_array(source||jsonb_build_object('learning_stage','practiced'))));
   RAISE EXCEPTION 'MATERIAL_RESTORE_ALLOWED_HISTORICAL_REWRITE';
  EXCEPTION WHEN unique_violation THEN
   IF SQLERRM<>'IMPORT_MATERIAL_EVIDENCE_MISMATCH' THEN RAISE;END IF;
@@ -98,16 +105,14 @@ BEGIN
  END;
  PERFORM set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
  BEGIN
-  PERFORM public.ccp_teacher_backup_restore(jsonb_build_object('material_teaching_evidence',
+  PERFORM public.ccp_restore_canonical_chess_rows(jsonb_build_object('material_teaching_evidence',
    jsonb_build_array(source||jsonb_build_object('id',new_id,'request_id',gen_random_uuid()),
-    archived_source)),NULL,repeat('9',64));
+    archived_source)));
   RAISE EXCEPTION 'MATERIAL_RESTORE_ALLOWED_FRESH_ARCHIVED_PARENT';
  EXCEPTION WHEN invalid_parameter_value THEN
   IF SQLERRM<>'IMPORT_ARCHIVED_MATERIAL_EVIDENCE_REQUIRES_OPERATOR' THEN RAISE;END IF;
  END;
- IF EXISTS(SELECT 1 FROM public.material_teaching_evidence WHERE id=new_id)
- OR EXISTS(SELECT 1 FROM public.teacher_backup_import_receipts
-   WHERE teacher_id=auth.uid() AND digest=repeat('9',64)) THEN
+ IF EXISTS(SELECT 1 FROM public.material_teaching_evidence WHERE id=new_id) THEN
   RAISE EXCEPTION 'MATERIAL_RESTORE_ARCHIVED_FAILURE_NOT_ATOMIC';
  END IF;
 END

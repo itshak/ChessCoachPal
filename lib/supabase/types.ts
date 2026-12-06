@@ -1,3 +1,5 @@
+// Protected predecessor schema-freeze contract. No production imports.
+// Remove at the approved single schema cutover; native types are CI-generated.
 export type Json =
   | string
   | number

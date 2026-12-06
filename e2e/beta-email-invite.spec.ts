@@ -37,7 +37,7 @@ test("BETA: GoTrue admin invitation renders EN, HE and RU transactional emails",
     }).toBe(1);
     const messages = await mailpitMessagesTo(request, email);
     expect(messages[0].Subject.toLowerCase()).toContain("invit");
-    const full = await request.get(`http://127.0.0.1:54324/api/v1/message/${messages[0].ID}`);
+    const full = await request.get(`${process.env.CCP_MAIL_TEST_ORIGIN??"http://127.0.0.1:54324"}/api/v1/message/${messages[0].ID}`);
     expect(full.status(),await full.text()).toBe(200);
     const rendered=await full.json() as {HTML?:string;Text?:string};
     expect(rendered.HTML).toContain(`lang="${locale}"`);

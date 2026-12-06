@@ -1,3 +1,5 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {fixtureOwner,fixtureGroupJoin,fixtureLesson,fixtureAttendanceReview} from "./helpers/native-daily-fixture";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -9,14 +11,14 @@ test("PARITY:PARITY-professional-day-end-close-review distinguishes ended unconf
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
   expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
   const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
-  const ids:string[]=[];
+  const ids:{id:string;email:string}[]=[];
   const password="SyntheticDayEnd456!";
   async function tenant(){
     const email="day-end-"+randomUUID()+"@example.invalid";
     const created=await admin.auth.admin.createUser({email,password,email_confirm:true});
     expect(created.error).toBeNull();
     const id=created.data.user!.id;
-    ids.push(id);
+    ids.push({id,email});
     expect((await admin.from("teachers").insert({id,email,display_name:"Day-end fixture",
       preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
     return {id,email};
@@ -28,6 +30,8 @@ test("PARITY:PARITY-professional-day-end-close-review distinguishes ended unconf
   }
   try{
     const owner=await tenant(), foreign=await tenant(), teacher_id=owner.id;
+    const ownerDb=await fixtureOwner(url,{email:owner.email,password});
+    const foreignDb=await fixtureOwner(url,{email:foreign.email,password});
     await configureSyntheticStudentCapacity(admin,teacher_id,8,4);
     expect((await admin.from("teacher_settings").upsert({teacher_id,timezone:"UTC"})).error).toBeNull();
     const place=(teacher_id:string,name:string)=>insert("workplaces",{
@@ -48,17 +52,18 @@ test("PARITY:PARITY-professional-day-end-close-review distinguishes ended unconf
     for(const student_id of students){
       expect((await admin.from("workplace_enrollments").insert({teacher_id,workplace_id:first,student_id,
         starts_on:enrolled.slice(0,10),source:"manual"})).error).toBeNull();
-      expect((await admin.from("group_enrollments").insert({teacher_id,workplace_id:first,group_id:roster,
-        student_id,created_at:enrolled})).error).toBeNull();
+      await fixtureGroupJoin(ownerDb,roster,student_id,enrolled.slice(0,10));
     }
-    const lesson=(title:string,starts_at:string,extra:Record<string,unknown>={})=>insert("teaching_sessions",{
-      teacher_id,workplace_id:first,group_id:roster,title,starts_at,duration_minutes:30,status:"scheduled",local_timezone:"UTC",...extra,
-    });
+    const lesson=(title:string,starts_at:string,options:{teacher_id?:string;workplace_id?:string;group_id?:string;status?:"cancelled"}={})=>
+      fixtureLesson(options.teacher_id===foreign.id?foreignDb:ownerDb,{
+       workplaceId:options.workplace_id??first,groupId:options.group_id??roster,
+       title,startsAt:starts_at,...(options.status==="cancelled"?{cancelledStudentIds:students}:{}),
+      });
     const pending=await lesson("All attendance marked, not closed",date+"T08:00:00Z");
     const partial=await lesson("One attendance mark missing",date+"T09:00:00Z");
     const unknown=await lesson("Frozen roster unknown",date+"T10:00:00Z",{group_id:empty});
     const closed=await lesson("Already closed",date+"T11:00:00Z");
-    const cancelled=await lesson("Cancelled lesson excluded",date+"T12:00:00Z",{status:"cancelled",group_id:empty});
+    const cancelled=await lesson("Cancelled lesson excluded",date+"T12:00:00Z",{status:"cancelled"});
     const other=await lesson("Other workplace awaiting",date+"T13:00:00Z",{workplace_id:second,group_id:otherGroup});
     const outside=await lesson("Foreign lesson excluded",date+"T14:00:00Z",
       {teacher_id:foreign.id,workplace_id:external,group_id:foreignGroup});
@@ -69,14 +74,14 @@ test("PARITY:PARITY-professional-day-end-close-review distinguishes ended unconf
       selectedWorkplaceId:first,expectedSelectedWorkplaceId:null,confirmed:true,
     })).error).toBeUndefined();
     for(const [sessionId,studentId] of [[pending,students[0]],[pending,students[1]],[partial,students[0]]]){
-      expect((await tool("ccp_attendance_record",{sessionId,studentId,status:"present",note:"Private note not returned",
-        expectedUpdatedAt:null,idempotencyKey:randomUUID()})).error).toBeUndefined();
+      expect((await tool("ccp_attendance_record",await fixtureAttendanceReview(tool,sessionId,studentId,"present","Private note not returned"))).error).toBeUndefined();
     }
     const revision=await admin.from("teaching_sessions").select("updated_at").eq("id",closed).single();
     expect(revision.error).toBeNull();
     expect((await tool("ccp_sessions_complete",{sessionId:closed,expectedUpdatedAt:revision.data!.updated_at,
       idempotencyKey:randomUUID(),confirmed:true,
-      attendance:students.map(studentId=>({studentId,status:"present",expectedUpdatedAt:null})),
+      attendance:students.map(studentId=>({studentId,status:"present",expectedUpdatedAt:null,note:""})),
+      observations:{instructorOutcome:"worked",instructorOutcomeNote:"Synthetic reviewed service"},
     })).error).toBeUndefined();
     const snapshot=async()=>Promise.all(["teaching_sessions","session_attendance","invoices"].map(async table=>{
       const rows=await admin.from(table).select("*").eq("teacher_id",teacher_id).order("id");
@@ -132,6 +137,7 @@ test("PARITY:PARITY-professional-day-end-close-review distinguishes ended unconf
     expect(await review.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await review.evaluate(el=>el.clientWidth)+1);
     expect(await snapshot()).toEqual(before);
   }finally{
-    for(const id of ids)expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+    for(const identity of ids)await eraseNativeSeriesFixture(admin,url,identity.id,identity.email,password);
   }
+
 });

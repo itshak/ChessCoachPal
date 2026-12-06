@@ -1,3 +1,4 @@
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -286,6 +287,7 @@ test("PARITY:PARITY-zero SQL student capacity matches the roster and MCP and rej
 
 test("archived lesson recovery serializes concurrent capacity reactivations using canonical entitlements",async()=>{
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
   const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
     auth:{persistSession:false,autoRefreshToken:false},
   });
@@ -301,6 +303,9 @@ test("archived lesson recovery serializes concurrent capacity reactivations usin
       id:teacherId,email,display_name:"Archived recovery quota test",
     });
     expect(teacherInsert.error).toBeNull();
+    // The recovery command requires a reviewed civil calendar. Set the
+    // synthetic coach's timezone before attempting either quota contender.
+    expect((await admin.from("teacher_settings").upsert({teacher_id:teacherId,timezone:"UTC"})).error).toBeNull();
     await configureSyntheticStudentCapacity(admin,teacherId,2);
     const auth=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
       auth:{persistSession:false,autoRefreshToken:false},
@@ -322,7 +327,7 @@ test("archived lesson recovery serializes concurrent capacity reactivations usin
       const studentId=created.data!.id as string;
       expect((await admin.from("workplace_enrollments").insert({
         teacher_id:teacherId,workplace_id:workplaceId,
-        student_id:studentId,source:"manual",
+        student_id:studentId,source:"reimport",starts_on:"2020-01-01",
       })).error).toBeNull();
       const preview=await auth.rpc("ccp_student_lifecycle_preview",{
         p_student_id:studentId,
@@ -353,20 +358,20 @@ test("archived lesson recovery serializes concurrent capacity reactivations usin
     }).select("id").single();
     expect(active.error).toBeNull();
     const approvals=archivedIds.map((studentId,i)=>({
-      p_workplace_id:workplaceId,p_student_ids:[studentId],
+      p_workplace:workplaceId,p_student_ids:[studentId],p_mode:"schedule",
       p_reactivations:[{studentId,expectedUpdatedAt:revisions[i]}],
       p_title:"Concurrent archived return "+i+" "+randomUUID(),
       p_starts_at:i===0?"2060-03-10T14:00:00+00:00":"2060-03-11T14:00:00+00:00",
-      p_duration_minutes:45,p_lesson_note:"",
-      p_request_id:randomUUID(),
+      p_duration_resolution:"specified",p_duration:45,p_location:null,p_attendance:[],p_observation_changes:{lessonNote:""},
+      p_request:randomUUID(),
       p_reason:"Teacher explicitly approves one safe returning learner",
       p_confirmed:true,
     }));
     const attempts=await Promise.all(approvals.map(args=>
-      auth.rpc("ccp_teacher_archived_lesson_recovery_commit",args)));
+      auth.rpc("ccp_coaching_archived_student_recovery",args)));
     const successes=attempts.filter(x=>!x.error);
     const rejected=attempts.filter(x=>x.error);
-    expect(successes).toHaveLength(1);
+    expect(successes,JSON.stringify(attempts.map(x=>x.error))).toHaveLength(1);
     expect(rejected).toHaveLength(1);
     expect(rejected[0].error!.code).toBe("23514");
     expect(rejected[0].error!.message).toContain("CAPACITY_EXCEEDED");
@@ -384,18 +389,18 @@ test("archived lesson recovery serializes concurrent capacity reactivations usin
     expect(sessionError).toBeNull();
     expect(sessions).toHaveLength(1);
     const winner=successes[0].data;
-    expect(sessions![0].id).toBe(winner.id);
-    expect(winner.reactivatedCount).toBe(1);
+    expect(sessions![0].id).toBe(winner.session.id);
+    expect(winner.reactivatedStudentIds).toHaveLength(1);
     const winningArgs=approvals[attempts.findIndex(x=>!x.error)];
-    const replay=await auth.rpc("ccp_teacher_archived_lesson_recovery_commit",winningArgs);
+    const replay=await auth.rpc("ccp_coaching_archived_student_recovery",winningArgs);
     expect(replay.error).toBeNull();
-    expect(replay.data).toMatchObject({id:winner.id,replayed:true});
+    expect(replay.data).toEqual({...winner,replayed:true});
     const {count,error:sessionCountError}=await admin.from("teaching_sessions")
       .select("id",{count:"exact",head:true}).eq("teacher_id",teacherId);
     expect(sessionCountError).toBeNull();
     expect(count).toBe(1);
   }finally{
-    expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();
+    await eraseNativeSeriesFixture(admin,url,teacherId,email,password);
   }
 });
 

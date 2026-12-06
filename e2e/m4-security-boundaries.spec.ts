@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
-import { SEED_TEACHER } from "./helpers/auth";
+import { expect } from "@playwright/test";
+import { isolatedTeacherTest as test } from "./helpers/isolated-teacher";
+import { reviewedKey } from "./helpers/native-invoice";
+import { eraseNativeSeriesFixture } from "./helpers/native-series";
 
 /**
  * M4 security contract: exercise actual PostgREST RLS, not mocked application
  * services. The GitHub E2E workflow starts a disposable, synthetic Supabase.
  * Never point this test at a real tenant or an existing developer database.
  */
-test("M4 real database: foreign coaching IDs, writes, anonymous access and guest token abuse are denied", async ({ request }) => {
+test("M4 real database: foreign coaching IDs, writes, anonymous access and guest token abuse are denied", async ({ request, isolatedTeacher }) => {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -20,7 +22,7 @@ test("M4 real database: foreign coaching IDs, writes, anonymous access and guest
     createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   const admin = createClientNoPersistence(serviceKey);
   const teacherA = createClientNoPersistence(anonKey);
-  const { data: signedInA, error: signInError } = await teacherA.auth.signInWithPassword(SEED_TEACHER);
+  const { data: signedInA, error: signInError } = await teacherA.auth.signInWithPassword(isolatedTeacher);
   expect(signInError).toBeNull();
   const aId = signedInA.user!.id;
   const tokenA = signedInA.session!.access_token;
@@ -53,16 +55,19 @@ test("M4 real database: foreign coaching IDs, writes, anonymous access and guest
     return result.body.data;
   };
 
+  try {
   const w = await asA({ action: "workplaces.create", name: `M4 confidential club ${suffix}`, timezone: "UTC", currency: "USD" });
   const student = await asA({ action: "students.create", name: `M4 private learner ${suffix}` });
   const group = await asA({ action: "groups.create", name: `M4 private group ${suffix}`, workplaceId: w.id });
-  await asA({ action: "groups.enroll", groupId: group.id, studentId: student.id });
-  const session = await asA({
+  const parent=await asA({action:"workplaces.enroll",workplaceId:w.id,studentId:student.id,idempotencyKey:randomUUID()});
+  await asA({action:"groups.enroll",groupId:group.id,studentId:student.id,startsOn:parent.startsOn,endsOn:null,...reviewedKey()});
+  const createdLesson = await asA({
     action: "sessions.create", workplaceId: w.id, groupId: group.id,
     title: `M4 confidential session ${suffix}`, lessonNote: `M4 private note ${suffix}`,
-    startsAt: "2027-07-01T16:00:00.000Z", durationMinutes: 60, requestId: randomUUID(),
+    startsAt: new Date(Date.now()+86400000).toISOString(), studentId:null,adHocStudents:null,location:null,durationResolution:"specified",durationMinutes:60,...reviewedKey(),
   });
 
+  const session=createdLesson.session;
   const ownTables: Array<{ table: string; field: string; id: string }> = [
     { table: "workplaces", field: "id", id: w.id },
     { table: "class_groups", field: "id", id: group.id },
@@ -107,10 +112,10 @@ test("M4 real database: foreign coaching IDs, writes, anonymous access and guest
   for (const body of [
     { action: "sessions.participants", sessionId: session.id },
     { action: "attendance.list", sessionId: session.id },
-    { action: "sessions.update", sessionId: session.id, lessonNote: "tampered" },
+    { action:"sessions.update",sessionId:session.id,expectedUpdatedAt:session.updated_at,changes:{lessonNote:"tampered"},attendance:[],...reviewedKey() },
   ]) {
     const denied = await action(tokenB, body);
-    expect(denied.status).toBe(404);
+    expect(denied.status).toBe(body.action==="sessions.update"?403:404);
     expect(JSON.stringify(denied.body)).not.toContain(suffix);
   }
 
@@ -124,4 +129,5 @@ test("M4 real database: foreign coaching IDs, writes, anonymous access and guest
   const missingBody = await unknownPortal.text();
   expect(missingBody).toMatch(/not found|could not be found|404/i);
   expect(missingBody).not.toContain(`M4 confidential club ${suffix}`);
+  } finally {await eraseNativeSeriesFixture(admin,url,bId,email,password);}
 });

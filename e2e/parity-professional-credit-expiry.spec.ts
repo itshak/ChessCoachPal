@@ -1,12 +1,16 @@
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
-import {expect,test} from "@playwright/test";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
+import {financeClient,packageInput} from "./helpers/native-finance";
+import {reviewedKey} from "./helpers/native-invoice";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {createAssignedPayer} from "./helpers/canonical-payer";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
-import {insertTestBillingAccount} from "./helpers/canonical-payer";
 import {addDays,toLocalDateString} from "../lib/schedule";
 
-test("PARITY:PARITY-professional-credit-expiry reads exact active issued packages with effective expiration and no inferred funding",async({page,request})=>{
+test("PARITY:PARITY-professional-credit-expiry reads exact active issued packages with effective expiration and no inferred funding",async({page,request,isolatedTeacher})=>{
  test.setTimeout(120_000);
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
@@ -15,64 +19,44 @@ test("PARITY:PARITY-professional-credit-expiry reads exact active issued package
  const zone="Pacific/Kiritimati";
  const asOf=toLocalDateString(new Date(),zone);
  const day=(n:number)=>addDays(asOf,n);
- const ids:string[]=[];
- async function insert(table:string,row:Record<string,unknown>){
-  const result=await admin.from(table).insert(row).select("id").single();
-  expect(result.error,table).toBeNull();
-  return result.data!.id as string;
- }
- async function tenant(){
-  const email="credit-expiry-"+randomUUID()+"@example.invalid";
-  const result=await admin.auth.admin.createUser({email,password,email_confirm:true});
-  expect(result.error).toBeNull();
-  const id=result.data.user!.id;
-  ids.push(id);
-  expect((await admin.from("teachers").insert({id,email,display_name:"Expiry fixture",preferred_locale:"en",
-   onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
-  await configureSyntheticStudentCapacity(admin,id,10,5);
-  return {id,email};
- }
+ const ids:{id:string;email:string}[]=[];
+ const tool=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),f=financeClient(page,tool);
+ const {data:owner,error:ownerError}=await admin.from("teachers").select("id").eq("email",isolatedTeacher.email).single();
+ expect(ownerError).toBeNull();const teacher_id=owner!.id as string;
+ await configureSyntheticStudentCapacity(admin,teacher_id,10,5);
  try{
-  const owner=await tenant(),foreign=await tenant(),teacher_id=owner.id;
-  const place=(teacher_id:string,name:string)=>insert("workplaces",{teacher_id,name,timezone:zone,currency:"USD",locale:"en",kind:"professional",policy:{}});
-  const first=await place(teacher_id,"Island Workplace");
-  const other=await place(teacher_id,"Other Credit Workplace");
-  const outside=await place(foreign.id,"Foreign Credit Workplace");
-  const student=await insert("students",{teacher_id,name:"Synthetic Credit Learner"});
-  const archived=await insert("students",{teacher_id,name:"Archived Credit Learner"});
+  const email="credit-expiry-foreign-"+randomUUID()+"@example.invalid";
+  const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
+  expect(identity.error).toBeNull();const foreignId=identity.data.user!.id;ids.push({id:foreignId,email});
+  expect((await admin.from("teachers").insert({id:foreignId,email,display_name:"Synthetic foreign expiry"})).error).toBeNull();
+  const outsideResult=await admin.from("workplaces").insert({teacher_id:foreignId,name:"Foreign Credit Workplace",timezone:zone,currency:"USD",locale:"en",kind:"professional",policy:{}}).select("id").single();
+  expect(outsideResult.error).toBeNull();const outside=outsideResult.data!.id;
+  const place=async(name:string)=>(await f.run("ccp_workplaces_create",{name,timezone:zone,currency:"USD",idempotencyKey:randomUUID()})).entityId;
+  const first=await place("Island Workplace"),other=await place("Other Credit Workplace");
+  const student=(await f.run("ccp_students_create",{name:"Synthetic Credit Learner",idempotencyKey:randomUUID()})).entityId;
+  const archived=(await f.run("ccp_students_create",{name:"Archived Credit Learner",idempotencyKey:randomUUID()})).entityId;
+  // Explicit historical enrollment dates only in disposable fixtures.
   for(const [student_id,workplace_id] of [[student,first],[student,other],[archived,first]]){
-   expect((await admin.from("workplace_enrollments").insert({teacher_id,student_id,workplace_id,
-    starts_on:day(-60),source:"manual"})).error).toBeNull();
+   expect((await admin.from("workplace_enrollments").insert({teacher_id,student_id,workplace_id,starts_on:day(-60),source:"manual"})).error).toBeNull();
   }
-  const pay=await insertTestBillingAccount(admin,{teacherId:teacher_id,displayName:"Synthetic private payer"});
-  expect(pay.error).toBeNull();
-  const syntheticInvoices:string[]=[];
-  const pack=async(student_id:string,workplace_id:string,n:number,opts:{status?:string;starts?:number;units?:number}={})=>{
-   const invoice_id=await insert("invoices",{teacher_id,billing_account_id:pay.data!.id,status:opts.status??"sent",
-    period_start:day(-60),period_end:day(-30),currency:"USD",subtotal_cents:7500});
-   syntheticInvoices.push(invoice_id);
-   return insert("credit_packages",{teacher_id,student_id,workplace_id,invoice_id,
-    credits:opts.units??3,duration_minutes:45,price_cents:7500,starts_on:day(opts.starts??-30),expires_on:day(n)});
+  const accounts=new Map<string,string>();
+  for(const [studentId,workplaceId] of [[student,first],[student,other],[archived,first]]){
+   const {billingAccountId}=await createAssignedPayer(tool,{studentId,workplaceId,effectiveFrom:day(-60),displayName:"Synthetic private payer"});
+   accounts.set(studentId+workplaceId,billingAccountId);
+  }
+  const pack=async(studentId:string,workplaceId:string,n:number,opts:{unfunded?:boolean;starts?:number;units?:number}={})=>{
+   const billingAccountId=accounts.get(studentId+workplaceId)!;
+   const r=await f.run("ccp_coaching_create_credit_package",packageInput({studentId,workplaceId,billingAccountId,quantity:opts.units??3,priceMinor:opts.unfunded?7500:0,startsOn:day(opts.starts??-30),expiresOn:day(n)}));
+   return r.package.id as string;
   };
-  const included=await pack(student,first,0);
-  const extendedInto=await pack(student,first,-2);
-  const extendedOut=await pack(student,first,2);
-  const atEnd=await pack(student,first,14);
-  const exhausted=await pack(student,first,4);
-  const notIssued=await pack(student,first,5,{status:"draft"});
-  const future=await pack(student,first,6,{starts:2});
-  const elsewhere=await pack(student,other,3);
-  const held=await pack(archived,first,3);
-  const adjust=async(package_id:string,kind:string,credits_delta:number,new_expires_on:string|null)=>{
-   const r=await admin.from("credit_adjustment_events").insert({teacher_id,student_id:student,package_id,kind,credits_delta,
-    new_expires_on,approved_request_id:randomUUID(),approval_reason:"Only synthetic fixture entitlement evidence"});
-   expect(r.error).toBeNull();
+  const included=await pack(student,first,0),extendedInto=await pack(student,first,-2),extendedOut=await pack(student,first,2),atEnd=await pack(student,first,14),exhausted=await pack(student,first,4),notIssued=await pack(student,first,5,{unfunded:true}),future=await pack(student,first,6,{starts:2}),elsewhere=await pack(student,other,3),held=await pack(archived,first,3);
+  const adjust=async(packageId:string,kind:string,quantity:number,newExpiry:string|null)=>{
+   await f.run("ccp_coaching_adjust_package",{packageId,kind,quantity,newExpiry,expectedBalance:3,reason:"Synthetic reviewed entitlement evidence",...reviewedKey()});
   };
   await adjust(extendedInto,"expiry_extension",0,day(5));
   await adjust(extendedOut,"expiry_extension",0,day(20));
-  await adjust(exhausted,"forfeiture",-3,null);
+  await adjust(exhausted,"forfeiture",3,null);
   await adjust(atEnd,"manual_grant",2,null);
-  const tool=await delegatedTool(page,request,"coach:read coach:write",{email:owner.email,password});
   expect((await tool("ccp_workplace_context_set",{selectedWorkplaceId:first,expectedSelectedWorkplaceId:null,confirmed:true})).error).toBeUndefined();
   const preview=await tool("ccp_students_lifecycle_preview",{studentId:archived});
   expect(preview.error).toBeUndefined();
@@ -84,9 +68,8 @@ test("PARITY:PARITY-professional-credit-expiry reads exact active issued package
   expect(archive.error).toBeUndefined();
   expect(archive.data.archived).toBe(true);
 
-  const snapshot=async()=>Promise.all(["credit_packages","credit_adjustment_events","credit_redemptions","invoices","payments"].map(async table=>{
-   const q=admin.from(table).select("*").order("id");
-   const rows=await (table==="payments"?q.in("invoice_id",syntheticInvoices):q.eq("teacher_id",teacher_id));
+  const snapshot=async()=>Promise.all(["credit_packages","credit_adjustment_events","credit_redemptions","credit_redemption_returns","received_payments","payment_allocations","financial_obligations"].map(async table=>{
+   const rows=await admin.from(table).select("*").eq("teacher_id",teacher_id).order(table==="credit_redemption_returns"?"redemption_id":"id");
    expect(rows.error,table).toBeNull();return rows.data;
   }));
   const before=await snapshot();
@@ -125,6 +108,6 @@ test("PARITY:PARITY-professional-credit-expiry reads exact active issued package
   expect(await region.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await region.evaluate(el=>el.clientWidth)+1);
   expect(await snapshot()).toEqual(before);
  }finally{
-  for(const id of ids)expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+  for(const identity of ids)await eraseNativeSeriesFixture(admin,url,identity.id,identity.email,password);
  }
 });
