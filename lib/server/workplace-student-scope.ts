@@ -43,3 +43,40 @@ export async function workplaceCurrentStudentIds(db:SupabaseClient,
   }
   return result;
 }
+
+/** Current venue choices for one owned active learner. Keep the same civil
+ * interval semantics as the canonical enrollment writer, roster and portal
+ * authorization. Historical assignments remain readable outside this filter. */
+export async function studentCurrentWorkplaces(db:SupabaseClient,
+ teacherId:string,studentId:string,now=new Date()):Promise<{id:string;name:string}[]>{
+ const {data:student,error:studentError}=await db.from("students")
+  .select("id").eq("teacher_id",teacherId).eq("id",studentId).is("archived_at",null).maybeSingle();
+ if(studentError)throw new Error("WORKPLACE_STUDENT_SCOPE_UNAVAILABLE");
+ if(!student)return [];
+ const venues=new Map<string,{id:string;name:string;today:string}>();
+ const pageSize=500,maxRows=20000;
+ for(let offset=0;;offset+=pageSize){
+  const {data,error}=await db.from("workplaces").select("id,name,timezone")
+   .eq("teacher_id",teacherId).is("archived_at",null).order("id").range(offset,offset+pageSize-1);
+  if(error)throw new Error("WORKPLACE_STUDENT_SCOPE_UNAVAILABLE");
+  if(offset+(data?.length??0)>maxRows)throw new Error("WORKPLACE_STUDENT_SCOPE_TOO_LARGE");
+  for(const row of data??[])venues.set(row.id,{id:row.id,name:row.name,today:toLocalDateString(now,row.timezone)});
+  if((data?.length??0)<pageSize)break;
+ }
+ const current=new Map<string,{id:string;name:string}>();
+ for(let offset=0;venues.size>0;offset+=pageSize){
+  const {data,error}=await db.from("workplace_enrollments").select("id,workplace_id,starts_on,ends_on")
+   .eq("teacher_id",teacherId).eq("student_id",studentId).is("cancelled_at",null)
+   .order("id").range(offset,offset+pageSize-1);
+  if(error)throw new Error("WORKPLACE_STUDENT_SCOPE_UNAVAILABLE");
+  if(offset+(data?.length??0)>maxRows)throw new Error("WORKPLACE_STUDENT_SCOPE_TOO_LARGE");
+  for(const row of data??[]){
+   const venue=venues.get(row.workplace_id);
+   if(venue&&(!row.starts_on||row.starts_on<=venue.today)&&(!row.ends_on||row.ends_on>=venue.today)){
+    current.set(venue.id,{id:venue.id,name:venue.name});venues.delete(venue.id);
+   }
+  }
+  if((data?.length??0)<pageSize)break;
+ }
+ return [...current.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+}

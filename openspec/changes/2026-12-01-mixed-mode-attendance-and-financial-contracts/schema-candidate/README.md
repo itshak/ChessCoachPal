@@ -1159,3 +1159,37 @@ still require exact-head hosted execution. The schema digest remains
 Strict parity is not promoted, and no production or protected baseline
 change is authorized. Retain the accumulated implementation locally
 until the remaining batch is ready.
+
+### Historical earnings and relationship workspace parity
+
+Expose historical archived payer identities in the Billing read-report
+selector and historical record labels. New receipt/period-review/split
+payer options retain their existing active-account restriction. Changing
+from a report to a write action clears an archived payer selection.
+Native earnings regression now records exact frozen terms, explicitly
+reviews four changed occurrence rates, rejects stale preview hashes,
+posts obligations, records and allocates a real synthetic receipt, and
+checks current corrected/allocated/outstanding balances. It also checks
+read-only delegated reporting and archived payer filter behavior in the
+rendered workspace.
+
+Student relationship choices previously used the teacher reporting day,
+despite venue-day enrollment and portal authority. Use owner-scoped,
+active learner/venue choices and each workplace's civil date, including
+inclusive endpoints and cancelled period exclusion. Historical report
+filters and teacher reporting date remain separate. The existing dated
+portal scenario now checks the rendered payer workplace choice before
+and after reviewed enrollment ending. Three direct Node test scenarios
+passed, including 510 historical rows preceding the active interval,
+archived learner exclusion and foreign learner exclusion. Standard
+Vitest and browser runner acceptance are still required.
+
+Migrate remaining earnings-summary, student historical-material deletion,
+calendar cross-tenant and free Personal group scenarios to valid native
+commands. Retain actual history protection and exact foreign-scope
+denials, rather than allowing malformed legacy requests to count as
+authorization tests. Add relevant files to the focused hosted suite.
+Typecheck, lint, localization, thirteen gateway checks and cutover source
+audit passed. No SQL schema or release gate changes. These browser
+scenarios are unverified on the accumulated head; strict parity remains
+incomplete. Preserve the combined local delivery and production state.
