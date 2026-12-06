@@ -143,13 +143,31 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   const replacementDate=addDays(venueToday,2),replacementTime="10:45";
   await replacement.locator('input[type="date"]').fill(replacementDate);
   await replacement.locator('input[type="time"]').fill(replacementTime);
+  await replacement.getByLabel("Duration policy",{exact:true}).selectOption("inherit");
+  await expect(replacement.getByLabel("Minutes",{exact:true})).toHaveCount(0);
+  await replacement.getByLabel("Duration policy",{exact:true}).selectOption("unspecified");
+  await expect(replacement.getByLabel("Minutes",{exact:true})).toHaveCount(0);
+  await replacement.getByLabel("Duration policy",{exact:true}).selectOption("specified");
+  await replacement.getByLabel("Minutes",{exact:true}).fill("10");
+  await expect(replacement.getByRole("button",{name:"Confirm make-up",exact:true})).toBeDisabled();
+  await replacement.getByLabel("Minutes",{exact:true}).fill("75");
+  await replacement.getByLabel("Location type",{exact:true}).selectOption("online");
+  await replacement.getByLabel("Location label",{exact:true}).fill("Synthetic online make-up");
+  await replacement.getByLabel("Online platform",{exact:true}).fill("Synthetic video");
   const booked=page.waitForResponse(r=>r.url().endsWith("/api/coaching/makeup.create")&&r.request().method()==="POST");
   await replacement.getByRole("button",{name:"Confirm make-up",exact:true}).click();
   const booking=await booked;
   expect(booking.ok(),await booking.text()).toBe(true);
   const bookingInput=booking.request().postDataJSON(),bookingReceipt=await booking.json();
   expect(bookingInput.startsAt).toBe(zonedTimeToUtc(replacementDate,replacementTime,venueTimezone).toISOString());
-  expect(bookingReceipt.session).toMatchObject({workplace_id:workplaceId,local_timezone:venueTimezone,makeup_for_session_id:missedId});
+  expect(bookingInput).toMatchObject({durationResolution:"specified",durationMinutes:75,
+   location:{kind:"online",delivery_mode:"video",label:"Synthetic online make-up",address:null,remote_platform:"Synthetic video",meeting_url:null}});
+  expect(bookingReceipt.session).toMatchObject({workplace_id:workplaceId,local_timezone:venueTimezone,makeup_for_session_id:missedId,
+   duration_minutes:75,planned_location:bookingInput.location});
+  const replacementRead=await admin.from("teaching_sessions").select("duration_minutes,planned_location,makeup_for_session_id")
+   .eq("teacher_id",teacherId).eq("id",bookingReceipt.session.id).single();
+  expect(replacementRead.error).toBeNull();
+  expect(replacementRead.data).toEqual({duration_minutes:75,planned_location:bookingInput.location,makeup_for_session_id:missedId});
   const bookingReplay=await call("ccp_coaching_create_makeup",bookingInput);
   expect(bookingReplay.error,JSON.stringify(bookingReplay.error)).toBeUndefined();
   expect(bookingReplay.data).toEqual({...bookingReceipt,replayed:true});
