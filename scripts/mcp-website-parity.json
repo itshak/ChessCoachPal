@@ -219,13 +219,13 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_generation_preview",
         "ccp_billing_generation_commit",
         "ccp_coaching_preview_invoice_source"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. Generation and regeneration now share the same exact new/revision schema across adapters. The rendered source editor accepts reviewed period slices and multiple package portions; new authenticated UI proof verifies pending slice draft, exact source hash, replay and absence of debt. At 6338ce6 all native generation and revision API scenarios passed; the rendered slice test timed out locating an existing payer combobox. Explicit accessible labels and role-based locator corrected; revised-head rendered acceptance remains required.",
+      "explanation": "Shared strict new-draft and revision schemas, exact posted obligation choice, reviewed pending source recipe, rendered period slice review, stale review invalidation, pending draft without debt, exact cross-client receipt replay, immutable document revision and independent readback passed. Native package coverage, provider, PDF and ledger workflows passed their companion suites. Verified on exact head 3f15748d6f930a70742f7a14954f4410ee062309: fresh successor targeted acceptance run 47668470405 job 146141782172 passed all 163 browser/MCP tests and independent restore. Full successor regression job 146141782357 and E2E run 47668470494 job 146141781928 each passed 494/495; sole remaining failure was the strict registry assertion awaiting evidence promotion.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
@@ -348,12 +348,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Native bulk delivery, recipient race, and at-most-once send passed prior full regression. This batch unifies strict root-object consent across browser and MCP; 6338ce6 verified reviewed recipient and bulk void/delete denials and actual two-document delivery; the suite stopped at an incorrect numeric failed-row assertion. This batch validates the exact result schema in both service and UI, displays accurate counts, retains failed selections for fresh review and requires revised-head delivery/readback/replay acceptance.",
+      "explanation": "Shared strict recipient-review and send consent, exact approval fingerprint, stale recipient race denial, individual void/delete requirement, actual rendered cancellation of review and confirmed delivery, shared result schema, successful receipt counts, independent invoice readback and captured SMTP at-most-once replay passed. Verified on exact head 3f15748d6f930a70742f7a14954f4410ee062309: fresh successor targeted acceptance run 47668470405 job 146141782172 passed all 163 browser/MCP tests and independent restore. Full successor regression job 146141782357 and E2E run 47668470494 job 146141781928 each passed 494/495; sole remaining failure was the strict registry assertion awaiting evidence promotion.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {

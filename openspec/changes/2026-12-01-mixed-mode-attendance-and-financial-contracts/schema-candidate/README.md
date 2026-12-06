@@ -1383,3 +1383,13 @@ consumption. No database or activation change. Local structural parity,
 cutover audit, locale checks and six parity-evidence unit tests passed.
 Exact new-head hosted acceptance remains required; no partial route is
 promoted and no release or production change is claimed.
+
+### December 6 application parity evidence closure
+
+The exact-head hosted targeted suite is green (163/163), with independent
+restore; both full regressions passed 494/495 with only the old partial
+registry assertion failing. All 138 teacher-business route families are
+now evidenced and the local strict parity gate passes. See
+[the current acceptance evidence and remaining adoption gates](ACCEPTANCE_EVIDENCE.md).
+Historical construction checkpoints above are not current status. The
+protected schema baseline and approval mechanism remain untouched.
