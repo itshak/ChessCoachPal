@@ -764,8 +764,9 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
 
   const update=(await mcp("tools/call",{name:"ccp_sessions_note_update",arguments:{
     sessionId:sessionRecord.id,lessonNote:"Practiced opposition",
-    expectedUpdatedAt:first.data.session.updated_at,idempotencyKey:randomUUID(),
+    expectedUpdatedAt:first.data.session.updated_at,idempotencyKey:randomUUID(),confirmed:true,
   }})).structuredContent;
+  expect(update.error,JSON.stringify(update.error)).toBeUndefined();
   expect(update.data.operation).toBe("sessions.note.update");
 
   const fromWebsite = (await postDomain({action:"sessions.list"}))

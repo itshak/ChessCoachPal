@@ -10,27 +10,28 @@ import {useToast} from "@/components/ui/toast";
 import type {CanonicalMakeupCredit} from "@/lib/server/canonical-makeup-service";
 import {formatLessonDate,zonedTimeToUtc} from "@/lib/schedule";
 
-type Workplace={id:string;name:string;localToday:string};
+type Workplace={id:string;name:string;localToday:string;timezone:string};
 const field="w-full px-3 py-2 rounded-lg border border-border bg-background text-foreground text-sm";
 export function CanonicalMakeupPanel({
- credits,workplaces,timezone,personalToday,selectedWorkplaceId,
-}:{credits:CanonicalMakeupCredit[];workplaces:Workplace[];timezone:string;personalToday:string;selectedWorkplaceId:string|null}){
+ credits,workplaces,timezone,personalToday,
+}:{credits:CanonicalMakeupCredit[];workplaces:Workplace[];timezone:string;personalToday:string}){
  const router=useRouter(),{showToast}=useToast();
  const t=useTranslations("scheduling"),locale=useLocale();
   const toUserError=useLocalizedApiError();
  const [selected,setSelected]=useState<CanonicalMakeupCredit|null>(null);
+ const targetVenue=selected?workplaces.find(w=>w.id===selected.workplaceId):undefined;
  const [date,setDate]=useState(personalToday);
  const [time,setTime]=useState("16:00");
  const [homeVisit,setHomeVisit]=useState(false);
  const [requestId,setRequestId]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  function choose(credit:CanonicalMakeupCredit){
-  const venue=workplaces.find(w=>w.id===credit.workplaceId)??workplaces.find(w=>w.id===selectedWorkplaceId);
+  const venue=workplaces.find(w=>w.id===credit.workplaceId);
   setSelected(credit);setDate(venue?.localToday??personalToday);setTime("16:00");setHomeVisit(false);setRequestId(null);
  }
  async function save(){
   if(!selected)return;
-  if(!date||!time){showToast(t("makeupDateError"),"error");return;}
+  if(!targetVenue||!date||!time){showToast(t("makeupDateError"),"error");return;}
   setBusy(true);
   const idempotencyKey=requestId??crypto.randomUUID();
   setRequestId(idempotencyKey);
@@ -40,7 +41,7 @@ export function CanonicalMakeupPanel({
     body:JSON.stringify({
      studentId:selected.studentId,sourceSessionId:selected.sourceSessionId,
      expectedSourceRevision:selected.sourceRevision,expectedAttendanceRevision:selected.attendanceRevision,
-     startsAt:zonedTimeToUtc(date,time,selected.sourceTimezone,"reject").toISOString(),
+     startsAt:zonedTimeToUtc(date,time,targetVenue.timezone,"reject").toISOString(),
      durationResolution:"specified",durationMinutes:selected.durationMinutes,
      location:homeVisit?{kind:"student_home",delivery_mode:"in_person",label:null,address:null,remote_platform:null,meeting_url:null}:null,
      idempotencyKey,confirmed:true,
@@ -87,7 +88,7 @@ export function CanonicalMakeupPanel({
      <ArkInput type="time" className={field} value={time}
       onChange={e=>{setTime(e.target.value);setRequestId(null)}}/>
     </label>
-    <div className="text-sm">{t("teachingWorkplace")}: {workplaces.find(w=>w.id===selected.workplaceId)?.name??selected.sourceTimezone}</div>
+    <div className="text-sm">{t("teachingWorkplace")}: {targetVenue?.name??selected.sourceTimezone}{targetVenue&&" · "+targetVenue.timezone}</div>
     <label className="flex gap-2 items-center text-sm">
      <ArkInput type="checkbox" checked={homeVisit}
       onChange={e=>{setHomeVisit(e.target.checked);setRequestId(null)}}/>
@@ -95,7 +96,7 @@ export function CanonicalMakeupPanel({
     </label>
    </div>
    <div className="flex gap-3">
-    <ArkButton disabled={busy} onClick={save}
+    <ArkButton disabled={busy||!targetVenue} onClick={save}
      className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
      {busy?t("booking"):t("confirmMakeup")}
     </ArkButton>

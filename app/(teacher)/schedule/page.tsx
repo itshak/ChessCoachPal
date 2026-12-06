@@ -116,7 +116,7 @@ export default async function SchedulePage({
 </>},
 {id:"makeup",label:v("makeup"),content:<>
 <CanonicalMakeupPanel credits={scopedMakeup} timezone={policy.timezone}
-     personalToday={teacherToday} selectedWorkplaceId={selection} workplaces={workplaces}/>
+     personalToday={teacherToday} workplaces={workplaces}/>
     <p className="text-muted text-sm">
      {t("policy")}{" "}
      <Link className="text-primary hover:underline" href="/settings">{t("teacherSettingsLink")}</Link>.

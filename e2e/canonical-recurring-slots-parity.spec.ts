@@ -124,8 +124,11 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
  try{
   const foreignPage=await foreignContext.newPage(),foreign=await delegatedTool(foreignPage,request,"coach:read coach:write",neighbor);
   const foreignEdit={...change,expectedUpdatedAt:tail.updated_at,idempotencyKey:randomUUID()};
-  expect((await foreignPage.request.patch(slotsPath+"/"+tail.id,{headers:{origin},data:foreignEdit})).status()).toBe(409);
-  expect((await foreign("ccp_recurring_slots_update",{slotId:tail.id,...foreignEdit})).error?.code).toBe("23514");
+  const forbidden=await foreignPage.request.patch(slotsPath+"/"+tail.id,{headers:{origin},data:foreignEdit});
+  expect(forbidden.status()).toBe(404);
+  const forbiddenModel=await foreign("ccp_recurring_slots_update",{slotId:tail.id,...foreignEdit});
+  expect(forbiddenModel.error?.code).toBe("42501");
+  expect((await forbidden.json()).code).toBe(forbiddenModel.error?.code);
   expect((await foreignPage.request.post("/api/coaching/calendar.preview",{headers:{origin},data:forecastInput})).status()).toBe(403);
   expect((await foreign("ccp_coaching_preview_calendar",forecastInput)).error?.code).toBe("42501");
  }finally{await foreignContext.close();}

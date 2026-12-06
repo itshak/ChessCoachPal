@@ -1361,3 +1361,25 @@ errors; a JIT-disabled retry did not resolve the compiler failure. The
 ordinary parity inventory and source cutover audit pass; strict parity
 still requires acceptance for the same 18 partial surfaces. No source
 activation, production change or acceptance promotion is claimed.
+
+
+### December 6 targeted acceptance follow-up
+
+Hosted targeted fresh-schema job 145985917167 on c1a3334 completed
+115 passing and two failing browser cases. The foreign slot assertion now
+matches the owner-scope 404/42501 contract already verified synthetically;
+it also compares the website error code with the delegated MCP reply.
+The delegated OAuth integration sends the required explicit confirmation
+for a shared lesson-note update and reports a useful error if it fails.
+
+The make-up editor keeps the source session's frozen timezone for historical
+display, but uses the active source workplace's current timezone for a new
+booking, matching the native writer. Its workplace is fixed by the credit,
+not freely selectable; the editor displays the current workplace/timezone
+and prevents booking if that active workplace is unavailable. The venue
+context E2E now exercises an actual replacement booking across a timezone
+change, exact UTC conversion, persistence, cross-client replay and credit
+consumption. No database or activation change. Local structural parity,
+cutover audit, locale checks and six parity-evidence unit tests passed.
+Exact new-head hosted acceptance remains required; no partial route is
+promoted and no release or production change is claimed.
