@@ -1,28 +1,32 @@
-import {createHash,randomUUID} from "node:crypto";
+import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
-import {dayOfWeek} from "../lib/schedule";
+import {fixtureNativeSeries,fixtureOccurrenceInput,eraseNativeSeriesFixture} from "./helpers/native-series";
+import {fixtureMaterial} from "./helpers/native-material";
 
 test("seven concurrent-role RPCs enforce their actor and explicit service target contracts",async()=>{
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const options={auth:{persistSession:false,autoRefreshToken:false}};
  const service=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
  const client=()=>createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
  const owner=client(),foreign=client(),anonymous=client();
  const userIds:string[]=[];
+ const credentials=new Map<string,{email:string;password:string}>();
  const createTeacher=async(viewer:ReturnType<typeof client>)=>{
   const email="routine-roles-"+randomUUID()+"@example.com",password="SyntheticRoutineRoles-123!";
   const identity=await service.auth.admin.createUser({email,password,email_confirm:true});
   expect(identity.error).toBeNull();
   const id=identity.data.user!.id;
-  userIds.push(id);
+  userIds.push(id);credentials.set(id,{email,password});
   expect((await service.from("teachers").insert({id,email,display_name:"Synthetic RPC role fixture"})).error)
    .toBeNull();
   expect((await viewer.auth.signInWithPassword({email,password})).error).toBeNull();
   return id;
  };
  try{
-  const teacherId=await createTeacher(owner),foreignId=await createTeacher(foreign);
+  const teacherId=await createTeacher(owner);
+  await createTeacher(foreign);
   const workplace=await service.from("workplaces").select("id").eq("teacher_id",teacherId).eq("kind","personal").single();
   expect(workplace.error).toBeNull();
   const workplaceId=workplace.data!.id;
@@ -34,34 +38,18 @@ test("seven concurrent-role RPCs enforce their actor and explicit service target
    teacher_id:teacherId,student_id:studentId,workplace_id:workplaceId,source:"manual",starts_on:"2020-01-01",
   })).error).toBeNull();
   const date="2060-01-08";
-  const slot=await service.from("lesson_slots").insert({
-   teacher_id:teacherId,student_id:studentId,workplace_id:workplaceId,start_date:date,
-   day_of_week:dayOfWeek(date),start_time:"14:00:00",duration_minutes:45,
-  }).select("id").single();
-  expect(slot.error).toBeNull();
-  const p_rows=[{
-   teacher_id:teacherId,student_id:studentId,workplace_id:workplaceId,slot_id:slot.data!.id,
-   slot_occurrence_date:date,starts_at:date+"T14:00:00Z",duration_minutes:45,
-   local_timezone:"UTC",is_home_visit:false,slot_rate_cents:null,
-  }];
-  const materialize="ccp_canonical_slot_materialize";
-  const compositeDenial={code:"42501",message:"CANONICAL_MATERIALIZE_SLOT_NOT_OWNED"};
-  expect((await foreign.rpc(materialize,{p_rows})).error).toMatchObject(compositeDenial);
-  expect((await foreign.rpc(materialize,{p_rows,p_teacher_id:teacherId})).error)
-   .toMatchObject({code:"42501",message:"UNAUTHENTICATED"});
-  expect((await service.rpc(materialize,{p_rows})).error).toMatchObject({code:"42501",message:"UNAUTHENTICATED"});
-  expect((await service.rpc(materialize,{p_rows,p_teacher_id:foreignId})).error).toMatchObject(compositeDenial);
-  const noOccurrence=await service.from("teaching_sessions").select("id").eq("slot_id",slot.data!.id);
-  expect(noOccurrence.error).toBeNull();
-  expect(noOccurrence.data).toEqual([]);
-  const first=await service.rpc(materialize,{p_rows,p_teacher_id:teacherId});
-  expect(first.error).toBeNull();
-  expect(first.data).toEqual({planned:1,inserted:1});
-  const replay=await owner.rpc(materialize,{p_rows});
-  expect(replay.error).toBeNull();
-  expect(replay.data).toEqual({planned:1,inserted:0});
-  const session=await service.from("teaching_sessions").select("id,title,updated_at")
-   .eq("slot_id",slot.data!.id).single();
+  const slot=await fixtureNativeSeries(owner,{workplaceId,studentId,from:date,to:date,time:"14:00"});
+  const args=fixtureOccurrenceInput(slot,date);
+  const materialize="ccp_coaching_materialize_occurrence";
+  for(const db of [service,anonymous])expect((await db.rpc(materialize,args)).error?.code).toBe("42501");
+  expect((await foreign.rpc(materialize,args)).error).toMatchObject({code:"23514",message:"STALE_SERIES_REVISION"});
+  const noOccurrence=await service.from("teaching_sessions").select("id").eq("slot_id",slot.id);
+  expect(noOccurrence.error).toBeNull();expect(noOccurrence.data).toEqual([]);
+  const first=await owner.rpc(materialize,args);
+  expect(first.error).toBeNull();expect(first.data.existing).toBe(false);
+  const replay=await owner.rpc(materialize,args);
+  expect(replay.error).toBeNull();expect(replay.data).toEqual({...first.data,replayed:true});
+  const session=await service.from("teaching_sessions").select("id,title,updated_at").eq("slot_id",slot.id).single();
   expect(session.error).toBeNull();
 
   const mutation={
@@ -69,45 +57,34 @@ test("seven concurrent-role RPCs enforce their actor and explicit service target
    p_expected_updated_at:student.data!.updated_at,p_idempotency_key:randomUUID(),p_client_id:"synthetic-role-test",
   };
   const commit={
-   p_session_id:session.data!.id,p_changes:{title:"Reviewed synthetic title"},p_attendance:[],
-   p_expected_updated_at:session.data!.updated_at,p_idempotency_key:randomUUID(),
+   p_session:session.data!.id,p_changes:{title:"Reviewed synthetic title"},p_attendance:[],
+   p_expected_revision:session.data!.updated_at,p_request:randomUUID(),p_confirmed:true,
   };
-  const material={
-   id:randomUUID(),teacher_id:teacherId,kind:"external_link",title:"Protected synthetic entry",
-   source_url:"https://example.invalid/synthetic",request_id:randomUUID(),request_hash:"a".repeat(64),
-  };
-  const importRows={learning_materials:[material]};
-  const restored=await owner.rpc("ccp_restore_canonical_chess_rows",{p_tables:importRows});
-  expect(restored.error).toBeNull();
-  expect(restored.data).toMatchObject({learning_materials:1});
-  const modified={...material,title:"Denied foreign catalog rename"};
-  const invalidTables={contacts:[{id:randomUUID(),display_name:"Must roll back"}],learning_materials:[modified]};
-  const backup={
-   p_tables:invalidTables,p_display_name:null,p_digest:createHash("sha256").update(JSON.stringify(invalidTables)).digest("hex"),
-  };
+  const materialId=await fixtureMaterial(owner,"Protected synthetic entry");
+  const material=await service.from("learning_materials").select("id,title,revision,source_url").eq("id",materialId).single();
+  expect(material.error).toBeNull();
+  const materialEdit={p_material_id:materialId,p_expected_revision:material.data!.revision,p_kind:"external_link",
+   p_title:"Reviewed catalog rename",p_description:"",p_source_url:material.data!.source_url,p_details:{},p_request_id:randomUUID()};
+  const exportName="ccp_successor_teacher_backup_export",restoreName="ccp_successor_teacher_backup_restore";
+  const exported=await owner.rpc(exportName,{p_owner:teacherId});
+  expect(exported.error).toBeNull();expect(exported.data.owner_id).toBe(teacherId);
+  const backup={p_owner:teacherId,p_backup:exported.data,p_digest:"0".repeat(64)};
+  for(const db of [owner,foreign,anonymous])expect((await db.rpc(restoreName,backup)).error?.code).toBe("42501");
+  // A deliberately invalid digest cannot initiate a restore, even for the
+  // trusted service. Successful clean-target recovery has independent coverage.
+  expect((await service.rpc(restoreName,backup)).error).toMatchObject({code:"22023",message:"BACKUP_DIGEST_OR_SIZE_INVALID"});
+  for(const db of [foreign,anonymous,service])expect((await db.rpc(exportName,{p_owner:teacherId})).error?.code).toBe("42501");
   const capability={p_teacher:teacherId,p_capability_key:"students.active"};
-  const matrix=[
-   ["agent_coaching_mutate",mutation,{code:"P0001",message:"UNAUTHENTICATED"}],
-   ["ccp_teacher_session_commit",commit,{code:"42501",message:"UNAUTHENTICATED"}],
-   ["ccp_restore_canonical_chess_rows",{p_tables:{learning_materials:[modified]}},{code:"42501",message:"UNAUTHENTICATED"}],
-   ["ccp_teacher_backup_restore",backup,{code:"42501",message:"UNAUTHENTICATED"}],
-   ["ccp_entitlement_summary",{},{code:"42501",message:"FORBIDDEN"}],
-  ] as const;
-  for(const [name,args,error] of matrix){
-   expect((await service.rpc(name,args)).error,name+" headless service").toMatchObject(error);
-   expect((await anonymous.rpc(name,args)).error?.code,name+" anonymous").toBe("42501");
-  }
-  for(const [name,args] of [[materialize,{p_rows,p_teacher_id:teacherId}],["ccp_effective_capability",capability]] as const)
-   expect((await anonymous.rpc(name,args)).error?.code,name+" anonymous").toBe("42501");
-
+  expect((await service.rpc("agent_coaching_mutate",mutation)).error).toMatchObject({code:"P0001",message:"UNAUTHENTICATED"});
+  expect((await service.rpc("ccp_entitlement_summary",{})).error).toMatchObject({code:"42501",message:"FORBIDDEN"});
+  for(const db of [service,anonymous])expect((await db.rpc("ccp_coaching_commit_lesson_observations",commit)).error?.code).toBe("42501");
+  expect((await anonymous.rpc("agent_coaching_mutate",mutation)).error?.code).toBe("42501");
+  expect((await anonymous.rpc("ccp_entitlement_summary",{})).error?.code).toBe("42501");
+  expect((await anonymous.rpc("ccp_effective_capability",capability)).error?.code).toBe("42501");
   expect((await foreign.rpc("agent_coaching_mutate",mutation)).error)
    .toMatchObject({code:"P0001",message:"CONFLICT_OR_NOT_FOUND"});
-  expect((await foreign.rpc("ccp_teacher_session_commit",commit)).error)
-   .toMatchObject({code:"42501",message:"SESSION_NOT_FOUND"});
-  expect((await foreign.rpc("ccp_restore_canonical_chess_rows",{p_tables:{learning_materials:[modified]}})).error)
-   .toMatchObject({code:"42501",message:"IMPORT_FOREIGN_RECORD:learning_materials"});
-  expect((await foreign.rpc("ccp_teacher_backup_restore",backup)).error)
-   .toMatchObject({code:"42501",message:"IMPORT_FOREIGN_RECORD:learning_materials"});
+  expect((await foreign.rpc("ccp_coaching_commit_lesson_observations",commit)).error).toMatchObject({code:"42501",message:"SESSION_NOT_OWNED"});
+  expect((await foreign.rpc("ccp_material_catalog_update",materialEdit)).error).toMatchObject({message:"NOT_FOUND"});
   expect((await foreign.rpc("ccp_effective_capability",capability)).error)
    .toMatchObject({code:"42501",message:"FORBIDDEN"});
   const serviceCap=await service.rpc("ccp_effective_capability",capability);
@@ -122,30 +99,24 @@ test("seven concurrent-role RPCs enforce their actor and explicit service target
   }
 
   const receipts=await service.from("agent_tool_receipts").select("teacher_id,idempotency_key")
-   .in("idempotency_key",[mutation.p_idempotency_key,commit.p_idempotency_key]);
-  expect(receipts.error).toBeNull();
-  expect(receipts.data).toEqual([]);
-  const importReceipt=await service.from("teacher_backup_import_receipts").select("teacher_id").eq("digest",backup.p_digest);
-  expect(importReceipt.error).toBeNull();
-  expect(importReceipt.data).toEqual([]);
-  const rolledBack=await service.from("contacts").select("id").eq("id",invalidTables.contacts[0].id);
-  expect(rolledBack.error).toBeNull();
-  expect(rolledBack.data).toEqual([]);
-  const keptMaterial=await service.from("learning_materials").select("title").eq("id",material.id).single();
-  expect(keptMaterial.error).toBeNull();
-  expect(keptMaterial.data?.title).toBe(material.title);
-  const keptSession=await service.from("teaching_sessions").select("id,title,updated_at")
-   .eq("slot_id",slot.data!.id).single();
-  expect(keptSession.error).toBeNull();
-  expect(keptSession.data).toEqual(session.data);
+   .in("idempotency_key",[mutation.p_idempotency_key,commit.p_request]);
+  expect(receipts.error).toBeNull();expect(receipts.data).toEqual([]);
+  const keptMaterial=await service.from("learning_materials").select("id,title,revision,source_url").eq("id",materialId).single();
+  expect(keptMaterial.error).toBeNull();expect(keptMaterial.data).toEqual(material.data);
+  const keptSession=await service.from("teaching_sessions").select("id,title,updated_at").eq("id",session.data!.id).single();
+  expect(keptSession.error).toBeNull();expect(keptSession.data).toEqual(session.data);
+  const unchangedExport=await owner.rpc(exportName,{p_owner:teacherId});
+  expect(unchangedExport.error).toBeNull();expect(unchangedExport.data.tables).toEqual(exported.data.tables);
   const acceptedMutation=await owner.rpc("agent_coaching_mutate",mutation);
-  expect(acceptedMutation.error).toBeNull();
-  expect(acceptedMutation.data).toMatchObject({entityId:studentId,actorId:teacherId});
-  expect((await owner.rpc("ccp_teacher_session_commit",commit)).error).toBeNull();
-  expect((await owner.rpc("ccp_teacher_backup_restore",{
-   p_tables:importRows,p_display_name:null,p_digest:createHash("sha256").update(JSON.stringify(importRows)).digest("hex"),
-  })).error).toBeNull();
+  expect(acceptedMutation.error).toBeNull();expect(acceptedMutation.data).toMatchObject({entityId:studentId,actorId:teacherId});
+  const updated=await owner.rpc("ccp_coaching_commit_lesson_observations",commit);
+  expect(updated.error).toBeNull();expect(updated.data.session.title).toBe("Reviewed synthetic title");
+  const acceptedEdit=await owner.rpc("ccp_material_catalog_update",materialEdit);
+  expect(acceptedEdit.error).toBeNull();
+  expect((await owner.from("learning_materials").select("title").eq("id",materialId).single()).data?.title).toBe(materialEdit.p_title);
  }finally{
-  for(const id of userIds.reverse())expect((await service.auth.admin.deleteUser(id)).error).toBeNull();
+  for(const id of userIds.reverse()){
+   const c=credentials.get(id)!;await eraseNativeSeriesFixture(service,url,id,c.email,c.password);
+  }
  }
 });

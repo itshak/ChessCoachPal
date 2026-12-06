@@ -37,3 +37,22 @@ export async function eraseNativeSeriesFixture(admin:SupabaseClient,url:string,t
  }
  expect((await admin.auth.admin.deleteUser(teacherId,true)).error).toBeNull();
 }
+
+// Signed SQL setup for the database-boundary regression suites. No
+// predecessor bulk materializer and no direct writes to protected relations.
+export async function fixtureNativeSeries(db:SupabaseClient,input:{workplaceId:string;studentId:string;from:string;to:string|null;time:string;minutes?:number}){
+ const args={p_workplace:input.workplaceId,p_student:input.studentId,p_group:null,
+  p_weekday:new Date(input.from+"T12:00:00Z").getUTCDay(),p_time:input.time,
+  p_from:input.from,p_to:input.to,p_location:null,p_duration_resolution:"specified",
+  p_duration:input.minutes??45,p_request:randomUUID(),p_confirmed:true};
+ const made=await db.rpc("ccp_coaching_create_series",args);
+ expect(made.error).toBeNull();return made.data.series as {id:string;series_id:string;updated_at:string};
+}
+export function fixtureOccurrenceInput(rule:{series_id:string;updated_at:string},on:string){
+ return {p_series:rule.series_id,p_on:on,p_expected_slot_revision:rule.updated_at,p_request:randomUUID()};
+}
+export function fixtureCancelInput(rule:{series_id:string;updated_at:string},on:string){
+ return {p_series:rule.series_id,p_on:on,p_expected_revision:rule.updated_at,
+  p_action:"cancel",p_new_start:null,p_location:null,p_duration_resolution:"inherit",
+  p_duration:null,p_reason:"Synthetic reviewed cancellation",p_request:randomUUID(),p_confirmed:true};
+}

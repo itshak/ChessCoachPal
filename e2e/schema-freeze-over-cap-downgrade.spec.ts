@@ -125,7 +125,7 @@ test("ENT-10 expired paid Pro preserves over-cap professional lesson history, ed
    p_observation_changes:{instructorOutcome:"worked",instructorOutcomeNote:"Synthetic reviewed work",
     actualStart:"2020-03-08T11:00:00Z",actualStartOrigin:"teacher_confirmed_planned",
     actualDuration:45,actualDurationOrigin:"teacher_confirmed_planned"},
-   p_attendance:studentIds.map(studentId=>({studentId,status:"present",expectedUpdatedAt:null})),
+   p_attendance:studentIds.map(studentId=>({studentId,status:"present",note:"Synthetic reviewed attendance",expectedUpdatedAt:null})),
    p_request:randomUUID(),p_confirmed:true,
   };
   const capture=await owner.rpc("ccp_coaching_capture_completed_group",captureRequest);

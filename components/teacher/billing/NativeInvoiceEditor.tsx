@@ -95,7 +95,7 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
  <div className="space-y-1"><strong>{t("selected")}</strong>{Object.entries(selected).map(([id,x])=><div className="flex justify-between items-center text-sm" key={id}><span>{x.label} · {formatMoney(x.amount,currency)}</span><ArkButton type="button" disabled={!!invoice?.items.some(i=>i.obligationId===id&&i.netAllocated>0)} onClick={()=>setSelected(old=>{const n={...old};delete n[id];return n;})}>{t("remove")}</ArkButton></div>)}
  {sources.map((s,i)=><div className="flex justify-between items-center text-sm" key={s.previewHash}><span>{t("proposed")} · {s.recipe.kind} · {formatMoney(s.displayMinor,currency)}</span><ArkButton type="button" onClick={()=>setSources(old=>old.filter((_,j)=>j!==i))}>{t("remove")}</ArkButton></div>)}</div>
  <RecipeEditor account={account} currency={currency} from={from} to={to} add={s=>setSources(old=>old.some(x=>JSON.stringify(x.recipe)===JSON.stringify(s.recipe))?old:[...old,s])}/>
- <label className="block text-sm">{t("notes")}<ArkTextarea className={field} value={notes} maxLength={5000} onChange={e=>setNotes(e.target.value)}/></label>
+ <label className="block text-sm">{t("notes")}<ArkTextarea aria-label={t("notes")} className={field} value={notes} maxLength={5000} onChange={e=>setNotes(e.target.value)}/></label>
  <p className="font-semibold text-xl">{t("total")}: {formatMoney(total,currency)}</p>
  <div className="flex flex-wrap gap-2"><ArkButton className={primary} disabled={a.busy||!account||!from||!to||from>to||Object.keys(selected).length+sources.length===0}>{t("saveDraft")}</ArkButton>{onCancel&&<ArkButton type="button" disabled={a.busy} onClick={onCancel}>{common("cancel")}</ArkButton>}</div></form></section>;
 }

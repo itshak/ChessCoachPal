@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import {fixtureOwner} from "./helpers/native-daily-fixture";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 
 test("temporal memberships allow separate periods, reject overlap and preserve unknown legacy starts", async () => {
-  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+  const admin = createClient(url,
     process.env.SUPABASE_SERVICE_ROLE_KEY!, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -21,7 +25,7 @@ test("temporal memberships allow separate periods, reject overlap and preserve u
     const { data: workplace, error: workplaceError } = await admin.from("workplaces")
       .select("id").eq("teacher_id", id).limit(1).single();
     expect(workplaceError).toBeNull();
-    return { id, email, workplaceId: workplace!.id as string };
+    return { id, email, password:"SyntheticPassword-123!", workplaceId: workplace!.id as string };
   };
   const first = await makeTeacher();
   const second = await makeTeacher();
@@ -118,21 +122,26 @@ test("temporal memberships allow separate periods, reject overlap and preserve u
       });
     expect(legacyUnknownPayerError?.code).toBe("23503");
 
-    const agreement = { teacher_id: first.id, workplace_id: first.workplaceId,
-      student_id: studentId, billing_account_id: billing!.id as string,
-      agreement_role: "participant_charge", model: "per_session",
-      rate_cents: 1500, currency: "USD", status: "active" };
-    const { data: validAgreement, error: agreementError } =
-      await admin.from("compensation_agreements").insert({
-        ...agreement, effective_from: "2026-01-10", effective_to: "2026-01-20",
-      }).select("id").single();
-    expect(agreementError).toBeNull();
-    expect(validAgreement?.id).toBeTruthy();
-    const { error: invalidAgreementError } =
-      await admin.from("compensation_agreements").insert({
-        ...agreement, effective_from: "2026-01-22", effective_to: "2026-02-15",
-      });
-    expect(invalidAgreementError?.code).toBe("23503");
+    const agreementOwner=await fixtureOwner(url,first);
+    const venue=await agreementOwner.from("workplaces").select("currency").eq("id",first.workplaceId).single();
+    expect(venue.error).toBeNull();
+    const agreement={p_agreement:null,p_expected_revision:0,p_workplace:first.workplaceId,p_student:studentId,
+      p_group:null,p_series:null,p_session:null,p_role:"participant_charge",p_payer_mode:"assignment",p_account:null,
+      p_currency:venue.data!.currency,p_model:"per_lesson",p_from:"2026-01-10",p_to:"2026-01-20",
+      p_period_start:null,p_period_end:null,p_note:"Synthetic dated tuition",p_credit_policy:null,
+      p_attended:true,p_no_show:false,p_timely_cancel:false,p_late_cancel:false,p_teacher_cancel:false,p_makeup:false,
+      p_components:[{kind:"per_session",role:"standalone",eligibility:"all_qualifying",amountMinor:1500,extraAllQualifyingConfirmed:false}],
+      p_close_previous:null,p_request:randomUUID(),p_confirmed:true};
+    const valid=await agreementOwner.rpc("ccp_coaching_save_agreement_version",agreement);
+    expect(valid.error).toBeNull();
+    expect(valid.data.version).toMatchObject({effective_from:agreement.p_from,effective_to:agreement.p_to});
+    const invalid=await agreementOwner.rpc("ccp_coaching_save_agreement_version",{
+      ...agreement,p_from:"2026-01-22",p_to:"2026-02-15",p_request:randomUUID(),
+    });
+    expect(invalid.error).toMatchObject({code:"23503",message:"STUDENT_COMPENSATION_OUTSIDE_ENROLLMENT"});
+    const terms=await agreementOwner.from("compensation_agreements").select("id").eq("student_id",studentId);
+    expect(terms.error).toBeNull();
+    expect(terms.data).toEqual([{id:valid.data.agreement.id}]);
 
     const { data: adjusted, error: adjustError } = await admin.from("workplace_enrollments")
       .update({ ends_on: "2026-12-31" }).eq("id", feb!.id)
@@ -140,10 +149,7 @@ test("temporal memberships allow separate periods, reject overlap and preserve u
     expect(adjustError).toBeNull();
     expect(adjusted).toMatchObject({ ends_on: "2026-12-31", revision: 2 });
   } finally {
-    const [a, b] = await Promise.all([
-      admin.auth.admin.deleteUser(first.id), admin.auth.admin.deleteUser(second.id),
-    ]);
-    expect(a.error).toBeNull();
-    expect(b.error).toBeNull();
+    await eraseNativeSeriesFixture(admin,url,first.id,first.email,first.password);
+    await eraseNativeSeriesFixture(admin,url,second.id,second.email,second.password);
   }
 });

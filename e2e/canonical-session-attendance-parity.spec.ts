@@ -105,9 +105,13 @@ test("PARITY:PARITY-canonical-attendance-bulk canonical session attendance set, 
  expect(now.status()).toBe(200);
  expect((await now.json()).find((x:{studentId:string})=>
   x.studentId===person).status).toBe("unmarked");
- const outsider=await call("ccp_session_attendance_set",{
-  sessionId:id,...input,studentId:randomUUID(),expectedSessionUpdatedAt:(await now.json())[0].sessionUpdatedAt,
-  idempotencyKey:randomUUID(),
- });
- expect(outsider.error?.code).toBe("CONFLICT");
+ const beforeOutsider=await now.json();
+ const outsiderInput={...input,studentId:randomUUID(),expectedSessionUpdatedAt:beforeOutsider[0].sessionUpdatedAt,
+  idempotencyKey:randomUUID()};
+ const outsider=await call("ccp_session_attendance_set",{sessionId:id,...outsiderInput});
+ expect(outsider.error?.code).toBe("NOT_FOUND");
+ const outsiderWeb=await page.request.put(url,{headers,data:outsiderInput});
+ expect(outsiderWeb.status()).toBe(404);
+ expect((await page.request.get(url)).status()).toBe(200);
+ expect(await (await page.request.get(url)).json()).toEqual(beforeOutsider);
 });

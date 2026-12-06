@@ -1,3 +1,4 @@
+import {reviewedGroupEnd,reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {insertTestBillingAccount,createAssignedPayer} from "./helpers/canonical-payer";
 import { createHash, randomUUID } from "node:crypto";
@@ -845,130 +846,100 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
     idempotencyKey:randomUUID(),
   })).structuredContent.data;
   expect(revisedGroup.revision).not.toBe(madeGroup.revision);
+  const invoke=async(name:string,args:Record<string,unknown>)=>(await call(name,args)).structuredContent;
+  const createdGroupDay=async()=> {
+    const r=await invoke("ccp_coaching_list_group_memberships",{groupId:madeGroup.entityId,on:null,includeHistory:true});
+    expect(r.error).toBeUndefined();return r.data.on as string;
+  };
   const enrollArgs={groupId:madeGroup.entityId,studentId:madeStudent.entityId,
-    idempotencyKey:randomUUID()};
-  const groupEnroll=(await call("ccp_groups_enroll",enrollArgs)).structuredContent.data;
-  expect((await call("ccp_groups_enroll",enrollArgs)).structuredContent.data).toEqual(groupEnroll);
-  expect((await call("ccp_groups_members",{groupId:madeGroup.entityId}))
-    .structuredContent.data).toHaveLength(1);
+    startsOn:await createdGroupDay(),endsOn:null,confirmed:true,idempotencyKey:randomUUID()};
+  const enrollmentReceipt=await invoke("ccp_groups_enroll",enrollArgs);
+  expect(enrollmentReceipt.error).toBeUndefined();
+  expect(await invoke("ccp_groups_enroll",enrollArgs)).toEqual(enrollmentReceipt);
+  expect((await invoke("ccp_groups_members",{groupId:madeGroup.entityId})).data).toHaveLength(1);
 
-  const lessonArgs={workplaceId:madeWorkplace.entityId,groupId:madeGroup.entityId,
-    title:"MCP new lesson "+suffix,startsAt:"2027-06-21T10:00:00.000Z",
+  const future=(days:number)=>new Date(Date.parse(enrollArgs.startsOn+"T00:00:00Z")+days*86400000).toISOString().slice(0,10);
+  const lessonStart=future(180)+"T10:00:00.000Z";
+  const lessonArgs={workplaceId:madeWorkplace.entityId,groupId:madeGroup.entityId,studentId:null,adHocStudents:null,location:null,
+    durationResolution:"specified",confirmed:true,title:"MCP new lesson "+suffix,startsAt:lessonStart,
     durationMinutes:60,lessonNote:"Synthetic",idempotencyKey:randomUUID()};
-  const scheduled=(await call("ccp_sessions_create",lessonArgs)).structuredContent.data;
-  expect((await call("ccp_sessions_create",lessonArgs)).structuredContent.data).toEqual(scheduled);
-  const lessonDetails=(await call("ccp_sessions_details",{
-    sessionId:scheduled.entityId,
-  })).structuredContent.data;
+  const scheduledReply=await invoke("ccp_sessions_create",lessonArgs);
+  expect(scheduledReply.error).toBeUndefined();
+  const scheduled=scheduledReply.data,sessionId=scheduled.session.id as string;
+  expect((await invoke("ccp_sessions_create",lessonArgs)).data).toEqual({...scheduled,replayed:true});
+  const lessonDetails=(await invoke("ccp_sessions_details",{sessionId})).data;
   expect(lessonDetails.participants).toHaveLength(1);
-  const collided=await call("ccp_sessions_create",{
-    ...lessonArgs,title:"Overlaps",idempotencyKey:randomUUID(),
-  });
-  expect(collided.isError).toBe(true);
-  expect(collided.structuredContent.error.code).toBe("CONFLICT");
+  const collided=await invoke("ccp_sessions_create",{...lessonArgs,title:"Overlaps",idempotencyKey:randomUUID()});
+  expect(collided.error?.code).toBe("23P01");
 
-  const rescheduleArgs={sessionId:scheduled.entityId,startsAt:"2027-06-22T10:00:00.000Z",
-    durationMinutes:45,expectedUpdatedAt:scheduled.revision,
-    confirmed:true,idempotencyKey:randomUUID()};
-  const moved=(await call("ccp_sessions_reschedule",rescheduleArgs)).structuredContent.data;
-  expect((await call("ccp_sessions_reschedule",rescheduleArgs)).structuredContent.data).toEqual(moved);
-  const staleMove=await call("ccp_sessions_reschedule",{
-    ...rescheduleArgs,startsAt:"2027-06-23T10:00:00.000Z",idempotencyKey:randomUUID(),
-  });
-  expect(staleMove.isError).toBe(true);
-  expect(staleMove.structuredContent.error.code).toBe("CONFLICT");
-  const fromSite=(await postDomain({action:"sessions.list"}))
-    .find((s:{id:string})=>s.id===scheduled.entityId);
-  expect(new Date(fromSite.starts_at).toISOString()).toBe("2027-06-22T10:00:00.000Z");
+  const next=future(181)+"T10:00:00.000Z";
+  const rescheduleArgs={sessionId,newStart:next,reviewedLocalStart:next.slice(0,19),reviewedOffsetMinutes:0,
+    location:null,durationResolution:"specified",durationMinutes:45,expectedUpdatedAt:scheduled.session.updated_at,
+    reason:"Synthetic reviewed reschedule",confirmed:true,idempotencyKey:randomUUID()};
+  const moved=await invoke("ccp_sessions_reschedule",rescheduleArgs);
+  expect(moved.error).toBeUndefined();
+  expect((await invoke("ccp_sessions_reschedule",rescheduleArgs)).data).toEqual({...moved.data,replayed:true});
+  const staleMove=await invoke("ccp_sessions_reschedule",{...rescheduleArgs,idempotencyKey:randomUUID()});
+  expect(staleMove.error?.code).toBe("23514");
+  const fromSite=(await postDomain({action:"sessions.list"})).find((s:{id:string})=>s.id===sessionId);
+  expect(new Date(fromSite.starts_at).toISOString()).toBe(next);
   expect(fromSite.duration_minutes).toBe(45);
-  // Website corrections remain available after a delegated tool action.
-  await postDomain({action:"sessions.update",sessionId:scheduled.entityId,
-    lessonNote:"Website correction after MCP"});
-  const corrected=(await call("ccp_sessions_details",{
-    sessionId:scheduled.entityId,
-  })).structuredContent.data;
+  await postDomain({action:"sessions.update",sessionId,expectedUpdatedAt:fromSite.updated_at,
+    changes:{lessonNote:"Website correction after MCP"},attendance:[],confirmed:true,idempotencyKey:randomUUID()});
+  const corrected=(await invoke("ccp_sessions_details",{sessionId})).data;
   expect(corrected.lesson_note).toBe("Website correction after MCP");
-  const canceled=(await call("ccp_sessions_cancel",{
-    sessionId:scheduled.entityId,expectedUpdatedAt:corrected.updated_at,
+  const groupClosureReview=await reviewedGroupEnd(invoke,madeGroup.entityId,madeStudent.entityId);
+  expect((await invoke("ccp_groups_unenroll",groupClosureReview)).error?.code).toBe("CONFLICT");
+  const canceled=await invoke("ccp_sessions_cancel",{
+    sessionId,expectedUpdatedAt:corrected.updated_at,
+    changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Synthetic reviewed cancellation"},
+    attendance:[{studentId:madeStudent.entityId,status:"teacher_cancelled",expectedUpdatedAt:null,
+      note:"Synthetic booking cancelled",cancelReason:"Reviewed group membership change"}],
     idempotencyKey:randomUUID(),confirmed:true,
-  })).structuredContent.data;
-  expect(canceled.operation).toBe("sessions.cancel");
+  });
+  expect(canceled.error).toBeUndefined();
+  expect(canceled.data.session.status).toBe("cancelled");
+  const removed=await invoke("ccp_groups_unenroll",groupClosureReview);
+  expect(removed.error).toBeUndefined();
+  expect((await invoke("ccp_groups_unenroll",groupClosureReview)).data).toEqual(removed.data);
+  expect((await invoke("ccp_groups_members",{groupId:madeGroup.entityId})).data).toHaveLength(0);
+  expect((await invoke("ccp_sessions_details",{sessionId})).data.participants).toHaveLength(1);
 
-  // A membership change cannot rewrite a frozen historical lesson roster.
-  const removed=(await call("ccp_groups_unenroll",{
-    groupId:madeGroup.entityId,studentId:madeStudent.entityId,
-    idempotencyKey:randomUUID(),confirmed:true,
-  })).structuredContent.data;
-  expect(removed.operation).toBe("groups.unenroll");
-  expect((await call("ccp_groups_members",{groupId:madeGroup.entityId}))
-    .structuredContent.data).toHaveLength(0);
-  expect((await call("ccp_sessions_details",{sessionId:scheduled.entityId}))
-    .structuredContent.data.participants).toHaveLength(1);
-
-
-  // Current workplace membership removal is symmetric across the browser and
-  // delegated MCP. The database must not silently cascade a group enrollment.
+  // Reviewed workplace closure remains symmetrical, including exact dependent
+  // group decisions. An omitted group review cannot silently close a class.
   expect(names).toContain("ccp_workplaces_unenroll");
-  const membershipStudent=(await call("ccp_students_create",{
+  const membershipStudent=(await invoke("ccp_students_create",{
     name:"Workplace lifecycle "+suffix,idempotencyKey:randomUUID(),
-  })).structuredContent.data.entityId as string;
-  await postDomain({action:"workplaces.enroll",
-    idempotencyKey:randomUUID(),workplaceId:madeWorkplace.entityId,studentId:membershipStudent});
-  const removeMcp=(await call("ccp_workplaces_unenroll",{
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent,confirmed:true,
-  })).structuredContent.data;
-  // Reviewed membership end now returns its persistent audit receipt too.
-  expect(removeMcp).toMatchObject({workplace_id:madeWorkplace.entityId,
-    student_id:membershipStudent,removed:true});
-  const siteRoster=await postDomain({action:"workplaces.enrollments",
-    workplaceId:madeWorkplace.entityId});
+  })).data.entityId as string;
+  const workplaceJoin=()=>({workplaceId:madeWorkplace.entityId,studentId:membershipStudent,idempotencyKey:randomUUID()});
+  await postDomain({action:"workplaces.enroll",...workplaceJoin()});
+  const endInput=await reviewedWorkplaceEnd(invoke,madeWorkplace.entityId,membershipStudent);
+  const removeMcp=await invoke("ccp_workplaces_unenroll",endInput);
+  expect(removeMcp.error).toBeUndefined();
+  expect((await invoke("ccp_workplaces_unenroll",endInput)).data).toEqual(removeMcp.data);
+  const siteRoster=await postDomain({action:"workplaces.enrollments",workplaceId:madeWorkplace.entityId});
   expect(siteRoster.some((r:{student_id:string})=>r.student_id===membershipStudent)).toBe(false);
-  // A fresh end request for a period that has already ended is NOT_FOUND;
-  // replay is supported only when the caller supplies the original request ID.
-  const removedAgain=(await call("ccp_workplaces_unenroll",{
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent,confirmed:true,
-  })).structuredContent;
-  expect(removedAgain.error.code).toBe("NOT_FOUND");
-  await call("ccp_workplaces_enroll",{
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent,idempotencyKey:randomUUID(),
-  });
-  const removeSite=await postDomain({action:"workplaces.unenroll",
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent,confirmed:true});
-  expect(removeSite).toMatchObject({workplace_id:madeWorkplace.entityId,
-    student_id:membershipStudent,removed:true});
-  expect((await call("ccp_workplaces_enrollments",{
-    workplaceId:madeWorkplace.entityId,
-  })).structuredContent.data.some((r:{student_id:string})=>r.student_id===membershipStudent)).toBe(false);
-  // A group requires an independently active workplace period. Restore it
-  // before testing that an active group blocks membership end.
-  const periodRejoined=await call("ccp_workplaces_enroll",{
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent,idempotencyKey:randomUUID(),
-  });
-  expect(periodRejoined.structuredContent.error).toBeUndefined();
-  await call("ccp_groups_enroll",{
-    groupId:madeGroup.entityId,studentId:membershipStudent,idempotencyKey:randomUUID(),
-  });
-  const groupBlocked=await call("ccp_workplaces_unenroll",{
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent,confirmed:true,
-  });
-  expect(groupBlocked.structuredContent.error.code).toBe("CONFLICT");
-  const siteBlocked=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.unenroll",workplaceId:madeWorkplace.entityId,
-    studentId:membershipStudent,confirmed:true,
-  },headers:{Authorization:"Bearer "+session!.access_token}});
+  expect((await invoke("ccp_workplaces_unenroll_preview",{workplaceId:madeWorkplace.entityId,studentId:membershipStudent})).error?.code).toBe("NOT_FOUND");
+  expect((await invoke("ccp_workplaces_enroll",workplaceJoin())).error).toBeUndefined();
+  const removeSite=await postDomain({action:"workplaces.unenroll",...await reviewedWorkplaceEnd(invoke,madeWorkplace.entityId,membershipStudent)});
+  expect(removeSite).toBeTruthy();
+  expect((await invoke("ccp_workplaces_enrollments",{workplaceId:madeWorkplace.entityId})).data.some((r:{student_id:string})=>r.student_id===membershipStudent)).toBe(false);
+  expect((await invoke("ccp_workplaces_enroll",workplaceJoin())).error).toBeUndefined();
+  const child=await invoke("ccp_groups_enroll",{groupId:madeGroup.entityId,studentId:membershipStudent,
+    startsOn:await createdGroupDay(),endsOn:null,confirmed:true,idempotencyKey:randomUUID()});
+  expect(child.error).toBeUndefined();
+  const finalReview=await reviewedWorkplaceEnd(invoke,madeWorkplace.entityId,membershipStudent);
+  expect(finalReview.groupReviews).toHaveLength(1);
+  const incomplete={...finalReview,groupReviews:[],idempotencyKey:randomUUID()};
+  expect((await invoke("ccp_workplaces_unenroll",incomplete)).error?.code).toBe("CONFLICT");
+  const siteBlocked=await page.request.post("/api/agent/v1",{data:{action:"workplaces.unenroll",...incomplete},
+    headers:{Authorization:"Bearer "+session!.access_token}});
   expect(siteBlocked.status()).toBe(409);
-  expect((await call("ccp_groups_members",{groupId:madeGroup.entityId}))
-    .structuredContent.data.some((r:{student_id:string})=>r.student_id===membershipStudent)).toBe(true);
-  await call("ccp_groups_unenroll",{
-    groupId:madeGroup.entityId,studentId:membershipStudent,
-    idempotencyKey:randomUUID(),confirmed:true,
-  });
-  expect((await call("ccp_workplaces_unenroll",{
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent,confirmed:true,
-  })).structuredContent.data.removed).toBe(true);
-  expect((await call("ccp_workplaces_unenroll",{
-    workplaceId:foreignWorkplace!.id,studentId:membershipStudent,confirmed:true,
-  })).structuredContent.error.code).toBe("NOT_FOUND");
+  expect((await invoke("ccp_groups_members",{groupId:madeGroup.entityId})).data.some((r:{student_id:string})=>r.student_id===membershipStudent)).toBe(true);
+  const closed=await invoke("ccp_workplaces_unenroll",finalReview);
+  expect(closed.error).toBeUndefined();
+  expect((await invoke("ccp_groups_members",{groupId:madeGroup.entityId})).data.some((r:{student_id:string})=>r.student_id===membershipStudent)).toBe(false);
+  expect((await invoke("ccp_workplaces_unenroll_preview",{workplaceId:foreignWorkplace!.id,studentId:membershipStudent})).error?.code).toBe("NOT_FOUND");
 
   const blockedTenant=await call("ccp_groups_create",{
     workplaceId:foreignWorkplace!.id,name:"Cross-tenant attempt",

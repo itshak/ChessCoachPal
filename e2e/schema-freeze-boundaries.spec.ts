@@ -1,7 +1,9 @@
 import {createHash,randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
-import {dayOfWeek,zonedTimeToUtc} from "../lib/schedule";
+import {zonedTimeToUtc} from "../lib/schedule";
+import {fixtureOwner} from "./helpers/native-daily-fixture";
+import {eraseNativeSeriesFixture,fixtureNativeSeries,fixtureOccurrenceInput,fixtureCancelInput} from "./helpers/native-series";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
 function syntheticAdmin(){
@@ -349,21 +351,31 @@ test("session amendment history rejects direct updates and deletes",async()=>{
   expect(student.error).toBeNull();
   const enrollment=await admin.from("workplace_enrollments").insert({
    teacher_id:teacher.id,student_id:student.data!.id,
-   workplace_id:workplace.data!.id,source:"manual",
+   workplace_id:workplace.data!.id,source:"manual",starts_on:"2025-01-01",
   });
   expect(enrollment.error).toBeNull();
-  const session=await admin.from("teaching_sessions").insert({
-   teacher_id:teacher.id,workplace_id:workplace.data!.id,
-   student_id:student.data!.id,title:"Schema audit lesson",
-   starts_at:"2060-03-07T11:00:00Z",duration_minutes:45,
-  }).select("id").single();
-  expect(session.error).toBeNull();
-  const corrected=await admin.from("teaching_sessions")
-   .update({duration_minutes:60}).eq("id",session.data!.id);
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const owner=await fixtureOwner(url,teacher);
+  const created=await owner.rpc("ccp_coaching_create_session",{
+   p_workplace:workplace.data!.id,p_student:student.data!.id,p_group:null,p_ad_hoc:null,
+   p_start:"2060-03-07T11:00:00Z",p_title:"Schema audit lesson",p_location:null,
+   p_duration_resolution:"specified",p_duration:45,p_lesson_note:"",p_request:randomUUID(),p_confirmed:true,
+  });
+  expect(created.error).toBeNull();
+  const session=created.data.session;
+  const venue=await owner.from("workplaces").select("timezone").eq("id",workplace.data!.id).single();
+  expect(venue.error).toBeNull();
+  expect(venue.data!.timezone).toBe("UTC");
+  const corrected=await owner.rpc("ccp_coaching_reschedule_scheduled_session",{
+   p_session:session.id,p_expected_revision:session.updated_at,p_new_start:"2060-03-07T11:00:00Z",
+   p_reviewed_local_start:"2060-03-07T11:00:00",p_reviewed_offset_minutes:0,p_location:null,
+   p_duration_resolution:"specified",p_duration:60,p_reason:"Synthetic reviewed duration correction",
+   p_request:randomUUID(),p_confirmed:true,
+  });
   expect(corrected.error).toBeNull();
   const events=await admin.from("session_amendment_events")
    .select("id,previous_state,next_state")
-   .eq("session_id",session.data!.id);
+   .eq("session_id",session.id);
   expect(events.error).toBeNull();
   expect(events.data).toHaveLength(1);
   expect(events.data?.[0].previous_state.duration_minutes).toBe(45);
@@ -375,7 +387,7 @@ test("session amendment history rejects direct updates and deletes",async()=>{
    .delete().eq("id",events.data![0].id);
   expect(erase.error?.message).toContain("IMMUTABLE_SESSION_AMENDMENT");
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacher.id)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacher.id,teacher.email,teacher.password);
  }
 });
 
@@ -418,7 +430,7 @@ test("baseline and grant transitions produce immutable scoped entitlement audit 
 
 /** TCH-01/02: a cancelled unmaterialized recurring occurrence is durable,
  * exactly dated, versioned and replaceable without creating a phantom lesson. */
-test("cancelled recurring occurrence can be reviewed, revoked and replaced without a session",async()=>{
+test("cancel and revoke create no phantom lesson; a reviewed replacement creates exactly one",async()=>{
  const admin=syntheticAdmin();
  const teacher=await syntheticTeacher(admin);
  try{
@@ -431,55 +443,37 @@ test("cancelled recurring occurrence can be reviewed, revoked and replaced witho
   expect(student.error).toBeNull();
   const enrollment=await admin.from("workplace_enrollments").insert({
    teacher_id:teacher.id,workplace_id:workplace.data!.id,
-   student_id:student.data!.id,source:"manual",
+   student_id:student.data!.id,source:"manual",starts_on:"2025-01-01",
   });
   expect(enrollment.error).toBeNull();
-  const day=new Date("2060-04-01T00:00:00Z").getUTCDay();
-  const slot=await admin.from("lesson_slots").insert({
-   teacher_id:teacher.id,student_id:student.data!.id,
-   workplace_id:workplace.data!.id,day_of_week:day,
-   start_time:"14:00:00",duration_minutes:45,start_date:"2060-04-01",
-  }).select("id").single();
-  expect(slot.error).toBeNull();
-  const original="2060-04-08";
-  const canceled=await admin.from("slot_occurrence_exceptions").insert({
-   teacher_id:teacher.id,slot_id:slot.data!.id,
-   original_occurrence_on:original,action:"cancel",
-   approved_by:teacher.id,
-   reason:"Explicit weekly cancellation by teacher",
-   request_id:randomUUID(),
-  }).select("id").single();
+  const owner=await fixtureOwner(process.env.NEXT_PUBLIC_SUPABASE_URL!,teacher);
+  const slot=await fixtureNativeSeries(owner,{workplaceId:workplace.data!.id,studentId:student.data!.id,
+   from:"2060-04-01",to:"2060-04-15",time:"14:00:00"});
+  const original="2060-04-08",cancel=fixtureCancelInput(slot,original);
+  const canceled=await owner.rpc("ccp_coaching_change_occurrence",cancel);
   expect(canceled.error).toBeNull();
-  const dupe=await admin.from("slot_occurrence_exceptions").insert({
-   teacher_id:teacher.id,slot_id:slot.data!.id,
-   original_occurrence_on:original,action:"cancel",
-   approved_by:teacher.id,
-   reason:"A duplicate would create two current intents",
-   request_id:randomUUID(),
-  });
-  expect(dupe.error?.code).toBe("23505");
-  const revoked=await admin.from("slot_occurrence_exceptions").update({
-   revoked_at:new Date().toISOString(),revoked_by:teacher.id,
-   revocation_request_id:randomUUID(),
-  }).eq("id",canceled.data!.id);
+  expect(canceled.data).toMatchObject({session:null,exception:{original_occurrence_on:original,action:"cancel",revision:1}});
+  const duplicate=await owner.rpc("ccp_coaching_change_occurrence",{...cancel,p_request:randomUUID()});
+  expect(duplicate.error?.message).toBe("OCCURRENCE_ALREADY_HAS_RECORD");
+  const count=()=>admin.from("teaching_sessions").select("id",{count:"exact",head:true}).eq("teacher_id",teacher.id);
+  expect((await count()).count).toBe(0);
+  const revoke={p_exception:canceled.data.exception.id,p_expected_revision:1,p_request:randomUUID(),p_confirmed:true};
+  const revoked=await owner.rpc("ccp_coaching_revoke_cancelled_occurrence",revoke);
   expect(revoked.error).toBeNull();
-  const amended=await admin.from("slot_occurrence_exceptions").insert({
-   teacher_id:teacher.id,slot_id:slot.data!.id,
-   original_occurrence_on:original,action:"reschedule",
-   revised_starts_at:"2060-04-09T14:00:00+00:00",revised_timezone:"UTC",
-   approved_by:teacher.id,reason:"Approved replacement after cancellation",
-   request_id:randomUUID(),
-  });
+  expect(revoked.data.exception).toMatchObject({revision:2,revoked_by:teacher.id,revocation_request_id:revoke.p_request});
+  expect((await count()).count).toBe(0);
+  const amended=await owner.rpc("ccp_coaching_change_occurrence",{...cancel,p_action:"reschedule",
+   p_new_start:"2060-04-09T14:00:00Z",p_reason:"Approved replacement after cancellation",p_request:randomUUID()});
   expect(amended.error).toBeNull();
-  const overwrite=await admin.from("slot_occurrence_exceptions")
-   .update({action:"override"}).eq("id",canceled.data!.id);
-  expect(overwrite.error?.message).toContain("IMMUTABLE_OCCURRENCE");
-  const sessions=await admin.from("teaching_sessions")
-   .select("id",{count:"exact",head:true}).eq("teacher_id",teacher.id);
-  expect(sessions.error).toBeNull();
-  expect(sessions.count).toBe(0);
+  expect(amended.data).toMatchObject({exception:{action:"reschedule",original_occurrence_on:original},
+   session:{source_series_id:slot.series_id,slot_occurrence_date:original}});
+  expect((await count()).count).toBe(1);
+  expect((await admin.from("slot_occurrence_exceptions").update({action:"override"}).eq("id",canceled.data.exception.id)).error?.code).toBe("42501");
+  const stored=await admin.from("slot_occurrence_exceptions").select("id,action,revision,revoked_at").eq("id",canceled.data.exception.id).single();
+  expect(stored.error).toBeNull();
+  expect(stored.data).toMatchObject({action:"cancel",revision:2,revoked_at:revoked.data.exception.revoked_at});
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacher.id)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacher.id,teacher.email,teacher.password);
  }
 });
 
@@ -507,106 +501,56 @@ test("persisted cancellation suppresses its original local date across regenerat
   expect(student.error).toBeNull();
   expect((await admin.from("workplace_enrollments").insert({
    teacher_id:teacher.id,workplace_id:workplace.data!.id,
-   student_id:student.data!.id,source:"manual",
+   student_id:student.data!.id,source:"manual",starts_on:"2025-01-01",
   })).error).toBeNull();
   const original="2060-01-08",neighbor="2060-01-15";
-  const slotBase={
-   teacher_id:teacher.id,student_id:student.data!.id,
-   workplace_id:workplace.data!.id,day_of_week:dayOfWeek(original),
-   start_date:original,duration_minutes:45,
-  };
-  const slot=await admin.from("lesson_slots")
-   .insert({...slotBase,start_time:"00:30:00"}).select("id,updated_at").single();
-  expect(slot.error).toBeNull();
-  const otherSlot=await admin.from("lesson_slots")
-   .insert({...slotBase,start_time:"14:00:00"}).select("id").single();
-  expect(otherSlot.error).toBeNull();
-  const exception=await admin.from("slot_occurrence_exceptions").insert({
-   teacher_id:teacher.id,slot_id:slot.data!.id,original_occurrence_on:original,
-   action:"cancel",approved_by:teacher.id,reason:"Teacher-approved single date off",
-   request_id:randomUUID(),
-  }).select("id").single();
+  const scope={workplaceId:workplace.data!.id,studentId:student.data!.id,from:original,to:neighbor};
+  const slot=await fixtureNativeSeries(owner,{...scope,time:"00:30:00"});
+  const other=await fixtureNativeSeries(owner,{...scope,time:"14:00:00"});
+  const cancel=fixtureCancelInput(slot,original);
+  const exception=await owner.rpc("ccp_coaching_change_occurrence",cancel);
   expect(exception.error).toBeNull();
-  const occurrence=(id:string,date:string,time:string)=>({
-   teacher_id:teacher.id,workplace_id:workplace.data!.id,student_id:student.data!.id,
-   slot_id:id,slot_occurrence_date:date,
-   starts_at:zonedTimeToUtc(date,time,timezone).toISOString(),
-   local_timezone:timezone,duration_minutes:45,is_home_visit:false,slot_rate_cents:null,
-  });
-  const cancelled=occurrence(slot.data!.id,original,"00:30");
-  expect(cancelled.starts_at.slice(0,10)).toBe("2060-01-07");
-  const p_rows=[
-   cancelled,
-   occurrence(slot.data!.id,neighbor,"00:30"),
-   occurrence(otherSlot.data!.id,original,"14:00"),
-  ];
-  const persisted=()=>admin.from("teaching_sessions")
-   .select("id,slot_id,slot_occurrence_date,starts_at")
+  expect(zonedTimeToUtc(original,"00:30",timezone).toISOString().slice(0,10)).toBe("2060-01-07");
+  const blocked=fixtureOccurrenceInput(slot,original);
+  expect((await owner.rpc("ccp_coaching_materialize_occurrence",blocked)).error?.message).toBe("OCCURRENCE_HAS_APPROVED_EXCEPTION");
+  const materialize=async(rule:typeof slot,date:string)=>{
+   const input=fixtureOccurrenceInput(rule,date);
+   const r=await owner.rpc("ccp_coaching_materialize_occurrence",input);
+   expect(r.error).toBeNull();
+   const replay=await owner.rpc("ccp_coaching_materialize_occurrence",input);
+   expect(replay.error).toBeNull();
+   expect(replay.data).toEqual({...r.data,replayed:true});
+   return r.data.session;
+  };
+  const neighborSession=await materialize(slot,neighbor);
+  const separateSession=await materialize(other,original);
+  const persisted=()=>admin.from("teaching_sessions").select("id,slot_id,slot_occurrence_date,starts_at")
    .eq("teacher_id",teacher.id).order("starts_at");
-  const first=await admin.rpc("ccp_canonical_slot_materialize",{
-   p_rows,p_teacher_id:teacher.id,
-  });
-  expect(first.error).toBeNull();
-  expect(first.data).toEqual({planned:3,inserted:2});
   const firstRead=await persisted();
   expect(firstRead.error).toBeNull();
-  expect(firstRead.data?.map(row=>[row.slot_id,row.slot_occurrence_date]))
-   .toEqual([[otherSlot.data!.id,original],[slot.data!.id,neighbor]]);
-
-  // Keep input/ownership validation even when an active exception exists.
-  const invalid=await owner.rpc("ccp_canonical_slot_materialize",{
-   p_rows:[{...cancelled,starts_at:p_rows[1].starts_at}],
+  expect(firstRead.data?.map(row=>[row.slot_id,row.slot_occurrence_date])).toEqual([[other.id,original],[slot.id,neighbor]]);
+  expect(firstRead.data?.map(row=>row.id)).toEqual([separateSession.id,neighborSession.id]);
+  // A stale/current rule change cannot replace a booked occurrence or
+  // silently consume its cancellation evidence.
+  const split={p_slot:slot.id,p_cutoff:neighbor,p_expected_revision:slot.updated_at,p_time:"01:00:00",
+   p_location:null,p_duration_resolution:"specified",p_duration:45,p_retire:false,p_request:randomUUID(),p_confirmed:true};
+  expect((await owner.rpc("ccp_coaching_split_series",split)).error?.message).toBe("SERIES_SPLIT_REQUIRES_OCCURRENCE_REVIEW");
+  expect((await owner.rpc("ccp_coaching_materialize_occurrence",{...blocked,p_request:randomUUID()})).error?.message).toBe("OCCURRENCE_HAS_APPROVED_EXCEPTION");
+  expect(await persisted()).toEqual(firstRead);
+  const revoked=await owner.rpc("ccp_coaching_revoke_cancelled_occurrence",{
+   p_exception:exception.data.exception.id,p_expected_revision:1,p_request:randomUUID(),p_confirmed:true,
   });
-  expect(invalid.error?.message).toContain("CANONICAL_MATERIALIZE_SLOT_MISMATCH");
-  const spoof=await owner.rpc("ccp_canonical_slot_materialize",{
-   p_rows:[cancelled],p_teacher_id:teacher.id,
-  });
-  expect(spoof.error?.code).toBe("42501");
-  const repeat=await owner.rpc("ccp_canonical_slot_materialize",{p_rows});
-  expect(repeat.error).toBeNull();
-  expect(repeat.data).toEqual({planned:3,inserted:0});
-  expect((await persisted()).data).toEqual(firstRead.data);
-
-  // A full plan supplied to the real series-update RPC must still suppress
-  // the exact exception date even after the recurring local time changes.
-  const adjusted=[original,neighbor].map(date=>occurrence(slot.data!.id,date,"01:00"));
-  const editArgs={
-   p_slot_id:slot.data!.id,p_changes:{startTime:"01:00"},
-   p_expected_updated_at:slot.data!.updated_at,p_rows:adjusted,
-   p_from:original,p_to:neighbor,p_idempotency_key:randomUUID(),
-  };
-  const edited=await owner.rpc("ccp_canonical_slot_update",editArgs);
-  expect(edited.error).toBeNull();
-  expect(edited.data).toMatchObject({
-   replayed:false,removedFuture:1,materialized:{planned:2,inserted:1},
-  });
-  const regenerated=await persisted();
-  expect(regenerated.error).toBeNull();
-  expect(regenerated.data?.map(row=>[row.slot_id,row.slot_occurrence_date]))
-   .toEqual([[otherSlot.data!.id,original],[slot.data!.id,neighbor]]);
-  expect(regenerated.data?.[0]).toEqual(firstRead.data?.[0]);
-  expect(Date.parse(regenerated.data![1].starts_at)).toBe(Date.parse(adjusted[1].starts_at));
-  const editReplay=await owner.rpc("ccp_canonical_slot_update",editArgs);
-  expect(editReplay.error).toBeNull();
-  expect(editReplay.data).toEqual({...edited.data,replayed:true});
-  expect((await persisted()).data).toEqual(regenerated.data);
-
-  const revoke=await admin.from("slot_occurrence_exceptions").update({
-   revoked_at:new Date().toISOString(),revoked_by:teacher.id,
-   revocation_request_id:randomUUID(),
-  }).eq("id",exception.data!.id).select("action,revision,revoked_at").single();
-  expect(revoke.error).toBeNull();
-  expect(revoke.data).toMatchObject({action:"cancel",revision:2});
-  expect(revoke.data?.revoked_at).not.toBeNull();
-  const restored=await owner.rpc("ccp_canonical_slot_materialize",{p_rows:adjusted});
-  expect(restored.error).toBeNull();
-  expect(restored.data).toEqual({planned:2,inserted:1});
+  expect(revoked.error).toBeNull();
+  expect(revoked.data.exception).toMatchObject({action:"cancel",revision:2});
+  const restored=await materialize(slot,original);
+  expect(restored.slot_occurrence_date).toBe(original);
+  expect(new Date(restored.starts_at).toISOString()).toBe(zonedTimeToUtc(original,"00:30",timezone).toISOString());
   const finalRead=await persisted();
   expect(finalRead.error).toBeNull();
-  expect(finalRead.data?.map(row=>[row.slot_id,row.slot_occurrence_date]))
-   .toEqual([[slot.data!.id,original],[otherSlot.data!.id,original],[slot.data!.id,neighbor]]);
+  expect(finalRead.data?.map(row=>[row.slot_id,row.slot_occurrence_date])).toEqual([[slot.id,original],[other.id,original],[slot.id,neighbor]]);
+  expect(finalRead.data?.filter(row=>row.id!==restored.id)).toEqual(firstRead.data);
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacher.id)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacher.id,teacher.email,teacher.password);
  }
 });
 
@@ -917,109 +861,91 @@ test("published plan catalog excludes operator capabilities for authenticated te
  }
 });
 
-/** TCH-01/02: generated segments consume durable original series dates.
- * This fixture writes a split-shaped database, not a scoped product writer. */
+/** Native split preserves the original series key and existing evidence.
+ * An existing cancellation must be resolved before splitting across it. */
 test("linked tail cannot recreate predecessor original dates or evade cancellation",async()=>{
  const admin=syntheticAdmin();
  const teacher=await syntheticTeacher(admin);
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
  try{
-  const owner=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
-   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
-  expect((await owner.auth.signInWithPassword({email:teacher.email,password:teacher.password})).error).toBeNull();
+  const owner=await fixtureOwner(url,teacher);
   const timezone="Asia/Jerusalem";
   const workplace=await admin.from("workplaces").update({timezone})
    .eq("teacher_id",teacher.id).eq("kind","personal").select("id").single();
   expect(workplace.error).toBeNull();
-  const student=await admin.from("students").insert({
-   teacher_id:teacher.id,name:"Linked recurrence "+randomUUID(),
-  }).select("id").single();
+  const student=await admin.from("students").insert({teacher_id:teacher.id,name:"Linked recurrence "+randomUUID()}).select("id").single();
   expect(student.error).toBeNull();
-  const ids={teacher_id:teacher.id,workplace_id:workplace.data!.id,student_id:student.data!.id};
-  expect((await admin.from("workplace_enrollments").insert({...ids,source:"manual"})).error).toBeNull();
+  expect((await admin.from("workplace_enrollments").insert({teacher_id:teacher.id,
+   workplace_id:workplace.data!.id,student_id:student.data!.id,source:"manual",starts_on:"2025-01-01"})).error).toBeNull();
   const first="2060-01-08",cancelled="2060-01-15",draft="2060-01-22",open="2060-01-29";
-  const base={...ids,day_of_week:dayOfWeek(first),duration_minutes:45};
-  const root=await admin.from("lesson_slots").insert({
-   ...base,start_time:"00:30:00",start_date:"2060-01-01",
-  }).select("id,series_id").single();
-  expect(root.error).toBeNull();
-  expect(root.data?.series_id).toBe(root.data?.id);
-  const rootId=root.data!.id;
-  const occurrence=(slotId:string,date:string,time:string)=>({
-   ...ids,slot_id:slotId,slot_occurrence_date:date,
-   starts_at:zonedTimeToUtc(date,time,timezone).toISOString(),local_timezone:timezone,
-   duration_minutes:45,is_home_visit:false,slot_rate_cents:null,
-  });
-  const persisted=()=>admin.from("teaching_sessions")
-   .select("id,slot_id,slot_occurrence_date,starts_at,status,lesson_note,updated_at")
-   .eq("teacher_id",teacher.id).order("starts_at");
-  const materialized=await owner.rpc("ccp_canonical_slot_materialize",{
-   p_rows:[occurrence(rootId,first,"00:30"),occurrence(rootId,draft,"00:30")],
-  });
-  expect(materialized.error).toBeNull();
-  expect(materialized.data).toEqual({planned:2,inserted:2});
+  const scope={workplaceId:workplace.data!.id,studentId:student.data!.id,from:first,to:open};
+  const root=await fixtureNativeSeries(owner,{...scope,time:"00:30"});
+  expect(root.series_id).toBe(root.id);
+  const firstInput=fixtureOccurrenceInput(root,first);
+  const booked=await owner.rpc("ccp_coaching_materialize_occurrence",firstInput);
+  expect(booked.error).toBeNull();
+  const session=booked.data.session;
   const note="Protected teaching history "+randomUUID();
-  const protect=await admin.from("teaching_sessions").update({status:"completed",lesson_note:note})
-   .eq("teacher_id",teacher.id).eq("slot_id",rootId).eq("slot_occurrence_date",first);
-  expect(protect.error).toBeNull();
-  const before=await persisted();
-  expect(before.error).toBeNull();
-  expect(before.data).toHaveLength(2);
-  expect(before.data?.[0]).toMatchObject({slot_id:rootId,status:"completed",lesson_note:note});
-  expect(before.data?.[1]).toMatchObject({slot_id:rootId,status:"scheduled",lesson_note:""});
-  const exception=await admin.from("slot_occurrence_exceptions").insert({
-   teacher_id:teacher.id,slot_id:rootId,original_occurrence_on:cancelled,
-   action:"cancel",approved_by:teacher.id,reason:"Approved predecessor cancellation",
-   request_id:randomUUID(),
-  }).select("id").single();
-  expect(exception.error).toBeNull();
-  const shortened=await admin.from("lesson_slots").update({end_date:"2060-01-07"}).eq("id",rootId);
-  expect(shortened.error).toBeNull();
-  const tail=await admin.from("lesson_slots").insert({
-   ...base,series_id:rootId,start_time:"02:00:00",start_date:first,
-  }).select("id").single();
-  expect(tail.error).toBeNull();
-  const other=await admin.from("lesson_slots").insert({
-   ...base,start_time:"14:00:00",start_date:first,
-  }).select("id,series_id").single();
-  expect(other.error).toBeNull();
-  expect(other.data?.series_id).toBe(other.data?.id);
-  const tailId=tail.data!.id,otherId=other.data!.id;
-  const stale=await owner.rpc("ccp_canonical_slot_materialize",{
-   p_rows:[occurrence(rootId,first,"00:30")],
+  const observed=await owner.rpc("ccp_coaching_commit_lesson_observations",{
+   p_session:session.id,p_expected_revision:session.updated_at,p_changes:{lessonNote:note,status:"completed",
+    instructorOutcome:"worked",instructorOutcomeNote:"Synthetic reviewed instructor work",
+    actualStart:session.starts_at,actualStartOrigin:"teacher_confirmed_planned",actualDuration:45,actualDurationOrigin:"teacher_confirmed_planned"},
+   p_attendance:[{studentId:student.data!.id,status:"present",note:"Reviewed attendance",expectedUpdatedAt:null}],
+   p_request:randomUUID(),p_confirmed:true,
   });
-  expect(stale.error?.message).toBe("CANONICAL_MATERIALIZE_SLOT_MISMATCH");
-  const requested=[
-   occurrence(tailId,first,"02:00"),occurrence(tailId,cancelled,"02:00"),
-   occurrence(tailId,draft,"02:00"),occurrence(tailId,open,"02:00"),
-   occurrence(otherId,first,"14:00"),occurrence(otherId,cancelled,"14:00"),
-  ];
-  const firstRun=await owner.rpc("ccp_canonical_slot_materialize",{p_rows:requested});
-  expect(firstRun.error).toBeNull();
-  expect(firstRun.data).toEqual({planned:6,inserted:3});
-  const firstRead=await persisted();
-  expect(firstRead.error).toBeNull();
-  expect(firstRead.data).toHaveLength(5);
-  expect(firstRead.data?.filter(row=>row.slot_id===rootId)).toEqual(before.data);
-  expect(firstRead.data?.filter(row=>row.slot_id===tailId).map(row=>row.slot_occurrence_date)).toEqual([open]);
-  expect(firstRead.data?.filter(row=>row.slot_id===otherId).map(row=>row.slot_occurrence_date)).toEqual([first,cancelled]);
-  const replay=await owner.rpc("ccp_canonical_slot_materialize",{p_rows:requested});
-  expect(replay.error).toBeNull();
-  expect(replay.data).toEqual({planned:6,inserted:0});
-  expect((await persisted()).data).toEqual(firstRead.data);
-
-  const revoked=await admin.from("slot_occurrence_exceptions").update({
-   revoked_at:new Date().toISOString(),revoked_by:teacher.id,revocation_request_id:randomUUID(),
-  }).eq("id",exception.data!.id);
-  expect(revoked.error).toBeNull();
-  const resumed=await owner.rpc("ccp_canonical_slot_materialize",{p_rows:requested});
-  expect(resumed.error).toBeNull();
-  expect(resumed.data).toEqual({planned:6,inserted:1});
+  expect(observed.error).toBeNull();
+  const persisted=()=>admin.from("teaching_sessions").select("id,slot_id,source_series_id,slot_occurrence_date,starts_at,status,lesson_note,updated_at")
+   .eq("teacher_id",teacher.id).order("starts_at");
+  const protectedRead=await persisted();
+  expect(protectedRead.error).toBeNull();
+  expect(protectedRead.data).toHaveLength(1);
+  expect(protectedRead.data?.[0]).toMatchObject({slot_id:root.id,status:"completed",lesson_note:note});
+  const initialCancel=await owner.rpc("ccp_coaching_change_occurrence",fixtureCancelInput(root,cancelled));
+  expect(initialCancel.error).toBeNull();
+  const split={p_slot:root.id,p_cutoff:cancelled,p_expected_revision:root.updated_at,p_time:"02:00",
+   p_location:null,p_duration_resolution:"specified",p_duration:45,p_retire:false,p_request:randomUUID(),p_confirmed:true};
+  expect((await owner.rpc("ccp_coaching_split_series",split)).error?.message).toBe("SERIES_SPLIT_REQUIRES_OCCURRENCE_REVIEW");
+  expect(await persisted()).toEqual(protectedRead);
+  const undo=async(id:string,revision:number)=>{
+   const r=await owner.rpc("ccp_coaching_revoke_cancelled_occurrence",{p_exception:id,p_expected_revision:revision,p_request:randomUUID(),p_confirmed:true});
+   expect(r.error).toBeNull();return r.data;
+  };
+  await undo(initialCancel.data.exception.id,1);
+  const splitResult=await owner.rpc("ccp_coaching_split_series",split);
+  expect(splitResult.error).toBeNull();
+  const tail=splitResult.data.tail;
+  expect(tail).toMatchObject({series_id:root.id,start_date:cancelled});
+  expect(tail.id).not.toBe(root.id);
+  const tailCancel=await owner.rpc("ccp_coaching_change_occurrence",fixtureCancelInput(tail,cancelled));
+  expect(tailCancel.error).toBeNull();
+  const stale=await owner.rpc("ccp_coaching_materialize_occurrence",fixtureOccurrenceInput(root,draft));
+  expect(stale.error?.message).toBe("STALE_SERIES_REVISION");
+  const blocked=await owner.rpc("ccp_coaching_materialize_occurrence",fixtureOccurrenceInput(tail,cancelled));
+  expect(blocked.error?.message).toBe("OCCURRENCE_HAS_APPROVED_EXCEPTION");
+  const make=async(rule:typeof root,on:string)=>{
+   const input=fixtureOccurrenceInput(rule,on);
+   const r=await owner.rpc("ccp_coaching_materialize_occurrence",input);
+   expect(r.error).toBeNull();
+   expect((await owner.rpc("ccp_coaching_materialize_occurrence",input)).data).toEqual({...r.data,replayed:true});
+   return r.data.session;
+  };
+  const historical=await make(tail,first);
+  expect(historical.id).toBe(session.id);
+  const tailDraft=await make(tail,draft),tailOpen=await make(tail,open);
+  const other=await fixtureNativeSeries(owner,{...scope,time:"14:00"});
+  const independent=await make(other,cancelled);
+  expect(independent.source_series_id).toBe(other.id);
+  const beforeRestore=await persisted();
+  expect(beforeRestore.error).toBeNull();expect(beforeRestore.data).toHaveLength(4);
+  expect(beforeRestore.data?.filter(row=>row.slot_id===root.id)).toEqual(protectedRead.data);
+  expect(tailDraft.slot_id).toBe(tail.id);expect(tailOpen.slot_id).toBe(tail.id);
+  await undo(tailCancel.data.exception.id,1);
+  const restored=await make(tail,cancelled);
+  expect(restored).toMatchObject({source_series_id:root.id,slot_id:tail.id,slot_occurrence_date:cancelled});
   const final=await persisted();
-  expect(final.error).toBeNull();
-  expect(final.data?.filter(row=>row.slot_id===rootId)).toEqual(before.data);
-  expect(final.data?.filter(row=>row.slot_id===tailId).map(row=>row.slot_occurrence_date)).toEqual([cancelled,open]);
-  expect(final.data?.filter(row=>row.slot_id===otherId)).toEqual(firstRead.data?.filter(row=>row.slot_id===otherId));
+  expect(final.error).toBeNull();expect(final.data).toHaveLength(5);
+  expect(final.data?.filter(row=>row.id!==restored.id)).toEqual(beforeRestore.data);
  }finally{
-  expect((await admin.auth.admin.deleteUser(teacher.id)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,url,teacher.id,teacher.email,teacher.password);
  }
 });
