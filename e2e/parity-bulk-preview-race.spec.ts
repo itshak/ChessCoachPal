@@ -21,7 +21,7 @@ test("PARITY:PARITY-bulk-preview-recipient-revision-race requires reviewed fresh
  const fixture=await nativeInvoiceFixture(admin,signed,{amounts:[5000],email:firstEmail});
  const id=fixture.id;
  const first=await page.request.post("/api/billing/invoices/bulk",{headers:{origin:invoiceTestOrigin},
-  data:{action:"preview",ids:[id],includeRecipients:true},
+  data:{action:"preview",ids:[id],includeRecipients:true,confirmed:true},
  });
  expect(first.status(),await first.text()).toBe(200);
  const snapshot=await first.json();
@@ -66,7 +66,7 @@ test("PARITY:PARITY-bulk-preview-recipient-revision-race requires reviewed fresh
  // Both transports use the SAME confirmed snapshot. Only one email claim wins.
  const [browser,agent]=await Promise.all([
   page.request.post("/api/billing/invoices/bulk",{headers:{origin:invoiceTestOrigin},data:{
-   action:"send",ids:[id],confirmedEmail:true,
+   action:"send",ids:[id],confirmed:true,confirmedEmail:true,
    previewDigest:fresh.data.previewDigest,
   }}),
   call("ccp_billing_invoices_bulk",{

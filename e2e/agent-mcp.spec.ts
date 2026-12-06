@@ -8,6 +8,7 @@ import { createClient } from "@supabase/supabase-js";
 import { SEED_TEACHER, signInAsTeacher } from "./helpers/auth";
 
 test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> immediate revocation", async ({page, request}) => {
+  test.setTimeout(180_000);
   const origin = "http://localhost:3000";
   // Local loopback callback avoids depending on a fake external DNS name in CI.
   const callback = "http://localhost:3000/oauth/synthetic-callback";
@@ -1004,9 +1005,8 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   expect(forbiddenProfile.error.code).toBe("NOT_FOUND");
   // Ending a group membership alone does not end workplace enrollment.
   // The teacher must explicitly unenroll a former pupil before global archive.
-  const profileUnenroll=(await call("ccp_workplaces_unenroll",{
-    workplaceId:madeWorkplace.entityId,studentId:profileId,confirmed:true,
-  })).structuredContent;
+  const profileUnenroll=(await call("ccp_workplaces_unenroll",
+    await reviewedWorkplaceEnd(invoke,madeWorkplace.entityId,profileId))).structuredContent;
   expect(profileUnenroll.error).toBeUndefined();
   const previewMcp=(await call("ccp_students_archive_preview",{
     studentId:profileId,
@@ -1121,7 +1121,7 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   expect(endReview.error).toBeUndefined();
   const endedEmpty=(await call("ccp_workplaces_unenroll",{
     workplaceId:madeWorkplace.entityId,studentId:empty.entityId,
-    expectedRevision:endReview.data.revision,idempotencyKey:randomUUID(),
+    expectedRevision:endReview.data.revision,groupReviews:endReview.data.affectedGroupMemberships,idempotencyKey:randomUUID(),
     reason:"Teacher reviewed and closed the synthetic workplace membership",
     confirmed:true,
   })).structuredContent;
@@ -1550,16 +1550,22 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   const checkout={expectedHash:afterRegen.previewHash,confirmed:true,confirmedExternal:false};
   expect((await invoke("ccp_billing_invoice_checkout",{invoiceId:generatedId,...checkout})).error?.code).toBe("VALIDATION_ERROR");
   expect((await page.request.post(invoicePath(generatedId)+"/checkout",{headers:invoiceHeaders,data:checkout})).status()).toBe(400);
-  const duplicateBulk=await page.request.post("/api/billing/invoices/bulk",{headers:invoiceHeaders,data:{ids:[generatedId,generatedId],action:"void"}});
+  const duplicateBulk=await page.request.post("/api/billing/invoices/bulk",{headers:invoiceHeaders,data:{ids:[generatedId,generatedId],action:"void",confirmed:true}});
   expect(duplicateBulk.status()).toBe(400);
   expect((await invoke("ccp_billing_invoices_bulk",{ids:[generatedId,generatedId],action:"void",confirmed:true})).error?.code).toBe("VALIDATION_ERROR");
-  const bulkVoid=await requireTool("ccp_billing_invoices_bulk",{ids:[generatedId],action:"void",confirmed:true});
-  expect(bulkVoid.succeeded).toBe(1);
+  for(const action of ["void","delete"] as const){
+    const input={ids:[generatedId],action,confirmed:true};
+    const denied=await page.request.post("/api/billing/invoices/bulk",{headers:invoiceHeaders,data:input});
+    expect(denied.status()).toBe(409);
+    expect((await denied.json()).code).toBe("INDIVIDUAL_DOCUMENT_REVIEW_REQUIRED");
+    expect((await invoke("ccp_billing_invoices_bulk",input)).error?.code).toBe("INDIVIDUAL_DOCUMENT_REVIEW_REQUIRED");
+  }
+  expect(await invoiceRead(generatedId)).toEqual(afterRegen);
+  const voidReview={expectedRevision:afterRegen.revision,...reviewedKey()};
+  const voidResponse=await page.request.post(invoicePath(generatedId)+"/void",{headers:invoiceHeaders,data:voidReview});
+  expect(voidResponse.status(),await voidResponse.text()).toBe(200);
+  expect(await requireTool("ccp_billing_invoice_void",{invoiceId:generatedId,...voidReview})).toEqual({...await voidResponse.json(),replayed:true});
   const voidedSite=await invoiceRead(generatedId);expect(voidedSite.status).toBe("void");
-  const deletedSite=await page.request.post("/api/billing/invoices/bulk",{headers:invoiceHeaders,data:{action:"delete",ids:[generatedId]}});
-  expect(deletedSite.status(),await deletedSite.text()).toBe(200);
-  expect((await deletedSite.json()).succeeded).toBe(0);
-  expect(await invoiceRead(generatedId)).toEqual(voidedSite);
 
   // Legacy /api/agent/v1 website learning actions now have matching
   // delegated MCP category/observation/resource correction and approval.

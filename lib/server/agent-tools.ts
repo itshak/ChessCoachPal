@@ -1,3 +1,4 @@
+import {bulkInvoicePreviewSchema,bulkInvoiceCommitSchema} from "@/lib/billing-bulk-contract";
 import {backupImportPreviewSchema,backupImportApplySchema} from "@/lib/data-transfer";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipJoinSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import {successorCheckoutInput,checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
@@ -232,7 +233,7 @@ import {loadInvoicePdf} from "@/lib/server/invoice-pdf-data";
 import {invoicePdfMcpPayload} from "@/lib/server/invoice-pdf-transfer";
 async function billingActionResponse(result:Response){
  const body=await result.json();
- return result.ok?{data:body}:{error:{code:body.code==="EXACT_SPONSOR_REVIEW_REQUIRED"?body.code:result.status===400?"VALIDATION_ERROR":
+ return result.ok?{data:body}:{error:{code:["EXACT_SPONSOR_REVIEW_REQUIRED","INDIVIDUAL_DOCUMENT_REVIEW_REQUIRED"].includes(body.code)?body.code:result.status===400?"VALIDATION_ERROR":
   result.status===404?"NOT_FOUND":result.status===409?"CONFLICT":"BILLING_ERROR",
   message:body.error??"Billing action failed"}};
 }
@@ -454,22 +455,13 @@ const catalogue = [
   {
     name:"ccp_billing_invoices_bulk_preview",
     description:"Review up to 50 teacher-owned draft invoices with current amounts, email recipients and a revision fingerprint. Requires confirmed=true to reveal approved recipient email addresses. Read-only; no email is sent.",
-    schema:z.object({ids:z.array(uuid).min(1).max(50),
-      includeRecipients:z.boolean().default(false),confirmed:z.literal(true).optional()}).strict()
-      .refine(v=>!v.includeRecipients||v.confirmed===true,
-        "Viewing invoice recipients requires explicit approval"),
+    schema:bulkInvoicePreviewSchema,
     scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_billing_invoices_bulk",
-    description:"Perform confirmed invoice send, delete or void on up to 50 teacher-owned invoices. For SEND first review the bulk preview of all recipients and totals, then provide its previewDigest plus confirmedEmail=true and confirmed=true. Changed recipients reject sending.",
-    schema:z.object({ids:z.array(uuid).min(1).max(50),
-      action:z.enum(["send","delete","void"]),
-      confirmed:z.literal(true),confirmedEmail:z.literal(true).optional(),
-      previewDigest:z.string().regex(/^[0-9a-f]{64}$/).optional()}).strict()
-      .refine(v=>v.action!=="send"||
-        (v.confirmedEmail===true&&Boolean(v.previewDigest)),
-        "Bulk email requires confirmed recipient preview"),
+    description:"Send up to 50 reviewed teacher-owned draft invoices. First review all recipients and totals, then provide the exact previewDigest, confirmedEmail=true and confirmed=true. Changed recipients reject delivery. Bulk void and delete are refused: review each document revision individually; immutable document history is retained.",
+    schema:bulkInvoiceCommitSchema,
     scope:"coach:write",readOnly:false,
   },
   {

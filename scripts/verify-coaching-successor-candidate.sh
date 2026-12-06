@@ -100,6 +100,9 @@ echo "::add-mask::$TOKEN_ENCRYPTION_KEY"
 export MCP_PUBLIC_ORIGIN=http://localhost:3000
 export PLAYWRIGHT_BASE_URL=http://localhost:3000
 export CCP_SUCCESSOR_BROWSER_TEST=1
+# Disposable scheduler authorization; never inherit a real deployment secret.
+export CRON_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+echo "::add-mask::$CRON_SECRET"
 export LICHESS_API_ORIGIN=http://127.0.0.1:3999
 export CCP_SYNTHETIC_VISION_ORIGIN=http://127.0.0.1:3998
 export CCP_SYNTHETIC_RATINGS_ORIGIN=http://127.0.0.1:3995
@@ -140,7 +143,10 @@ if [[ "$mode" == targeted ]]; then
     e2e/parity-payment-pdf-ledger-preflight.spec.ts e2e/parity-accounting-export.spec.ts \
     e2e/parity-completed-roster-correction.spec.ts e2e/parity-lesson-completion-date.spec.ts \
     e2e/parity-invoice-generation-rates.spec.ts e2e/parity-lesson-schedule-inference.spec.ts \
-    e2e/parity-billing-finance-receipts.spec.ts e2e/parity-billing-concurrency.spec.ts e2e/parity-finance-tenant-boundary.spec.ts \
+    e2e/parity-billing-finance-receipts.spec.ts e2e/parity-billing-lifecycle.spec.ts \
+    e2e/parity-invoice-pdf-pages.spec.ts e2e/parity-invoice-send-race.spec.ts \
+    e2e/parity-invoice-bulk-send.spec.ts e2e/parity-bulk-preview-race.spec.ts \
+    e2e/parity-billing-concurrency.spec.ts e2e/parity-finance-tenant-boundary.spec.ts \
     e2e/parity-finance-ledger.spec.ts e2e/parity-compensation-agreements.spec.ts e2e/parity-credit-adjustments.spec.ts \
     e2e/parity-compensation-dated-posting.spec.ts e2e/parity-professional-period-end-review.spec.ts \
     e2e/parity-professional-period-end-actuals.spec.ts e2e/parity-portal-dated-membership.spec.ts \
@@ -156,6 +162,8 @@ if [[ "$mode" == targeted ]]; then
     e2e/parity-portable-chess-backup.spec.ts e2e/parity-historical-import.spec.ts \
     e2e/parity-import-atomic.spec.ts e2e/parity-backup-preflight.spec.ts e2e/parity-teacher-export.spec.ts \
     e2e/parity-session-completion.spec.ts e2e/canonical-session-attendance-parity.spec.ts \
+    e2e/parity-gateway-action-coverage.spec.ts e2e/schema-freeze-materialized-session-guard.spec.ts \
+    e2e/schema-freeze-routine-roles.spec.ts \
     e2e/parity-long-running-receipts.spec.ts e2e/parity-compensation-earnings-summary.spec.ts \
     e2e/parity-student-delete-lifecycle.spec.ts e2e/parity-student-billing-assignments.spec.ts \
     e2e/canonical-cross-tenant-calendar-parity.spec.ts e2e/parity-workplace-personal-free.spec.ts \

@@ -295,7 +295,7 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  await expect(bill).toHaveCount(1);
  const original=await run("ccp_billing_invoice_detail",{invoiceId,includePrivate:true,confirmed:true});
  expect(original).toMatchObject({status:"draft",previewTotalMinor:9000,notes:"Synthetic teaching"});
- const edit=()=>bill.getByRole("heading",{name:"Edit draft",exact:true}).locator("..");
+ const edit=()=>bill.getByRole("region",{name:"Edit draft",exact:true});
  await bill.getByRole("button",{name:"Edit draft",exact:true}).click();
  await expect(edit().getByLabel("Notes",{exact:true})).toHaveValue("Synthetic teaching");
  await expect(edit()).toContainText("ILS");
@@ -311,7 +311,18 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  const invoiceRead=await page.request.get("/api/billing/invoices/"+invoiceId);
  expect(invoiceRead.status()).toBe(200);
  const saved=await invoiceRead.json();
- expect(saved).toMatchObject({notes:"Reviewed synthetic teaching",revision:original.revision+1,previewTotalMinor:9000,items:original.items});
+ expect(saved).toMatchObject({notes:"Reviewed synthetic teaching",revision:original.revision+1,previewTotalMinor:9000});
+ // A reviewed document revision releases old line identities but retains
+ // the exact underlying obligation, amount and allocation.
+ expect(saved.items).toEqual(original.items.map((item:Record<string,unknown>)=>({...item,lineId:expect.any(String)})));
+ expect(saved.items[0].lineId).not.toBe(original.items[0].lineId);
+ const history=await db.from("invoice_items").select("id,obligation_id,released_at,display_amount_minor").eq("invoice_id",invoiceId);
+ expect(history.error).toBeNull();
+ expect(history.data).toHaveLength(2);
+ expect(history.data).toEqual(expect.arrayContaining([
+  {id:original.items[0].lineId,obligation_id:original.items[0].obligationId,released_at:expect.any(String),display_amount_minor:9000},
+  {id:saved.items[0].lineId,obligation_id:original.items[0].obligationId,released_at:null,display_amount_minor:9000},
+ ]));
  expect(await run("ccp_billing_invoice_detail",{invoiceId,includePrivate:true,confirmed:true})).toEqual(saved);
  const guestContext=await browser.newContext();
  try{

@@ -81,7 +81,7 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
   if(onSaved)await onSaved();else router.push("/billing/"+result.invoiceId);
  });}
  const total=Object.values(selected).reduce((s,x)=>s+x.amount,0)+sources.reduce((s,x)=>s+x.displayMinor,0);
- return <section className={panel}><h2 className="font-semibold">{invoice?t("editDraft"):t("newDraft")}</h2><p className="text-sm text-muted">{t("draftIntro")}</p><ErrorNotice error={a.error}/>
+ return <section aria-label={invoice?t("editDraft"):t("newDraft")} className={panel}><h2 className="font-semibold">{invoice?t("editDraft"):t("newDraft")}</h2><p className="text-sm text-muted">{t("draftIntro")}</p><ErrorNotice error={a.error}/>
  <form onSubmit={save} className="space-y-3"><div className="grid gap-3 sm:grid-cols-2">
  {invoice?<p>{invoice.billingAccount?.displayName??account} · {currency} · {from} – {to}</p>:<>
  <Select label={t("account")} value={account} onChange={v=>{setAccount(v);reset();}} items={[none,...accounts.map(x=>({id:x.id,label:x.displayName}))]} required/>

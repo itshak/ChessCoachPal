@@ -28,7 +28,7 @@ export interface InvoiceListRow {
 
 /**
  * Billing list with multi-select for the monthly send workflow.
- * Bulk Send = drafts only; Delete = draft/void; Void = draft/sent (not paid).
+ * Bulk delivery is for reviewed drafts only. Void is reviewed per document.
  */
 export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
   const t=useTranslations("invoiceList");
@@ -61,102 +61,44 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
     else setSelected(new Set(invoices.map((i) => i.id)));
   }
 
-  async function runBulk(action: "send" | "delete" | "void") {
-    const actionable =
-      action === "send"
-        ? selectedRows.filter((r) => r.status === "draft")
-        : action === "delete"
-          ? selectedRows.filter(
-              (r) => r.status === "draft" || r.status === "void"
-            )
-          : selectedRows.filter(
-              (r) => r.status === "draft" || r.status === "sent"
-            );
-
-    if (actionable.length === 0) return;
-
-    const ids = actionable.map((r) => r.id);
-    const n = ids.length;
-    const skipped = selected.size - n;
-
-    let previewDigest: string | undefined;
-    let sendRecipients = "";
-    if (action === "send") {
-      setBusy(true);
-      setMessage(null);
-      try {
-        const response = await fetch("/api/billing/invoices/bulk",{
-          method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({action:"preview",ids,includeRecipients:true}),
-        });
-        const body=await response.json();
-        if(!response.ok||!body.ok){
-          setMessage(t("notSendable"));
-          return;
-        }
-        previewDigest=body.previewDigest;
-        sendRecipients=body.results.map((item:{
-          id:string;preview:{recipientCount:number;recipients:string[];
-            subtotalCents:number;currency:string;};
-        })=>{
-          const invoice=actionable.find(row=>row.id===item.id);
-          return (invoice?.billingAccountName??item.id)+": "+
-            (item.preview.recipients.length?
-              item.preview.recipients.join(", "):t("noEmail"))+
-            " · "+formatMoney(item.preview.subtotalCents,item.preview.currency);
-        }).join("\n");
-      }catch{
-        setMessage(t("recipientsFailed"));
-        return;
-      }finally{setBusy(false);}
-    }
-
-    const confirmMsg =
-      action === "send"
-        ?t("sendWarning",{count:n,recipients:sendRecipients,skipped:skipped>0?t("skippedNonDraft",{count:skipped}):""})
-        : action === "delete"
-          ?t("deleteWarning",{count:n,skipped:skipped>0?t("skippedSent",{count:skipped}):""})
-          :t("voidWarning",{count:n,skipped:skipped>0?t("skippedPaid",{count:skipped}):""});
-
-    const confirmed = await confirm({
-      title:
-        action === "send"
-          ? t("sendTitle")
-          : action === "delete"
-            ? t("deleteTitle")
-            :t("voidTitle"),
-      message: confirmMsg,
-      confirmLabel:
-        action==="send"?t("send"):action==="delete"?t("delete"):t("void"),
-      variant: action === "send" ? "primary" : "danger",
-    });
-    if (!confirmed) return;
-
+  async function runBulk() {
+    const actionable=selectedRows.filter(row=>row.status==="draft");
+    if(actionable.length===0)return;
+    const ids=actionable.map(row=>row.id),n=ids.length,skipped=selected.size-n;
     setBusy(true);
     setMessage(null);
-    const res = await fetch("/api/billing/invoices/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ids,
-        ...(action==="send"?{confirmedEmail:true,previewDigest}:{}) }),
-    });
-    const data = await res.json().catch(() => ({}));
-    setBusy(false);
-
-    const labels = {send:t("send"),delete:t("delete"),void:t("void")};
-    if (!res.ok) {
-      setMessage(toUserError(data,t("actionFailed",{action:labels[action]})));
-      return;
-    }
-
-    const failCount = data.failed ?? 0;
-    setMessage(
-      failCount === 0
-        ? t("allSucceeded",{action:labels[action],count:data.succeeded})
-        : t("partialSuccess",{action:labels[action],count:data.succeeded,failed:failCount})
-    );
-    setSelected(new Set());
-    router.refresh();
+    try{
+      const response=await fetch("/api/billing/invoices/bulk",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"preview",ids,includeRecipients:true,confirmed:true}),
+      });
+      const body=await response.json();
+      if(!response.ok||!body.ok){setMessage(toUserError(body,t("notSendable")));return;}
+      const previewDigest=body.previewDigest;
+      const recipients=body.results.map((item:{
+        id:string;preview:{recipients:string[];subtotalCents:number;currency:string};
+      })=>{
+        const invoice=actionable.find(row=>row.id===item.id);
+        return (invoice?.billingAccountName??item.id)+": "+
+          (item.preview.recipients.length?item.preview.recipients.join(", "):t("noEmail"))+
+          " · "+formatMoney(item.preview.subtotalCents,item.preview.currency);
+      }).join("\n");
+      if(!await confirm({title:t("sendTitle"),message:t("sendWarning",{
+        count:n,recipients,skipped:skipped>0?t("skippedNonDraft",{count:skipped}):"",
+      }),confirmLabel:t("send"),variant:"primary"}))return;
+      const result=await fetch("/api/billing/invoices/bulk",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"send",ids,confirmed:true,confirmedEmail:true,previewDigest}),
+      });
+      const data=await result.json().catch(()=>({}));
+      if(!result.ok){setMessage(toUserError(data,t("actionFailed",{action:t("send")})));return;}
+      const failed=data.failed??0;
+      setMessage(failed===0?t("allSucceeded",{action:t("send"),count:data.succeeded}):
+        t("partialSuccess",{action:t("send"),count:data.succeeded,failed}));
+      setSelected(new Set());
+      router.refresh();
+    }catch(error){setMessage(toUserError(error,t("actionFailed",{action:t("send")})));}
+    finally{setBusy(false);}
   }
 
   const draftSelected = selectedRows.filter((r) => r.status === "draft").length;
@@ -169,7 +111,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
           </span>
           <Button
             size="sm"
-            onClick={() => runBulk("send")}
+            onClick={() => void runBulk()}
             disabled={busy || draftSelected === 0}
             title={t("sendOnlyDrafts")}
           >

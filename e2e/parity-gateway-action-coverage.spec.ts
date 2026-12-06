@@ -1,3 +1,4 @@
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
@@ -131,17 +132,15 @@ test("PARITY:PARITY-gateway-group-create-enroll has reverse-direction membership
  expect((await siteMembers.json()).data).toHaveLength(2);
 });
 
-test("PARITY:PARITY-gateway-sessions-list matches one current frozen session on website and MCP",async({page,request})=>{
- const call=await delegatedTool(page,request),ctx=await teacherContext(call);
+isolatedTeacherTest("PARITY:PARITY-gateway-sessions-list matches one current frozen session on website and MCP",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),ctx=await teacherContext(call);
  const studentId=ctx.students[0];
  const joined=await call("ccp_workplaces_enroll",{
   workplaceId:ctx.workplaceId,studentId,idempotencyKey:randomUUID(),
  });
  expect(joined.error).toBeUndefined();
- // Every retry must create its own teacher time interval, otherwise a
- // correct overlap guard turns a previous test attempt into a false failure.
- const minute=parseInt(randomUUID().slice(0,8),16)%(365*8*24*60);
- const startsAt=new Date(Date.UTC(2058,0,1)+minute*60_000).toISOString();
+ // The calendar is isolated per teacher, so no probabilistic time collision.
+ const startsAt=new Date(Date.now()+14*86400000).toISOString();
  const session=await page.request.post("/api/agent/v1",{data:{
   action:"sessions.create",groupId:null,adHocStudents:null,location:null,durationResolution:"specified",workplaceId:ctx.workplaceId,studentId,
   title:unique("Website lesson"),startsAt,

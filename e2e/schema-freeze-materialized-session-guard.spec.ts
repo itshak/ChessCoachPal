@@ -133,7 +133,7 @@ test("ordinary scheduling cannot rewrite current-revision recorded or completed 
    const outbox=await admin.from("ccp_delivery_outbox").select("id").eq("session_id",session.id);
    const financial=await admin.from("financial_obligations").select("id").eq("session_id",session.id);
    expect(attendance.error).toBeNull();expect(outbox.error).toBeNull();expect(financial.error).toBeNull();
-   expect(attendance.data).toEqual([{status:"teacher_cancelled",actual_attended_minutes:null}]);
+   expect(attendance.data).toEqual([{status:"teacher_cancelled",actual_attended_minutes:0}]);
    expect(outbox.data).toEqual([]);expect(financial.data).toEqual([]);
   }
  }finally{

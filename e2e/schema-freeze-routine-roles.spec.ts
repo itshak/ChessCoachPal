@@ -75,7 +75,7 @@ test("seven concurrent-role RPCs enforce their actor and explicit service target
   expect((await service.rpc(restoreName,backup)).error).toMatchObject({code:"22023",message:"BACKUP_DIGEST_OR_SIZE_INVALID"});
   for(const db of [foreign,anonymous,service])expect((await db.rpc(exportName,{p_owner:teacherId})).error?.code).toBe("42501");
   const capability={p_teacher:teacherId,p_capability_key:"students.active"};
-  expect((await service.rpc("agent_coaching_mutate",mutation)).error).toMatchObject({code:"P0001",message:"UNAUTHENTICATED"});
+  expect((await service.rpc("agent_coaching_mutate",mutation)).error?.code).toBe("42501");
   expect((await service.rpc("ccp_entitlement_summary",{})).error).toMatchObject({code:"42501",message:"FORBIDDEN"});
   for(const db of [service,anonymous])expect((await db.rpc("ccp_coaching_commit_lesson_observations",commit)).error?.code).toBe("42501");
   expect((await anonymous.rpc("agent_coaching_mutate",mutation)).error?.code).toBe("42501");

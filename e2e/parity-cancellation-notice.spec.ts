@@ -1,3 +1,4 @@
+import {mailpitMessagesTo} from "./helpers/mailpit";
 import {createHash,randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -49,4 +50,49 @@ test("PARITY: reviewed teacher cancellation queues one private-safe notice and r
  const after=await page.request.get(path);
  expect(after.ok()).toBeTruthy();
  expect(await after.json()).toEqual(await f.run("ccp_session_attendance_list",{sessionId:lesson.id}));
+
+ // Exercise the real scheduler and captured SMTP on the disposable stack,
+ // not only the SQL queue or mocked email adapter.
+ expect(process.env.CRON_SECRET,"Set an ephemeral CI scheduler secret").toBeTruthy();
+ const cron="/api/cron/canonical-outbox";
+ expect((await page.request.post(cron)).status()).toBe(401);
+ const authorization={Authorization:"Bearer "+process.env.CRON_SECRET};
+ const state=async(sessionId:string)=>{
+  const result=await admin.from("ccp_delivery_outbox").select("state,attempts,failure_code").eq("session_id",sessionId).single();
+  expect(result.error).toBeNull();return result.data!;
+ };
+ const drain=async(sessionId:string,expected:string)=>{
+  // Other synthetic queued intents may precede this one. Bound the work.
+  for(let i=0;i<10;i++){
+   const r=await request.post(cron,{headers:authorization});
+   expect(r.status(),await r.text()).toBe(200);
+   if((await state(sessionId)).state===expected)return;
+  }
+  expect((await state(sessionId)).state).toBe(expected);
+ };
+ await drain(lesson.id,"sent");
+ expect(await state(lesson.id)).toMatchObject({attempts:1,failure_code:null});
+ await expect.poll(async()=> (await mailpitMessagesTo(request,email)).length,{timeout:10000}).toBe(1);
+ const messages=await mailpitMessagesTo(request,email);
+ const mailOrigin=process.env.CCP_MAIL_TEST_ORIGIN??"http://127.0.0.1:54324";
+ const message=await request.get(mailOrigin+"/api/v1/message/"+encodeURIComponent(messages[0].ID));
+ expect(message.status()).toBe(200);
+ const content=JSON.stringify(await message.json());
+ expect(content).not.toContain(input.note);
+ expect(content).not.toContain(input.cancelReason);
+ expect((await request.post(cron,{headers:authorization})).status()).toBe(200);
+ expect(await mailpitMessagesTo(request,email)).toHaveLength(1);
+
+ // Change the exact reviewed recipient before a second queued notification
+ // is delivered. The worker must cancel, never substitute the new address.
+ const another=await createNativeLesson(call,{workplaceId,studentId,title:"Second reviewed cancellation",startsAt:"2063-05-12T11:00:00Z",durationMinutes:45});
+ const marks=await f.run("ccp_session_attendance_list",{sessionId:another.id});
+ const second={...input,sessionId:another.id,expectedSessionUpdatedAt:marks[0].sessionUpdatedAt,idempotencyKey:randomUUID()};
+ expect(await f.run("ccp_session_attendance_set",second)).toMatchObject({notificationsQueued:1});
+ const replacement="changed-"+randomUUID()+"@example.invalid";
+ expect((await admin.from("contacts").update({email:replacement}).eq("id",contact.id)).error).toBeNull();
+ await drain(another.id,"cancelled");
+ expect(await state(another.id)).toMatchObject({attempts:1,failure_code:"no_approved_contact_email"});
+ expect(await mailpitMessagesTo(request,email)).toHaveLength(1);
+ expect(await mailpitMessagesTo(request,replacement)).toHaveLength(0);
 });

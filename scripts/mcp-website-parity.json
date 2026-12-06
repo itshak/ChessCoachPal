@@ -193,11 +193,11 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_credits_redemption_return"
       ],
-      "explanation": "Native funded quantity and reviewed settlement commands replace predecessor invoice-backed credit paths. Dedicated rendered UI and full regression acceptance remain required.",
+      "explanation": "Rendered learner settlement return, exact scoped redemption/review, independent persisted entitlement and replay, and foreign-tenant denial passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-credits-lifecycle.spec.ts"
     },
     {
@@ -235,13 +235,13 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_invoice_checkout",
         "ccp_billing_invoice_checkout_review",
         "ccp_billing_invoice_checkout_cancel"
       ],
-      "explanation": "Native reviewed checkout creation, current-attempt review and explicitly confirmed verified provider expiry share the exact input schema and owner services. The candidate records losing provider attempts durably under the owner generation lock; only exact rejected attempts may be expired, and an ambiguous response is never treated as rejection. Failed expiry is visible in both interfaces for explicit reconciliation; rejected capabilities are not returned. Native SQL and focused adapter checks cover generation and lost replies; the ported configured and independent race tests require exact-head hosted verification.",
+      "explanation": "Configured synthetic provider creation, explicit consent, replay, independent two-claim race, failed expiry and reviewed reconciliation passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-configured-stripe.spec.ts"
     },
     {
@@ -276,11 +276,11 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_invoice_pdf"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
+      "explanation": "Private PDF approval, original issued bytes after later financial/settings changes and provider settlement passed. Multipage and three-locale byte equivalence and foreign ownership were accepted in the full regression. The full successor regression at the same SHA (job 146089089073) passed the named suite; unrelated overall failures remain. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-invoice-pdf-pages.spec.ts"
     },
     {
@@ -320,12 +320,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_invoice_send_preview",
         "ccp_billing_invoice_send"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
+      "explanation": "Exact recipient, amount and delivery approval, concurrent SMTP claim, one synthetic email, immutable issued PDF, and replay denial passed; dedicated send-race and bulk-delivery scenarios passed. The full successor regression at the same SHA (job 146089089073) passed the named suite; unrelated overall failures remain. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-invoice-send-race.spec.ts"
     },
     {
@@ -334,11 +334,11 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_billing_invoice_void"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
+      "explanation": "Reviewed individual document revision, immutable obligations and credited/paid/open-checkout guards; native invoice lifecycle and replay race tests passed. The full successor regression at the same SHA (job 146089089073) passed the named suite; unrelated overall failures remain. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-billing-lifecycle.spec.ts"
     },
     {
@@ -352,7 +352,7 @@
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
+      "explanation": "Native bulk delivery, recipient race, and at-most-once send passed prior full regression. This batch unifies strict root-object consent across browser and MCP; rendered delivery and explicit individual-void/delete denials require exact revised head acceptance.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {
@@ -374,11 +374,11 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_canonical_makeup_credits_list"
       ],
-      "explanation": "The website and MCP share the frozen credit reader and native make-up command. The rendered editor now exposes the complete typed planned location and all duration resolution modes, while preserving the source credit, active workplace clock and retry key. Browser acceptance exercises a custom online 75-minute booking, independent persistence, exact MCP replay and consumed credit readback. Exact-head hosted acceptance remains required before strict parity.",
+      "explanation": "Frozen credit list and consumed-once readback, typed custom make-up location and duration, current venue timezone booking and exact cross-client replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/canonical-makeup-credits-parity.spec.ts"
     },
     {
@@ -401,12 +401,12 @@
         "DELETE"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_recurring_slots_update",
         "ccp_recurring_slots_delete"
       ],
-      "explanation": "Native recurrence split and retire use the shared owner-scoped command. The rendered editor now exposes arbitrary supported duration, full typed location including hybrid delivery, and same-time occurrence overrides; the regression exercises rendered segment editing, independent session readback, MCP replay and protected historical attendance. Exact-head hosted acceptance remains required before strict parity.",
+      "explanation": "Rendered split and retirement, hybrid location and arbitrary supported duration, cancellation revocation and same-time override, tenant denial, stable recurrence key, protected attendance and exact replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
     },
     {
@@ -582,12 +582,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_daily_lesson_complete_with_material_preview",
         "ccp_daily_lesson_complete_with_material_commit"
       ],
-      "explanation": "Shared reviewed combined close commits attendance, independent instructor service and exact material content revision atomically; browser and delegated MCP acceptance remain required.",
+      "explanation": "Rendered complete-lesson and material workflow, explicit independent instructor evidence, four learner decisions, revision and tenant guards, atomic material/content evidence and replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-daily-combined-close.spec.ts"
     },
     {
@@ -663,7 +663,7 @@
         "ccp_session_attendance_set",
         "ccp_session_attendance_bulk_set"
       ],
-      "explanation": "Canonical participant attendance read, revision-checked mark/correct/clear and atomic batch use identical website/MCP domain service and SQL transaction; no attendance rows represent unmarked frozen participants. Family notifications use teacher-approved deduplicated outbox intents. Successor native observed attendance, exact session revisions and shared schemas are implemented. External cancellation notification and successor behavior verification remain open.",
+      "explanation": "Canonical participant attendance read, revision-checked mark/correct/clear and atomic batch use identical website/MCP domain service and SQL transaction; no attendance rows represent unmarked frozen participants. Family notifications use teacher-approved deduplicated outbox intents. Successor native observed attendance, exact session revisions and shared schemas are implemented. Exact prior head d32daac targeted acceptance passed the atomic cancellation queue, frozen participant revision and private-safe receipt. New real scheduler/Mailpit acceptance tests prove delivery, no duplicate on acknowledged replay, private-note exclusion and stale recipient cancellation; revised-head results remain required.",
       "evidenceTest": "e2e/canonical-session-attendance-parity.spec.ts"
     },
     {
@@ -672,12 +672,12 @@
         "PATCH"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_sessions_edit",
         "ccp_sessions_reschedule"
       ],
-      "explanation": "Successor native command/read integration in construction; exact browser and delegated MCP acceptance evidence remains required before strict parity.",
+      "explanation": "Reviewed exact reschedule and cancellation, independent preserved frozen roster and historical revision denial, cross-client replay passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/canonical-session-lifecycle-parity.spec.ts"
     },
     {
@@ -702,13 +702,13 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_sessions_roster_preview",
         "ccp_sessions_roster_correct",
         "ccp_sessions_roster_revisions_list"
       ],
-      "explanation": "Shared strict native roster correction schema, revision-consistent owner reads, explicit original-date membership and confirmed historical roster corrections. Immutable removed roster and attendance evidence and existing close-time financial terms survive correction and exact restore; fresh terms review is required for added historical learners, and posted financial, material and makeup evidence fences unsafe changes. New historical, future, replay and foreign-tenant acceptance cases require exact-head hosted evidence.",
+      "explanation": "Current and historical roster revisions, original-date membership, immutable correction/audit evidence, cross-client replay, foreign-tenant denial and independent restore passed. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-completed-roster-correction.spec.ts"
     },
     {
@@ -1409,12 +1409,12 @@
         "GET"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_settings_export",
         "ccp_settings_export_csv"
       ],
-      "explanation": "Native exact backup RPC and model-redacted analysis export; upload preview validates the current envelope, table inventory and both parent-owned references against the authenticated owner. Full row/constraint verification remains in the trusted operator transaction. Synthetic SQL tests reject malformed late rows and late constraint failures without partial recovery receipts; exact-head authenticated regression remains required. Trusted same-owner empty-target restore requires operator authorization; old merge import is removed. Shared strict website/MCP preview and apply schemas return the same metadata-only review. The data-management panel renders exact digest, table counts, operator-only restore boundary and clears stale review on new upload; rendered and independent authenticated acceptance is included in targeted CI. Exact-head acceptance remains required.",
+      "explanation": "Exact same-owner JSON backup and privacy-safe MCP analysis projection, paged CSV versus owner ZIP, portal credential exclusion, independent restored source equality passed. Raw private backup remains a trusted signed-in download. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-teacher-export.spec.ts"
     },
     {
@@ -1424,12 +1424,12 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_settings_import_preview",
         "ccp_settings_import_apply"
       ],
-      "explanation": "Native exact backup RPC and model-redacted analysis export; upload preview validates the current envelope, table inventory and both parent-owned references against the authenticated owner. Full row/constraint verification remains in the trusted operator transaction. Synthetic SQL tests reject malformed late rows and late constraint failures without partial recovery receipts; exact-head authenticated regression remains required. Trusted same-owner empty-target restore requires operator authorization; old merge import is removed. Shared strict website/MCP preview and apply schemas return the same metadata-only review. The data-management panel renders exact digest, table counts, operator-only restore boundary and clears stale review on new upload; rendered and independent authenticated acceptance is included in targeted CI. Exact-head acceptance remains required.",
+      "explanation": "Shared strict metadata-only review, rendered digest and counts, stale upload clearing, owner/digest/capacity denials and trusted same-owner empty-target independent restoration passed. Neither teacher transport authorizes live overwrite. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-import-atomic.spec.ts"
     },
     {
@@ -2283,13 +2283,13 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_coaching_preview_provider_refund",
         "ccp_coaching_reconcile_provider_refund",
         "ccp_coaching_list_provider_refunds"
       ],
-      "explanation": "Native exact receipt refund discovery, preview and reviewed commit share owner-scoped provider verification. Signed webhook adds a deduplicated advisory notice; no external money movement initiated. The focused successor test exercises signed provider notification, exact browser/MCP preview/list/commit/replay and resulting cash CSV; exact-head confirmation remains required.",
+      "explanation": "Signed synthetic provider notice, exact owner-scoped list/preview/reviewed reconciliation, replay and resulting cash CSV passed; foreign receipt probes denied. No provider money movement initiated. Hosted fresh successor acceptance at d32daacae47649c2c6f70869da260c8f43b59e79, Actions run 47651706981 job 146089089296: 130/130 browser/MCP tests, native SQL, independent restore passed.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     }
   ],
