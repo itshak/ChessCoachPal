@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "adr": "ADR-0038",
-  "previousLockSha256": "1a88e370084906c32b26d44999418949650ee714a618705a6df253f8bd7fba12",
-  "successorLockSha256": "507a28d48af1be4d553b2e154047b483bbcc8655d283799c8fd2ccfc9f7bc21c"
+  "adr": "ADR-0040",
+  "previousLockSha256": "507a28d48af1be4d553b2e154047b483bbcc8655d283799c8fd2ccfc9f7bc21c",
+  "successorLockSha256": "069a51a4576c6c9bcdca7c8735b8cc70b4fa556806e665887bacf124ec6f4edd"
 }
