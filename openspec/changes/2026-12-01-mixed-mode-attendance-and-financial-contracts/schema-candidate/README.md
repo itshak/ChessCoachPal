@@ -1296,3 +1296,17 @@ four static inventory tests and the source cutover audit pass. Candidate
 digest b4beb6bda830123e937f74aec400e4b425ad3703e7cfa9b39951eb5389af53b2.
 No relation, function signature, privilege or activation change. Hosted
 acceptance on this follow-up remains outstanding.
+
+### Cancellation finalization and report parity
+
+The cancellation-policy browser scenario now explicitly closes each
+reviewed lesson and confirms contact-reported cancellation evidence
+before checking redeemable make-up credits. It checks no credits exist
+before closure and compares frozen cancellation terms, funding-independent
+eligibility and expiry after closure and exact cross-surface replay.
+The holiday recurrence case expects the native 409 enrollment-coverage
+conflict for another owned venue. The workplace report scenario uses an
+isolated coach and a relative future date; its shared service output is
+compared exactly against the delegated report tool. Typecheck and lint
+pass; new browser assertions are not yet executed. Source regression on
+458cb5d failed specifically at the unchanged strict parity gate.

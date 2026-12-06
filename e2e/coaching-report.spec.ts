@@ -1,16 +1,18 @@
-import { test, expect } from "@playwright/test";
-import { signInAsTeacher } from "./helpers/auth";
+import { expect } from "@playwright/test";
+import { isolatedTeacherTest as test } from "./helpers/isolated-teacher";
+import { delegatedTool } from "./helpers/delegated-mcp";
+import { invoiceTestOrigin } from "./helpers/native-invoice";
 import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 
-test("workplace report is teacher-scoped, counts group minutes once, and exports", async ({ page }) => {
-  await signInAsTeacher(page);
+test("workplace report is teacher-scoped, counts group minutes once, and exports", async ({ page,request,isolatedTeacher }) => {
+  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   await page.goto("/reports");
   const suffix = Date.now().toString(36);
   const action = async (name: string, payload: Record<string, unknown> = {}) => {
     const response = await page.request.post("/api/agent/v1", {
-      data: { action: name, ...payload },
+      headers:{origin:invoiceTestOrigin},data: { action: name, ...payload },
     });
-    expect(response.ok()).toBeTruthy();
+    expect(response.ok(),await response.text()).toBeTruthy();
     const body = await response.json();
     expect(body.ok).toBe(true);
     return body.data;
@@ -27,9 +29,11 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
     await action("groups.enroll",{groupId:group.id,studentId:student.id,startsOn:today,endsOn:null,
       confirmed:true,idempotencyKey:crypto.randomUUID()});
   }
+  const day=new Date(Date.now()+86400000*30).toISOString().slice(0,10);
+  const nextDay=new Date(Date.parse(day+"T00:00:00Z")+86400000).toISOString().slice(0,10);
   const session = (await action("sessions.create", { workplaceId: workplace.id, groupId: group.id,
     studentId:null,adHocStudents:null,location:null,durationResolution:"specified",
-    title: "Report group lesson", startsAt: "2027-04-01T16:00:00Z", durationMinutes: 60,
+    title: "Report group lesson", startsAt: day+"T16:00:00Z", durationMinutes: 60,
     lessonNote:"",confirmed:true,idempotencyKey:crypto.randomUUID() })).session;
   await action("sessions.complete",{sessionId:session.id,expectedUpdatedAt:session.updated_at,
     observations:reviewedPlannedTeaching(session),confirmed:true,idempotencyKey:crypto.randomUUID(),
@@ -42,8 +46,8 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   await expect(page.getByLabel("Report workplace").locator(`option[value="${workplace.id}"]`))
     .toHaveCount(1);
   await page.getByLabel("Report workplace").selectOption(workplace.id);
-  await page.getByLabel("From date").fill("2027-04-01");
-  await page.getByLabel("To date").fill("2027-04-02");
+  await page.getByLabel("From date").fill(day);
+  await page.getByLabel("To date").fill(nextDay);
   await page.getByRole("button", { name: "Generate report" }).click();
   const panel = page.getByRole("region", { name: "Teaching activity report" });
   // Chrome follows teacher UI (English); report body follows workplace locale (Hebrew).
@@ -54,18 +58,24 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   await expect(panel).toContainText("נוכחים: 1");
   await expect(panel).toContainText("נעדרים: 1");
   await expect(panel.getByRole("button", { name: "Export CSV" })).toBeVisible();
+  const report=await page.request.get("/api/coaching/report?"+new URLSearchParams({workplaceId:workplace.id,from:day,to:nextDay}));
+  expect(report.status(),await report.text()).toBe(200);
+  const mcp=await call("ccp_reports_workplace_summary",{workplaceId:workplace.id,from:day,to:nextDay});
+  expect(mcp.error).toBeUndefined();
+  expect(mcp.data).toEqual(await report.json());
+
   await page.reload();
   await page.getByLabel("Report workplace").selectOption(workplace.id);
-  await page.getByLabel("From date").fill("2027-04-01");
-  await page.getByLabel("To date").fill("2027-04-02");
+  await page.getByLabel("From date").fill(day);
+  await page.getByLabel("To date").fill(nextDay);
   await page.getByRole("button", { name: "Generate report" }).click();
   await expect(panel).toContainText("דקות הוראה מתועדות: 60");
   const outsider = await page.request.get("/api/coaching/report?" + new URLSearchParams({
-    workplaceId: "00000000-0000-0000-0000-000000000001", from: "2027-04-01", to: "2027-04-02",
+    workplaceId: "00000000-0000-0000-0000-000000000001", from: day, to: nextDay,
   }));
   expect(outsider.status()).toBe(404);
   const badRange = await page.request.get("/api/coaching/report?" + new URLSearchParams({
-    workplaceId: workplace.id, from: "2027-04-02", to: "2027-04-01",
+    workplaceId: workplace.id, from: nextDay, to: day,
   }));
   expect(badRange.status()).toBe(400);
 });

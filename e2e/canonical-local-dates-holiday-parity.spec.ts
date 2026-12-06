@@ -48,7 +48,10 @@ test("PARITY:PARITY-canonical-local-time-dst-holiday-manual-exception honors loc
  const otherWork=await f.venue();
  const denied={...input,workplaceId:otherWork,...reviewedKey()};
  const webDenied=await page.request.post("/api/coaching/calendar/slots",{headers:f.headers,data:denied});
- expect(webDenied.status()).toBe(404);
- expect((await tool("ccp_recurring_slots_create",denied)).error?.code).toBe((await webDenied.json()).code);
+ // Both venues belong to this coach, but the learner has no enrollment
+ // covering the proposed rule in the second venue: a business conflict.
+ expect(webDenied.status()).toBe(409);
+ expect((await webDenied.json()).code).toBe("23514");
+ expect((await tool("ccp_recurring_slots_create",denied)).error?.code).toBe("23514");
  expect(await f.run("ccp_recurring_slots_list",{studentId})).toEqual(await website.json());
 });

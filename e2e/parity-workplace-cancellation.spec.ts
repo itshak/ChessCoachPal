@@ -190,11 +190,41 @@ test("PARITY: workplace cancellation uses typed inherited or explicit terms and 
    cancellation_timely_earns_makeup_snapshot:true,cancellation_late_earns_makeup_snapshot:false,
    cancellation_policy_snapshot_origin:"observed",cancellation_was_timely_snapshot:true,
   };
-  expect((await admin.from("session_attendance").insert(restoreRow)).error?.code).toBe("42501");
+  const {cancellation_was_timely_snapshot:generatedTimeliness,...legacyInsert}=restoreRow;
+  expect(generatedTimeliness).toBe(true);
+  expect((await admin.from("session_attendance").insert(legacyInsert)).error?.code).toBe("42501");
   const restoreTables={session_attendance:[restoreRow]};
   expect((await call("ccp_settings_import_preview",{payload:{tables:restoreTables}})).error?.code).toBe("VALIDATION_ERROR");
   expect((await owner.from("session_attendance").select("id").eq("session_id",restored.id)).data).toEqual([]);
 
+  // An open schedule and a contact report alone do not create redeemable
+  // entitlements. Explicitly review every source lesson before closing it.
+  const pending=await f.run("ccp_canonical_makeup_credits_list",{});
+  expect(pending.credits).toEqual([]);
+  for(const lesson of [equal,late,inherited,zero,guest,after]){
+   const previous=await snapshot(lesson.id);
+   const current=await f.run("ccp_sessions_details",{sessionId:lesson.id});
+   if(lesson.id===guest.id)expect(previous.status_origin).toBe("contact_reported");
+   const input={
+    expectedUpdatedAt:current.updated_at,
+    changes:{status:"cancelled",instructorOutcome:"not_performed",instructorOutcomeNote:"Reviewed cancellation; lesson not performed"},
+    attendance:[{studentId,status:"student_cancelled",noticeAt:previous.notice_at,
+     note:previous.note,cancelReason:previous.cancel_reason??"",expectedUpdatedAt:previous.updated_at}],
+    ...reviewedKey(),
+   };
+   const closed=await page.request.patch("/api/coaching/sessions/"+lesson.id+"/lifecycle",{
+    headers:f.headers,data:{operation:"lesson.observe",...input},
+   });
+   expect(closed.status(),await closed.text()).toBe(200);
+   const receipt=await closed.json();
+   expect(receipt.session.status).toBe("cancelled");
+   expect(await f.run("ccp_sessions_cancel",{sessionId:lesson.id,...input})).toEqual({...receipt,replayed:true});
+   const observed=await snapshot(lesson.id);
+   expect(observed.status_origin).toBe("teacher_observed");
+   expect(readTerms(observed)).toEqual(readTerms(previous));
+   expect(observed.makeup_eligible_snapshot).toBe(previous.makeup_eligible_snapshot);
+   expect(observed.makeup_expires_at_snapshot).toBe(previous.makeup_expires_at_snapshot);
+  }
   const creditRead=await page.request.get("/api/coaching/calendar/makeup-credits");
   expect(creditRead.status(),await creditRead.text()).toBe(200);
   const site=(await creditRead.json()).credits;
