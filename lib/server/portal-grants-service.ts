@@ -57,7 +57,7 @@ export async function teacherPortalGrantsList(db:Db,teacherId:string,contactId?:
   const rows:PortalGrantView[]=[];
   for(let offset=0;offset<10000;offset+=250){
     let query=db.from("portal_access_grants").select(columns)
-      .eq("teacher_id",teacherId).order("created_at",{ascending:false}).range(offset,offset+249);
+      .eq("teacher_id",teacherId).order("created_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+249);
     if(contactId)query=query.eq("contact_id",contactId);
     if(studentId)query=query.eq("student_id",studentId);
     const {data,error}=await query;

@@ -8,6 +8,8 @@ import {sessionNotesList} from "@/lib/server/canonical-session-notes";
 import {LessonNotesReadout} from "./LessonNotesReadout";
 import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 
+const serverNowMs=()=>new Date().getTime();
+
 export async function generateMetadata(){
  const t=await getTranslations("coaching");return {title:t("sessions")};
 }
@@ -28,7 +30,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
  ]);
  const workspace=workplaces.find(w=>w.id===lesson.workplace_id);
  const inContext=!context.selectedWorkplaceId||context.selectedWorkplaceId===lesson.workplace_id;
- const starts=Date.parse(lesson.starts_at),now=Date.now();
+ const starts=Date.parse(lesson.starts_at),now=serverNowMs();
  const ended=starts+lesson.duration_minutes*60000<=now;
  const scheduled=lesson.status==="scheduled";
  const decisions=new Map(attendance.map(row=>[row.student_id,row]));

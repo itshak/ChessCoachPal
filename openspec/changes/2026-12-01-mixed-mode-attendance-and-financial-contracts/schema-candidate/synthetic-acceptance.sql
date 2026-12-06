@@ -15,6 +15,22 @@ BEGIN
    RAISE EXCEPTION 'UNSAFE_OR_MISSING_RELATION: %',name;
   END IF;
  END LOOP;
+ IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname='public' AND c.relkind IN ('r','p')
+   AND (NOT c.relrowsecurity
+    OR has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+    OR has_table_privilege('authenticated',c.oid,'TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'))) THEN
+  RAISE EXCEPTION 'UNSAFE_PUBLIC_TABLE_ACL_OR_RLS';
+ END IF;
+ FOREACH name IN ARRAY ARRAY['agent_oauth_clients','agent_oauth_codes','agent_oauth_grants','agent_tool_receipts'] LOOP
+  IF has_table_privilege('authenticated','public.'||name,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN
+   RAISE EXCEPTION 'SERVICE_ONLY_OAUTH_TABLE_EXPOSED: %',name;
+  END IF;
+ END LOOP;
+ IF has_table_privilege('authenticated','public.session_notes','INSERT,UPDATE,DELETE')
+  OR has_table_privilege('authenticated','public.teachers','INSERT,DELETE') THEN
+  RAISE EXCEPTION 'DIRECT_AUTHENTICATED_DML_EXPOSED';
+ END IF;
 END;
 $catalog$;
 INSERT INTO auth.users(id,email,aud,role,raw_app_meta_data,raw_user_meta_data)
@@ -1809,6 +1825,77 @@ BEGIN
  THEN RAISE EXCEPTION 'PORTABLE_HISTORY_FIXTURE_INCOMPLETE'; END IF;
 END;
 $portable_training_history$;
+RESET ROLE;
+INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
+ VALUES('00000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000001','Synthetic revenue share club','UTC','USD');
+INSERT INTO public.students(id,teacher_id,name)
+ VALUES('00000000-0000-4000-8000-000000000082','00000000-0000-4000-8000-000000000001','Synthetic revenue share learner');
+INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind)
+ VALUES('00000000-0000-4000-8000-000000000083','00000000-0000-4000-8000-000000000001','Synthetic revenue share payer','organization');
+INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on)
+ VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082',date_trunc('month',current_date)::date-interval '1 month');
+INSERT INTO public.student_billing_assignments(teacher_id,workplace_id,student_id,billing_account_id,effective_from)
+ VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000081','00000000-0000-4000-8000-000000000082','00000000-0000-4000-8000-000000000083',date_trunc('month',current_date)::date-interval '1 month');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $revenue_share_evidence$
+DECLARE t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000081'; st uuid:='00000000-0000-4000-8000-000000000082';
+ payer uuid:='00000000-0000-4000-8000-000000000083';
+ m_start date:=(date_trunc('month',current_date)-interval '1 month')::date;
+ m_end date:=(date_trunc('month',current_date)-interval '1 day')::date;
+ r jsonb; v_native uuid; c_native uuid; v_ext uuid; c_ext uuid;
+ pkg jsonb; pay jsonb; alloc jsonb; ev jsonb; snap jsonb; posted jsonb;
+ req_ev uuid:=gen_random_uuid(); req_post uuid:=gen_random_uuid();
+BEGIN
+ -- 1. Native-receipt revenue share (35% = 3500 bps of allocated participant package purchase).
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,NULL,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  m_start,m_end,NULL,NULL,'Synthetic native revenue share',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','revenue_share','role','standalone','eligibility','all_qualifying',
+   'rateBasisPoints',3500,'revenueBasis','allocated_native_receipts','periodCadence','calendar_month','extraAllQualifyingConfirmed',false)),
+  NULL,gen_random_uuid(),true);
+ v_native:=(r->'version'->>'id')::uuid;
+ SELECT id INTO STRICT c_native FROM public.compensation_agreement_components WHERE teacher_id=t AND version_id=v_native;
+ -- Preview before evidence must fail closed.
+ BEGIN
+  PERFORM public.ccp_coaching_preview_period(v_native,NULL,NULL,m_start,m_end);
+  RAISE EXCEPTION 'REVENUE_SHARE_WITHOUT_EVIDENCE_ALLOWED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%VERIFIED_REVENUE_EVIDENCE_REQUIRED%' THEN RAISE; END IF;
+ END;
+ pkg:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'any','lesson_count',4,1,NULL,NULL,NULL,NULL,'USD',20000,m_start,m_start,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
+ pay:=public.ccp_coaching_record_receipt(payer,'USD',20000,(m_start+2)::timestamp AT TIME ZONE 'UTC','bank_transfer',NULL,'rev-share-rcpt','Synthetic participant receipt',gen_random_uuid(),true);
+ alloc:=public.ccp_coaching_allocate_receipt((pay->'payment'->>'id')::uuid,(pkg->'purchaseObligation'->>'id')::uuid,20000,gen_random_uuid(),true);
+ ev:=public.ccp_coaching_record_revenue_evidence(c_native,m_start,m_end,(alloc->'allocation'->>'id')::uuid,NULL,20000,'Verified participant allocation',req_ev,true);
+ IF (public.ccp_coaching_record_revenue_evidence(c_native,m_start,m_end,(alloc->'allocation'->>'id')::uuid,NULL,20000,'Verified participant allocation',req_ev,true)->>'replayed')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'REVENUE_EVIDENCE_REPLAY_FAILED'; END IF;
+ snap:=public.ccp_coaching_preview_period(v_native,NULL,NULL,m_start,m_end);
+ IF (snap->>'amountMinor')::bigint IS DISTINCT FROM 7000 THEN RAISE EXCEPTION 'NATIVE_REVENUE_SHARE_CALC_MISMATCH'; END IF;
+ posted:=public.ccp_coaching_post_period(v_native,NULL,NULL,m_start,m_end,snap->>'previewHash',req_post,true);
+ IF (posted->'obligation'->>'amount_cents')::bigint IS DISTINCT FROM 7000 THEN RAISE EXCEPTION 'NATIVE_REVENUE_SHARE_POST_MISMATCH'; END IF;
+ IF (public.ccp_coaching_post_period(v_native,NULL,NULL,m_start,m_end,snap->>'previewHash',req_post,true)->>'replayed')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'NATIVE_REVENUE_SHARE_REPLAY_FAILED'; END IF;
+ -- Recording additional evidence for an already posted revenue period must fail closed.
+ BEGIN
+  PERFORM public.ccp_coaching_record_revenue_evidence(c_native,m_start,m_end,(alloc->'allocation'->>'id')::uuid,NULL,20000,'Duplicate posted period evidence',gen_random_uuid(),true);
+  RAISE EXCEPTION 'POSTED_REVENUE_PERIOD_ACCEPTED_NEW_EVIDENCE';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM NOT LIKE '%REVENUE_PERIOD_ALREADY_POSTED%' THEN RAISE; END IF;
+ END;
+ -- 2. Verified external total revenue share (25% = 2500 bps of external club statement) on a second contract period.
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,NULL,NULL,NULL,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',
+  m_start-20,m_start-1,m_start-20,m_start-1,'Synthetic external revenue share',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','revenue_share','role','standalone','eligibility','all_qualifying',
+   'rateBasisPoints',2500,'revenueBasis','verified_external_total','periodCadence','contract_period','extraAllQualifyingConfirmed',false)),
+  NULL,gen_random_uuid(),true);
+ v_ext:=(r->'version'->>'id')::uuid;
+ SELECT id INTO STRICT c_ext FROM public.compensation_agreement_components WHERE teacher_id=t AND version_id=v_ext;
+ PERFORM public.ccp_coaching_record_revenue_evidence(c_ext,m_start-20,m_start-1,NULL,'EXT-CLUB-STMT-001',40000,'Verified external statement',gen_random_uuid(),true);
+ snap:=public.ccp_coaching_preview_period(v_ext,NULL,NULL,m_start-20,m_start-1);
+ IF (snap->>'amountMinor')::bigint IS DISTINCT FROM 10000 THEN RAISE EXCEPTION 'EXTERNAL_REVENUE_SHARE_CALC_MISMATCH'; END IF;
+ posted:=public.ccp_coaching_post_period(v_ext,NULL,NULL,m_start-20,m_start-1,snap->>'previewHash',gen_random_uuid(),true);
+ IF (posted->'obligation'->>'amount_cents')::bigint IS DISTINCT FROM 10000 THEN RAISE EXCEPTION 'EXTERNAL_REVENUE_SHARE_POST_MISMATCH'; END IF;
+END;
+$revenue_share_evidence$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

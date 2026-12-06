@@ -128,7 +128,7 @@ test("historical learner evidence is tenant scoped; signed manual ratings cannot
     expect((await anon.from("student_rating_snapshots").insert({
       ...rating, source: "teacher_manual", verification_state: "unverified", request_id: randomUUID(),
     })).error?.code).toBe("42501");
-    await boundary(fx, "chess_observations", observationId, "observation", "Private observation", true);
+    await boundary(fx, "chess_observations", observationId, "observation", "Private observation");
     await boundary(fx, "material_teaching_evidence", evidenceId, "note", "Private material note");
     await boundary(fx, "student_rating_snapshots", snapshotId, "rating", 1600);
     await boundary(fx, "student_rating_snapshots", importedId, "source", "provider_api");

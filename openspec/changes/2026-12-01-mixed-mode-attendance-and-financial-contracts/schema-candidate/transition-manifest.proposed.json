@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "mode": "single-canonical-baseline",
   "baseline": "20261107000000_chesscoachpal_baseline.sql",
-  "baselineSha256": "bb0fa2777f732da5f2f699d58b75131786b549a44ea7040fa4cfc933c501fa98",
+  "baselineSha256": "0db8359746f6faffe99ecbc7ed0f9a57d7c5f16f241743b1e147b16e012ad0a1",
   "operatorCutoverRequired": true,
   "baselineRequiredObjects": [
     "account_usage_events",

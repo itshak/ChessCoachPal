@@ -23921,6 +23921,38 @@ REVOKE ALL ON FUNCTION public.ccp_coaching_review_invoice_delivery(uuid,boolean)
 -- source: invoice-delivery.sql:32
 GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_invoice_delivery(uuid,boolean) TO authenticated;
 
+-- source: invoice-delivery.sql:33
+-- Least-privilege table ACL hardening: PostgreSQL RLS does not govern TRUNCATE
+-- or MAINTAIN, and cluster init grants ALL ON TABLES to anon and authenticated
+-- by default. Revoke all anonymous table grants, revoke TRUNCATE/MAINTAIN/
+-- REFERENCES/TRIGGER from authenticated across all public tables, and remove
+-- direct authenticated privileges on service-only OAuth/receipt tables plus
+-- unintended direct DML on session_notes and teachers.
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC,anon;
+
+-- source: invoice-delivery.sql:34
+REVOKE TRUNCATE,REFERENCES,TRIGGER,MAINTAIN ON ALL TABLES IN SCHEMA public FROM PUBLIC,anon,authenticated;
+
+-- source: invoice-delivery.sql:35
+REVOKE ALL ON TABLE
+ public.agent_oauth_clients,
+ public.agent_oauth_codes,
+ public.agent_oauth_grants,
+ public.agent_tool_receipts
+FROM PUBLIC,anon,authenticated;
+
+-- source: invoice-delivery.sql:36
+REVOKE INSERT,UPDATE,DELETE ON TABLE public.session_notes FROM PUBLIC,anon,authenticated;
+
+-- source: invoice-delivery.sql:37
+REVOKE INSERT,DELETE ON TABLE public.teachers FROM PUBLIC,anon,authenticated;
+
+-- source: invoice-delivery.sql:38
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
+
+-- source: invoice-delivery.sql:39
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE TRUNCATE,REFERENCES,TRIGGER,MAINTAIN ON TABLES FROM authenticated;
+
 -- === privilege assertions ===
 
 -- source: baseline:538

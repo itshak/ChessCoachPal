@@ -1,9 +1,9 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "bb0fa2777f732da5f2f699d58b75131786b549a44ea7040fa4cfc933c501fa98",
+  "draft_sha256": "0db8359746f6faffe99ecbc7ed0f9a57d7c5f16f241743b1e147b16e012ad0a1",
   "baseline_statements": 1819,
-  "candidate_statements": 880,
+  "candidate_statements": 887,
   "replacement_tables": [
     "compensation_agreements",
     "credit_adjustment_events",
@@ -7940,6 +7940,69 @@
       "index": 32,
       "line": 275,
       "source_sha256": "10591f4896555915e786af8d3760a33352f41698324d05bf6890a922eb370f4f",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-delivery.sql:33": {
+      "source": "invoice-delivery.sql",
+      "index": 33,
+      "line": 276,
+      "source_sha256": "af332cce08ca9fbd9fd0e3cb150a44f161c38af96b469ed46ea4e6bde1b717ee",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-delivery.sql:34": {
+      "source": "invoice-delivery.sql",
+      "index": 34,
+      "line": 284,
+      "source_sha256": "9a65aea7d117af55743136130f6fa923910341d8428d1200bef5e9424ebbacd4",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-delivery.sql:35": {
+      "source": "invoice-delivery.sql",
+      "index": 35,
+      "line": 285,
+      "source_sha256": "5367495d0d923f475bc3db6c654abac5c7cd41e02a2d52db610584a037a354d6",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-delivery.sql:36": {
+      "source": "invoice-delivery.sql",
+      "index": 36,
+      "line": 291,
+      "source_sha256": "6f8460f3487b1b2c23d2b78887204d4a123c7f5291f19afc93efcd417ac4ec4b",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-delivery.sql:37": {
+      "source": "invoice-delivery.sql",
+      "index": 37,
+      "line": 292,
+      "source_sha256": "41f197be77a325264e323b1641948738e3c95255732b31b4a9940400fe2c27c3",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-delivery.sql:38": {
+      "source": "invoice-delivery.sql",
+      "index": 38,
+      "line": 293,
+      "source_sha256": "6bb748246792ac0abb93c149b06f037df30d24f57030599493d16041af0f5198",
+      "action": "emit",
+      "reason": "canonical triggers and ACLs after all routine declarations",
+      "emitted": 1
+    },
+    "invoice-delivery.sql:39": {
+      "source": "invoice-delivery.sql",
+      "index": 39,
+      "line": 294,
+      "source_sha256": "7f63cbf993109b43bdcb0fa3c065cada8605b9203d0bc88c0442e0cc45536131",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
       "emitted": 1

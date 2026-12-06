@@ -23,22 +23,29 @@ function useLibraryError(){
   ?t("stale"):e instanceof LibraryClientError&&e.code==="NAME_CONFLICT"?t("conflict"):t("failed");
 }
 function useCollectionPage(parentId:string|null,query:string,includeArchived:boolean,refresh:number){
- const [page,setPage]=useState<Page<LibraryCollection>|null>(null),[loading,setLoading]=useState(true),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
- const [cursor,setCursor]=useState<string|null>(null);
+ const [retry,setRetry]=useState(0);
  const queryKey=JSON.stringify([parentId,query,includeArchived,refresh,retry]);
- const previous=useRef(queryKey);
+ const [cursorState,setCursorState]=useState<{queryKey:string;value:string|null}>({queryKey,value:null});
+ const cursor=cursorState.queryKey===queryKey?cursorState.value:null;
+ const requestKey=JSON.stringify([queryKey,cursor]);
+ const [result,setResult]=useState<{key:string;page:Page<LibraryCollection>|null;failed:boolean}|null>(null);
  useEffect(()=>{
   const abort=new AbortController();let active=true;
-  const changed=previous.current!==queryKey;previous.current=queryKey;
-  if(changed&&cursor!==null){setCursor(null);setPage(null);return ()=>abort.abort();}
-  setLoading(true);setFailed(false);setPage(null);
   void libraryCall<Page<LibraryCollection>>("collections_list",{limit:30,includeArchived,
    ...(query.trim()?{query:query.trim()}:{parentId}),...(cursor?{cursor}:{})},abort.signal)
-   .then(result=>{if(active)setPage(result);}).catch(()=>{if(active)setFailed(true);})
-   .finally(()=>{if(active)setLoading(false);});
+   .then(page=>{if(active)setResult({key:requestKey,page,failed:false});})
+   .catch(()=>{if(active)setResult({key:requestKey,page:null,failed:true});});
   return ()=>{active=false;abort.abort();};
- },[parentId,query,includeArchived,refresh,cursor,queryKey,retry]);
- return {page,loading,failed,next:()=>setCursor(page?.nextCursor??null),first:()=>{setCursor(null);setRetry(n=>n+1);},cursor};
+ },[parentId,query,includeArchived,cursor,requestKey]);
+ const current=result?.key===requestKey?result:null;
+ return {
+  page:current?.page??null,
+  loading:current===null,
+  failed:current?.failed??false,
+  next:()=>setCursorState({queryKey,value:current?.page?.nextCursor??null}),
+  first:()=>{setCursorState({queryKey,value:null});setRetry(n=>n+1);},
+  cursor,
+ };
 }
 function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSelect,disabled=false,depth=0,canSelect}:{
  parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;canSelect?:(c:LibraryCollection)=>boolean;
@@ -100,13 +107,17 @@ function Review({plan,onApply,onCancel,busy}:{plan:Plan;onApply:()=>void;onCance
 }
 function MaterialPicker({value,onPick,refresh}:{value:string;onPick:(id:string)=>void;refresh:number}){
  const t=useTranslations("materialLibrary"),common=useTranslations("common");
- const [query,setQuery]=useState(""),[page,setPage]=useState<Page<LibraryMaterialSummary>|null>(null),[cursor,setCursor]=useState<string|null>(null),[open,setOpen]=useState(false),[label,setLabel]=useState("");
- const [failed,setFailed]=useState(false);
- useEffect(()=>{if(!open)return;let active=true;const controller=new AbortController();setPage(null);setFailed(false);
+ const [query,setQuery]=useState(""),[cursor,setCursor]=useState<string|null>(null),[open,setOpen]=useState(false),[label,setLabel]=useState("");
+ const requestKey=JSON.stringify([open,query,cursor,refresh]);
+ const [result,setResult]=useState<{key:string;page:Page<LibraryMaterialSummary>|null;failed:boolean}|null>(null);
+ useEffect(()=>{if(!open)return;let active=true;const controller=new AbortController();
   void libraryCall<Page<LibraryMaterialSummary>>("materials_list",{view:"all",archive:"active",limit:20,...(query.trim()?{query:query.trim()}:{}),...(cursor?{cursor}:{})},controller.signal)
-   .then(x=>{if(active)setPage(x);}).catch(()=>{if(active)setFailed(true);});
+   .then(x=>{if(active)setResult({key:requestKey,page:x,failed:false});})
+   .catch(()=>{if(active)setResult({key:requestKey,page:null,failed:true});});
   return()=>{active=false;controller.abort();};
- },[open,query,cursor,refresh]);
+ },[open,query,cursor,requestKey]);
+ const current=result?.key===requestKey?result:null;
+ const page=current?.page??null,failed=current?.failed??false;
  return <div className="space-y-1"><ArkButton type="button" className={btn} aria-expanded={open} onClick={()=>setOpen(!open)}><bdi>{value?(label||value):t("chooseMaterial")}</bdi></ArkButton>
   {open&&<div className="ccp-library-picker"><ArkInput className={field} aria-label={t("searchMaterials")} value={query} onChange={e=>{setQuery(e.target.value);setCursor(null);}}/>
    {failed?<p role="alert">{t("stale")}</p>:!page?<p role="status">{common("loading")}</p>:page.items.map(m=><RecordRow key={m.id} title={<bdi>{m.title}</bdi>} selected={value===m.id} onSelect={()=>{onPick(m.id);setLabel(m.title);setOpen(false);}}/>)}

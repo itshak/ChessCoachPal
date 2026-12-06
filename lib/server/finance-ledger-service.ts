@@ -92,37 +92,39 @@ export async function financeLedgerList(db:SupabaseClient,teacherId:string){
  const [obligations,payments,allocations,reversals,versions,sessions,students,groups,workplaces]=await Promise.all([
   db.from("financial_obligations")
    .select("id,workplace_id,billing_account_id,agreement_version_id,session_id,student_id,period_start,period_end,kind,amount_cents,currency,liability_decision_id,period_assessment_id,created_at")
-   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
+   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100),
   db.from("received_payments")
    .select("id,billing_account_id,currency,amount_cents,received_at,method,method_label,provenance,external_reference,created_at")
-   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
+   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100),
   db.from("payment_allocations")
    .select("id,received_payment_id,obligation_id,amount_cents,created_at")
-   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
+   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100),
   db.from("financial_reversals")
    .select("id,kind,allocation_id,received_payment_id,obligation_id,amount_cents,reason,effective_at,operation_request_id,created_at")
-   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
+   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100),
   db.from("compensation_agreement_versions").select("id,agreement_id,agreement_role,model,revision,currency,effective_from,workplace_id")
-   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).limit(100),
+   .eq("teacher_id",teacherId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(100),
   db.from("teaching_sessions").select("id,title,starts_at,actual_starts_at,status,workplace_id,student_id,group_id")
-   .eq("teacher_id",teacherId).in("status",["completed","cancelled"]).order("starts_at",{ascending:false}).limit(100),
-  db.from("students").select("id,name").eq("teacher_id",teacherId).order("name").limit(100),
-  db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",teacherId).order("name").limit(100),
-  db.from("workplaces").select("id,name,currency").eq("teacher_id",teacherId).order("name").limit(100),
+   .eq("teacher_id",teacherId).in("status",["completed","cancelled"]).order("starts_at",{ascending:false}).order("id",{ascending:false}).limit(100),
+  db.from("students").select("id,name").eq("teacher_id",teacherId).order("name").order("id").limit(100),
+  db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",teacherId).order("name").order("id").limit(100),
+  db.from("workplaces").select("id,name,currency").eq("teacher_id",teacherId).order("name").order("id").limit(100),
  ]);
  const error=[obligations,payments,allocations,reversals,versions,sessions,students,groups,workplaces].map(x=>x.error).find(Boolean);
  if(error)financeLedgerDbError(error);
  const sessionIds=(sessions.data??[]).map(x=>x.id as string);
  const [roster,terms]=sessionIds.length?await Promise.all([
-  db.from("session_participants").select("session_id,student_id").eq("teacher_id",teacherId).in("session_id",sessionIds).limit(5000),
+  db.from("session_participants").select("session_id,student_id").eq("teacher_id",teacherId).in("session_id",sessionIds)
+   .order("session_id").order("student_id").limit(5000),
   db.from("session_financial_terms_snapshots").select("session_id,student_id,role,version_id,review_revision")
-   .eq("teacher_id",teacherId).in("session_id",sessionIds).order("review_revision",{ascending:false}).limit(5000),
+   .eq("teacher_id",teacherId).in("session_id",sessionIds)
+   .order("review_revision",{ascending:false}).order("session_id").order("role").order("student_id").limit(5000),
  ]):[{data:[],error:null},{data:[],error:null}];
  if(roster.error||terms.error)financeLedgerDbError(roster.error??terms.error!);
  const versionIds=[...new Set([...(versions.data??[]).map(x=>x.id as string),...(terms.data??[]).flatMap(x=>x.version_id?[x.version_id as string]:[])])];
  const components=versionIds.length?await db.from("compensation_agreement_components")
   .select("id,version_id,kind,component_role,eligibility,amount_minor,rate_basis_points")
-  .eq("teacher_id",teacherId).in("version_id",versionIds).order("ordinal").limit(5000):{data:[],error:null};
+  .eq("teacher_id",teacherId).in("version_id",versionIds).order("ordinal").order("version_id").order("id").limit(5000):{data:[],error:null};
  if(components.error)financeLedgerDbError(components.error);
  return {
   versions:versions.data??[],sessions:sessions.data??[],students:students.data??[],groups:groups.data??[],
