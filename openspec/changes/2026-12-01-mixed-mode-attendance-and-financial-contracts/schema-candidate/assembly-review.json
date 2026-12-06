@@ -1,7 +1,7 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "b4beb6bda830123e937f74aec400e4b425ad3703e7cfa9b39951eb5389af53b2",
+  "draft_sha256": "bb0fa2777f732da5f2f699d58b75131786b549a44ea7040fa4cfc933c501fa98",
   "baseline_statements": 1819,
   "candidate_statements": 880,
   "replacement_tables": [
@@ -3745,7 +3745,7 @@
       "source": "teaching-writers.sql",
       "index": 16,
       "line": 161,
-      "source_sha256": "ccb6636c24182f0266e1b2f1125344ac10be9270d573cb48c2f035ed7fdc5fd3",
+      "source_sha256": "039c5a1b76e439200d9e359a2de5d29268c0e85bbb3591ffba5ef6319dd52d3b",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -3753,7 +3753,7 @@
     "teaching-writers.sql:17": {
       "source": "teaching-writers.sql",
       "index": 17,
-      "line": 379,
+      "line": 382,
       "source_sha256": "1e063ff4ed8acbea4548d1550100c9c3fb5195e201868e9e1ef1e4d55363a367",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -3762,7 +3762,7 @@
     "teaching-writers.sql:18": {
       "source": "teaching-writers.sql",
       "index": 18,
-      "line": 398,
+      "line": 401,
       "source_sha256": "9720a047c91971498f7c4cdbb314a0dbb2d4764c777ac5fdf10d2c95d04dd59c",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3771,7 +3771,7 @@
     "teaching-writers.sql:19": {
       "source": "teaching-writers.sql",
       "index": 19,
-      "line": 400,
+      "line": 403,
       "source_sha256": "27b109cac276220c0b63806e25dc2ab41bd92e5ad51ab24623eb6a5f23bb858d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3780,7 +3780,7 @@
     "teaching-writers.sql:20": {
       "source": "teaching-writers.sql",
       "index": 20,
-      "line": 402,
+      "line": 405,
       "source_sha256": "ff5cc61a899ee4d4253cf97e7a05d35e402065135fd798d63accda081882ed22",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3789,7 +3789,7 @@
     "teaching-writers.sql:21": {
       "source": "teaching-writers.sql",
       "index": 21,
-      "line": 403,
+      "line": 406,
       "source_sha256": "329603e51ae51acb3dec4bb75796998d4d9498f1c0806d79dde3bcea46c50d09",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3798,7 +3798,7 @@
     "teaching-writers.sql:22": {
       "source": "teaching-writers.sql",
       "index": 22,
-      "line": 405,
+      "line": 408,
       "source_sha256": "e70c3c3cfeb7135a7525be3d68795433c2ff63c4a505144a1b29b7b3d8da1518",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3807,7 +3807,7 @@
     "teaching-writers.sql:23": {
       "source": "teaching-writers.sql",
       "index": 23,
-      "line": 406,
+      "line": 409,
       "source_sha256": "53e26786736cb5f62c77521829a4f00f979ab42723943e152a146e29a837f2cb",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3816,7 +3816,7 @@
     "teaching-writers.sql:24": {
       "source": "teaching-writers.sql",
       "index": 24,
-      "line": 407,
+      "line": 410,
       "source_sha256": "6ff105f24d0beac20a8499e3057063134ab8884263b3be039c94ba85d794b968",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3825,7 +3825,7 @@
     "teaching-writers.sql:25": {
       "source": "teaching-writers.sql",
       "index": 25,
-      "line": 408,
+      "line": 411,
       "source_sha256": "fa26c45bf56861de0707d784a87f084e2a7c80e2ef83cef26e953dc5bb70af92",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3834,7 +3834,7 @@
     "teaching-writers.sql:26": {
       "source": "teaching-writers.sql",
       "index": 26,
-      "line": 409,
+      "line": 412,
       "source_sha256": "e084d9ec52f014797468889294869623863a7ef45b3aea9e0d8accfc8ab4ee29",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -3843,7 +3843,7 @@
     "teaching-writers.sql:27": {
       "source": "teaching-writers.sql",
       "index": 27,
-      "line": 410,
+      "line": 413,
       "source_sha256": "5c4dd0b93c4a7d224a789dc6481cfe882025b1e5fec323ed0a9e8ec2f48159c6",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4636,7 +4636,7 @@
       "source": "scheduling-writers.sql",
       "index": 36,
       "line": 436,
-      "source_sha256": "80ccabd33b1cf450917a7775e68de91711e390a38ad0f7905ea1b840e3ab1869",
+      "source_sha256": "ae45cc5032f8b0eb19df2c44606b5c8bcac5822b8d1bac0ea4529c1df198f321",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -4644,7 +4644,7 @@
     "scheduling-writers.sql:37": {
       "source": "scheduling-writers.sql",
       "index": 37,
-      "line": 483,
+      "line": 484,
       "source_sha256": "4d3cbda58371cbee853511b84f1c655401277c53e3c69de73579fd6f4abf59b3",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4653,7 +4653,7 @@
     "scheduling-writers.sql:38": {
       "source": "scheduling-writers.sql",
       "index": 38,
-      "line": 485,
+      "line": 486,
       "source_sha256": "4757eabc1f7627a075c4c768cc153cf03f40e27bd44205a0d398823f19806a81",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4662,7 +4662,7 @@
     "scheduling-writers.sql:39": {
       "source": "scheduling-writers.sql",
       "index": 39,
-      "line": 486,
+      "line": 487,
       "source_sha256": "83fb9f10a5ea61817ccf684c905c1059da1aee98223c293bebceb94896a69ca8",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4671,7 +4671,7 @@
     "scheduling-writers.sql:40": {
       "source": "scheduling-writers.sql",
       "index": 40,
-      "line": 487,
+      "line": 488,
       "source_sha256": "26295001ecbbfcfc59e1bd9523e397582a6c4443fdb8e17fcc95c2559b3b2217",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4680,7 +4680,7 @@
     "scheduling-writers.sql:41": {
       "source": "scheduling-writers.sql",
       "index": 41,
-      "line": 488,
+      "line": 489,
       "source_sha256": "865d8ae68f03ba7f3c3b5cf9d12b8a1767fb45d54d47d81ea5d2312b4289f32e",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4689,7 +4689,7 @@
     "scheduling-writers.sql:42": {
       "source": "scheduling-writers.sql",
       "index": 42,
-      "line": 489,
+      "line": 490,
       "source_sha256": "5c8cbb6f1b9e36d3c97a56baed3596e2d928487cd4c68c7fde82b15dd16d9b1d",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4698,7 +4698,7 @@
     "scheduling-writers.sql:43": {
       "source": "scheduling-writers.sql",
       "index": 43,
-      "line": 490,
+      "line": 491,
       "source_sha256": "4d47a6aaf9954903177bda9dc643a8374060bf4ecf696a44ba3edcc5a3d39fba",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4707,7 +4707,7 @@
     "scheduling-writers.sql:44": {
       "source": "scheduling-writers.sql",
       "index": 44,
-      "line": 491,
+      "line": 492,
       "source_sha256": "34aa036d9d6f5fc5f89d6cb246ad27b6fdfea1974121f22f4f44a92145bca31c",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4716,7 +4716,7 @@
     "scheduling-writers.sql:45": {
       "source": "scheduling-writers.sql",
       "index": 45,
-      "line": 492,
+      "line": 493,
       "source_sha256": "6c4677ee05d9f5b786b3f3866dc3812eb902ec3c84571d0431287bddd30f0f1a",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4725,7 +4725,7 @@
     "scheduling-writers.sql:46": {
       "source": "scheduling-writers.sql",
       "index": 46,
-      "line": 551,
+      "line": 552,
       "source_sha256": "467837e71f62f221a775bc3a0445a1a95c5506ea53105180735d9bd7af665124",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4734,7 +4734,7 @@
     "scheduling-writers.sql:47": {
       "source": "scheduling-writers.sql",
       "index": 47,
-      "line": 560,
+      "line": 561,
       "source_sha256": "524918e3ded951d745e219809483b472bfa484bf7bf72010e7467917e06c8789",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4743,7 +4743,7 @@
     "scheduling-writers.sql:48": {
       "source": "scheduling-writers.sql",
       "index": 48,
-      "line": 585,
+      "line": 586,
       "source_sha256": "ba75e8520360c45707e2edd7999bb56a7245efb4bf43447da6af5cf2cdb8271f",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4752,7 +4752,7 @@
     "scheduling-writers.sql:49": {
       "source": "scheduling-writers.sql",
       "index": 49,
-      "line": 587,
+      "line": 588,
       "source_sha256": "0f0668d3f1cf5d6dd0e9be7353363507c830b37b92f6789cd0ee43852f3fdc66",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4761,7 +4761,7 @@
     "scheduling-writers.sql:50": {
       "source": "scheduling-writers.sql",
       "index": 50,
-      "line": 589,
+      "line": 590,
       "source_sha256": "4f7704516a19531d84460d245a8e8e47beee3134acc777be73b95ffd973cc8de",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4770,7 +4770,7 @@
     "scheduling-writers.sql:51": {
       "source": "scheduling-writers.sql",
       "index": 51,
-      "line": 590,
+      "line": 591,
       "source_sha256": "af9e9c9bc67e6c496e7f3638ca081e43ca738f369718e18675d3103e8af2717b",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4779,7 +4779,7 @@
     "scheduling-writers.sql:52": {
       "source": "scheduling-writers.sql",
       "index": 52,
-      "line": 592,
+      "line": 593,
       "source_sha256": "de7994fc150644ddb705a40aa224cad2c62da54362c9e3ee473d99e570fadd33",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4788,7 +4788,7 @@
     "scheduling-writers.sql:53": {
       "source": "scheduling-writers.sql",
       "index": 53,
-      "line": 593,
+      "line": 594,
       "source_sha256": "815a93fddf7203cc4f5db5cd577e4efdac70f25735c5ccaa34209595eec59609",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4797,7 +4797,7 @@
     "scheduling-writers.sql:54": {
       "source": "scheduling-writers.sql",
       "index": 54,
-      "line": 767,
+      "line": 768,
       "source_sha256": "2e3875fac78adb85452211a79159eae8ab16a4071d83073a0c3423f5c95945bc",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4806,7 +4806,7 @@
     "scheduling-writers.sql:55": {
       "source": "scheduling-writers.sql",
       "index": 55,
-      "line": 774,
+      "line": 775,
       "source_sha256": "7ab7124d0929f048d12cba96aca555176f5c36fd1cf41f983ff9c35dc60e7c77",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
@@ -4815,7 +4815,7 @@
     "scheduling-writers.sql:56": {
       "source": "scheduling-writers.sql",
       "index": 56,
-      "line": 813,
+      "line": 814,
       "source_sha256": "8e6872ffed94e725adeecc6e64acde828e0f3416314c45577e726e215fc87d2a",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4824,7 +4824,7 @@
     "scheduling-writers.sql:57": {
       "source": "scheduling-writers.sql",
       "index": 57,
-      "line": 814,
+      "line": 815,
       "source_sha256": "0ebb1b0f6db3b45cabd2306d57027b2e90c1850274f3a8085ab620b2a17f491e",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4833,7 +4833,7 @@
     "scheduling-writers.sql:58": {
       "source": "scheduling-writers.sql",
       "index": 58,
-      "line": 815,
+      "line": 816,
       "source_sha256": "9bf4b59925d3c335b1d5130cc265a96b9cd236a304594fbdb4fc09ed585be620",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4842,7 +4842,7 @@
     "scheduling-writers.sql:59": {
       "source": "scheduling-writers.sql",
       "index": 59,
-      "line": 816,
+      "line": 817,
       "source_sha256": "1361047422cb257228126436b49701ee026a7c728a2d51a69850329d55f53a5f",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -4851,7 +4851,7 @@
     "scheduling-writers.sql:60": {
       "source": "scheduling-writers.sql",
       "index": 60,
-      "line": 817,
+      "line": 818,
       "source_sha256": "09b74d1f78aaefb97321ff78543eef9411fc5bccb6c1a5f935836a860345271a",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",

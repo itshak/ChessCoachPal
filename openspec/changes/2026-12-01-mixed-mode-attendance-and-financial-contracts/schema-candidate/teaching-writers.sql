@@ -291,9 +291,12 @@ BEGIN
    RAISE EXCEPTION 'INVALID_ATTENDANCE_OBSERVATION_SHAPE' USING ERRCODE='22023';
   END IF;
   learner:=(x->>'studentId')::uuid;
-  IF learner=ANY(seen) OR NOT EXISTS(SELECT 1 FROM public.session_participants
-     WHERE teacher_id=t AND session_id=s.id AND student_id=learner) THEN
+  IF learner=ANY(seen) THEN
    RAISE EXCEPTION 'INVALID_FROZEN_PARTICIPANT' USING ERRCODE='23514';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.session_participants
+     WHERE teacher_id=t AND session_id=s.id AND student_id=learner) THEN
+   RAISE EXCEPTION 'FROZEN_PARTICIPANT_NOT_FOUND' USING ERRCODE='42501';
   END IF;
   seen:=array_append(seen,learner);
   expected:=(x->>'expectedUpdatedAt')::timestamptz;

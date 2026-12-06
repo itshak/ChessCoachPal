@@ -339,7 +339,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     <legend className="font-medium">{t("instructorService")}</legend>
     <p className="text-sm text-muted">{t("instructorServiceHelp")}</p>
     <label className="block">{t("instructorService")}
-     <ArkSelect className={select} value={instructorOutcome} onChange={e=>{setInstructorOutcome(e.target.value as InstructorServiceChoice);setDirty(true);clearApproval();}}>
+     <ArkSelect className={select} aria-label={t("instructorService")} value={instructorOutcome} onChange={e=>{setInstructorOutcome(e.target.value as InstructorServiceChoice);setDirty(true);clearApproval();}}>
       {(["keep","unknown","worked","available","not_performed"] as const).map(outcome=><option key={outcome} value={outcome}>{t(`instructor_${outcome}` as const)}</option>)}
      </ArkSelect>
     </label>

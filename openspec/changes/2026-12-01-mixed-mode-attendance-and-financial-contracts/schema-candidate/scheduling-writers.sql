@@ -456,8 +456,9 @@ BEGIN
   'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'retire',p_retire));
  prior:=public.ccp_coaching_begin_command('coaching.series.split',p_request,h);
  IF prior IS NOT NULL THEN RETURN prior; END IF;
- SELECT * INTO old FROM public.lesson_slots WHERE teacher_id=t AND id=p_slot AND active;
- IF NOT FOUND OR old.updated_at IS DISTINCT FROM p_expected_revision OR p_cutoff<=old.start_date
+ SELECT * INTO old FROM public.lesson_slots WHERE teacher_id=t AND id=p_slot;
+ IF NOT FOUND THEN RAISE EXCEPTION 'CANONICAL_SLOT_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF NOT old.active OR old.updated_at IS DISTINCT FROM p_expected_revision OR p_cutoff<=old.start_date
   OR EXISTS(SELECT 1 FROM public.lesson_slots WHERE teacher_id=t AND series_id=old.series_id AND start_date>old.start_date) THEN
   RAISE EXCEPTION 'STALE_OR_NONTERMINAL_SERIES' USING ERRCODE='23514'; END IF;
  IF public.ccp_coaching_rule_start(old,p_cutoff)<=clock_timestamp() THEN RAISE EXCEPTION 'SERIES_SPLIT_NOT_FUTURE' USING ERRCODE='23514'; END IF;

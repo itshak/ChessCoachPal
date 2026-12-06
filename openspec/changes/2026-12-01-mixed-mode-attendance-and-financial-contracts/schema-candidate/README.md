@@ -1330,3 +1330,34 @@ lesson and invoice-item equality assertions remain intact. The existing
 venue and finance E2E cases must run on the exact new head before acceptance.
 The final pre-v1 source cutover audit passes; no protected baseline, lock,
 activation or production changes were made by this follow-up.
+
+
+### December 6 owner-scope and authenticated fixture follow-up
+
+The inactive successor series split/retirement writer now distinguishes an
+unavailable slot (including a foreign owner's slot) from stale or nonterminal
+owned series. The frozen attendance writer distinguishes an unavailable
+participant from a repeated participant in a batch; no authorization or write
+privileges were broadened. The same existing shared website/MCP adapters
+return their established not-found and conflict contracts. New transactional
+synthetic checks cover foreign/missing slot equivalence, owned stale revision,
+unchanged projection, unrostered attendance denial and unchanged lesson revision.
+
+Deterministic assembly, field inventory and all four field-inventory tests
+passed. A fresh socket-only PG17 instance with synthetic auth/storage schemas
+loaded the complete draft and ran the entire synthetic acceptance suite
+successfully (COACHING_SUCCESSOR_TARGETED_ACCEPTANCE_OK). The temporary cluster
+was removed. Candidate digest:
+bb0fa2777f732da5f2f699d58b75131786b549a44ea7040fa4cfc933c501fa98.
+
+The delegated OAuth E2E now creates the foreign teacher's canonical lesson
+through that teacher's own authenticated gateway, verifies the persisted
+owner and note, then performs the existing cross-tenant denial assertions.
+The lesson-completion form explicitly names its instructor-service select
+for accessibility and the existing browser smoke. These browser changes
+await exact-head hosted acceptance. Local npm installation succeeded, but
+TypeScript and ESLint processes terminated with host illegal-instruction
+errors; a JIT-disabled retry did not resolve the compiler failure. The
+ordinary parity inventory and source cutover audit pass; strict parity
+still requires acceptance for the same 18 partial surfaces. No source
+activation, production change or acceptance promotion is claimed.

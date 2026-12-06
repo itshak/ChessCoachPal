@@ -677,13 +677,29 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
     teacher_id:otherId,workplace_id:foreignWorkplace!.id,student_id:foreignStudent!.id,
   });
   expect(foreignEnrollError).toBeNull();
-  const {data:foreignSession,error:foreignSessionError}=await admin.from("teaching_sessions")
-    .insert({teacher_id:otherId,workplace_id:foreignWorkplace!.id,
-      student_id:foreignStudent!.id,title:"Private session "+suffix,
-      starts_at:"2027-04-13T14:00:00.000Z",duration_minutes:60,
-      lesson_note:"Other teacher private note",
-    }).select("id").single();
-  expect(foreignSessionError).toBeNull();
+  // Construct the second teacher's real session through its own authenticated
+  // native domain command. The service role must not insert canonical lessons.
+  const otherClient=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
+    auth:{persistSession:false,autoRefreshToken:false},
+  });
+  const otherLogin=await otherClient.auth.signInWithPassword({email:otherEmail,password:"SyntheticPassword-123!"});
+  expect(otherLogin.error).toBeNull();
+  expect(otherLogin.data.session).not.toBeNull();
+  const foreignCreated=await request.post("/api/agent/v1",{headers:{
+    Authorization:"Bearer "+otherLogin.data.session!.access_token,
+  },data:{
+    action:"sessions.create",workplaceId:foreignWorkplace!.id,studentId:foreignStudent!.id,
+    groupId:null,adHocStudents:null,title:"Private session "+suffix,
+    startsAt:"2027-04-13T14:00:00.000Z",durationResolution:"specified",durationMinutes:60,
+    location:null,lessonNote:"Other teacher private note",confirmed:true,idempotencyKey:randomUUID(),
+  }});
+  expect(foreignCreated.status(),await foreignCreated.text()).toBeLessThan(300);
+  const foreignSession=(await foreignCreated.json()).data.session;
+  expect(foreignSession.id).toBeTruthy();
+  const foreignStored=await admin.from("teaching_sessions").select("teacher_id,lesson_note")
+    .eq("id",foreignSession.id).single();
+  expect(foreignStored.error).toBeNull();
+  expect(foreignStored.data).toEqual({teacher_id:otherId,lesson_note:"Other teacher private note"});
   const outside=(await mcp("tools/call",{
     name:"ccp_sessions_participants",arguments:{sessionId:foreignSession!.id},
   }));

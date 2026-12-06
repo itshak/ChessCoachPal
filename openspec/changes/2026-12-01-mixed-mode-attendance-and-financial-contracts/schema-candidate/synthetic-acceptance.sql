@@ -709,7 +709,45 @@ BEGIN
  IF public.ccp_coaching_preview_calendar(w,NULL,projected_on,projected_on+7) IS DISTINCT FROM preview
  OR (SELECT count(*) FROM public.teaching_sessions WHERE teacher_id=t)<>n THEN RAISE EXCEPTION 'CALENDAR_READ_MUTATED'; END IF;
  slot_revision:=(preview->'occurrences'->0->>'slotRevision')::timestamptz;
+ -- An inaccessible or nonexistent slot has the same denial; an owned stale
+ -- revision remains a conflict. No unsuccessful command mutates the series.
+ SELECT id INTO sid FROM public.lesson_slots WHERE teacher_id=t AND series_id=series;
+ PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000099',true);
+ BEGIN
+  PERFORM public.ccp_coaching_split_series(sid,projected_on+7,slot_revision,time '14:00',NULL,'specified',40,false,gen_random_uuid(),true);
+  RAISE EXCEPTION 'FOREIGN_SLOT_SPLIT_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN
+  IF SQLERRM<>'CANONICAL_SLOT_NOT_FOUND' THEN RAISE; END IF;
+ END;
+ BEGIN
+  PERFORM public.ccp_coaching_split_series(gen_random_uuid(),projected_on+7,slot_revision,time '14:00',NULL,'specified',40,false,gen_random_uuid(),true);
+  RAISE EXCEPTION 'MISSING_SLOT_SPLIT_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN
+  IF SQLERRM<>'CANONICAL_SLOT_NOT_FOUND' THEN RAISE; END IF;
+ END;
+ PERFORM set_config('request.jwt.claim.sub',t::text,true);
+ BEGIN
+  PERFORM public.ccp_coaching_split_series(sid,projected_on+7,slot_revision-interval '1 second',time '14:00',NULL,'specified',40,false,gen_random_uuid(),true);
+  RAISE EXCEPTION 'STALE_SLOT_SPLIT_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM<>'STALE_OR_NONTERMINAL_SERIES' THEN RAISE; END IF;
+ END;
+ IF public.ccp_coaching_preview_calendar(w,NULL,projected_on,projected_on+7) IS DISTINCT FROM preview THEN
+  RAISE EXCEPTION 'DENIED_SLOT_SPLIT_CHANGED_CALENDAR';
+ END IF;
  r:=public.ccp_coaching_materialize_occurrence(series,projected_on,slot_revision,gen_random_uuid());
+ -- An unrostered learner must not create attendance or advance the lesson revision.
+ sid:=(r->'session'->>'id')::uuid;
+ BEGIN
+  PERFORM public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,
+   '{}'::jsonb,jsonb_build_array(jsonb_build_object('studentId','00000000-0000-4000-8000-000000000098','expectedUpdatedAt',NULL,'status','absent','note','')),gen_random_uuid(),true);
+  RAISE EXCEPTION 'UNROSTERED_ATTENDANCE_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN
+  IF SQLERRM<>'FROZEN_PARTICIPANT_NOT_FOUND' THEN RAISE; END IF;
+ END;
+ IF EXISTS(SELECT 1 FROM public.session_attendance WHERE teacher_id=t AND session_id=sid)
+ OR NOT EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND id=sid AND updated_at=(r->'session'->>'updated_at')::timestamptz)
+ THEN RAISE EXCEPTION 'DENIED_ATTENDANCE_CHANGED_LESSON'; END IF;
  IF (SELECT count(*) FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=series)<>1
  OR jsonb_array_length(public.ccp_coaching_preview_calendar(w,NULL,projected_on,projected_on+7)->'occurrences')<>1 THEN
   RAISE EXCEPTION 'PROJECTION_MATERIALIZATION_IDENTITY_FAILED'; END IF;
