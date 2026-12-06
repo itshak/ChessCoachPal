@@ -98,3 +98,16 @@ identical to the committed successor type file; the full checker verified
 
 No protected file or permit has been changed. This proposal does not
 substitute for the separately reviewed accepted source commit and lock.
+
+## Post-review activation acceptance continuity
+
+The activation branch retains both disposable fresh-schema acceptance matrices.
+The source selector verifies the exact reviewed draft and canonical baseline
+body, with only the approved header difference, and the matching manifest.
+On the predecessor it regenerates the candidate; on the activated branch it
+installs the actual canonical migration without substituting the draft.
+Both paths retain SQL, HTTP, browser/MCP, catalog/type and independent restore
+checks. Source-selection tests reject unexpected source and manifest changes.
+The hardened catalog evidence reference is PR #290 run 47686541633, targeted
+job 146199229491, commit 23a7959831e0272f8497631693558feb74752ae1.
+No approved lock, permit, SQL or transition manifest bytes have changed.

@@ -11,6 +11,11 @@ on:
       - 'lib/server/coaching-successor*'
       - 'e2e/**'
       - 'scripts/verify-coaching-successor-candidate.sh'
+      - 'scripts/successor-acceptance-source*'
+      - 'scripts/check-successor-adoption-review.mjs'
+      - 'supabase/migrations/**'
+      - 'scripts/schema-transition-manifest.json'
+      - 'scripts/schema-freeze-lock.json'
       - 'scripts/verify-successor-independent-restore.sh'
       - 'scripts/coaching-successor-synthetic-seed.sql'
       - 'app/api/coaching/**'
@@ -23,11 +28,6 @@ concurrency:
   cancel-in-progress: true
 jobs:
   fresh-schema:
-    # Pre-activation inactive-candidate assembly job; once ADR-0040 activates
-    # the canonical baseline, e2e, m5-restore, and independent-runtime verify
-    # the activated schema directly. Retain manual dispatch and construction
-    # branch execution only.
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'construction/2026-12-03-coaching-schema-successor' || github.ref_name == 'construction/2026-12-03-coaching-schema-successor'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -61,14 +61,21 @@ jobs:
         run: |
           set -euo pipefail
           candidate=openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate
-          python -m pip install -r "$candidate/source-assembly-requirements.txt"
-          python "$candidate/assemble_successor.py" --draft
-          git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
+          node --test scripts/successor-acceptance-source.test.mjs
+          source_mode="$(node scripts/successor-acceptance-source.mjs)"
+          if [[ "$source_mode" == inactive ]]; then
+            python -m pip install -r "$candidate/source-assembly-requirements.txt"
+            python "$candidate/assemble_successor.py" --draft
+            git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
+          else
+            [[ "$source_mode" == activated ]]
+            echo "Reviewed draft body and activated canonical source match exactly."
+          fi
       - name: Verify successor shared command contracts
         run: npm exec -- vitest run lib/server/coaching-successor-service.test.ts lib/group-membership.test.ts lib/server/teacher-overview-service.test.ts lib/server/teacher-invoice-actions.test.ts lib/server/teacher-policy-service.test.ts lib/server/student-profile-service.test.ts lib/billing.test.ts lib/data-transfer.test.ts lib/server/teacher-import-csv.test.ts lib/server/compensation-series-bridge.test.ts lib/server/portal-finance-scope.test.ts lib/server/calendar-feed-projection.test.ts lib/server/teacher-calendar-projection.test.ts lib/server/successor-provider-refund.test.ts lib/server/provider-payment-notices.test.ts lib/payments.test.ts lib/server/teacher-billing-operations.test.ts lib/server/invoice-pdf-data.test.ts lib/server/invoice-contact-authorization.test.ts lib/server/canonical-calendar-service.test.ts lib/server/scheduling.test.ts lib/lesson-completion.test.ts
       - name: Install browser for successor parity
         run: npm exec -- playwright install chromium
-      - name: Install inactive successor in isolated fresh Supabase
+      - name: Install exact reviewed source in isolated fresh Supabase
         run: |
           bash scripts/verify-coaching-successor-candidate.sh
       - uses: actions/upload-artifact@v4

@@ -25,7 +25,13 @@ cp -a "$root/supabase" "$scratch/"
 cp -a "$root/public/auth-email-templates" "$scratch/public/"
 baseline=supabase/migrations/20261107000000_chesscoachpal_baseline.sql
 [[ "$(find "$scratch/supabase/migrations" -maxdepth 1 -name '*.sql' | wc -l)" == 1 ]]
-cp "$candidate/assembled-draft.sql" "$scratch/$baseline"
+source_mode="$(node "$root/scripts/successor-acceptance-source.mjs")"
+case "$source_mode" in
+  inactive) cp "$candidate/assembled-draft.sql" "$scratch/$baseline" ;;
+  activated) cmp "$root/$baseline" "$scratch/$baseline" ;;
+  *) exit 2 ;;
+esac
+printf '%s\n' "$source_mode" > "$out/schema-source-mode.txt"
 cp "$candidate/synthetic-acceptance.sql" "$out/synthetic-acceptance.sql"
 cp "$candidate/assembly-review.json" "$out/assembly-review.json"
 sha256sum "$scratch/$baseline" | tee "$out/candidate-digest.txt"
