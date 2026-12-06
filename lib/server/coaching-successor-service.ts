@@ -220,6 +220,11 @@ export const successorCommands={
  "invoice.void":command("ccp_coaching_void_invoice_document",false,{...invoice,expectedRevision:f("p_expected_revision",rev),...req}),
 } as const;
 
+// The generation surface is intentionally new-draft-only. Revisions use
+// the generic save command or the explicit regenerate route.
+export const invoiceGenerationChoicesSchema=successorCommands["invoice.choices"].schema.extend({invoiceId:z.null()});
+export const invoiceGenerationCommitSchema=successorCommands["invoice.saveDraft"].schema.extend({invoiceId:z.null(),expectedHash:z.null()});
+export const invoiceRegenerateSchema=successorCommands["invoice.saveDraft"].schema.extend({invoiceId:id,expectedHash:hash});
 export type SuccessorOperation=keyof typeof successorCommands;
 export type SuccessorInput<K extends SuccessorOperation>=z.input<(typeof successorCommands)[K]["schema"]>;
 export class SuccessorCommandError extends Error{

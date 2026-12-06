@@ -28,6 +28,14 @@ test("PARITY:PARITY-billing-generation-receipt-replay creates one invoice under 
  const previewTool=await call("ccp_billing_generation_preview",choices);
  expect(previewTool.error).toBeUndefined();expect(previewTool.data).toEqual(preview);
  const draft={...f.scope,invoiceId:null,expectedHash:null,obligationIds:f.obligationIds,sources:[],notes:"One reviewed native obligation",...reviewedKey()};
+ for(const bad of [{...draft,expectedHash:"a".repeat(64)},{...draft,invoiceId:randomUUID()},{...draft,ownerId:randomUUID()}]){
+  const denied=await page.request.post("/api/billing/generate",{headers,data:{operation:"saveDraft",...bad}});
+  expect(denied.status()).toBe(400);
+  expect((await denied.json()).code).toBe("VALIDATION_ERROR");
+  expect((await call("ccp_billing_generation_commit",bad)).error?.code).toBe("VALIDATION_ERROR");
+ }
+ const empty=await f.admin.from("invoices").select("id").eq("teacher_id",f.teacherId);
+ expect(empty.error).toBeNull();expect(empty.data).toEqual([]);
  const [web,agent]=await Promise.all([
   page.request.post("/api/billing/generate",{headers,data:{operation:"saveDraft",...draft}}),
   call("ccp_billing_generation_commit",draft),
@@ -86,4 +94,83 @@ test("PARITY:PARITY-billing-regeneration-receipt-revision is transactional and r
  expect(await detail(page,invoiceId)).toEqual(final);
  const obligations=await f.admin.from("financial_obligations").select("id,amount_cents").eq("teacher_id",f.teacherId).in("id",[f.obligationIds[0],added,next]);
  expect(obligations.error).toBeNull();expect(obligations.data).toEqual(expect.arrayContaining([{id:f.obligationIds[0],amount_cents:6200},{id:added,amount_cents:8800},{id:next,amount_cents:9900}]));
+});
+
+test("PARITY: rendered generation reviews exact period slices and saves a private draft shared with MCP",async({page,request,isolatedTeacher})=>{
+ test.setTimeout(120_000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!,options={auth:{persistSession:false,autoRefreshToken:false}};
+ expect(["127.0.0.1","localhost","[::1]"]).toContain(new URL(url).hostname);
+ const db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
+ expect((await db.auth.signInWithPassword(isolatedTeacher)).error).toBeNull();
+ const f=await nativeInvoiceSources(admin,db,{source:"period",amounts:[],name:"Synthetic sliced draft payer"});
+ const day=f.scope.periodStart;
+ const terms=await call("ccp_coaching_save_agreement_version",{
+  agreementId:null,expectedRevision:0,workplaceId:f.workplaceId,studentId:f.studentId,groupId:null,seriesId:null,sessionId:null,
+  role:"participant_charge",payerMode:"assignment",billingAccountId:null,currency:"USD",model:"term",
+  from:day,to:day,periodStart:day,periodEnd:day,note:"Synthetic explicitly reviewed contract",creditPolicy:null,
+  attended:true,noShow:false,timelyCancel:false,lateCancel:false,teacherCancel:false,makeup:false,
+  components:[{kind:"fixed_course",role:"standalone",eligibility:"all_qualifying",amountMinor:6200,periodCadence:"contract_period",extraAllQualifyingConfirmed:false}],
+  closePrevious:null,...reviewedKey()
+ });
+ expect(terms.error).toBeUndefined();
+ const versionId=terms.data.version.id as string;
+ const reviewReason="Synthetic reviewed partial contract amount";
+ await page.goto("/billing");
+ const form=page.getByRole("region",{name:"New invoice draft",exact:true});
+ await form.getByLabel("Billing account",{exact:true}).selectOption(f.scope.billingAccountId);
+ await form.getByLabel("Currency",{exact:true}).fill("USD");
+ await form.getByLabel("Period start",{exact:true}).fill(day);
+ await form.getByLabel("Period end",{exact:true}).fill(day);
+ await form.getByText("Add a reviewed source proposal",{exact:true}).click();
+ await form.getByLabel("Source type",{exact:true}).selectOption("period");
+ await form.getByLabel("Agreement version ID",{exact:true}).fill(versionId);
+ await form.getByLabel("Student ID",{exact:true}).fill(f.studentId);
+ await form.getByLabel("Review explicit period slices",{exact:true}).check();
+ const previewButton=form.getByRole("button",{name:"Preview",exact:true});
+ await expect(previewButton).toBeDisabled();
+ await form.getByLabel("Slice 1: agreement version ID",{exact:true}).fill(versionId);
+ await form.getByLabel("Slice 1: service start",{exact:true}).fill(day);
+ await form.getByLabel("Slice 1: service end",{exact:true}).fill(day);
+ await form.getByLabel("Slice 1: amount (minor units)",{exact:true}).fill("5100");
+ await form.getByLabel("Slice 1: review reason",{exact:true}).fill(reviewReason);
+ const recipe={kind:"period",versionId,studentId:f.studentId,groupId:null,periodStart:day,periodEnd:day,
+  slices:[{versionId,serviceFrom:day,serviceTo:day,mode:"fixed_reviewed",amountMinor:5100,reason:reviewReason}]};
+ const model=await call("ccp_coaching_preview_invoice_source",{recipe});
+ expect(model.error).toBeUndefined();expect(model.data.amountMinor).toBe(5100);
+ const generationPath="/api/billing/generate";
+ const waitPreview=()=>page.waitForResponse(r=>r.url().endsWith(generationPath)&&r.request().method()==="POST"&&r.request().postDataJSON().operation==="sourcePreview");
+ const first=waitPreview();await previewButton.click();const preview=await first;
+ expect(preview.status(),await preview.text()).toBe(200);
+ expect(preview.request().postDataJSON()).toEqual({operation:"sourcePreview",recipe});
+ expect(await preview.json()).toEqual(model.data);
+ const add=form.getByRole("button",{name:"Add reviewed proposal",exact:true});
+ await expect(add).toBeVisible();
+ await form.getByLabel("Slice 1: review reason",{exact:true}).fill("Synthetic edited review reason");
+ await expect(add).toHaveCount(0);
+ await expect(previewButton).toBeVisible();
+ await form.getByLabel("Slice 1: review reason",{exact:true}).fill(reviewReason);
+ await expect(add).toBeVisible();
+ await add.click();
+ await form.getByLabel("Notes",{exact:true}).fill("Synthetic sliced pending draft");
+ const before=await admin.from("financial_obligations").select("id").eq("teacher_id",f.teacherId);
+ expect(before.error).toBeNull();expect(before.data).toEqual([]);
+ await form.getByRole("button",{name:"Save reviewed draft",exact:true}).click();
+ const dialog=page.getByRole("alertdialog");
+ await expect(dialog).toBeVisible();
+ const saved=page.waitForResponse(r=>r.url().endsWith(generationPath)&&r.request().method()==="POST"&&r.request().postDataJSON().operation==="saveDraft");
+ await dialog.getByRole("button",{name:"Confirm",exact:true}).click();
+ const response=await saved;expect(response.status(),await response.text()).toBe(200);
+ const receipt=await response.json();
+ const {operation,...input}=response.request().postDataJSON();
+ expect(operation).toBe("saveDraft");
+ expect(input).toMatchObject({invoiceId:null,expectedHash:null,sources:[{recipe,previewHash:model.data.previewHash}],confirmed:true});
+ const replay=await call("ccp_billing_generation_commit",input);
+ expect(replay.error).toBeUndefined();expect(replay.data).toEqual({...receipt,replayed:true});
+ const invoice=await detail(page,receipt.invoiceId);
+ expect(invoice).toMatchObject({status:"draft",previewTotalMinor:5100,balance:{net_due:0},pendingSources:[{recipe,displayMinor:5100}]});
+ expect((await call("ccp_billing_invoice_detail",{invoiceId:receipt.invoiceId,includePrivate:true,confirmed:true})).data).toEqual(invoice);
+ const after=await admin.from("financial_obligations").select("id").eq("teacher_id",f.teacherId);
+ expect(after.error).toBeNull();expect(after.data).toEqual(before.data);
 });

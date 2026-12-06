@@ -2,7 +2,7 @@ import {bulkInvoicePreviewSchema,bulkInvoiceCommitSchema} from "@/lib/billing-bu
 import {backupImportPreviewSchema,backupImportApplySchema} from "@/lib/data-transfer";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipJoinSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import {successorCheckoutInput,checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
-import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
+import {coachingSuccessorCall,successorCommands,SuccessorCommandError,invoiceGenerationChoicesSchema,invoiceGenerationCommitSchema,invoiceRegenerateSchema} from "@/lib/server/coaching-successor-service";
 import {libraryCollectionListSchema,libraryCollectionGetSchema,libraryCollectionResolveSchema,libraryMaterialsListSchema,libraryMembershipListSchema,libraryTemplatesListSchema,libraryClassificationSuggestSchema,libraryExportPageSchema} from "@/lib/material-library-read-contract";
 import {libraryCollectionCreateSchema,libraryCollectionRenameSchema,libraryMembershipAddSchema,libraryMembershipRemoveSchema,libraryMovePreviewSchema,libraryReviewCommitSchema,libraryArchivePreviewSchema,libraryRestorePreviewSchema,libraryRestructurePreviewSchema,libraryTemplatePreviewSchema,libraryImportPreviewSchema} from "@/lib/material-library-review-contract";
 import {materialLibraryByName} from "@/lib/material-library-operations";
@@ -416,18 +416,18 @@ const catalogue = [
   {
     name:"ccp_billing_generation_preview",
     description:"Select posted obligations for a new private invoice. Preview pending typed source recipes separately with ccp_coaching_preview_invoice_source. Never create debt or consume credits.",
-    schema:successorCommands["invoice.choices"].schema.extend({invoiceId:z.null()}),
+    schema:invoiceGenerationChoicesSchema,
     scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_billing_generation_commit",
     description:"Confirm a new private invoice draft with exact posted obligations and pending reviewed recipe hashes. No posting, payment or delivery occurs.",
-    schema:successorCommands["invoice.saveDraft"].schema.extend({invoiceId:z.null(),expectedHash:z.null()}),scope:"coach:write",readOnly:false,
+    schema:invoiceGenerationCommitSchema,scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_billing_invoice_regenerate",
     description:"Save a revised draft from exact reviewed obligations and pending recipe hashes. Requires the current document hash and a durable replay key.",
-    schema:successorCommands["invoice.saveDraft"].schema.extend({invoiceId:uuid,expectedHash:z.string().regex(/^[a-f0-9]{64}$/)}),
+    schema:invoiceRegenerateSchema,
     scope:"coach:write",readOnly:false,
   },
   {

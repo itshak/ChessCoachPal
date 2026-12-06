@@ -8,7 +8,14 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {formatMoney} from "@/lib/billing";
 
 type Item={lineId:string;obligationId:string;description:string;displayMinor:number;netDue:number;netAllocated:number};
-type Recipe={kind:"occurrence";sessionId:string;studentId:string|null;role:string;selectedExtras:string[]}|{kind:"coverage";sessionId:string;studentId:string;packageId:string|null;periodObligationId:string|null;selectedExtras:string[];allowResidual:boolean}|{kind:"period";versionId:string;studentId:string|null;groupId:string|null;periodStart:string;periodEnd:string};
+import type {SuccessorInput} from "@/lib/server/coaching-successor-service";
+type Recipe=SuccessorInput<"invoice.sourcePreview">["recipe"];
+type Portion={packageId:string;quantity:string};
+type Slice={versionId:string;serviceFrom:string;serviceTo:string;mode:"fixed_reviewed"|"calendar_prorate";amountMinor:string;reason:string};
+const emptyPortion=():Portion=>({packageId:"",quantity:""});
+const emptySlice=():Slice=>({versionId:"",serviceFrom:"",serviceTo:"",mode:"fixed_reviewed",amountMinor:"",reason:""});
+const exactInteger=(value:string,min:number)=>/^\d+$/.test(value)&&Number.isSafeInteger(Number(value))&&Number(value)>=min&&Number(value)<=1_000_000_000;
+
 type Source={recipe:Recipe;previewHash:string;displayMinor:number;lineId?:string};
 type Snapshot={invoiceId:string;accountId:string;currency:string;periodStart:string;periodEnd:string;status:string;revision:number;notes:string;sentAt:string|null;previewHash:string;previewTotalMinor:number;previewOutstandingMinor:number;balance:{net_due:number;net_allocated:number;outstanding:number;settled:boolean};items:Item[];pendingSources:Source[];billingAccount?:{displayName:string}};
 type Choice={id:string;kind:string;student_id:string|null;period_start:string;period_end:string;netDue:number;netAllocated:number};
@@ -43,7 +50,14 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
  const t=useTranslations("nativeInvoice"),a=useAction();
  const [kind,setKind]=useState("occurrence"),[session,setSession]=useState(""),[student,setStudent]=useState(""),[group,setGroup]=useState(""),[role,setRole]=useState("coach_earning"),[version,setVersion]=useState(""),[pkg,setPkg]=useState(""),[period,setPeriod]=useState(""),[extras,setExtras]=useState(""),[residual,setResidual]=useState(false);
  const [review,setReview]=useState<{key:string;source:Source}|null>(null);
- const recipe:Recipe=kind==="period"?{kind:"period",versionId:version,studentId:student||null,groupId:group||null,periodStart:from,periodEnd:to}:kind==="coverage"?{kind:"coverage",sessionId:session,studentId:student,packageId:pkg||null,periodObligationId:period||null,selectedExtras:extras.split(",").map(x=>x.trim()).filter(Boolean),allowResidual:residual}:{kind:"occurrence",sessionId:session,studentId:role==="coach_earning"?null:student||null,role,selectedExtras:extras.split(",").map(x=>x.trim()).filter(Boolean)};
+ const [splitCoverage,setSplitCoverage]=useState(false),[portions,setPortions]=useState<Portion[]>([emptyPortion(),emptyPortion()]);
+ const [slicedPeriod,setSlicedPeriod]=useState(false),[slices,setSlices]=useState<Slice[]>([emptySlice()]);
+ const validPortions=!splitCoverage||(portions.length>=2&&portions.every(p=>p.packageId.trim()&&exactInteger(p.quantity,1))&&new Set(portions.map(p=>p.packageId.trim())).size===portions.length);
+ const validSlices=!slicedPeriod||slices.every(x=>x.versionId.trim()&&x.serviceFrom&&x.serviceTo&&x.serviceFrom<=x.serviceTo&&x.reason.trim().length>=8&&(x.mode==="calendar_prorate"||exactInteger(x.amountMinor,0)));
+ const recipe:Recipe=kind==="period"?{kind:"period",versionId:version,studentId:student||null,groupId:group||null,periodStart:from,periodEnd:to,...(slicedPeriod?{slices:slices.map(x=>({...x,versionId:x.versionId.trim(),reason:x.reason.trim(),amountMinor:x.mode==="fixed_reviewed"?Number(x.amountMinor):null}))}:{})}:kind==="coverage"?{kind:"coverage",sessionId:session,studentId:student,packageId:splitCoverage?null:pkg||null,periodObligationId:splitCoverage?null:period||null,selectedExtras:extras.split(",").map(x=>x.trim()).filter(Boolean),allowResidual:residual,...(splitCoverage?{packagePortions:portions.map(x=>({packageId:x.packageId.trim(),quantity:Number(x.quantity)}))}:{})}:{kind:"occurrence",sessionId:session,studentId:role==="coach_earning"?null:student||null,role:role==="coach_earning"?"coach_earning":"participant_charge",selectedExtras:extras.split(",").map(x=>x.trim()).filter(Boolean)};
+ const validRecipe=(kind!=="coverage"||validPortions)&&(kind!=="period"||validSlices);
+ const editPortion=(i:number,patch:Partial<Portion>)=>setPortions(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));
+ const editSlice=(i:number,patch:Partial<Slice>)=>setSlices(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));
  const signature=JSON.stringify([account,currency,from,to,recipe]),active=review?.key===signature?review.source:null;
  return <details className="border border-border rounded-lg p-3"><summary className="cursor-pointer font-medium">{t("source")}</summary><div className="space-y-2 pt-2">
  <p className="text-xs text-muted">{t("sourceIntro")}</p>
@@ -51,14 +65,30 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
  {kind!=="period"&&<Input label={t("sessionId")} value={session} onChange={setSession}/>}
  {kind==="occurrence"&&<Select label={t("role")} value={role} onChange={setRole} items={[{id:"coach_earning",label:t("coach")},{id:"participant_charge",label:t("learner")}]} />}
  {(kind!=="occurrence"||role==="participant_charge")&&<Input label={t("studentId")} value={student} onChange={setStudent}/>}
- {kind==="period"&&<><Input label={t("versionId")} value={version} onChange={setVersion}/><Input label={t("groupId")} value={group} onChange={setGroup}/></>}
- {kind==="coverage"&&<><Input label={t("packageId")} value={pkg} onChange={v=>{setPkg(v);setPeriod("");}}/><Input label={t("periodId")} value={period} onChange={v=>{setPeriod(v);setPkg("");}}/><label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={residual} onChange={e=>setResidual(e.target.checked)}/>{t("allowResidual")}</label></>}
+ {kind==="period"&&<><Input label={t("versionId")} value={version} onChange={setVersion}/><Input label={t("groupId")} value={group} onChange={setGroup}/>
+ <label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={slicedPeriod} onChange={e=>setSlicedPeriod(e.target.checked)}/>{t("usePeriodSlices")}</label>
+ {slicedPeriod&&<fieldset className="space-y-2"><legend>{t("periodSlices")}</legend>{slices.map((x,i)=><div key={i} className="grid gap-2 rounded border border-border p-2">
+ <Input label={t("sliceVersion",{n:i+1})} value={x.versionId} onChange={v=>editSlice(i,{versionId:v})}/>
+ <Input label={t("sliceFrom",{n:i+1})} value={x.serviceFrom} onChange={v=>editSlice(i,{serviceFrom:v})} type="date"/>
+ <Input label={t("sliceTo",{n:i+1})} value={x.serviceTo} onChange={v=>editSlice(i,{serviceTo:v})} type="date"/>
+ <Select label={t("sliceMode",{n:i+1})} value={x.mode} onChange={v=>editSlice(i,{mode:v==="calendar_prorate"?"calendar_prorate":"fixed_reviewed",amountMinor:""})} items={[{id:"fixed_reviewed",label:t("fixedReviewed")},{id:"calendar_prorate",label:t("calendarProrate")}]}/>
+ {x.mode==="fixed_reviewed"&&<Input label={t("sliceAmount",{n:i+1})} value={x.amountMinor} onChange={v=>editSlice(i,{amountMinor:v})} type="number" min={0}/>}
+ <Input label={t("sliceReason",{n:i+1})} value={x.reason} onChange={v=>editSlice(i,{reason:v})}/>
+ <ArkButton type="button" disabled={slices.length===1} onClick={()=>setSlices(rows=>rows.filter((_,j)=>j!==i))}>{t("remove")}</ArkButton></div>)}
+ <ArkButton type="button" disabled={slices.length>=64} onClick={()=>setSlices(rows=>[...rows,emptySlice()])}>{t("addSlice")}</ArkButton></fieldset>}</>}
+ {kind==="coverage"&&<><label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={splitCoverage} onChange={e=>{setSplitCoverage(e.target.checked);setPkg("");setPeriod("");}}/>{t("usePackagePortions")}</label>
+ {splitCoverage?<fieldset className="space-y-2"><legend>{t("packagePortions")}</legend>{portions.map((x,i)=><div key={i} className="grid gap-2 rounded border border-border p-2">
+ <Input label={t("portionPackage",{n:i+1})} value={x.packageId} onChange={v=>editPortion(i,{packageId:v})}/>
+ <Input label={t("portionQuantity",{n:i+1})} value={x.quantity} onChange={v=>editPortion(i,{quantity:v})} type="number" min={1}/>
+ <ArkButton type="button" disabled={portions.length===2} onClick={()=>setPortions(rows=>rows.filter((_,j)=>j!==i))}>{t("remove")}</ArkButton></div>)}
+ <ArkButton type="button" disabled={portions.length>=8} onClick={()=>setPortions(rows=>[...rows,emptyPortion()])}>{t("addPortion")}</ArkButton></fieldset>:<><Input label={t("packageId")} value={pkg} onChange={v=>{setPkg(v);setPeriod("");}}/><Input label={t("periodId")} value={period} onChange={v=>{setPeriod(v);setPkg("");}}/></>}
+ <label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={residual} onChange={e=>setResidual(e.target.checked)}/>{t("allowResidual")}</label></>}
  {kind!=="period"&&<Input label={t("extraIds")} value={extras} onChange={setExtras}/>}
  <ErrorNotice error={a.error}/>
  {active&&<p className="font-semibold">{t("proposed")}: {formatMoney(active.displayMinor,currency)}</p>}
- <ArkButton type="button" disabled={a.busy||!account||!from||!to} onClick={()=>void a.run(async()=>{
+ <ArkButton type="button" disabled={a.busy||!account||!from||!to||!validRecipe} onClick={()=>void a.run(async()=>{
   if(active){add(active);setReview(null);return;}
-  const p=await command<{previewHash:string;amountMinor:number;accountId:string;currency:string;periodStart:string;periodEnd:string}>("invoice.sourcePreview",{recipe});
+  const p=await request<{previewHash:string;amountMinor:number;accountId:string;currency:string;periodStart:string;periodEnd:string}>("/api/billing/generate",{operation:"sourcePreview",recipe});
   if(p.accountId!==account||p.currency!==currency||p.periodStart<from||p.periodEnd>to)throw Error(t("scopeMismatch"));
   setReview({key:signature,source:{recipe,previewHash:p.previewHash,displayMinor:p.amountMinor}});
  })}>{active?t("addSource"):t("preview")}</ArkButton></div></details>;
@@ -72,12 +102,13 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
  const scope={invoiceId:invoice?.invoiceId??null,billingAccountId:account,currency,periodStart:from,periodEnd:to},scopeKey=JSON.stringify(scope);
  const activePage=loaded===scopeKey?page:null;
  useEffect(()=>{void a.run(async()=>setAccounts((await request<Account[]>("/api/billing-accounts")).filter(x=>x.status==="active")));},[]); // eslint-disable-line react-hooks/exhaustive-deps
- async function load(offset=0){await a.run(async()=>{const p=await command<Page>("invoice.choices",{...scope,offset,limit:30});setPage(p);setLoaded(scopeKey);});}
+ async function load(offset=0){await a.run(async()=>{const p=invoice?await command<Page>("invoice.choices",{...scope,offset,limit:30}):await request<Page>("/api/billing/generate",{operation:"choices",...scope,offset,limit:30});setPage(p);setLoaded(scopeKey);});}
  function reset(){if(!invoice){setSelected({});setSources([]);}setLoaded("");}
  async function save(e:FormEvent){e.preventDefault();await a.run(async()=>{
   const input={...scope,expectedHash:invoice?.previewHash??null,obligationIds:Object.keys(selected).sort(),sources:sources.map(({recipe,previewHash})=>({recipe,previewHash})),notes};
   if(!await confirm({message:t("confirmDraft",{amount:formatMoney(total,currency)})}))return;
-  const result=await command<{invoiceId:string}>("invoice.saveDraft",{...input,idempotencyKey:a.key("draft",input),confirmed:true});
+  const approval={...input,idempotencyKey:a.key("draft",input),confirmed:true};
+  const result=invoice?await command<{invoiceId:string}>("invoice.saveDraft",approval):await request<{invoiceId:string}>("/api/billing/generate",{operation:"saveDraft",...approval});
   if(onSaved)await onSaved();else router.push("/billing/"+result.invoiceId);
  });}
  const total=Object.values(selected).reduce((s,x)=>s+x.amount,0)+sources.reduce((s,x)=>s+x.displayMinor,0);

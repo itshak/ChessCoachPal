@@ -64,6 +64,25 @@ test("successor: real browser and OAuth MCP share defaults, observed attendance,
   };
   expect(Object.keys(map)).toHaveLength(59);
   for(const name of Object.values(map))expect(registered,name).toContain(name);
+  // Exercise every independently advertised root object through real signed
+  // website and delegated MCP transports. No invalid request may write.
+  const catalogue=await call.listTools();
+  const beforeInvalid=await page.request.get("/api/settings/export");
+  expect(beforeInvalid.status()).toBe(200);
+  const originalTables=(await beforeInvalid.json()).tables;
+  for(const [operation,name] of Object.entries(map)){
+   const schema=catalogue.find(t=>t.name===name)?.inputSchema;
+   expect(schema,operation).toMatchObject({type:"object",additionalProperties:false});
+   const invalid={unexpectedField:"Synthetic strict command probe"};
+   const response=await page.request.post("/api/coaching/"+operation,{headers:{origin},data:invalid});
+   expect(response.status(),operation).toBe(400);
+   expect((await response.json()).code,operation).toBe("INVALID_INPUT");
+   expect((await call(name,invalid)).error?.code,operation).toBe("VALIDATION_ERROR");
+  }
+  const afterInvalid=await page.request.get("/api/settings/export");
+  expect(afterInvalid.status()).toBe(200);
+  expect((await afterInvalid.json()).tables).toEqual(originalTables);
+
   async function web(operation:string,data:Record<string,unknown>,expected=200,path?:string){
    const response=await page.request.post(path??("/api/coaching/"+operation),{headers:{origin},data});
    expect(response.status(),await response.text()).toBe(expected);return response.json();

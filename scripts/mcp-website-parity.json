@@ -222,9 +222,10 @@
       "parity": "partial",
       "existingTools": [
         "ccp_billing_generation_preview",
-        "ccp_billing_generation_commit"
+        "ccp_billing_generation_commit",
+        "ccp_coaching_preview_invoice_source"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. No acceptance claimed until hosted verification.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. Generation and regeneration now share the same exact new/revision schema across adapters. The rendered source editor accepts reviewed period slices and multiple package portions; new authenticated UI proof verifies pending slice draft, exact source hash, replay and absence of debt. Revised-head acceptance remains required.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
@@ -2272,9 +2273,10 @@
         "ccp_coaching_close_agreement_version",
         "ccp_coaching_review_periods",
         "ccp_coaching_list_defaults",
-        "ccp_coaching_preview_calendar"
+        "ccp_coaching_preview_calendar",
+        "ccp_coaching_list_group_memberships"
       ],
-      "explanation": "Native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Financial balances now support an explicit recorded-as-of cutoff, with cross-interface historical readback and foreign-owner rejection tests. Full acceptance remains incomplete.",
+      "explanation": "Native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Financial balances now support an explicit recorded-as-of cutoff, with cross-interface historical readback and foreign-owner rejection tests. Complete 59-operation map now includes dated group membership reads; added exact advertised schema/scope equality and independent invalid-request/no-write checks across all 59 native operations. Positive and negative behavioral coverage requires revised-head acceptance.",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {

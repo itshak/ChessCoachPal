@@ -3,7 +3,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {successorCheckout} from "@/lib/server/successor-stripe";
 import {sendInvoice} from "@/lib/server/invoice-send";
 import {teacherInvoiceSendPreview} from "@/lib/server/teacher-invoice-send-preview";
-import {coachingSuccessorCall,SuccessorCommandError,successorCommands} from "@/lib/server/coaching-successor-service";
+import {coachingSuccessorCall,SuccessorCommandError,successorCommands,invoiceGenerationChoicesSchema,invoiceGenerationCommitSchema,invoiceRegenerateSchema} from "@/lib/server/coaching-successor-service";
 async function nativeBillingResponse(db:SupabaseClient,op:string,input:unknown){
  try{return Response.json(await coachingSuccessorCall(db,op,input),{headers:{"Cache-Control":"no-store"}});}
  catch(e){if(e instanceof SuccessorCommandError)return Response.json({code:e.code,error:e.message},{status:e.status});throw e;}
@@ -11,14 +11,22 @@ async function nativeBillingResponse(db:SupabaseClient,op:string,input:unknown){
 export async function teacherBillingGenerate(db:SupabaseClient,_teacherId:string,input:unknown){
  if(!input||typeof input!=="object"||Array.isArray(input))return Response.json({error:"Review exact invoice sources"},{status:400});
  const {operation,...payload}=input as Record<string,unknown>;
- if(operation==="choices"&&payload.invoiceId===null)return nativeBillingResponse(db,"invoice.choices",payload);
- if(operation==="sourcePreview")return nativeBillingResponse(db,"invoice.sourcePreview",payload);
- if(operation==="saveDraft"&&payload.invoiceId===null)return nativeBillingResponse(db,"invoice.saveDraft",payload);
- return Response.json({error:"Choose native obligations or preview exact pending sources; confirm an explicit draft"},{status:400});
+ const invalid=()=>Response.json({code:"VALIDATION_ERROR",error:"Choose native obligations or preview exact pending sources; confirm an explicit draft"},{status:400});
+ if(operation==="choices"){
+  const parsed=invoiceGenerationChoicesSchema.safeParse(payload);
+  return parsed.success?nativeBillingResponse(db,"invoice.choices",parsed.data):invalid();
+ }
+ if(operation==="sourcePreview"){
+  const parsed=successorCommands["invoice.sourcePreview"].schema.safeParse(payload);
+  return parsed.success?nativeBillingResponse(db,"invoice.sourcePreview",parsed.data):invalid();
+ }
+ if(operation==="saveDraft"){
+  const parsed=invoiceGenerationCommitSchema.safeParse(payload);
+  return parsed.success?nativeBillingResponse(db,"invoice.saveDraft",parsed.data):invalid();
+ }
+ return invalid();
 }
-const regenerateSchema=successorCommands["invoice.saveDraft"].schema.omit({invoiceId:true}).extend({
- expectedHash:successorCommands["invoice.reviseObligations"].schema.shape.expectedHash,
-}).strict();
+const regenerateSchema=invoiceRegenerateSchema.omit({invoiceId:true});
 export async function teacherBillingRegenerate(db:SupabaseClient,teacherId:string,id:string,input:unknown){
  const parsed=regenerateSchema.safeParse(input);
  if(!parsed.success)return Response.json({code:"VALIDATION_ERROR",error:"Review exact invoice revision"},{status:400});

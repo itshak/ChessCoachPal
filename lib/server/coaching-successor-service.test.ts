@@ -1,3 +1,6 @@
+import {teacherBillingGenerate} from "./teacher-billing-operations";
+import {z} from "zod";
+import {exposedTools,toolScopeByName} from "./agent-tools";
 import {describe,it,expect,vi} from "vitest";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {readFileSync} from "node:fs";
@@ -12,6 +15,37 @@ const at="2026-11-15T12:00:00.000Z";
 const candidate=resolve("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/assembled-draft.sql");
 
 describe("successor shared RPC contracts",()=>{
+ it("rejects a non-null generation hash before calling the native writer",async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{invoiceId:id,replayed:false},error:null});
+  const db={rpc} as unknown as SupabaseClient;
+  const draft={operation:"saveDraft",invoiceId:null,expectedHash:null,billingAccountId:id,currency:"USD",periodStart:"2026-11-01",periodEnd:"2026-11-30",obligationIds:[other],sources:[],notes:"Reviewed",idempotencyKey:request,confirmed:true};
+  const denied=await teacherBillingGenerate(db,id,{...draft,expectedHash:"a".repeat(64)});
+  expect(denied.status).toBe(400);
+  expect(await denied.json()).toMatchObject({code:"VALIDATION_ERROR"});
+  expect(rpc).not.toHaveBeenCalled();
+  const accepted=await teacherBillingGenerate(db,id,draft);
+  expect(accepted.status).toBe(200);
+  expect(await accepted.json()).toMatchObject({invoiceId:id});
+  expect(rpc).toHaveBeenCalledTimes(1);
+ });
+
+ it("maps every browser command to exactly one discoverable native MCP contract and scope",()=>{
+  const source=readFileSync(resolve("e2e/parity-coaching-successor.spec.ts"),"utf8");
+  const literal=source.match(/const map:Record<string,string>=\{([^]*?)\n  \};/);
+  expect(literal).not.toBeNull();
+  const successorToolMap=Object.fromEntries([...literal![1].matchAll(/"([^"]+)":"([^"]+)"/g)].map(m=>[m[1],m[2]]));
+
+  expect(Object.keys(successorToolMap).sort()).toEqual(Object.keys(successorCommands).sort());
+  expect(new Set(Object.values(successorToolMap)).size).toBe(Object.keys(successorCommands).length);
+  for(const [operation,name] of Object.entries(successorToolMap)){
+   const spec=successorCommands[operation as keyof typeof successorCommands];
+   const tool=exposedTools.find(t=>t.name===name);
+   expect(tool,operation).toBeDefined();
+   expect(tool?.inputSchema,operation).toEqual(z.toJSONSchema(spec.schema));
+   expect(toolScopeByName.get(name),operation).toBe(spec.readOnly?"coach:read":"coach:write");
+  }
+ });
+
  it("forwards exact combined content and instructor evidence and rejects stale reviewed content safely",async()=>{
   const rpc=vi.fn().mockResolvedValue({data:{contentRevision:3,instructorOutcome:"worked",replayed:false},error:null});
   const db={rpc} as unknown as SupabaseClient;
