@@ -175,7 +175,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
   {notice&&<p role="status" className="text-sm">{notice}</p>}
   <form onSubmit={submit} className="space-y-3">
    <label className="block text-sm">{t("action")}
-    <ArkSelect className={field} value={action} disabled={busy} onChange={e=>changeAction(e.target.value as Action)}>
+    <ArkSelect aria-label={t("action")} className={field} value={action} disabled={busy} onChange={e=>changeAction(e.target.value as Action)}>
      <option value="approve">{t("approve")}</option><option value="terms">{t("reviewInstructorTerms")}</option><option value="period">{t("approvePeriod")}</option><option value="periodReview">{t("reviewPeriods")}</option>
      <option value="payment">{t("payment")}</option><option value="allocate">{t("allocate")}</option>
      <option value="reverse">{t("reverse")}</option><option value="reversePeriodSplit">{t("reversePeriodSplit")}</option><option value="providerRefund">{t("providerRefund")}</option><option value="report">{t("report")}</option>
@@ -183,7 +183,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    </label>
    {(action==="approve"||action==="terms")&&<>
     <label className="block text-sm">{t("completedLesson")}
-     <ArkSelect required className={field} value={sessionId} disabled={busy} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);setTermsReview(null);setReason("");resetSplit();}}>
+     <ArkSelect aria-label={t("completedLesson")} required className={field} value={sessionId} disabled={busy} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);setTermsReview(null);setReason("");resetSplit();}}>
       <option value="">{t("select")}</option>
       {ledger.sessions.map(s=><option key={s.id} value={s.id}>{s.title} · {new Date(s.actual_starts_at??s.starts_at).toLocaleString()} · {s.status}</option>)}
      </ArkSelect>
@@ -212,14 +212,14 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
        <dt className="font-medium">{t("previousTermsPayer")}</dt><dd>{accounts.find(a=>a.id===activeTerms.previousPayer)?.displayName??activeTerms.previousPayer??t("noPayer")}</dd>
        <dt className="font-medium">{t("nextTermsPayer")}</dt><dd>{accounts.find(a=>a.id===activeTerms.nextPayer)?.displayName??activeTerms.nextPayer??t("noPayer")}</dd>
       </dl>
-      <label className="block text-sm">{t("reason")}<ArkTextarea required disabled={busy} minLength={8} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <label className="block text-sm">{t("reason")}<ArkTextarea aria-label={t("reason")} required disabled={busy} minLength={8} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
       <ArkButton type="button" disabled={busy} onClick={()=>{setTermsReview(null);setReason("");retry.current=null;}}>{t("refreshTermsReview")}</ArkButton>
      </section>}
     </>}
    </>}
    {action==="period"&&<>
     <label className="block text-sm">{t("agreementVersion")}
-     <ArkSelect required className={field} value={versionId} onChange={e=>{setVersionId(e.target.value);setStudentId("");setGroupId("");resetSplit();}}>
+     <ArkSelect aria-label={t("agreementVersion")} required className={field} value={versionId} onChange={e=>{setVersionId(e.target.value);setStudentId("");setGroupId("");resetSplit();}}>
       <option value="">{t("select")}</option>
       {ledger.versions.filter(v=>!["unpaid","waived","prepaid","per_lesson"].includes(v.model)).map(v=><option key={v.id} value={v.id}>{ledger.workplaces.find(w=>w.id===v.workplace_id)?.name??v.workplace_id} · {v.model} · {v.currency} · {v.effective_from} · v{v.revision}</option>)}
      </ArkSelect>
@@ -246,10 +246,10 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     <label className="block text-sm">{t("reversePeriodSplit")}<ArkSelect required className={field} value={targetId} onChange={e=>setTargetId(e.target.value)}><option value="">{t("select")}</option>{[...new Set(ledger.obligations.flatMap(o=>o.period_assessment_id?[o.period_assessment_id]:[]))].map(id=><option key={id} value={id}>{id}</option>)}</ArkSelect></label>
     <label className="block text-sm">{t("reason")}<ArkTextarea required minLength={8} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    </>}
-   {(action==="report"||action==="periodReview")&&<label className="block text-sm">{t("workplace")}<ArkSelect required className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);setCurrency(ledger.workplaces.find(w=>w.id===e.target.value)?.currency??currency);}}><option value="">{t("select")}</option>{ledger.workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</ArkSelect></label>}
+   {(action==="report"||action==="periodReview")&&<label className="block text-sm">{t("workplace")}<ArkSelect aria-label={t("workplace")} required className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);setCurrency(ledger.workplaces.find(w=>w.id===e.target.value)?.currency??currency);}}><option value="">{t("select")}</option>{ledger.workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</ArkSelect></label>}
    {(action==="period"||action==="report"||action==="periodReview")&&<div className="grid gap-3 sm:grid-cols-2">
-    <label className="text-sm">{t("from")}<ArkInput required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
-    <label className="text-sm">{t("to")}<ArkInput required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
+    <label className="text-sm">{t("from")}<ArkInput aria-label={t("from")} required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
+    <label className="text-sm">{t("to")}<ArkInput aria-label={t("to")} required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
    </div>}
    {(action==="payment"||action==="report"||action==="periodReview")&&<>
     <label className="block text-sm">{t("account")}

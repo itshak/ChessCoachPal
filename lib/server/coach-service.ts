@@ -131,7 +131,7 @@ type SessionDiscoveryRow=Pick<Database["public"]["Tables"]["teaching_sessions"][
   "instructor_outcome"|"instructor_outcome_note"|"instructor_outcome_origin"|"instructor_outcome_recorded_at"|"financial_service_date_basis"|
   "planned_location_source"|"planned_location_source_id"|"planned_location_source_revision"|
   "planned_duration_source"|"planned_duration_source_id"|"planned_duration_source_revision"|
-  "source_series_id"|"slot_id"|"slot_occurrence_date"|"roster_mode"|"makeup_for_session_id"|"makeup_for_student_id"> & {venue:{timezone:string}|null};
+  "source_series_id"|"slot_id"|"slot_occurrence_date"|"rescheduled_from_date"|"roster_mode"|"makeup_for_session_id"|"makeup_for_student_id"> & {venue:{timezone:string}|null};
 
 const sessionDiscoveryColumns="id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
  "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,"+
@@ -139,7 +139,7 @@ const sessionDiscoveryColumns="id,title,starts_at,duration_minutes,lesson_note,s
  "instructor_outcome,instructor_outcome_note,instructor_outcome_origin,instructor_outcome_recorded_at,financial_service_date_basis,"+
  "planned_location_source,planned_location_source_id,planned_location_source_revision,"+
  "planned_duration_source,planned_duration_source_id,planned_duration_source_revision,"+
- "source_series_id,slot_id,slot_occurrence_date,roster_mode,makeup_for_session_id,makeup_for_student_id,"+
+ "source_series_id,slot_id,slot_occurrence_date,rescheduled_from_date,roster_mode,makeup_for_session_id,makeup_for_student_id,"+
  "venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)";
 
 /** Exact owned lesson record, shared by the browser inspector and MCP. */

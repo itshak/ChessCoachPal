@@ -975,3 +975,31 @@ acceptance. Typecheck, lint, localization, 12 gateway checks,
 cutover audit and focused direct Node service checks passed.
 No DDL, baseline, protected manifest, lock or release policy
 changes. New browser scenarios require hosted execution.
+
+### Recurring compensation and ledger accessibility checkpoint
+
+Hosted targeted run 47583917893 for 848d772 completed 52/55.
+All three failures timed out at the rendered Billing Action selector
+(exact lesson instructor review and both period-end scenarios). Add
+explicit localized accessible names to the action and dependent review
+controls, and select the named combobox in the tests. Keep the
+rendered browser requirements; the fix is not yet hosted-verified.
+Shared lesson discovery/detail now exposes the preserved original
+rescheduling date alongside the series root and occurrence date.
+
+Migrate the three remaining private-series/bridge/make-up compensation
+scenarios to reviewed native agreements and durable series identity,
+actual materialization and reviewed rescheduling, immutable snapshots,
+exact-over-series-over-workplace precedence, explicit version closure,
+payer validity and scoped obligation approval. No direct protected
+lesson writes or predecessor compensation interface are retained.
+Learner absence is not instructor nonperformance: explicit observed
+no-work produces zero earning; explicitly reviewed work is payable
+under the configured instructor policy. The make-up scenario verifies
+a consumed entitlement and a single reviewed earning only for taught
+work, with no inferred receipt. The new scenarios join the focused
+hosted suite. Typecheck, lint, locale checks, twelve gateway tests
+and source cutover audit passed; no new browser pass claim.
+The two full regression jobs on 848d772 remain active; retain the
+credit batch and this batch locally to preserve those runs.
+No DDL, baseline, manifest, lock, release gate or production changes.

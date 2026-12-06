@@ -29,7 +29,7 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
  // acknowledgement retry with the original digest and idempotency key.
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
- await panel.getByLabel("Action",{exact:true}).selectOption("terms");
+ await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("terms");
  const lessons=panel.getByLabel("Completed or cancelled lesson");
  await expect(lessons.locator('option[value="'+scheduled+'"]')).toHaveCount(0);
  await lessons.selectOption(first);

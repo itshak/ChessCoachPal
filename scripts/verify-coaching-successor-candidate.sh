@@ -146,7 +146,8 @@ if [[ "$mode" == targeted ]]; then
     e2e/parity-professional-period-end-actuals.spec.ts e2e/parity-portal-dated-membership.spec.ts \
     e2e/parity-compensation-exact-session.spec.ts e2e/parity-compensation-group-precedence.spec.ts \
     e2e/parity-compensation-exact-sponsor.spec.ts e2e/parity-credits-lifecycle.spec.ts \
-    e2e/parity-professional-credit-expiry.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+    e2e/parity-professional-credit-expiry.spec.ts e2e/parity-compensation-makeup.spec.ts \
+    e2e/parity-compensation-series-bridge.spec.ts e2e/parity-compensation-private-series.spec.ts 2>&1 | tee "$out/browser-behavior.log"
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true
   app_pid=""

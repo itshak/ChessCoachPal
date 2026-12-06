@@ -29,7 +29,7 @@ test("PARITY:PARITY-professional-period-end-review finds fixed unposted amounts 
  await page.setViewportSize({width:320,height:780});
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
- await panel.getByLabel("Action",{exact:true}).selectOption("periodReview");
+ await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("periodReview");
  await panel.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
  await panel.getByLabel("Period start",{exact:true}).fill(periodStart);
  await panel.getByLabel("Period end",{exact:true}).fill(periodEnd);

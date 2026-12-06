@@ -46,10 +46,10 @@ function useReviewedCommand(){
  return {busy,error,notice,setError,submit};
 }
 function Select({label,value,onChange,choices,required=false,disabled=false}:{label:string;value:string;onChange:(x:string)=>void;choices:{value:string;label:string}[];required?:boolean;disabled?:boolean}){
- return <label className="block text-sm">{label}<ArkSelect className={field} required={required} disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}>{choices.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</ArkSelect></label>;
+ return <label className="block text-sm">{label}<ArkSelect aria-label={label} className={field} required={required} disabled={disabled} value={value} onChange={e=>onChange(e.target.value)}>{choices.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</ArkSelect></label>;
 }
 function Input({label,value,onChange,type="text",required=false,min,max}:{label:string;value:string|number;onChange:(x:string)=>void;type?:string;required?:boolean;min?:number;max?:number}){
- return <label className="block text-sm">{label}<ArkInput className={field} type={type} value={value} onChange={e=>onChange(e.target.value)} required={required} min={min} max={max} step={type==="number"?1:undefined}/></label>;
+ return <label className="block text-sm">{label}<ArkInput aria-label={label} className={field} type={type} value={value} onChange={e=>onChange(e.target.value)} required={required} min={min} max={max} step={type==="number"?1:undefined}/></label>;
 }
 const choice=(value:string,label=value)=>({value,label});
 const options=(values:string[])=>values.map(v=>choice(v,v.replaceAll("_"," ")));
