@@ -440,7 +440,7 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   expect(invalidHomework.error.code).toBe("NOT_FOUND");
 
   const group=await postDomain({action:"groups.create",workplaceId:workplace.id,name:"Class "+suffix});
-  await postDomain({action:"workplaces.enroll",workplaceId:workplace.id,studentId:student.id});
+  await postDomain({action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:workplace.id,studentId:student.id});
   const groupDay=(await mcp("tools/call",{name:"ccp_coaching_list_group_memberships",
     arguments:{groupId:group.id,on:null,includeHistory:true}})).structuredContent.data.on;
   await postDomain({action:"groups.enroll",groupId:group.id,studentId:student.id,startsOn:groupDay,
@@ -896,7 +896,7 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
     name:"Workplace lifecycle "+suffix,idempotencyKey:randomUUID(),
   })).structuredContent.data.entityId as string;
   await postDomain({action:"workplaces.enroll",
-    workplaceId:madeWorkplace.entityId,studentId:membershipStudent});
+    idempotencyKey:randomUUID(),workplaceId:madeWorkplace.entityId,studentId:membershipStudent});
   const removeMcp=(await call("ccp_workplaces_unenroll",{
     workplaceId:madeWorkplace.entityId,studentId:membershipStudent,confirmed:true,
   })).structuredContent.data;
@@ -1106,7 +1106,7 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   // A linked row added *after* an empty preview must make even a raw
   // authenticated SQL DELETE fail, not cascade teaching/workplace history.
   const addedMembership=await postDomain({action:"workplaces.enroll",
-    workplaceId:madeWorkplace.entityId,studentId:empty.entityId});
+    idempotencyKey:randomUUID(),workplaceId:madeWorkplace.entityId,studentId:empty.entityId});
   expect(addedMembership.student_id).toBe(empty.entityId);
   const rawDelete=await userClient.from("students").delete()
     .eq("teacher_id",session!.user.id).eq("id",empty.entityId);

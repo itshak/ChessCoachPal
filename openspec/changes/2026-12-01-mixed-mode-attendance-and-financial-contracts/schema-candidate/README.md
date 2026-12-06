@@ -1057,3 +1057,73 @@ Local typecheck, lint, locale checks, twelve gateway tests, cutover
 audit and direct adapter error checks passed. Hosted execution is
 required for the new cases. No schema or protected gate change.
 Keep the accumulated commits local for the requested combined push.
+
+### Current membership and reviewed recurrence batch
+
+The predecessor's enrollment reporting used teacher-calendar days, but
+the successor's gateway writer, dated group eligibility, roster and
+lifecycle routines use venue civil dates. Current scoped guest membership
+must use the same workplace calendar, including creation, issue, page,
+calendar/finance projections, RSVP and reported cancellation. Teacher
+timezone changes alone do not create or remove a current membership.
+Contact relationship validation retains explicit active links; finance
+still requires verified enrollment provenance, exact student, venue and
+payer scope. Reported cancellation also requires the frozen lesson's
+original service-date coverage; it does not infer teacher attendance.
+This intentionally supersedes the earlier teacher-calendar portal
+checkpoint, without rewriting existing dated intervals or lesson zones.
+
+Website and MCP workplace join share the exact required idempotency key
+and one owner-locked SQL transaction, with durable cross-interface
+receipt and current interval identity. Existing current enrollment
+replays; a future-only interval is a conflict, not a successful current
+enrollment. The retained old direct website writer was removed, and
+the web form retries the same key after an uncertain acknowledgment.
+Synthetic PostgreSQL acceptance verifies the current venue day ahead of
+the teacher calendar, exact cross-client receipt, no mutation on future
+conflict, current portal calendar and finance authorization, and unchanged
+grant scope across reporting timezone changes. It denies access when
+the venue date precedes the recorded start.
+
+Port the accumulated scoped/weekday recurrence and financial-history
+retirement scenarios to native commands while retaining every existing
+test identity. Current materialized rows and cancellation evidence
+remain protected; unmaterialized rules can be reviewed and changed.
+The full candidate and synthetic SQL acceptance passed in isolated PG17,
+field inventory four tests passed, gateway thirteen tests passed,
+TypeScript/lint/localization/cutover source checks passed. The candidate
+digest changed for routine bodies, not physical relation or RPC shapes.
+Hosted exact-head acceptance and independent catalog/restore are still
+required, and no strict parity entry is promoted. Keep protected baseline,
+manifest and lock unchanged. All accumulated work remains local pending
+the requested combined delivery.
+
+### Explicit cancellation notification parity
+
+Single attendance, batch attendance and reviewed lesson-close commands
+accept explicit notifyFamily only for teacher_cancelled. The native
+transaction binds one currently consented active recipient and the
+exact cancellation revision, queues a deduplicated outbox intent, and
+returns the count of intents queued. Missing or ambiguous recipients
+reject atomically rather than infer a recipient or broadcast. Default
+attendance does not send messages. Private notes, reasons and raw
+recipient addresses are excluded from the intent. The website provides
+localized opt-in controls with stable retry keys. Delivery revalidates
+the bound contact, consent, address digest, cancellation revision,
+and lesson time/zone; no substitute recipient is chosen. SMTP remains
+at-least-once in the acceptance/acknowledgment failure window.
+
+The disposable PG17 full candidate acceptance (including restore)
+passed after this change. Twelve mocked worker scenarios passed using
+a direct Node harness for the test bodies; the host's Vitest executable
+failed with an illegal instruction, so standard runner acceptance is
+not yet established. TypeScript, ESLint, thirteen gateway checks,
+field inventory, locale and source cutover audit passed. The new
+authenticated browser/MCP cancellation scenario is included in the
+focused hosted suite but has not run on this head. No real emails sent.
+
+Candidate SQL SHA-256:
+22cd03e9cf991909555a4076feb0f2dff522fb696b9817e21b511ce94d110c52.
+No protected baseline, activation, parity gate, production deployment
+or data migration changed. Combined delivery remains pending full
+regression, exact-head hosted acceptance and independent restore.

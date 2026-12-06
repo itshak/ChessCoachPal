@@ -68,12 +68,14 @@ BEGIN
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=t AND session_id=s.id AND student_id=p_student_id) THEN
   RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
  service_day:=(s.starts_at AT TIME ZONE s.local_timezone)::date;
- local_today:=(clock_timestamp() AT TIME ZONE s.local_timezone)::date;
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO local_today FROM public.workplaces w
+ WHERE w.teacher_id=t AND w.id=g.workplace_id AND w.archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
  SELECT name INTO learner_name FROM public.students WHERE teacher_id=t AND id=p_student_id AND archived_at IS NULL;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.contacts WHERE teacher_id=t AND id=g.contact_id AND status='active')
   OR NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=g.workplace_id AND archived_at IS NULL)
   OR NOT EXISTS(SELECT 1 FROM public.student_contacts c WHERE c.teacher_id=t AND c.student_id=g.student_id AND c.contact_id=g.contact_id
-   AND (c.active_from IS NULL OR c.active_from<=local_today) AND (c.active_to IS NULL OR c.active_to>=local_today))
+   AND (c.active_from IS NULL OR c.active_from<=(statement_timestamp() AT TIME ZONE 'UTC')::date) AND c.active_to IS NULL)
   OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=t AND e.student_id=g.student_id AND e.workplace_id=g.workplace_id
    AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=least(local_today,service_day))
    AND (e.ends_on IS NULL OR e.ends_on>=greatest(local_today,service_day)))

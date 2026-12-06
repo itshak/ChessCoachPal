@@ -1,4 +1,5 @@
 import "server-only";
+import {createHash} from "node:crypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {sendEmail,type SendEmailArgs} from "@/lib/email";
 import {getPolicy} from "@/lib/server/scheduling";
@@ -17,7 +18,7 @@ type Delivery={outcome:Outcome;failureCode?:string;providerReceipt?:string};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type ContactRow={id:string;display_name:string;email:string|null;
  preferred_locale:string|null;status:string};
-type LinkedRecipient={contact_id:string;is_legal_guardian:boolean;
+type LinkedRecipient={id:string;revision:number;contact_id:string;is_legal_guardian:boolean;
  may_receive_messages:boolean;active_from:string|null;active_to:string|null};
 
 /** A failed send is never reported as success. Provider-side de-duplication
@@ -62,7 +63,7 @@ async function deliverOne(db:Db,row:OutboxRow):Promise<Delivery>{
   !["session_note_contacts","session_cancel_contacts","portal_cancel_teacher"].includes(row.kind))
   return {outcome:"cancelled",failureCode:"invalid_intent"};
  const {data:session,error:sessionError}=await db.from("teaching_sessions")
-  .select("id,teacher_id,starts_at,student_id")
+  .select("id,teacher_id,starts_at,student_id,local_timezone")
   .eq("id",row.session_id).eq("teacher_id",row.teacher_id).maybeSingle();
  if(sessionError)throw new Error("Session ownership lookup failed");
  if(!session)return {outcome:"cancelled",failureCode:"session_removed"};
@@ -73,7 +74,7 @@ async function deliverOne(db:Db,row:OutboxRow):Promise<Delivery>{
  const policy=await getPolicy(db,row.teacher_id);
  const studio=policy.business_name||teacher.display_name||"ChessCoachPal";
  const sessionWhen=(locale:AppLocale)=>new Intl.DateTimeFormat(localeDetails[locale].intl,{
-   timeZone:policy.timezone,dateStyle:"full",timeStyle:"short"
+   timeZone:session.local_timezone??policy.timezone,dateStyle:"full",timeStyle:"short"
   }).format(new Date(session.starts_at));
  const providerKey="ccp-outbox-"+row.event_key;
 
@@ -112,13 +113,22 @@ async function deliverOne(db:Db,row:OutboxRow):Promise<Delivery>{
  // NEVER authorizes outbound sharing. The exact student↔contact relationship
  // must be active and explicitly marked as a permitted message recipient.
  const {data:links,error:linkError}=await db.from("student_contacts")
-  .select("contact_id,is_legal_guardian,may_receive_messages,active_from,active_to")
+  .select("id,revision,contact_id,is_legal_guardian,may_receive_messages,active_from,active_to")
   .eq("teacher_id",row.teacher_id).eq("student_id",row.student_id)
   .eq("may_receive_messages",true);
  if(linkError)throw new Error("Student contact consent lookup failed");
  const today=new Date().toISOString().slice(0,10);
  const allowed=(links??[] as LinkedRecipient[]).filter(x=>x.may_receive_messages&&(!x.active_from||x.active_from<=today)&&
    (!x.active_to||x.active_to>=today));
+ const isCancellation=row.kind==="session_cancel_contacts";
+ const emailDigest=(email:string)=>createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+ if(isCancellation&&(row.payload.approvedBy!==row.teacher_id||row.payload.sessionId!==row.session_id||
+  row.payload.studentId!==row.student_id||typeof row.payload.attendanceUpdatedAt!=="string"||
+  typeof row.payload.startsAt!=="string"||Date.parse(row.payload.startsAt)!==Date.parse(session.starts_at)||
+  row.payload.timezone!==session.local_timezone||!allowed.some(x=>x.id===row.payload.linkId&&
+   x.contact_id===row.payload.contactId&&x.revision===row.payload.linkRevision&&!x.active_to)))
+  return {outcome:"cancelled",failureCode:"cancellation_review_changed"};
+
  const contactIds=[...new Set(allowed.map(x=>x.contact_id))];
  if(!contactIds.length)return {outcome:"cancelled",failureCode:"no_approved_contacts"};
  const {data:contacts,error:contactError}=await db.from("contacts")
@@ -130,6 +140,7 @@ async function deliverOne(db:Db,row:OutboxRow):Promise<Delivery>{
  for(const contact of contacts??[] as ContactRow[]){
   const email=contact.email?.trim();
   if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))continue;
+  if(isCancellation&&(contact.id!==row.payload.contactId||emailDigest(email)!==row.payload.emailDigest))continue;
   if(!recipients.has(email.toLowerCase()))recipients.set(email.toLowerCase(),contact);
  }
  if(!recipients.size)return {outcome:"cancelled",failureCode:"no_approved_contact_email"};
@@ -175,26 +186,26 @@ async function deliverOne(db:Db,row:OutboxRow):Promise<Delivery>{
   // corrected a cancelled attendance decision.
   const {data:mark,error:markError}=await db.from("session_attendance")
    .select("status").eq("teacher_id",row.teacher_id)
-   .eq("session_id",row.session_id).eq("student_id",row.student_id).maybeSingle();
+   .eq("session_id",row.session_id).eq("student_id",row.student_id)
+   .eq("updated_at",String(row.payload.attendanceUpdatedAt)).maybeSingle();
   if(markError)throw new Error("Cancellation state lookup failed");
   if(mark?.status!=="teacher_cancelled")
    return {outcome:"cancelled",failureCode:"cancellation_retracted"};
-  const reason=String(row.payload.cancelReason??"").slice(0,1000);
   subject=copy.outbox.lessonCancelled(student.name);
   text=copy.event.greeting(salutation)+"\n\n"+
    copy.outbox.lessonCancelIntro(studio,student.name,when)+
-   (reason?"\n\n"+copy.outbox.reason+": "+reason:"")+
    "\n\n"+copy.outbox.reviewPortal+"\n\n"+copy.event.signature(studio);
  }else{
   return {outcome:"cancelled",failureCode:"unsupported_intent"};
  }
  // Recheck consent and the contact's current email immediately before
  // each irreversible external delivery, not only when this outbox was queued.
- const {data:currentLink,error:linkCheckError}=await db.from("student_contacts")
-  .select("id,active_from,active_to").eq("teacher_id",row.teacher_id)
+ let currentLinkQuery=db.from("student_contacts")
+  .select("id,revision,active_from,active_to").eq("teacher_id",row.teacher_id)
   .eq("student_id",row.student_id).eq("contact_id",recipient.id)
-  .eq("may_receive_messages",true)
-  .limit(1).maybeSingle();
+  .eq("may_receive_messages",true);
+ if(isCancellation)currentLinkQuery=currentLinkQuery.eq("id",String(row.payload.linkId));
+ const {data:currentLink,error:linkCheckError}=await currentLinkQuery.limit(1).maybeSingle();
  const {data:currentContact,error:contactCheckError}=await db.from("contacts")
   .select("email,status").eq("teacher_id",row.teacher_id)
   .eq("id",recipient.id).maybeSingle();
@@ -203,8 +214,22 @@ async function deliverOne(db:Db,row:OutboxRow):Promise<Delivery>{
  if(!currentLink||!currentContact||currentContact.status!=="active"||
   (currentLink.active_from&&currentLink.active_from>today)||
   (currentLink.active_to&&currentLink.active_to<today)||
-  currentContact.email?.trim().toLowerCase()!==recipient.email?.trim().toLowerCase()){
-  continue;
+  currentContact.email?.trim().toLowerCase()!==recipient.email?.trim().toLowerCase()||
+  (isCancellation&&(currentLink.id!==row.payload.linkId||currentLink.revision!==row.payload.linkRevision||
+   currentLink.active_to!==null||emailDigest(currentContact.email??"")!==row.payload.emailDigest))){
+  return {outcome:"cancelled",failureCode:"recipient_permission_changed"};
+ }
+ if(isCancellation){
+  const [currentMark,currentSession]=await Promise.all([
+   db.from("session_attendance").select("id").eq("teacher_id",row.teacher_id)
+    .eq("session_id",row.session_id).eq("student_id",row.student_id).eq("status","teacher_cancelled")
+    .eq("updated_at",String(row.payload.attendanceUpdatedAt)).maybeSingle(),
+   db.from("teaching_sessions").select("id").eq("teacher_id",row.teacher_id)
+    .eq("id",row.session_id).eq("starts_at",String(row.payload.startsAt))
+    .eq("local_timezone",String(row.payload.timezone)).maybeSingle(),
+  ]);
+  if(currentMark.error||currentSession.error)throw new Error("Cancellation review could not be revalidated");
+  if(!currentMark.data||!currentSession.data)return {outcome:"cancelled",failureCode:"cancellation_review_changed"};
  }
  const receipt=await sendApprovedEmail({
   to:recipient.email!.trim(),

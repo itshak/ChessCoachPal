@@ -1,4 +1,4 @@
-import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipJoinSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import {successorCheckoutInput,checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
 import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {libraryCollectionListSchema,libraryCollectionGetSchema,libraryCollectionResolveSchema,libraryMaterialsListSchema,libraryMembershipListSchema,libraryTemplatesListSchema,libraryClassificationSuggestSchema,libraryExportPageSchema} from "@/lib/material-library-read-contract";
@@ -896,13 +896,13 @@ const catalogue = [
   },
   {
     name:"ccp_session_attendance_set",
-    description:"Confirm one exact participant observation or clear. Read the register first for sessionUpdatedAt and attendance updatedAt. Provide explicit actual delivery, duration and provenance; unknown facts remain unknown. No implicit family email.",
-    schema:canonicalAttendanceSetSchema.extend({sessionId:uuid}).strict(),
+    description:"Confirm one exact participant observation or clear. Read the register first for sessionUpdatedAt and attendance updatedAt. Provide explicit actual delivery, duration and provenance; unknown facts remain unknown. Only explicitly approved notifyFamily:true for teacher_cancelled queues a notice to one eligible consented contact; ambiguous recipients reject atomically. Private reasons and notes are never sent.",
+    schema:canonicalAttendanceSetSchema.safeExtend({sessionId:uuid}).strict(),
     scope:"coach:write",readOnly:false,
   },
   {
     name:"ccp_session_attendance_bulk_set",
-    description:"Confirm an atomic 1–50 participant observation batch with the reviewed session and individual attendance revisions. Any stale row rolls back the entire batch. No implicit family email.",
+    description:"Confirm an atomic 1–50 participant observation batch with the reviewed session and individual attendance revisions. Any stale row rolls back the entire batch. Only explicitly approved notifyFamily:true for teacher_cancelled queues a notice to one eligible consented contact; ambiguous recipients reject atomically. Private reasons and notes are never sent.",
     schema:canonicalAttendanceBulkSchema.extend({sessionId:uuid}).strict(),
     scope:"coach:write",readOnly:false,
   },
@@ -1377,8 +1377,8 @@ const catalogue = [
   },
   {
     name: "ccp_attendance_record",
-    description: "Confirm one observed attendance decision or clear using the exact session and participant revisions, actual participation facts and provenance.",
-    schema:canonicalAttendanceSetSchema.extend({sessionId:uuid}).strict(),scope:"coach:write",readOnly:false,
+    description: "Confirm one observed attendance decision or clear using the exact session and participant revisions, actual participation facts and provenance. Explicit notifyFamily:true on teacher_cancelled queues a single approved contact notice, without private notes or reasons.",
+    schema:canonicalAttendanceSetSchema.safeExtend({sessionId:uuid}).strict(),scope:"coach:write",readOnly:false,
   },
   {
     name: "ccp_attendance_bulk_record",
@@ -1577,7 +1577,7 @@ const catalogue = [
   {
     name:"ccp_workplaces_enroll",
     description:"Enroll a stable student ID in a stable teacher-owned workplace ID. Never guess a workplace from a student name or historical attendance; when missing, list valid workplaces and ask teacher to choose. Single-member operation; do not imply group membership, portal access or billing authority.",
-    schema:z.object({workplaceId:uuid,studentId:uuid,...mutation}).strict(),
+    schema:workplaceMembershipJoinSchema,
     scope:"coach:write",readOnly:false,
   },
   {
@@ -1974,7 +1974,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const msg = error.message || "";
         const code = /CAPACITY_EXCEEDED|HOSTED_LIMIT_REACHED/.test(msg)?"CAPACITY_EXCEEDED":
           /FUTURE_COMMITMENTS/.test(msg)?"FUTURE_COMMITMENTS":
-          /CONFLICT|23505|23P01/.test(msg)?"CONFLICT":
+          (error.code==="23P01"||error.code==="23505"||/CONFLICT|23505|23P01/.test(msg))?"CONFLICT":
           /NOT_FOUND/.test(msg)?"NOT_FOUND":"VALIDATION_ERROR";
         return {error:{code,message:"Mutation rejected. Re-read the authorized record and verify IDs, revision, and schedule."}};
       }

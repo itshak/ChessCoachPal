@@ -167,8 +167,7 @@ test("PARITY: named current enrollment uses venue day and excludes stale archive
    {teacher_id:teacherId,workplace_id:workplaceId,student_id:ends.id,starts_on:"2020-01-01",ends_on:venueDay},
    {teacher_id:teacherId,workplace_id:workplaceId,student_id:archived.id,starts_on:"2020-01-01"},
   ])).error).toBeNull();
-  // Normal archive closes on teacher day minus one: the inclusive end
-  // is still today at this venue, so the learner's archived flag matters.
+  // Archive closes on venue day minus one, independently of reporting timezone.
   const call=await delegatedTool(page,request,undefined,{email,password});
   const archivePreview=await call("ccp_students_lifecycle_preview",{studentId:archived.id});
   expect(archivePreview.error).toBeUndefined();
@@ -180,7 +179,7 @@ test("PARITY: named current enrollment uses venue day and excludes stale archive
   const period=await admin.from("workplace_enrollments").select("ends_on,cancelled_at")
    .eq("teacher_id",teacherId).eq("workplace_id",workplaceId).eq("student_id",archived.id).single();
   expect(period.error).toBeNull();
-  expect(period.data).toEqual({ends_on:venueDay,cancelled_at:null});
+  expect(period.data).toEqual({ends_on:new Date(Date.parse(venueDay+"T00:00:00Z")-86400000).toISOString().slice(0,10),cancelled_at:null});
   const named=await call("ccp_workplaces_enrollments",{workplaceId});
   expect(named.error).toBeUndefined();
   expect(named.data).toEqual([expect.objectContaining({

@@ -1,6 +1,6 @@
 import {successorCommands,coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {canonicalAttendanceSetSchema,canonicalAttendanceSet,CanonicalAttendanceError} from "@/lib/server/canonical-session-attendance";
-import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
+import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipJoinSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createAuthClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -12,7 +12,7 @@ import {
   attendanceList, attendanceBulkRecord,
   groupsCreate, groupsEnroll, groupsUnenroll, groupsList, groupsMembers,
   adHocSessionCreateSchema,sessionsAdHocCreate, sessionsList, sessionsDetails, sessionsParticipants, studentsSearch,
-  workplacesCreate, workplacesList, workplacesEnroll, workplacesUnenroll,
+  workplacesCreate, workplacesList, workplacesUnenroll,
   workplacesUnenrollPreview, workplacesEnrollments,
   studentsCreate, sessionsComplete, assertTimezone,
 } from "@/lib/server/coach-service";
@@ -60,7 +60,7 @@ const calls = z.discriminatedUnion("action", [
     v.currency!==undefined||v.locale!==undefined||v.policy!==undefined||v.cancellationWindowHours!==undefined||v.operationalType!==undefined||v.coachingContactId!==undefined||v.coachingNotes!==undefined,{
     message:"At least one workplace field must change",
   }),
-  z.object({ action: z.literal("workplaces.enroll"), workplaceId: uuid, studentId: uuid }),
+  workplaceMembershipJoinSchema.safeExtend({action:z.literal("workplaces.enroll")}),
   z.object({ action: z.literal("workplaces.unenrollPreview"), workplaceId: uuid, studentId: uuid }),
   workplaceMembershipEndSchema.safeExtend({action:z.literal("workplaces.unenroll")}),
   z.object({ action: z.literal("workplaces.enrollments"), workplaceId: uuid }),
@@ -127,7 +127,7 @@ const calls = z.discriminatedUnion("action", [
   z.object({action:z.literal("materials.links.unlinkImpact"),linkId:chessUuid}),
   materialLinkUnlinkInput.safeExtend({action:z.literal("materials.links.unlink")}),
   materialLinkUpdateInput.safeExtend({action:z.literal("materials.links.update")}),
-  canonicalAttendanceSetSchema.extend({action:z.literal("attendance.record"),sessionId:uuid}).strict(),
+  canonicalAttendanceSetSchema.safeExtend({action:z.literal("attendance.record"),sessionId:uuid}).strict(),
 
 ]);
 
@@ -156,8 +156,8 @@ function json(body: unknown, status = 200) {
  * optimistic revision, one durable request receipt and no silent overwrite.
  */
 async function writeRevisionedCoaching(
- db:SupabaseClient,operation:"students.update"|"workplaces.update"|"groups.update",
- payload:Record<string,unknown>,revision:string,requestId:string
+ db:SupabaseClient,operation:"students.update"|"workplaces.update"|"groups.update"|"workplaces.enroll",
+ payload:Record<string,unknown>,revision:string|null,requestId:string
 ){
  const {data,error}=await db.rpc("agent_coaching_mutate",{
   p_operation:operation,p_payload:payload,
@@ -166,7 +166,7 @@ async function writeRevisionedCoaching(
  });
  if(error){
   const m=error.message??"";
-  const conflict=error.code==="23505"||/CONFLICT|23505|23P01/.test(m);
+  const conflict=error.code==="23505"||error.code==="23P01"||/CONFLICT|23505|23P01/.test(m);
   const missing=/NOT_FOUND/.test(m)&&!conflict;
   throw new CoachError(conflict?"CONFLICT":missing?"NOT_FOUND":"VALIDATION_ERROR",
    conflict?409:missing?404:400,conflict?
@@ -260,7 +260,9 @@ export async function POST(req: NextRequest) {
         break;
       }
       case "workplaces.enroll":
-        result = await workplacesEnroll(db, teacherId, call.workplaceId, call.studentId); break;
+        result=await writeRevisionedCoaching(db,"workplaces.enroll",{
+          workplaceId:call.workplaceId,studentId:call.studentId,idempotencyKey:call.idempotencyKey,
+        },null,call.idempotencyKey);break;
       case "workplaces.unenrollPreview":
         result = await workplacesUnenrollPreview(db,teacherId,call.workplaceId,call.studentId); break;
       case "workplaces.unenroll": {

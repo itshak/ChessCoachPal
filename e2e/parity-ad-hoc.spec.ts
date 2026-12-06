@@ -20,7 +20,7 @@ test("PARITY:PARITY-ad-hoc-three-students freezes exact roster across website an
     const id=(created.data as {entityId:string}).entityId;
     members.push(id);
     const enrolled=await page.request.post("/api/agent/v1",{data:{
-      action:"workplaces.enroll",workplaceId:wp.entityId,studentId:id,
+      action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:wp.entityId,studentId:id,
     }});
     expect(enrolled.status(),await enrolled.text()).toBe(200);
   }

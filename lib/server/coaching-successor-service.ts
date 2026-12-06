@@ -49,11 +49,12 @@ const status=z.enum(["present","late","absent","excused","student_cancelled","te
 const attendance=z.object({
  studentId:id,expectedUpdatedAt:instant.nullable(),status,note:z.string().max(5000),
  noticeAt:instant.nullable().optional(),cancelReason:z.string().max(1000).optional(),
+ notifyFamily:z.boolean().optional(),
  actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
  attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
  provider:z.string().max(120).nullable().optional(),privateLocationNote:z.string().max(1000).nullable().optional(),
  leftEarly:z.boolean().nullable().optional(),deliveryOrigin:origin.optional(),durationOrigin:origin.optional(),
-}).strict();
+}).strict().refine(v=>!v.notifyFamily||v.status==="teacher_cancelled","Cancellation notice requires teacher cancellation");
 const attendanceList=z.array(attendance).max(50).refine(v=>new Set(v.map(x=>x.studentId)).size===v.length,"Duplicate attendance");
 const observations=z.object({
  title:z.string().trim().min(1).max(160).optional(),lessonNote:z.string().max(10000).optional(),

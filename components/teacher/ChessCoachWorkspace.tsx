@@ -120,6 +120,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const [groupEndsOn,setGroupEndsOn]=useState("");
   const [groupClose,setGroupClose]=useState<{membershipId:string;mode:"end"|"cancel";endsOn:string;reason:string}|null>(null);
   const groupMutationRef=useRef<{signature:string;id:string}|null>(null);
+  const workplaceJoinRef=useRef<{signature:string;id:string}|null>(null);
   function groupKey(payload:Record<string,unknown>){
     const signature=JSON.stringify(payload);
     if(groupMutationRef.current?.signature!==signature)groupMutationRef.current={signature,id:crypto.randomUUID()};
@@ -317,8 +318,12 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   async function enrollWorkplace(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     await perform(async () => {
-      await operation("workplaces.enroll", { workplaceId, studentId: workplaceStudentId });
+      const signature=JSON.stringify([workplaceId,workplaceStudentId]);
+      if(workplaceJoinRef.current?.signature!==signature)
+        workplaceJoinRef.current={signature,id:crypto.randomUUID()};
+      await operation("workplaces.enroll", { workplaceId, studentId: workplaceStudentId,idempotencyKey:workplaceJoinRef.current.id });
       await reloadEnrollments(workplaceId);
+      workplaceJoinRef.current=null;
     }, t("workplaceEnrollmentSaved"));
   }
 

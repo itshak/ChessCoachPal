@@ -330,6 +330,13 @@ def compile_source():
                 if patched.count(before)!=1:
                     raise RuntimeError("Material revision anchor changed: "+name+" "+before[:80])
                 patched=patched.replace(before,after)
+            if name=="ccp_scoped_portal_rsvp":
+                replace_exact(" JOIN public.students s ON s.id=g.student_id AND s.teacher_id=g.teacher_id",
+                              " JOIN public.students s ON s.id=g.student_id AND s.teacher_id=g.teacher_id\n JOIN public.workplaces w ON w.id=g.workplace_id AND w.teacher_id=g.teacher_id AND w.archived_at IS NULL")
+                old="(clock_timestamp() AT TIME ZONE coalesce((SELECT timezone FROM public.teacher_settings WHERE teacher_id=g.teacher_id),'UTC'))::date"
+                if patched.count(old)!=2: raise RuntimeError("Portal RSVP membership date anchors changed")
+                patched=patched.replace(old,"(statement_timestamp() AT TIME ZONE w.timezone)::date")
+                replace_exact("sc.active_from<=current_date","sc.active_from<=(statement_timestamp() AT TIME ZONE 'UTC')::date")
             if name=="ccp_material_evidence_validate":
                 replace_exact("IF NEW.learning_stage IS NOT NULL AND NEW.voided_at IS NOT NULL THEN",
                               "IF NEW.learning_stage IS NOT NULL AND NEW.voided_at IS NOT NULL AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN")

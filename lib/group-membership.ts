@@ -1,6 +1,7 @@
 import {z} from "zod";
 const id=z.string().uuid(),day=z.iso.date();
 const approval={idempotencyKey:id,confirmed:z.literal(true)};
+export const workplaceMembershipJoinSchema=z.object({workplaceId:id,studentId:id,idempotencyKey:id}).strict();
 export const groupMembershipJoinSchema=z.object({
  groupId:id,studentId:id,startsOn:day,endsOn:day.nullable(),...approval,
 }).strict().refine(v=>v.endsOn===null||v.endsOn>=v.startsOn,"Membership end must be on or after its start");

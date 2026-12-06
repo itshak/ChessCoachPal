@@ -671,6 +671,10 @@
     "observedNo": "לא",
     "leftEarly": "עזב מוקדם",
     "attendanceNoEmail": "רישום נוכחות אינו שולח הודעה למשפחה.",
+    "attendanceNotifyContact": "הכנת הודעת ביטול לאיש הקשר המאושר",
+    "attendanceNoticeHelp": "הודעה תישלח רק אם האפשרות נבחרה. נדרש איש קשר פעיל אחד עם הרשאת קבלת הודעות לכל תלמיד. הערות פרטיות וסיבות הביטול אינן נכללות.",
+    "attendanceNotifyAll": "הכנת הודעה לאיש הקשר המאושר של כל תלמיד",
+    "attendanceNoticeQueued": "הנוכחות נשמרה; הודעת הביטול המאושרת נוספה לתור",
     "deliveryMode": {
       "unknown": "לא ידוע",
       "in_person": "פנים אל פנים",

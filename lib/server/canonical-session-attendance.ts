@@ -10,6 +10,7 @@ const observationFields={
  studentId:uuid,status:z.enum(statuses).nullable(),
  note:z.string().max(5000),noticeAt:instant.nullable(),cancelReason:z.string().max(1000),
  expectedUpdatedAt:instant.nullable(),
+ notifyFamily:z.boolean().optional(),
  actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
  attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
  provider:z.string().max(120).nullable().optional(),privateLocationNote:z.string().max(1000).nullable().optional(),
@@ -19,8 +20,8 @@ const observationFields={
 };
 const rowSchema=z.object(observationFields).strict();
 const requestFields={expectedSessionUpdatedAt:instant,idempotencyKey:uuid,confirmed:z.literal(true)};
-export const canonicalAttendanceSetSchema=z.object({...observationFields,...requestFields}).strict();
-export const canonicalAttendanceBulkSchema=z.object({...requestFields,attendance:z.array(rowSchema.extend({status:z.enum(statuses)})).min(1).max(50)}).strict();
+export const canonicalAttendanceSetSchema=z.object({...observationFields,...requestFields}).strict().refine(v=>!v.notifyFamily||v.status==="teacher_cancelled","Cancellation notice requires teacher cancellation");
+export const canonicalAttendanceBulkSchema=z.object({...requestFields,attendance:z.array(rowSchema.extend({status:z.enum(statuses)}).refine(v=>!v.notifyFamily||v.status==="teacher_cancelled","Cancellation notice requires teacher cancellation")).min(1).max(50)}).strict();
 export type CanonicalAttendanceSetInput=z.input<typeof canonicalAttendanceSetSchema>;
 export type CanonicalAttendanceBulkInput=z.input<typeof canonicalAttendanceBulkSchema>;
 export class CanonicalAttendanceError extends Error{

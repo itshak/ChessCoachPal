@@ -120,7 +120,7 @@ test("PARITY:PARITY-workplaces-enrollments compares complete current owned roste
   expect(learner.error).toBeUndefined();expect(second.error).toBeUndefined();
   const laterId=learner.data.entityId,earlierId=second.data.entityId;
   const create=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:id,studentId:laterId,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:id,studentId:laterId,
   }});
   expect(create.status(),await create.text()).toBe(200);
   expect((await callTool("ccp_workplaces_enroll",{workplaceId:id,studentId:earlierId,idempotencyKey:randomUUID()})).error)
@@ -219,7 +219,7 @@ test("PARITY:PARITY-workplaces-unenroll-history preserves frozen lessons across 
   expect((await historical.json()).data).toEqual(roster);
   expect((await callTool("ccp_sessions_participants",{sessionId})).data).toEqual(roster);
   const siteJoin=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:id,studentId:learner,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:id,studentId:learner,
   }});
   expect(siteJoin.status(),await siteJoin.text()).toBe(200);
   const restoredMembers=(await callTool("ccp_workplaces_enrollments",{workplaceId:id}))

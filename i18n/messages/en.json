@@ -671,6 +671,10 @@
     "observedNo": "No",
     "leftEarly": "Left early",
     "attendanceNoEmail": "Recording attendance does not send family email.",
+    "attendanceNotifyContact": "Queue a cancellation notice to the approved contact",
+    "attendanceNoticeHelp": "No email is sent unless selected. Requires one current consented contact per learner. Private notes and cancellation reasons are never included.",
+    "attendanceNotifyAll": "Queue a notice for each learner's approved contact",
+    "attendanceNoticeQueued": "Attendance saved; approved cancellation notice queued",
     "deliveryMode": {
       "unknown": "Unknown",
       "in_person": "In person",

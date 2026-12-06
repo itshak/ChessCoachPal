@@ -171,6 +171,7 @@ DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWT
  new_delivery_origin public.coaching_observation_origin; new_duration_origin public.coaching_observation_origin;
  new_provider text; new_private_location text; new_left_early boolean;
  new_notice timestamptz; new_location public.coaching_location; saved jsonb:='[]'::jsonb; full_count bigint;
+ notify_recipient record; notices_queued integer:=0;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL OR
   p_changes IS NULL OR jsonb_typeof(p_changes)<>'object' OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
@@ -279,12 +280,13 @@ BEGIN
  WHERE teacher_id=t AND id=p_session RETURNING * INTO s;
  FOR x IN SELECT value FROM jsonb_array_elements(p_attendance) LOOP
   IF jsonb_typeof(x)<>'object' OR (x-ARRAY['studentId','expectedUpdatedAt','status','note','noticeAt','cancelReason',
-   'actualMode','attendedMinutes','provider','privateLocationNote','leftEarly','deliveryOrigin','durationOrigin'])<>'{}'::jsonb
+   'actualMode','attendedMinutes','provider','privateLocationNote','leftEarly','deliveryOrigin','durationOrigin','notifyFamily'])<>'{}'::jsonb
    OR jsonb_typeof(x->'studentId') IS DISTINCT FROM 'string' OR NOT (x ? 'expectedUpdatedAt')
    OR jsonb_typeof(x->'expectedUpdatedAt') NOT IN ('null','string')
    OR jsonb_typeof(x->'status') IS DISTINCT FROM 'string' OR x->>'status' NOT IN ('present','late','absent','excused','student_cancelled','teacher_cancelled')
    OR jsonb_typeof(x->'note') IS DISTINCT FROM 'string'
    OR (x ? 'attendedMinutes' AND jsonb_typeof(x->'attendedMinutes') NOT IN ('null','number'))
+   OR (x ? 'notifyFamily' AND jsonb_typeof(x->'notifyFamily')<>'boolean')
    OR (x ? 'leftEarly' AND jsonb_typeof(x->'leftEarly') NOT IN ('null','boolean')) THEN
    RAISE EXCEPTION 'INVALID_ATTENDANCE_OBSERVATION_SHAPE' USING ERRCODE='22023';
   END IF;
@@ -300,6 +302,8 @@ BEGIN
    RAISE EXCEPTION 'STALE_ATTENDANCE_REVISION' USING ERRCODE='23514';
   END IF;
   target_status:=x->>'status';
+  IF coalesce((x->>'notifyFamily')::boolean,false) AND target_status<>'teacher_cancelled' THEN
+   RAISE EXCEPTION 'CANCELLATION_NOTICE_REQUIRES_TEACHER_CANCELLATION' USING ERRCODE='22023'; END IF;
   attended:=target_status IN ('present','late');
   IF s.status='cancelled' AND attended THEN RAISE EXCEPTION 'CANCELLED_LESSON_CANNOT_HAVE_ATTENDANCE' USING ERRCODE='23514'; END IF;
   IF attended THEN
@@ -347,12 +351,30 @@ BEGIN
    delivery_origin=excluded.delivery_origin,duration_origin=excluded.duration_origin,notice_at=excluded.notice_at,
    cancelled_by=excluded.cancelled_by,cancel_reason=excluded.cancel_reason,marked_at=excluded.marked_at,marked_by=excluded.marked_by,updated_at=excluded.updated_at
   RETURNING * INTO a;
+  IF coalesce((x->>'notifyFamily')::boolean,false) THEN
+   -- Explicit approval binds a single active, consented contact and exact
+   -- observed cancellation. Never include private notes or reasons.
+   SELECT c.id AS contact_id,sc.id AS link_id,sc.revision AS link_revision,
+      encode(extensions.digest(lower(btrim(c.email)),'sha256'),'hex') AS email_digest, count(*) OVER () AS recipient_count INTO notify_recipient
+    FROM public.student_contacts sc JOIN public.contacts c ON c.teacher_id=sc.teacher_id AND c.id=sc.contact_id
+    WHERE sc.teacher_id=t AND sc.student_id=learner AND sc.may_receive_messages
+      AND sc.active_to IS NULL AND (sc.active_from IS NULL OR sc.active_from<=(statement_timestamp() AT TIME ZONE 'UTC')::date)
+      AND c.status='active' AND c.email IS NOT NULL AND btrim(c.email) ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' LIMIT 1;
+   IF NOT FOUND OR notify_recipient.recipient_count<>1 THEN RAISE EXCEPTION 'CANCELLATION_NOTICE_REQUIRES_ONE_APPROVED_CONTACT' USING ERRCODE='23514'; END IF;
+   INSERT INTO public.ccp_delivery_outbox(teacher_id,session_id,student_id,event_key,kind,payload)
+   VALUES(t,s.id,learner,'session-cancel:'||p_request::text||':'||learner::text,'session_cancel_contacts',
+    jsonb_build_object('sessionId',s.id,'studentId',learner,'approvedBy',t,'requestId',p_request,
+      'attendanceUpdatedAt',a.updated_at,'startsAt',s.starts_at,'timezone',s.local_timezone,
+      'contactId',notify_recipient.contact_id,'linkId',notify_recipient.link_id,
+      'linkRevision',notify_recipient.link_revision,'emailDigest',notify_recipient.email_digest));
+   notices_queued:=notices_queued+1;
+  END IF;
   saved:=saved||jsonb_build_array(to_jsonb(a));
  END LOOP;
  IF old_s.status='scheduled' AND s.status IN ('completed','cancelled') THEN
   PERFORM public.ccp_coaching_capture_initial_terms(t,s.id,p_request);
  END IF;
- RETURN public.ccp_coaching_finish_command('coaching.lesson.observe',p_request,h,jsonb_build_object('session',to_jsonb(s),'attendance',saved));
+ RETURN public.ccp_coaching_finish_command('coaching.lesson.observe',p_request,h,jsonb_build_object('session',to_jsonb(s),'attendance',saved)||CASE WHEN notices_queued>0 THEN jsonb_build_object('notificationsQueued',notices_queued) ELSE '{}'::jsonb END);
 END;
 $commit_lesson$;
 

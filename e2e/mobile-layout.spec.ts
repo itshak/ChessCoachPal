@@ -1,3 +1,4 @@
+import {randomUUID} from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { signInAsTeacher } from "./helpers/auth";
 
@@ -21,7 +22,7 @@ async function enrollForCalendar(page: Page, studentId: string) {
   const workplaces = (await listed.json()).data as Array<{ id: string }>;
   expect(workplaces.length).toBeGreaterThan(0);
   const enrolled = await page.request.post("/api/agent/v1", {
-    data: { action: "workplaces.enroll", workplaceId: workplaces[0].id, studentId },
+    data: { action: "workplaces.enroll", idempotencyKey:randomUUID(),workplaceId: workplaces[0].id, studentId },
   });
   expect(enrolled.status(), await enrolled.text()).toBe(200);
 }

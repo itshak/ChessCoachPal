@@ -88,6 +88,8 @@ export function CanonicalScheduleBoard({
  const [draftStatus,setDraftStatus]=useState<Decision|null>(null);
  const [attendanceNote,setAttendanceNote]=useState("");
  const [cancelReason,setCancelReason]=useState("");
+ const [notifyFamily,setNotifyFamily]=useState(false),[bulkNotify,setBulkNotify]=useState(false);
+ const attendanceRequest=useRef<{signature:string;id:string}|null>(null);
  const [noticeAt,setNoticeAt]=useState("");
  const [actualMode,setActualMode]=useState("unknown");
  const [attendedMinutes,setAttendedMinutes]=useState("");
@@ -195,6 +197,7 @@ export function CanonicalScheduleBoard({
   setDraftStatus(item?.status&&item.status!=="unmarked"?item.status as Decision:null);
   setAttendanceNote(item?.note??"");
   setCancelReason(item?.cancelReason??"");
+  setNotifyFamily(false);setBulkNotify(false);
   setNoticeAt(item?.noticeAt??"");
   setActualMode(item?.actualMode??"unknown");
   setAttendedMinutes(item?.attendedMinutes==null?"":String(item.attendedMinutes));
@@ -272,16 +275,13 @@ export function CanonicalScheduleBoard({
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   await jsonResponse(await fetch(
-    "/api/coaching/sessions/"+open.id+"/attendance",{
-     method:"PUT",headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({
+   const payload={
       studentId:selectedStudent,status:draftStatus,
       note:attendanceNote,cancelReason:draftStatus?.endsWith("_cancelled")?cancelReason:"",
       noticeAt:draftStatus==="student_cancelled"?new Date(noticeAt).toISOString():null,
       expectedUpdatedAt:chosen?.updatedAt??null,
       expectedSessionUpdatedAt:chosen.sessionUpdatedAt,
-      idempotencyKey:crypto.randomUUID(),confirmed:true,
+      notifyFamily:draftStatus==="teacher_cancelled"&&notifyFamily,confirmed:true,
       actualMode:draftStatus==="present"||draftStatus==="late"?actualMode:null,
       attendedMinutes:draftStatus==="present"||draftStatus==="late"?(attendedMinutes===""?null:Number(attendedMinutes)):0,
       provider:(draftStatus==="present"||draftStatus==="late")&&["video","telephone","mixed","other"].includes(actualMode)?provider.trim()||null:null,
@@ -289,12 +289,19 @@ export function CanonicalScheduleBoard({
       leftEarly:draftStatus==="present"||draftStatus==="late"?leftEarly:null,
       deliveryOrigin:draftStatus==="present"||draftStatus==="late"?actualMode==="unknown"?"unknown":actualMode===chosen.actualMode&&chosen.deliveryOrigin!=="unknown"?chosen.deliveryOrigin:"teacher_observed":"unknown",
       durationOrigin:draftStatus==="present"||draftStatus==="late"?attendedMinutes===""?"unknown":Number(attendedMinutes)===chosen.attendedMinutes&&chosen.durationOrigin!=="unknown"?chosen.durationOrigin:"teacher_observed":"unknown",
-     }),
-    }));
+   };
+   const signature=JSON.stringify([open.id,payload]);
+   if(attendanceRequest.current?.signature!==signature)
+    attendanceRequest.current={signature,id:crypto.randomUUID()};
+   const result=await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{
+    method:"PUT",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({...payload,idempotencyKey:attendanceRequest.current.id}),
+   }));
    const fresh=await jsonResponse(await fetch(
     "/api/coaching/sessions/"+open.id+"/attendance",{cache:"no-store"}));
    if(selectionSequence===readSequence.current){setRegister(fresh);loadDecision(selectedStudent,fresh);}
-   showToast(t("saveAttendance"));
+   attendanceRequest.current=null;
+   showToast(t(result.notificationsQueued?"attendanceNoticeQueued":"saveAttendance"));
    router.refresh();
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
   finally{writePending.current=false;setBusy(false)}
@@ -371,13 +378,12 @@ export function CanonicalScheduleBoard({
   const selectionSequence=readSequence.current;
   writePending.current=true;setBusy(true);
   try{
-   await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{
-    method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({
-     idempotencyKey:crypto.randomUUID(),confirmed:true,expectedSessionUpdatedAt:register[0].sessionUpdatedAt,
+   const payload={
+     confirmed:true,expectedSessionUpdatedAt:register[0].sessionUpdatedAt,
      attendance:register.map(row=>({
       studentId:row.studentId,status:bulkDecision,note:row.note??"",
       noticeAt:null,cancelReason:bulkDecision==="teacher_cancelled"?cancelReason:"",
+      notifyFamily:bulkDecision==="teacher_cancelled"&&bulkNotify,
       expectedUpdatedAt:row.updatedAt??null,
       actualMode:bulkDecision==="present"?(row.actualMode??"unknown"):null,
       attendedMinutes:bulkDecision==="present"&&(row.status==="present"||row.status==="late")?row.attendedMinutes:bulkDecision==="present"?null:0,
@@ -386,12 +392,19 @@ export function CanonicalScheduleBoard({
       deliveryOrigin:bulkDecision==="present"&&row.actualMode&&row.actualMode!=="unknown"?row.deliveryOrigin:"unknown",
       durationOrigin:bulkDecision==="present"&&(row.status==="present"||row.status==="late")&&row.attendedMinutes!==null?row.durationOrigin:"unknown",
      })),
-    }),
+   };
+   const signature=JSON.stringify([open.id,"bulk",payload]);
+   if(attendanceRequest.current?.signature!==signature)
+    attendanceRequest.current={signature,id:crypto.randomUUID()};
+   const result=await jsonResponse(await fetch("/api/coaching/sessions/"+open.id+"/attendance",{
+    method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({...payload,idempotencyKey:attendanceRequest.current.id}),
    }));
    const fresh=await jsonResponse(await fetch(
     "/api/coaching/sessions/"+open.id+"/attendance",{cache:"no-store"}));
    if(selectionSequence===readSequence.current){setRegister(fresh);loadDecision(selectedStudent,fresh);}
-   showToast(t("allAttendanceUpdated"));router.refresh();
+   attendanceRequest.current=null;
+   showToast(t(result.notificationsQueued?"attendanceNoticeQueued":"allAttendanceUpdated"));router.refresh();
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
   finally{writePending.current=false;setBusy(false)}
  }
@@ -574,7 +587,7 @@ export function CanonicalScheduleBoard({
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}
      <ArkSelect className={field} value={draftStatus??""}
-      onChange={e=>setDraftStatus((e.target.value||null) as Decision|null)}>
+      onChange={e=>{setDraftStatus((e.target.value||null) as Decision|null);setNotifyFamily(false);}}>
       <option value="">{t("unmarked")}</option>
       {Object.entries(DECISIONS).map(([v])=><option key={v} value={v}>{t(v as keyof typeof DECISIONS)}</option>)}
      </ArkSelect>
@@ -605,7 +618,10 @@ export function CanonicalScheduleBoard({
      <label className="block text-sm">{t("privateLocationNote")}<ArkTextarea className={field} rows={2} maxLength={1000} value={privateLocationNote} onChange={e=>setPrivateLocationNote(e.target.value)}/></label>
      <label className="block text-sm">{t("leftEarly")}<ArkSelect className={field} value={EARLY_OPTIONS[leftEarly===null?0:leftEarly?1:2]} onChange={e=>setLeftEarly(e.target.value==="unknown"?null:e.target.value==="yes")}>{EARLY_OPTIONS.map((v,i)=><option key={v} value={v}>{t(i===0?"unknownObservation":i===1?"observedYes":"observedNo")}</option>)}</ArkSelect></label>
     </div>}
-    {draftStatus==="teacher_cancelled"&&<p className="text-xs text-muted">{t("attendanceNoEmail")}</p>}
+    {draftStatus==="teacher_cancelled"&&<div className="space-y-1">
+     <label className="flex gap-2 items-start text-sm"><ArkInput type="checkbox" checked={notifyFamily} onChange={e=>setNotifyFamily(e.target.checked)}/>{t("attendanceNotifyContact")}</label>
+     <p className="text-xs text-muted">{t("attendanceNoticeHelp")}</p>
+    </div>}
     <ArkButton disabled={busy} onClick={saveAttendance}
      className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
      {busy?t("saving"):t("saveAttendance")}
@@ -613,10 +629,11 @@ export function CanonicalScheduleBoard({
     {register.length>1&&<div className="mt-4 border-t border-border pt-3 flex flex-wrap items-end gap-3">
      <label className="text-sm">{t("entireRoster")}
       <ArkSelect className={field} value={bulkDecision} onChange={e=>
-       setBulkDecision(e.target.value as typeof bulkDecision)}>
+       {setBulkDecision(e.target.value as typeof bulkDecision);setBulkNotify(false);}}>
        <option value="present">{t("present")}</option><option value="absent">{t("absentShort")}</option>
        <option value="teacher_cancelled">{t("teacher_cancelled")}</option>
       </ArkSelect></label>
+     {bulkDecision==="teacher_cancelled"&&<label className="flex gap-2 items-start text-sm"><ArkInput type="checkbox" checked={bulkNotify} onChange={e=>setBulkNotify(e.target.checked)}/>{t("attendanceNotifyAll")}</label>}
      <ArkButton disabled={busy} onClick={bulkAttendance}
       className="rounded-lg border border-primary px-3 py-2 text-primary text-sm">
       {t("applyToAll",{count:register.length})}

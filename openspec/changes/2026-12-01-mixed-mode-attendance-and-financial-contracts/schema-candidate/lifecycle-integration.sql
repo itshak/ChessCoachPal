@@ -21,6 +21,8 @@ DECLARE
   v_revision timestamptz;
   v_existing_status text;
   v_membership public.group_enrollments%ROWTYPE;
+  v_enrollment_day date;
+  v_enrollment public.workplace_enrollments%ROWTYPE;
 BEGIN
   IF v_teacher IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
   IF p_idempotency_key IS NULL OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object'
@@ -111,15 +113,24 @@ BEGIN
   ELSIF p_operation = 'workplaces.enroll' THEN
     v_workplace := (p_payload->>'workplaceId')::uuid;
     v_student := (p_payload->>'studentId')::uuid;
-    PERFORM 1 FROM public.workplaces WHERE id=v_workplace AND teacher_id=v_teacher;
+    SELECT (statement_timestamp() AT TIME ZONE timezone)::date INTO v_enrollment_day
+    FROM public.workplaces WHERE id=v_workplace AND teacher_id=v_teacher AND archived_at IS NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
     PERFORM 1 FROM public.students WHERE id=v_student AND teacher_id=v_teacher AND archived_at IS NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
-    INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
-    SELECT v_teacher,v_workplace,v_student,(clock_timestamp() AT TIME ZONE w.timezone)::date,'manual'
-    FROM public.workplaces w WHERE w.teacher_id=v_teacher AND w.id=v_workplace
-    AND NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=v_teacher AND e.workplace_id=v_workplace
-      AND e.student_id=v_student AND e.cancelled_at IS NULL AND (e.ends_on IS NULL OR e.ends_on>=(clock_timestamp() AT TIME ZONE w.timezone)::date));
+    SELECT * INTO v_enrollment FROM public.workplace_enrollments e
+    WHERE e.teacher_id=v_teacher AND e.workplace_id=v_workplace AND e.student_id=v_student
+      AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=v_enrollment_day)
+      AND (e.ends_on IS NULL OR e.ends_on>=v_enrollment_day);
+    IF NOT FOUND THEN
+      IF EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=v_teacher
+        AND e.workplace_id=v_workplace AND e.student_id=v_student AND e.cancelled_at IS NULL
+        AND e.starts_on>v_enrollment_day) THEN
+        RAISE EXCEPTION 'FUTURE_ENROLLMENT_CONFLICT' USING ERRCODE='23514';
+      END IF;
+      INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+      VALUES(v_teacher,v_workplace,v_student,v_enrollment_day,'manual') RETURNING * INTO v_enrollment;
+    END IF;
     v_id := v_student;
 
   ELSIF p_operation = 'groups.create' THEN
@@ -156,6 +167,9 @@ BEGIN
   v_receipt := jsonb_build_object('operation',p_operation,'entityId',v_id,
     'revision',v_revision,'timestamp',clock_timestamp(),
     'actorId',v_teacher,'clientId',p_client_id,'idempotencyKey',p_idempotency_key);
+  IF v_enrollment.id IS NOT NULL THEN
+    v_receipt:=v_receipt||jsonb_build_object('membershipId',v_enrollment.id,'workplace_id',v_workplace,'student_id',v_student,'startsOn',v_enrollment.starts_on,'endsOn',v_enrollment.ends_on);
+  END IF;
   IF v_membership.id IS NOT NULL THEN
     v_receipt:=v_receipt||jsonb_build_object('membership',to_jsonb(v_membership));
   END IF;

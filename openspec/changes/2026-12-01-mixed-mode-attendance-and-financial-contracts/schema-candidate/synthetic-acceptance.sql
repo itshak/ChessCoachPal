@@ -374,18 +374,36 @@ BEGIN
  INSERT INTO public.portal_access_grants(id,teacher_id,student_id,contact_id,workplace_id,billing_account_id,permissions,expires_at)
  VALUES(grant_id,t,st,contact,w,payer,ARRAY['finance'],clock_timestamp()+interval '1 day');
  PERFORM set_config('ccp.test_finance_grant',grant_id::text,true);
- -- Different teacher and venue dates must not split guest authorization.
+ -- A venue ahead of the teacher's reporting calendar must admit its
+ -- own current enrollment. Also verify future-only periods cannot
+ -- produce a false successful current enrollment receipt.
  DECLARE
-  venue uuid:=gen_random_uuid(); dated_grant uuid:=gen_random_uuid();
-  teacher_day date:=(statement_timestamp() AT TIME ZONE 'Etc/GMT+12')::date;
+  venue uuid:=gen_random_uuid(); dated_grant uuid:=gen_random_uuid(); future_venue uuid:=gen_random_uuid();
+  venue_day date:=(statement_timestamp() AT TIME ZONE 'Pacific/Kiritimati')::date;
+  join_request uuid:=gen_random_uuid(); join_payload jsonb; joined jsonb;
  BEGIN
   INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
-   VALUES(venue,t,'Synthetic dated portal venue','Pacific/Kiritimati','USD');
-  INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,ends_on,source)
-   VALUES(t,venue,st,teacher_day,teacher_day,'manual');
+   VALUES(venue,t,'Synthetic dated portal venue','Pacific/Kiritimati','USD'),
+    (future_venue,t,'Synthetic future-only venue','Pacific/Kiritimati','USD');
+  join_payload:=jsonb_build_object('workplaceId',venue,'studentId',st,'idempotencyKey',join_request);
+  joined:=public.agent_coaching_mutate('workplaces.enroll',join_payload,NULL,join_request,'synthetic-website');
+  IF joined->>'startsOn' IS DISTINCT FROM venue_day::text OR joined->>'membershipId' IS NULL
+   OR public.agent_coaching_mutate('workplaces.enroll',join_payload,NULL,join_request,'synthetic-mcp') IS DISTINCT FROM joined
+   THEN RAISE EXCEPTION 'VENUE_JOIN_REPLAY_OR_DATE_MISMATCH'; END IF;
+  INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+   VALUES(t,future_venue,st,venue_day+2,'manual');
+  BEGIN
+   PERFORM public.agent_coaching_mutate('workplaces.enroll',jsonb_build_object('workplaceId',future_venue,'studentId',st),NULL,gen_random_uuid(),'synthetic-mcp');
+   RAISE EXCEPTION 'FUTURE_ONLY_ENROLLMENT_FALSE_SUCCESS';
+  EXCEPTION WHEN check_violation THEN
+   IF SQLERRM<>'FUTURE_ENROLLMENT_CONFLICT' THEN RAISE; END IF;
+  END;
+  IF (SELECT count(*) FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=future_venue)<>1
+   THEN RAISE EXCEPTION 'FUTURE_ENROLLMENT_MUTATED'; END IF;
   INSERT INTO public.portal_access_grants(id,teacher_id,student_id,contact_id,workplace_id,billing_account_id,permissions,expires_at)
    VALUES(dated_grant,t,st,contact,venue,payer,ARRAY['calendar','finance'],clock_timestamp()+interval '1 day');
   PERFORM set_config('ccp.test_dated_grant',dated_grant::text,true);
+  PERFORM set_config('ccp.test_dated_venue',venue::text,true);
  END;
 
  r:=public.ccp_coaching_create_credit_package(st,w,payer,NULL,'private','lesson_count',4,1,NULL,NULL,NULL,NULL,'USD',4800,current_date,current_date,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);
@@ -403,6 +421,38 @@ BEGIN
  END;
 END;
 $portal_prepare$;
+DO $approved_cancel_notice$
+DECLARE t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002';
+ st uuid:='00000000-0000-4000-8000-000000000003'; req uuid:=gen_random_uuid(); second_contact uuid:=gen_random_uuid();
+ created jsonb; saved jsonb; rows jsonb; sid uuid; revision timestamptz;
+BEGIN
+ created:=public.ccp_coaching_create_session(w,st,NULL,NULL,clock_timestamp()+interval '400 days',
+  'Synthetic cancellation notice',NULL,'specified',45,gen_random_uuid(),true);
+ sid:=(created->'session'->>'id')::uuid;revision:=(created->'session'->>'updated_at')::timestamptz;
+ rows:=jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','teacher_cancelled',
+  'note','Private synthetic note','cancelReason','Private synthetic reason','notifyFamily',true));
+ INSERT INTO public.contacts(id,teacher_id,display_name,email) VALUES(second_contact,t,'Ambiguous synthetic recipient','second-cancel@example.test');
+ INSERT INTO public.student_contacts(teacher_id,student_id,contact_id,relationship_label,may_receive_messages)
+ VALUES(t,st,second_contact,'Synthetic second approved contact',true);
+ BEGIN
+  PERFORM public.ccp_coaching_commit_lesson_observations(sid,revision,'{}'::jsonb,rows,req,true);
+  RAISE EXCEPTION 'AMBIGUOUS_CANCELLATION_RECIPIENT_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM<>'CANCELLATION_NOTICE_REQUIRES_ONE_APPROVED_CONTACT' THEN RAISE; END IF;
+ END;
+ IF EXISTS(SELECT 1 FROM public.session_attendance WHERE teacher_id=t AND session_id=sid)
+  OR (SELECT updated_at FROM public.teaching_sessions WHERE teacher_id=t AND id=sid) IS DISTINCT FROM revision THEN
+  RAISE EXCEPTION 'FAILED_NOTICE_LEFT_PARTIAL_ATTENDANCE'; END IF;
+ UPDATE public.student_contacts SET may_receive_messages=false WHERE teacher_id=t AND contact_id=second_contact AND student_id=st;
+ saved:=public.ccp_coaching_commit_lesson_observations(sid,revision,'{}'::jsonb,rows,req,true);
+ IF saved->>'notificationsQueued' IS DISTINCT FROM '1'
+  OR public.ccp_coaching_commit_lesson_observations(sid,revision,'{}'::jsonb,rows,req,true)
+    IS DISTINCT FROM (saved||'{"replayed":true}'::jsonb) THEN
+  RAISE EXCEPTION 'NOTICE_QUEUE_REPLAY_FAILED'; END IF;
+ PERFORM set_config('ccp.test_cancel_notice_session',sid::text,true);
+ PERFORM set_config('ccp.test_cancel_notice_request',req::text,true);
+END;
+$approved_cancel_notice$;
 RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role','service_role',true);
@@ -412,30 +462,43 @@ DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; attempt uuid:=gen_random
  g uuid:=current_setting('ccp.test_finance_grant')::uuid; inv uuid:=current_setting('ccp.test_portal_invoice')::uuid;
  claim uuid:=current_setting('ccp.test_portal_delivery')::uuid; secret text:=repeat('A',43);
 BEGIN
+ IF (SELECT count(*) FROM public.ccp_delivery_outbox WHERE teacher_id=t AND session_id=current_setting('ccp.test_cancel_notice_session')::uuid
+  AND kind='session_cancel_contacts' AND state='pending' AND payload->>'requestId'=current_setting('ccp.test_cancel_notice_request')
+  AND payload->>'approvedBy'=t::text AND payload->>'contactId'='00000000-0000-4000-8000-000000000005'
+  AND NOT (payload ? 'note' OR payload ? 'cancelReason') AND payload->>'emailDigest' IS NOT NULL)<>1
+  OR (SELECT count(*) FROM public.ccp_delivery_outbox WHERE teacher_id=t AND session_id=current_setting('ccp.test_cancel_notice_session')::uuid)<>1 THEN
+  RAISE EXCEPTION 'NOTICE_QUEUE_PRIVACY_OR_DUPLICATION'; END IF;
  UPDATE public.portal_access_grants SET token_digest=encode(extensions.digest(secret,'sha256'),'hex'),issued_at=clock_timestamp()
  WHERE teacher_id=t AND id=g;
  IF public.ccp_coaching_portal_invoices(secret)<>'[]'::jsonb THEN RAISE EXCEPTION 'UNSENT_OR_COACH_ONLY_INVOICE_DISCLOSED'; END IF;
  DECLARE
   dated_grant uuid:=current_setting('ccp.test_dated_grant')::uuid;
+  dated_venue uuid:=current_setting('ccp.test_dated_venue')::uuid;
   dated_secret text:=repeat('B',43); saved_zone text;
-  teacher_day date:=(statement_timestamp() AT TIME ZONE 'Etc/GMT+12')::date;
+  venue_day date:=(statement_timestamp() AT TIME ZONE 'Pacific/Kiritimati')::date;
  BEGIN
   SELECT timezone INTO saved_zone FROM public.teacher_settings WHERE teacher_id=t;
   UPDATE public.teacher_settings SET timezone='Etc/GMT+12' WHERE teacher_id=t;
   UPDATE public.portal_access_grants SET token_digest=encode(extensions.digest(dated_secret,'sha256'),'hex'),issued_at=clock_timestamp()
    WHERE teacher_id=t AND id=dated_grant;
-  IF public.ccp_coaching_feed_projection(dated_secret,true,teacher_day,teacher_day+1) IS DISTINCT FROM '{"occurrences":[],"blocked":[]}'::jsonb
+  IF public.ccp_coaching_feed_projection(dated_secret,true,venue_day,venue_day+1) IS DISTINCT FROM '{"occurrences":[],"blocked":[]}'::jsonb
    OR public.ccp_coaching_portal_invoices(dated_secret) IS DISTINCT FROM '[]'::jsonb THEN
    RAISE EXCEPTION 'DATED_PORTAL_CURRENT_SCOPE_FAILED'; END IF;
   UPDATE public.teacher_settings SET timezone='Pacific/Kiritimati' WHERE teacher_id=t;
+  IF public.ccp_coaching_feed_projection(dated_secret,true,venue_day,venue_day+1) IS DISTINCT FROM '{"occurrences":[],"blocked":[]}'::jsonb
+   OR public.ccp_coaching_portal_invoices(dated_secret) IS DISTINCT FROM '[]'::jsonb THEN
+   RAISE EXCEPTION 'REPORTING_TIMEZONE_CHANGED_CURRENT_GRANT'; END IF;
+  -- Move only the synthetic venue calendar behind the immutable start.
+  UPDATE public.workplaces SET timezone='Etc/GMT+12' WHERE teacher_id=t AND id=dated_venue;
   BEGIN
-   PERFORM public.ccp_coaching_feed_projection(dated_secret,true,teacher_day,teacher_day+1);
-   RAISE EXCEPTION 'ENDED_PORTAL_CALENDAR_SCOPE_ACCEPTED';
+   PERFORM public.ccp_coaching_feed_projection(dated_secret,true,venue_day,venue_day+1);
+   RAISE EXCEPTION 'FUTURE_PORTAL_CALENDAR_SCOPE_ACCEPTED';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
    PERFORM public.ccp_coaching_portal_invoices(dated_secret);
-   RAISE EXCEPTION 'ENDED_PORTAL_FINANCE_SCOPE_ACCEPTED';
+   RAISE EXCEPTION 'FUTURE_PORTAL_FINANCE_SCOPE_ACCEPTED';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  UPDATE public.workplaces SET timezone='Pacific/Kiritimati' WHERE teacher_id=t AND id=dated_venue;
   UPDATE public.teacher_settings SET timezone=saved_zone WHERE teacher_id=t;
   UPDATE public.portal_access_grants SET revoked_at=clock_timestamp(),token_digest=NULL WHERE teacher_id=t AND id=dated_grant;
  END;

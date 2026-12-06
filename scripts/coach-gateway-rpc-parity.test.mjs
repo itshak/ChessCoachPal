@@ -65,3 +65,13 @@ test("ad hoc scheduling uses the identical strict task schema and native receipt
  assert.ok(mcp.includes("sessionsAdHocCreate(db,args as z.input<typeof adHocSessionCreateSchema>)"));
  assert.ok(coach.includes('return await nativeCommand(db,"session.create"'));
 });
+
+test("workplace joins share exact input, durable request and canonical SQL writer",()=>{
+ assert.ok(web.includes('workplaceMembershipJoinSchema.safeExtend({action:z.literal("workplaces.enroll")})'));
+ assert.ok(mcp.includes('schema:workplaceMembershipJoinSchema'));
+ const block=web.split('case "workplaces.enroll":')[1]?.split('case "')[0];
+ assert.ok(block?.includes('writeRevisionedCoaching(db,"workplaces.enroll"'));
+ assert.ok(block?.includes('idempotencyKey:call.idempotencyKey'));
+ assert.ok(mcp.includes('ccp_workplaces_enroll:"workplaces.enroll"'));
+ assert.ok(!coach.includes('export async function workplacesEnroll('));
+});

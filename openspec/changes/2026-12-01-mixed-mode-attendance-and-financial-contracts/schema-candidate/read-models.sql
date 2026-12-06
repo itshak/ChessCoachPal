@@ -355,10 +355,10 @@ BEGIN
  SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
   AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'finance'=ANY(permissions) AND billing_account_id IS NOT NULL;
  IF NOT FOUND THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
- -- Current grant authority follows the teacher's enrollment calendar,
- -- not the lesson venue's civil day. Projection still uses venue dates.
- SELECT (statement_timestamp() AT TIME ZONE coalesce(ts.timezone,'UTC'))::date INTO today
- FROM public.workplaces w LEFT JOIN public.teacher_settings ts ON ts.teacher_id=w.teacher_id
+ -- Current membership intervals are interpreted in the owning venue's
+ -- civil calendar, the same as the enrollment writer and roster reads.
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today
+ FROM public.workplaces w
  WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
  OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')
@@ -505,10 +505,10 @@ BEGIN
  SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
   AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'calendar'=ANY(permissions);
  IF NOT FOUND THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
- -- Current grant authority follows the teacher's enrollment calendar,
- -- not the lesson venue's civil day. Projection still uses venue dates.
- SELECT (statement_timestamp() AT TIME ZONE coalesce(ts.timezone,'UTC'))::date INTO today
- FROM public.workplaces w LEFT JOIN public.teacher_settings ts ON ts.teacher_id=w.teacher_id
+ -- Current membership intervals are interpreted in the owning venue's
+ -- civil calendar, the same as the enrollment writer and roster reads.
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today
+ FROM public.workplaces w
  WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
  OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')

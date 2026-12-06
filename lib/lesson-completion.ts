@@ -19,6 +19,7 @@ export const lessonAttendanceSchema=z.object({
  note:z.string().max(5000).default(""),
  noticeAt:z.string().datetime({offset:true}).optional(),
  cancelReason:z.string().max(1000).optional(),
+ notifyFamily:z.boolean().optional(),
  expectedUpdatedAt:z.string().datetime({offset:true}).nullable(),
  actualMode:z.enum(["in_person","video","telephone","other","mixed","unknown"]).nullable().optional(),
  attendedMinutes:z.number().int().min(0).max(480).nullable().optional(),
@@ -29,6 +30,7 @@ export const lessonAttendanceSchema=z.object({
  durationOrigin:z.enum(["unknown","teacher_observed","teacher_confirmed_planned"]).optional(),
 }).strict().superRefine((row,ctx)=>{
  const cancelled=row.status==="student_cancelled"||row.status==="teacher_cancelled";
+ if(row.notifyFamily&&row.status!=="teacher_cancelled")ctx.addIssue({code:"custom",message:"Cancellation notice requires teacher cancellation"});
  if(row.status==="student_cancelled"&&!row.noticeAt)
   ctx.addIssue({code:"custom",message:"Student cancellation requires verified notice time"});
  if(!cancelled&&(row.noticeAt!==undefined||row.cancelReason!==undefined))

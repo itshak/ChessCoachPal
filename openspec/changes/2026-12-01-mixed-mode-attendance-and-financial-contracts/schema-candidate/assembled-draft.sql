@@ -6656,19 +6656,20 @@ BEGIN
  SELECT g.* INTO v_grant FROM public.portal_access_grants g
  JOIN public.contacts c ON c.id=g.contact_id AND c.teacher_id=g.teacher_id
  JOIN public.students s ON s.id=g.student_id AND s.teacher_id=g.teacher_id
+ JOIN public.workplaces w ON w.id=g.workplace_id AND w.teacher_id=g.teacher_id AND w.archived_at IS NULL
  JOIN public.student_contacts sc ON sc.contact_id=g.contact_id
    AND sc.student_id=g.student_id AND sc.teacher_id=g.teacher_id
  JOIN public.workplace_enrollments we ON we.student_id=g.student_id
    AND we.workplace_id=g.workplace_id AND we.teacher_id=g.teacher_id
     AND we.cancelled_at IS NULL
-    AND (we.starts_on IS NULL OR we.starts_on<=((clock_timestamp() AT TIME ZONE coalesce((SELECT timezone FROM public.teacher_settings WHERE teacher_id=g.teacher_id),'UTC'))::date))
-    AND (we.ends_on IS NULL OR we.ends_on>=((clock_timestamp() AT TIME ZONE coalesce((SELECT timezone FROM public.teacher_settings WHERE teacher_id=g.teacher_id),'UTC'))::date))
+    AND (we.starts_on IS NULL OR we.starts_on<=((statement_timestamp() AT TIME ZONE w.timezone)::date))
+    AND (we.ends_on IS NULL OR we.ends_on>=((statement_timestamp() AT TIME ZONE w.timezone)::date))
  LEFT JOIN public.billing_accounts payer ON payer.id=g.billing_account_id
    AND payer.teacher_id=g.teacher_id AND payer.status='active'
  WHERE g.token_digest=encode(extensions.digest(p_grant_secret,'sha256'),'hex')
    AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp()
    AND c.status='active' AND s.archived_at IS NULL
-   AND sc.active_to IS NULL AND (sc.active_from IS NULL OR sc.active_from<=current_date)
+   AND sc.active_to IS NULL AND (sc.active_from IS NULL OR sc.active_from<=(statement_timestamp() AT TIME ZONE 'UTC')::date)
    AND 'event_rsvp'=ANY(g.permissions)
    AND (g.billing_account_id IS NULL OR payer.id IS NOT NULL)
  LIMIT 1 FOR UPDATE OF g;
@@ -15851,6 +15852,7 @@ DECLARE t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWT
  new_delivery_origin public.coaching_observation_origin; new_duration_origin public.coaching_observation_origin;
  new_provider text; new_private_location text; new_left_early boolean;
  new_notice timestamptz; new_location public.coaching_location; saved jsonb:='[]'::jsonb; full_count bigint;
+ notify_recipient record; notices_queued integer:=0;
 BEGIN
  IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL OR
   p_changes IS NULL OR jsonb_typeof(p_changes)<>'object' OR p_attendance IS NULL OR jsonb_typeof(p_attendance)<>'array'
@@ -15959,12 +15961,13 @@ BEGIN
  WHERE teacher_id=t AND id=p_session RETURNING * INTO s;
  FOR x IN SELECT value FROM jsonb_array_elements(p_attendance) LOOP
   IF jsonb_typeof(x)<>'object' OR (x-ARRAY['studentId','expectedUpdatedAt','status','note','noticeAt','cancelReason',
-   'actualMode','attendedMinutes','provider','privateLocationNote','leftEarly','deliveryOrigin','durationOrigin'])<>'{}'::jsonb
+   'actualMode','attendedMinutes','provider','privateLocationNote','leftEarly','deliveryOrigin','durationOrigin','notifyFamily'])<>'{}'::jsonb
    OR jsonb_typeof(x->'studentId') IS DISTINCT FROM 'string' OR NOT (x ? 'expectedUpdatedAt')
    OR jsonb_typeof(x->'expectedUpdatedAt') NOT IN ('null','string')
    OR jsonb_typeof(x->'status') IS DISTINCT FROM 'string' OR x->>'status' NOT IN ('present','late','absent','excused','student_cancelled','teacher_cancelled')
    OR jsonb_typeof(x->'note') IS DISTINCT FROM 'string'
    OR (x ? 'attendedMinutes' AND jsonb_typeof(x->'attendedMinutes') NOT IN ('null','number'))
+   OR (x ? 'notifyFamily' AND jsonb_typeof(x->'notifyFamily')<>'boolean')
    OR (x ? 'leftEarly' AND jsonb_typeof(x->'leftEarly') NOT IN ('null','boolean')) THEN
    RAISE EXCEPTION 'INVALID_ATTENDANCE_OBSERVATION_SHAPE' USING ERRCODE='22023';
   END IF;
@@ -15980,6 +15983,8 @@ BEGIN
    RAISE EXCEPTION 'STALE_ATTENDANCE_REVISION' USING ERRCODE='23514';
   END IF;
   target_status:=x->>'status';
+  IF coalesce((x->>'notifyFamily')::boolean,false) AND target_status<>'teacher_cancelled' THEN
+   RAISE EXCEPTION 'CANCELLATION_NOTICE_REQUIRES_TEACHER_CANCELLATION' USING ERRCODE='22023'; END IF;
   attended:=target_status IN ('present','late');
   IF s.status='cancelled' AND attended THEN RAISE EXCEPTION 'CANCELLED_LESSON_CANNOT_HAVE_ATTENDANCE' USING ERRCODE='23514'; END IF;
   IF attended THEN
@@ -16027,12 +16032,30 @@ BEGIN
    delivery_origin=excluded.delivery_origin,duration_origin=excluded.duration_origin,notice_at=excluded.notice_at,
    cancelled_by=excluded.cancelled_by,cancel_reason=excluded.cancel_reason,marked_at=excluded.marked_at,marked_by=excluded.marked_by,updated_at=excluded.updated_at
   RETURNING * INTO a;
+  IF coalesce((x->>'notifyFamily')::boolean,false) THEN
+   -- Explicit approval binds a single active, consented contact and exact
+   -- observed cancellation. Never include private notes or reasons.
+   SELECT c.id AS contact_id,sc.id AS link_id,sc.revision AS link_revision,
+      encode(extensions.digest(lower(btrim(c.email)),'sha256'),'hex') AS email_digest, count(*) OVER () AS recipient_count INTO notify_recipient
+    FROM public.student_contacts sc JOIN public.contacts c ON c.teacher_id=sc.teacher_id AND c.id=sc.contact_id
+    WHERE sc.teacher_id=t AND sc.student_id=learner AND sc.may_receive_messages
+      AND sc.active_to IS NULL AND (sc.active_from IS NULL OR sc.active_from<=(statement_timestamp() AT TIME ZONE 'UTC')::date)
+      AND c.status='active' AND c.email IS NOT NULL AND btrim(c.email) ~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' LIMIT 1;
+   IF NOT FOUND OR notify_recipient.recipient_count<>1 THEN RAISE EXCEPTION 'CANCELLATION_NOTICE_REQUIRES_ONE_APPROVED_CONTACT' USING ERRCODE='23514'; END IF;
+   INSERT INTO public.ccp_delivery_outbox(teacher_id,session_id,student_id,event_key,kind,payload)
+   VALUES(t,s.id,learner,'session-cancel:'||p_request::text||':'||learner::text,'session_cancel_contacts',
+    jsonb_build_object('sessionId',s.id,'studentId',learner,'approvedBy',t,'requestId',p_request,
+      'attendanceUpdatedAt',a.updated_at,'startsAt',s.starts_at,'timezone',s.local_timezone,
+      'contactId',notify_recipient.contact_id,'linkId',notify_recipient.link_id,
+      'linkRevision',notify_recipient.link_revision,'emailDigest',notify_recipient.email_digest));
+   notices_queued:=notices_queued+1;
+  END IF;
   saved:=saved||jsonb_build_array(to_jsonb(a));
  END LOOP;
  IF old_s.status='scheduled' AND s.status IN ('completed','cancelled') THEN
   PERFORM public.ccp_coaching_capture_initial_terms(t,s.id,p_request);
  END IF;
- RETURN public.ccp_coaching_finish_command('coaching.lesson.observe',p_request,h,jsonb_build_object('session',to_jsonb(s),'attendance',saved));
+ RETURN public.ccp_coaching_finish_command('coaching.lesson.observe',p_request,h,jsonb_build_object('session',to_jsonb(s),'attendance',saved)||CASE WHEN notices_queued>0 THEN jsonb_build_object('notificationsQueued',notices_queued) ELSE '{}'::jsonb END);
 END;
 $commit_lesson$;
 
@@ -19185,12 +19208,14 @@ BEGIN
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=t AND session_id=s.id AND student_id=p_student_id) THEN
   RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
  service_day:=(s.starts_at AT TIME ZONE s.local_timezone)::date;
- local_today:=(clock_timestamp() AT TIME ZONE s.local_timezone)::date;
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO local_today FROM public.workplaces w
+ WHERE w.teacher_id=t AND w.id=g.workplace_id AND w.archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
  SELECT name INTO learner_name FROM public.students WHERE teacher_id=t AND id=p_student_id AND archived_at IS NULL;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.contacts WHERE teacher_id=t AND id=g.contact_id AND status='active')
   OR NOT EXISTS(SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=g.workplace_id AND archived_at IS NULL)
   OR NOT EXISTS(SELECT 1 FROM public.student_contacts c WHERE c.teacher_id=t AND c.student_id=g.student_id AND c.contact_id=g.contact_id
-   AND (c.active_from IS NULL OR c.active_from<=local_today) AND (c.active_to IS NULL OR c.active_to>=local_today))
+   AND (c.active_from IS NULL OR c.active_from<=(statement_timestamp() AT TIME ZONE 'UTC')::date) AND c.active_to IS NULL)
   OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=t AND e.student_id=g.student_id AND e.workplace_id=g.workplace_id
    AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=least(local_today,service_day))
    AND (e.ends_on IS NULL OR e.ends_on>=greatest(local_today,service_day)))
@@ -20180,10 +20205,10 @@ BEGIN
  SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
   AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'finance'=ANY(permissions) AND billing_account_id IS NOT NULL;
  IF NOT FOUND THEN RAISE EXCEPTION 'PORTAL_NOT_FOUND' USING ERRCODE='42501'; END IF;
- -- Current grant authority follows the teacher's enrollment calendar,
- -- not the lesson venue's civil day. Projection still uses venue dates.
- SELECT (statement_timestamp() AT TIME ZONE coalesce(ts.timezone,'UTC'))::date INTO today
- FROM public.workplaces w LEFT JOIN public.teacher_settings ts ON ts.teacher_id=w.teacher_id
+ -- Current membership intervals are interpreted in the owning venue's
+ -- civil calendar, the same as the enrollment writer and roster reads.
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today
+ FROM public.workplaces w
  WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
  OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')
@@ -20327,10 +20352,10 @@ BEGIN
  SELECT * INTO g FROM public.portal_access_grants WHERE token_digest=encode(extensions.digest(p_secret,'sha256'),'hex')
   AND revoked_at IS NULL AND expires_at>statement_timestamp() AND 'calendar'=ANY(permissions);
  IF NOT FOUND THEN RAISE EXCEPTION 'CALENDAR_NOT_FOUND' USING ERRCODE='42501'; END IF;
- -- Current grant authority follows the teacher's enrollment calendar,
- -- not the lesson venue's civil day. Projection still uses venue dates.
- SELECT (statement_timestamp() AT TIME ZONE coalesce(ts.timezone,'UTC'))::date INTO today
- FROM public.workplaces w LEFT JOIN public.teacher_settings ts ON ts.teacher_id=w.teacher_id
+ -- Current membership intervals are interpreted in the owning venue's
+ -- civil calendar, the same as the enrollment writer and roster reads.
+ SELECT (statement_timestamp() AT TIME ZONE w.timezone)::date INTO today
+ FROM public.workplaces w
  WHERE w.teacher_id=g.teacher_id AND w.id=g.workplace_id AND w.archived_at IS NULL;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.students s WHERE s.teacher_id=g.teacher_id AND s.id=g.student_id AND s.archived_at IS NULL)
  OR NOT EXISTS(SELECT 1 FROM public.contacts c WHERE c.teacher_id=g.teacher_id AND c.id=g.contact_id AND c.status='active')
@@ -20598,6 +20623,8 @@ DECLARE
   v_revision timestamptz;
   v_existing_status text;
   v_membership public.group_enrollments%ROWTYPE;
+  v_enrollment_day date;
+  v_enrollment public.workplace_enrollments%ROWTYPE;
 BEGIN
   IF v_teacher IS NULL THEN RAISE EXCEPTION 'UNAUTHENTICATED'; END IF;
   IF p_idempotency_key IS NULL OR p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object'
@@ -20688,15 +20715,24 @@ BEGIN
   ELSIF p_operation = 'workplaces.enroll' THEN
     v_workplace := (p_payload->>'workplaceId')::uuid;
     v_student := (p_payload->>'studentId')::uuid;
-    PERFORM 1 FROM public.workplaces WHERE id=v_workplace AND teacher_id=v_teacher;
+    SELECT (statement_timestamp() AT TIME ZONE timezone)::date INTO v_enrollment_day
+    FROM public.workplaces WHERE id=v_workplace AND teacher_id=v_teacher AND archived_at IS NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
     PERFORM 1 FROM public.students WHERE id=v_student AND teacher_id=v_teacher AND archived_at IS NULL;
     IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND'; END IF;
-    INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
-    SELECT v_teacher,v_workplace,v_student,(clock_timestamp() AT TIME ZONE w.timezone)::date,'manual'
-    FROM public.workplaces w WHERE w.teacher_id=v_teacher AND w.id=v_workplace
-    AND NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=v_teacher AND e.workplace_id=v_workplace
-      AND e.student_id=v_student AND e.cancelled_at IS NULL AND (e.ends_on IS NULL OR e.ends_on>=(clock_timestamp() AT TIME ZONE w.timezone)::date));
+    SELECT * INTO v_enrollment FROM public.workplace_enrollments e
+    WHERE e.teacher_id=v_teacher AND e.workplace_id=v_workplace AND e.student_id=v_student
+      AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=v_enrollment_day)
+      AND (e.ends_on IS NULL OR e.ends_on>=v_enrollment_day);
+    IF NOT FOUND THEN
+      IF EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=v_teacher
+        AND e.workplace_id=v_workplace AND e.student_id=v_student AND e.cancelled_at IS NULL
+        AND e.starts_on>v_enrollment_day) THEN
+        RAISE EXCEPTION 'FUTURE_ENROLLMENT_CONFLICT' USING ERRCODE='23514';
+      END IF;
+      INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+      VALUES(v_teacher,v_workplace,v_student,v_enrollment_day,'manual') RETURNING * INTO v_enrollment;
+    END IF;
     v_id := v_student;
 
   ELSIF p_operation = 'groups.create' THEN
@@ -20733,6 +20769,9 @@ BEGIN
   v_receipt := jsonb_build_object('operation',p_operation,'entityId',v_id,
     'revision',v_revision,'timestamp',clock_timestamp(),
     'actorId',v_teacher,'clientId',p_client_id,'idempotencyKey',p_idempotency_key);
+  IF v_enrollment.id IS NOT NULL THEN
+    v_receipt:=v_receipt||jsonb_build_object('membershipId',v_enrollment.id,'workplace_id',v_workplace,'student_id',v_student,'startsOn',v_enrollment.starts_on,'endsOn',v_enrollment.ends_on);
+  END IF;
   IF v_membership.id IS NOT NULL THEN
     v_receipt:=v_receipt||jsonb_build_object('membership',to_jsonb(v_membership));
   END IF;

@@ -14,7 +14,7 @@ test("PARITY:PARITY-sessions-title-completion shares web and MCP revisioned less
     name:"Session edit learner "+randomUUID(),idempotencyKey:randomUUID(),
   })).data as {entityId:string};
   const joined=await page.request.post("/api/agent/v1",{data:{
-    action:"workplaces.enroll",workplaceId:workplace.entityId,studentId:pupil.entityId,
+    action:"workplaces.enroll",idempotencyKey:randomUUID(),workplaceId:workplace.entityId,studentId:pupil.entityId,
   }});
   expect(joined.status(),await joined.text()).toBe(200);
   const created=await page.request.post("/api/agent/v1",{data:{
