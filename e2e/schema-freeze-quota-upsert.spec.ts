@@ -1,10 +1,14 @@
-import {createHash,randomUUID} from "node:crypto";
+import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
+import {buildStudioExport} from "../lib/data-transfer";
+import {teacherImportApply,teacherImportPreview} from "../lib/server/teacher-transfer-service";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
-test("at quota, backup and direct upserts count only new active students and professional workplaces",async()=>{
+test("at quota, restore stays operator-only and direct upserts count only new active students and professional workplaces",async()=>{
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const options={auth:{persistSession:false,autoRefreshToken:false}};
  const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
  const owner=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,options);
@@ -36,22 +40,27 @@ test("at quota, backup and direct upserts count only new active students and pro
   }
   await counts(1,1);
 
-  const p_tables={students:[{...student,name:"Updated from backup"}],
-   workplaces:[{...workplace,name:"Renamed from backup"}]};
-  const p_digest=createHash("sha256").update(JSON.stringify(p_tables)).digest("hex");
-  const restore=()=>owner.rpc("ccp_teacher_backup_restore",{p_tables,p_digest,p_display_name:null});
-  const first=await restore();
-  expect(first.error).toBeNull();
-  expect(first.data).toMatchObject({counts:{students:1,workplaces:1}});
-  await counts(1,1);
-  const replay=await restore();
-  expect(replay.error).toBeNull();
-  expect(replay.data).toEqual(first.data);
-  await counts(1,1);
+  // A portable successor backup is a full owner snapshot, never a merge
+  // request. Even at quota the existing rows are editable, but previewing
+  // modified data cannot confer authority to overwrite a populated owner.
+  const backup=await buildStudioExport(owner,id);
+  const payload={...backup,tables:{...backup.tables,
+   students:(backup.tables.students as Record<string,unknown>[]).map(row=>row.id===student.id?{...row,name:"Updated from backup"}:row),
+   workplaces:(backup.tables.workplaces as Record<string,unknown>[]).map(row=>row.id===workplace.id?{...row,name:"Renamed from backup"}:row),
+  }};
+  const preview=teacherImportPreview(payload,id);
+  expect(preview).toMatchObject({operatorRestoreRequired:true,counts:{students:1,workplaces:2}});
+  expect(preview.sha256).toMatch(/^[a-f0-9]{64}$/);
+  for(let attempt=0;attempt<2;attempt++){
+   await expect(teacherImportApply(owner,id,payload,preview.sha256))
+    .rejects.toMatchObject({status:409,code:"OPERATOR_RESTORE_REQUIRED"});
+   await counts(1,1);
+  }
   expect((await admin.from("students").select("name").eq("id",student.id).single()).data)
-   .toEqual({name:"Updated from backup"});
+   .toEqual({name:student.name});
   expect((await admin.from("workplaces").select("name").eq("id",workplace.id).single()).data)
-   .toEqual({name:"Renamed from backup"});
+   .toEqual({name:workplace.name});
+  expect((await buildStudioExport(owner,id)).tables).toEqual(backup.tables);
 
   const upsertStudent={...student,name:"Updated with upsert"};
   const upsertWorkplace={...workplace,name:"Renamed with upsert"};
@@ -69,6 +78,6 @@ test("at quota, backup and direct upserts count only new active students and pro
   await counts(1,1);
 
  }finally{
-  expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,url,id,email,password);
  }
 });
