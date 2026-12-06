@@ -154,6 +154,8 @@ if [[ "$mode" == targeted ]]; then
     e2e/schema-freeze-slot-edit-weekday.spec.ts e2e/canonical-slot-financial-history-parity.spec.ts \
     e2e/canonical-finance-ledger.spec.ts e2e/canonical-backup-history.spec.ts \
     e2e/parity-portable-chess-backup.spec.ts e2e/parity-historical-import.spec.ts \
+    e2e/parity-import-atomic.spec.ts e2e/parity-backup-preflight.spec.ts e2e/parity-teacher-export.spec.ts \
+    e2e/parity-session-completion.spec.ts e2e/canonical-session-attendance-parity.spec.ts \
     e2e/parity-long-running-receipts.spec.ts e2e/parity-compensation-earnings-summary.spec.ts \
     e2e/parity-student-delete-lifecycle.spec.ts e2e/parity-student-billing-assignments.spec.ts \
     e2e/canonical-cross-tenant-calendar-parity.spec.ts e2e/parity-workplace-personal-free.spec.ts \

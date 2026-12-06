@@ -1,3 +1,4 @@
+import {backupImportPreviewSchema,backupImportApplySchema} from "@/lib/data-transfer";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipJoinSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
 import {successorCheckoutInput,checkoutExpiryInput,successorCheckoutReview,successorCheckoutExpire} from "@/lib/server/successor-stripe";
 import {coachingSuccessorCall,successorCommands,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
@@ -568,14 +569,13 @@ const catalogue = [
   {
     name:"ccp_settings_import_preview",
     description:"Inspect an exact current owner backup without writing. Returns uploaded JSON digest, table counts, size and trusted-operator restore requirement.",
-    schema:z.object({payload:z.unknown()}).strict(),
+    schema:backupImportPreviewSchema,
     scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_settings_import_apply",
     description:"Check exact reviewed native backup digest and owner. Full account restoration requires verified operator authorization and an empty same-owner target. Never merges or overwrites live account records.",
-    schema:z.object({payload:z.unknown(),
-      expectedSha256:z.string().regex(/^[a-f0-9]{64}$/),confirmed:z.literal(true)}).strict(),
+    schema:backupImportApplySchema,
     scope:"coach:write",readOnly:false,
   },
   {
@@ -2197,7 +2197,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
           table?:string;offset:number;limit:number})};
       case "ccp_settings_import_preview": {
         const a=args as {payload:unknown};
-        const {payload,...preview}=teacherImportPreview(a.payload,teacherId);
+        const preview=teacherImportPreview(a.payload,teacherId);
         return {data:preview};
       }
       case "ccp_settings_import_apply": {

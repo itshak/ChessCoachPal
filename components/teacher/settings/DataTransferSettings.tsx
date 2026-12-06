@@ -1,5 +1,6 @@
 "use client";
 
+import {backupImportReviewSchema,type BackupImportReview} from "@/lib/data-transfer";
 import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -15,6 +16,7 @@ export function DataTransferSettings() {
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [review,setReview]=useState<(BackupImportReview&{filename:string})|null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function handleExport(format: "json" | "csv") {
@@ -47,6 +49,7 @@ export function DataTransferSettings() {
 
   async function handleImportFile(file: File) {
     setImporting(true);
+    setReview(null);
     setMessage(null);
     setError(null);
     try {
@@ -59,14 +62,11 @@ export function DataTransferSettings() {
       });
       const preview = await previewResponse.json().catch(() => ({}));
       if (!previewResponse.ok) {
-        throw new Error(preview.error??t("previewFailed"));
+        throw new Error(toUserError(preview,t("previewFailed")));
       }
-      const counts = preview.counts as Record<string, number>;
-      const total = Object.values(counts).reduce((a, b) => a + b, 0);
-      const warnings = Array.isArray(preview.warnings)
-        ? (preview.warnings as string[])
-        : [];
-      setMessage(t("operatorReview",{total,bytes:preview.bytes,filename:file.name,digest:preview.sha256,warnings:warnings.join(" ")}));
+      const checked=backupImportReviewSchema.safeParse(preview);
+      if(!checked.success)throw new Error(t("previewFailed"));
+      setReview({...checked.data,filename:file.name});
     } catch (e) {
       setError(toUserError(e, t("importFailed")));
     } finally {
@@ -105,6 +105,7 @@ export function DataTransferSettings() {
         </Button>
         <ArkInput
           ref={fileRef}
+          aria-label={t("import")}
           type="file"
           accept="application/json,.json"
           className="hidden"
@@ -116,8 +117,28 @@ export function DataTransferSettings() {
         />
       </div>
 
-      {message && <p className="text-sm text-success mt-3">{message}</p>}
-      {error && <p className="text-sm text-error mt-3">{error}</p>}
+      {message && <p role="status" className="text-sm text-success mt-3">{message}</p>}
+      {review&&<section aria-label={t("reviewTitle")} className="mt-4 space-y-3 rounded-lg border border-border p-3">
+        <h3 className="font-semibold">{t("reviewTitle")}</h3>
+        <p role="status" className="text-sm">{t("reviewSummary",{filename:review.filename,total:Object.values(review.counts).reduce((sum,n)=>sum+n,0),bytes:review.bytes})}</p>
+        <p className="text-sm">{t("operatorRequired")}</p>
+        <p className="text-sm text-muted">{t("reviewLimit")}</p>
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{t("reviewDigest")}</p>
+          <code data-backup-review-digest className="block break-all select-all text-xs" dir="ltr">{review.sha256}</code>
+        </div>
+        <details open>
+          <summary className="cursor-pointer text-sm font-medium">{t("reviewCounts")}</summary>
+          <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
+            {Object.entries(review.counts).sort(([a],[b])=>a.localeCompare(b)).map(([table,count])=>
+              <div key={table} className="contents">
+                <dt className="break-all text-muted" dir="ltr">{table}</dt><dd data-backup-count={table} className="tabular-nums text-end">{count}</dd>
+              </div>)}
+          </dl>
+        </details>
+        <Button size="sm" variant="secondary" onClick={()=>setReview(null)}>{t("dismissReview")}</Button>
+      </section>}
+      {error && <p role="alert" className="text-sm text-error mt-3">{error}</p>}
     </Card>
   );
 }

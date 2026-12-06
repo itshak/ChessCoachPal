@@ -822,6 +822,44 @@ BEGIN
  END;
 END;
 $projection_work_and_slices$;
+-- A retired tail must reject stale approval but still permit a reviewed
+-- same-time override of an earlier, unmaterialized date after cancellation revocation.
+DO $retired_tail_override$
+DECLARE w uuid:='00000000-0000-4000-8000-000000000002'; st uuid:='00000000-0000-4000-8000-000000000003';
+ d date:=current_date+1000; r jsonb; root_id uuid; tail_id uuid; rev timestamptz; fresh_rev timestamptz;
+ ex jsonb; booked jsonb; changed jsonb; request_id uuid:=gen_random_uuid(); original_start timestamptz;
+ rule_before jsonb; preserved jsonb;
+BEGIN
+ r:=public.ccp_coaching_create_series(w,st,NULL,extract(dow FROM d)::int,time '05:00',d,d+21,NULL,'specified',60,gen_random_uuid(),true);
+ root_id:=(r->'series'->>'id')::uuid;
+ rev:=(r->'series'->>'updated_at')::timestamptz;
+ r:=public.ccp_coaching_split_series(root_id,d+7,rev,time '06:00',NULL,'specified',75,false,gen_random_uuid(),true);
+ tail_id:=(r->'tail'->>'id')::uuid;
+ rev:=(r->'tail'->>'updated_at')::timestamptz;
+ ex:=public.ccp_coaching_change_occurrence(root_id,d+14,rev,'cancel',NULL,NULL,'inherit',NULL,'Reviewed cancellation',gen_random_uuid(),true);
+ PERFORM public.ccp_coaching_revoke_cancelled_occurrence((ex->'exception'->>'id')::uuid,(ex->'exception'->>'revision')::bigint,gen_random_uuid(),true);
+ booked:=public.ccp_coaching_materialize_occurrence(root_id,d+7,rev,gen_random_uuid());
+ SELECT to_jsonb(s) INTO preserved FROM public.teaching_sessions s WHERE s.id=(booked->'session'->>'id')::uuid;
+ PERFORM public.ccp_coaching_split_series(tail_id,d+21,rev,NULL,NULL,'inherit',NULL,true,gen_random_uuid(),true);
+ SELECT updated_at,to_jsonb(s),(d+14+s.start_time) AT TIME ZONE (SELECT timezone FROM public.workplaces WHERE id=w) INTO fresh_rev,rule_before,original_start FROM public.lesson_slots s WHERE id=tail_id;
+ BEGIN
+  PERFORM public.ccp_coaching_change_occurrence(root_id,d+14,fresh_rev-interval '1 second','override',original_start,NULL,'specified',85,'Reviewed same-time override',request_id,true);
+  RAISE EXCEPTION 'STALE_TAIL_OVERRIDE_ACCEPTED';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM<>'STALE_SERIES_REVISION' THEN RAISE; END IF;
+ END;
+ changed:=public.ccp_coaching_change_occurrence(root_id,d+14,fresh_rev,'override',original_start,NULL,'specified',85,'Reviewed same-time override',request_id,true);
+ IF changed->'exception'->>'action'<>'override' OR (changed->'session'->>'duration_minutes')::int<>85
+ OR (changed->'session'->>'starts_at')::timestamptz<>original_start
+ OR (changed->'session'->>'slot_id')::uuid<>tail_id
+ OR (changed->'session'->>'source_series_id')::uuid<>root_id
+ OR (SELECT to_jsonb(s) FROM public.lesson_slots s WHERE id=tail_id) IS DISTINCT FROM rule_before
+ OR (SELECT to_jsonb(s) FROM public.teaching_sessions s WHERE s.id=(booked->'session'->>'id')::uuid) IS DISTINCT FROM preserved
+ THEN RAISE EXCEPTION 'RETIRED_TAIL_OVERRIDE_FAILED: %',changed; END IF;
+ IF public.ccp_coaching_change_occurrence(root_id,d+14,fresh_rev,'override',original_start,NULL,'specified',85,'Reviewed same-time override',request_id,true) IS DISTINCT FROM (changed||jsonb_build_object('replayed',true))
+ THEN RAISE EXCEPTION 'RETIRED_TAIL_OVERRIDE_REPLAY_FAILED'; END IF;
+END;
+$retired_tail_override$;
 RESET ROLE;
 INSERT INTO public.students(id,teacher_id,name)
  VALUES ('00000000-0000-4000-8000-000000000071','00000000-0000-4000-8000-000000000001','Synthetic threshold learner');

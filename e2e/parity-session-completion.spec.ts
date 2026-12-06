@@ -1,9 +1,8 @@
 import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
-import {SEED_TEACHER} from "./helpers/auth";
-import {expect,test} from "@playwright/test";
-import {isolatedTeacherTest} from "./helpers/isolated-teacher";
+import {expect} from "@playwright/test";
+import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
 type Tool=Awaited<ReturnType<typeof delegatedTool>>;
@@ -37,11 +36,8 @@ async function fixture(call:Tool){
  const created=await call("ccp_sessions_create",{
   studentId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
   workplaceId,groupId,title:name("Endgame session"),
-  // A large dedicated synthetic time horizon avoids collisions with
-  // hundreds of other teacher fixtures, including a retry after an assertion
-  // failure. The old single-year pool intermittently hit the SQL overlap guard.
-  startsAt:new Date(Date.UTC(2200,0,1)+
-   (Number.parseInt(randomUUID().slice(0,12),16)%(100*365*24*60))*60_000).toISOString(),
+  // Each test owns its own disposable calendar; no random collision risk.
+  startsAt:new Date(Date.now()+14*86400000).toISOString(),
   durationMinutes:60,
   lessonNote:"Original teacher note stays unless explicitly changed",idempotencyKey:randomUUID(),
  });
@@ -56,18 +52,18 @@ async function fixture(call:Tool){
  }>;
  expect(rows).toHaveLength(2);
  return {workplaceId,studentIds:students,sessionId,
-  updatedAt:details.data.updated_at as string,rows};
+  updatedAt:details.data.updated_at as string,startsAt:details.data.starts_at as string,rows};
 }
 
-test("SCHEMA: absent attendance row represents an unmarked frozen participant",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("SCHEMA: absent attendance row represents an unmarked frozen participant",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  expect(ctx.rows.every(row=>row.status==="unmarked"&&row.updated_at===null)).toBe(true);
  const client=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
- const signIn=await client.auth.signInWithPassword(SEED_TEACHER);
+ const signIn=await client.auth.signInWithPassword(isolatedTeacher);
  expect(signIn.error).toBeNull();
  const {data:physical,error:readError}=await client.from("session_attendance")
   .select("student_id").eq("session_id",ctx.sessionId);
@@ -94,8 +90,8 @@ test("SCHEMA: absent attendance row represents an unmarked frozen participant",a
  });
 });
 
-test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback and replay identically",async({page,request})=>{
- const call=await delegatedTool(page,request),ctx=await fixture(call);
+test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback and replay identically",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher),ctx=await fixture(call);
  const attendance=ctx.rows.map((row,i)=>({
   studentId:row.student_id,status:i===0?"present" as const:"late" as const,
   note:"Bulk decision "+i,expectedUpdatedAt:row.updated_at,
@@ -132,8 +128,8 @@ test("PARITY:PARITY-atomic-bulk-attendance website and delegated MCP rollback an
   .toEqual(["late","present"]);
 });
 
-test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays across website/MCP",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays across website/MCP",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  const attendance=ctx.rows.map((row,i)=>({
   studentId:row.student_id,status:i===0?"present" as const:"late" as const,
@@ -192,7 +188,7 @@ test("PARITY:PARITY-sessions-complete-atomic rolls back stale roster and replays
  expect(rows.find((x:{student_id:string})=>x.student_id===attendance[1].studentId).status).toBe("late");
 });
 
-isolatedTeacherTest("PARITY:PARITY-sessions-complete-website form requires explicit per-learner approval",async({page,request,isolatedTeacher})=>{
+test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner approval",async({page,request,isolatedTeacher})=>{
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  await page.goto("/coaching#lesson-completion");
@@ -289,8 +285,8 @@ isolatedTeacherTest("PARITY:PARITY-sessions-complete-website form requires expli
  await expect(page.getByText(noteInput.privateBody,{exact:true})).toHaveCount(0);
 });
 
-test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and direct RLS completion",async({page,request})=>{
- const call=await delegatedTool(page,request);
+test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and direct RLS completion",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  const directWebsite=await page.request.post("/api/agent/v1",{
   data:{action:"sessions.update",sessionId:ctx.sessionId,status:"completed"},
@@ -305,7 +301,7 @@ test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and di
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{
   auth:{persistSession:false,autoRefreshToken:false},
  });
- const signIn=await client.auth.signInWithPassword(SEED_TEACHER);
+ const signIn=await client.auth.signInWithPassword(isolatedTeacher);
  expect(signIn.error).toBeNull();
  const {error:rawError}=await client.from("teaching_sessions")
   .update({status:"completed"})
@@ -321,11 +317,11 @@ test("PARITY:PARITY-completion-cannot-bypass rejects ordinary website/MCP and di
 });
 
 
-isolatedTeacherTest("PARITY:canonical-participant-cancellation preserves notice across website and MCP",async({page,request,isolatedTeacher})=>{
+test("PARITY:canonical-participant-cancellation preserves notice across website and MCP",async({page,request,isolatedTeacher})=>{
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call);
  const participant=ctx.rows[0];
- const noticeAt="2057-12-21T09:30:00.000Z";
+ const noticeAt=new Date(Date.parse(ctx.startsAt)-86400000).toISOString();
  const key=randomUUID();
  const input={
   sessionId:ctx.sessionId,studentId:participant.student_id,

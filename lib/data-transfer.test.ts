@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {readFileSync} from "node:fs";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {BACKUP_CONTRACT,BACKUP_TABLES,buildStudioExport,parseExportPayload,type StudioDataExport} from "./data-transfer";
+import {backupImportPreviewSchema,backupImportApplySchema,backupImportReviewSchema,BACKUP_CONTRACT,BACKUP_TABLES,buildStudioExport,parseExportPayload,type StudioDataExport} from "./data-transfer";
 import {teacherImportApply,teacherImportPreview,teacherSafeExport} from "@/lib/server/teacher-transfer-service";
 const owner="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002";
 function backup():StudioDataExport{
@@ -73,6 +73,21 @@ describe("exact native account backup",()=>{
   const json=JSON.stringify(result);
   expect(json).not.toContain("synthetic@example.invalid");expect(json).not.toContain("cs_test_synthetic");expect(json).not.toContain("synthetic-original-pdf");
   expect(json).not.toContain("synthetic private note");expect(json).not.toContain("synthetic historical private note");expect(json).not.toContain("synthetic updated private note");
+ });
+ it("uses strict identical root-object review and confirmation inputs and a typed non-mutating receipt",()=>{
+  const payload=backup(),review=teacherImportPreview(payload,owner);
+  const approval={payload,expectedSha256:review.sha256,confirmed:true};
+  expect(backupImportPreviewSchema.parse({payload})).toEqual({payload});
+  expect(backupImportApplySchema.parse(approval)).toEqual(approval);
+  expect(backupImportPreviewSchema.safeParse({payload,confirmed:true}).success).toBe(false);
+  for(const invalid of [{payload},{...approval,confirmed:false},{...approval,expectedSha256:"bad"},{...approval,ownerId:other}]){
+   expect(backupImportApplySchema.safeParse(invalid).success).toBe(false);
+  }
+  const receipt=review;
+  expect(receipt).not.toHaveProperty("payload");
+  expect(backupImportReviewSchema.parse(receipt)).toEqual(receipt);
+  expect(backupImportReviewSchema.safeParse({...receipt,operatorRestoreRequired:false}).success).toBe(false);
+  expect(backupImportReviewSchema.safeParse({...receipt,counts:{students:-1}}).success).toBe(false);
  });
  it("never grants operator authority by uploading or approving arbitrary financial data",async()=>{
   const b=backup(),preview=teacherImportPreview(b,owner);

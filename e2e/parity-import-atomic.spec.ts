@@ -83,3 +83,55 @@ test("PARITY:PARITY-restore-capacity capacity changes cannot authorize an accoun
  const allowed=await call("ccp_students_create",{name:"New permitted learner",idempotencyKey:randomUUID()});
  expect(allowed.error).toBeUndefined();
 });
+
+test("PARITY: rendered backup review matches delegated MCP and clears stale approval without writing",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const origin=new URL(page.url()).origin,headers={origin};
+ const created=await call("ccp_students_create",{name:"Synthetic backup review learner",idempotencyKey:randomUUID()});
+ expect(created.error).toBeUndefined();
+ const before=await page.request.get("/api/settings/export");
+ expect(before.status()).toBe(200);
+ const payload=await before.json();
+ const input={payload};
+ const model=await call("ccp_settings_import_preview",input);
+ expect(model.error).toBeUndefined();
+ expect(model.data).toMatchObject({operatorRestoreRequired:true,counts:{students:1}});
+ const site=await page.request.put("/api/settings/import",{headers,data:input});
+ expect(site.status(),await site.text()).toBe(200);
+ expect(await site.json()).toEqual(model.data);
+ for(const invalid of [{...input,confirmed:true},{...input,ownerId:randomUUID()}]){
+  const denied=await page.request.put("/api/settings/import",{headers,data:invalid});
+  expect(denied.status()).toBe(400);
+  expect((await call("ccp_settings_import_preview",invalid)).error?.code).toBe("VALIDATION_ERROR");
+ }
+ const approval={payload,expectedSha256:model.data.sha256,confirmed:true};
+ const stale={...approval,expectedSha256:"0".repeat(64)};
+ for(const [data,code,status] of [[stale,"PREVIEW_CHANGED",409],[approval,"OPERATOR_RESTORE_REQUIRED",409],[{...approval,ownerId:randomUUID()},"VALIDATION_ERROR",400]] as const){
+  const denied=await page.request.post("/api/settings/import",{headers,data});
+  expect(denied.status(),await denied.text()).toBe(status);
+  expect((await denied.json()).code).toBe(code);
+  expect((await call("ccp_settings_import_apply",data)).error?.code).toBe(code);
+ }
+ await page.goto("/account#data-management");
+ const file=page.locator('input[type="file"][accept="application/json,.json"]');
+ await file.setInputFiles({name:"synthetic-backup.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(payload))});
+ const review=page.getByRole("region",{name:"Review backup file",exact:true});
+ await expect(review).toBeVisible();
+ await expect(review).toContainText("No records have been modified.");
+ await expect(review.locator("[data-backup-review-digest]")).toHaveText(model.data.sha256);
+ for(const [table,count] of Object.entries(model.data.counts)){
+  await expect(review.locator('[data-backup-count="'+table+'"]')).toHaveText(String(count));
+ }
+ await expect(review.getByRole("button",{name:"Dismiss review"})).toBeVisible();
+ await review.getByRole("button",{name:"Dismiss review"}).click();
+ await expect(review).toHaveCount(0);
+ await file.setInputFiles({name:"synthetic-backup.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(payload))});
+ await expect(review).toBeVisible();
+ await file.setInputFiles({name:"invalid-backup.json",mimeType:"application/json",buffer:Buffer.from("{}")});
+ await expect(review).toHaveCount(0);
+ const section=page.getByRole("heading",{name:"Export & Import all ChessCoachPal data"}).locator("..");
+ await expect(section.getByRole("alert")).toBeVisible();
+ const after=await page.request.get("/api/settings/export");
+ expect(after.status()).toBe(200);
+ expect((await after.json()).tables).toEqual(payload.tables);
+});

@@ -1,6 +1,6 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {createHash} from "node:crypto";
-import {buildStudioExport,parseExportPayload,type StudioDataExport} from "@/lib/data-transfer";
+import {buildStudioExport,parseExportPayload,type BackupImportReview} from "@/lib/data-transfer";
 type Db=SupabaseClient;
 export class TeacherTransferError extends Error{
  constructor(public status:number,public code:string,message:string){super(message);}
@@ -24,7 +24,7 @@ export async function teacherSafeExport(db:Db,teacherId:string){
  if(bytes>MAX_MCP_EXPORT_BYTES)throw fail(413,"EXPORT_TOO_LARGE","Download the exact backup securely from the signed-in website.");
  return {export:payload,restorable:false,portalCredentialsExcluded:true,contactDetailsExcluded:true,bytes};
 }
-export type TransferPreview={payload:StudioDataExport;sha256:string;counts:Record<string,number>;bytes:number;warnings:string[];operatorRestoreRequired:true};
+export type TransferPreview=BackupImportReview;
 export function teacherImportPreview(raw:unknown,teacherId:string,maxBytes=MAX_MCP_IMPORT_BYTES):TransferPreview{
  const payload=parseExportPayload(raw);
  if(!payload)throw fail(400,"VALIDATION_ERROR","Backup does not match the current native account contract.");
@@ -32,7 +32,7 @@ export function teacherImportPreview(raw:unknown,teacherId:string,maxBytes=MAX_M
  const serialized=JSON.stringify(payload),bytes=Buffer.byteLength(serialized,"utf8");
  if(bytes>maxBytes)throw fail(413,"IMPORT_TOO_LARGE","Backup is too large for this preview. Use the trusted operator restore process.");
  const counts=Object.fromEntries(Object.entries(payload.tables).map(([name,rows])=>[name,rows.length]));
- return {payload,sha256:createHash("sha256").update(serialized).digest("hex"),counts,bytes,operatorRestoreRequired:true,
+ return {sha256:createHash("sha256").update(serialized).digest("hex"),counts,bytes,operatorRestoreRequired:true,
  warnings:["Review only: envelope, table inventory and owner scope checked. Full column, constraint and source validation requires a verified source, the same owner, an empty target, and an independently authorized trusted operator.","This digest identifies the uploaded JSON preview; it does not attest to source provenance or authorize a restore. Portal links must be reissued."]};
 }
 export async function teacherImportApply(_db:Db,teacherId:string,raw:unknown,expectedSha256:string):Promise<never>{

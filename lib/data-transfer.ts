@@ -1,6 +1,18 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 
+/** Shared root-object contracts for website review and delegated MCP. */
+export const backupImportPreviewSchema=z.object({payload:z.unknown()}).strict();
+export const backupImportApplySchema=backupImportPreviewSchema.extend({
+ expectedSha256:z.string().regex(/^[a-f0-9]{64}$/),confirmed:z.literal(true),
+}).strict();
+export const backupImportReviewSchema=z.object({
+ sha256:z.string().regex(/^[a-f0-9]{64}$/),
+ counts:z.record(z.string(),z.number().int().nonnegative()),
+ bytes:z.number().int().nonnegative(),warnings:z.array(z.string()),operatorRestoreRequired:z.literal(true),
+}).strict();
+export type BackupImportReview=z.infer<typeof backupImportReviewSchema>;
+
 export const BACKUP_CONTRACT="chesscoachpal-clean-successor-2026-12-03" as const;
 export const BACKUP_TABLES=[
  "teacher_settings",

@@ -153,7 +153,9 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
  // A same-time override changes only this exact occurrence, not its rule.
  const ruleBefore=await db.from("lesson_slots").select("*").eq("id",tail.id).single();
  expect(ruleBefore.error).toBeNull();
- await page.goto("/schedule#recurring-slots");
+ // The tail was retired through MCP while this browser was open. Reload
+ // the same route explicitly; a hash-only navigation may retain stale props.
+ await page.reload();
  await page.locator('[data-recurring-slot-id="'+tail.id+'"]').getByRole("button",{name:"Override occurrence without moving",exact:true}).click();
  const overrideEditor=page.getByRole("heading",{name:"Override occurrence without moving",exact:true}).locator("..");
  await overrideEditor.getByLabel("Original occurrence date",{exact:true}).fill(thirdDate);
@@ -163,8 +165,10 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
  await overrideEditor.getByRole("button",{name:"Review and confirm",exact:true}).click();
  await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
  const overrideResponse=await overridePromise;
+ const overrideInput=overrideResponse.request().postDataJSON();
+ expect(overrideInput.expectedUpdatedAt).toBe(ruleBefore.data!.updated_at);
  expect(overrideResponse.status(),await overrideResponse.text()).toBe(200);
- const overrideInput=overrideResponse.request().postDataJSON(),overrideReceipt=await overrideResponse.json();
+ const overrideReceipt=await overrideResponse.json();
  expect(overrideInput).toMatchObject({seriesId:slot.id,on:thirdDate,action:"override",newStart:thirdDate+"T06:00:00.000Z",durationMinutes:85,location:change.location});
  expect(overrideReceipt).toMatchObject({exception:{action:"override",original_occurrence_on:thirdDate},
   session:{source_series_id:slot.id,slot_id:tail.id,duration_minutes:85,planned_location:change.location}});
