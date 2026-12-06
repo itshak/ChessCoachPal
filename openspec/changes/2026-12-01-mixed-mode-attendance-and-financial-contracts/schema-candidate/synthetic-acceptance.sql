@@ -1568,6 +1568,48 @@ BEGIN
  THEN RAISE EXCEPTION 'FAILED_FINANCIAL_ROSTER_CORRECTION_CHANGED_HISTORY'; END IF;
 END;
 $historical_roster$;
+-- Populate the portable recovery graph through normal native writers.
+DO $portable_training_history$
+DECLARE
+ t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002';
+ st uuid:='00000000-0000-4000-8000-000000000003';
+ r jsonb; plan uuid; material uuid; collection uuid; sid uuid; rev bigint;
+ goal uuid:=gen_random_uuid(); start_at timestamptz:=clock_timestamp()+interval '900 days';
+ mark jsonb; note jsonb; old_date date:=current_date-600;
+BEGIN
+ r:=public.ccp_material_catalog_create('game','Synthetic recoverable game','Original chess study',NULL,
+ jsonb_build_object('pgn','1. d4 d5 2. c4 *','whitePlayer','Coach','blackPlayer','Learner','result','*'),gen_random_uuid());
+ material:=(r->>'id')::uuid;
+ SELECT coalesce((SELECT revision FROM public.material_library_state WHERE teacher_id=t),0) INTO rev;
+ r:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,NULL,'Synthetic recoverable studies','Reviewed collection',NULL);
+ collection:=(r->'collectionIds'->>0)::uuid;
+ rev:=(r->>'libraryRevision')::bigint;
+ PERFORM public.ccp_material_library_membership_add(gen_random_uuid(),rev,material,collection);
+ PERFORM public.ccp_assign_material(ARRAY[st],material,'Review the original game',NULL,gen_random_uuid());
+ r:=public.ccp_student_training_plan_commit(NULL,NULL,st,'Synthetic chess goals','Original plan','active',
+ jsonb_build_array(jsonb_build_object('id',goal,'title','Explain pawn tension','status','planned','targetDate',NULL,'coachEvidence',NULL)),gen_random_uuid());
+ plan:=(r->>'planId')::uuid;
+ PERFORM public.ccp_student_training_plan_commit(plan,1,st,'Synthetic chess goals','Reviewed plan','active',
+ jsonb_build_array(jsonb_build_object('id',goal,'title','Explain pawn tension','status','achieved','targetDate',NULL,'coachEvidence','Reviewed explanation of central tension')),gen_random_uuid());
+ PERFORM public.ccp_historical_attendance_commit(jsonb_build_array(
+ jsonb_build_object('sourceRow',2,'studentId',st,'workplaceId',w,'mode','dated','attendedOn',old_date,'periodStart',NULL,'periodEnd',NULL,'attendanceStatus','present','lessonCount',1,'sourceLabel','Synthetic dated record','sourceTimezone','UTC'),
+ jsonb_build_object('sourceRow',3,'studentId',st,'workplaceId',w,'mode','aggregate','attendedOn',NULL,'periodStart',old_date+1,'periodEnd',old_date+30,'attendanceStatus','present','lessonCount',12,'sourceLabel','Synthetic aggregate record','sourceTimezone','UTC')),
+ old_date-1,old_date+60,'UTC',repeat('a',64),repeat('b',64),gen_random_uuid());
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,start_at,'Synthetic recoverable private note',NULL,'specified',45,gen_random_uuid(),true);
+ sid:=(r->'session'->>'id')::uuid;
+ mark:=public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,'{}'::jsonb,
+ jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',NULL,'status','student_cancelled','note','Original attendance evidence','noticeAt',start_at-interval '2 hours','cancelReason','Original synthetic cancellation')),gen_random_uuid(),true);
+ PERFORM public.ccp_coaching_commit_lesson_observations(sid,(mark->'session'->>'updated_at')::timestamptz,'{}'::jsonb,
+ jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',mark->'attendance'->0->>'updated_at','status','late','note','Corrected attendance evidence','noticeAt',NULL,'cancelReason','')),gen_random_uuid(),true);
+ note:=public.ccp_canonical_session_note_save(sid,st,'Original synthetic public note','Original synthetic private note',false,false,NULL,gen_random_uuid());
+ PERFORM public.ccp_canonical_session_note_save(sid,st,'Corrected synthetic public note','Corrected synthetic private note',false,false,(note->>'revision')::timestamptz,gen_random_uuid());
+ IF (SELECT count(*) FROM public.student_training_plan_revisions WHERE teacher_id=t AND plan_id=plan)<>2
+ OR NOT EXISTS(SELECT 1 FROM public.material_library_memberships WHERE teacher_id=t AND material_id=material AND collection_id=collection)
+ OR (SELECT count(*) FROM jsonb_array_elements(public.ccp_successor_teacher_backup_export(t)->'tables'->'ccp_session_note_audit') a WHERE a->>'session_id'=sid::text)<>2
+ OR (SELECT count(*) FROM jsonb_array_elements(public.ccp_successor_teacher_backup_export(t)->'tables'->'ccp_session_attendance_audit') a WHERE a->>'session_id'=sid::text)<>2
+ THEN RAISE EXCEPTION 'PORTABLE_HISTORY_FIXTURE_INCOMPLETE'; END IF;
+END;
+$portable_training_history$;
 DO $export$
 DECLARE t uuid:='00000000-0000-4000-8000-000000000001'; b jsonb;
 BEGIN

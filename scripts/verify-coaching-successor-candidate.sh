@@ -152,7 +152,9 @@ if [[ "$mode" == targeted ]]; then
     e2e/schema-freeze-slot-cancellation.spec.ts e2e/schema-freeze-terminal-slot-split.spec.ts \
     e2e/canonical-local-dates-holiday-parity.spec.ts e2e/schema-freeze-slot-edit-scoped.spec.ts \
     e2e/schema-freeze-slot-edit-weekday.spec.ts e2e/canonical-slot-financial-history-parity.spec.ts \
-    e2e/canonical-finance-ledger.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+    e2e/canonical-finance-ledger.spec.ts e2e/canonical-backup-history.spec.ts \
+    e2e/parity-portable-chess-backup.spec.ts e2e/parity-historical-import.spec.ts \
+    e2e/parity-long-running-receipts.spec.ts 2>&1 | tee "$out/browser-behavior.log"
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true
   app_pid=""

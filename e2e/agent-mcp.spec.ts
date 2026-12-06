@@ -1498,35 +1498,32 @@ test("delegated OAuth PKCE -> real MCP calls -> idempotent attendance/topic -> i
   expect(webBackup.status(),await webBackup.text()).toBe(200);
   const websiteBackup=await webBackup.json();
   const transferExport=(await call("ccp_settings_export",{confirmed:true})).structuredContent;
-  expect(transferExport.error).toBeUndefined();
-  expect(transferExport.data.portalCredentialsExcluded).toBe(true);
-  const safeBackup=transferExport.data.export;
-  expect(safeBackup.version).toBe(websiteBackup.version);
-  expect(safeBackup.tables.students.length).toBe(websiteBackup.tables.students.length);
-  expect(JSON.stringify(safeBackup.tables.portal_access_grants??[])).not.toContain("token_digest");
-  const importedId=randomUUID();
-  const importPayload={
-    exportedAt:"2026-11-08T00:00:00.000Z",teacherId:session!.user.id,
-    tables:{students:[{id:importedId,name:"Imported synthetic chess student "+suffix}]},
-  };
-  const importPreview=(await call("ccp_settings_import_preview",{
-    payload:importPayload,
-  })).structuredContent;
-  expect(importPreview.error).toBeUndefined();
-  expect(importPreview.data.counts.students).toBe(1);
-  const badDigest=(await call("ccp_settings_import_apply",{
-    payload:importPayload,expectedSha256:"0".repeat(64),confirmed:true,
-  })).structuredContent;
-  expect(badDigest.error.code).toBe("PREVIEW_CHANGED");
-  const imported=(await call("ccp_settings_import_apply",{
-    payload:importPayload,expectedSha256:importPreview.data.sha256,confirmed:true,
-  })).structuredContent;
-  expect(imported.error).toBeUndefined();
-  expect(imported.data.counts.students).toBe(1);
-  const importedFromSite=await page.request.get("/api/students/"+importedId);
-  expect(importedFromSite.status(),await importedFromSite.text()).toBe(200);
-  expect((await importedFromSite.json()).name).toBe("Imported synthetic chess student "+suffix);
-
+  if(transferExport.error){
+    expect(transferExport.error.code).toBe("EXPORT_TOO_LARGE");
+  }else{
+    expect(transferExport.data.portalCredentialsExcluded).toBe(true);
+    expect(transferExport.data.restorable).toBe(false);
+    const safeBackup=transferExport.data.export;
+    expect(safeBackup.contract).toBe(websiteBackup.contract);
+    expect(safeBackup.tables.students.length).toBe(websiteBackup.tables.students.length);
+    expect(JSON.stringify(safeBackup.tables.portal_access_grants??[])).not.toContain("token_digest");
+  }
+  const importPayload=websiteBackup;
+  const importPreview=(await call("ccp_settings_import_preview",{payload:importPayload})).structuredContent;
+  if(importPreview.error){
+    expect(importPreview.error.code).toBe("IMPORT_TOO_LARGE");
+  }else{
+    expect(importPreview.data.operatorRestoreRequired).toBe(true);
+    expect(importPreview.data.counts.students).toBe(websiteBackup.tables.students.length);
+    const badDigest=(await call("ccp_settings_import_apply",{
+      payload:importPayload,expectedSha256:"0".repeat(64),confirmed:true,
+    })).structuredContent;
+    expect(badDigest.error.code).toBe("PREVIEW_CHANGED");
+    const imported=(await call("ccp_settings_import_apply",{
+      payload:importPayload,expectedSha256:importPreview.data.sha256,confirmed:true,
+    })).structuredContent;
+    expect(imported.error.code).toBe("OPERATOR_RESTORE_REQUIRED");
+  }
   // The same spreadsheet mapping/preview and scoped import are available via
   // website multipart upload and delegated MCP JSON/base64 workflow.
   for(const name of ["ccp_import_spreadsheet_parse",

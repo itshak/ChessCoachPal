@@ -1127,3 +1127,35 @@ Candidate SQL SHA-256:
 No protected baseline, activation, parity gate, production deployment
 or data migration changed. Combined delivery remains pending full
 regression, exact-head hosted acceptance and independent restore.
+
+### Portable training and historical recovery
+
+The native exact owner backup is a secure website download; model
+analysis exports (JSON and paged CSV) now additionally omit structured
+private lesson notes and their nested audit snapshots. The full owner
+backup retains those fields. The portable chess and staged historical
+attendance browser scenarios use complete native snapshots, actual
+catalog/library/plan records, exact shared previews, and explicit
+operator-only restore refusal; they no longer expect sparse live
+overwrites. The legacy MCP integration backup assertions use the same
+contract and bounded responses.
+
+Expand positive SQL recovery evidence with a real typed game, pinned
+assignment, library placement, two training plan revisions, dated and
+aggregate historical evidence, and corrected cancellation and private
+note audit history. The independent fresh-target restore runner now
+requires those nonempty source categories before comparing all domain
+rows. Full candidate installation and transactional synthetic restore
+passed in disposable PostgreSQL 17, using mmap dynamic shared memory
+after a local shared-memory startup error. No authorization changes
+were needed to inspect audit tables: the fixture reads the existing
+authenticated backup projection instead of granting direct access.
+
+Typecheck, lint, four inventory tests, thirteen gateway tests, cutover
+source audit and direct Node redaction/preview checks passed. New
+browser scenarios and independent fresh-target Supabase/Storage restore
+still require exact-head hosted execution. The schema digest remains
+22cd03e9cf991909555a4076feb0f2dff522fb696b9817e21b511ce94d110c52.
+Strict parity is not promoted, and no production or protected baseline
+change is authorized. Retain the accumulated implementation locally
+until the remaining batch is ready.

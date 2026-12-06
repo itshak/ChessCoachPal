@@ -39,7 +39,7 @@ python3 - "$target/backup.json" <<'PYSQL'
 import json,sys
 d=json.load(open(sys.argv[1]))
 assert d["contract"]=="chesscoachpal-clean-successor-2026-12-03"
-for t in ("teaching_sessions","session_attendance","compensation_agreement_versions","financial_obligations","received_payments","credit_entitlement_lots","invoice_checkout_attempts","financial_reversals","event_students","skill_assessments"):
+for t in ("teaching_sessions","session_attendance","compensation_agreement_versions","financial_obligations","received_payments","credit_entitlement_lots","invoice_checkout_attempts","financial_reversals","event_students","skill_assessments","chess_games","material_library_memberships","material_content_revisions","training_assignments","student_training_plans","student_training_plan_revisions","ccp_historical_attendance_evidence","session_notes","ccp_session_note_audit","ccp_session_attendance_audit"):
  assert len(d["tables"][t])>0,t
 print("Independent restore source: "+str(sum(map(len,d["tables"].values())))+" rows across "+str(len(d["tables"]))+" tables")
 PYSQL

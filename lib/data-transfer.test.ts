@@ -6,6 +6,8 @@ import {teacherImportApply,teacherImportPreview,teacherSafeExport} from "@/lib/s
 const owner="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002";
 function backup():StudioDataExport{
  const tables:StudioDataExport["tables"]=Object.fromEntries(BACKUP_TABLES.map(t=>[t,[]]));
+ tables.session_notes=[{teacher_id:owner,private_body:"synthetic private note"}];
+ tables.ccp_session_note_audit=[{teacher_id:owner,before_value:{privateBody:"synthetic historical private note"},after_value:{privateBody:"synthetic updated private note"}}];
  tables.contacts=[{teacher_id:owner,id:other,email:"synthetic@example.invalid",phone:"synthetic"}];
  tables.invoice_checkout_attempts=[{teacher_id:owner,id:other,checkout_url:"https://checkout.stripe.com/c/pay/cs_test_synthetic"}];
  tables.invoice_delivery_claims=[{teacher_id:owner,id:other,recipient_snapshot:{email:"synthetic@example.invalid"},pdf_base64:"synthetic-original-pdf"}];
@@ -70,6 +72,7 @@ describe("exact native account backup",()=>{
   expect(result.restorable).toBe(false);
   const json=JSON.stringify(result);
   expect(json).not.toContain("synthetic@example.invalid");expect(json).not.toContain("cs_test_synthetic");expect(json).not.toContain("synthetic-original-pdf");
+  expect(json).not.toContain("synthetic private note");expect(json).not.toContain("synthetic historical private note");expect(json).not.toContain("synthetic updated private note");
  });
  it("never grants operator authority by uploading or approving arbitrary financial data",async()=>{
   const b=backup(),preview=teacherImportPreview(b,owner);
