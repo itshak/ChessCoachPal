@@ -14,6 +14,7 @@ export class ProfessionalRecurrenceError extends Error{
 }
 // Do not expose SQL details or treat an unknown result as proof of rollback.
 const denied={
+ RECURRENCE_SCOPE_INVALID_FIELDS:[400,"Review valid series edit fields and confirm the exact change"],
  CANONICAL_SLOT_NOT_FOUND:[404,"Not an owned recurring slot"],
  RECURRENCE_SCOPE_NOT_FOUND:[404,"Not an owned recurring slot"],
  RECURRENCE_SCOPE_WORKPLACE_REQUIRED:[409,"The series workplace is unavailable"],

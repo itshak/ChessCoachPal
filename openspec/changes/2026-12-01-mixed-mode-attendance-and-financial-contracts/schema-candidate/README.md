@@ -1032,3 +1032,28 @@ claim for the new local batch; no schema, release gate, manifest,
 lock, or production changes. Keep the accumulated batch local
 until the remaining parity work is ready for the requested combined
 push and verification.
+
+### Terminal series and civil-time regression checkpoint
+
+The latest completed source job for 848d772 reports 659 passing
+unit tests (one skipped); the only failed source step is the
+intentional strict parity gate with 18 incomplete surfaces.
+The full browser evidence remains 415/491 on that pushed head.
+
+Port both terminal-split scenarios and the canonical local-date
+holiday scenario to real native series/lesson operations. Reviewed
+future edits preserve every materialized lesson, including scheduled
+ones; they do not delete/recreate drafts or automatically materialize
+new dates. Verify read-only preview, changed lesson-note digest,
+collision rollback, concurrent replay, exact retained series root,
+unchanged cancellation audit, and explicit materialization after
+the reviewed edit. Verify gap/fold rejection and the changing UTC
+instant of a fixed New York wall time across spring DST, plus an
+explicit holiday cancellation and rematerialization preserving IDs.
+All three original scenario names remain, and these tests are
+included in focused hosted acceptance. The professional recurrence
+adapter maps native invalid-field errors to a reviewable 400.
+Local typecheck, lint, locale checks, twelve gateway tests, cutover
+audit and direct adapter error checks passed. Hosted execution is
+required for the new cases. No schema or protected gate change.
+Keep the accumulated commits local for the requested combined push.
