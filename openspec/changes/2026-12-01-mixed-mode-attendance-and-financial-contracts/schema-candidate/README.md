@@ -1310,3 +1310,23 @@ isolated coach and a relative future date; its shared service output is
 compared exactly against the delegated report tool. Typecheck and lint
 pass; new browser assertions are not yet executed. Source regression on
 458cb5d failed specifically at the unchanged strict parity gate.
+
+
+### December 6 parity evidence and regression follow-up
+
+The named structural evidence checker now recognizes the canonical imported
+isolated-teacher Playwright fixture and confines evidence to the matching
+test. It retains the MCP invocation, website request and assertion checks;
+six focused checker tests pass. All three previously missing references are
+recognized, and the ordinary inventory audit passes. The strict parity gate
+still correctly rejects 18 incomplete teacher surfaces, including its two
+strict acceptance assertions in the guard-test suite.
+
+The new recurring-series editor defaults to the selected venue's local
+civil date and matching weekday; editing an existing series retains the
+next-occurrence default. The finance immutability E2E now captures its
+baseline after all learner fixture creation; its full ledger, frozen roster,
+lesson and invoice-item equality assertions remain intact. The existing
+venue and finance E2E cases must run on the exact new head before acceptance.
+The final pre-v1 source cutover audit passes; no protected baseline, lock,
+activation or production changes were made by this follow-up.

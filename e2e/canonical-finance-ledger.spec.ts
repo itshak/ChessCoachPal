@@ -36,6 +36,9 @@ test("FINANCE: group session bills distinct frozen students once and locks paid 
   invoices.push(invoice.invoiceId);
   expect((await call("ccp_billing_generation_commit",{...draft,...reviewedKey()})).error?.code).toBe("CONFLICT");
  }
+ // Creating the additional learner changes the ledger lookup catalogue, so
+ // take the immutable baseline only after all test fixture setup is complete.
+ const additional=await f.learner(workplaceId);
  const ledger=await f.ledger();expect(ledger.obligations).toHaveLength(2);expect(ledger.receivedPayments).toEqual([]);
  const lines=await x.rows("invoice_items");
  expect(lines).toHaveLength(2);expect(new Set(lines.map(r=>r.obligation_id))).toEqual(new Set(obligations));
@@ -44,7 +47,6 @@ test("FINANCE: group session bills distinct frozen students once and locks paid 
  const changed=await x.admin.from("teaching_sessions").update({duration_minutes:90}).eq("teacher_id",x.teacherId).eq("id",sessionId);
  expect(changed.error?.code).toBe("42501");
  const details=await f.run("ccp_sessions_details",{sessionId});expect(details.duration_minutes).toBe(60);
- const additional=await f.learner(workplaceId);
  const corrected={sessionId,studentIds:[...students,additional],expectedUpdatedAt:details.updated_at,reason:"Reviewed attempted post-finance roster change",...reviewedKey()};
  expect((await call("ccp_coaching_correct_roster",corrected)).error?.code).toBe("23514");
  expect(await x.rows("teaching_sessions")).toEqual(frozen);expect(await x.rows("session_participants")).toEqual(roster);

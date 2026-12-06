@@ -57,11 +57,13 @@ export function CanonicalSlotManager({slots,students,groups=[],workplaces,today,
  function open(action:Action,slot?:Slot){
   const wp=workplaces.find(w=>w.id===(slot?.workplace_id??selectedWorkplaceId))??(slot?undefined:workplaces[0]);
   const base=wp?.localToday??personalToday??today;
-  const d=slot?firstDate(slot,addDays(base,1)):addDays(base,1);
+  // A new series begins on the selected venue's civil date; only changes
+  // to existing series default to the next occurrence after today.
+  const d=slot?firstDate(slot,addDays(base,1)):base;
   const loc=slot?.default_location;
   setDraft({workplaceId:wp?.id??"",studentId:slot?.student_id??"",groupId:slot?.group_id??"",
    weekday:slot?.day_of_week??new Date(d+"T12:00:00Z").getUTCDay(),time:slot?.start_time.slice(0,5)??"16:00",
-   from:slot?d:d,to:slot?.end_date??"",durationResolution:slot?.duration_resolution??"inherit",minutes:slot?.duration_minutes??60,
+   from:d,to:slot?.end_date??"",durationResolution:slot?.duration_resolution??"inherit",minutes:slot?.duration_minutes??60,
    locationKind:loc?.kind??"inherit",label:loc?.label??"",address:loc?.address??"",platform:loc?.remote_platform??"",url:loc?.meeting_url??"",
    original:d,reason:"",newDate:d,newTime:slot?.start_time.slice(0,5)??"16:00",exceptionId:""});
   setActive({action,slot});retry.current=null;
