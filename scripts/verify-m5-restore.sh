@@ -161,10 +161,9 @@ INSERT INTO public.learning_materials(id,teacher_id,kind,title,source_url,reques
 VALUES('f9100000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000001',
  'external_link','Synthetic restore material','https://example.invalid/library-restore',gen_random_uuid(),repeat('b',64));
 INSERT INTO public.material_content_revisions(teacher_id,material_id,revision,kind,representation,payload,payload_hash,source_provenance,request_id)
-VALUES('00000000-0000-0000-0000-000000000001','f9100000-0000-4000-8000-000000000001',1,'external_link','external_reference',
- '{"format":1,"kind":"external_link","details":{"sourceUrl":"https://example.invalid/library-restore"}}'::jsonb,
- public.ccp_coaching_command_hash('{"format":1,"kind":"external_link","details":{"sourceUrl":"https://example.invalid/library-restore"}}'::jsonb),
- 'external_unknown',gen_random_uuid());
+SELECT '00000000-0000-0000-0000-000000000001'::uuid,'f9100000-0000-4000-8000-000000000001'::uuid,1,'external_link','external_reference',
+ p,public.ccp_coaching_command_hash(p),'external_unknown',gen_random_uuid()
+FROM (SELECT public.ccp_coaching_material_payload('00000000-0000-0000-0000-000000000001'::uuid,'f9100000-0000-4000-8000-000000000001'::uuid) AS p) x;
 UPDATE public.learning_materials SET current_content_revision=1 WHERE id='f9100000-0000-4000-8000-000000000001';
 SET LOCAL ROLE authenticated;
 SET LOCAL "request.jwt.claim.sub"='00000000-0000-0000-0000-000000000001';

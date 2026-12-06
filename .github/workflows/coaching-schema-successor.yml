@@ -23,6 +23,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   fresh-schema:
+    # Pre-activation inactive-candidate assembly job; once ADR-0040 activates
+    # the canonical baseline, e2e, m5-restore, and independent-runtime verify
+    # the activated schema directly. Retain manual dispatch and construction
+    # branch execution only.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'construction/2026-12-03-coaching-schema-successor' || github.ref_name == 'construction/2026-12-03-coaching-schema-successor'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
