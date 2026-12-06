@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import {fixtureMaterial} from "./helpers/native-material";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
 
 const client = (service = false) => createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -19,8 +21,12 @@ async function withTeachers(run: (fx: {
   service: DB; anon: DB; owner: DB; foreign: DB; teacherId: string; otherId: string;
   eraseOwner: () => Promise<void>;
 }) => Promise<void>) {
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
   const service = client(true);
   const ids: string[] = [];
+  const credentials=new Map<string,{email:string;password:string}>();
+  const erase=async(id:string)=>{const c=credentials.get(id)!;await eraseNativeSeriesFixture(service,url,id,c.email,c.password);};
   try {
     const signed = [];
     for (let i = 0; i < 2; ++i) {
@@ -30,6 +36,7 @@ async function withTeachers(run: (fx: {
       expect(identity.error).toBeNull();
       const id = identity.data.user!.id;
       ids.push(id);
+      credentials.set(id,{email,password});
       await insert(service, "teachers", { id, email, display_name: "Synthetic teacher" });
       const viewer = client();
       expect((await viewer.auth.signInWithPassword({ email, password })).error).toBeNull();
@@ -37,12 +44,12 @@ async function withTeachers(run: (fx: {
     }
     await run({ service, anon: client(), owner: signed[0], foreign: signed[1],
       teacherId: ids[0], otherId: ids[1], eraseOwner: async () => {
-        expect((await service.auth.admin.deleteUser(ids[0])).error).toBeNull();
+        await erase(ids[0]);
         ids.shift();
       } });
   } finally {
     for (const id of ids) {
-      expect((await service.auth.admin.deleteUser(id)).error).toBeNull();
+      await erase(id);
     }
   }
 }
@@ -80,10 +87,7 @@ test("historical learner evidence is tenant scoped; signed manual ratings cannot
       source: "teacher", observation: "Private observation",
       verified_by: teacherId, verified_at: observedAt, observed_at: observedAt };
     const observationId = await insert(owner, "chess_observations", observation);
-    const materialId = await insert(service, "learning_materials", {
-      teacher_id: teacherId, kind: "external_link", title: "Synthetic evidence source",
-      source_url: "https://lichess.org/study/abcdef", request_id: randomUUID(), request_hash: randomUUID(),
-    });
+    const materialId = await fixtureMaterial(owner,"Synthetic evidence source");
     const material = { teacher_id: teacherId, student_id: studentId, material_id: materialId,
       occurred_on: "2025-01-20", stage: "taught", note: "Private material note" };
     const evidenceId = await insert(owner, "material_teaching_evidence", {
@@ -192,10 +196,7 @@ test("a posted obligation protects an otherwise pristine future lesson even in a
 test("a signed owner can void but cannot hard-delete material history; privileged identity erasure still cascades", async () => {
   await withTeachers(async ({ service, owner, teacherId, eraseOwner }) => {
     const studentId = await insert(service, "students", { teacher_id: teacherId, name: "Verified learner" });
-    const materialId = await insert(service, "learning_materials", {
-      teacher_id: teacherId, kind: "external_link", title: "Verified synthetic evidence source",
-      source_url: "https://lichess.org/study/abcdef", request_id: randomUUID(), request_hash: randomUUID(),
-    });
+    const materialId = await fixtureMaterial(owner,"Verified synthetic evidence source");
     const base = {
       teacher_id: teacherId, student_id: studentId, material_id: materialId,
       occurred_on: "2025-01-20", stage: "taught", note: "Synthetic historical material",
