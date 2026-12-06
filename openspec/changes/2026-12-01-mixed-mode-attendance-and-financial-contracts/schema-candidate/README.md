@@ -1280,3 +1280,19 @@ ESLint, locale validation, 13 gateway tests and source cutover audit
 pass. These follow-ups require fresh hosted verification; no test
 failure has been counted as a pass. The strict parity inventory and
 independent restore requirements remain unchanged.
+
+### New-coach archived recovery calendar
+
+The archived-student recovery transaction uses the existing product
+default America/Chicago when the teacher has no settings row, consistent
+with the application policy and database column default. Explicit saved
+timezones remain authoritative and invalid values are rejected. No
+implicit settings write is introduced. A separate synthetic new coach
+with no settings row now exercises historical enrollment, archive,
+explicit scheduled reactivation, and exact replay. Acceptance verifies
+one lesson, one new membership period, preserved historical enrollment,
+and no created settings row. Full disposable PG17 synthetic acceptance,
+four static inventory tests and the source cutover audit pass. Candidate
+digest b4beb6bda830123e937f74aec400e4b425ad3703e7cfa9b39951eb5389af53b2.
+No relation, function signature, privilege or activation change. Hosted
+acceptance on this follow-up remains outstanding.

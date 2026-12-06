@@ -53,6 +53,59 @@ INSERT INTO public.skill_assessments(id,dimension_id,student_id,rating,assessed_
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 SELECT set_config('request.jwt.claim.role','authenticated',true);
+-- A new coach's effective calendar is the normal product default until
+-- settings are saved. Exercise archive, scheduled return and exact replay.
+RESET ROLE;
+INSERT INTO auth.users(id,email,aud,role,raw_app_meta_data,raw_user_meta_data)
+ VALUES ('00000000-0000-4000-8000-000000009900','new-coach-ci@example.test','authenticated','authenticated','{}','{}');
+INSERT INTO public.teachers(id,email,display_name)
+ VALUES ('00000000-0000-4000-8000-000000009900','new-coach-ci@example.test','Synthetic new coach');
+INSERT INTO public.workplaces(id,teacher_id,name,timezone,currency)
+ VALUES ('00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009900','Synthetic recovery venue','UTC','USD');
+INSERT INTO public.students(id,teacher_id,name)
+ VALUES ('00000000-0000-4000-8000-000000009902','00000000-0000-4000-8000-000000009900','Synthetic returning learner');
+INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
+ VALUES ('00000000-0000-4000-8000-000000009900','00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009902',current_date-30,'manual');
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000009900',true);
+DO $default_recovery_calendar$
+DECLARE
+ t uuid:=auth.uid();
+ w uuid:='00000000-0000-4000-8000-000000009901';
+ st uuid:='00000000-0000-4000-8000-000000009902';
+ review jsonb; archive jsonb; result jsonb; replay jsonb;
+ reactivations jsonb; request_id uuid:=gen_random_uuid();
+ starts timestamptz:=clock_timestamp()+interval '30 days';
+ reason text:='Reviewed synthetic return of archived learner';
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.teacher_settings WHERE teacher_id=t) THEN
+  RAISE EXCEPTION 'EXPECTED_NEW_COACH_WITHOUT_SETTINGS';
+ END IF;
+ review:=public.ccp_student_lifecycle_preview(st);
+ archive:=public.ccp_student_lifecycle_commit(st,'archive',(review->>'expectedUpdatedAt')::timestamptz,
+  ARRAY[]::uuid[],gen_random_uuid(),'Reviewed synthetic archival',true);
+ IF archive->>'archived' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'DEFAULT_CALENDAR_ARCHIVE_FAILED'; END IF;
+ review:=public.ccp_student_lifecycle_preview(st);
+ reactivations:=jsonb_build_array(jsonb_build_object('studentId',st,'expectedUpdatedAt',review->>'expectedUpdatedAt'));
+ result:=public.ccp_coaching_archived_student_recovery(w,ARRAY[st],reactivations,'schedule','Reviewed return',
+  starts,'specified',45,NULL,'[]'::jsonb,'{"lessonNote":"Synthetic returning learner"}'::jsonb,request_id,reason,true);
+ IF result->'session'->>'status' IS DISTINCT FROM 'scheduled'
+ OR result->'session'->>'student_id' IS DISTINCT FROM st::text
+ OR result->'reactivatedStudentIds' IS DISTINCT FROM to_jsonb(ARRAY[st])
+ OR NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=st AND archived_at IS NULL)
+ OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=w
+  AND ends_on IS NULL AND cancelled_at IS NULL)
+ THEN RAISE EXCEPTION 'DEFAULT_CALENDAR_RECOVERY_FAILED'; END IF;
+ replay:=public.ccp_coaching_archived_student_recovery(w,ARRAY[st],reactivations,'schedule','Reviewed return',
+  starts,'specified',45,NULL,'[]'::jsonb,'{"lessonNote":"Synthetic returning learner"}'::jsonb,request_id,reason,true);
+ IF replay IS DISTINCT FROM result||'{"replayed":true}'::jsonb
+ OR (SELECT count(*) FROM public.teaching_sessions WHERE teacher_id=t)<>1
+ OR (SELECT count(*) FROM public.workplace_enrollments WHERE teacher_id=t AND student_id=st AND workplace_id=w)<>2
+ OR EXISTS(SELECT 1 FROM public.teacher_settings WHERE teacher_id=t)
+ THEN RAISE EXCEPTION 'DEFAULT_CALENDAR_RECOVERY_REPLAY_FAILED'; END IF;
+END;
+$default_recovery_calendar$;
+SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
 DO $behavior$
 DECLARE
  t uuid:=auth.uid();

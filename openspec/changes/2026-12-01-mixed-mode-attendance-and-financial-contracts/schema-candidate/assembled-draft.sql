@@ -18712,7 +18712,11 @@ BEGIN
   RAISE EXCEPTION 'INVALID_WORKPLACE_TIMEZONE' USING ERRCODE='22023';
  END IF;
  SELECT timezone INTO teacher_zone FROM public.teacher_settings WHERE teacher_id=t FOR SHARE;
- IF teacher_zone IS NULL OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name=teacher_zone) THEN
+ -- Match the application and teacher_settings column default for new
+ -- coaches who have never persisted settings. An invalid saved timezone
+ -- remains an error; an absent settings row is not an invalid timezone.
+ teacher_zone:=coalesce(teacher_zone,'America/Chicago');
+ IF NOT EXISTS(SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name=teacher_zone) THEN
   RAISE EXCEPTION 'RECOVERY_CALENDAR_UNAVAILABLE' USING ERRCODE='23514';
  END IF;
  now_at:=clock_timestamp();
