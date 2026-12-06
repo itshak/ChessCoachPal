@@ -35,32 +35,31 @@ BEGIN
     RAISE EXCEPTION 'Unsafe/absent teacher workplace filter column grant';
   END IF;
   -- Neither the school nor a student's legal guardian is an inferred
-  -- financial counterparty. A compensation contract always names one.
+  -- financial counterparty. Every compensation agreement version declares an
+  -- explicit payer_mode and any explicit counterparty is guarded by a
+  -- tenant-composite FK to billing_accounts.
   IF (SELECT a.attnotnull FROM pg_attribute a
-      WHERE a.attrelid='public.compensation_agreements'::regclass
-        AND a.attname='billing_account_id' AND NOT a.attisdropped)
+      WHERE a.attrelid='public.compensation_agreement_versions'::regclass
+        AND a.attname='payer_mode' AND NOT a.attisdropped)
        IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Compensation agreement must have explicit Billing Account';
+    RAISE EXCEPTION 'Compensation agreement version must declare explicit payer_mode';
   END IF;
   IF (SELECT c.relrowsecurity FROM pg_class c
       WHERE c.oid='public.compensation_agreements'::regclass)
+       IS DISTINCT FROM true
+     OR (SELECT c.relrowsecurity FROM pg_class c
+      WHERE c.oid='public.compensation_agreement_versions'::regclass)
        IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Compensation agreements require tenant RLS';
+    RAISE EXCEPTION 'Compensation agreements and versions require tenant RLS';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid =
-    'public.compensation_agreements'::regclass
-    AND contype='f' AND conname='compensation_agreements_billing_account_id_teacher_id_fkey') THEN
-    -- An unnamed composite FK is acceptable only when PostgreSQL exposes
-    -- its columns as (billing_account_id, teacher_id) in the declaration.
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint c
-      WHERE c.conrelid='public.compensation_agreements'::regclass
-        AND c.contype='f' AND c.confrelid='public.billing_accounts'::regclass
-        AND array_length(c.conkey,1)=2) THEN
-      RAISE EXCEPTION 'Compensation counterparty must use tenant-composite FK';
-    END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint c
+    WHERE c.conrelid='public.compensation_agreement_versions'::regclass
+      AND c.contype='f' AND c.confrelid='public.billing_accounts'::regclass
+      AND array_length(c.conkey,1)=2) THEN
+    RAISE EXCEPTION 'Compensation counterparty must use tenant-composite FK';
   END IF;
-  -- Future financial tables are readable to their own teacher only; all
-  -- mutations remain service-only until audited explicit approval/posting.
+  -- Financial ledger tables are readable to their own teacher only; all
+  -- mutations remain owner-command SECURITY DEFINER only and immutable.
   FOREACH object_name IN ARRAY ARRAY[
     'financial_obligations','received_payments','payment_allocations'] LOOP
     IF NOT has_table_privilege('authenticated','public.'||object_name,'SELECT') OR
@@ -72,15 +71,12 @@ BEGIN
     END IF;
     IF NOT EXISTS(SELECT 1 FROM pg_trigger t WHERE t.tgrelid=
       to_regclass('public.'||object_name) AND NOT t.tgisinternal
-      AND t.tgname=CASE object_name
-        WHEN 'financial_obligations' THEN 'financial_obligation_immutable'
-        WHEN 'received_payments' THEN 'received_payment_immutable'
-        ELSE 'payment_allocation_immutable' END) THEN
+      AND t.tgname='coaching_immutable_guard') THEN
       RAISE EXCEPTION 'Ledger table lacks immutable-history trigger: %',object_name;
     END IF;
   END LOOP;
   IF NOT EXISTS(SELECT 1 FROM pg_trigger t WHERE t.tgrelid=
-    'public.payment_allocations'::regclass AND t.tgname='payment_allocation_guard') THEN
+    'public.payment_allocations'::regclass AND t.tgname='coaching_allocation_guard') THEN
     RAISE EXCEPTION 'Payment allocation must reject cross-account and over-limit transfers';
   END IF;
   IF to_regprocedure('public.ccp_scoped_portal_cancel(text,uuid,uuid,text)') IS NULL
@@ -489,302 +485,36 @@ END
 $rating_foreign_provenance$;
 ROLLBACK;
 
--- TCH-02 source lineage only: owned, immutable segments survive the ordinary
--- invoker restore in arbitrary payload order. This is not a split/editor test.
-BEGIN;
-INSERT INTO auth.users(id,email) VALUES(
- 'ce000000-0000-4000-8000-000000000003','synthetic-lineage-owner@example.invalid');
-SET LOCAL ROLE service_role;
-INSERT INTO public.teachers(id,email,display_name) VALUES(
- 'ce000000-0000-4000-8000-000000000003','synthetic-lineage-owner@example.invalid',
- 'Synthetic foreign slot teacher');
-INSERT INTO public.students(id,teacher_id,name,archived_at) VALUES(
- 'ce000000-0000-4000-8000-000000000001','ce000000-0000-4000-8000-000000000003',
- 'Synthetic foreign slot learner',now());
-INSERT INTO public.lesson_slots(id,teacher_id,student_id,day_of_week,start_time,start_date)
- VALUES('ce000000-0000-4000-8000-000000000002','ce000000-0000-4000-8000-000000000003',
- 'ce000000-0000-4000-8000-000000000001',1,'10:00','2090-01-01');
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
-DO $lesson_slot_lineage$
-DECLARE
- t uuid:='00000000-0000-0000-0000-000000000001';
- s uuid:='10000000-0000-0000-0000-000000000001';
- sibling_student uuid:='10000000-0000-0000-0000-000000000002';
- foreign_root uuid:='ce000000-0000-4000-8000-000000000002';
- root_id uuid:=gen_random_uuid();
- tail_id uuid:=gen_random_uuid();
- standalone uuid:=gen_random_uuid();
- root_row jsonb;
- tail_row jsonb;
- bundle jsonb;
- receipt jsonb;
- digest text:=encode(sha256(convert_to(gen_random_uuid()::text,'UTF8')),'hex');
- bad_digest text:=encode(sha256(convert_to(gen_random_uuid()::text,'UTF8')),'hex');
- hit text;
- workplace uuid;
- other_workplace uuid;
+-- Coaching schema successor (ADR-0040): full recurrence lineage, make-up
+-- provenance, financial ledger, invoice lifecycle, revenue-share, backup/restore
+-- and erasure acceptance runs in schema-candidate/synthetic-acceptance.sql.
+-- Here we additionally verify that successor owner commands are present with
+-- authenticated-only EXECUTE grants and retired compatibility RPCs are absent.
+DO $successor_surface$
+DECLARE fn text;
 BEGIN
- SELECT id INTO STRICT workplace FROM public.workplaces WHERE teacher_id=t AND kind='personal';
- INSERT INTO public.workplaces(teacher_id,name) VALUES(t,'Synthetic other lineage workplace') RETURNING id INTO other_workplace;
- root_row:=jsonb_build_object('id',root_id,'student_id',s,'workplace_id',workplace,'day_of_week',1,
-   'start_time','10:00','start_date','2090-01-01','end_date','2090-01-31');
- tail_row:=jsonb_build_object('id',tail_id,'student_id',s,'workplace_id',workplace,'series_workplace_scope','discarded','day_of_week',1,
-   'start_time','11:00','start_date','2090-02-01','series_id',root_id);
- bundle:=jsonb_build_object('lesson_slots',jsonb_build_array(tail_row,root_row));
- receipt:=public.ccp_teacher_backup_restore(bundle,NULL,digest);
- IF receipt->'counts'->>'lesson_slots' IS DISTINCT FROM '2' THEN
-  RAISE EXCEPTION 'Lineage backup restore did not persist both segments';
+ FOREACH fn IN ARRAY ARRAY[
+  'public.ccp_coaching_create_series(uuid,uuid,uuid,integer,time,date,date,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean)',
+  'public.ccp_coaching_split_series(uuid,date,timestamptz,time,public.coaching_location,public.coaching_default_resolution,integer,boolean,uuid,boolean)',
+  'public.ccp_coaching_create_session(uuid,uuid,uuid,uuid[],timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,boolean,text)',
+  'public.ccp_coaching_save_agreement_version(uuid,bigint,uuid,uuid,uuid,uuid,uuid,public.coaching_agreement_role,public.coaching_payer_mode,uuid,text,public.coaching_agreement_model,date,date,date,date,text,text,boolean,boolean,boolean,boolean,boolean,boolean,jsonb,uuid,uuid,boolean,jsonb)',
+  'public.ccp_coaching_record_receipt(uuid,text,bigint,timestamptz,public.coaching_payment_method,text,text,text,uuid,boolean)',
+  'public.ccp_coaching_allocate_receipt(uuid,uuid,bigint,uuid,boolean)'
+ ] LOOP
+  IF to_regprocedure(fn) IS NULL
+   OR has_function_privilege('anon',fn,'EXECUTE')
+   OR NOT has_function_privilege('authenticated',fn,'EXECUTE') THEN
+   RAISE EXCEPTION 'SUCCESSOR_COMMAND_SURFACE_INVALID: %', fn;
+  END IF;
+ END LOOP;
+ IF to_regprocedure('public.ccp_successor_teacher_backup_restore(uuid,jsonb,text)') IS NULL
+  OR has_function_privilege('anon','public.ccp_successor_teacher_backup_restore(uuid,jsonb,text)','EXECUTE')
+  OR has_function_privilege('authenticated','public.ccp_successor_teacher_backup_restore(uuid,jsonb,text)','EXECUTE')
+  OR NOT has_function_privilege('service_role','public.ccp_successor_teacher_backup_restore(uuid,jsonb,text)','EXECUTE') THEN
+  RAISE EXCEPTION 'SUCCESSOR_RESTORE_ACL_INVALID';
  END IF;
- SET CONSTRAINTS lesson_slots_series_owner_scope_fk,
-  lesson_slots_series_active_overlap,ccp_lesson_slot_series_root IMMEDIATE;
- SET CONSTRAINTS lesson_slots_series_owner_scope_fk,
-  lesson_slots_series_active_overlap,ccp_lesson_slot_series_root DEFERRED;
- IF public.ccp_teacher_backup_restore(bundle,NULL,digest) IS DISTINCT FROM receipt THEN
-  RAISE EXCEPTION 'Lineage backup receipt did not replay exactly';
- END IF;
- IF (SELECT count(*) FROM public.lesson_slots
-     WHERE teacher_id=t AND series_id=root_id AND id IN(root_id,tail_id)
-       AND series_workplace_scope=workplace::text)<>2 THEN
-  RAISE EXCEPTION 'Lineage backup restore lost root grouping or created duplicates';
- END IF;
-
- -- An independent identical schedule remains its own series.
- INSERT INTO public.lesson_slots(id,teacher_id,student_id,day_of_week,start_time,start_date)
-  VALUES(standalone,t,s,1,'11:00','2090-02-01');
- IF NOT EXISTS(SELECT 1 FROM public.lesson_slots
-   WHERE id=standalone AND series_id=standalone) THEN RAISE EXCEPTION 'New independent slot missing root';END IF;
-
- BEGIN
-  UPDATE public.lesson_slots SET series_id=standalone WHERE id=tail_id;
-  RAISE EXCEPTION 'Existing segment reparented';
- EXCEPTION WHEN check_violation THEN
-  IF SQLERRM<>'RECURRENCE_SERIES_IDENTITY_IMMUTABLE' THEN RAISE;END IF;
- END;
- BEGIN
-  INSERT INTO public.lesson_slots(teacher_id,student_id,workplace_id,day_of_week,start_time,start_date,series_id)
-   VALUES(t,s,workplace,1,'10:00','2090-03-01',foreign_root);
-  SET CONSTRAINTS lesson_slots_series_owner_scope_fk IMMEDIATE;
-  RAISE EXCEPTION 'Foreign series attached through authenticated insert';
- EXCEPTION WHEN foreign_key_violation THEN
-  GET STACKED DIAGNOSTICS hit=CONSTRAINT_NAME;
-  IF hit<>'lesson_slots_series_owner_scope_fk' THEN RAISE;END IF;
- END;
- BEGIN
-  INSERT INTO public.lesson_slots(teacher_id,student_id,workplace_id,day_of_week,start_time,start_date,series_id)
-   VALUES(t,sibling_student,workplace,1,'10:00','2090-03-01',root_id);
-  SET CONSTRAINTS lesson_slots_series_owner_scope_fk IMMEDIATE;
-  RAISE EXCEPTION 'Different student attached through authenticated insert';
- EXCEPTION WHEN foreign_key_violation THEN
-  GET STACKED DIAGNOSTICS hit=CONSTRAINT_NAME;
-  IF hit<>'lesson_slots_series_owner_scope_fk' THEN RAISE;END IF;
- END;
- BEGIN
-  INSERT INTO public.lesson_slots(teacher_id,student_id,workplace_id,day_of_week,start_time,start_date,series_id)
-   VALUES(t,s,workplace,1,'10:00','2090-03-01',tail_id);
-  SET CONSTRAINTS ccp_lesson_slot_series_root IMMEDIATE;
-  RAISE EXCEPTION 'Non-root segment accepted as a new root';
- EXCEPTION WHEN check_violation THEN
-  IF SQLERRM<>'RECURRENCE_SERIES_ROOT_INVALID' THEN RAISE;END IF;
- END;
- BEGIN
-  INSERT INTO public.lesson_slots(teacher_id,student_id,workplace_id,day_of_week,start_time,start_date,series_id)
-   VALUES(t,s,workplace,1,'12:00','2090-02-02',root_id);
-  SET CONSTRAINTS lesson_slots_series_active_overlap IMMEDIATE;
-  RAISE EXCEPTION 'Overlapping active tail accepted';
- EXCEPTION WHEN exclusion_violation THEN
-  GET STACKED DIAGNOSTICS hit=CONSTRAINT_NAME;
-  IF hit<>'lesson_slots_series_active_overlap' THEN RAISE;END IF;
- END;
- BEGIN
-  INSERT INTO public.lesson_slots(teacher_id,student_id,workplace_id,day_of_week,start_time,start_date,series_id)
-   VALUES(t,s,other_workplace,1,'10:00','2090-03-01',root_id);
-  SET CONSTRAINTS lesson_slots_series_owner_scope_fk IMMEDIATE;
-  RAISE EXCEPTION 'Different explicit workplace attached through authenticated insert';
- EXCEPTION WHEN foreign_key_violation THEN
-  GET STACKED DIAGNOSTICS hit=CONSTRAINT_NAME;
-  IF hit<>'lesson_slots_series_owner_scope_fk' THEN RAISE;END IF;
- END;
- BEGIN
-  INSERT INTO public.lesson_slots(teacher_id,student_id,day_of_week,start_time,start_date,series_id)
-   VALUES(t,s,1,'10:00','2090-03-01',root_id);
-  SET CONSTRAINTS lesson_slots_series_owner_scope_fk IMMEDIATE;
-  RAISE EXCEPTION 'Nullable workplace attached to an explicit root';
- EXCEPTION WHEN foreign_key_violation THEN
-  GET STACKED DIAGNOSTICS hit=CONSTRAINT_NAME;
-  IF hit<>'lesson_slots_series_owner_scope_fk' THEN RAISE;END IF;
- END;
- BEGIN
-  PERFORM public.ccp_teacher_backup_restore(jsonb_build_object('lesson_slots',
-    jsonb_build_array(tail_row||jsonb_build_object('workplace_id',other_workplace))),NULL,bad_digest);
-  RAISE EXCEPTION 'Portable restore silently moved a linked segment to another workplace';
- EXCEPTION WHEN check_violation THEN
-  IF SQLERRM<>'RECURRENCE_SERIES_WORKPLACE_IMMUTABLE' THEN RAISE;END IF;
- END;
- IF EXISTS(SELECT 1 FROM public.teacher_backup_import_receipts r WHERE r.teacher_id=t AND r.digest=bad_digest)
- OR NOT EXISTS(SELECT 1 FROM public.lesson_slots WHERE id=tail_id AND workplace_id=workplace) THEN
-  RAISE EXCEPTION 'Rejected portable restoration left a receipt or changed the slot';
- END IF;
- BEGIN
-  PERFORM public.ccp_canonical_slot_delete(tail_id,gen_random_uuid());
-  RAISE EXCEPTION 'Hard delete removed a linked segment';
- EXCEPTION WHEN check_violation THEN
-  IF SQLERRM<>'RECURRENCE_SERIES_REQUIRES_RETIREMENT' THEN RAISE;END IF;
- END;
- BEGIN
-  PERFORM public.ccp_canonical_slot_delete(root_id,gen_random_uuid());
-  RAISE EXCEPTION 'Hard delete removed a root with a linked segment';
- EXCEPTION WHEN check_violation THEN
-  IF SQLERRM<>'RECURRENCE_SERIES_REQUIRES_RETIREMENT' THEN RAISE;END IF;
- END;
- PERFORM public.ccp_canonical_slot_delete(standalone,gen_random_uuid());
- IF EXISTS(SELECT 1 FROM public.lesson_slots WHERE id=standalone) THEN
-  RAISE EXCEPTION 'Standalone delete changed behavior';
+ IF to_regclass('public.payments') IS NOT NULL THEN
+  RAISE EXCEPTION 'RETIRED_PAYMENTS_TABLE_STILL_EXISTS';
  END IF;
 END
-$lesson_slot_lineage$;
-SET CONSTRAINTS ALL IMMEDIATE;
-ROLLBACK;
-
--- Typed source-venue make-up policy and provenance. This uses the actual
--- authenticated writer, portable restore receipt and automatic billing
--- transaction. Everything remains within the synthetic fixture transaction.
-BEGIN;
-DELETE FROM public.teacher_settings
- WHERE teacher_id='00000000-0000-0000-0000-000000000001';
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
-DO $workplace_makeup$
-DECLARE
- t uuid:=auth.uid();
- pupil uuid:='10000000-0000-0000-0000-000000000001';
- payer uuid:='b0000000-0000-4000-8000-000000000001';
- venue uuid;
- observed uuid;
- historical uuid;
- unverified uuid;
- v_invoice_id uuid;
- first_row jsonb;
- claims jsonb;
- source_row jsonb;
- draft jsonb;
- request_key uuid:=gen_random_uuid();
- date_start date:='2079-01-01';
- no_override timestamptz:='2079-01-02 18:00Z';
- local_start timestamptz:='2079-01-03 18:00Z';
- historical_starts timestamptz:='2079-01-04 18:00Z';
-BEGIN
- SELECT id INTO STRICT venue FROM public.workplaces WHERE teacher_id=t AND kind='personal';
- UPDATE public.workplaces SET cancellation_window_hours=NULL WHERE id=venue AND teacher_id=t;
- SELECT (public.ccp_canonical_private_session_create(
-  pupil,'2079-01-02','12:00',30,false,NULL,venue,gen_random_uuid())->>'id')::uuid INTO observed;
- -- Use the exact stored instant, independent of venue UTC offset.
- SELECT starts_at INTO STRICT no_override FROM public.teaching_sessions WHERE id=observed;
- PERFORM public.ccp_canonical_attendance_mutate(
-   observed,pupil,'student_cancelled','',no_override-interval '24 hours','',
-   NULL,gen_random_uuid(),false);
- SELECT to_jsonb(a) INTO STRICT first_row FROM public.session_attendance a WHERE session_id=observed AND student_id=pupil;
- IF (first_row->>'cancellation_window_hours_snapshot')::integer IS DISTINCT FROM 24
-   OR (first_row->>'cancellation_timely_earns_makeup_snapshot')::boolean IS DISTINCT FROM true
-   OR (first_row->>'cancellation_was_timely_snapshot')::boolean IS DISTINCT FROM true
-   OR first_row->>'cancellation_policy_snapshot_origin' IS DISTINCT FROM 'observed' THEN
-   RAISE EXCEPTION 'Missing settings row must use the same default 24/timely eligibility';
- END IF;
- UPDATE public.workplaces SET cancellation_window_hours=96 WHERE id=venue AND teacher_id=t;
-
- SELECT (public.ccp_canonical_private_session_create(
-  pupil,'2079-01-03','12:00',30,false,NULL,venue,gen_random_uuid())->>'id')::uuid INTO unverified;
- SELECT starts_at INTO STRICT local_start FROM public.teaching_sessions WHERE id=unverified;
- claims:=jsonb_build_object(
-  'id',gen_random_uuid(),'teacher_id',t,'session_id',unverified,'student_id',pupil,
-  'status','student_cancelled','notice_at',local_start-interval '10 hours','cancelled_by','student',
-  'cancellation_window_hours_snapshot',4,'cancellation_session_starts_at_snapshot',local_start,
-  'cancellation_timely_earns_makeup_snapshot',true,'cancellation_late_earns_makeup_snapshot',false,
-  'cancellation_policy_snapshot_origin','observed');
- PERFORM public.ccp_teacher_backup_restore(
-  jsonb_build_object('session_attendance',jsonb_build_array(claims)),NULL,repeat('a',64));
- IF NOT EXISTS(SELECT 1 FROM public.session_attendance WHERE session_id=unverified
-  AND student_id=pupil AND cancellation_policy_snapshot_origin='restored_unverified'
-  AND cancellation_was_timely_snapshot AND cancellation_window_hours_snapshot=4) THEN
-   RAISE EXCEPTION 'Portable snapshot not retained as informational only';
- END IF;
- BEGIN
-   PERFORM public.ccp_canonical_private_session_create(
-    pupil,'2079-02-01','12:00',30,false,unverified,venue,gen_random_uuid());
-   RAISE EXCEPTION 'Unverified terms allowed automatic make-up';
- EXCEPTION WHEN check_violation THEN
-   IF SQLERRM<>'CANONICAL_MAKEUP_NOT_ELIGIBLE' THEN RAISE; END IF;
- END;
-
- SELECT (public.ccp_canonical_private_session_create(
-  pupil,'2079-01-04','12:00',30,false,NULL,venue,gen_random_uuid())->>'id')::uuid INTO historical;
- SELECT starts_at INTO STRICT historical_starts FROM public.teaching_sessions WHERE id=historical;
- PERFORM public.ccp_teacher_backup_restore(
-  jsonb_build_object('session_attendance',jsonb_build_array(jsonb_build_object(
-   'id',gen_random_uuid(),'teacher_id',t,'session_id',historical,'student_id',pupil,
-   'status','student_cancelled','notice_at',historical_starts-interval '24 hours','cancelled_by','student'))),
-  NULL,repeat('b',64));
- IF NOT EXISTS(SELECT 1 FROM public.session_attendance WHERE session_id=historical
-  AND student_id=pupil AND cancellation_policy_snapshot_origin IS NULL) THEN
-   RAISE EXCEPTION 'Legacy attendance was incorrectly backfilled with the current venue window';
- END IF;
- PERFORM public.ccp_canonical_private_session_create(
-  pupil,'2079-02-02','12:00',30,false,historical,venue,gen_random_uuid());
- PERFORM public.ccp_canonical_private_session_create(
-  pupil,'2079-02-03','12:00',30,false,observed,venue,gen_random_uuid());
-
- PERFORM public.ccp_teacher_backup_restore(
-  jsonb_build_object('session_attendance',jsonb_build_array(first_row)),NULL,repeat('c',64));
- SELECT to_jsonb(a) INTO STRICT source_row FROM public.session_attendance a WHERE session_id=observed AND student_id=pupil;
- IF source_row IS DISTINCT FROM first_row THEN
-   RAISE EXCEPTION 'Matching portable replay did not preserve exact observed evidence';
- END IF;
- BEGIN
-   PERFORM public.ccp_teacher_backup_restore(jsonb_build_object('session_attendance',
-    jsonb_build_array(jsonb_set(first_row,'{cancellation_window_hours_snapshot}','3'))),NULL,repeat('d',64));
-   RAISE EXCEPTION 'A conflicting portable upload replaced observed terms';
- EXCEPTION WHEN unique_violation THEN
-   IF SQLERRM<>'BACKUP_CANCELLATION_POLICY_CONFLICT' THEN RAISE; END IF;
- END;
-
- -- Billing positive control remains accepted by the same transaction;
- -- the restored cancellation must not generate a line or allocate credits.
- INSERT INTO public.teacher_settings(teacher_id,currency) VALUES(t,'USD');
- draft:=jsonb_build_array(jsonb_build_object('billingAccountId',payer,'items',
-  jsonb_build_array(jsonb_build_object('sessionId',observed,'studentId',pupil,
-    'kind','lesson','description','Synthetic observed source','quantity',1,'unitCents',100,'amountCents',100))));
- v_invoice_id:=((public.ccp_canonical_invoice_generation_commit(
-  date_start,date_start+7,draft,'[]',request_key))->'created'->>0)::uuid;
- IF NOT EXISTS(SELECT 1 FROM public.invoice_items WHERE invoice_id=v_invoice_id
-   AND session_id=observed AND student_id=pupil) THEN
-   RAISE EXCEPTION 'Observed-source billing positive control did not produce its approved draft';
- END IF;
- draft:=jsonb_set(draft,'{0,items,0,sessionId}',to_jsonb(unverified));
- BEGIN
-   PERFORM public.ccp_canonical_invoice_generation_commit(date_start,date_start+7,draft,'[]',gen_random_uuid());
-   RAISE EXCEPTION 'A draft invoice used unverified cancellation evidence';
- EXCEPTION WHEN check_violation THEN
-   IF SQLERRM<>'UNVERIFIED_CANCELLATION_BILLING_SOURCE' THEN RAISE; END IF;
- END;
- BEGIN
-   PERFORM public.ccp_canonical_invoice_generation_commit(date_start,date_start+7,'[]',
-    jsonb_build_array(jsonb_build_object('sessionId',unverified,'studentId',pupil,'packageId',gen_random_uuid())),
-    gen_random_uuid());
-   RAISE EXCEPTION 'A prepaid credit used unverified cancellation evidence';
- EXCEPTION WHEN check_violation THEN
-   IF SQLERRM<>'UNVERIFIED_CANCELLATION_BILLING_SOURCE' THEN RAISE; END IF;
- END;
- BEGIN
-   PERFORM public.ccp_canonical_invoice_regenerate_atomic(v_invoice_id,
-    draft->0->'items','[]',(SELECT i.updated_at FROM public.invoices i WHERE i.id=v_invoice_id),gen_random_uuid());
-   RAISE EXCEPTION 'Draft regeneration used unverified cancellation evidence';
- EXCEPTION WHEN check_violation THEN
-   IF SQLERRM<>'UNVERIFIED_CANCELLATION_BILLING_SOURCE' THEN RAISE; END IF;
- END;
- IF NOT EXISTS(SELECT 1 FROM public.invoice_items WHERE invoice_id=v_invoice_id
-   AND session_id=observed AND student_id=pupil) THEN
-   RAISE EXCEPTION 'Denied draft regeneration did not roll back its changes';
- END IF;
-END
-$workplace_makeup$;
-ROLLBACK;
+$successor_surface$;

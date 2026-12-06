@@ -10,7 +10,13 @@ catalog="$RUNNER_TEMP/ccp-schema-types.json"
   printf 'ROLLBACK;\n'
 } | docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 > "$catalog"
 case "$mode" in
-  baseline) node scripts/check-db-row-contracts.mjs "$catalog" ;;
+  baseline)
+    node scripts/check-db-row-contracts.mjs "$catalog"
+    generated="$RUNNER_TEMP/ccp-runtime-generated.ts"
+    supabase gen types typescript --local --schema public > "$generated"
+    cmp lib/supabase/successor-database.generated.ts "$generated"
+    node scripts/check-successor-generated-contract.mjs "$catalog" "$generated"
+    ;;
   successor)
     generated="$RUNNER_TEMP/ccp-runtime-generated.ts"
     supabase gen types typescript --local --schema public > "$generated"

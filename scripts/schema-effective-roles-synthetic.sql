@@ -10,14 +10,14 @@ DECLARE
 BEGIN
  FOR x IN
   SELECT * FROM (VALUES
-   ('ccp_canonical_slot_cancel_unmaterialized(uuid,date,timestamptz,uuid,text,boolean)',true,false),
-   ('ccp_canonical_slot_revoke_unmaterialized_cancellation(uuid,bigint,uuid,boolean)',true,false),
-   ('ccp_canonical_terminal_slot_split(uuid,date,uuid,jsonb,date,timestamptz,text,uuid,boolean)',true,false),
-   ('ccp_canonical_slot_edit_scoped(uuid,text,date,uuid,jsonb,date,timestamptz,text,uuid,boolean)',true,false),
-   ('ccp_canonical_reschedule_unmaterialized_slot(uuid,date,date,time,timestamptz,text,text,uuid,boolean)',true,false),
+   ('ccp_coaching_change_occurrence(uuid,date,timestamptz,text,timestamptz,public.coaching_location,public.coaching_default_resolution,integer,text,uuid,boolean)',true,false),
+   ('ccp_coaching_revoke_cancelled_occurrence(uuid,bigint,uuid,boolean)',true,false),
+   ('ccp_coaching_split_series(uuid,date,timestamptz,time,public.coaching_location,public.coaching_default_resolution,integer,boolean,uuid,boolean)',true,false),
+   ('ccp_coaching_commit_scoped_series(uuid,text,date,uuid,jsonb,date,timestamptz,text,uuid,boolean)',true,false),
+   ('ccp_coaching_commit_occurrence_move(uuid,date,date,time,timestamptz,text,text,uuid,boolean)',true,false),
    ('ccp_rating_refresh_claim(uuid,uuid)',false,true),
    ('ccp_rating_refresh_finalize(uuid,uuid,uuid,integer,text,text,timestamptz,text,jsonb,text)',false,true),
-   ('ccp_canonical_slot_real_start(public.lesson_slots,date)',false,false),
+   ('ccp_coaching_rule_start(public.lesson_slots,date)',false,false),
    ('ccp_report_publish_entitlement_guard()',false,false),
    ('ccp_rating_consent_binding_epoch()',false,false),
    ('ccp_rating_handle_changed()',false,false)
@@ -34,13 +34,13 @@ BEGIN
 
  FOR x IN
   SELECT * FROM (VALUES
-   ('student_rating_sync_consents',true),
-   ('student_rating_refresh_jobs',true),
-   ('student_rating_refresh_receipts',false),
-   ('slot_occurrence_exceptions',true),
-   ('report_publications',true),
-   ('report_publication_audiences',true)
-  ) AS expected(table_name,service_change)
+   ('student_rating_sync_consents',true,true),
+   ('student_rating_refresh_jobs',true,true),
+   ('student_rating_refresh_receipts',true,false),
+   ('slot_occurrence_exceptions',false,false),
+   ('report_publications',true,true),
+   ('report_publication_audiences',true,true)
+  ) AS expected(table_name,service_insert,service_change)
  LOOP
   rel:=to_regclass('public.'||x.table_name);
   IF rel IS NULL OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=rel AND relrowsecurity)
@@ -50,13 +50,29 @@ BEGIN
    OR has_any_column_privilege('authenticated',rel,'INSERT,UPDATE')
    OR has_table_privilege('authenticated',rel,'DELETE')
    OR NOT has_table_privilege('service_role',rel,'SELECT')
-   OR NOT has_table_privilege('service_role',rel,'INSERT')
+   OR has_table_privilege('service_role',rel,'INSERT') IS DISTINCT FROM x.service_insert
    OR has_any_column_privilege('service_role',rel,'UPDATE') IS DISTINCT FROM x.service_change
    OR has_table_privilege('service_role',rel,'DELETE') IS DISTINCT FROM x.service_change
   THEN
    RAISE EXCEPTION 'P0_EFFECTIVE_TABLE_ACL_MISMATCH: %', x.table_name;
   END IF;
  END LOOP;
+
+ -- Schema-wide least-privilege verification across all public tables.
+ IF EXISTS(SELECT 1 FROM information_schema.role_table_grants
+   WHERE table_schema='public' AND grantee='anon') THEN
+  RAISE EXCEPTION 'P0_ANON_PUBLIC_TABLE_GRANT_LEAK';
+ END IF;
+ IF EXISTS(SELECT 1 FROM information_schema.role_table_grants
+   WHERE table_schema='public' AND grantee='authenticated'
+     AND privilege_type IN ('TRUNCATE','MAINTAIN','REFERENCES','TRIGGER')) THEN
+  RAISE EXCEPTION 'P0_AUTHENTICATED_PRIVILEGED_TABLE_GRANT_LEAK';
+ END IF;
+ IF EXISTS(SELECT 1 FROM information_schema.role_table_grants
+   WHERE table_schema='public' AND grantee='authenticated'
+     AND table_name IN ('agent_oauth_clients','agent_oauth_codes','agent_oauth_grants','agent_tool_receipts')) THEN
+  RAISE EXCEPTION 'P0_AUTHENTICATED_OAUTH_TABLE_GRANT_LEAK';
+ END IF;
 END
 $schema_effective_roles$;
 ROLLBACK;

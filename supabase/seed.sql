@@ -47,28 +47,28 @@ INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind,cont
 ('b0000000-0000-4000-8000-000000000003','00000000-0000-0000-0000-000000000001','Noah Adult','person','50000000-0000-0000-0000-000000000003');
 
 INSERT INTO public.students (id, teacher_id, name, parent_contact,
-  birthdate, level, practice_start_date, teacher_notes, default_rate_cents) VALUES
+  birthdate, level, practice_start_date, teacher_notes) VALUES
 ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001',
  'Emma', 'emma.parent@example.com',
  (CURRENT_DATE - interval '9 years')::date, 'Beginner',
  date_trunc('year', CURRENT_DATE - interval '2 years')::date,
- 'Tactics: forks; introduce simple checkmate patterns.', NULL),
+ 'Tactics: forks; introduce simple checkmate patterns.'),
 ('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001',
  'Liam', 'liam.parent@example.com',
  (CURRENT_DATE - interval '7 years')::date, 'Beginner',
  date_trunc('year', CURRENT_DATE - interval '1 year')::date,
- 'Practice piece safety and board vision.', NULL),
+ 'Practice piece safety and board vision.'),
 ('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001',
  'Sophia', NULL,
  (CURRENT_DATE - interval '11 years')::date, 'Intermediate', NULL,
- 'King and pawn endgames.', 5000),
+ 'King and pawn endgames.'),
 ('10000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001',
  'Noah', 'noah.adult@example.com',
  (CURRENT_DATE - interval '34 years')::date, 'Adult beginner',
  (CURRENT_DATE - interval '6 months')::date,
- 'Review legal moves and basic tactics.', 6000),
+ 'Review legal moves and basic tactics.'),
 ('10000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001',
- 'Maya', NULL, NULL, 'Intermediate', NULL, 'Develop calculation habits.', NULL);
+ 'Maya', NULL, NULL, 'Intermediate', NULL, 'Develop calculation habits.');
 
 INSERT INTO public.student_contacts(
  teacher_id,student_id,contact_id,relationship_label,is_legal_guardian,may_receive_messages
@@ -82,26 +82,18 @@ INSERT INTO public.student_contacts(
 
 INSERT INTO public.teacher_settings (
   teacher_id, business_name, timezone, cancellation_window_hours, lesson_duration_options,
-  default_rate_cents, rate_basis, currency, invoice_cadence,
+  currency, invoice_cadence,
   payment_instructions, payment_provider, business_website, business_contact, business_info,
   timely_cancel_earns_makeup, teacher_cancel_earns_makeup
 ) VALUES (
   '00000000-0000-0000-0000-000000000001',
   'Synthetic Chess Coaching', 'America/Chicago', 24, '{30,45,60}',
-  4500, 'per_hour', 'USD', 'monthly',
+  'USD', 'monthly',
   'Demo only. No actual payments.', 'manual',
   'https://example.com/chess-coach', 'Demo only',
   'Chess coaching for students of all levels. Sessions and student information are synthetic.',
   true, true
 );
-
-INSERT INTO public.lesson_slots (
-  id, teacher_id, student_id, day_of_week, start_time, duration_minutes, start_date, rate_cents
-) VALUES
-('60000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001',2,'16:00',30,CURRENT_DATE - 14,NULL),
-('60000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002',2,'16:30',30,CURRENT_DATE - 14,NULL),
-('60000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000003',4,'17:00',45,CURRENT_DATE - 14,5000),
-('60000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000004',3,'18:00',45,CURRENT_DATE - 14,6000);
 
 -- Synthetic students belong to the teacher's initial private-coaching
 -- workplace. Canonical private sessions validate frozen roster and enrollment.
@@ -139,31 +131,35 @@ WHERE e.teacher_id='00000000-0000-0000-0000-000000000001'
   '10000000-0000-0000-0000-000000000003',
   '10000000-0000-0000-0000-000000000004');
 
--- The one synthetic completed private lesson exists ONLY as a canonical
--- teaching_session; the INSERT trigger freezes its student participant.
-INSERT INTO public.teaching_sessions (
- id,teacher_id,workplace_id,student_id,title,
- slot_id,slot_occurrence_date,starts_at,duration_minutes,
- local_timezone,status,is_home_visit,slot_rate_cents
-) SELECT
- '70000000-0000-0000-0000-000000000001',
- '00000000-0000-0000-0000-000000000001',w.id,
+-- Use exact native recurrence identities and planned snapshots; no mutable rates.
+-- All four weekly rules are synthetic; lesson finance is deliberately not
+-- inferred from a seed attendance row.
+INSERT INTO public.lesson_slots(id,series_id,teacher_id,workplace_id,student_id,day_of_week,start_time,duration_resolution,duration_minutes,start_date)
+SELECT r.id,r.id,w.teacher_id,w.id,r.student_id,r.weekday,r.start_time,'specified',r.minutes,CURRENT_DATE-14
+FROM public.workplaces w CROSS JOIN (VALUES
+ ('60000000-0000-0000-0000-000000000001'::uuid,'10000000-0000-0000-0000-000000000001'::uuid,2,time '16:00',30),
+ ('60000000-0000-0000-0000-000000000002'::uuid,'10000000-0000-0000-0000-000000000002'::uuid,2,time '16:30',30),
+ ('60000000-0000-0000-0000-000000000003'::uuid,'10000000-0000-0000-0000-000000000003'::uuid,4,time '17:00',45),
+ ('60000000-0000-0000-0000-000000000004'::uuid,'10000000-0000-0000-0000-000000000004'::uuid,3,time '18:00',45)
+) r(id,student_id,weekday,start_time,minutes)
+WHERE w.teacher_id='00000000-0000-0000-0000-000000000001' AND w.kind='personal';
+-- Privileged synthetic setup only; normal writes go through owner commands.
+INSERT INTO public.teaching_sessions(
+ id,teacher_id,workplace_id,student_id,title,slot_id,source_series_id,slot_occurrence_date,
+ starts_at,duration_minutes,local_timezone,status,planned_location,planned_location_source,
+ planned_duration_source,actual_starts_at,actual_start_origin,actual_duration_minutes,actual_duration_origin)
+SELECT '70000000-0000-0000-0000-000000000001',w.teacher_id,w.id,
  '10000000-0000-0000-0000-000000000001','Private chess lesson',
- '60000000-0000-0000-0000-000000000001',
- (date_trunc('week',current_date)::date - 6),
- ((date_trunc('week',current_date)::date - 6)+time '16:00')
-   AT TIME ZONE 'America/Chicago',
- 30,'America/Chicago','completed',false,NULL
- FROM public.workplaces w
- WHERE w.teacher_id='00000000-0000-0000-0000-000000000001'
- ORDER BY w.created_at,w.id LIMIT 1;
-INSERT INTO public.session_attendance (
- teacher_id,session_id,student_id,status,marked_at,updated_at
-) VALUES(
- '00000000-0000-0000-0000-000000000001',
- '70000000-0000-0000-0000-000000000001',
- '10000000-0000-0000-0000-000000000001','present',now(),now()
-);
+ '60000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001',
+ (date_trunc('week',current_date)::date-6),((date_trunc('week',current_date)::date-6)+time '16:00') AT TIME ZONE 'America/Chicago',
+ 30,'America/Chicago','completed',ROW('unspecified','unspecified',NULL,NULL,NULL,NULL)::public.coaching_location,
+ 'unspecified','occurrence',((date_trunc('week',current_date)::date-6)+time '16:00') AT TIME ZONE 'America/Chicago',
+ 'teacher_observed',30,'teacher_observed'
+FROM public.workplaces w WHERE w.teacher_id='00000000-0000-0000-0000-000000000001' AND w.kind='personal';
+INSERT INTO public.session_participants(teacher_id,session_id,student_id)
+VALUES('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING;
+INSERT INTO public.session_attendance(teacher_id,session_id,student_id,status,status_origin,actual_delivery_mode,actual_attended_minutes,delivery_origin,duration_origin)
+VALUES('00000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','present','teacher_observed','unknown',30,'unknown','teacher_observed');
 INSERT INTO public.session_notes (
  teacher_id,session_id,student_id,body,private_body,shared_with_contacts
 ) VALUES (

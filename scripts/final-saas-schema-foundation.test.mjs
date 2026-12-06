@@ -5,8 +5,9 @@ import { createHash } from "node:crypto";
 
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const sql=read("supabase/migrations/20261107000000_chesscoachpal_baseline.sql");
-const types=read("lib/supabase/types.ts");
+const types=read("lib/supabase/successor-database.generated.ts");
 const manifest=JSON.parse(read("scripts/schema-transition-manifest.json"));
+const hasTypedTable=t=>new RegExp('(?:"'+t+'"|\\b'+t+'):\\s*\\{\\s*Row:\\s*\\{').test(types);
 const tables=["capability_definitions","plan_versions","plan_capabilities","teacher_entitlement_state","teacher_entitlement_grants","entitlement_audit_events","account_usage_periods","account_usage_events","platform_billing_customers","platform_subscription_offers","platform_subscriptions","platform_billing_events","rating_providers","rating_categories",
 "slot_occurrence_exceptions","report_publications","report_publication_audiences",
 "session_amendment_events"];
@@ -17,7 +18,7 @@ test("ADR-0019 P0 foundation has one checked baseline and matching contracts",()
   assert.ok(sql.includes("CREATE TABLE public."+t+" ("),"missing SQL "+t);
   assert.ok(sql.includes("ALTER TABLE public."+t+" ENABLE ROW LEVEL SECURITY"),"missing RLS "+t);
   assert.ok(manifest.baselineRequiredObjects.includes(t),"missing manifest "+t);
-  assert.ok(types.includes("      "+t+": {"),"missing TS row "+t);
+  assert.ok(hasTypedTable(t),"missing TS row "+t);
  }
 });
 test("platform authority is not writable through teacher REST or anonymous",()=>{
@@ -48,7 +49,7 @@ test("ADR-0019 final cross-domain safety invariants and one SQL authority",()=>{
   "ccp_current_slot_occurrence_exception","ccp_slot_exception_immutable_guard",
   "ccp_report_audience_scope_guard",
   "ccp_report_publication_immutable_guard","ccp_report_audience_immutable_guard",
-  "ccp_session_amendment_capture",
+  "ccp_coaching_audit_session",
   "ccp_published_plan_guard","ccp_plan_capability_guard",
   "ccp_capability_definition_contract_guard",
   "ccp_grant_immutable_guard","ccp_usage_period_nonoverlap","ccp_apply_account_usage_event",
@@ -71,7 +72,7 @@ test("ADR-0019 final cross-domain safety invariants and one SQL authority",()=>{
  for(const pathMarker of [
   "capability_definitions", "rating_categories", "report_publications",
   "session_amendment_events",
- ])assert.ok(types.includes("      "+pathMarker+": {"),"Missing TypeScript "+pathMarker);
+ ])assert.ok(hasTypedTable(pathMarker),"Missing TypeScript "+pathMarker);
 });
 
 
@@ -95,7 +96,7 @@ test("every canonical SECURITY DEFINER has pinned path and public revoke",()=>{
   assert.match(name,/^[a-z_][a-z0-9_]*$/i);
   assert.match(header,/SET\s+(?:"search_path"|search_path)\s*(?:=|TO)/i,
    name+" must pin search_path");
-  const revoked=new RegExp('REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+(?:"?public"?\\.)?"?'+name+'"?\\s*\\(','i');
+  const revoked=new RegExp('REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+[^;]*?(?:"?public"?\\.)?"?'+name+'"?\\s*\\(','i');
   assert.match(sql,revoked,name+" must revoke public EXECUTE");
  }
  assert.ok(inspected>=100,"all privileged SQL functions were scanned");

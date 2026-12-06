@@ -21,8 +21,8 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     env:
-      CCP_RUNTIME_SCHEMA: ${{ (github.head_ref || github.ref_name) == 'construction/2026-12-03-coaching-schema-successor' && 'successor' || 'baseline' }}
-      CCP_SUCCESSOR_BROWSER_TEST: ${{ (github.head_ref || github.ref_name) == 'construction/2026-12-03-coaching-schema-successor' && '1' || '0' }}
+      CCP_RUNTIME_SCHEMA: baseline
+      CCP_SUCCESSOR_BROWSER_TEST: "1"
     timeout-minutes: 30
 
     steps:

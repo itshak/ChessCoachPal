@@ -31,8 +31,7 @@ sql < scripts/schema-final-baseline-synthetic.sql >/dev/null
 sql < scripts/schema-effective-roles-synthetic.sql >/dev/null
 sql < scripts/material-evidence-restore-synthetic.sql >/dev/null
 sql < scripts/material-library-synthetic.sql >/dev/null
-sql < scripts/financial-ledger-synthetic.sql >/dev/null
-sql < scripts/finance-native-rpc-synthetic.sql >/dev/null
+sql < openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/synthetic-acceptance.sql >/dev/null
 # Rehearse current contact-first student RPC and its idempotent replay inside rollback.
 sql < scripts/schema-transition-contact-student-create.sql >/dev/null
 sql < scripts/schema-state-fingerprint.sql > "$scratch/first.json"
@@ -43,8 +42,7 @@ sql < scripts/schema-final-baseline-synthetic.sql >/dev/null
 sql < scripts/schema-effective-roles-synthetic.sql >/dev/null
 sql < scripts/material-evidence-restore-synthetic.sql >/dev/null
 sql < scripts/material-library-synthetic.sql >/dev/null
-sql < scripts/financial-ledger-synthetic.sql >/dev/null
-sql < scripts/finance-native-rpc-synthetic.sql >/dev/null
+sql < openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/synthetic-acceptance.sql >/dev/null
 # Rehearse current contact-first student RPC and its idempotent replay inside rollback.
 sql < scripts/schema-transition-contact-student-create.sql >/dev/null
 sql < scripts/schema-state-fingerprint.sql > "$scratch/second.json"

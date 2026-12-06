@@ -39,10 +39,10 @@ const baseline=readFileSync(fileURLToPath(new URL(
 )),"utf8");
 describe("canonical occurrence migration schema checkpoints",()=>{
  it("uses one slot/date identity and preserves the origin after moving a session",()=>{
-  assert.match(baseline,/"slot_occurrence_date" "date"/);
-  assert.match(baseline,/CREATE UNIQUE INDEX "teaching_sessions_slot_occurrence_unique"/);
-  assert.match(baseline,/"teaching_sessions_slot_fkey"[\s\S]*?FOREIGN KEY \("slot_id", "teacher_id"\)[\s\S]*?ON DELETE SET NULL \("slot_id"\)/);
-  assert.match(baseline,/"teaching_sessions_makeup_participant_fkey"[\s\S]*?"session_id", "student_id", "teacher_id"/);
+  assert.match(baseline,/\bslot_occurrence_date\s+date\b/);
+  assert.match(baseline,/CREATE UNIQUE INDEX teaching_sessions_one_series_occurrence/);
+  assert.match(baseline,/FOREIGN KEY\s*\(slot_id,\s*teacher_id,\s*workplace_id\)\s*REFERENCES\s+public\.lesson_slots\s*\(id,\s*teacher_id,\s*workplace_id\)\s*ON DELETE RESTRICT/);
+  assert.match(baseline,/FOREIGN KEY\s*\(makeup_for_session_id,\s*makeup_for_student_id,\s*teacher_id\)\s*REFERENCES\s+public\.session_participants\s*\(session_id,\s*student_id,\s*teacher_id\)/);
  });
  it("scopes shared and teacher-private notes to sessions and frozen participants",()=>{
   assert.match(baseline,/CREATE TABLE IF NOT EXISTS "public"\."session_notes"/);
