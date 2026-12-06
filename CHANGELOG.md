@@ -6,6 +6,23 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
+## [0.3.0] - 2026-12-06
+
+### Added
+- Native versioned compensation agreements, independent instructor and participant observations, hybrid delivery and typed lesson locations, reviewed recurrence and make-up workflows.
+- Unified obligations, receipts, allocations, prepaid entitlement and immutable invoice document history, including exact source previews and reviewed delivery.
+- Shared website and MCP contracts for all 138 inventoried teacher-business route families, with strict parity guards and signed cross-interface acceptance.
+- Reviewed backup previews, exact source digests, independent recovery acceptance and consistent English, Hebrew and Russian controls.
+
+### Changed
+- Adopt the separately approved ADR-0040 single canonical schema successor. This is a breaking pre-v1 database change; a fresh verified test target is required, not an in-place migration of the previous baseline.
+- Preserve account identity where possible. Existing records and volumes remain recoverable until a separately verified production switch. Keep invitation-only registration and provider restrictions.
+- Keep the existing Web/MCP deployment isolation and use separately reviewed infrastructure cutover. No automatic schema change or live financial/provider action is implied by the release.
+
+### Verification
+- Approved activation head d72f18726b4b7dd07401763c24576ba470a23d5b passed all nine applicable hosted workflows, including full browser regression and independent restoration. Source merged as b082d6a7f4a7970ba0c14337c1eda05ebeb36d6b.
+- Exact v0.3.0 release checks, current production recovery rehearsal and approved target switch are mandatory before declaring the new version live. Real ChatGPT/Claude client verification remains separate.
+
 ## [0.2.3] - 2026-11-30
 
 ### Changed
