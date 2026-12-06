@@ -406,7 +406,7 @@
         "ccp_recurring_slots_update",
         "ccp_recurring_slots_delete"
       ],
-      "explanation": "Successor native command/read integration in construction; exact browser and delegated MCP acceptance evidence remains required before strict parity.",
+      "explanation": "Native recurrence split and retire use the shared owner-scoped command. The rendered editor now exposes arbitrary supported duration, full typed location including hybrid delivery, and same-time occurrence overrides; the regression exercises rendered segment editing, independent session readback, MCP replay and protected historical attendance. Exact-head hosted acceptance remains required before strict parity.",
       "evidenceTest": "e2e/canonical-recurring-slots-parity.spec.ts"
     },
     {

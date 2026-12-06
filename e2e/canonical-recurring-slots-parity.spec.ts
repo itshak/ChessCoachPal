@@ -14,7 +14,7 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
   const user=await admin.auth.admin.createUser({...credentials,email_confirm:true});
   expect(user.error).toBeNull();
   const id=user.data.user!.id;
-  expect((await admin.from("teachers").insert({id,email:credentials.email,display_name:"Recurring parity",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
+  expect((await admin.from("teachers").insert({id,email:credentials.email,display_name:"Recurring parity",preferred_locale:"en",onboarding_tour_completed_at:new Date().toISOString()})).error).toBeNull();
   return {...credentials,id};
  }
  const owner=await teacher(),neighbor=await teacher();
@@ -74,12 +74,29 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
  expect(protectedBefore.error).toBeNull();
  const attendanceBefore=await db.from("session_attendance").select("id,status,updated_at").eq("session_id",protectedId).single();
  expect(attendanceBefore).toMatchObject({error:null,data:{status:"present"}});
- const change={cutoff:secondDate,expectedUpdatedAt:slot.updated_at,localTime:"06:00",location,
-  durationResolution:"specified",durationMinutes:75,...key()};
- const changed=await page.request.patch(slotsPath+"/"+slot.id,{headers:{origin},data:change});
+ // Rendered future-segment editing must round-trip all native fields.
+ await page.goto("/schedule#recurring-slots");
+ await page.locator('[data-recurring-slot-id="'+slot.id+'"]').getByRole("button",{name:"Change future segment",exact:true}).click();
+ const editor=page.getByRole("heading",{name:"Change future segment",exact:true}).locator("..");
+ await editor.getByLabel("Original occurrence date",{exact:true}).fill(secondDate);
+ await editor.getByLabel("Local start time",{exact:true}).fill("06:00");
+ await editor.getByLabel("Minutes",{exact:true}).fill("75");
+ await editor.getByLabel("Location type",{exact:true}).selectOption("physical_venue");
+ await editor.getByLabel("Delivery mode",{exact:true}).selectOption("hybrid");
+ await editor.getByLabel("Location label",{exact:true}).fill("Synthetic hybrid venue");
+ await editor.getByLabel("Address",{exact:true}).fill("Synthetic classroom");
+ await editor.getByLabel("Online platform",{exact:true}).fill("Synthetic hybrid platform");
+ const changedPromise=page.waitForResponse(r=>r.url().endsWith(slotsPath+"/"+slot.id)&&r.request().method()==="PATCH");
+ await editor.getByRole("button",{name:"Review and confirm",exact:true}).click();
+ await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
+ const changed=await changedPromise;
  expect(changed.status(),await changed.text()).toBe(200);
+ const change=changed.request().postDataJSON();
+ expect(change).toMatchObject({cutoff:secondDate,expectedUpdatedAt:slot.updated_at,localTime:"06:00",
+  durationResolution:"specified",durationMinutes:75,location:{kind:"physical_venue",delivery_mode:"hybrid",
+   label:"Synthetic hybrid venue",address:"Synthetic classroom",remote_platform:"Synthetic hybrid platform",meeting_url:null}});
  const split=await changed.json(),tail=split.tail;
- expect(split).toMatchObject({root:slot.id,cutoff:secondDate,replayed:false,tail:{series_id:slot.id,start_date:secondDate,duration_minutes:75}});
+ expect(split).toMatchObject({root:slot.id,cutoff:secondDate,replayed:false,tail:{series_id:slot.id,start_date:secondDate,duration_minutes:75,default_location:change.location}});
  expect(tail.id).not.toBe(slot.id);
  expect(await mcp("ccp_recurring_slots_update",{slotId:slot.id,...change})).toEqual({...split,replayed:true});
  expect((await forecast()).map((o:{on:string;durationMinutes:number})=>({on:o.on,durationMinutes:o.durationMinutes})))
@@ -106,7 +123,7 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
  const secondInput={seriesId:slot.id,on:secondDate,expectedSlotRevision:tail.updated_at,idempotencyKey:randomUUID()};
  const second=await web("series.materialize",secondInput);
  expect(await mcp("ccp_coaching_materialize_occurrence",secondInput)).toEqual({...second,replayed:true});
- expect(second.session).toMatchObject({source_series_id:slot.id,slot_id:tail.id,duration_minutes:75});
+ expect(second.session).toMatchObject({source_series_id:slot.id,slot_id:tail.id,duration_minutes:75,planned_location:change.location});
  expect(new Date(second.session.starts_at).toISOString()).toBe(secondDate+"T06:00:00.000Z");
  const retire={cutoff:lastDate,expectedUpdatedAt:tail.updated_at,...key()};
  const deleted=await mcp("ccp_recurring_slots_delete",{slotId:tail.id,...retire});
@@ -133,5 +150,26 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
   expect((await foreign("ccp_coaching_preview_calendar",forecastInput)).error?.code).toBe("42501");
  }finally{await foreignContext.close();}
  expect(await db.from("teaching_sessions").select("id,slot_id,source_series_id").eq("source_series_id",slot.id)).toEqual(preserved);
+ // A same-time override changes only this exact occurrence, not its rule.
+ const ruleBefore=await db.from("lesson_slots").select("*").eq("id",tail.id).single();
+ expect(ruleBefore.error).toBeNull();
+ await page.goto("/schedule#recurring-slots");
+ await page.locator('[data-recurring-slot-id="'+tail.id+'"]').getByRole("button",{name:"Override occurrence without moving",exact:true}).click();
+ const overrideEditor=page.getByRole("heading",{name:"Override occurrence without moving",exact:true}).locator("..");
+ await overrideEditor.getByLabel("Original occurrence date",{exact:true}).fill(thirdDate);
+ await overrideEditor.getByLabel("Minutes",{exact:true}).fill("85");
+ await overrideEditor.getByLabel("Reason (at least 4 characters)",{exact:true}).fill("Synthetic longer lesson at original time");
+ const overridePromise=page.waitForResponse(r=>r.url().endsWith("/api/coaching/series.changeOccurrence")&&r.request().method()==="POST");
+ await overrideEditor.getByRole("button",{name:"Review and confirm",exact:true}).click();
+ await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
+ const overrideResponse=await overridePromise;
+ expect(overrideResponse.status(),await overrideResponse.text()).toBe(200);
+ const overrideInput=overrideResponse.request().postDataJSON(),overrideReceipt=await overrideResponse.json();
+ expect(overrideInput).toMatchObject({seriesId:slot.id,on:thirdDate,action:"override",newStart:thirdDate+"T06:00:00.000Z",durationMinutes:85,location:change.location});
+ expect(overrideReceipt).toMatchObject({exception:{action:"override",original_occurrence_on:thirdDate},
+  session:{source_series_id:slot.id,slot_id:tail.id,duration_minutes:85,planned_location:change.location}});
+ expect(await mcp("ccp_coaching_change_occurrence",overrideInput)).toEqual({...overrideReceipt,replayed:true});
+ expect(await db.from("lesson_slots").select("*").eq("id",tail.id).single()).toEqual(ruleBefore);
+ expect(await db.from("teaching_sessions").select("id,slot_id,source_series_id,slot_occurrence_date,starts_at,updated_at").eq("id",protectedId).single()).toEqual(protectedBefore);
  // All identities and records are synthetic and isolated by tenant.
 });

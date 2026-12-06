@@ -628,6 +628,7 @@
       "split": "Change future segment",
       "retire": "Retire future segment",
       "move": "Move occurrence",
+      "override": "Override occurrence without moving",
       "cancel": "Cancel occurrence",
       "revoke": "Revoke cancellation"
     },
