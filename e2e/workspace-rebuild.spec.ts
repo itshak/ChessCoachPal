@@ -306,7 +306,12 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  await bill.getByRole("button",{name:"Edit draft",exact:true}).click();
  await edit().getByLabel("Notes",{exact:true}).fill("Reviewed synthetic teaching");
  await edit().getByRole("button",{name:"Save reviewed draft",exact:true}).click();
+ const draftSaved=page.waitForResponse(r=>r.url().endsWith("/api/coaching/invoice.saveDraft")&&r.request().method()==="POST");
  await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
+ const draftResponse=await draftSaved;
+ expect(draftResponse.status(),await draftResponse.text()).toBe(200);
+ expect(await draftResponse.json()).toMatchObject({invoiceId,revision:original.revision+1});
+ await expect(edit()).toHaveCount(0);
  await expect(bill.getByText("Reviewed synthetic teaching",{exact:true})).toBeVisible();
  const invoiceRead=await page.request.get("/api/billing/invoices/"+invoiceId);
  expect(invoiceRead.status()).toBe(200);

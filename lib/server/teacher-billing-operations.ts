@@ -1,3 +1,4 @@
+import {bulkInvoiceResultSchema} from "@/lib/billing-bulk-contract";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {createHash,randomUUID} from "node:crypto";
 import {successorCheckout} from "@/lib/server/successor-stripe";
@@ -150,10 +151,10 @@ export async function teacherBillingBulk(supabase:SupabaseClient,teacherId:strin
   const succeeded = results.filter((r) => r.ok).length;
   const failed = results.filter((r) => !r.ok);
 
-  return Response.json({
+  return Response.json(bulkInvoiceResultSchema.parse({
     ok: failed.length === 0,
     succeeded,
     failed,
     results,
-  });
+  }),{headers:{"Cache-Control":"no-store"}});
 }

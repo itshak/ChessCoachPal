@@ -78,7 +78,7 @@ test("PARITY:PARITY-billing-send-bulk-reviewed uses previews and at-most-once we
   });
   expect(website.status(), await website.text()).toBe(200);
   const webBody = await website.json();
-  expect(webBody).toMatchObject({ok: true, succeeded: 2, failed: 0});
+  expect(webBody).toMatchObject({ok: true, succeeded: 2, failed: []});
   expect(webBody.results.map((x: {id: string}) => x.id)).toEqual(ids.slice(0, 2));
 
   const mcpPreview=await call("ccp_billing_invoices_bulk_preview",{
@@ -91,7 +91,7 @@ test("PARITY:PARITY-billing-send-bulk-reviewed uses previews and at-most-once we
     previewDigest:mcpPreview.data.previewDigest,
   });
   expect(mcp.error).toBeUndefined();
-  expect(mcp.data).toMatchObject({ok: true, succeeded: 2, failed: 0});
+  expect(mcp.data).toMatchObject({ok: true, succeeded: 2, failed: []});
   expect(mcp.data.results.map((x: {id: string}) => x.id)).toEqual(ids.slice(2));
 
   for (const item of invoices) {
@@ -178,7 +178,8 @@ isolatedTeacherTest("PARITY: rendered bulk invoice send reviews exact recipients
  expect(sent.status(),await sent.text()).toBe(200);
  const input=sent.request().postDataJSON();
  expect(input).toMatchObject({ids:actualIds,confirmed:true,confirmedEmail:true,previewDigest:preview.previewDigest});
- expect(await sent.json()).toMatchObject({succeeded:2,failed:0});
+ expect(await sent.json()).toMatchObject({succeeded:2,failed:[]});
+ await expect(page.getByRole("status").filter({hasText:"Send: 2 succeeded"})).toBeVisible();
  expect((await call("ccp_billing_invoices_bulk",input)).error?.code).toBe("CONFLICT");
  for(const [fixture,recipient] of [[a,first.email],[b,second.email]] as const){
   await expect.poll(async()=> (await mailpitMessagesTo(request,recipient)).length,{timeout:10000}).toBe(1);

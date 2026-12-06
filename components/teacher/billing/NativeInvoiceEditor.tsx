@@ -40,10 +40,10 @@ function useAction(){
 }
 function ErrorNotice({error}:{error:string}){return error?<p role="alert" className="text-error text-sm">{error}</p>:null;}
 function Input({label,value,onChange,type="text",required=false,min,max}:{label:string;value:string|number;onChange:(s:string)=>void;type?:string;required?:boolean;min?:number;max?:number}){
- return <label className="block text-sm">{label}<ArkInput className={field} value={value} onChange={e=>onChange(e.target.value)} type={type} required={required} min={min} max={max} step={type==="number"?1:undefined}/></label>;
+ return <label className="block text-sm">{label}<ArkInput aria-label={label} className={field} value={value} onChange={e=>onChange(e.target.value)} type={type} required={required} min={min} max={max} step={type==="number"?1:undefined}/></label>;
 }
 function Select({label,value,onChange,items,required=false}:{label:string;value:string;onChange:(s:string)=>void;items:{id:string;label:string}[];required?:boolean}){
- return <label className="block text-sm">{label}<ArkSelect className={field} value={value} onChange={e=>onChange(e.target.value)} required={required}>{items.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</ArkSelect></label>;
+ return <label className="block text-sm">{label}<ArkSelect aria-label={label} className={field} value={value} onChange={e=>onChange(e.target.value)} required={required}>{items.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</ArkSelect></label>;
 }
 const none={id:"",label:"—"};
 function RecipeEditor({account,currency,from,to,add}:{account:string;currency:string;from:string;to:string;add:(s:Source)=>void}){
@@ -56,8 +56,8 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
  const validSlices=!slicedPeriod||slices.every(x=>x.versionId.trim()&&x.serviceFrom&&x.serviceTo&&x.serviceFrom<=x.serviceTo&&x.reason.trim().length>=8&&(x.mode==="calendar_prorate"||exactInteger(x.amountMinor,0)));
  const recipe:Recipe=kind==="period"?{kind:"period",versionId:version,studentId:student||null,groupId:group||null,periodStart:from,periodEnd:to,...(slicedPeriod?{slices:slices.map(x=>({...x,versionId:x.versionId.trim(),reason:x.reason.trim(),amountMinor:x.mode==="fixed_reviewed"?Number(x.amountMinor):null}))}:{})}:kind==="coverage"?{kind:"coverage",sessionId:session,studentId:student,packageId:splitCoverage?null:pkg||null,periodObligationId:splitCoverage?null:period||null,selectedExtras:extras.split(",").map(x=>x.trim()).filter(Boolean),allowResidual:residual,...(splitCoverage?{packagePortions:portions.map(x=>({packageId:x.packageId.trim(),quantity:Number(x.quantity)}))}:{})}:{kind:"occurrence",sessionId:session,studentId:role==="coach_earning"?null:student||null,role:role==="coach_earning"?"coach_earning":"participant_charge",selectedExtras:extras.split(",").map(x=>x.trim()).filter(Boolean)};
  const validRecipe=(kind!=="coverage"||validPortions)&&(kind!=="period"||validSlices);
- const editPortion=(i:number,patch:Partial<Portion>)=>setPortions(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));
- const editSlice=(i:number,patch:Partial<Slice>)=>setSlices(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));
+ const editPortion=(i:number,patch:Partial<Portion>)=>{setReview(null);setPortions(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));};
+ const editSlice=(i:number,patch:Partial<Slice>)=>{setReview(null);setSlices(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));};
  const signature=JSON.stringify([account,currency,from,to,recipe]),active=review?.key===signature?review.source:null;
  return <details className="border border-border rounded-lg p-3"><summary className="cursor-pointer font-medium">{t("source")}</summary><div className="space-y-2 pt-2">
  <p className="text-xs text-muted">{t("sourceIntro")}</p>

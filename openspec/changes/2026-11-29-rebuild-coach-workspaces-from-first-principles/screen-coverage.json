@@ -1068,7 +1068,8 @@
           "path": "app/api/billing/generate/route.ts",
           "tools": [
             "ccp_billing_generation_preview",
-            "ccp_billing_generation_commit"
+            "ccp_billing_generation_commit",
+            "ccp_coaching_preview_invoice_source"
           ],
           "evidence": "e2e/parity-billing-finance-receipts.spec.ts"
         },
@@ -1743,7 +1744,8 @@
             "ccp_coaching_close_agreement_version",
             "ccp_coaching_review_periods",
             "ccp_coaching_list_defaults",
-            "ccp_coaching_preview_calendar"
+            "ccp_coaching_preview_calendar",
+            "ccp_coaching_list_group_memberships"
           ],
           "evidence": "e2e/parity-coaching-successor.spec.ts"
         }

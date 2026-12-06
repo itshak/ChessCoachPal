@@ -119,7 +119,9 @@ test("PARITY: rendered generation reviews exact period slices and saves a privat
  const reviewReason="Synthetic reviewed partial contract amount";
  await page.goto("/billing");
  const form=page.getByRole("region",{name:"New invoice draft",exact:true});
- await form.getByLabel("Billing account",{exact:true}).selectOption(f.scope.billingAccountId);
+ await expect(form).toBeVisible();
+ await expect(form.getByRole("combobox",{name:"Billing account",exact:true})).toBeVisible();
+ await form.getByRole("combobox",{name:"Billing account",exact:true}).selectOption(f.scope.billingAccountId,{timeout:15000});
  await form.getByLabel("Currency",{exact:true}).fill("USD");
  await form.getByLabel("Period start",{exact:true}).fill(day);
  await form.getByLabel("Period end",{exact:true}).fill(day);
@@ -151,6 +153,9 @@ test("PARITY: rendered generation reviews exact period slices and saves a privat
  await expect(add).toHaveCount(0);
  await expect(previewButton).toBeVisible();
  await form.getByLabel("Slice 1: review reason",{exact:true}).fill(reviewReason);
+ const refreshed=waitPreview();await previewButton.click();const reviewedAgain=await refreshed;
+ expect(reviewedAgain.status(),await reviewedAgain.text()).toBe(200);
+ expect(await reviewedAgain.json()).toEqual(model.data);
  await expect(add).toBeVisible();
  await add.click();
  await form.getByLabel("Notes",{exact:true}).fill("Synthetic sliced pending draft");

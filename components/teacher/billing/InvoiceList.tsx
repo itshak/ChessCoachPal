@@ -1,5 +1,6 @@
 "use client";
 
+import {bulkInvoiceResultSchema} from "@/lib/billing-bulk-contract";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -92,10 +93,19 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
       });
       const data=await result.json().catch(()=>({}));
       if(!result.ok){setMessage(toUserError(data,t("actionFailed",{action:t("send")})));return;}
-      const failed=data.failed??0;
-      setMessage(failed===0?t("allSucceeded",{action:t("send"),count:data.succeeded}):
-        t("partialSuccess",{action:t("send"),count:data.succeeded,failed}));
-      setSelected(new Set());
+      const parsed=bulkInvoiceResultSchema.safeParse(data);
+      if(!parsed.success||parsed.data.results.length!==ids.length||
+       parsed.data.results.some(row=>!ids.includes(row.id))){
+        setMessage(t("actionFailed",{action:t("send")}));
+        router.refresh();
+        return;
+      }
+      const receipt=parsed.data,failed=receipt.failed.length;
+      setMessage(failed===0?t("allSucceeded",{action:t("send"),count:receipt.succeeded}):
+        t("partialSuccess",{action:t("send"),count:receipt.succeeded,failed}));
+      // A partial delivery must preserve the failed documents for a fresh
+      // review, not tempt the coach to resend successful invoices.
+      setSelected(new Set(receipt.failed.map(row=>row.id)));
       router.refresh();
     }catch(error){setMessage(toUserError(error,t("actionFailed",{action:t("send")})));}
     finally{setBusy(false);}
@@ -127,7 +137,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
         </div>
       )}
 
-      {message && <p className="text-sm text-muted mb-3">{message}</p>}
+      {message && <p role="status" className="text-sm text-muted mb-3">{message}</p>}
 
       <div className="flex items-center gap-3 py-2 px-1 border-b border-border text-xs text-muted">
         <ArkInput

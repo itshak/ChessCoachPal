@@ -35,7 +35,7 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_workplaces_list",
         "ccp_workplaces_create",
@@ -82,7 +82,7 @@
         "ccp_lessons_archived_recovery_preview",
         "ccp_lessons_archived_recovery_commit"
       ],
-      "explanation": "Successor group membership join, close and as-of/history reads now share owner-scoped reviewed native operations with the web editor and MCP. The signed gateway lesson create, ad hoc scheduling, reschedule and observation commands now use the same strict root schemas and native receipts as MCP; lesson details use the identical shared reader. Exact-head authenticated acceptance remains outstanding. Full gateway and successor acceptance evidence remains required before strict parity.",
+      "explanation": "All 46 exact legacy gateway actions have distinct executable E2E evidence. Signed native membership, lesson history, completion, archived recovery and chess workflows passed the targeted and full regressions. Independent Web and MCP acceptance run 47655809206 job 146101814815 passed. Verified at 6338ce620d130ce08d6257f4aa95eb8d8e4dd465, GitHub Actions run 47655809208 targeted job 146101914228 (160 passed, 3 unrelated invoice UI/receipt failures) and full E2E run 47655809196 job 146101909888 (491 passed, 4 failures including strict release gate).",
       "evidenceTest": "e2e/parity-gateway-action-coverage.spec.ts"
     },
     {
@@ -225,7 +225,7 @@
         "ccp_billing_generation_commit",
         "ccp_coaching_preview_invoice_source"
       ],
-      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. Generation and regeneration now share the same exact new/revision schema across adapters. The rendered source editor accepts reviewed period slices and multiple package portions; new authenticated UI proof verifies pending slice draft, exact source hash, replay and absence of debt. Revised-head acceptance remains required.",
+      "explanation": "Native reviewed document, source, payment and delivery semantics replace predecessor mutation paths. Full provider/portal and rendered parity acceptance remains required. Exact issued bytes are staged and hash-bound before trusted SMTP; the native successor E2E suite adds concurrent send and post-payment/settings PDF readback. Native invoice fixture regression now creates posted liabilities and documents through authenticated commands rather than injecting retired invoice fields; preview, draft revisions, bulk delivery races and multilingual PDFs remain required. Generation and regeneration now share the same exact new/revision schema across adapters. The rendered source editor accepts reviewed period slices and multiple package portions; new authenticated UI proof verifies pending slice draft, exact source hash, replay and absence of debt. At 6338ce6 all native generation and revision API scenarios passed; the rendered slice test timed out locating an existing payer combobox. Explicit accessible labels and role-based locator corrected; revised-head rendered acceptance remains required.",
       "evidenceTest": "e2e/parity-billing-finance-receipts.spec.ts"
     },
     {
@@ -353,7 +353,7 @@
         "ccp_billing_invoices_bulk_preview",
         "ccp_billing_invoices_bulk"
       ],
-      "explanation": "Native bulk delivery, recipient race, and at-most-once send passed prior full regression. This batch unifies strict root-object consent across browser and MCP; rendered delivery and explicit individual-void/delete denials require exact revised head acceptance.",
+      "explanation": "Native bulk delivery, recipient race, and at-most-once send passed prior full regression. This batch unifies strict root-object consent across browser and MCP; 6338ce6 verified reviewed recipient and bulk void/delete denials and actual two-document delivery; the suite stopped at an incorrect numeric failed-row assertion. This batch validates the exact result schema in both service and UI, displays accurate counts, retains failed selections for fresh review and requires revised-head delivery/readback/replay acceptance.",
       "evidenceTest": "e2e/parity-bulk-preview-race.spec.ts"
     },
     {
@@ -658,13 +658,13 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_session_attendance_list",
         "ccp_session_attendance_set",
         "ccp_session_attendance_bulk_set"
       ],
-      "explanation": "Canonical participant attendance read, revision-checked mark/correct/clear and atomic batch use identical website/MCP domain service and SQL transaction; no attendance rows represent unmarked frozen participants. Family notifications use teacher-approved deduplicated outbox intents. Successor native observed attendance, exact session revisions and shared schemas are implemented. Exact prior head d32daac targeted acceptance passed the atomic cancellation queue, frozen participant revision and private-safe receipt. New real scheduler/Mailpit acceptance tests prove delivery, no duplicate on acknowledged replay, private-note exclusion and stale recipient cancellation; revised-head results remain required.",
+      "explanation": "Native marks, clear, batch, revision guard, tenant ownership and exact replay passed. Actual scheduler authorization, one captured SMTP delivery, private-note exclusion, replay without duplication and stale recipient cancellation passed in the named cancellation notice test. Verified at 6338ce620d130ce08d6257f4aa95eb8d8e4dd465, GitHub Actions run 47655809208 targeted job 146101914228 (160 passed, 3 unrelated invoice UI/receipt failures) and full E2E run 47655809196 job 146101909888 (491 passed, 4 failures including strict release gate).",
       "evidenceTest": "e2e/canonical-session-attendance-parity.spec.ts"
     },
     {
@@ -2214,7 +2214,7 @@
         "POST"
       ],
       "kind": "teacher",
-      "parity": "partial",
+      "parity": "mcp",
       "existingTools": [
         "ccp_coaching_preview_context",
         "ccp_coaching_save_defaults",
@@ -2276,7 +2276,7 @@
         "ccp_coaching_preview_calendar",
         "ccp_coaching_list_group_memberships"
       ],
-      "explanation": "Native commands share strict root schemas and owner-scoped RPCs; default configuration now uses the same commands on settings/student pages. Financial balances now support an explicit recorded-as-of cutoff, with cross-interface historical readback and foreign-owner rejection tests. Complete 59-operation map now includes dated group membership reads; added exact advertised schema/scope equality and independent invalid-request/no-write checks across all 59 native operations. Positive and negative behavioral coverage requires revised-head acceptance.",
+      "explanation": "All 59 native operations have corresponding strict discoverable MCP input and OAuth scopes, identical shared owner-scoped RPC contracts, authenticated positive behavior scenarios, malformed input/no-write checks and independent persisted/replay evidence. Exact 59-operation catalogue and native grant/argument tests passed the source suite; the complete signed successor browser/MCP scenario passed. Verified at 6338ce620d130ce08d6257f4aa95eb8d8e4dd465, GitHub Actions run 47655809208 targeted job 146101914228 (160 passed, 3 unrelated invoice UI/receipt failures) and full E2E run 47655809196 job 146101909888 (491 passed, 4 failures including strict release gate).",
       "evidenceTest": "e2e/parity-coaching-successor.spec.ts"
     },
     {
