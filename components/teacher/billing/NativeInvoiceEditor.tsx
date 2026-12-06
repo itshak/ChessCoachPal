@@ -1,4 +1,5 @@
 "use client";
+import {Disclosure} from "@/components/ui/disclosure";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations} from "next-intl";
 import {useRouter} from "next/navigation";
@@ -59,7 +60,7 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
  const editPortion=(i:number,patch:Partial<Portion>)=>{setReview(null);setPortions(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));};
  const editSlice=(i:number,patch:Partial<Slice>)=>{setReview(null);setSlices(rows=>rows.map((row,j)=>j===i?{...row,...patch}:row));};
  const signature=JSON.stringify([account,currency,from,to,recipe]),active=review?.key===signature?review.source:null;
- return <details className="border border-border rounded-lg p-3"><summary className="cursor-pointer font-medium">{t("source")}</summary><div className="space-y-2 pt-2">
+ return <Disclosure className="border border-border rounded-lg p-3" triggerClassName="font-medium" label={t("source")}><div className="space-y-2 pt-2">
  <p className="text-xs text-muted">{t("sourceIntro")}</p>
  <Select label={t("kind")} value={kind} onChange={v=>{setKind(v);setStudent("");setGroup("");setExtras("");setReview(null);}} items={(["occurrence","coverage","period"] as const).map(id=>({id,label:t(id)}))}/>
  {kind!=="period"&&<Input label={t("sessionId")} value={session} onChange={setSession}/>}
@@ -91,7 +92,7 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
   const p=await request<{previewHash:string;amountMinor:number;accountId:string;currency:string;periodStart:string;periodEnd:string}>("/api/billing/generate",{operation:"sourcePreview",recipe});
   if(p.accountId!==account||p.currency!==currency||p.periodStart<from||p.periodEnd>to)throw Error(t("scopeMismatch"));
   setReview({key:signature,source:{recipe,previewHash:p.previewHash,displayMinor:p.amountMinor}});
- })}>{active?t("addSource"):t("preview")}</ArkButton></div></details>;
+ })}>{active?t("addSource"):t("preview")}</ArkButton></div></Disclosure>;
 }
 export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",defaultCurrency="ILS",onSaved,onCancel}:{invoice?:Snapshot;defaultStart?:string;defaultEnd?:string;defaultCurrency?:string;onSaved?:()=>Promise<void>;onCancel?:()=>void}){
  const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm(),router=useRouter();

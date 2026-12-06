@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+// Review-only proposed manifest; never writes the protected baseline or lock.
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import assert from "node:assert/strict";
+import {transitionContractErrors} from "./schema-transition-contract.mjs";
+const [catalogPath,typesPath]=process.argv.slice(2);
+assert.ok(catalogPath&&typesPath,"Expected disposable catalog and generated types");
+const base=new URL("../",import.meta.url);
+const folder=new URL("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/",base);
+const read=name=>readFileSync(new URL(name,folder));
+const json=name=>JSON.parse(read(name));
+const digest=bytes=>createHash("sha256").update(bytes).digest("hex");
+const catalog=JSON.parse(readFileSync(catalogPath,"utf8"));
+const proposed=json("transition-manifest.proposed.json"),inventory=json("adoption-inventory.json");
+const draft=read("assembled-draft.sql");
+const predecessor=JSON.parse(readFileSync(new URL("scripts/schema-transition-manifest.json",base),"utf8"));
+assert.equal(inventory.status,"review-only");
+assert.equal(inventory.draftSha256,digest(draft));
+assert.equal(inventory.proposedManifestSha256,digest(read("transition-manifest.proposed.json")));
+assert.equal(inventory.generatedTypesSha256,digest(readFileSync(typesPath)));
+const physical=catalog.tables.filter(t=>t.schema==="public"&&["r","p"].includes(t.kind));
+assert.ok(physical.every(t=>t.rls_enabled),"Missing RLS on physical table");
+const names=[...new Set([...physical.map(t=>t.name),...catalog.functions.filter(f=>f.schema==="public").map(f=>f.identity.split("(")[0])])].sort();
+assert.deepEqual(proposed.baselineRequiredObjects,names,"Proposed manifest differs from fresh catalog");
+assert.equal(inventory.physicalTables,physical.length);
+assert.deepEqual(inventory.catalogCounts,Object.fromEntries(Object.entries(catalog).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length])),"Catalog section counts changed; review the structural delta");
+assert.equal(inventory.requiredObjectNames,names.length);
+assert.deepEqual(inventory.removedPredecessorRequiredObjects,predecessor.baselineRequiredObjects.filter(n=>!names.includes(n)).sort());
+assert.deepEqual(inventory.retainedPredecessorRequiredObjects,predecessor.baselineRequiredObjects.filter(n=>names.includes(n)).sort());
+assert.deepEqual(transitionContractErrors({sqlFiles:[proposed.baseline],sql:draft.toString("utf8"),manifest:proposed}),[]);
+console.log(JSON.stringify({reviewOnly:true,physicalTables:physical.length,requiredObjects:names.length,retiredPredecessorRequiredObjects:inventory.removedPredecessorRequiredObjects.length}));

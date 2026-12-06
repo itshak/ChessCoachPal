@@ -1,5 +1,6 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useState} from "react";
 import {useRouter} from "next/navigation";
@@ -113,14 +114,13 @@ export function ScopedSeriesEditor({slot,learner,onClose}:{slot:Slot;learner:str
    <p role="status">{t("reviewCounts",{from:review.receipt.cutoff,to:review.receipt.reviewThrough,
     segments:review.receipt.affectedSegments,planned:review.receipt.planned,
     protected:review.receipt.preservedHistory})}</p>
-   <details className="rounded-lg border border-border p-2">
-    <summary className="cursor-pointer font-medium">{t("reviewOccurrences")}</summary>
+   <Disclosure className="rounded-lg border border-border p-2" triggerClassName="font-medium" label={t("reviewOccurrences")}>
     {review.receipt.occurrences.length===0?<p>{t("noUnmaterialized")}</p>:<ul className="list-inside list-disc text-sm">
      {review.receipt.occurrences.map(o=><li key={o.targetSlotId+o.on}>
       {t("occurrenceLine",{when:new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:o.timezone}).format(new Date(o.startsAt)),zone:o.timezone,minutes:o.durationMinutes})}
      </li>)}
     </ul>}
-   </details>
+   </Disclosure>
    {review.receipt.weekdayDateChanges&&<section className="space-y-2" aria-label={t("weekdayDates")}>
     <h4 className="font-medium">{t("weekdayDates")}</h4>
     {review.receipt.weekdayDateChanges.length===0&&<p>{t("noWeekdayDates")}</p>}

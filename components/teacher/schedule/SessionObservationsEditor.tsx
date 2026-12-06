@@ -1,4 +1,5 @@
 "use client";
+import {Disclosure} from "@/components/ui/disclosure";
 import {useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
@@ -71,8 +72,7 @@ export function SessionObservationsEditor({session,onSaved}:{session:CanonicalCa
    onSaved();
   }catch(e){setError(toError(e,t("saveError")));}finally{lock.current=false;setBusy(false);}
  }
- return <details className="border border-border rounded-lg p-3">
- <summary className="cursor-pointer font-medium">{t("editObservations")}</summary>
+ return <Disclosure className="border border-border rounded-lg p-3" triggerClassName="font-medium" label={t("editObservations")}>
  <form className="space-y-3 mt-3" onSubmit={save}>
  <p className="text-xs text-muted">{t("observationsHint")}</p>
  {error&&<p role="alert" className="text-error text-sm">{error}</p>}
@@ -93,5 +93,5 @@ export function SessionObservationsEditor({session,onSaved}:{session:CanonicalCa
  {chooser(t("observedContext"),locationMode,setLocationMode)}
  {locationMode==="observed"&&<CoachingLocationFields value={location} onChange={setLocation} nullLabel="unknown"/>}
  <ArkButton className="rounded-lg bg-primary px-4 py-2 text-primary-foreground" disabled={busy||!changed}>{t("saveSessionChanges")}</ArkButton>
- </fieldset></form></details>;
+ </fieldset></form></Disclosure>;
 }

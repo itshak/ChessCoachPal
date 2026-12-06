@@ -89,6 +89,7 @@ sha256sum "$out/generated-database.ts" > "$out/generated-database.sha256"
 # The application must use exactly the types generated from this schema.
 cmp "$root/lib/supabase/successor-database.generated.ts" "$out/generated-database.ts"
 (cd "$root" && node scripts/check-successor-generated-contract.mjs "$out/catalog.json" "$out/generated-database.ts") | tee "$out/generated-contract-review.json"
+(cd "$root" && node scripts/check-successor-adoption-review.mjs "$out/catalog.json" "$out/generated-database.ts") | tee "$out/adoption-manifest-review.json"
 (( sql_status == 0 && http_status == 0 ))
 # Run the production Next application, signed-in browser route and real
 # delegated OAuth MCP transport against this exact disposable successor.

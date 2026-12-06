@@ -1,6 +1,6 @@
 "use client";
 
-import {ArkButton,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
+import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useState,useRef} from "react";
 import {useTranslations} from "next-intl";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -94,7 +94,7 @@ export function WorkplaceMembershipEndPanel({
      <ul className="space-y-1">{preview.affectedGroupMemberships.map(g=><li key={g.membershipId}>
       {groups.find(row=>row.id===g.groupId)?.name??g.groupId}: {g.mode==="cancel"?t("groupCancelMode"):t("groupEndMode")+" — "+g.endsOn}
      </li>)}</ul>
-     <label className="flex items-center gap-2"><input type="checkbox" checked={groupsConfirmed} onChange={e=>setGroupsConfirmed(e.target.checked)}/>{t("membershipEndGroupConfirm")}</label>
+     <label className="flex items-center gap-2"><ArkInput type="checkbox" checked={groupsConfirmed} onChange={e=>setGroupsConfirmed(e.target.checked)}/>{t("membershipEndGroupConfirm")}</label>
     </fieldset>}
     <label className="block text-sm">{t("membershipEndReason")}
      <ArkTextarea className={field} value={reason} onChange={e=>setReason(e.target.value)}

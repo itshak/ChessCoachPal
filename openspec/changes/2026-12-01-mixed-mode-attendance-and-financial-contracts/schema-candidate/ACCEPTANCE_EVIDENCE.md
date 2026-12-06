@@ -71,3 +71,30 @@ These checksums identify inactive review artifacts, not an approved next lock.
 The protected migration, transition manifest, schema freeze lock, existing
 permit and production are unchanged. No live reset, deploy, release or
 approval is implied by this evidence record.
+
+
+## Implementation-side adoption preparation
+
+The original successful targeted job artifact was downloaded and rechecked
+on aiserver. The independently restored schema catalog compared equal to
+the original (zero differences). The generated TypeScript file is byte
+identical to the committed successor type file; the full checker verified
+132 physical tables, 1,461 columns and 23 enums.
+
+- `transition-manifest.proposed.json` is a review-only single-baseline
+  manifest generated from all physical tables and distinct public routine
+  names in that actual catalog (461 required object names). It passes the
+  existing transition contract against the exact inactive assembled draft.
+- `adoption-inventory.json` pins the draft, generated types and proposed
+  manifest, and explicitly lists 21 predecessor required objects absent from
+  the successor. These omissions require semantic review, not automatic
+  approval merely because the new schema boots.
+- `scripts/check-successor-adoption-review.mjs` verifies these review
+  inputs against each fresh candidate catalog in hosted candidate CI.
+- The Ark foundation audit exposed remaining raw inputs/disclosures after
+  the strict parity gate opened. Seven screens now use the existing shared
+  Ark input/disclosure controls. Audit and TypeScript passed locally; rerun
+  rendered acceptance on the exact amended head.
+
+No protected file or permit has been changed. This proposal does not
+substitute for the separately reviewed accepted source commit and lock.

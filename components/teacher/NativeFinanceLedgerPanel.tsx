@@ -199,7 +199,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
       <option value="">{t("select")}</option>{roster.map(x=><option key={x.student_id} value={x.student_id}>{names.get(x.student_id)??x.student_id}</option>)}
      </ArkSelect></label>}
     {extras.length>0&&<fieldset className="space-y-2"><legend className="text-sm font-medium">{t("extras")}</legend>
-     {extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedExtras.includes(x.id)}
+     {extras.map(x=><label key={x.id} className="flex items-center gap-2 text-sm"><ArkInput type="checkbox" checked={selectedExtras.includes(x.id)}
       onChange={e=>setSelectedExtras(old=>e.target.checked?[...old,x.id]:old.filter(id=>id!==x.id))}/>{x.kind} · {x.amount_minor??x.rate_basis_points}</label>)}
     </fieldset>}
     {sessionId&&!frozen?.version_id&&<p className="text-sm text-muted">{t("noFrozenTerms")}</p>}</>}

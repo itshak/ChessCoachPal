@@ -1,5 +1,6 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
 import {backupImportReviewSchema,type BackupImportReview} from "@/lib/data-transfer";
 import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -127,15 +128,14 @@ export function DataTransferSettings() {
           <p className="text-sm font-medium">{t("reviewDigest")}</p>
           <code data-backup-review-digest className="block break-all select-all text-xs" dir="ltr">{review.sha256}</code>
         </div>
-        <details open>
-          <summary className="cursor-pointer text-sm font-medium">{t("reviewCounts")}</summary>
+        <Disclosure defaultOpen triggerClassName="text-sm font-medium" label={t("reviewCounts")}>
           <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm">
             {Object.entries(review.counts).sort(([a],[b])=>a.localeCompare(b)).map(([table,count])=>
               <div key={table} className="contents">
                 <dt className="break-all text-muted" dir="ltr">{table}</dt><dd data-backup-count={table} className="tabular-nums text-end">{count}</dd>
               </div>)}
           </dl>
-        </details>
+        </Disclosure>
         <Button size="sm" variant="secondary" onClick={()=>setReview(null)}>{t("dismissReview")}</Button>
       </section>}
       {error && <p role="alert" className="text-sm text-error mt-3">{error}</p>}
