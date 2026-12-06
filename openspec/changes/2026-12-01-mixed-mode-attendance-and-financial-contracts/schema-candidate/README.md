@@ -1003,3 +1003,32 @@ and source cutover audit passed; no new browser pass claim.
 The two full regression jobs on 848d772 remain active; retain the
 credit batch and this batch locally to preserve those runs.
 No DDL, baseline, manifest, lock, release gate or production changes.
+
+### Recurrence cancellation acceptance checkpoint
+
+Both 848d772 successor runs have completed; run 47583917893 reported
+415/491 full browser cases (76 failed, versus 74 on the previous
+commit), and 52/55 focused cases. The two earlier local commits
+remain unpushed. Source strict parity is still incomplete.
+
+Retain the five cancellation/move regression identities, using real
+native series creation, read-only calendar and professional review
+commands rather than privileged fixture inserts into protected rules.
+Exercise exact original-date cancellation, concurrent same-key replay,
+immutable audit and revocation, conflict with an existing booking,
+retained series root across a terminal split, one-date rescheduling,
+and DST gap/fold refusal. The predecessor's direct malformed/legacy
+fixture writes are no longer a supported synthetic setup path;
+direct mutation denial is tested instead. Add the five scenarios to
+focused hosted acceptance. The existing independent professional
+cancellation and move suites remain unchanged.
+
+Map known schedule conflicts during restoration to an explicit 409
+on both professional website and MCP adapters instead of a generic
+503; missing active rule/local-date conflict likewise requires
+review. Direct Node adapter checks, typecheck, lint, localization,
+12 gateway checks, and source cutover audit passed. No hosted pass
+claim for the new local batch; no schema, release gate, manifest,
+lock, or production changes. Keep the accumulated batch local
+until the remaining parity work is ready for the requested combined
+push and verification.

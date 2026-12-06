@@ -51,6 +51,8 @@ const failures={
  SLOT_CANCELLATION_ALREADY_REVOKED:[409,"This cancellation was already restored"],
  SLOT_CANCELLATION_REVISION_CONFLICT:[409,"This cancellation changed. Review it again"],
  SLOT_CANCELLATION_REVOCATION_NOT_SUPPORTED:[409,"Only an unmaterialized cancellation can be restored"],
+ SESSION_CONFLICT:[409,"The original time overlaps another lesson"],
+ NO_ACTIVE_RULE_FOR_OCCURRENCE:[409,"The original date no longer has an active recurring rule"],
 } as const;
 function reject(code:string):never{
  if(Object.hasOwn(failures,code)){
@@ -155,6 +157,8 @@ export async function commitProfessionalOccurrenceCancellation(db:SupabaseClient
   if(error.code==="42501")reject("SLOT_CANCELLATION_NOT_FOUND");
   if(error.code==="23505")reject("SLOT_CANCELLATION_REVOCATION_REPLAY_CONFLICT");
   if(error.message==="STALE_OR_NONCANCEL_EXCEPTION")reject("SLOT_CANCELLATION_REVISION_CONFLICT");
+  if(error.code==="23P01")reject("SESSION_CONFLICT");
+  if(error.message==="NOT_A_SERIES_RULE_DATE"||error.message==="NONEXISTENT_LOCAL_TIME")reject("NO_ACTIVE_RULE_FOR_OCCURRENCE");
   if(error.message==="OCCURRENCE_NOT_FUTURE")reject("SLOT_CANCELLATION_NOT_FUTURE");
   reject(error.message);
  }
