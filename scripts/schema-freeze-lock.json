@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "acceptedSourceCommit": "ccda73f632ae85b9237ba2d7907f3bae38c32baa",
+  "acceptedSourceCommit": "2e7c2a6d3a395f4e2f3e3ab6c2555e88968ec2b2",
   "sha256": {
-    "supabase/migrations/20261107000000_chesscoachpal_baseline.sql": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-    "scripts/schema-transition-manifest.json": "7d74385745dfd17c4593b536f9182b9d0d92ca163bd5fb6ab8c66eb77c3a6ddd"
+    "supabase/migrations/20261107000000_chesscoachpal_baseline.sql": "9347ef4316e63bba04a33c18126405e40de69b3e14bd0b4325275357c60b9957",
+    "scripts/schema-transition-manifest.json": "004055eb1fe0c845250a84a03b3936a7f88a1c39abbc3ab3538264d42efc2486"
   }
 }
