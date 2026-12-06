@@ -63,8 +63,9 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
   setReview({key:signature,source:{recipe,previewHash:p.previewHash,displayMinor:p.amountMinor}});
  })}>{active?t("addSource"):t("preview")}</ArkButton></div></details>;
 }
-export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",defaultCurrency="ILS",onSaved}:{invoice?:Snapshot;defaultStart?:string;defaultEnd?:string;defaultCurrency?:string;onSaved?:()=>Promise<void>}){
+export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",defaultCurrency="ILS",onSaved,onCancel}:{invoice?:Snapshot;defaultStart?:string;defaultEnd?:string;defaultCurrency?:string;onSaved?:()=>Promise<void>;onCancel?:()=>void}){
  const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm(),router=useRouter();
+ const common=useTranslations("common");
  const [accounts,setAccounts]=useState<Account[]>([]),[account,setAccount]=useState(invoice?.accountId??""),[currency,setCurrency]=useState(invoice?.currency??defaultCurrency),[from,setFrom]=useState(invoice?.periodStart??defaultStart),[to,setTo]=useState(invoice?.periodEnd??defaultEnd),[notes,setNotes]=useState(invoice?.notes??"");
  const [selected,setSelected]=useState<Record<string,{amount:number;label:string}>>(()=>Object.fromEntries((invoice?.items??[]).map(x=>[x.obligationId,{amount:x.netDue,label:x.description}])));
  const [sources,setSources]=useState<Source[]>(invoice?.pendingSources??[]),[page,setPage]=useState<Page>({obligations:[],total:0,offset:0,limit:30}),[loaded,setLoaded]=useState("");
@@ -96,7 +97,7 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
  <RecipeEditor account={account} currency={currency} from={from} to={to} add={s=>setSources(old=>old.some(x=>JSON.stringify(x.recipe)===JSON.stringify(s.recipe))?old:[...old,s])}/>
  <label className="block text-sm">{t("notes")}<ArkTextarea className={field} value={notes} maxLength={5000} onChange={e=>setNotes(e.target.value)}/></label>
  <p className="font-semibold text-xl">{t("total")}: {formatMoney(total,currency)}</p>
- <ArkButton className={primary} disabled={a.busy||!account||!from||!to||from>to||Object.keys(selected).length+sources.length===0}>{t("saveDraft")}</ArkButton></form></section>;
+ <div className="flex flex-wrap gap-2"><ArkButton className={primary} disabled={a.busy||!account||!from||!to||from>to||Object.keys(selected).length+sources.length===0}>{t("saveDraft")}</ArkButton>{onCancel&&<ArkButton type="button" disabled={a.busy} onClick={onCancel}>{common("cancel")}</ArkButton>}</div></form></section>;
 }
 
 export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot;stripeConfigured:boolean}){
@@ -115,7 +116,7 @@ export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot
   if(!await confirm({message:t("confirmPayment",{amount:formatMoney(amount,snap.currency)})}))return;
   await command("invoice.recordPayment",{...input,idempotencyKey:a.key("payment",input),confirmed:true});setNotice(t("saved"));await refresh();
  });}
- return <div className="space-y-4"><section className={panel}><h1 className="text-xl font-semibold">{snap.billingAccount?.displayName??snap.accountId}</h1><p>{snap.periodStart} – {snap.periodEnd} · {snap.status} · v{snap.revision}</p>
+ return <div data-invoice-record className="space-y-4"><section className={panel}><h1 className="text-xl font-semibold">{snap.billingAccount?.displayName??snap.accountId}</h1><p>{snap.periodStart} – {snap.periodEnd} · {snap.status} · v{snap.revision}</p>
  <div className="grid gap-3 sm:grid-cols-3">{[[t("posted"),snap.balance.net_due],[t("allocated"),snap.balance.net_allocated],[t("outstanding"),snap.balance.outstanding],[t("proposed"),snap.previewTotalMinor-snap.balance.net_due],[t("total"),snap.previewTotalMinor],[t("previewOutstanding"),snap.previewOutstandingMinor]].map(([label,n])=><div className="border border-border rounded-lg p-3" key={label}><p className="text-sm text-muted">{label}</p><strong>{formatMoney(Number(n),snap.currency)}</strong></div>)}</div>
  <p className="whitespace-pre-wrap">{snap.notes}</p><ErrorNotice error={a.error}/>{notice&&<p role="status">{notice}</p>}
  {snap.items.map(x=><p key={x.lineId} className="flex justify-between text-sm"><span>{x.description}</span><span>{formatMoney(x.netDue,snap.currency)}</span></p>)}
@@ -125,7 +126,7 @@ export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot
  {snap.status!=="void"&&snap.pendingSources.length===0&&snap.items.length>0&&<a className="underline text-primary" href={path+"/pdf"}>{t("pdf")}</a>}
  {snap.status!=="void"&&!snap.balance.net_allocated&&<ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{if(!await confirm({message:t("confirmVoid"),variant:"danger"}))return;const input={invoiceId:id,expectedRevision:snap.revision};await command("invoice.void",{...input,idempotencyKey:a.key("void",input),confirmed:true});await refresh();})}>{t("void")}</ArkButton>}
  </div></section>
- {edit&&snap.status==="draft"&&<NativeInvoiceDraftEditor key={snap.previewHash} invoice={snap} onSaved={refresh}/>}
+ {edit&&snap.status==="draft"&&<NativeInvoiceDraftEditor key={snap.previewHash} invoice={snap} onSaved={refresh} onCancel={()=>setEdit(false)}/>}
  {snap.status!=="void"&&snap.previewOutstandingMinor>0&&<form className={panel} onSubmit={payment}><h2 className="font-semibold">{t("payment")}</h2><p className="text-sm text-muted">{t("paymentIntro")}</p>
  {lines.filter(l=>l.available>0).map(l=><Input key={l.lineId} label={l.label+" · "+t("outstanding")+" "+formatMoney(l.available,snap.currency)} value={allocations[l.lineId]??""} onChange={v=>setAllocations(old=>({...old,[l.lineId]:v}))} type="number" min={0} max={l.available}/>)}
  <Input label={t("received")} value={received} onChange={setReceived} type="datetime-local" required/>

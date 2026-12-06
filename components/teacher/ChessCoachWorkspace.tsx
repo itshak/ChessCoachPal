@@ -22,6 +22,7 @@ type Group = { id: string; name: string; workplace_id: string; updated_at:string
 type Session = {
   id: string; title: string; starts_at: string; duration_minutes: number; updated_at: string;
   workplace_id: string; group_id: string | null; student_id: string | null;
+  sessionTimeZone:string;
   lesson_note: string; studentArchived?:boolean|null; status: "scheduled" | "completed" | "cancelled";
 };
 type Roster = { student_id: string; students: { name: string } | { name: string }[] };
@@ -497,7 +498,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const historicalArchivedSession=Boolean(session?.studentArchived===true&&Date.parse(session.starts_at)<openedAt);
   const activeWorkplace = workplaces.find(w => w.id === workplaceId);
   const sessionWorkplace = workplaces.find(w => w.id === session?.workplace_id);
-  const teacherMinutes = localSessions.reduce((sum, item) =>
+  const bookedMinutes = localSessions.reduce((sum, item) =>
     sum + (item.status === "cancelled" ? 0 : item.duration_minutes), 0);
 
   useEffect(() => {
@@ -551,7 +552,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           {workplaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
         </ArkSelect>
       </label>
-      <p className="text-sm text-muted">{t("instructorTime",{count:teacherMinutes})}</p>
+      <p className="text-sm text-muted">{t("bookedTime",{count:bookedMinutes})}</p>
       <WorkspaceViews label={t("heading")} views={[
         {id:"admin-workplaces",label:t("workplaces"),aliases:["manage-workplaces","manage-workplaces-heading"],content:<section id="manage-workplaces" aria-labelledby="manage-workplaces-heading" className={panel}>
           <h2 ref={workplaceHeadingRef} id="manage-workplaces-heading" tabIndex={-1}
@@ -838,7 +839,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                   aria-current={selectedSessionId === item.id ? "true" : undefined}
                   onClick={() => setSelectedSessionId(item.id)}>
                   <time dateTime={item.starts_at}>{new Date(item.starts_at).toLocaleString(lang, {
-                    timeZone: activeWorkplace?.timezone ?? "UTC",
+                    timeZone: item.sessionTimeZone,
                   })}</time> · <bdi dir="auto">{item.title}</bdi> · {t(item.status)} · {t("minuteCount",{count:item.duration_minutes})}
                 </ArkButton>
               </li>
@@ -853,12 +854,12 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
               onChange={e => setSelectedSessionId(e.target.value)}>
               <option value="">{t("chooseLesson")}</option>
               {localSessions.map(s => <option key={s.id} value={s.id}>
-                {new Date(s.starts_at).toLocaleString(lang, { timeZone: activeWorkplace?.timezone ?? "UTC" })} — {s.title} ({s.status})
+                {new Date(s.starts_at).toLocaleString(lang, { timeZone: s.sessionTimeZone })} — {s.title} ({s.status})
               </option>)}
             </ArkSelect>
           </label>
           {session && <p className="text-sm text-muted">
-            <bdi dir="auto">{sessionWorkplace?.name}</bdi> · {t("minuteCount",{count:session.duration_minutes})}
+            <bdi dir="auto">{sessionWorkplace?.name}</bdi> · {t("minuteCount",{count:session.duration_minutes})} · <bdi dir="auto">{session.sessionTimeZone}</bdi>
             {session.lesson_note && !historicalArchivedSession && <> · {session.lesson_note}</>}
           </p>}
           {!session && <p className="text-sm text-muted">{t("selectSessionHint")}</p>}

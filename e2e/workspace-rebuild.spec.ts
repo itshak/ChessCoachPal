@@ -1,7 +1,8 @@
 import {expect,type Page,type TestInfo,test as publicTest} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
-import {createScopedPortalAccess,insertTestBillingAccount} from "./helpers/canonical-payer";
+import {createScopedPortalAccess} from "./helpers/canonical-payer";
+import {nativeInvoiceFixture} from "./helpers/native-invoice";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 
@@ -214,22 +215,22 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  const eventId=event.event.id as string;
  const portal=await createScopedPortalAccess(call,page,{studentId,workplaceId,permissions:["calendar","event_rsvp"]});
  await run("ccp_events_portal_invitations_create",{eventId,portalGrantId:portal.grantId,idempotencyKey:randomUUID(),confirmed:true});
- const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
- const teacher=await db.from("teachers").select("id").eq("email",isolatedTeacher.email).single();
- expect(teacher.error).toBeNull();
- const payer=await insertTestBillingAccount(db,{teacherId:teacher.data!.id,displayName:"Synthetic invoice payer"});
- expect(payer.error).toBeNull();
- const invoice=await db.from("invoices").insert({teacher_id:teacher.data!.id,billing_account_id:payer.data!.id,status:"draft",period_start:"2042-06-01",period_end:"2042-06-30",currency:"ILS",subtotal_cents:0}).select("id").single();
- expect(invoice.error).toBeNull();
- const invoiceId=invoice.data!.id as string;
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const db=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const signed=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ expect((await signed.auth.signInWithPassword(isolatedTeacher)).error).toBeNull();
+ const invoice=await nativeInvoiceFixture(db,signed,{amounts:[9000],source:"period",currency:"ILS",name:"Synthetic invoice payer",notes:"Synthetic teaching"});
+ const invoiceId=invoice.id;
+ const billingAccountId=invoice.scope.billingAccountId;
  // Review the relocated student relationship and payer surfaces with actual
  // owner-scoped records, not a seeded fake card. The contact and payer retain
  // distinct identities and the portal grant does not imply finance permission.
- await run("ccp_student_billing_assignments_create",{studentId,workplaceId,billingAccountId:payer.data!.id,effectiveFrom:"2042-06-01",effectiveTo:null,idempotencyKey:randomUUID(),confirmed:true});
+ await run("ccp_student_billing_assignments_create",{studentId,workplaceId,billingAccountId:billingAccountId,effectiveFrom:"2042-06-01",effectiveTo:null,idempotencyKey:randomUUID(),confirmed:true});
  const linkedContacts=await run("ccp_student_contacts_list",{studentId});
  expect(linkedContacts.some((x:{contactId:string})=>x.contactId===portal.contactId)).toBe(true);
  const assignments=await run("ccp_student_billing_assignments_list",{studentId});
- expect(assignments.assignments.some((x:{billingAccountId:string})=>x.billingAccountId===payer.data!.id)).toBe(true);
+ expect(assignments.assignments.some((x:{billingAccountId:string})=>x.billingAccountId===billingAccountId)).toBe(true);
  await page.goto("/students/"+studentId+"#student-relationships");
  const relations=page.locator("#student-relationships:visible");
  await expect(relations).toHaveCount(1);
@@ -261,7 +262,6 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  await page.getByRole("button",{name:"Cancel review",exact:true}).click();
  expect((await run("ccp_students_lifecycle_preview",{studentId:archivedId})).archived).toBe(true);
 
- await run("ccp_billing_invoice_draft_update",{invoiceId,changes:{items:[{description:"Synthetic teaching",quantity:2,unitCents:4500,amountCents:9000}]},confirmed:true});
  await page.goto("/events/"+eventId);
  const record=page.locator("#workspace-main [data-event-record]:visible");
  await expect(record).toHaveCount(1);
@@ -293,21 +293,26 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  await page.goto("/billing/"+invoiceId);
  const bill=page.locator("#workspace-main [data-invoice-record]:visible");
  await expect(bill).toHaveCount(1);
- await expect(bill.getByLabel("Line description")).toHaveCount(0);
- await bill.getByRole("button",{name:"Edit",exact:true}).click();
- await expect(bill.getByLabel("Line amount")).toBeVisible();
- await expect(bill.getByText("ILS",{exact:true})).toBeVisible();
- await bill.getByLabel("Line description").fill("Discarded edit");
- await bill.getByRole("button",{name:"Cancel",exact:true}).click();
- await expect(bill.getByText("Synthetic teaching",{exact:true})).toBeVisible();
- await bill.getByRole("button",{name:"Edit",exact:true}).click();
- await bill.getByLabel("Line description").fill("Reviewed synthetic teaching");
- await bill.getByRole("button",{name:"Save draft",exact:true}).click();
+ const original=await run("ccp_billing_invoice_detail",{invoiceId,includePrivate:true,confirmed:true});
+ expect(original).toMatchObject({status:"draft",previewTotalMinor:9000,notes:"Synthetic teaching"});
+ const edit=()=>bill.getByRole("heading",{name:"Edit draft",exact:true}).locator("..");
+ await bill.getByRole("button",{name:"Edit draft",exact:true}).click();
+ await expect(edit().getByLabel("Notes",{exact:true})).toHaveValue("Synthetic teaching");
+ await expect(edit()).toContainText("ILS");
+ await expect(edit().getByLabel("Line description")).toHaveCount(0);
+ await edit().getByLabel("Notes",{exact:true}).fill("Discarded edit");
+ await edit().getByRole("button",{name:"Cancel",exact:true}).click();
+ expect(await run("ccp_billing_invoice_detail",{invoiceId,includePrivate:true,confirmed:true})).toEqual(original);
+ await bill.getByRole("button",{name:"Edit draft",exact:true}).click();
+ await edit().getByLabel("Notes",{exact:true}).fill("Reviewed synthetic teaching");
+ await edit().getByRole("button",{name:"Save reviewed draft",exact:true}).click();
+ await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
  await expect(bill.getByText("Reviewed synthetic teaching",{exact:true})).toBeVisible();
  const invoiceRead=await page.request.get("/api/billing/invoices/"+invoiceId);
  expect(invoiceRead.status()).toBe(200);
- expect(await invoiceRead.text()).toContain("Reviewed synthetic teaching");
- expect(JSON.stringify(await run("ccp_billing_invoice_detail",{invoiceId}))).toContain("Reviewed synthetic teaching");
+ const saved=await invoiceRead.json();
+ expect(saved).toMatchObject({notes:"Reviewed synthetic teaching",revision:original.revision+1,previewTotalMinor:9000,items:original.items});
+ expect(await run("ccp_billing_invoice_detail",{invoiceId,includePrivate:true,confirmed:true})).toEqual(saved);
  const guestContext=await browser.newContext();
  try{
   const guest=await guestContext.newPage();

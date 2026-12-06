@@ -1246,3 +1246,21 @@ audit pass. Independent fresh-target restore, generated catalog evidence,
 full browser regression and strict parity remain acceptance requirements.
 No change to protected baseline, activation manifest, lock, main or
 production. This push is for verification only, not cutover approval.
+
+### Lesson timeline and invoice editor verification follow-up
+
+The 8d0b562 combined construction-branch source job reports 674 passing
+unit tests, one skipped. Its strict inventory step correctly rejects
+the 18 partial surfaces. Fresh-schema targeted and regression jobs
+remain in progress at this checkpoint; no promotion is claimed.
+
+The admin lesson timeline now uses each returned frozen sessionTimeZone,
+not the current venue timezone, and labels the sum of listed booked
+non-cancelled durations as booked rather than actual instructor time.
+The native invoice editor exposes an explicit cancel-draft-edit action.
+The website smoke and secondary detail workspace tests exercise dated
+group enrollment, independent instructor observation, native cancellation,
+and immutable posted invoice sources with discard and reviewed note
+changes. These tests compile; rendered acceptance remains outstanding.
+No SQL or activation change. Preserve this local follow-up until the
+running combined batch yields exact-head evidence.

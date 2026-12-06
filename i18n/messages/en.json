@@ -455,7 +455,7 @@
     "remove": "Remove",
     "beginner": "Beginner",
     "workspaceIntro": "Manage workplaces, classes, sessions and attendance. These screens use the same authenticated commands as the experimental agent API.",
-    "instructorTime": "Instructor time in this workplace (listed sessions): {count} minutes. Group attendees do not multiply teacher minutes.",
+    "bookedTime": "Booked duration in this workplace (listed non-cancelled lessons): {count} minutes. This is not observed instructor time.",
     "filteringStudents": "Filtering student selectors by: {query}",
     "enrolledWorkplace": "{count} enrolled in the selected workplace.",
     "membershipEndTitle": "End workplace membership",
