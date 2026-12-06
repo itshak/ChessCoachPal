@@ -21699,7 +21699,11 @@ BEGIN
   p_duration_minutes,coalesce(p_lesson_note,''),p_study_id,p_chapter_id,p_expected_verified_at,
   p_expected_roster_hash,p_material_request_id,coalesce(p_note,'')));
  prior:=public.ccp_coaching_begin_command('coaching.lesson.chapter',p_session_request_id,h);
- IF prior IS NOT NULL THEN RETURN prior; END IF;
+ IF prior IS NOT NULL THEN
+  -- The child receipt is also a replay; retain all original identities
+  -- without executing either writer or changing the stored receipt.
+  RETURN jsonb_set(prior,'{evidence,replayed}','true'::jsonb,false);
+ END IF;
  s:=public.ccp_coaching_create_schedule_session(t,p_workplace_id,NULL,NULL,p_student_ids,NULL,NULL,
   p_starts_at,p_title,NULL,'specified',p_duration_minutes,p_session_request_id);
  UPDATE public.teaching_sessions SET lesson_note=coalesce(p_lesson_note,'')

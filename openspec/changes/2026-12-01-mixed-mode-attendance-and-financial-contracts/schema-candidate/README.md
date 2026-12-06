@@ -1226,3 +1226,23 @@ acceptance passed. No production SQL or schema digest changed.
 Strict parity is not promoted. The remaining prior security and
 integration regression fixtures still require reconciliation and
 exact-head hosted verification before release.
+
+### Combined verification batch
+
+The atomic lesson/chapter transaction now projects the nested evidence
+receipt as replayed on exact outer replay without executing either writer
+again. The full disposable PostgreSQL candidate acceptance, including
+the new chapter identity/count/replay assertions and synthetic restore,
+passed. Group capacity, dated roster, teacher isolation, archived lesson
+recovery and platform financial receipt tests were migrated to valid
+native commands. Their browser execution is still required.
+
+The accumulated local implementation is submitted as one construction
+branch verification batch rather than continuing to accumulate untested
+browser migrations. Latest candidate digest:
+4ef82fb1347708a06425148c8e7d0c1719493105a1a22c387cd667afe6431640.
+Typecheck, lint, 13 gateway checks, locale checks and source cutover
+audit pass. Independent fresh-target restore, generated catalog evidence,
+full browser regression and strict parity remain acceptance requirements.
+No change to protected baseline, activation manifest, lock, main or
+production. This push is for verification only, not cutover approval.

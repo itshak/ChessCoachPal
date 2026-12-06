@@ -2,6 +2,9 @@ import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createServerClient} from "@supabase/ssr";
 import {createClient,type SupabaseClient} from "@supabase/supabase-js";
+import {eraseNativeSeriesFixture} from "./helpers/native-series";
+import {invoiceTestOrigin} from "./helpers/native-invoice";
+import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -9,6 +12,7 @@ const anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const options={auth:{persistSession:false,autoRefreshToken:false}};
 const syntheticAdmin=()=>createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,options);
 async function fixture(admin:SupabaseClient){
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
  const email=`group-schema-${randomUUID()}@example.com`;
  const password="SyntheticGroupEvidence123!";
  const identity=await admin.auth.admin.createUser({email,password,email_confirm:true});
@@ -35,19 +39,27 @@ async function fixture(admin:SupabaseClient){
  const workplace=await admin.from("workplaces").select("id")
   .eq("teacher_id",id).eq("kind","personal").single();
  expect(workplace.error).toBeNull();
- return {id,owner,personalId:workplace.data!.id as string,cookie,accessToken:login.data.session!.access_token};
+ return {id,email,password,owner,personalId:workplace.data!.id as string,cookie,accessToken:login.data.session!.access_token};
 }
 
-const mutation=(db:SupabaseClient,operation:string,payload:Record<string,unknown>)=>
- db.rpc("agent_coaching_mutate",{
-  p_operation:operation,p_payload:payload,p_expected_updated_at:null,
-  p_idempotency_key:randomUUID(),p_client_id:"synthetic group source acceptance",
+async function join(db:SupabaseClient,workplaceId:string,groupId:string,studentId:string){
+ const idempotencyKey=randomUUID();
+ const parent=await db.rpc("agent_coaching_mutate",{
+  p_operation:"workplaces.enroll",p_payload:{workplaceId,studentId,idempotencyKey},p_expected_updated_at:null,p_idempotency_key:idempotencyKey,p_client_id:"synthetic group source acceptance",
  });
+ expect(parent.error).toBeNull();
+ const key=randomUUID();
+ const joined=await db.rpc("agent_coaching_mutate",{
+  p_operation:"groups.enroll",p_payload:{groupId,studentId,startsOn:parent.data.startsOn,endsOn:null,confirmed:true,idempotencyKey:key},
+  p_expected_updated_at:null,p_idempotency_key:key,p_client_id:"synthetic group source acceptance",
+ });
+ expect(joined.error).toBeNull();
+}
 
 /** ENT-07: memberships do not create new active-student capacity units. */
 test("one active student uses one quota across multiple groups and workplaces",async()=>{
  const admin=syntheticAdmin();
- const {id,owner,personalId}=await fixture(admin);
+ const {id,email,password,owner,personalId}=await fixture(admin);
  try{
   const cap=await configureSyntheticStudentCapacity(admin,id,1,1);
   const student=await owner.from("students").insert({
@@ -68,8 +80,7 @@ test("one active student uses one quota across multiple groups and workplaces",a
   expect(made.error).toBeNull();
   expect(made.data).toHaveLength(3);
   for(const group of made.data!){
-   const enrolled=await mutation(owner,"groups.enroll",{groupId:group.id,studentId:learnerId});
-   expect(enrolled.error).toBeNull();
+   await join(owner,group.workplace_id,group.id,learnerId);
   }
   const memberships=await owner.from("group_enrollments").select("group_id,student_id,workplace_id")
    .eq("teacher_id",id);
@@ -101,14 +112,14 @@ test("one active student uses one quota across multiple groups and workplaces",a
   expect(after.data).toEqual([{id:learnerId}]);
   expect(counter.data).toEqual({active_student_count:1});
  }finally{
-  expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,url,id,email,password);
  }
 });
 
 /** TCH-05: a real teacher-attested group observation is individual evidence. */
 test("group learning observation verifies only the individually selected learner",async({request})=>{
  const admin=syntheticAdmin();
- const {id,owner,personalId,cookie,accessToken}=await fixture(admin);
+ const {id,email,password,owner,personalId,cookie,accessToken}=await fixture(admin);
  try{
   const students=await owner.from("students").insert([
    {teacher_id:id,name:"Individually observed pupil"},
@@ -123,31 +134,31 @@ test("group learning observation verifies only the individually selected learner
   }).select("id").single();
   expect(group.error).toBeNull();
   for(const studentId of [selected.id,unselected.id]){
-   const enrolled=await mutation(owner,"groups.enroll",{groupId:group.data!.id,studentId});
-   expect(enrolled.error).toBeNull();
+   await join(owner,personalId,group.data!.id,studentId);
   }
-  const created=await mutation(owner,"sessions.create",{
-   groupId:group.data!.id,workplaceId:personalId,title:"Synthetic group learning fixture",
-   startsAt:new Date(Date.now()-2*3600000).toISOString(),durationMinutes:45,
+  const created=await owner.rpc("ccp_coaching_create_session",{
+   p_workplace:personalId,p_student:null,p_group:group.data!.id,p_ad_hoc:null,p_start:new Date(Date.now()+86400000).toISOString(),
+   p_title:"Synthetic group learning fixture",p_location:null,p_duration_resolution:"specified",p_duration:45,p_lesson_note:"",
+   p_request:randomUUID(),p_confirmed:true,
   });
   expect(created.error).toBeNull();
-  const sessionId=created.data.entityId as string;
+  const session=created.data.session,sessionId=session.id as string;
   const roster=await owner.from("session_participants").select("student_id").eq("session_id",sessionId);
   expect(roster.error).toBeNull();
   expect(roster.data).toHaveLength(2);
   expect(roster.data).toEqual(expect.arrayContaining([
    {student_id:selected.id},{student_id:unselected.id},
   ]));
-  const completed=await owner.rpc("ccp_teacher_session_commit",{
-   p_session_id:sessionId,p_changes:{status:"completed"},p_expected_updated_at:created.data.revision,
+  const completed=await owner.rpc("ccp_coaching_commit_lesson_observations",{
+   p_session:sessionId,p_expected_revision:session.updated_at,p_changes:{status:"completed",...reviewedPlannedTeaching(session)},
    p_attendance:[selected.id,unselected.id].map(studentId=>({
     studentId,status:"present",note:"Explicitly attended group lesson",expectedUpdatedAt:null,
-   })),p_idempotency_key:randomUUID(),
+   })),p_request:randomUUID(),p_confirmed:true,
   });
   expect(completed.error).toBeNull();
   expect(completed.data.attendance).toEqual(expect.arrayContaining([
-   expect.objectContaining({studentId:selected.id,status:"present"}),
-   expect.objectContaining({studentId:unselected.id,status:"present"}),
+   expect.objectContaining({student_id:selected.id,status:"present"}),
+   expect.objectContaining({student_id:unselected.id,status:"present"}),
   ]));
   const closed=await owner.from("teaching_sessions").select("status,group_id").eq("id",sessionId).single();
   expect(closed.error).toBeNull();
@@ -157,7 +168,7 @@ test("group learning observation verifies only the individually selected learner
   }).select("id").single();
   expect(category.error).toBeNull();
   const post=(data:Record<string,unknown>,headers:Record<string,string>={Cookie:cookie})=>
-   request.post("/api/agent/v1",{data,headers});
+   request.post("/api/agent/v1",{data,headers:{origin:invoiceTestOrigin,...headers}});
   const write={
    action:"chess.observations.create",studentId:selected.id,sessionId,categoryId:category.data!.id,
    observation:"Individually found the forcing move only after a hint",requestId:randomUUID(),
@@ -196,6 +207,6 @@ test("group learning observation verifies only the individually selected learner
   expect(otherSkill.data).toEqual([]);
   expect(otherMaterial.data).toEqual([]);
  }finally{
-  expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
+  await eraseNativeSeriesFixture(admin,url,id,email,password);
  }
 });

@@ -158,7 +158,8 @@ if [[ "$mode" == targeted ]]; then
     e2e/parity-student-delete-lifecycle.spec.ts e2e/parity-student-billing-assignments.spec.ts \
     e2e/canonical-cross-tenant-calendar-parity.spec.ts e2e/parity-workplace-personal-free.spec.ts \
     e2e/parity-student-lifecycle.spec.ts e2e/parity-workplace-cancellation.spec.ts \
-    e2e/parity-workplace-calendar-context.spec.ts e2e/parity-portal-finance-scope.spec.ts 2>&1 | tee "$out/browser-behavior.log"
+    e2e/parity-workplace-calendar-context.spec.ts e2e/parity-portal-finance-scope.spec.ts \
+    e2e/schema-freeze-group-quota-observation.spec.ts e2e/coaching-security.spec.ts e2e/m4-security-boundaries.spec.ts 2>&1 | tee "$out/browser-behavior.log"
   kill "$app_pid" 2>/dev/null || true
   wait "$app_pid" 2>/dev/null || true
   app_pid=""

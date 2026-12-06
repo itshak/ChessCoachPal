@@ -1602,6 +1602,43 @@ BEGIN
 END;
 $historical_roster$;
 -- Populate the portable recovery graph through normal native writers.
+RESET ROLE;
+INSERT INTO public.teacher_study_chapter_index(
+ teacher_id,study_id,chapter_id,chapter_number,study_name,chapter_name,verified_at)
+ VALUES('00000000-0000-4000-8000-000000000001','Synth001','Chapt001',1,
+ 'Synthetic verified study','Synthetic original chapter',statement_timestamp());
+SET LOCAL ROLE authenticated;
+DO $chapter_replay$
+DECLARE t uuid:=auth.uid(); context jsonb:=current_setting('ccp.test_roster_context')::jsonb;
+ w uuid:=(context->>'w')::uuid; ids uuid[]:=ARRAY[(context->>'a')::uuid,(context->>'b')::uuid];
+ request_id uuid:=gen_random_uuid(); evidence_id uuid:=gen_random_uuid();
+ starts timestamptz:=(current_date+950+time '10:00') AT TIME ZONE 'UTC';
+ reviewed timestamptz; roster_hash text; result jsonb; replay jsonb; lesson uuid;
+BEGIN
+ SELECT verified_at INTO reviewed FROM public.teacher_study_chapter_index
+ WHERE teacher_id=t AND study_id='Synth001' AND chapter_id='Chapt001';
+ SELECT md5(string_agg(id::text,',' ORDER BY id)) INTO roster_hash FROM unnest(ids) id;
+ result:=public.ccp_teacher_lesson_chapter_commit(w,ids,'Synthetic atomic chapter',
+ starts,45,'Original synthetic chapter assignment','Synth001','Chapt001',reviewed,roster_hash,request_id,evidence_id,'Synthetic evidence');
+ lesson:=(result->'session'->>'id')::uuid;
+ IF result->>'replayed'<>'false' OR result->'evidence'->>'replayed'<>'false'
+ OR (result->'evidence'->>'participantCoverages')::int<>2 THEN RAISE EXCEPTION 'CHAPTER_INITIAL_RECEIPT_INVALID'; END IF;
+ replay:=public.ccp_teacher_lesson_chapter_commit(w,ids,'Synthetic atomic chapter',
+ starts,45,'Original synthetic chapter assignment','Synth001','Chapt001',reviewed,roster_hash,request_id,evidence_id,'Synthetic evidence');
+ IF replay IS DISTINCT FROM jsonb_set(result||'{"replayed":true}'::jsonb,'{evidence,replayed}','true'::jsonb)
+ OR (SELECT count(*) FROM public.material_teaching_evidence WHERE teacher_id=t AND session_id=lesson)<>2
+ OR (SELECT count(*) FROM public.material_links WHERE teacher_id=t AND session_id=lesson)<>1
+ OR (SELECT count(*) FROM public.teaching_sessions WHERE teacher_id=t AND title='Synthetic atomic chapter')<>1
+ THEN RAISE EXCEPTION 'CHAPTER_REPLAY_DUPLICATED_OR_INCOMPLETE'; END IF;
+ BEGIN
+  PERFORM public.ccp_teacher_lesson_chapter_commit(w,ids,'Changed synthetic title',
+  starts,45,'Original synthetic chapter assignment','Synth001','Chapt001',reviewed,roster_hash,request_id,evidence_id,'Synthetic evidence');
+  RAISE EXCEPTION 'CHAPTER_CHANGED_REQUEST_ACCEPTED';
+ EXCEPTION WHEN unique_violation THEN
+  IF SQLERRM<>'REQUEST_CONFLICT' THEN RAISE; END IF;
+ END;
+END;
+$chapter_replay$;
 DO $portable_training_history$
 DECLARE
  t uuid:=auth.uid(); w uuid:='00000000-0000-4000-8000-000000000002';

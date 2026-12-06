@@ -1,7 +1,7 @@
 {
   "format": 2,
   "baseline_sha256": "19edeeb942d1979b01ec399218e03fc650b339d50f2f0c100dbc66fb9a218509",
-  "draft_sha256": "22cd03e9cf991909555a4076feb0f2dff522fb696b9817e21b511ce94d110c52",
+  "draft_sha256": "4ef82fb1347708a06425148c8e7d0c1719493105a1a22c387cd667afe6431640",
   "baseline_statements": 1819,
   "candidate_statements": 880,
   "replacement_tables": [
@@ -7426,7 +7426,7 @@
       "source": "chapter-integration.sql",
       "index": 4,
       "line": 114,
-      "source_sha256": "c35212200f9bc6328181795fcec5c3c184e9012e63987d94e2ca1c1c5ad0c52f",
+      "source_sha256": "17a9893cc476aa974832f371ceca75e654d0a592f4af7c86ab8daea3241b0e46",
       "action": "emit",
       "reason": "canonical writer/read contract after all row types exist",
       "emitted": 1
@@ -7434,7 +7434,7 @@
     "chapter-integration.sql:5": {
       "source": "chapter-integration.sql",
       "index": 5,
-      "line": 150,
+      "line": 154,
       "source_sha256": "c89e6a59e85d5456edcc3e97930cf76f9352293e9631daa39701511e9607ec1a",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
@@ -7443,7 +7443,7 @@
     "chapter-integration.sql:6": {
       "source": "chapter-integration.sql",
       "index": 6,
-      "line": 152,
+      "line": 156,
       "source_sha256": "ea5a9edbfb3f0702a5a9331a59419a041d7beac1b25dea25a66c50b999a9b4d2",
       "action": "emit",
       "reason": "canonical triggers and ACLs after all routine declarations",
