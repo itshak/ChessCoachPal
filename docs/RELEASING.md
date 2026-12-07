@@ -73,6 +73,12 @@ The existing Coolify application and persistent database/Storage volumes are **r
 
 The old `vercel.json` also schedules `/api/cron/event-reminders`. Before shutting down Vercel, confirm that the equivalent optional Coolify `cron` service or an explicitly configured Coolify scheduled task is enabled with an appropriate `CRON_SECRET` when reminders are required. Do not silently treat the application deployment workflow as equivalent to scheduled execution.
 
+### Retry an existing published release
+
+The deployment workflow also supports a manual retry from **Actions → Deploy published ChessCoachPal component release to Coolify → Run workflow**, selecting the main branch and entering an existing release tag (for example `v0.3.0`). This resolves the exact tagged commit, checks main ancestry and published-release status, and uses the same restricted server plan/deploy interface as automatic publication. It neither republishes a release nor changes the tag. A rejected plan must never issue a deploy command. Inspect the job summary and resolve the underlying refusal before retrying.
+
+For routine releases, automatic dispatch remains enabled after successful publication. The server must have an accepted current three-resource topology, fresh attestation, retained rollback images, and compatible schema. Shared Web/MCP changes retain the exact coordinated-order approval; infrastructure/schema changes still require the separate operator procedure in [INDEPENDENT_DEPLOYMENT_RUNBOOK.md](INDEPENDENT_DEPLOYMENT_RUNBOOK.md). A manual retry is not authority to change those policies or reset production data. After a one-time schema cutover, the operator must reconcile the installed resource/volume inventory and observer to the actual new running topology before automatic deployments can succeed. Never falsify an attestation or treat a published tag as proof of a live deployment.
+
 ## GitHub permissions
 
 The release workflow needs GitHub Actions permission to write repository contents so it can create tags and GitHub Releases. The workflow requests `contents: write`; repository or organization settings must allow Actions to use that permission. If tag protection/rulesets block release tags, allow this workflow through the corresponding trusted mechanism. Do not store Personal Access Tokens in source.
