@@ -251,3 +251,54 @@ project blast radius than separate resource tokens. No global setup token
 is used. For two separately scoped tokens, use the default per-resource
 mode. The credential-mode setting must be root-owned and reviewed before
 activation.
+
+
+### Owner-approved automatic Web/MCP policy (2026-12-07)
+
+This is an application-only release path, not automatic infrastructure
+deployment. Keep Coolify's unrestricted push-triggered deployment disabled.
+GitHub publication invokes the restricted workflow automatically; a manual
+retry from main can select an already published tag without republishing it.
+The workflow reads actual attestation via `status`. For a shared update it
+runs the independent runtime workflow with the exact candidate, actual Web,
+actual MCP and actual infrastructure SHAs. Both mixed pairs and the final
+candidate pair must pass signed isolated tests. The workflow supplies the
+GitHub run ID and run attempt to `plan` and `deploy`. The server independently
+checks the allowed repository/workflow/main ancestry, successful exact-named
+job, current run attempt, starting SHAs and schema lock. It never trusts a
+caller-supplied compatibility flag. The resulting order is MCP then Web;
+single-app updates do not need this extra mixed test. Plan and deploy repeat
+checks under the existing release lock; a changed cohort must be tested again.
+
+Activation is a **one-time operator task after the actual independent
+infrastructure cutover**:
+1. Finish and record the authorized clean cutover or retained-data transition.
+   Verify exact public routes, account flow, actual three resource IDs,
+   six infrastructure services, mounts, health and prior rollback images.
+2. Reconcile the root-owned observer inventory to the actual independent
+   deployment (including fresh volume names if approved); remove the frozen
+   legacy mode only after verification. Do not edit attestation JSON by hand.
+3. After required CI is green and reviewed source is merged, install the
+   reviewed `component-release-gate.py` and `component-release-plan.py` in
+   the existing root-owned libexec location, with a retained previous copy.
+   Keep the restricted SSH identity and allowlisted API calls. Do not install
+   a broader credential or enable infrastructure deployment. Validate the
+   existing forced-command entrypoint can forward the optional numeric CI
+   evidence arguments; do not allow arbitrary shell commands.
+4. Set `automatic_mixed_releases` to JSON `true` in the root-owned
+   components.json only after the accepted independent topology and reviewed
+   controls are in place. For private GitHub, the existing repository-scoped
+   release-lookup identity must have read-only contents and Actions metadata
+   permission; if unavailable stop and report, never expand deployment
+   privileges. Verify the read-only status and exact published no-op plan.
+5. Rehearse a new compatible application-only published release and a shared
+   release, verifying unchanged infrastructure IDs, start times and volume
+   cohort, rollback behavior, and exact resulting app revisions. A failed
+   test or stale/missing CI evidence blocks shared deployment. Incompatible
+   mixed releases require correction or a separately approved coordinated
+   maintenance operation. Do not assert automatic deployment is operational
+   until this real acceptance passes.
+
+No ordinary release hook may deploy PostgreSQL, Auth, REST, Storage, gateway,
+Auth templates or a migration job. Infrastructure changes remain separate
+because these services share one database-owning Coolify resource.

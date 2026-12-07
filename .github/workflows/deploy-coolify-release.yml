@@ -28,14 +28,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Plan and deploy exact published component revisions
+  prepare:
+    name: Resolve published release and actual component revisions
+    outputs:
+      tag: ${{ steps.requested.outputs.tag }}
+      sha: ${{ steps.release.outputs.sha }}
+      mixed: ${{ steps.inventory.outputs.mixed }}
+      web: ${{ steps.inventory.outputs.web }}
+      mcp: ${{ steps.inventory.outputs.mcp }}
+      infrastructure: ${{ steps.inventory.outputs.infrastructure }}
     runs-on: ubuntu-latest
     # Existing staging-named GitHub environment holds the restricted deploy
     # key for the SAME Coolify resource repurposed as production. Rename the
     # secret/variable environment only after rotating and testing its access.
     environment: staging
-    timeout-minutes: 55
+    timeout-minutes: 10
     steps:
       - name: Validate requested release tag
         id: requested
@@ -85,11 +92,10 @@ jobs:
             jq -e --arg tag "$RELEASE_TAG" '.tagName == $tag and .isDraft == false' >/dev/null
           echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy via restricted SSH identity
-        id: deploy
+      - name: Read attested server revisions and select mixed-version tests
+        id: inventory
         shell: bash
         env:
-          RELEASE_TAG: ${{ steps.requested.outputs.tag }}
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
           DEPLOY_KEY: ${{ secrets.COOLIFY_STAGING_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.COOLIFY_STAGING_KNOWN_HOSTS }}
@@ -114,12 +120,93 @@ jobs:
             -o UserKnownHostsFile="$known"
             -o ServerAliveInterval=30 -o ServerAliveCountMax=5
             -o ConnectTimeout=15)
-          if ! ssh "${ssh_args[@]}" "ccpdeploy@$DEPLOY_HOST" "plan $RELEASE_TAG $RELEASE_SHA"; then
+          inventory="$(mktemp "$RUNNER_TEMP/ccp-inventory.XXXXXX")"
+          trap 'rm -f "$key" "$known" "$inventory"' EXIT
+          ssh "${ssh_args[@]}" "ccpdeploy@$DEPLOY_HOST" status > "$inventory"
+          python3 - "$inventory" <<'PYTHON'
+          import hashlib,json,os,re,subprocess,sys
+          actual=json.load(open(sys.argv[1]))
+          names=("web","mcp","infrastructure")
+          assert set(actual)==set(names), "incomplete deployment attestation"
+          sha=os.environ["RELEASE_SHA"]
+          expected=hashlib.sha256(open("scripts/schema-freeze-lock.json","rb").read()).hexdigest()
+          for name in names:
+              record=actual[name]
+              assert record.get("healthy") is True and re.fullmatch("[a-f0-9]{40}",record.get("sha","")), "unverified live component"
+              assert record.get("schema_contract_sha256")==expected, "database schema differs: separate manual cutover required"
+          args=["python3","scripts/component-release-plan.py","--target",sha]
+          for name in names:args.extend(["--"+name,actual[name]["sha"]])
+          plan=json.loads(subprocess.check_output(args))
+          # The server is authoritative, including any explicitly reviewed
+          # legacy infrastructure deferral. Never dispatch infrastructure here.
+          mixed=all(plan[name]["affected"] for name in ("web","mcp"))
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              for name in names:print(name+"="+actual[name]["sha"],file=f)
+              print("mixed="+str(mixed).lower(),file=f)
+          PYTHON
+
+  mixed:
+    name: Mixed runtime check
+    needs: prepare
+    if: needs.prepare.outputs.mixed == 'true'
+    uses: ./.github/workflows/independent-runtime.yml
+    with:
+      target_sha: ${{ needs.prepare.outputs.sha }}
+      previous_web_sha: ${{ needs.prepare.outputs.web }}
+      previous_mcp_sha: ${{ needs.prepare.outputs.mcp }}
+      infrastructure_sha: ${{ needs.prepare.outputs.infrastructure }}
+
+  deploy:
+    name: Deploy verified Web and MCP revisions
+    needs: [prepare, mixed]
+    if: always() && needs.prepare.result == 'success' && (needs.mixed.result == 'success' || (needs.mixed.result == 'skipped' && needs.prepare.outputs.mixed == 'false'))
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 100
+    steps:
+      - name: Deploy via restricted SSH identity
+        id: deploy
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+          DEPLOY_KEY: ${{ secrets.COOLIFY_STAGING_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.COOLIFY_STAGING_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ vars.COOLIFY_STAGING_HOST }}
+          MIXED: ${{ needs.prepare.outputs.mixed }}
+          CI_RUN_ID: ${{ github.run_id }}
+          CI_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DEPLOY_KEY" || -z "$KNOWN_HOSTS" || -z "$DEPLOY_HOST" ]]; then
+            echo "::error::Missing Coolify staging environment SSH key, known-hosts secret, or host variable."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/coolify-staging-deploy-key"
+          known="$RUNNER_TEMP/coolify-staging-known-hosts"
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$known"
+          chmod 600 "$key" "$known"
+          trap 'rm -f "$key" "$known"' EXIT
+          # The old combined-resource forced command refuses plan. Do not
+          # allow it to deploy a split-topology release accidentally.
+          ssh_args=(-T -i "$key" -p 22
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$known"
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=5
+            -o ConnectTimeout=15)
+          evidence=""
+          if [[ "$MIXED" == true ]]; then
+            [[ "$CI_RUN_ID" =~ ^[1-9][0-9]*$ && "$CI_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+            evidence=" $CI_RUN_ID $CI_RUN_ATTEMPT"
+          fi
+          if ! ssh "${ssh_args[@]}" "ccpdeploy@$DEPLOY_HOST" "plan $RELEASE_TAG $RELEASE_SHA$evidence"; then
             echo "::error::Server refused release plan. No deploy command was issued."
             exit 1
           fi
           # The server repeats all checks at deploy time. Never bypass plan.
-          if ! ssh "${ssh_args[@]}" "ccpdeploy@$DEPLOY_HOST" "deploy $RELEASE_TAG $RELEASE_SHA"; then
+          if ! ssh "${ssh_args[@]}" "ccpdeploy@$DEPLOY_HOST" "deploy $RELEASE_TAG $RELEASE_SHA$evidence"; then
             echo "::error::Server deployment did not verify. Inspect the actual state before retrying."
             exit 1
           fi
@@ -128,8 +215,8 @@ jobs:
         shell: bash
         env:
           DEPLOY_RESULT: ${{ steps.deploy.outcome }}
-          RELEASE_TAG: ${{ steps.requested.outputs.tag }}
-          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
         run: |
           {
             printf '### Coolify release deployment\n\n'

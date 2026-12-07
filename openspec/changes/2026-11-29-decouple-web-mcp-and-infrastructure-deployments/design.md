@@ -21,3 +21,12 @@ Replace single-resource forced-command scripts/coolify-release-gate.py and deplo
  
 ## Parallel ownership
 Infra agent owns standalone MCP, narrow server adapters, protocol routes, infra/Dockerfiles, deployment scripts and targeted tests. GUI agent owns pages/layout/components/visual styles/localization interactions. Coordinate shared files, lockfile, consent, connector URL, CI/E2E fixtures and trackers. Do not rewrite GUI or change Next runtime/package manager. Integrate current main and run combined exact checks; only deploy accepted source. No schema or manifest/permit/lock changes.
+
+
+Owner clarification 2026-12-07: automate ordinary Web/MCP-only published
+releases. The installed restricted gate independently checks exact GitHub
+Actions success for both mixed pairs plus the final pair, bound to the
+actual starting cohort and immutable release SHA. Select MCP then Web; no
+per-release human order approval after one-time accepted topology/policy
+activation. Keep infrastructure and database manual-only; enforce exact
+schema lock/baseline/manifest before every application dispatch.

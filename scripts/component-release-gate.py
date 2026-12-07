@@ -5,6 +5,7 @@ Install only after live topology, attestation, permissions and rollback tests.
 Infrastructure never deploys from the ordinary GitHub release identity.
 """
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -42,8 +43,10 @@ def parse_command(command):
     if command == "status":
         return ("status", None, None)
     parts = command.split(" ")
-    require(len(parts) == 3 and parts[0] in ("plan", "deploy"), "invalid command")
+    require(len(parts) in (3,5) and parts[0] in ("plan", "deploy"), "invalid command")
     require(TAG.fullmatch(parts[1]) and SHA.fullmatch(parts[2]), "invalid tag/SHA")
+    if len(parts)==5:
+        require(all(re.fullmatch(r"[1-9][0-9]{0,15}",v) for v in parts[3:]),"invalid CI evidence identifiers")
     return tuple(parts)
 
 def read_root_json(path):
@@ -62,6 +65,7 @@ def checked_config(data):
     require(data.get("enabled") is True, "component gate not activated")
     require(type(data.get("minimum_free_bytes")) is int and data["minimum_free_bytes"] >= 3*1024**3,
             "invalid disk reserve")
+    require(type(data.get("automatic_mixed_releases",False)) is bool,"invalid automatic coordination policy")
     frozen=data.get("frozen_legacy_infrastructure")
     if frozen is not None:
         require(isinstance(frozen,dict) and set(frozen)=={"actual_sha","reviewed_sha","schema_contract_sha256","containers"},
@@ -127,6 +131,65 @@ def plan_for_release(config,actual,target,planner,repo):
             plan["infrastructure"]["deferred"]=True
             plan["infrastructure"]["reviewed_sha"]=frozen["reviewed_sha"]
     return plan
+
+
+def verify_same_schema(repo,actual,target):
+    # Compare the exact source lock bytes with every attested running component.
+    # This is independent of the planner and is required even for one-app releases.
+    lock=subprocess.check_output(["/usr/bin/git","-C",str(repo),"show",
+        target+":scripts/schema-freeze-lock.json"],stderr=subprocess.DEVNULL,timeout=20)
+    expected=hashlib.sha256(lock).hexdigest()
+    require(all(x.get("schema_contract_sha256")==expected for x in actual.values()),
+            "database/schema contract differs; separate operator cutover required")
+    try:
+        git(repo,"diff","--exit-code",actual["infrastructure"]["sha"],target,"--",
+            "supabase/migrations","scripts/schema-freeze-lock.json","scripts/schema-transition-manifest.json")
+    except subprocess.CalledProcessError:
+        raise Refused("database baseline or manifest differs; separate operator cutover required") from None
+
+def mixed_evidence_name(actual,target):
+    return "ccp-mixed-"+ "-".join([target]+[actual[n]["sha"] for n in COMPONENTS])
+
+def automatic_approval(repo,config,actual,target,proof,token,plan):
+    """Trust only a successful exact-revision job from an allowed repo workflow.
+    The restricted caller supplies identifiers, never a boolean approval.
+    """
+    require(config.get("automatic_mixed_releases") is True,"automatic coordination not activated")
+    require(config.get("frozen_legacy_infrastructure") is None,"accept independent infrastructure before automatic coordination")
+    require(not plan["infrastructure"]["affected"],"infrastructure change requires separate operator deployment")
+    require(all(plan[n]["affected"] for n in APPS),"unexpected mixed-version evidence")
+    require(len(proof)==2,"mixed-version CI evidence required")
+    run_id,attempt=proof
+    require(all(re.fullmatch(r"[1-9][0-9]{0,15}",v) for v in proof),"invalid CI evidence identifiers")
+    endpoint="https://api.github.com/repos/"+REPOSITORY+"/actions/runs/"+run_id
+    run=request(endpoint,token)
+    require(run.get("id")==int(run_id) and run.get("run_attempt")==int(attempt),"CI evidence run or attempt mismatch")
+    require((run.get("repository") or {}).get("full_name")==REPOSITORY and
+        (run.get("head_repository") or {}).get("full_name")==REPOSITORY,"CI evidence repository mismatch")
+    require(run.get("path") in (".github/workflows/release.yml",".github/workflows/deploy-coolify-release.yml"),
+        "CI evidence workflow not authorized")
+    event=run.get("event")
+    require(event in ("push","release","workflow_dispatch"),"CI evidence event not authorized")
+    head=run.get("head_sha","")
+    require(SHA.fullmatch(head),"invalid CI evidence source")
+    if event=="release":
+        require(head==target,"published event SHA mismatch")
+    else:
+        require(run.get("head_branch")=="main","CI evidence must run from main")
+    git(repo,"merge-base","--is-ancestor",target,head)
+    git(repo,"merge-base","--is-ancestor",head,"refs/remotes/origin/main")
+    jobs=request(endpoint+"/attempts/"+attempt+"/jobs?per_page=100",token)
+    entries=jobs.get("jobs",[])
+    require(isinstance(entries,list) and jobs.get("total_count")==len(entries),"incomplete CI job inventory")
+    suffix=mixed_evidence_name(actual,target)
+    matches=[j for j in entries if isinstance(j.get("name"),str) and
+        (j["name"]==suffix or j["name"].endswith(" / "+suffix))]
+    require(len(matches)==1 and matches[0].get("status")=="completed" and
+        matches[0].get("conclusion")=="success" and
+        matches[0].get("run_id")==int(run_id) and matches[0].get("run_attempt")==int(attempt)
+        and matches[0].get("head_sha")==head,"exact mixed-version CI evidence not successful")
+    return {"target":target,"from":{n:actual[n]["sha"] for n in COMPONENTS},
+        "mixed_version_verified":True,"order":["mcp","web"]}
 
 def approved_order(plan, actual, target, approval=None, config=None):
     if plan["infrastructure"]["affected"]:
@@ -330,7 +393,7 @@ def execute_plan(config, plan, actual, tag, sha, approval=None, deploy=None):
     return actual,order
 
 def main():
-    action,tag,sha=parse_command(os.environ.get("SSH_ORIGINAL_COMMAND",""))
+    action,tag,sha,*proof=parse_command(os.environ.get("SSH_ORIGINAL_COMMAND",""))
     config=checked_config(read_root_json(CONFIG))
     with open(STATE/"component-release.lock","a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -343,8 +406,11 @@ def main():
         validate_release(repo,tag,sha,token)
         for item in actual.values():
             git(repo,"merge-base","--is-ancestor",item["sha"],sha)
+        verify_same_schema(repo,actual,sha)
         plan=plan_for_release(config,actual,sha,load_planner(repo),repo)
         approval=read_root_json(APPROVAL) if APPROVAL.exists() else None
+        if proof:
+            approval=automatic_approval(repo,config,actual,sha,proof,token,plan)
         if action=="plan":
             order=approved_order(plan,actual,sha,approval,config)
             print(json.dumps({"components":plan,"deployment_order":order},sort_keys=True));return

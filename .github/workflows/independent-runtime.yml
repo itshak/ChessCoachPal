@@ -16,15 +16,43 @@ on:
       - 'package*.json'
       - '.github/workflows/independent-runtime.yml'
   workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Optional exact candidate SHA for a synthetic mixed-version rehearsal
+        type: string
+      previous_web_sha:
+        description: Optional old Web SHA
+        type: string
+      previous_mcp_sha:
+        description: Optional old MCP SHA
+        type: string
+      infrastructure_sha:
+        description: Optional infrastructure SHA
+        type: string
+  workflow_call:
+    inputs:
+      target_sha:
+        type: string
+        required: true
+      previous_web_sha:
+        type: string
+        required: true
+      previous_mcp_sha:
+        type: string
+        required: true
+      infrastructure_sha:
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: independent-runtime-${{ github.ref }}
+  group: independent-runtime-${{ inputs.previous_web_sha && format('{0}-{1}', github.run_id, github.run_attempt) || github.ref }}
   cancel-in-progress: true
 jobs:
   signed:
+    name: ${{ inputs.previous_web_sha && format('ccp-mixed-{0}-{1}-{2}-{3}', inputs.target_sha, inputs.previous_web_sha, inputs.previous_mcp_sha, inputs.infrastructure_sha) || 'signed' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 75
     env:
       CCP_RUNTIME_SCHEMA: baseline
       CCP_SUCCESSOR_BROWSER_TEST: "1"
@@ -42,6 +70,26 @@ jobs:
       EMAIL_FROM_ADDRESS: notifications@chesscoachpal.test
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact mixed-version source and unchanged schema
+        if: inputs.previous_web_sha
+        env:
+          TARGET: ${{ inputs.target_sha }}
+          PREVIOUS_WEB: ${{ inputs.previous_web_sha }}
+          PREVIOUS_MCP: ${{ inputs.previous_mcp_sha }}
+          INFRASTRUCTURE: ${{ inputs.infrastructure_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          for sha in "$TARGET" "$PREVIOUS_WEB" "$PREVIOUS_MCP" "$INFRASTRUCTURE"; do
+            [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+            test "$(git rev-parse "$sha^{commit}")" = "$sha"
+            git merge-base --is-ancestor "$sha" "$TARGET"
+            git diff --exit-code "$sha" "$TARGET" -- supabase/migrations scripts/schema-freeze-lock.json scripts/schema-transition-manifest.json
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -79,11 +127,40 @@ jobs:
         run: bash scripts/check-runtime-test-schema.sh
       - name: Build isolated test images (no registry push)
         run: |
-          docker build -f Dockerfile -t ccp-independent-ci-web --build-arg SOURCE_COMMIT="$GITHUB_SHA" \
+          docker build -f Dockerfile -t ccp-independent-ci-web --build-arg SOURCE_COMMIT="$(git rev-parse HEAD)" \
             --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
             --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" .
-          docker build -f Dockerfile.mcp -t ccp-independent-ci-mcp --build-arg SOURCE_COMMIT="$GITHUB_SHA" .
+          docker build -f Dockerfile.mcp -t ccp-independent-ci-mcp --build-arg SOURCE_COMMIT="$(git rev-parse HEAD)" .
+      - name: Build exactly the currently deployed Web for the mixed pair
+        if: inputs.previous_web_sha
+        env:
+          PREVIOUS_WEB: ${{ inputs.previous_web_sha }}
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/previous-web.XXXXXX")"
+          trap 'rm -rf "$scratch"' EXIT
+          git archive "$PREVIOUS_WEB" | tar -x -C "$scratch"
+          docker build -f "$scratch/Dockerfile" -t ccp-independent-ci-previous-web \
+            --build-arg SOURCE_COMMIT="$PREVIOUS_WEB" \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="$NEXT_PUBLIC_SUPABASE_ANON_KEY" "$scratch"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ccp-independent-ci-previous-web)" = "$PREVIOUS_WEB"
+
+      - name: Build exactly the currently deployed MCP for the reverse mixed pair
+        if: inputs.previous_web_sha
+        env:
+          PREVIOUS_MCP: ${{ inputs.previous_mcp_sha }}
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/previous-mcp.XXXXXX")"
+          trap 'rm -rf "$scratch"' EXIT
+          git archive "$PREVIOUS_MCP" | tar -x -C "$scratch"
+          docker build -f "$scratch/Dockerfile.mcp" -t ccp-independent-ci-previous-mcp \
+            --build-arg SOURCE_COMMIT="$PREVIOUS_MCP" "$scratch"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' ccp-independent-ci-previous-mcp)" = "$PREVIOUS_MCP"
       - name: Start exact-path ingress and independent runtimes
+        env:
+          MCP_IMAGE: ${{ inputs.previous_web_sha && 'ccp-independent-ci-previous-mcp' || 'ccp-independent-ci-mcp' }}
         run: |
           set -euo pipefail
           envs=(--env CI --env NEXT_PUBLIC_SUPABASE_URL --env NEXT_PUBLIC_SUPABASE_ANON_KEY --env SUPABASE_SERVICE_ROLE_KEY
@@ -94,7 +171,7 @@ jobs:
           docker run -d --name ccp-independent-ci-web --label org.chesscoachpal.synthetic-ci=1 --network host \
             "${envs[@]}" --env PORT=3002 --env HOSTNAME=127.0.0.1 --env CCP_MCP_STANDALONE=1 ccp-independent-ci-web
           docker run -d --name ccp-independent-ci-mcp --label org.chesscoachpal.synthetic-ci=1 --network host \
-            "${envs[@]}" --env PORT=3001 ccp-independent-ci-mcp
+            "${envs[@]}" --env PORT=3001 "$MCP_IMAGE"
           cat > "$RUNNER_TEMP/independent-route.yml" <<'YAML'
           http:
             routers:
@@ -125,6 +202,56 @@ jobs:
           done
           exit 1
       - run: npx playwright install chromium
+      - name: Reverse mixed pair signed consent and representative shared operations
+        if: inputs.previous_web_sha
+        run: |
+          npx playwright test --config services/mcp/e2e/playwright.config.ts consent.spec.ts
+          npx playwright test e2e/agent-mcp.spec.ts e2e/parity-daily-lesson-close.spec.ts e2e/canonical-finance-website-mcp.spec.ts
+      - name: Rehearse the selected MCP-first intermediate pair
+        if: inputs.previous_web_sha
+        run: |
+          set -euo pipefail
+          docker rm -f ccp-independent-ci-web ccp-independent-ci-mcp
+          envs=(--env CI --env NEXT_PUBLIC_SUPABASE_URL --env NEXT_PUBLIC_SUPABASE_ANON_KEY --env SUPABASE_SERVICE_ROLE_KEY
+            --env TOKEN_ENCRYPTION_KEY --env MCP_SESSION_ENCRYPTION_KEY --env MCP_PUBLIC_ORIGIN --env NEXT_PUBLIC_SITE_URL
+            --env LICHESS_API_ORIGIN --env CCP_SYNTHETIC_VISION_ORIGIN --env CCP_SYNTHETIC_RATINGS_ORIGIN
+            --env CCP_SYNTHETIC_STRIPE_ORIGIN --env CCP_SYNTHETIC_AI_ORIGIN
+            --env EMAIL_PROVIDER --env SMTP_HOST --env SMTP_PORT --env EMAIL_FROM_ADDRESS)
+          docker run -d --name ccp-independent-ci-web --label org.chesscoachpal.synthetic-ci=1 --network host \
+            "${envs[@]}" --env PORT=3002 --env HOSTNAME=127.0.0.1 --env CCP_MCP_STANDALONE=1 ccp-independent-ci-previous-web
+          docker run -d --name ccp-independent-ci-mcp --label org.chesscoachpal.synthetic-ci=1 --network host \
+            "${envs[@]}" --env PORT=3001 ccp-independent-ci-mcp
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 2 http://127.0.0.1:3001/health/ready >/dev/null &&
+               curl -fsS --max-time 2 http://localhost:3000/icon/chesscoachpal.svg >/dev/null &&
+               curl -fsS --max-time 2 http://localhost:3000/.well-known/oauth-protected-resource >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Mixed pair signed consent and representative shared operations
+        if: inputs.previous_web_sha
+        run: |
+          npx playwright test --config services/mcp/e2e/playwright.config.ts consent.spec.ts
+          npx playwright test e2e/agent-mcp.spec.ts e2e/parity-daily-lesson-close.spec.ts e2e/canonical-finance-website-mcp.spec.ts
+      - name: Replace only synthetic Web with candidate Web
+        if: inputs.previous_web_sha
+        run: |
+          set -euo pipefail
+          before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' ccp-independent-ci-mcp)"
+          docker rm -f ccp-independent-ci-web
+          envs=(--env CI --env NEXT_PUBLIC_SUPABASE_URL --env NEXT_PUBLIC_SUPABASE_ANON_KEY --env SUPABASE_SERVICE_ROLE_KEY
+            --env TOKEN_ENCRYPTION_KEY --env MCP_SESSION_ENCRYPTION_KEY --env MCP_PUBLIC_ORIGIN --env NEXT_PUBLIC_SITE_URL
+            --env LICHESS_API_ORIGIN --env CCP_SYNTHETIC_VISION_ORIGIN --env CCP_SYNTHETIC_RATINGS_ORIGIN
+            --env CCP_SYNTHETIC_STRIPE_ORIGIN --env CCP_SYNTHETIC_AI_ORIGIN
+            --env EMAIL_PROVIDER --env SMTP_HOST --env SMTP_PORT --env EMAIL_FROM_ADDRESS)
+          docker run -d --name ccp-independent-ci-web --label org.chesscoachpal.synthetic-ci=1 --network host \
+            "${envs[@]}" --env PORT=3002 --env HOSTNAME=127.0.0.1 --env CCP_MCP_STANDALONE=1 ccp-independent-ci-web
+          test "$before" = "$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' ccp-independent-ci-mcp)"
+          for i in $(seq 1 60); do
+            if curl -fsS --max-time 2 http://localhost:3000/icon/chesscoachpal.svg >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - name: Signed browser consent preflight
         run: npx playwright test --config services/mcp/e2e/playwright.config.ts consent.spec.ts
       - name: Signed browser and MCP parity through direct proxy
