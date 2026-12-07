@@ -164,6 +164,9 @@ def automatic_approval(repo,config,actual,target,proof,token,plan):
     endpoint="https://api.github.com/repos/"+REPOSITORY+"/actions/runs/"+run_id
     run=request(endpoint,token)
     require(run.get("id")==int(run_id) and run.get("run_attempt")==int(attempt),"CI evidence run or attempt mismatch")
+    require(run.get("status")=="in_progress" or
+        (run.get("status")=="completed" and run.get("conclusion")=="success"),
+        "CI evidence run cancelled, failed or not active")
     require((run.get("repository") or {}).get("full_name")==REPOSITORY and
         (run.get("head_repository") or {}).get("full_name")==REPOSITORY,"CI evidence repository mismatch")
     require(run.get("path") in (".github/workflows/release.yml",".github/workflows/deploy-coolify-release.yml"),

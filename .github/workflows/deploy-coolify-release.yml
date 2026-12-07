@@ -159,7 +159,7 @@ jobs:
   deploy:
     name: Deploy verified Web and MCP revisions
     needs: [prepare, mixed]
-    if: always() && needs.prepare.result == 'success' && (needs.mixed.result == 'success' || (needs.mixed.result == 'skipped' && needs.prepare.outputs.mixed == 'false'))
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && (needs.mixed.result == 'success' || (needs.mixed.result == 'skipped' && needs.prepare.outputs.mixed == 'false')) }}
     runs-on: ubuntu-latest
     environment: staging
     timeout-minutes: 100

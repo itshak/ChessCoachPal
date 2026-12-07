@@ -126,7 +126,7 @@ class GateTests(unittest.TestCase):
         actual={n:{"sha":str(i)*40} for i,n in enumerate(g.COMPONENTS,1)}
         plan={n:{"affected":n in g.APPS} for n in g.COMPONENTS}
         policy={"automatic_mixed_releases":True}
-        run={"id":12345,"run_attempt":2,"head_sha":target,"head_branch":"main","event":"push",
+        run={"id":12345,"run_attempt":2,"status":"in_progress","head_sha":target,"head_branch":"main","event":"push",
              "path":".github/workflows/release.yml","repository":{"full_name":g.REPOSITORY},
              "head_repository":{"full_name":g.REPOSITORY}}
         job={"name":"Deploy / Mixed runtime check / "+g.mixed_evidence_name(actual,target),
@@ -151,6 +151,8 @@ class GateTests(unittest.TestCase):
             {"p":{**plan,"web":{"affected":False}}},
             {"proof":()},
             {"r":{**run,"run_attempt":1}},
+            {"r":{**run,"status":"completed","conclusion":"cancelled"}},
+            {"r":{**run,"status":"completed","conclusion":"failure"}},
             {"r":{**run,"head_branch":"feature"}},
             {"r":{**run,"event":"pull_request"}},
             {"r":{**run,"path":".github/workflows/independent-runtime.yml"}},
