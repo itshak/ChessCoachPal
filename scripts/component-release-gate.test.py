@@ -1,4 +1,7 @@
 import importlib.util
+import hashlib
+import copy
+import subprocess
 import pathlib
 import unittest
 import tempfile
@@ -15,7 +18,8 @@ class GateTests(unittest.TestCase):
         self.assertEqual(g.parse_command("deploy v0.2.2 "+sha),("deploy","v0.2.2",sha))
         self.assertEqual(g.parse_command("plan v0.2.2 "+sha),("plan","v0.2.2",sha))
         self.assertEqual(g.parse_command("status"),("status",None,None))
-        for s in ["deploy main "+sha,"deploy v0.2.2 abc","deploy v0.2.2 "+sha+" web","deploy infrastructure","rollback web","status; id","deploy v0.2.2  "+sha]:
+        self.assertEqual(g.parse_command("deploy v0.3.1 "+sha+" 12345 2"),("deploy","v0.3.1",sha,"12345","2"))
+        for s in ["deploy v0.3.1 "+sha+" 0 1","plan v0.3.1 "+sha+" 123 invalid","deploy main "+sha,"deploy v0.2.2 abc","deploy v0.2.2 "+sha+" web","deploy infrastructure","rollback web","status; id","deploy v0.2.2  "+sha]:
             with self.assertRaises(g.Refused):g.parse_command(s)
     def test_config(self):
         resources={"web":"web-resource-uuid","mcp":"mcp-resource-uuid","infrastructure":"infra-resource-uuid"}
@@ -101,6 +105,75 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(g.Refused):run("web","infrastructure")
         with self.assertRaises(g.Refused):run("web","mcp")
         self.assertEqual(calls,[])
+    def test_same_schema_is_independent_of_component_selection(self):
+        lock=b"synthetic schema contract\n"
+        digest=hashlib.sha256(lock).hexdigest()
+        actual={n:{"sha":"1"*40,"schema_contract_sha256":digest} for n in g.COMPONENTS}
+        target="2"*40
+        with patch.object(g.subprocess,"check_output",return_value=lock),patch.object(g,"git") as git:
+            g.verify_same_schema("fixture",actual,target)
+            git.assert_called_once_with("fixture","diff","--exit-code","1"*40,target,"--",
+                "supabase/migrations","scripts/schema-freeze-lock.json","scripts/schema-transition-manifest.json")
+            for name in g.COMPONENTS:
+                bad=copy.deepcopy(actual)
+                bad[name]["schema_contract_sha256"]="0"*64
+                with self.assertRaises(g.Refused):g.verify_same_schema("fixture",bad,target)
+            git.side_effect=subprocess.CalledProcessError(1,["git","diff"])
+            with self.assertRaises(g.Refused):g.verify_same_schema("fixture",actual,target)
+
+    def test_automatic_mixed_release_requires_exact_trusted_successful_job(self):
+        target="4"*40
+        actual={n:{"sha":str(i)*40} for i,n in enumerate(g.COMPONENTS,1)}
+        plan={n:{"affected":n in g.APPS} for n in g.COMPONENTS}
+        policy={"automatic_mixed_releases":True}
+        run={"id":12345,"run_attempt":2,"status":"in_progress","head_sha":target,"head_branch":"main","event":"push",
+             "path":".github/workflows/release.yml","repository":{"full_name":g.REPOSITORY},
+             "head_repository":{"full_name":g.REPOSITORY}}
+        job={"name":"Deploy / Mixed runtime check / "+g.mixed_evidence_name(actual,target),
+             "run_id":12345,"run_attempt":2,"head_sha":target,"status":"completed","conclusion":"success"}
+        def approve(a=actual,p=plan,c=policy,r=run,j=job,proof=("12345","2"),total=1):
+            with patch.object(g,"git"),patch.object(g,"request",side_effect=[r,{"total_count":total,"jobs":[j]}]):
+                return g.automatic_approval("fixture",c,a,target,proof,None,p)
+        approval=approve()
+        self.assertEqual(g.approved_order(plan,actual,target,approval,policy),["mcp","web"])
+        calls=[]
+        def deploy(config,name,tag,sha,before):
+            calls.append(name)
+            return {**before,name:{"sha":sha}}
+        after,order=g.execute_plan(policy,plan,actual,"v0.3.1",target,approval,deploy)
+        self.assertEqual(order,["mcp","web"])
+        self.assertEqual(calls,["mcp","web"])
+        self.assertEqual(after["infrastructure"],actual["infrastructure"])
+        for kwargs in [
+            {"c":{}},
+            {"c":{**policy,"frozen_legacy_infrastructure":{}}},
+            {"p":{**plan,"infrastructure":{"affected":True}}},
+            {"p":{**plan,"web":{"affected":False}}},
+            {"proof":()},
+            {"r":{**run,"run_attempt":1}},
+            {"r":{**run,"status":"completed","conclusion":"cancelled"}},
+            {"r":{**run,"status":"completed","conclusion":"failure"}},
+            {"r":{**run,"head_branch":"feature"}},
+            {"r":{**run,"event":"pull_request"}},
+            {"r":{**run,"path":".github/workflows/independent-runtime.yml"}},
+            {"r":{**run,"head_repository":{"full_name":"another/repo"}}},
+            {"j":{**job,"name":"unrelated"}},
+            {"j":{**job,"conclusion":"failure"}},
+            {"j":{**job,"status":"in_progress"}},
+            {"j":{**job,"run_attempt":1}},
+            {"j":{**job,"head_sha":"5"*40}},
+            {"a":{**actual,"web":{"sha":"6"*40}}},
+            {"total":2},
+        ]:
+            with self.subTest(kwargs=list(kwargs)):
+                with self.assertRaises(g.Refused):approve(**kwargs)
+        # An accepted manual retry still has to be main-ancestral; its
+        # workflow commit may postdate the immutable release tag.
+        r={**run,"event":"workflow_dispatch","head_sha":"7"*40,
+           "path":".github/workflows/deploy-coolify-release.yml"}
+        self.assertEqual(approve(r=r,j={**job,"head_sha":"7"*40})["order"],["mcp","web"])
+        with self.assertRaises(g.Refused):approve(r={**r,"event":"release"})
+
     def test_project_credential_application_allowlist(self):
         config={"resources":{"web":"web-resource-uuid","mcp":"mcp-resource-uuid",
                 "infrastructure":"infra-resource-uuid"},"credential_mode":"project"}

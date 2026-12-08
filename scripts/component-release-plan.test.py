@@ -17,6 +17,8 @@ class SelectionTests(unittest.TestCase):
             ("docs/CHANGE.md",set()),
             (".gitignore",set()),
             ("scripts/component-release-gate.py",set()),
+            ("scripts/release.mjs",set()),
+            ("scripts/release-check.mjs",set()),
             ("scripts/ark-ui-foundation-audit.mjs",set()),
             ("scripts/configure-coolify-components.test.py",set()),
             ("services/mcp/e2e/playwright.config.ts",set()),

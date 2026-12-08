@@ -23,3 +23,13 @@
 - [ ] Update canonical spec, ADR cross-references, AGENTS/hosting/connectors/release docs, actual manifest/status/tracker; record deferred native tests or blockers, archive only after source and live acceptance.
 
 See implementation-evidence.md for partial progress on the remaining combined tasks. Do not mark a task complete when its live verification clause is outstanding.
+
+
+## 2026-12-07 automatic application-only release amendment
+- [ ] Review and merge automated mixed-pair CI evidence, exact schema guard,
+  application-only dispatch and existing-release retry; verify hosted mixed
+  rehearsal and gate refusal/rollback tests.
+- [ ] After actual independent infrastructure acceptance, install reviewed
+  controls, activate root-owned automatic mixed-release policy and verify
+  an automatic single-app and shared-app release with unchanged DB identity.
+  No automatic infrastructure or database deployment.

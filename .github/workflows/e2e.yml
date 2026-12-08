@@ -23,7 +23,8 @@ jobs:
     env:
       CCP_RUNTIME_SCHEMA: baseline
       CCP_SUCCESSOR_BROWSER_TEST: "1"
-    timeout-minutes: 30
+    # Full canonical browser suite plus build, SQL checks and artifacts.
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4

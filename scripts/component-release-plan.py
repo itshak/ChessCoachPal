@@ -25,6 +25,7 @@ def affected(path):
     # not restarting a healthy application or the database.
     if path in {
         "scripts/component-release-plan.py", "scripts/component-release-gate.py",
+        "scripts/release.mjs", "scripts/release-check.mjs",
         "scripts/attest-coolify-components.py", "scripts/prepare-coolify-components.py",
         "scripts/configure-coolify-components.py", "scripts/rehearse-independent-runtime.sh",
         "scripts/check-independent-compose.sh", "scripts/check-coolify-compose.sh",

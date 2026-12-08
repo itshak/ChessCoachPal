@@ -36,6 +36,12 @@ Local Docker builds SHALL be default, remote image builds MAY be opt-in. Release
 - **THEN** only Web SHALL deploy, with MCP and Supabase unchanged.
 - **AND** shared contract changes SHALL select all affected components or reviewed coordinated rollout.
 
+#### Scenario: A compatible shared application release is published
+- **WHEN** both applications are affected, the published release uses the exact unchanged attested schema, and both mixed runtime pairs and the candidate pair have passed isolated signed CI on the exact observed revisions
+- **THEN** the installed restricted gate SHALL verify the trusted CI job evidence and automatically deploy MCP then Web, verifying health, actual revision and unaffected container identities at each step.
+- **AND** no routine manual order approval SHALL be required after the operator activates the reviewed automatic policy.
+- **AND** a changed starting revision, unsuccessful or stale CI evidence, infrastructure diff or schema mismatch SHALL prevent automatic shared rollout. Routine hooks SHALL NOT deploy or alter the database-owning infrastructure resource.
+
 ### Requirement: Actual deployment SHALL preserve data and demonstrate independence
 The agent SHALL configure real independent Coolify resources, networking, HTTPS, credentials, health, release and rollback on the authorized host, preserve all existing data/Auth/Storage/volumes and schema, and serve Auth templates independently of Web. Source and live evidence SHALL be required before archive; instructions alone SHALL NOT constitute acceptance.
 
