@@ -207,6 +207,16 @@ jobs:
         run: |
           npx playwright test --config services/mcp/e2e/playwright.config.ts consent.spec.ts
           npx playwright test e2e/agent-mcp.spec.ts e2e/parity-daily-lesson-close.spec.ts e2e/canonical-finance-website-mcp.spec.ts
+      - name: Reset disposable fixtures before MCP-first mixed pair
+        if: inputs.previous_web_sha
+        run: |
+          set -euo pipefail
+          [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]]
+          [[ -z "${SUPABASE_DB_URL:-}" && -z "${DATABASE_URL:-}" && -z "${SUPABASE_ACCESS_TOKEN:-}" ]]
+          [[ "${NEXT_PUBLIC_SUPABASE_URL:-}" == http://127.0.0.1:54321 || "${NEXT_PUBLIC_SUPABASE_URL:-}" == http://localhost:54321 ]]
+          [[ "$(docker ps --filter 'name=^/supabase_db_chesscoachpal$' --format '{{.Names}}')" == supabase_db_chesscoachpal ]]
+          supabase db reset --local --yes
+          bash scripts/check-runtime-test-schema.sh
       - name: Rehearse the selected MCP-first intermediate pair
         if: inputs.previous_web_sha
         run: |
@@ -233,6 +243,16 @@ jobs:
         run: |
           npx playwright test --config services/mcp/e2e/playwright.config.ts consent.spec.ts
           npx playwright test e2e/agent-mcp.spec.ts e2e/parity-daily-lesson-close.spec.ts e2e/canonical-finance-website-mcp.spec.ts
+      - name: Reset disposable fixtures before final candidate pair
+        if: inputs.previous_web_sha
+        run: |
+          set -euo pipefail
+          [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]]
+          [[ -z "${SUPABASE_DB_URL:-}" && -z "${DATABASE_URL:-}" && -z "${SUPABASE_ACCESS_TOKEN:-}" ]]
+          [[ "${NEXT_PUBLIC_SUPABASE_URL:-}" == http://127.0.0.1:54321 || "${NEXT_PUBLIC_SUPABASE_URL:-}" == http://localhost:54321 ]]
+          [[ "$(docker ps --filter 'name=^/supabase_db_chesscoachpal$' --format '{{.Names}}')" == supabase_db_chesscoachpal ]]
+          supabase db reset --local --yes
+          bash scripts/check-runtime-test-schema.sh
       - name: Replace only synthetic Web with candidate Web
         if: inputs.previous_web_sha
         run: |
