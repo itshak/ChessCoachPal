@@ -1,4 +1,6 @@
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
+import {StudentRecentCoaching} from "@/components/teacher/StudentRecentCoaching";
+import {TrainingHomeworkPanel} from "@/components/teacher/TrainingHomeworkPanel";
 import {StudentInitials} from "@/components/teacher/StudentInitials";
 import {StudentStrength,StudentRating} from "@/components/teacher/StudentOverviewInstruments";
 import {Disclosure} from "@/components/ui/disclosure";
@@ -143,6 +145,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       </header>
 <WorkspaceViews label={st("profile")} views={[
 {id:"student-overview",label:v("overview"),icon:"overview",aliases:["learner-evidence"],content:<>
+<StudentRecentCoaching db={supabase} teacherId={user.id} studentId={id} evidence={learnerEvidence} archived={Boolean(student.archived_at)}/>
 {!student.archived_at&&<NextStudentLesson db={supabase} teacherId={user.id} studentId={id} timezone={policy.timezone}/>}
       <CoachBriefingPanel key={id} studentId={id} />
       <LearnerEvidencePanel evidence={learnerEvidence} />
@@ -150,11 +153,12 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 </>},
 {id:"student-learning",label:history("title"),icon:"lessons",content:<>
 <UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
-      <MaterialHistoryPanel fixedStudentId={id}/>
+      <Link href="#student-materials" className="inline-flex items-center min-h-11 text-primary">{t("materialsShort")} ›</Link>
       <StudentTrainingPlansPanel studentId={id} />
       <StudentLessonNotes key={id} notes={lessonNotes} timezone={policy.timezone} />
       <StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes ?? ""}/>
 </>},
+{id:"student-materials",label:t("materialsShort"),icon:"materials",content:<><MaterialHistoryPanel fixedStudentId={id}/><TrainingHomeworkPanel fixedStudentId={id}/></>},
 {id:"student-ratings",label:st("chessProfile"),icon:"ratings",aliases:["automatic-ratings"],content:<>
 <StudentChessProfileEditor key={id}
         studentId={id}

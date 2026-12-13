@@ -1,12 +1,14 @@
 "use client";
 
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {StrengthDial} from "@/components/ui/strength-dial";
+import {SkillRadar} from "@/components/ui/student-visuals";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 
 // Recharts is heavy; load it only when a student actually has ratings.
@@ -41,9 +43,10 @@ export function SkillsPanel({
 }) {
   const t=useTranslations("skills");
   const router = useRouter();
-  const [rating, setRating] = useState(false);
+  const [activeSkill,setActiveSkill]=useState<string|null>(null);
+  const [overrides,setOverrides]=useState<Record<string,number>>({});
+  const saveLock=useRef(false);
   const [managing, setManaging] = useState(false);
-  const [draft, setDraft] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ratingRequestRef = useRef<{signature:string;id:string}|null>(null);
@@ -63,6 +66,7 @@ export function SkillsPanel({
     return map;
   }, [assessments, dimensionById]);
 
+  useEffect(()=>{setOverrides({});},[assessments]);
   const radarData = useMemo(
     () =>
       dimensions.map((d) => ({
@@ -87,56 +91,26 @@ export function SkillsPanel({
     );
   }, [assessments, dimensionById]);
 
-  const hasRatings = latest.size > 0;
   const hasTrend = trendData.length >= 2;
 
-  function startRating() {
-    // Pre-fill with the latest known ratings so the teacher adjusts, not re-enters.
-    const initial: Record<string, number> = {};
-    for (const d of dimensions) {
-      const prev = latest.get(d.id);
-      if (prev) initial[d.id] = prev.rating;
-    }
-    setDraft(initial);
-    ratingRequestRef.current=null;
-    setError(null);
-    setRating(true);
-  }
-
-  async function saveRatings() {
-    const ratings = Object.entries(draft).map(([dimensionId, value]) => ({
-      dimensionId,
-      rating: value,
-    }));
-    if (ratings.length === 0) {
-      setRating(false);
-      return;
-    }
+  const axes=dimensions.map(d=>{
+    const rows=assessments.filter(a=>a.dimension_id===d.id);
+    const current=overrides[d.id]??latest.get(d.id)?.rating??null;
+    return {id:d.id,label:d.name,value:current,previous:rows.length>1?rows[rows.length-2].rating:null};
+  });
+  function startRating(){setActiveSkill(dimensions[0]?.id??null);}
+  async function saveOne(dimensionId:string,value:number|null){
+    if(value===null||saveLock.current)return;
+    saveLock.current=true;setSaving(true);setError(null);setActiveSkill(null);
+    const ratings=[{dimensionId,rating:value}];
     const signature=JSON.stringify(ratings);
-    if(ratingRequestRef.current?.signature!==signature)
-      ratingRequestRef.current={signature,id:crypto.randomUUID()};
-    const idempotencyKey=ratingRequestRef.current.id;
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/students/${studentId}/skills`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ratings, idempotencyKey }),
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => null);
-        setError(err?.error??t("saveFailed"));
-        setSaving(false);
-        return;
-      }
-      ratingRequestRef.current=null;
-      setRating(false);
-      router.refresh();
-    } catch {
-      setError(t("saveFailed"));
-    }
-    setSaving(false);
+    if(ratingRequestRef.current?.signature!==signature)ratingRequestRef.current={signature,id:crypto.randomUUID()};
+    try{
+      const response=await fetch("/api/students/"+studentId+"/skills",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ratings,idempotencyKey:ratingRequestRef.current.id})});
+      if(!response.ok)throw new Error(t("saveFailed"));
+      setOverrides(prev=>({...prev,[dimensionId]:value}));ratingRequestRef.current=null;router.refresh();
+    }catch{setError(t("saveFailed"));}
+    finally{saveLock.current=false;setSaving(false);}
   }
 
   return (
@@ -150,7 +124,7 @@ export function SkillsPanel({
           >
             {managing?t("done"):t("edit")}
           </ArkButton>
-          {!rating && (
+          {dimensions.length>0 && (
             <Button size="sm" variant="secondary" onClick={startRating}>
               {t("rate")}
             </Button>
@@ -162,63 +136,13 @@ export function SkillsPanel({
         <ManageDimensions dimensions={dimensions} onChanged={() => router.refresh()} />
       )}
 
-      {rating ? (
-        <div className="space-y-3">
-          {dimensions.map((d) => (
-            <div
-              key={d.id}
-              className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3"
-            >
-              <span className="text-sm w-32 shrink-0">{d.name}</span>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((v) => (
-                  <ArkButton
-                    key={v}
-                    onClick={() =>
-                      setDraft((prev) => {
-                        const next = { ...prev };
-                        if (next[d.id] === v) delete next[d.id];
-                        else next[d.id] = v;
-                        return next;
-                      })
-                    }
-                    className={`w-9 h-9 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
-                      draft[d.id] === v
-                        ? "bg-primary text-white border-primary"
-                        : "bg-surface border-border hover:bg-surface-dim"
-                    }`}
-                  >
-                    {v}
-                  </ArkButton>
-                ))}
-              </div>
-            </div>
-          ))}
-          <p className="text-xs text-muted">
-            {t("ratingHint")}
-          </p>
-          {error && <p className="text-xs text-error">{error}</p>}
-          <div className="flex gap-2">
-            <Button size="sm" onClick={saveRatings} disabled={saving}>
-              {saving?t("saving"):t("saveRatings")}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setRating(false)}>
-              {t("cancel")}
-            </Button>
-          </div>
-        </div>
-      ) : !hasRatings ? (
-        <p className="text-sm text-muted text-center py-6">
-          {t("empty")}
-        </p>
-      ) : (
-        <SkillsCharts
-          radarData={radarData}
-          trendData={trendData}
-          dimensions={dimensions}
-          hasTrend={hasTrend}
-        />
-      )}
+      {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+      <SkillRadar axes={axes} label={t("title")} previousLabel={t("previousAssessment")} onSelect={setActiveSkill}/>
+      <div className="ccp-skill-tiles my-4">{axes.map(a=><article className="ccp-skill-tile" key={a.id}>
+        <h3><bdi>{a.label}</bdi></h3>
+        <StrengthDial max={5} value={a.value} label={a.label} unsetLabel={t("unassessed")} allowClear={false} disabled={saving} editing={activeSkill===a.id} onEditingChange={v=>setActiveSkill(old=>v?a.id:old===a.id?null:old)} onCommit={v=>void saveOne(a.id,v)}/>
+      </article>)}</div>
+      {hasTrend&&<SkillsCharts radarData={radarData} trendData={trendData} dimensions={dimensions} hasTrend={hasTrend} showRadar={false}/>}
     </Card>
   );
 }

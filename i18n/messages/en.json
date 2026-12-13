@@ -1342,6 +1342,17 @@
     }
   },
   "studentDetail": {
+    "lastLesson": "Last completed lesson",
+    "materialsShort": "Materials",
+    "assignmentsShort": "Assignments",
+    "reviewDue": "Review",
+    "activeAssignment": "Active",
+    "noActiveAssignments": "No active assignments in this view.",
+    "partialRecords": "More records available in Materials.",
+    "seeAll": "See all",
+    "openLesson": "Open lesson",
+    "materialTopics": "Collections",
+    "collectionUnavailable": "Collection unavailable",
     "editProfile": "Edit profile",
     "optionalAliases": "Other names / aliases (optional, comma-separated)",
     "unspecifiedControl": "Time control not recorded",
@@ -3205,6 +3216,8 @@
     }
   },
   "skills": {
+    "previousAssessment": "Previous assessment",
+    "unassessed": "Not assessed",
     "loadingCharts": "Loading charts…",
     "saveFailed": "Failed to save ratings",
     "title": "Skills",

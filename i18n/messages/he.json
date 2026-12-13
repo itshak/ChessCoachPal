@@ -1342,6 +1342,17 @@
     }
   },
   "studentDetail": {
+    "lastLesson": "שיעור אחרון שהושלם",
+    "materialsShort": "חומרים",
+    "assignmentsShort": "משימות",
+    "reviewDue": "לבדיקה",
+    "activeAssignment": "פעיל",
+    "noActiveAssignments": "אין משימות פעילות בתצוגה זו.",
+    "partialRecords": "רשומות נוספות זמינות בחומרים.",
+    "seeAll": "הכול",
+    "openLesson": "פתיחת שיעור",
+    "materialTopics": "אוספים",
+    "collectionUnavailable": "האוסף אינו זמין",
     "editProfile": "עריכת פרופיל",
     "optionalAliases": "שמות נוספים / כינויים (אופציונלי, מופרדים בפסיקים)",
     "unspecifiedControl": "קצב משחק לא תועד",
@@ -3205,6 +3216,8 @@
     }
   },
   "skills": {
+    "previousAssessment": "הערכה קודמת",
+    "unassessed": "ללא הערכה",
     "loadingCharts": "טוענים תרשימים…",
     "saveFailed": "שמירת הדירוגים נכשלה",
     "title": "מיומנויות שחמט",

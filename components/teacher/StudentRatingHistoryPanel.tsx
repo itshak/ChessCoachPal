@@ -1,5 +1,6 @@
 "use client";
 
+import {RatingTrend} from "@/components/ui/student-visuals";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {onlineRatingContextChanged} from "@/lib/online-rating-context";
@@ -20,6 +21,7 @@ type ProviderRating={provider:Provider;timeControl:Control;rating:number|null;
 type Preview={studentId:string;provider:Provider;username:string;
  expectedDigest:string;ratings:ProviderRating[];readOnly:boolean;
  accountOwnershipVerified:boolean;teacherStrengthChanged:boolean;note:string};
+const trendColors={lichess:"#a99ae8",chesscom:"#79ba69"};
 const providerLabel:Record<Provider,string>={lichess:"Lichess",chesscom:"Chess.com"};
 const sourceLabel:Record<Rating["source"],"providerApi"|"teacherManual">={
  provider_api:"providerApi",teacher_manual:"teacherManual",
@@ -136,6 +138,7 @@ export function StudentRatingHistoryPanel({studentId}:{studentId:string}){
     </li>)}
    </ul>
   </div>}
+  <RatingTrend key={provider+control} points={history.filter(x=>x.provider===provider&&x.time_control===control).map(x=>({date:x.observed_at,value:x.rating}))} locale={locale} label={t("title")+" · "+providerLabel[provider]+" · "+t(control)} emptyLabel={t("noSnapshots")} color={trendColors[provider]}/>
   <div className="grid gap-3 sm:grid-cols-3">
    <label className="text-sm">{t("platform")}
     <ArkSelect className={field} value={provider} onChange={e=>{const p=e.target.value as Provider;

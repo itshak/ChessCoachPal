@@ -77,10 +77,12 @@ test("PARITY: teacher language preference persists identically via website and M
     await page.locator('a[href="#student-progress"]').click();
     await expect(page.getByRole("heading",{name:"התקדמות"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"למידת שחמט"})).toBeVisible();
-    await page.locator('a[href="#student-learning"]').click();
+    await page.locator('a[href="#student-materials"]').click();
     await expect(page.getByRole("heading",{name:"חומרים שהוקצו, נלמדו והושלמו"})).toBeVisible();
     await page.locator('a[href="#student-overview"]').click();
+    await page.getByRole("button",{name:"עריכת פרופיל",exact:true}).click();
     await expect(page.getByText("מתאמן מאז",{exact:true})).toBeVisible();
+    await page.keyboard.press("Escape");
     const mcp = await call("ccp_teacher_profile_update",{
       preferredLocale:"ru", confirmed:true
     });
@@ -114,10 +116,12 @@ test("PARITY: teacher language preference persists identically via website and M
     await page.locator('a[href="#student-progress"]').click();
     await expect(page.getByRole("heading",{name:"Прогресс"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Изучение шахмат"})).toBeVisible();
-    await page.locator('a[href="#student-learning"]').click();
+    await page.locator('a[href="#student-materials"]').click();
     await expect(page.getByRole("heading",{name:"Назначенные, изученные и завершённые материалы"})).toBeVisible();
     await page.locator('a[href="#student-overview"]').click();
+    await page.getByRole("button",{name:"Редактировать профиль",exact:true}).click();
     await expect(page.getByText("Занимается с",{exact:true})).toBeVisible();
+    await page.keyboard.press("Escape");
     const invalidWeb = await page.request.put("/api/auth/update-profile", {
       data:{preferredLocale:"unsupported"}
     });

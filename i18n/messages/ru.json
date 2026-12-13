@@ -1342,6 +1342,17 @@
     }
   },
   "studentDetail": {
+    "lastLesson": "Последний завершённый урок",
+    "materialsShort": "Материалы",
+    "assignmentsShort": "Задания",
+    "reviewDue": "Проверить",
+    "activeAssignment": "Активно",
+    "noActiveAssignments": "Нет активных заданий в этом представлении.",
+    "partialRecords": "Другие записи доступны в материалах.",
+    "seeAll": "Все",
+    "openLesson": "Открыть урок",
+    "materialTopics": "Коллекции",
+    "collectionUnavailable": "Коллекция недоступна",
     "editProfile": "Редактировать профиль",
     "optionalAliases": "Другие имена / псевдонимы (необязательно, через запятую)",
     "unspecifiedControl": "Контроль времени не указан",
@@ -3205,6 +3216,8 @@
     }
   },
   "skills": {
+    "previousAssessment": "Предыдущая оценка",
+    "unassessed": "Без оценки",
     "loadingCharts": "Загрузка графиков…",
     "saveFailed": "Не удалось сохранить оценки",
     "title": "Шахматные навыки",

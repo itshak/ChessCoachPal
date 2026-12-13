@@ -492,7 +492,10 @@ test("PARITY: inline strength instrument saves through canonical revision guard"
  expect(box).not.toBeNull();
  const dialPoint=(value:number)=>{const a=(135+(value-.5)*27)*Math.PI/180;return {x:box!.x+box!.width/2+Math.cos(a)*box!.width*46/120,y:box!.y+box!.height/2+Math.sin(a)*box!.height*46/120}};
  const start=dialPoint(2),end=dialPoint(7);
- await page.mouse.move(start.x,start.y);await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:12});
+ await page.mouse.move(start.x,start.y);
+ await expect(trigger).toHaveAttribute("data-editing","false");
+ await expect(trigger.locator(".ccp-dial-number")).toHaveText(initial.strength===null?"—":String(initial.strength));
+ await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:12});
  expect((await browserProfile(page,id)).strength).toBe(initial.strength);
  const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/api/students/"+id));
  await page.mouse.up();

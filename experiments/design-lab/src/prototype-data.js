@@ -12,6 +12,6 @@ export function schedule(mode){
  if(mode==="busy")return [...Array.from({length:8},(_,i)=>make("b"+i,i,0,String(9+i).padStart(2,"0")+":00",["Endgame group","Maya — private lesson","Daniel — tactics","Junior group","Alexey — private lesson","Pawn endgames","Advanced group","Game analysis"][i])),...upcoming];
  return [make("l1",0,0),...upcoming];
 }
-export const previous=[{...sessions[0],id:"past1",date:dateAt(-2),duration:60},{...sessions[1],id:"past2",date:dateAt(-4),duration:60}];
+export const previous=[{...sessions[0],id:"past1",date:dateAt(-2),duration:60},{...sessions[1],id:"past2",date:dateAt(-4),duration:60},{...sessions[2],id:"past3",date:dateAt(-6),duration:60},{...sessions[2],id:"past4",date:dateAt(-9),title:"Opening principles",objective:"Italian game — development",duration:60}];
 export const followups=[{id:"f1",title:"Attendance missing",subtitle:"Endgame group",student:"s1",workplace:"Club",lesson:"past1"},{id:"f2",title:"Review homework",subtitle:"Maya Sample",student:"s2",workplace:"Private"},{id:"f3",title:"Billing review",subtitle:"Алексей Тестов",student:"s3",workplace:"Club"}];
 export const studentRoster=students;
