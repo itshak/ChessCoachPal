@@ -44,7 +44,7 @@ function Input({label,value,onChange,type="text",required=false,min,max}:{label:
  return <label className="block text-sm">{label}<ArkInput aria-label={label} className={field} value={value} onChange={e=>onChange(e.target.value)} type={type} required={required} min={min} max={max} step={type==="number"?1:undefined}/></label>;
 }
 function Select({label,value,onChange,items,required=false}:{label:string;value:string;onChange:(s:string)=>void;items:{id:string;label:string}[];required?:boolean}){
- return <label className="block text-sm">{label}<ArkSelect aria-label={label} className={field} value={value} onChange={e=>onChange(e.target.value)} required={required}>{items.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</ArkSelect></label>;
+ return <label className="block text-sm">{label}<ArkSelect aria-label={label} className={field} value={value} onValueChange={selectedValue=>onChange(selectedValue)} required={required}>{items.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</ArkSelect></label>;
 }
 const none={id:"",label:"—"};
 function RecipeEditor({account,currency,from,to,add}:{account:string;currency:string;from:string;to:string;add:(s:Source)=>void}){

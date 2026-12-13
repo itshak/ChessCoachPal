@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
@@ -552,12 +553,12 @@ test("PARITY:PARITY-history-import-form shows actual workplace choices and recov
   body:JSON.stringify({error:"Synthetic student roster outage"}),
  }));
  await page.reload(); // Force the independent requests to run under the installed fault.
- await expect(workplace.locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
- await expect(student.locator(`option[value="${studentId}"]`)).toHaveCount(0);
+ await expect(selectBacking(workplace).locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
+ await expect(selectBacking(student).locator(`option[value="${studentId}"]`)).toHaveCount(0);
  await expect(panel.getByRole("alert")).toHaveCount(1);
  await page.unroute(studentsRoute);
  await retry.click();
- await expect(student.locator(`option[value="${studentId}"]`)).toHaveCount(1);
+ await expect(selectBacking(student).locator(`option[value="${studentId}"]`)).toHaveCount(1);
  await expect(panel.getByRole("alert")).toHaveCount(0);
 
  // A workplace roster outage must show an error and keep student choices.
@@ -570,13 +571,13 @@ test("PARITY:PARITY-history-import-form shows actual workplace choices and recov
   }else await route.continue();
  });
  await page.reload();
- await expect(student.locator(`option[value="${studentId}"]`)).toHaveCount(1);
- await expect(workplace.locator(`option[value="${workplaceId}"]`)).toHaveCount(0);
+ await expect(selectBacking(student).locator(`option[value="${studentId}"]`)).toHaveCount(1);
+ await expect(selectBacking(workplace).locator(`option[value="${workplaceId}"]`)).toHaveCount(0);
  await expect(panel.getByRole("alert")).toHaveCount(1);
  await page.unroute(workplacesRoute);
  await retry.click();
- await expect(workplace.locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
+ await expect(selectBacking(workplace).locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
  await expect(panel.getByRole("alert")).toHaveCount(0);
- await workplace.selectOption(workplaceId);
- await expect(workplace).toHaveValue(workplaceId);
+ await chooseOption(workplace, workplaceId);
+ await expect(selectBacking(workplace)).toHaveValue(workplaceId);
 });

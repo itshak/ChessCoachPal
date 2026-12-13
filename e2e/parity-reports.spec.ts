@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {reviewedJoin} from "./helpers/native-membership";
 import {readFile} from "node:fs/promises";
@@ -81,8 +82,8 @@ test("requested en/he/ru human presentation matches MCP JSON and safe exports by
  await page.goto("/reports");
  const panel=page.getByRole("region",{name:"Teaching activity report"});
  const workplace=panel.getByLabel("Report workplace");
- await expect(workplace.locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
- await workplace.selectOption(workplaceId);
+ await expect(selectBacking(workplace).locator(`option[value="${workplaceId}"]`)).toHaveCount(1);
+ await chooseOption(workplace, workplaceId);
  await panel.getByLabel("From date").fill(day);
  await panel.getByLabel("To date").fill(day);
  let canonicalReport:unknown;
@@ -118,7 +119,7 @@ test("requested en/he/ru human presentation matches MCP JSON and safe exports by
    expect(txt.data.export).toBe(reportText(site.report,outputLocale));
    expect(csv.data.export).toMatch(/^\uFEFF/);
    expect(csv.data.export).not.toContain("Report pupil");
-   await panel.getByLabel("Report language").selectOption(outputLocale);
+   await chooseOption(panel.getByLabel("Report language"), outputLocale);
    await panel.getByRole("button",{name:"Generate report",exact:true}).click();
    await expect(panel.locator('[aria-live="polite"]')).toHaveAttribute("dir",site.presentation.direction);
    for(const [label,extension,value] of [

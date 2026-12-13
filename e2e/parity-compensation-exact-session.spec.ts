@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -29,17 +30,17 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
  // acknowledgement retry with the original digest and idempotency key.
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
- await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("terms");
+ await chooseOption(panel.getByRole("combobox",{name:"Action",exact:true}), "terms");
  const lessons=panel.getByLabel("Completed or cancelled lesson");
- await expect(lessons.locator('option[value="'+scheduled+'"]')).toHaveCount(0);
- await lessons.selectOption(first);
+ await expect(selectBacking(lessons).locator('option[value="'+scheduled+'"]')).toHaveCount(0);
+ await chooseOption(lessons, first);
  await panel.getByRole("button",{name:"Calculate and review",exact:true}).press("Enter");
  const reviewed=panel.getByRole("region",{name:"Review instructor terms"});
  await expect(reviewed).toContainText(exact.version.id);
  await expect(reviewed).toContainText(broad.version.id);
- await lessons.selectOption(second);
+ await chooseOption(lessons, second);
  await expect(reviewed).toHaveCount(0);
- await lessons.selectOption(first);
+ await chooseOption(lessons, first);
  await panel.getByRole("button",{name:"Calculate and review",exact:true}).press("Enter");
  await expect(reviewed).toContainText(exact.version.id);
  await reviewed.getByLabel("Reason",{exact:true}).fill("Explicit correction of the instructor rate");

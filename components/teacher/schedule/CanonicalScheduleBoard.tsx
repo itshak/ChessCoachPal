@@ -458,14 +458,14 @@ export function CanonicalScheduleBoard({
    <h3 className="font-medium">{t("individualLesson")}</h3>
    <div className="grid sm:grid-cols-3 gap-3">
     <label className="text-sm">{t("student")}
-     <ArkSelect className={field} value={addStudent} onChange={e=>setAddStudent(e.target.value)}>
+     <ArkSelect className={field} value={addStudent} onValueChange={selectedValue=>setAddStudent(selectedValue)}>
       <option value="">{t("chooseStudent")}</option>
       {students.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
      </ArkSelect>
     </label>
     <label className="text-sm">{t("workplace")}
-     <ArkSelect className={field} value={addWorkplace} onChange={e=>{
-      const id=e.target.value;setAddWorkplace(id);
+     <ArkSelect className={field} value={addWorkplace} onValueChange={selectedValue=>{
+      const id=selectedValue;setAddWorkplace(id);
       if(!addDateEdited)setAddDate(workplaces.find(w=>w.id===id)?.localToday??personalToday);
      }}>
       <option value="">{t("personalCoaching")}</option>
@@ -473,12 +473,12 @@ export function CanonicalScheduleBoard({
      </ArkSelect>
     </label>
     <label className="text-sm">{t("duration")}
-     <ArkSelect className={field} value={addResolution} onChange={e=>setAddResolution(e.target.value as typeof addResolution)}>
+     <ArkSelect className={field} value={addResolution} onValueChange={selectedValue=>setAddResolution(selectedValue as typeof addResolution)}>
        {(["inherit","specified","unspecified"] as const).map(x=><option key={x} value={x}>{durationText(x)}</option>)}
      </ArkSelect>
     </label>
     {addResolution==="specified"&&<label className="text-sm">{t("duration")}
-     <ArkSelect className={field} value={addDuration} onChange={e=>setAddDuration(Number(e.target.value))}>
+     <ArkSelect className={field} value={addDuration} onValueChange={selectedValue=>setAddDuration(Number(selectedValue))}>
       {[...new Set([...durationOptions,30,45,60,90].filter(x=>x>=15&&x<=480))]
        .sort((a,b)=>a-b).map(d=><option key={d} value={d}>{t("minutes",{count:d})}</option>)}
      </ArkSelect>
@@ -549,9 +549,9 @@ export function CanonicalScheduleBoard({
    </div>
    {busy&&<p role="status">{words.loading}</p>}
    {tab!=="schedule"&&tab!=="overview"&&<label className="block text-sm">{t("frozenParticipant")}
-    <ArkSelect className={field} value={selectedStudent} onChange={e=>{
-     if(tab==="notes")loadNote(e.target.value,notes);
-     else loadDecision(e.target.value,register);
+    <ArkSelect className={field} value={selectedStudent} onValueChange={selectedValue=>{
+     if(tab==="notes")loadNote(selectedValue,notes);
+     else loadDecision(selectedValue,register);
     }}>
      {open.participants.map(p=><option key={p.studentId} value={p.studentId}>{p.name}</option>)}
     </ArkSelect>
@@ -587,7 +587,7 @@ export function CanonicalScheduleBoard({
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}
      <ArkSelect className={field} value={draftStatus??""}
-      onChange={e=>{setDraftStatus((e.target.value||null) as Decision|null);setNotifyFamily(false);}}>
+      onValueChange={selectedValue=>{setDraftStatus((selectedValue||null) as Decision|null);setNotifyFamily(false);}}>
       <option value="">{t("unmarked")}</option>
       {Object.entries(DECISIONS).map(([v])=><option key={v} value={v}>{t(v as keyof typeof DECISIONS)}</option>)}
      </ArkSelect>
@@ -609,14 +609,14 @@ export function CanonicalScheduleBoard({
       onChange={e=>setNoticeAt(e.target.value?new Date(e.target.value).toISOString():"")}/>
     </label>}
     {(draftStatus==="present"||draftStatus==="late")&&<div className="space-y-3">
-     <label className="block text-sm">{t("actualDelivery")}<ArkSelect className={field} value={actualMode} onChange={e=>{setActualMode(e.target.value);setProvider("");}}>
+     <label className="block text-sm">{t("actualDelivery")}<ArkSelect className={field} value={actualMode} onValueChange={selectedValue=>{setActualMode(selectedValue);setProvider("");}}>
       {(["unknown","in_person","video","telephone","mixed","other"] as const).map(mode=><option key={mode} value={mode}>{t(`deliveryMode.${mode}` as const)}</option>)}
      </ArkSelect></label>
      <label className="block text-sm">{t("actualMinutes")}<ArkInput className={field} type="number" min="1" max="480" step="1" value={attendedMinutes}
       placeholder={t("unknownObservation")} onChange={e=>setAttendedMinutes(e.target.value)}/></label>
      {["video","telephone","mixed","other"].includes(actualMode)&&<label className="block text-sm">{t("actualProvider")}<ArkInput className={field} maxLength={120} value={provider} onChange={e=>setProvider(e.target.value)}/></label>}
      <label className="block text-sm">{t("privateLocationNote")}<ArkTextarea className={field} rows={2} maxLength={1000} value={privateLocationNote} onChange={e=>setPrivateLocationNote(e.target.value)}/></label>
-     <label className="block text-sm">{t("leftEarly")}<ArkSelect className={field} value={EARLY_OPTIONS[leftEarly===null?0:leftEarly?1:2]} onChange={e=>setLeftEarly(e.target.value==="unknown"?null:e.target.value==="yes")}>{EARLY_OPTIONS.map((v,i)=><option key={v} value={v}>{t(i===0?"unknownObservation":i===1?"observedYes":"observedNo")}</option>)}</ArkSelect></label>
+     <label className="block text-sm">{t("leftEarly")}<ArkSelect className={field} value={EARLY_OPTIONS[leftEarly===null?0:leftEarly?1:2]} onValueChange={selectedValue=>setLeftEarly(selectedValue==="unknown"?null:selectedValue==="yes")}>{EARLY_OPTIONS.map((v,i)=><option key={v} value={v}>{t(i===0?"unknownObservation":i===1?"observedYes":"observedNo")}</option>)}</ArkSelect></label>
     </div>}
     {draftStatus==="teacher_cancelled"&&<div className="space-y-1">
      <label className="flex gap-2 items-start text-sm"><ArkInput type="checkbox" checked={notifyFamily} onChange={e=>setNotifyFamily(e.target.checked)}/>{t("attendanceNotifyContact")}</label>
@@ -628,8 +628,7 @@ export function CanonicalScheduleBoard({
     </ArkButton>
     {register.length>1&&<div className="mt-4 border-t border-border pt-3 flex flex-wrap items-end gap-3">
      <label className="text-sm">{t("entireRoster")}
-      <ArkSelect className={field} value={bulkDecision} onChange={e=>
-       {setBulkDecision(e.target.value as typeof bulkDecision);setBulkNotify(false);}}>
+      <ArkSelect className={field} value={bulkDecision} onValueChange={selectedValue=>{setBulkDecision(selectedValue as typeof bulkDecision);setBulkNotify(false);}}>
        <option value="present">{t("present")}</option><option value="absent">{t("absentShort")}</option>
        <option value="teacher_cancelled">{t("teacher_cancelled")}</option>
       </ArkSelect></label>

@@ -90,7 +90,7 @@ export function ScopedSeriesEditor({slot,learner,onClose}:{slot:Slot;learner:str
   <p><bdi>{learner}</bdi></p>
   <p className="text-sm">{t("help")}</p>
   <fieldset disabled={busy||!!pending||stored} className="grid gap-2 sm:grid-cols-2">
-   <label className="min-w-0">{t("scope")}<ArkSelect className={input} value={scope} onChange={e=>{setScope(e.target.value as Scope);clear();}}>
+   <label className="min-w-0">{t("scope")}<ArkSelect className={input} value={scope} onValueChange={selectedValue=>{setScope(selectedValue as Scope);clear();}}>
     <option value="this_and_future">{t("future")}</option><option value="entire_series">{t("entire")}</option>
    </ArkSelect></label>
    {scope==="this_and_future"&&<label className="min-w-0">{t("original")}<ArkInput className={input} type="date" value={cutoff}
@@ -101,7 +101,7 @@ export function ScopedSeriesEditor({slot,learner,onClose}:{slot:Slot;learner:str
    <label className="min-w-0">{t("newDuration")}<ArkInput className={input} type="number" min={15} max={480} value={duration}
     onChange={e=>{setDuration(e.target.value);clear();}}/></label>
    <label className="min-w-0">{t("newWeekday")}<ArkSelect className={input} value={weekday}
-    onChange={e=>{setWeekday(e.target.value);clear();}}>
+    onValueChange={selectedValue=>{setWeekday(selectedValue);clear();}}>
     <option value="">{t("keepWeekday")}</option>
     {Array.from({length:7},(_,i)=><option key={i} value={i}>
      {weekdayFormat.format(new Date(Date.UTC(2023,0,1+i,12)))}

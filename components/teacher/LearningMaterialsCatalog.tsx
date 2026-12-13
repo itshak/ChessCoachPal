@@ -255,7 +255,7 @@ export function LearningMaterialsCatalog(){
     <form onSubmit={create} onChangeCapture={()=>{setEditorDirty(true);}} className="ccp-record-form">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm">{t("materialType")}
-          <ArkSelect className={field} value={kind} disabled={!!editing} onChange={e=>setKind(e.target.value as MaterialKind)}>
+          <ArkSelect className={field} value={kind} disabled={!!editing} onValueChange={selectedValue=>setKind(selectedValue as MaterialKind)}>
             {kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}
           </ArkSelect>
         </label>
@@ -277,7 +277,7 @@ export function LearningMaterialsCatalog(){
           <label className="text-sm">{t("white")}<ArkInput className={field} value={white} maxLength={120} onChange={e=>setWhite(e.target.value)}/></label>
           <label className="text-sm">{t("black")}<ArkInput className={field} value={black} maxLength={120} onChange={e=>setBlack(e.target.value)}/></label>
           <label className="text-sm">{t("result")}
-            <ArkSelect className={field} value={result} onChange={e=>setResult(e.target.value as typeof result)}>
+            <ArkSelect className={field} value={result} onValueChange={selectedValue=>setResult(selectedValue as typeof result)}>
               {["*","1-0","0-1","1/2-1/2"].map(v=><option key={v} value={v}>{v}</option>)}
             </ArkSelect>
           </label>
@@ -301,7 +301,7 @@ export function LearningMaterialsCatalog(){
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="text-sm">{t("mode")}
-            <ArkSelect className={field} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
+            <ArkSelect className={field} value={mode} onValueChange={selectedValue=>setMode(selectedValue as typeof mode)}>
               {(["other","calculation","repetition","endgame","opening"] as const).map(v=>
                 <option key={v} value={v}>{t(v==="other"?"modeOther":v==="calculation"?"modeCalculation":
                   v==="repetition"?"modeRepetition":v==="endgame"?"modeEndgame":"modeOpening")}</option>)}
@@ -314,7 +314,7 @@ export function LearningMaterialsCatalog(){
       </div>}
       {kind==="study_chapter"&&<div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="text-sm">{t("provider")}
-          <ArkSelect className={field} value={provider} onChange={e=>setProvider(e.target.value as typeof provider)}>
+          <ArkSelect className={field} value={provider} onValueChange={selectedValue=>setProvider(selectedValue as typeof provider)}>
             <option value="lichess">Lichess</option><option value="other">{t("providerOther")}</option>
           </ArkSelect>
         </label>
@@ -347,19 +347,19 @@ export function LearningMaterialsCatalog(){
       <p className="text-xs text-muted">{t("relationshipsHint")}</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-sm">{t("operation")}
-          <ArkSelect className={field} value={relationAction} onChange={e=>setRelationAction(e.target.value as "link"|"unlink")}>
+          <ArkSelect className={field} value={relationAction} onValueChange={selectedValue=>setRelationAction(selectedValue as "link"|"unlink")}>
             <option value="link">{t("link")}</option><option value="unlink">{t("unlink")}</option>
           </ArkSelect>
         </label>
         <label className="text-sm">{t("relationship")}
-          <ArkSelect className={field} value={relationType} onChange={e=>setRelationType(e.target.value as typeof relationType)}>
+          <ArkSelect className={field} value={relationType} onValueChange={selectedValue=>setRelationType(selectedValue as typeof relationType)}>
             <option value="derived_from">{t("derivedFrom")}</option>
             <option value="extracted_from">{t("extractedFrom")}</option>
             <option value="prerequisite">{t("prerequisite")}</option>
           </ArkSelect>
         </label>
         <label className="text-sm">{t("targetMaterial")}
-          <ArkSelect className={field} required value={targetMaterialId} onChange={e=>setTargetMaterialId(e.target.value)}>
+          <ArkSelect className={field} required value={targetMaterialId} onValueChange={selectedValue=>setTargetMaterialId(selectedValue)}>
             <option value="">{t("chooseMaterial")}</option>
             {items.filter(m=>m.id!==relationSource.id).map(m=><option key={m.id} value={m.id}>{labels[m.kind]}: {m.title}</option>)}
           </ArkSelect>
@@ -402,7 +402,7 @@ export function LearningMaterialsCatalog(){
     <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2>{!emptyCreate&&<Button type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>}</div>
       <div className="flex gap-2 flex-wrap">
         <ArkInput className={field+" sm:max-w-xs"} aria-label={t("searchAria")} value={search} maxLength={120} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setSearch(e.target.value);}} placeholder={t("searchHint")}/>
-        <ArkSelect className={field+" sm:max-w-xs"} aria-label={t("filterAria")} value={filter} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setFilter(e.target.value as MaterialKind|"");}}>
+        <ArkSelect className={field+" sm:max-w-xs"} aria-label={t("filterAria")} value={filter} disabled={reviewOpen} onValueChange={selectedValue=>{setOffset(0);setCursor(null);setFilter(selectedValue as MaterialKind|"");}}>
           <option value="">{t("allTypes")}</option>{kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}
         </ArkSelect>
       </div>

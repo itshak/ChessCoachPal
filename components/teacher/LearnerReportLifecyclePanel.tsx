@@ -95,8 +95,8 @@ export function LearnerReportLifecyclePanel({studentId,publicationId,blocked,onU
      {choices.choices.length?<>
       <label htmlFor={id+"-replacement"}>{t("replacement")}</label>
       <ArkSelect id={id+"-replacement"} className="w-full min-w-0 rounded border border-border bg-background px-2 py-2"
-       value={replacementId} disabled={disabled} onChange={event=>{
-        setReplacementId(event.target.value);setReview(null);setIssue(null);
+       value={replacementId} disabled={disabled} onValueChange={selectedValue=>{
+        setReplacementId(selectedValue);setReview(null);setIssue(null);
        }}>
        <option value="">{t("choose")}</option>
        {choices.choices.map(choice=><option key={choice.publicationId} value={choice.publicationId}>

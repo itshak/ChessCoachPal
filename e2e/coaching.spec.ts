@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import { test, expect } from "@playwright/test";
 import { signInAsTeacher } from "./helpers/auth";
 import {isolatedTeacherTest} from "./helpers/isolated-teacher";
@@ -30,7 +31,7 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await page.getByRole("dialog",{name:"Create workplace"}).getByLabel("New workplace name").fill(workplaceB);
   await page.getByRole("dialog",{name:"Create workplace"}).getByRole("button",{name:"Create workplace"}).click();
   await expect(page.getByTestId("coaching-workplace-select")).toContainText(workplaceB);
-  await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceA });
+  await chooseOption(page.getByTestId("coaching-workplace-select"), { label: workplaceA });
   await page.getByLabel("Workplace policy (JSON)").fill('{"cancellationHours":24}');
   await page.getByRole("button", { name: "Save workplace" }).click();
   await expect(workspace.getByRole("status")).toContainText("Workplace saved.");
@@ -41,7 +42,7 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await page.getByLabel("New student skill level").fill("Pawn endings");
   await page.getByRole("dialog",{name:"Create student"}).getByRole("button",{name:"Create student"}).click();
   await expect(workspace.getByRole("status")).toContainText("Student created.");
-  await page.getByLabel("Student to edit").selectOption({ label: student });
+  await chooseOption(page.getByLabel("Student to edit"), { label: student });
   await page.getByLabel("Edit student skill level").fill("Rook endings");
   await page.getByRole("button", { name: "Save student" }).click();
   await expect(workspace.getByRole("status")).toContainText("Student saved.");
@@ -49,7 +50,7 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await page.getByRole("button", { name: "Search students" }).click();
   await expect(page.getByLabel("Student to edit")).toContainText(student);
 
-  await page.getByLabel("Student for workplace").selectOption({ label: student });
+  await chooseOption(page.getByLabel("Student for workplace"), { label: student });
   await page.getByRole("button", { name: "Enroll in workplace" }).click();
   await expect(workspace.getByRole("status")).toContainText("Student enrolled in workplace.");
 
@@ -58,8 +59,8 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await page.getByRole("dialog",{name:"Create class group"}).getByLabel("New group name").fill(group);
   await page.getByRole("dialog",{name:"Create class group"}).getByRole("button",{name:"Create class group"}).click();
   await expect(workspace.getByRole("status")).toContainText("Class group created.");
-  await page.getByLabel("Group to enroll").selectOption({ label: group });
-  await page.getByLabel("Student to enroll").selectOption({ label: student });
+  await chooseOption(page.getByLabel("Group to enroll"), { label: group });
+  await chooseOption(page.getByLabel("Student to enroll"), { label: student });
   await page.getByLabel("First day (inclusive)").fill(new Date().toISOString().slice(0,10));
   await page.getByRole("button", { name: "Enroll student", exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
@@ -67,7 +68,7 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await expect(page.getByRole("heading",{name:"Membership history"}).locator("..")).toContainText(student);
 
   await page.goto("/coaching#admin-schedule");
-  await page.getByLabel("Session group").selectOption({ label: group });
+  await chooseOption(page.getByLabel("Session group"), { label: group });
   await page.getByLabel("Topic or title").fill(topic);
   await page.getByLabel("Local date and time (selected workplace timezone)").fill("2047-10-13T17:00");
   await page.getByLabel("Teaching note").fill("Opposition.");
@@ -75,7 +76,7 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await expect(workspace.getByRole("status")).toContainText("Lesson session created");
   await page.goto("/coaching#admin-sessions");
   await expect(page.getByRole("button", { name: "Record attendance" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Attendance", exact: true }).selectOption("absent");
+  await chooseOption(page.getByRole("combobox", { name: "Attendance", exact: true }), "absent");
   await page.getByLabel("Student note").fill("Absent with notice");
   await page.getByRole("button", { name: "Record attendance" }).click();
   await expect(workspace.getByRole("status")).toContainText("Attendance saved.");
@@ -86,18 +87,18 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await page.goto("/coaching#lesson-completion");
   const completion=page.locator('section[aria-label="Complete coaching lesson"]');
   await completion.getByRole("button",{name:"Refresh lessons"}).click();
-  await completion.getByLabel("Lesson to complete").selectOption(completedSessionId);
-  await completion.getByLabel("Attendance for "+student).selectOption("absent");
-  await completion.getByLabel("Instructor service",{exact:true}).selectOption("worked");
+  await chooseOption(completion.getByLabel("Lesson to complete"), completedSessionId);
+  await chooseOption(completion.getByLabel("Attendance for "+student), "absent");
+  await chooseOption(completion.getByLabel("Instructor service",{exact:true}), "worked");
   await completion.getByLabel("Instructor service evidence").fill("Instructor independently confirmed that work was performed.");
   await completion.getByRole("checkbox",{name:/I confirm these attendance statuses/}).check();
   await completion.getByRole("button",{name:"Complete lesson"}).click();
   await expect(completion.getByRole("status")).toContainText("committed atomically");
   await page.goto("/coaching#admin-schedule");
-  await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceA });
+  await chooseOption(page.getByTestId("coaching-workplace-select"), { label: workplaceA });
 
-  await page.getByLabel("Lesson type").selectOption("private");
-  await page.getByRole("combobox", { name: "Private student", exact: true }).selectOption({ label: student });
+  await chooseOption(page.getByLabel("Lesson type"), "private");
+  await chooseOption(page.getByRole("combobox", { name: "Private student", exact: true }), { label: student });
   await page.getByLabel("Topic or title").fill(`E2E Private ${suffix}`);
   await page.getByLabel("Local date and time (selected workplace timezone)").fill("2047-10-14T15:00");
   await page.getByRole("button", { name: "Create lesson" }).click();
@@ -113,35 +114,35 @@ isolatedTeacherTest("fresh website workflow: two workplaces, canonical student, 
   await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
   await expect(page.locator('[data-calendar-session="'+privateId+'"]')).toContainText("Cancelled");
   await page.goto("/coaching#admin-sessions");
-  await page.getByTestId("coaching-workplace-select").selectOption({label:workplaceA});
+  await chooseOption(page.getByTestId("coaching-workplace-select"), {label:workplaceA});
   await expect(page.getByText(/Booked duration in this workplace/)).toContainText("60 minutes");
 
   await page.goto("/coaching#admin-students");
   // The same student identity may enroll elsewhere; no duplicate student is created.
-  await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceB });
-  await page.getByLabel("Student for workplace").selectOption({ label: student });
+  await chooseOption(page.getByTestId("coaching-workplace-select"), { label: workplaceB });
+  await chooseOption(page.getByLabel("Student for workplace"), { label: student });
   await page.getByRole("button", { name: "Enroll in workplace" }).click();
   await expect(workspace.getByRole("status")).toContainText("Student enrolled in workplace.");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Chess coaching" })).toBeVisible();
-  await page.getByTestId("coaching-workplace-select").selectOption({ label: workplaceA });
+  await chooseOption(page.getByTestId("coaching-workplace-select"), { label: workplaceA });
   await page.goto("/coaching#admin-workplaces");
-  await expect(page.getByLabel("Workplace policy (JSON)")).toHaveValue(/cancellationHours/);
+  await expect(selectBacking(page.getByLabel("Workplace policy (JSON)"))).toHaveValue(/cancellationHours/);
   await page.goto("/coaching#admin-sessions");
   const lesson = page.getByRole("combobox", { name: "Lesson", exact: true });
   // Native <option> text filters can be unreliable in headless Chromium.
   // Read the labels and choose by index so persistence is still asserted.
   await expect.poll(async () =>
-    (await lesson.locator("option").allTextContents()).some(text => text.includes(topic))
+    (await selectBacking(lesson).locator("option").allTextContents()).some(text => text.includes(topic))
   ).toBe(true);
-  const labels = await lesson.locator("option").allTextContents();
+  const labels = await selectBacking(lesson).locator("option").allTextContents();
   const matchingIndex = labels.findIndex(text => text.includes(topic));
   expect(matchingIndex).toBeGreaterThan(0);
-  await lesson.selectOption({ index: matchingIndex });
-  await expect(page.getByLabel("Shared session note")).toHaveValue("Improved opposition and calculation");
-  await expect(page.getByRole("combobox", { name: "Attendance", exact: true })).toHaveValue("absent");
-  await expect(page.getByLabel("Student note")).toHaveValue("Absent with notice");
-  await expect(lesson.locator("option:checked")).toContainText("(completed)");
+  await chooseOption(lesson, { index: matchingIndex });
+  await expect(selectBacking(page.getByLabel("Shared session note"))).toHaveValue("Improved opposition and calculation");
+  await expect(selectBacking(page.getByRole("combobox", { name: "Attendance", exact: true }))).toHaveValue("absent");
+  await expect(selectBacking(page.getByLabel("Student note"))).toHaveValue("Absent with notice");
+  await expect(selectBacking(lesson).locator("option:checked")).toContainText("(completed)");
   await expect(page.getByText(/Booked duration in this workplace/)).toContainText("60 minutes");
 });
 

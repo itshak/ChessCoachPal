@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -41,7 +42,7 @@ test("PARITY:PARITY-teacher-profile-display-name shares website and MCP without 
    expect(changed.error).toBeUndefined();
    expect(changed.data.ok).toBe(true);
    await page.goto("/account");
-   await expect(page.getByLabel("Display name")).toHaveValue(modelName);
+   await expect(selectBacking(page.getByLabel("Display name"))).toHaveValue(modelName);
    const invalid=await call("ccp_teacher_profile_update",{
      avatarUrl:"https://example.com/evil.png",confirmed:true,
    });

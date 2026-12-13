@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool,type TestMcpReply} from "./helpers/delegated-mcp";
@@ -56,7 +57,7 @@ test("PARITY:PARITY-students-strength-goals-history tracks teacher goals and 1-1
    .toBe(true);
  expect((await call("ccp_students_chess_history",{studentId:id})).data).toEqual(later);
  await page.goto("/students/"+id+"#student-ratings");
- await expect(page.getByLabel("Teaching goals")).toHaveValue(
+ await expect(selectBacking(page.getByLabel("Teaching goals"))).toHaveValue(
    "Plan: calculate knight forks before rook endings");
  const impact=await page.request.get("/api/students/"+id+"?deletePreview=true");
  expect(impact.status()).toBe(200);
@@ -112,8 +113,8 @@ test("PARITY:PARITY-students-multicontrol-ratings-history supports named chess p
  expect(mcpHistory.error).toBeUndefined();
  expect(mcpHistory.data.entries).toEqual(entries);
  await page.goto("/students/"+id+"#student-ratings");
- await expect(page.getByLabel("lichess rapid rating")).toHaveValue("1810");
- await expect(page.getByLabel("chesscom blitz rating")).toHaveValue("1740");
+ await expect(selectBacking(page.getByLabel("lichess rapid rating"))).toHaveValue("1810");
+ await expect(selectBacking(page.getByLabel("chesscom blitz rating"))).toHaveValue("1740");
  const missingId="00000000-0000-4000-8000-000000000001";
  const siteMissing=await page.request.get(
    "/api/students/"+missingId+"?chessHistory=true");

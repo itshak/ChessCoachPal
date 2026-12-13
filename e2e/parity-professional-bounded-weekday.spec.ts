@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -108,7 +109,7 @@ test("PARITY:PARITY-professional-bounded-weekday reviews distinct finite dates b
   const panel=page.getByRole("region",{name:"Review a recurring series edit"});
   await panel.getByLabel("Original occurrence date").fill(day(77));
   await panel.getByLabel("Review through date").fill(day(121));
-  await panel.getByLabel("New weekday").selectOption(String(weekday));
+  await chooseOption(panel.getByLabel("New weekday"), String(weekday));
   await panel.getByRole("button",{name:"Preview series changes"}).press("Enter");
   const lists=panel.getByRole("region",{name:"Original and proposed local dates"});
   for(let n=0;n<2;n++){

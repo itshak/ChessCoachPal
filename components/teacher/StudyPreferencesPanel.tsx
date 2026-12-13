@@ -110,25 +110,25 @@ export function StudyPreferencesPanel(){
   <p className="text-sm text-muted-foreground">{t("description")}</p>
   <form onSubmit={e=>void submit(e)} className="grid gap-3 md:grid-cols-2">
    <label className="text-sm">{t("purpose")}
-    <ArkSelect className={field} value={purpose} onChange={e=>setPurpose(e.target.value as Purpose)}>
+    <ArkSelect className={field} value={purpose} onValueChange={selectedValue=>setPurpose(selectedValue as Purpose)}>
      <option value="lesson">{t("lessonStudy")}</option><option value="puzzle">{t("puzzleStudy")}</option>
     </ArkSelect>
    </label>
    <label className="text-sm">{t("scope")}
-    <ArkSelect className={field} value={scope} onChange={e=>{const val=e.target.value as Scope;
+    <ArkSelect className={field} value={scope} onValueChange={selectedValue=>{const val=selectedValue as Scope;
      setScope(val);setScopeId(val==="teacher"?context?.teacherId??"":"");}}>
      <option value="teacher">{t("teacherDefault")}</option><option value="workplace">{t("workplaceDefault")}</option>
      <option value="student">{t("studentOverride")}</option>
     </ArkSelect>
    </label>
    {scope==="workplace"&&<label className="text-sm">{t("workplace")}
-    <ArkSelect className={field} required value={scopeId} onChange={e=>setScopeId(e.target.value)}>
+    <ArkSelect className={field} required value={scopeId} onValueChange={selectedValue=>setScopeId(selectedValue)}>
      <option value="">{t("selectWorkplace")}</option>
      {(context?.workplaces??[]).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
     </ArkSelect>
    </label>}
    {scope==="student"&&<label className="text-sm">{t("student")}
-    <ArkSelect className={field} required value={scopeId} onChange={e=>setScopeId(e.target.value)}>
+    <ArkSelect className={field} required value={scopeId} onValueChange={selectedValue=>setScopeId(selectedValue)}>
      <option value="">{t("selectStudent")}</option>
      {students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
     </ArkSelect>

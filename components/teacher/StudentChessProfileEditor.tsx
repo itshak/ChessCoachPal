@@ -94,7 +94,7 @@ export function StudentChessProfileEditor(props:Props){
            maxLength={2400} placeholder={t("aliasesPlaceholder")}/>
        </label>
        <label className="text-sm">{t("teacherStrength")}
-         <ArkSelect className={field} value={strength} onChange={e=>setStrength(e.target.value)}>
+         <ArkSelect className={field} value={strength} onValueChange={selectedValue=>setStrength(selectedValue)}>
            <option value="">{t("notAssessed")}</option>
            {Array.from({length:10},(_,i)=><option key={i+1} value={i+1}>{i+1}</option>)}
          </ArkSelect>

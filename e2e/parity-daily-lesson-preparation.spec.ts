@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {fixtureOwner,fixtureGroupJoin,fixtureLesson} from "./helpers/native-daily-fixture";
 import {randomUUID} from "node:crypto";
@@ -170,12 +171,12 @@ test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and record
     expect((await page.request.get(route+"invalid")).status()).toBe(400);
     await page.goto("/dashboard");
     const queue=page.getByRole("region",{name:"Coaching today"});
-    await expect(queue.getByLabel("Coaching date")).toHaveValue(day(0));
+    await expect(selectBacking(queue.getByLabel("Coaching date"))).toHaveValue(day(0));
     const quietReviews=page.locator(".ccp-quiet-reviews");
     if(await quietReviews.count()&&!(await page.getByRole("region",{name:"Homework to review"}).isVisible()))await quietReviews.locator('[data-scope="collapsible"][data-part="trigger"]').click();
     await expect(page.getByRole("region",{name:"Homework to review"})).toBeVisible();
     await page.goto("/dashboard?date="+date);
-    await expect(queue.getByLabel("Coaching date")).toHaveValue(date);
+    await expect(selectBacking(queue.getByLabel("Coaching date"))).toHaveValue(date);
     await queue.getByRole("link",{name:"Prepare Group preparation"}).click();
     const panel=page.getByRole("region",{name:"Lesson preparation"});
     await expect(panel.getByText("Participants with no recorded material evidence in this window: 1")).toBeVisible();
@@ -183,7 +184,7 @@ test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and record
     await expect(panel.getByText("Current teacher-wide goals on active plans: 2 planned, 1 in progress.")).toBeVisible();
     await expect(panel.getByText("These records do not establish mastery.")).toBeVisible();
     await expect(queue.getByRole("link",{name:"Prepare Group preparation"})).toBeVisible();
-    await expect(queue.getByLabel("Coaching date")).toHaveValue(date);
+    await expect(selectBacking(queue.getByLabel("Coaching date"))).toHaveValue(date);
     await page.goto("/dashboard?date="+date+"&prepareSession="+otherTenant);
     await expect(panel.getByRole("alert")).toContainText("Upcoming lesson not found");
     await page.goto("/dashboard?date="+date+"&prepareSession=invalid");

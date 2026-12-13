@@ -95,7 +95,7 @@ function HistoricalDatesQuickImport({students,workplaces}:{students:Roster[];wor
   <div className="grid sm:grid-cols-2 gap-3 mb-3">
    <label className="text-xs">{t("workplace")}
     <ArkSelect className={cls} value={workplaceId}
-     onChange={e=>{setWorkplaceId(e.target.value);invalidate();}}>
+     onValueChange={selectedValue=>{setWorkplaceId(selectedValue);invalidate();}}>
      <option value="">{t("selectWorkplace")}</option>
      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
     </ArkSelect>
@@ -120,7 +120,7 @@ function HistoricalDatesQuickImport({students,workplaces}:{students:Roster[];wor
   {entries.map((entry,i)=><div key={i} className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] gap-2 items-end mb-2">
    <label className="text-xs">{t("studentIndex",{count:i+1})}
     <ArkSelect className={cls} value={entry.studentId}
-     onChange={e=>setEntry(i,"studentId",e.target.value)}>
+     onValueChange={selectedValue=>setEntry(i,"studentId",selectedValue)}>
      <option value="">{t("selectStudent")}</option>
      {students.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}
     </ArkSelect>
@@ -325,7 +325,7 @@ export function HistoricalAttendanceImportPanel(){
     {mappingFields.map((field)=><label key={field} className="text-xs">
      <span>{t(`fields.${field}`)}</span>
      <ArkSelect className={cls} value={mapping[field]??""}
-      onChange={e=>{setMapping(x=>({...x,[field]:e.target.value||null}));invalidate();}}>
+      onValueChange={selectedValue=>{setMapping(x=>({...x,[field]:selectedValue||null}));invalidate();}}>
       <option value="">{t("notMapped")}</option>
       {stage.headers.map(h=><option key={h} value={h}>{h}</option>)}
      </ArkSelect>
@@ -349,13 +349,13 @@ export function HistoricalAttendanceImportPanel(){
      <span className="font-medium">{t("row",{row:issue.row})} </span>{issue.message}
      {(issue.code.includes("STUDENT"))&&<ArkSelect className={cls}
        value={resolutions[String(issue.row)]?.studentId??""}
-       onChange={e=>setResolution(issue.row,"studentId",e.target.value)}>
+       onValueChange={selectedValue=>setResolution(issue.row,"studentId",selectedValue)}>
         <option value="">{t("selectStudent")}</option>
         {students.map(s=><option key={s.id} value={s.id}>{s.name} ({s.id.slice(0,8)})</option>)}
       </ArkSelect>}
      {(issue.code.includes("WORKPLACE"))&&<ArkSelect className={cls}
        value={resolutions[String(issue.row)]?.workplaceId??""}
-       onChange={e=>setResolution(issue.row,"workplaceId",e.target.value)}>
+       onValueChange={selectedValue=>setResolution(issue.row,"workplaceId",selectedValue)}>
         <option value="">{t("selectWorkplace")}</option>
         {workplaces.map(w=><option key={w.id} value={w.id}>{w.name} ({w.id.slice(0,8)})</option>)}
       </ArkSelect>}

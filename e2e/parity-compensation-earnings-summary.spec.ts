@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -56,9 +57,9 @@ test("PARITY:PARITY-earnings-summary displays exact posted, applied and outstand
  expect((await f.ledger()).receivedPayments).toEqual([]);
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
- await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("report");
- await panel.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
- await panel.getByLabel("Billing account",{exact:true}).selectOption(billingAccountId);
+ await chooseOption(panel.getByRole("combobox",{name:"Action",exact:true}), "report");
+ await chooseOption(panel.getByLabel("Workplace",{exact:true}), workplaceId);
+ await chooseOption(panel.getByLabel("Billing account",{exact:true}), billingAccountId);
  await panel.getByLabel("Period start",{exact:true}).fill(from);
  await panel.getByLabel("Period end",{exact:true}).fill(to);
  const show=panel.getByRole("button",{name:"Read posted balances",exact:true}),region=panel.getByRole("region",{name:"Read posted balances"});
@@ -97,16 +98,16 @@ test("PARITY:PARITY-earnings-summary displays exact posted, applied and outstand
  // Archived payers remain available for historical reports but not new cash.
  await f.run("ccp_billing_accounts_update",{billingAccountId,status:"archived",expectedRevision:account.revision,...reviewedKey()});
  await page.reload();
- await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("report");
- await panel.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
- await panel.getByLabel("Billing account",{exact:true}).selectOption(billingAccountId);
+ await chooseOption(panel.getByRole("combobox",{name:"Action",exact:true}), "report");
+ await chooseOption(panel.getByLabel("Workplace",{exact:true}), workplaceId);
+ await chooseOption(panel.getByLabel("Billing account",{exact:true}), billingAccountId);
  await panel.getByLabel("Period start",{exact:true}).fill(from);
  await panel.getByLabel("Period end",{exact:true}).fill(to);
  await show.press("Enter");
  await expect(category()).toContainText("30.00");
  expect(await f.paired("finance.read",tool,scope)).toEqual(final);
- await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("payment");
- await expect(panel.getByLabel("Billing account",{exact:true})).toHaveValue("");
- await expect(panel.getByLabel("Billing account",{exact:true}).locator('option[value="'+billingAccountId+'"]')).toHaveCount(0);
+ await chooseOption(panel.getByRole("combobox",{name:"Action",exact:true}), "payment");
+ await expect(selectBacking(panel.getByLabel("Billing account",{exact:true}))).toHaveValue("");
+ await expect(selectBacking(panel.getByLabel("Billing account",{exact:true})).locator('option[value="'+billingAccountId+'"]')).toHaveCount(0);
  const ledger=await f.ledger();expect(ledger.obligations).toHaveLength(4);expect(ledger.receivedPayments).toHaveLength(1);expect(ledger.allocations).toHaveLength(4);expect(ledger.reversals).toHaveLength(2);
 });

@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -26,7 +27,7 @@ test("PARITY: Workplace management make-up notice field saves zero and inherits 
    has:page.getByRole("heading",{name:"Edit selected workplace",exact:true}),
   });
   const input=form.getByRole("spinbutton",{name:"Make-up cancellation notice (hours)"});
-  await expect(input).toHaveValue("");
+  await expect(selectBacking(input)).toHaveValue("");
   await expect(input).toHaveAccessibleDescription(/Leave blank.*does not set charges/);
   const save=form.getByRole("button",{name:"Save workplace",exact:true});
   const observed=async()=>((await call("ccp_workplaces_list",{})).data as {id:string;cancellation_window_hours:number|null}[])
@@ -36,7 +37,7 @@ test("PARITY: Workplace management make-up notice field saves zero and inherits 
   expect(await input.evaluate((el:HTMLInputElement)=>el.validity.rangeUnderflow)).toBe(true);
   expect(await observed()).toBeNull();
   await input.fill("0");
-  await expect(input).toHaveValue("0");
+  await expect(selectBacking(input)).toHaveValue("0");
   const submit=page.waitForResponse(r=>r.url().endsWith("/api/agent/v1")&&r.request().postData()?.includes('"action":"workplaces.update"')===true);
   await save.click();
   const submission=await submit;
@@ -47,11 +48,11 @@ test("PARITY: Workplace management make-up notice field saves zero and inherits 
   expect(sqlValue.data?.cancellation_window_hours).toBe(0);
   await expect.poll(observed).toBe(0);
   await page.reload();
-  await expect(input).toHaveValue("0");
+  await expect(selectBacking(input)).toHaveValue("0");
   await input.fill("");
   await save.click();
   await expect.poll(observed).toBeNull();
   await page.reload();
-  await expect(input).toHaveValue("");
+  await expect(selectBacking(input)).toHaveValue("");
  }finally{expect((await admin.auth.admin.deleteUser(teacherId)).error).toBeNull();}
 });

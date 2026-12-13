@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {expect,test} from "@playwright/test";
 import {signInAsTeacher} from "./helpers/auth";
 
@@ -38,8 +39,18 @@ test("EN/HE/RU: 640px high-zoom-equivalent reflow, semantic headings and keyboar
       await expect(control).toBeVisible();
       await control.focus();
       await expect(control).toBeFocused();
-      await expect(control.locator("option")).toHaveCount(3);
-      await expect(control).toHaveValue(locale);
+      await expect(selectBacking(control).locator("option")).toHaveCount(3);
+      await expect(selectBacking(control)).toHaveValue(locale);
+      await control.press("Enter");
+      const popup=page.getByRole("listbox");
+      await expect(popup).toBeVisible();
+      const popupBox=await popup.boundingBox();
+      expect(popupBox).not.toBeNull();
+      expect(popupBox!.x).toBeGreaterThanOrEqual(-1);
+      expect(popupBox!.x+popupBox!.width).toBeLessThanOrEqual(641);
+      await page.keyboard.press("Escape");
+      await expect(popup).not.toBeVisible();
+      await expect(control).toBeFocused();
       // The label MUST remain exposed to assistive technology in all three
       // languages; an empty accessible name would fail getByRole above.
     }

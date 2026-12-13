@@ -56,7 +56,7 @@ export function FenReviewPanel(){
   </label>
   <label className="text-sm">{t("source")}
    <ArkSelect className="ms-2 border rounded-lg bg-background p-2" value={source}
-    onChange={e=>{setSource(e.target.value as "manual"|"image");setBoard(null);}}>
+    onValueChange={selectedValue=>{setSource(selectedValue as "manual"|"image");setBoard(null);}}>
     <option value="manual">{t("manual")}</option><option value="image">{t("image")}</option>
    </ArkSelect>
   </label>
@@ -67,7 +67,7 @@ export function FenReviewPanel(){
   {board&&<div className="space-y-2 text-sm">
    <label className="block">{t("editor")}
     <ArkSelect aria-label={t("pieceToPlace")} className="ms-2 border rounded-lg bg-background p-2"
-      value={pieceToPlace} onChange={e=>setPieceToPlace(e.target.value)}>
+      value={pieceToPlace} onValueChange={selectedValue=>setPieceToPlace(selectedValue)}>
       <option value=".">{t("emptySquare")}</option>
       {["P","N","B","R","Q","K","p","n","b","r","q","k"].map(piece=>
        <option key={piece} value={piece}>{t(piece===piece.toUpperCase()?"white":"black")} {t(({p:"pawn",n:"knight",b:"bishop",r:"rook",q:"queen",k:"king"} as Record<string,"pawn"|"knight"|"bishop"|"rook"|"queen"|"king">)[piece.toLowerCase()])}</option>)}

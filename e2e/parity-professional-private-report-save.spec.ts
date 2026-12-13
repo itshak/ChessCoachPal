@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {createNativeLesson,correctNativeAttendance} from "./helpers/native-lesson";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
@@ -107,10 +108,10 @@ test("PARITY:PARITY-professional-private-report-save binds exact reviewed source
   await page.getByText("Learner report preview",{exact:true}).click();
   const panel=page.locator('[data-scope="collapsible"][data-part="root"]').filter({has:page.getByRole("button",{name:"Learner report preview",exact:true})});
   await expect(panel.getByLabel("Workplace")).toBeEnabled();
-  await panel.getByLabel("Workplace").selectOption(workplaceId);
+  await chooseOption(panel.getByLabel("Workplace"), workplaceId);
   await panel.getByLabel("From date").fill(from);
   await panel.getByLabel("Through date").fill(from);
-  await panel.getByLabel("Output language").selectOption("he");
+  await chooseOption(panel.getByLabel("Output language"), "he");
   await panel.getByRole("button",{name:"Preview report",exact:true}).click();
   await panel.getByRole("button",{name:"Review before saving"}).click();
   await expect(panel.getByText("Check this exact version before saving it privately. No one else gets access.")).toBeVisible();

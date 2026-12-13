@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,type Page} from "@playwright/test";
 import {reviewedJoin} from "./helpers/native-membership";
@@ -280,9 +281,9 @@ isolatedTeacherTest("PARITY:PARITY-website-reviewer-date-only-form-commits-match
  await page.goto("/coaching#lesson-capture");
  await expect(page.getByRole("heading",{name:"Capture a lesson from student names"})).toBeVisible();
  await page.getByLabel("Student names, one per line (1–50)").fill(names.join("\n"));
- await page.getByLabel("Workplace / time zone").selectOption(workplaceId);
+ await chooseOption(page.getByLabel("Workplace / time zone"), workplaceId);
  await page.getByLabel("Lesson title").fill(unique("Verified weekly UI session"));
- await page.getByLabel("How to determine lesson time").selectOption("weekly");
+ await chooseOption(page.getByLabel("How to determine lesson time"), "weekly");
  await page.getByLabel("Lesson date in workplace time zone").fill(date);
  await page.getByRole("button",{name:"Preview only"}).click();
  await expect(page.getByRole("heading",{name:"Identity and enrollment review"})).toBeVisible();

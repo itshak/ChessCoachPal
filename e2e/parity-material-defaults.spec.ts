@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
@@ -120,10 +121,10 @@ test("PARITY:PARITY-groups-default-study-scoped verifies official study link aga
  await page.goto("/learning#material-history");
  const panel=page.locator('section[aria-label="Material learning history"]');
  await expect(panel).toBeVisible();
- await panel.getByLabel("Workplace (optional)").selectOption(workplaceId);
+ await chooseOption(panel.getByLabel("Workplace (optional)"), workplaceId);
  const defaults=panel.locator('section[aria-label="Default lesson studies"]');
  await expect(defaults).toBeVisible();
- await defaults.getByLabel("Default study group").selectOption(groupId);
+ await chooseOption(defaults.getByLabel("Default study group"), groupId);
  await expect(defaults).toContainText("Coach's default study");
  await expect(defaults).toContainText("Focus on exercise 4");
 });

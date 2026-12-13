@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
@@ -189,7 +190,7 @@ test("PARITY:PARITY-contact-ui shows an MCP-created contact in the localized tea
   await page.getByText(name).click();
   await page.getByRole("button",{name:"Edit",exact:true}).click();
   const editor=page.getByRole("dialog",{name:"Edit contact",exact:true});
-  await expect(editor.getByLabel("Display name",{exact:true})).toHaveValue(name);
+  await expect(selectBacking(editor.getByLabel("Display name",{exact:true}))).toHaveValue(name);
   await expect(editor.getByText("Linking a contact does not share private teaching notes, grant portal access or make this person a payer.",{exact:true})).toBeVisible();
 });
 
@@ -293,7 +294,7 @@ test("PARITY:PARITY-contact-student-profile renders localized secondary contact 
   await page.goto("/students/"+studentId+"#student-relationships");
   const section=page.getByRole("heading",{name:"Student relationships"}).locator("..");
   await expect(section).toBeVisible();
-  await page.getByRole("combobox",{name:"Contact details"}).selectOption(contact.data.id);
+  await chooseOption(page.getByRole("combobox",{name:"Contact details"}), contact.data.id);
   await page.getByRole("textbox",{name:"Relationship"}).fill("Grandmother");
   await page.getByRole("button",{name:"Link to student"}).click();
   await expect(page.getByText(contactName,{exact:true})).toBeVisible();
@@ -438,7 +439,7 @@ test("PARITY:PARITY-contact-links keep zero or two contacts, siblings and venue 
   expect(school.error).toBeUndefined();
   const schoolContactId=school.data.id as string;
   await page.goto("/students/"+pupilId+"#student-relationships");
-  await page.getByRole("combobox",{name:"Contact details"}).selectOption(motherId);
+  await chooseOption(page.getByRole("combobox",{name:"Contact details"}), motherId);
   await page.getByRole("textbox",{name:"Relationship"}).fill("Mother");
   await page.getByRole("button",{name:"Link to student"}).click();
   await expect(page.locator("#student-contacts bdi").filter({hasText:motherName})).toBeVisible();

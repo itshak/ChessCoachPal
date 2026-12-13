@@ -546,8 +546,8 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
       {error && !createKind && <div role="alert" className="rounded-lg border border-red-500 p-3 text-sm">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-border p-3 text-sm">{notice}</div>}
       <label className="block text-sm max-w-lg">{t("activeWorkplace")}
-        <ArkSelect data-testid="coaching-workplace-select" className={field} value={workplaceId} onChange={e => {
-          setWorkplaceId(e.target.value); setGroupId(""); setSelectedSessionId("");
+        <ArkSelect data-testid="coaching-workplace-select" className={field} value={workplaceId} onValueChange={selectedValue=>{
+          setWorkplaceId(selectedValue); setGroupId(""); setSelectedSessionId("");
         }}>
           {workplaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
         </ArkSelect>
@@ -611,7 +611,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
               <ArkInput className={field} value={operationalType} maxLength={80} onChange={e=>setOperationalType(e.target.value)} />
             </label>
             <label className="block text-sm">{t("workplaceCoachingContact")}
-              <ArkSelect className={field} value={coachingContactId} disabled={!contactsReady} onChange={e=>setCoachingContactId(e.target.value)}>
+              <ArkSelect className={field} value={coachingContactId} disabled={!contactsReady} onValueChange={selectedValue=>setCoachingContactId(selectedValue)}>
                 <option value="">{t("workplaceNoContact")}</option>
                 {coachingContactId&&!contactOptions.some(c=>c.id===coachingContactId)&&<option value={coachingContactId}>{t("workplaceCurrentContact")}</option>}
                 {contactOptions.filter(c=>c.status==="active"||c.id===coachingContactId).map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}
@@ -660,7 +660,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           </RecordDialog>
           <form onSubmit={updateStudent} className="space-y-2 border-t border-border pt-3">
             <label className="block text-sm">{t("studentToEdit")}
-              <ArkSelect className={field} value={editStudentId} onChange={e => setEditStudentId(e.target.value)} required>
+              <ArkSelect className={field} value={editStudentId} onValueChange={selectedValue=>setEditStudentId(selectedValue)} required>
                 <option value="">{t("chooseStudent")}</option>
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </ArkSelect>
@@ -676,7 +676,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <form onSubmit={enrollWorkplace} className="space-y-2 border-t border-border pt-3">
             <h3 className="font-semibold">{t("enrollInWorkplace")}</h3>
             <label className="block text-sm">{t("studentForWorkplace")}
-              <ArkSelect className={field} value={workplaceStudentId} onChange={e => setWorkplaceStudentId(e.target.value)} required>
+              <ArkSelect className={field} value={workplaceStudentId} onValueChange={selectedValue=>setWorkplaceStudentId(selectedValue)} required>
                 <option value="">{t("chooseStudent")}</option>
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </ArkSelect>
@@ -708,7 +708,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           </RecordDialog>
           <form onSubmit={updateGroup} className="space-y-2 border-t border-border pt-3">
             <label className="block text-sm">{t("groupToEdit")}
-              <ArkSelect className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
+              <ArkSelect className={field} value={groupId} onValueChange={selectedValue=>setGroupId(selectedValue)} required>
                 <option value="">{t("chooseGroup")}</option>
                 {localGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
               </ArkSelect>
@@ -721,13 +721,13 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <form onSubmit={enroll} className="space-y-2 pt-3 border-t border-border">
             <h3 className="font-semibold">{t("enrollStudent")}</h3>
             <label className="block text-sm">{t("groupToEnroll")}
-              <ArkSelect className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
+              <ArkSelect className={field} value={groupId} onValueChange={selectedValue=>setGroupId(selectedValue)} required>
                 <option value="">{t("selectGroup")}</option>
                 {localGroups.map(g => <option value={g.id} key={g.id}>{g.name}</option>)}
               </ArkSelect>
             </label>
             <label className="block text-sm">{t("studentToEnroll")}
-              <ArkSelect className={field} value={studentId} onChange={e => setStudentId(e.target.value)} required>
+              <ArkSelect className={field} value={studentId} onValueChange={selectedValue=>setStudentId(selectedValue)} required>
                 <option value="">{t("selectStudent")}</option>
                 {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </ArkSelect>
@@ -759,7 +759,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
               <p className="font-semibold">{rosterName(groupMembers.find(m=>m.id===groupClose.membershipId)!)}</p>
               <p className="text-muted">{t("groupCloseHelp")}</p>
               <label className="block">{t("groupCloseMode")}
-                <ArkSelect className={field} value={groupClose.mode} onChange={e=>setGroupClose(old=>old?{...old,mode:e.target.value as "end"|"cancel"}:null)}>
+                <ArkSelect className={field} value={groupClose.mode} onValueChange={selectedValue=>setGroupClose(old=>old?{...old,mode:selectedValue as "end"|"cancel"}:null)}>
                   <option value="end">{t("groupEndMode")}</option>
                   {groupMembers.some(m=>m.id===groupClose.membershipId&&!m.start_date_unknown&&!!m.starts_on&&m.starts_on>=m.asOf)&&<option value="cancel">{t("groupCancelMode")}</option>}
                 </ArkSelect>
@@ -778,14 +778,14 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <h2 className="text-lg font-semibold">{t("scheduleLesson")}</h2>
           <form className="space-y-2" onSubmit={schedule}>
             <label className="block text-sm">{t("lessonType")}
-              <ArkSelect className={field} value={mode} onChange={e => setMode(e.target.value as "group" | "private" | "ad_hoc")}>
+              <ArkSelect className={field} value={mode} onValueChange={selectedValue=>setMode(selectedValue as "group" | "private" | "ad_hoc")}>
                 <option value="group">{t("groupOption")}</option><option value="private">{t("privateStudent")}</option>
                 <option value="ad_hoc">{t("adhocOption")}</option>
               </ArkSelect>
             </label>
             {mode === "group" ?
               <label className="block text-sm">{t("sessionGroup")}
-                <ArkSelect className={field} value={groupId} onChange={e => setGroupId(e.target.value)} required>
+                <ArkSelect className={field} value={groupId} onValueChange={selectedValue=>setGroupId(selectedValue)} required>
                   <option value="">{t("selectGroup")}</option>
                   {localGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                 </ArkSelect>
@@ -801,7 +801,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
                 <p className="text-xs text-muted">{t("adhocSelected",{count:adHocIds.length})}</p>
               </fieldset> :
               <label className="block text-sm">{t("privateStudent")}
-                <ArkSelect className={field} value={studentId} onChange={e => setStudentId(e.target.value)} required>
+                <ArkSelect className={field} value={studentId} onValueChange={selectedValue=>setStudentId(selectedValue)} required>
                   <option value="">{t("selectStudent")}</option>
                   {students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </ArkSelect>
@@ -851,7 +851,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
           <h2 className="text-lg font-semibold">{t("sessionAttendance")}</h2>
           <label className="block text-sm">{t("lessonOption")}
             <ArkSelect className={field} value={selectedSessionId}
-              onChange={e => setSelectedSessionId(e.target.value)}>
+              onValueChange={selectedValue=>setSelectedSessionId(selectedValue)}>
               <option value="">{t("chooseLesson")}</option>
               {localSessions.map(s => <option key={s.id} value={s.id}>
                 {new Date(s.starts_at).toLocaleString(lang, { timeZone: s.sessionTimeZone })} — {s.title} ({s.status})
@@ -958,7 +958,7 @@ function AttendanceRow({ name, existing, busy, onSave }: {
     <div className="font-medium">{name}</div>
     <label className="block text-sm">{t("attendance")}
       <ArkSelect className={field} value={status}
-        onChange={e => setStatus(e.target.value as AttendanceStatus|"")}>
+        onValueChange={selectedValue=>setStatus(selectedValue as AttendanceStatus|"")}>
         <option value="">{t("attendanceChooseExplicit")}</option>
         {attendanceStatuses.map(s => <option key={s} value={s}>{t(s)}</option>)}
       </ArkSelect>

@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {createNativeLesson} from "./helpers/native-lesson";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {createHash,randomBytes,randomUUID} from "node:crypto";
@@ -131,7 +132,7 @@ test("PARITY:PARITY-professional-private-report-audience explicitly approves a s
    await panel.getByRole("region",{name:"Saved private reports"}).getByRole("button",{name:/Synthetic audience school/}).click();
    const access=panel.getByRole("region",{name:"Report access"});
    await access.getByRole("button",{name:"Check report access"}).click();
-   await access.getByLabel("Existing portal recipient").selectOption(chosen.portalGrantId);
+   await chooseOption(access.getByLabel("Existing portal recipient"), chosen.portalGrantId);
    await access.getByRole("button",{name:"Review recipient"}).click();
    await expect(access.getByText(/Allow Chosen synthetic recipient to see this saved report/)).toBeVisible();
    expect(await audiences()).toEqual([]);
@@ -140,7 +141,7 @@ test("PARITY:PARITY-professional-private-report-audience explicitly approves a s
    await expect(access.getByRole("alert")).toContainText("portal link has changed");
    expect(await audiences()).toEqual([]);
    await access.getByRole("button",{name:"Check report access"}).click();
-   await access.getByLabel("Existing portal recipient").selectOption(chosen.portalGrantId);
+   await chooseOption(access.getByLabel("Existing portal recipient"), chosen.portalGrantId);
    await access.getByRole("button",{name:"Review recipient"}).click();
    await expect(access.getByText(/Allow Renamed synthetic recipient/)).toBeVisible();
    const review=await call(tools.review,reviewArgs);

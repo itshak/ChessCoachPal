@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -81,8 +82,8 @@ test("PARITY:PARITY-canonical-recurring-slots-crud canonical recurring edits and
  await editor.getByLabel("Original occurrence date",{exact:true}).fill(secondDate);
  await editor.getByLabel("Local start time",{exact:true}).fill("06:00");
  await editor.getByLabel("Minutes",{exact:true}).fill("75");
- await editor.getByLabel("Location type",{exact:true}).selectOption("physical_venue");
- await editor.getByLabel("Delivery mode",{exact:true}).selectOption("hybrid");
+ await chooseOption(editor.getByLabel("Location type",{exact:true}), "physical_venue");
+ await chooseOption(editor.getByLabel("Delivery mode",{exact:true}), "hybrid");
  await editor.getByLabel("Location label",{exact:true}).fill("Synthetic hybrid venue");
  await editor.getByLabel("Address",{exact:true}).fill("Synthetic classroom");
  await editor.getByLabel("Online platform",{exact:true}).fill("Synthetic hybrid platform");

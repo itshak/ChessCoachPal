@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -122,7 +123,7 @@ test("PARITY:PARITY-students-search matches Hebrew names and aliases and require
  await expect(page.locator("[data-student-directory-id]")).toHaveCount(1);
  await row.click();
  await expect(page.locator('[data-student-directory-id="'+id+'"][aria-current="page"]')).toBeVisible();
- await expect(page.getByRole("searchbox")).toHaveValue(alias);
+ await expect(selectBacking(page.getByRole("searchbox"))).toHaveValue(alias);
  await expect(page.locator("article h1").filter({hasText:name})).toBeVisible();
  await page.getByRole("button",{name:"Hide details",exact:true}).click();
  await expect(page.locator("article")).toBeHidden();
@@ -132,7 +133,7 @@ test("PARITY:PARITY-students-search matches Hebrew names and aliases and require
  await expect(page.locator('[data-student-directory-id="'+id+'"]')).toBeHidden();
  await expect(page.locator("article h1").filter({hasText:name})).toBeVisible();
  await page.locator('article a[href^="/students?q="]').click();
- await expect(page.getByRole("searchbox")).toHaveValue(alias);
+ await expect(selectBacking(page.getByRole("searchbox"))).toHaveValue(alias);
  await expect(row).toBeVisible();
  await page.setViewportSize({width:1280,height:720});
  const sameAlias=await mcpStudent(callTool,unique("Other Hebrew learner"));

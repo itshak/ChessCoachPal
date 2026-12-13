@@ -79,7 +79,7 @@ export function BulkStudentLifecyclePanel(){
   <label className="block text-sm mb-3">{t("action")}
    <ArkSelect className="rounded-lg border border-border bg-background p-2 ms-2"
     value={action} disabled={busy}
-    onChange={e=>{setAction(e.target.value as "archive"|"reactivate");
+    onValueChange={selectedValue=>{setAction(selectedValue as "archive"|"reactivate");
      setChosen([]);reset();}}>
     <option value="archive">{t("archive")}</option><option value="reactivate">{t("reactivate")}</option>
    </ArkSelect>

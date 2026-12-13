@@ -81,7 +81,7 @@ export function SpreadsheetImportSettings({
    candidates?:Candidate[]}[]>([]);
   const [candidateOptions,setCandidateOptions]=useState<Record<string,Candidate[]>>({});
   const selectorFocus=useRef<string|null>(null);
-  const selectorRefs=useRef<Record<string,HTMLSelectElement|null>>({});
+  const selectorRefs=useRef<Record<string,HTMLButtonElement|null>>({});
   useEffect(()=>{
    if(!busy&&selectorFocus.current){
     const select=selectorRefs.current[selectorFocus.current];selectorFocus.current=null;select?.focus();
@@ -362,10 +362,10 @@ export function SpreadsheetImportSettings({
                   className={selectClass}
                   disabled={controlsLocked}
                   value={mapping[field] ?? ""}
-                  onChange={(e) => {
+                  onValueChange={selectedValue=>{
                     const next = {
                       ...mapping,
-                      [field]: e.target.value || null,
+                      [field]: selectedValue || null,
                     };
                     void refreshPreview(next);
                   }}
@@ -388,7 +388,7 @@ export function SpreadsheetImportSettings({
           {workplaceChoices.length>0&&<label className="block text-sm space-y-1">
             <span className="font-medium">{t("workplaceColumn")}</span>
             <ArkSelect className={selectClass} value={workplaceColumn} disabled={controlsLocked}
-              onChange={e=>void chooseWorkplace("",e.target.value,{})}>
+              onValueChange={selectedValue=>void chooseWorkplace("",selectedValue,{})}>
               <option value="">{t("batchWorkplace")}</option>
               {headers.map(h=><option key={h}>{h}</option>)}
             </ArkSelect>
@@ -404,7 +404,7 @@ export function SpreadsheetImportSettings({
           </div>}
           {workplaceChoices.length>0 && <label className="block text-sm space-y-1">
             <span className="font-medium">{t(workplaceColumn?"blankWorkplaceFallback":"workplaceLabel")}</span>
-            <ArkSelect className={selectClass} value={workplaceId} disabled={controlsLocked} onChange={e=>void chooseWorkplace(e.target.value)}>
+            <ArkSelect className={selectClass} value={workplaceId} disabled={controlsLocked} onValueChange={selectedValue=>void chooseWorkplace(selectedValue)}>
               <option value="">{t("workplacePlaceholder")}</option>
               {workplaceChoices.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
             </ArkSelect>
@@ -427,9 +427,9 @@ export function SpreadsheetImportSettings({
             <label className="block" htmlFor={selectorBaseId+row}>{t("rowExistingStudent",{row:Number(row)})}</label>
             <ArkSelect id={selectorBaseId+row} className={selectClass} disabled={controlsLocked} value={studentChoices[row]??""}
              ref={node=>{selectorRefs.current[row]=node;}}
-             onChange={e=>{
+             onValueChange={selectedValue=>{
               const next={...studentChoices};selectorFocus.current=row;
-              if(e.target.value)next[row]=e.target.value;else delete next[row];
+              if(selectedValue)next[row]=selectedValue;else delete next[row];
               void chooseWorkplace(workplaceId,workplaceColumn,next);
              }}>
              <option value="">{t("notMapped")}</option>

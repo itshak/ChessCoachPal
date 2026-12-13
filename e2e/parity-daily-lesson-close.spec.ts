@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {fixtureOwner,fixtureGroupJoin,fixtureLesson,fixtureAttendanceReview} from "./helpers/native-daily-fixture";
 import {reviewedGroupEnd} from "./helpers/native-membership";
@@ -154,9 +155,9 @@ test("PARITY:PARITY-daily-lesson-close",async({page,request})=>{
     const fill=async()=>{
       await expect(panel.locator("form")).toHaveAttribute("data-session-id",ended);
       await expect(panel.getByRole("combobox",{name:"Lesson to complete"})).toHaveCount(0);
-      await expect(panel.getByRole("combobox",{name:"Attendance for "+names[0]})).toHaveValue("present");
-      await panel.getByRole("combobox",{name:"Attendance for "+names[1]}).selectOption("absent");
-      await panel.getByRole("combobox",{name:"Instructor service",exact:true}).selectOption("worked");
+      await expect(selectBacking(panel.getByRole("combobox",{name:"Attendance for "+names[0]}))).toHaveValue("present");
+      await chooseOption(panel.getByRole("combobox",{name:"Attendance for "+names[1]}), "absent");
+      await chooseOption(panel.getByRole("combobox",{name:"Instructor service",exact:true}), "worked");
       await panel.getByRole("textbox",{name:"Instructor service evidence",exact:true}).fill("Synthetic observed instructor work");
       await expect(commit).toBeDisabled();
       await approve.check();

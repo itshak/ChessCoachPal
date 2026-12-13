@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {createNativeLesson} from "./helpers/native-lesson";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {switchWorkplace} from "./helpers/workplace-switcher";
@@ -62,11 +63,11 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   const homework=page.getByRole("region",{name:"Student chess homework"});
   const studentPicker=homework.getByRole("combobox").nth(0);
   const materialPicker=homework.getByRole("combobox").nth(1);
-  const option=(picker:typeof related,value:string)=>picker.locator('option[value="'+value+'"]');
+  const option=(picker:typeof related,value:string)=>selectBacking(picker).locator('option[value="'+value+'"]');
   const expectSchool=async()=>{
    await expect(page.locator("#global-workplace-switch")).toHaveAttribute("data-selected-workplace",school);
    await page.goto("/learning#material-history");
-   await expect(historyVenue).toHaveValue(school);
+   await expect(selectBacking(historyVenue)).toHaveValue(school);
    await page.goto("/learning#learning-records");
    await expect(option(related,schoolLesson)).toHaveCount(1);
    await expect(option(related,privateLesson)).toHaveCount(0);
@@ -96,7 +97,7 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   await expect(page).toHaveURL(/\/coaching$/);
   await page.getByRole("link",{name:"Training & Materials",exact:true}).first().click();
   await page.goto("/learning#material-history");
-  await expect(historyVenue).toHaveValue(school);
+  await expect(selectBacking(historyVenue)).toHaveValue(school);
   await page.goto("/learning#learning-records");
   await expect(option(related,schoolLesson)).toHaveCount(1);
   await expect(option(related,privateLesson)).toHaveCount(0);
@@ -105,7 +106,7 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   await expectSchool();
   await switchWorkplace(page,privateId);
   await page.goto("/learning#material-history");
-  await expect(historyVenue).toHaveValue(privateId);
+  await expect(selectBacking(historyVenue)).toHaveValue(privateId);
   await page.goto("/learning#learning-records");
   await expect(option(related,privateLesson)).toHaveCount(1);
   await expect(option(related,schoolLesson)).toHaveCount(0);
@@ -115,7 +116,7 @@ test("PARITY: Learning keeps the active workplace through reload and Coaching, w
   await expect(option(materialPicker,materialId)).toHaveCount(1);
   await switchWorkplace(page,"all");
   await page.goto("/learning#material-history");
-  await expect(historyVenue).toHaveValue("");
+  await expect(selectBacking(historyVenue)).toHaveValue("");
   await page.goto("/learning#learning-records");
   await expect(option(related,schoolLesson)).toHaveCount(1);
   await expect(option(related,privateLesson)).toHaveCount(1);

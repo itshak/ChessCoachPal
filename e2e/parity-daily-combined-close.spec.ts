@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
@@ -126,16 +127,16 @@ test("PARITY:PARITY-daily-combined-close commits four explicit group decisions a
     await link.click({timeout:15000});
     const panel=page.getByRole("region",{name:"Complete coaching lesson"});
     for(const [i,decision] of ready.attendance.entries())
-      await panel.getByRole("combobox",{name:"Attendance for "+names[i]}).selectOption(decision.status);
+      await chooseOption(panel.getByRole("combobox",{name:"Attendance for "+names[i]}), decision.status);
     for(const row of ready.attendance)
       await panel.locator('[data-roster-student-id="'+row.studentId+'"]').getByRole("textbox").fill(row.note);
     await panel.getByRole("textbox",{name:/Shared coaching lesson note/}).fill(ready.lessonNote);
-    await panel.getByRole("combobox",{name:"Instructor service",exact:true}).selectOption("worked");
+    await chooseOption(panel.getByRole("combobox",{name:"Instructor service",exact:true}), "worked");
     await panel.getByRole("textbox",{name:"Instructor service evidence",exact:true}).fill(ready.instructorObservation.instructorOutcomeNote);
     await panel.getByRole("checkbox",{name:"Record taught material together with this lesson"}).check();
     await panel.getByRole("textbox",{name:"Search active materials by title"}).fill("Exact revised taught chapter");
     await panel.getByRole("button",{name:"Find materials"}).click();
-    await panel.getByRole("combobox",{name:"Existing material"}).selectOption(materialId);
+    await chooseOption(panel.getByRole("combobox",{name:"Existing material"}), materialId);
     await expect(panel.getByRole("checkbox",{name:names[1]})).toBeDisabled();
     await expect(panel.getByRole("checkbox",{name:names[3]})).toBeDisabled();
     await panel.getByRole("checkbox",{name:names[0]}).check();

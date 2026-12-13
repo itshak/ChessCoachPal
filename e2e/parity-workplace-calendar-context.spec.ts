@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -77,14 +78,14 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
    time:draft.locator('input[type="time"]'),
    student:draft.locator("select").first(),
   };
-  await expect(fields.venue).toHaveValue("");
-  await expect(fields.date).toHaveValue(personalToday);
-  await fields.venue.selectOption(workplaceId);
-  await expect(fields.date).toHaveValue(venueToday);
+  await expect(selectBacking(fields.venue)).toHaveValue("");
+  await expect(selectBacking(fields.date)).toHaveValue(personalToday);
+  await chooseOption(fields.venue, workplaceId);
+  await expect(selectBacking(fields.date)).toHaveValue(venueToday);
   const custom=addDays(venueToday,7);
   await fields.date.fill(custom);
-  await fields.venue.selectOption("");
-  await expect(fields.date).toHaveValue(custom);
+  await chooseOption(fields.venue, "");
+  await expect(selectBacking(fields.date)).toHaveValue(custom);
   await page.getByRole("button",{name:"Private session"}).click();
 
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:workplaceId,expectedSelectedWorkplaceId:null,confirmed:true})).error)
@@ -99,8 +100,8 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
 
   await page.goto("/schedule#recurring-slots");
   await page.getByRole("button",{name:"Add weekly slot"}).click();
-  await expect(page.getByLabel("Starts on",{exact:true})).toHaveValue(venueToday);
-  await expect(page.locator("label").filter({hasText:"Weekday"}).locator("select")).toHaveValue(String(new Date(venueToday+"T12:00:00Z").getUTCDay()));
+  await expect(selectBacking(page.getByLabel("Starts on",{exact:true}))).toHaveValue(venueToday);
+  await expect(selectBacking(page.locator("label").filter({hasText:"Weekday"}).locator("select"))).toHaveValue(String(new Date(venueToday+"T12:00:00Z").getUTCDay()));
   // Close the recurring draft before opening a private draft; neither is saved.
   await page.goto("/schedule#makeup");
   await expect(page.getByText(formatLessonDate(missedInstant,"UTC","short"),{exact:false})).toBeVisible();
@@ -108,17 +109,17 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   const makeup=page.getByRole("heading",{name:/Make-up lesson for/}).locator("..");
   await expect(makeup.getByText(/Teaching workplace:/)).toContainText(venueTimezone);
   await expect(makeup.getByText(/Teaching workplace:/)).toContainText("Synthetic Date Line School");
-  await expect(makeup.locator('input[type="date"]')).toHaveValue(venueToday);
+  await expect(selectBacking(makeup.locator('input[type="date"]'))).toHaveValue(venueToday);
   await makeup.getByRole("button",{name:"Cancel",exact:true}).click();
   await page.goto("/schedule#calendar");
   await page.getByRole("button",{name:"Private session"}).click();
-  await expect(fields.venue).toHaveValue(workplaceId);
-  await expect(fields.date).toHaveValue(venueToday);
+  await expect(selectBacking(fields.venue)).toHaveValue(workplaceId);
+  await expect(selectBacking(fields.date)).toHaveValue(venueToday);
   const before=await admin.from("teaching_sessions").select("id",{count:"exact",head:true}).eq("teacher_id",teacherId);
   expect(before.error).toBeNull();expect(before.count).toBe(2);
 
   const date=addDays(venueToday,1),time="10:15";
-  await fields.student.selectOption(studentId);
+  await chooseOption(fields.student, studentId);
   await fields.date.fill(date);await fields.time.fill(time);
   const awaited=page.waitForResponse(r=>r.url().endsWith("/api/coaching/calendar/private-sessions")&&r.request().method()==="POST");
   await page.getByRole("button",{name:"Create session",exact:true}).click();
@@ -143,15 +144,15 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   const replacementDate=addDays(venueToday,2),replacementTime="10:45";
   await replacement.locator('input[type="date"]').fill(replacementDate);
   await replacement.locator('input[type="time"]').fill(replacementTime);
-  await replacement.getByLabel("Duration policy",{exact:true}).selectOption("inherit");
+  await chooseOption(replacement.getByLabel("Duration policy",{exact:true}), "inherit");
   await expect(replacement.getByLabel("Minutes",{exact:true})).toHaveCount(0);
-  await replacement.getByLabel("Duration policy",{exact:true}).selectOption("unspecified");
+  await chooseOption(replacement.getByLabel("Duration policy",{exact:true}), "unspecified");
   await expect(replacement.getByLabel("Minutes",{exact:true})).toHaveCount(0);
-  await replacement.getByLabel("Duration policy",{exact:true}).selectOption("specified");
+  await chooseOption(replacement.getByLabel("Duration policy",{exact:true}), "specified");
   await replacement.getByLabel("Minutes",{exact:true}).fill("10");
   await expect(replacement.getByRole("button",{name:"Confirm make-up",exact:true})).toBeDisabled();
   await replacement.getByLabel("Minutes",{exact:true}).fill("75");
-  await replacement.getByLabel("Location type",{exact:true}).selectOption("online");
+  await chooseOption(replacement.getByLabel("Location type",{exact:true}), "online");
   await replacement.getByLabel("Location label",{exact:true}).fill("Synthetic online make-up");
   await replacement.getByLabel("Online platform",{exact:true}).fill("Synthetic video");
   const booked=page.waitForResponse(r=>r.url().endsWith("/api/coaching/makeup.create")&&r.request().method()==="POST");

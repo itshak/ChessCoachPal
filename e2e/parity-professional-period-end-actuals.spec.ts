@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -74,8 +75,8 @@ test("PARITY:PARITY-professional-period-end-actuals separates approved earnings,
  await page.setViewportSize({width:320,height:780});
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
- await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("report");
- await panel.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
+ await chooseOption(panel.getByRole("combobox",{name:"Action",exact:true}), "report");
+ await chooseOption(panel.getByLabel("Workplace",{exact:true}), workplaceId);
  await panel.getByLabel("Period start",{exact:true}).fill(from);
  await panel.getByLabel("Period end",{exact:true}).fill(to);
  await panel.getByRole("button",{name:"Read posted balances",exact:true}).press("Enter");

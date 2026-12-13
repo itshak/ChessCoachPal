@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {fixturePriorMembership} from "./helpers/native-daily-fixture";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
@@ -372,7 +373,7 @@ isolatedTeacherTest("PARITY: archived recovery advises on aggregate capacity and
    issues:[{code:"CAPACITY_EXCEEDED"}],review:{writesPerformed:false}});
   await page.goto("/coaching#lesson-capture");
   await page.getByLabel("Student names, one per line (1–50)").fill(f.names.join("\n"));
-  await page.getByLabel("Workplace / time zone").selectOption(f.workplaceId);
+  await chooseOption(page.getByLabel("Workplace / time zone"), f.workplaceId);
   await page.getByLabel("Lesson title").fill(payload.title);
   await page.getByLabel("Start time in workplace time zone").fill("2062-01-17T12:00");
   await page.getByRole("button",{name:"Preview only"}).click();
@@ -473,10 +474,10 @@ isolatedTeacherTest("PARITY: an existing archived learner historical note correc
   await page.goto("/coaching#admin-sessions");
   const attendance=page.getByRole("heading",{name:"Session attendance",exact:true}).locator("..");
   const lessonPicker=attendance.locator("select").filter({
-   has:page.locator('option[value="'+sessionId+'"]'),
+   has:selectBacking(page).locator('option[value="'+sessionId+'"]'),
   });
   await expect(lessonPicker).toHaveCount(1);
-  await lessonPicker.selectOption(sessionId);
+  await chooseOption(lessonPicker, sessionId);
   await expect(attendance.getByRole("button",{name:"Save session changes"})).toHaveCount(0);
   await expect(attendance.getByText("Original review",{exact:true})).toBeHidden();
   await attendance.getByText("Original lesson summary",{exact:true}).click();
@@ -493,7 +494,7 @@ isolatedTeacherTest("PARITY: an existing archived learner historical note correc
   const notesButton=page.locator("#lesson-notes-"+sessionId);
   await notesButton.click();
   const dialog=page.getByRole("dialog",{name:"Teaching session details",exact:true});
-  await expect(dialog.getByLabel("Contact-shareable lesson note")).toHaveValue(correction.body);
+  await expect(selectBacking(dialog.getByLabel("Contact-shareable lesson note"))).toHaveValue(correction.body);
   await dialog.getByLabel("Contact-shareable lesson note").fill("Browser corrected historical evidence");
   await dialog.getByRole("button",{name:"Save coaching notes",exact:true}).click();
   await expect(page.getByText("Coaching notes saved",{exact:true})).toBeVisible();
@@ -591,27 +592,33 @@ isolatedTeacherTest("PARITY: choose exact owned identities for mixed and multipl
   await page.goto("/coaching#lesson-capture");
   const openPreview=async(alias:string)=>{
    await page.getByLabel("Student names, one per line (1–50)").fill(alias);
-   await page.getByLabel("Workplace / time zone").selectOption(f.workplaceId);
+   await chooseOption(page.getByLabel("Workplace / time zone"), f.workplaceId);
    await page.getByLabel("Lesson title").fill(title);
    await page.getByLabel("Start time in workplace time zone").fill("2063-01-11T12:00");
    await page.getByRole("button",{name:"Preview only",exact:true}).click();
    const picker=page.getByRole("combobox",{name:/Choose learner for/});
-   await expect(picker).toHaveValue("");
+   await expect(selectBacking(picker)).toHaveValue("");
    return picker;
   };
   const mixed=await openPreview(shared);
-  await expect(mixed.getByRole("option",{name:new RegExp("Active learner.*"+active)})).toHaveCount(1);
-  await expect(mixed.getByRole("option",{name:new RegExp("Archived learner.*"+archivedB)})).toHaveCount(1);
+  await expect(selectBacking(mixed).getByRole("option",{includeHidden:true,name:new RegExp("Active learner.*"+active)})).toHaveCount(1);
+  await expect(selectBacking(mixed).getByRole("option",{includeHidden:true,name:new RegExp("Archived learner.*"+archivedB)})).toHaveCount(1);
   const verify=page.getByRole("button",{name:"Verify selected learners",exact:true});
   await expect(verify).toBeDisabled();
-  // Native keyboard selection is local; leaving it unresolved abandons it.
+  // Ark keyboard navigation highlights without committing until Enter.
+  // A selected candidate remains local and returning to blank abandons it.
   await mixed.focus();
-  await mixed.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
   await expect(verify).toBeEnabled();
-  await mixed.press("Home");
+  await mixed.click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
   await expect(verify).toBeDisabled();
   expect(await before()).toEqual(original);
-  await mixed.selectOption(active);
+  await chooseOption(mixed, active);
   const activeResult=page.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST");
   await verify.click();
   expect(await (await activeResult).json()).toEqual(chosenActive);
@@ -619,13 +626,13 @@ isolatedTeacherTest("PARITY: choose exact owned identities for mixed and multipl
   expect(await before()).toEqual(original);
 
   const past=await openPreview(archivedOnly);
-  await expect(past.getByRole("option",{name:new RegExp(archivedA)})).toHaveCount(1);
-  await expect(past.getByRole("option",{name:new RegExp(archivedB)})).toHaveCount(1);
-  await expect(past.getByRole("option",{name:new RegExp(active)})).toHaveCount(0);
+  await expect(selectBacking(past).getByRole("option",{includeHidden:true,name:new RegExp(archivedA)})).toHaveCount(1);
+  await expect(selectBacking(past).getByRole("option",{includeHidden:true,name:new RegExp(archivedB)})).toHaveCount(1);
+  await expect(selectBacking(past).getByRole("option",{includeHidden:true,name:new RegExp(active)})).toHaveCount(0);
   const chosen=await compare({...common,names:[archivedOnly],studentChoices:[{index:0,studentId:archivedB}]});
   expect(chosen).toMatchObject({canCommit:false,resolutions:[{studentId:archivedB,archived:true}],
    issues:[{code:"ARCHIVED_STUDENT_CONFIRMATION_REQUIRED"}]});
-  await past.selectOption(archivedB);
+  await chooseOption(past, archivedB);
   const archivedResult=page.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST");
   await verify.click();
   expect(await (await archivedResult).json()).toEqual(chosen);

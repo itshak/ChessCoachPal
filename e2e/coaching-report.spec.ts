@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import { expect } from "@playwright/test";
 import { isolatedTeacherTest as test } from "./helpers/isolated-teacher";
 import { delegatedTool } from "./helpers/delegated-mcp";
@@ -43,9 +44,9 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   // Reload after seeding rather than racing the initial client-side fetch.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Teaching activity report" })).toBeVisible();
-  await expect(page.getByLabel("Report workplace").locator(`option[value="${workplace.id}"]`))
+  await expect(selectBacking(page.getByLabel("Report workplace")).locator(`option[value="${workplace.id}"]`))
     .toHaveCount(1);
-  await page.getByLabel("Report workplace").selectOption(workplace.id);
+  await chooseOption(page.getByLabel("Report workplace"), workplace.id);
   await page.getByLabel("From date").fill(day);
   await page.getByLabel("To date").fill(nextDay);
   await page.getByRole("button", { name: "Generate report" }).click();
@@ -65,7 +66,7 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   expect(mcp.data).toEqual(await report.json());
 
   await page.reload();
-  await page.getByLabel("Report workplace").selectOption(workplace.id);
+  await chooseOption(page.getByLabel("Report workplace"), workplace.id);
   await page.getByLabel("From date").fill(day);
   await page.getByLabel("To date").fill(nextDay);
   await page.getByRole("button", { name: "Generate report" }).click();

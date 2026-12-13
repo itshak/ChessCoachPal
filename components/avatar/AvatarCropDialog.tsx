@@ -1,5 +1,5 @@
 "use client";
-import {ArkInput} from "@/components/ui/ark-controls";
+import {Slider} from "@ark-ui/react/slider";
 import {Button} from "@/components/ui/button";
 import {Dialog} from "@ark-ui/react/dialog";
 import {Portal} from "@ark-ui/react/portal";
@@ -202,23 +202,19 @@ export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false, retur
           />
         </div>
 
-        <label className="flex items-center gap-3 text-sm">
-          <span className="text-muted shrink-0">{t("zoom")}</span>
-          <ArkInput
-            type="range"
-            min={AVATAR_ZOOM_MIN}
-            max={AVATAR_ZOOM_MAX}
-            step={AVATAR_ZOOM_STEP}
-            value={zoom}
-            disabled={disabled}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              setZoom(next);
-              setPan((p) => clampPan(p.x, p.y, next));
-            }}
-            className="flex-1 accent-primary"
-          />
-        </label>
+        <Slider.Root value={[zoom]} min={AVATAR_ZOOM_MIN} max={AVATAR_ZOOM_MAX}
+          step={AVATAR_ZOOM_STEP} disabled={disabled}
+          onValueChange={details=>{
+            const next=details.value[0];
+            setZoom(next);
+            setPan(p=>clampPan(p.x,p.y,next));
+          }} className="flex items-center gap-3 text-sm">
+          <Slider.Label className="text-muted shrink-0">{t("zoom")}</Slider.Label>
+          <Slider.Control className="ccp-ark-slider-control">
+            <Slider.Track className="ccp-ark-slider-track"><Slider.Range className="ccp-ark-slider-range"/></Slider.Track>
+            <Slider.Thumb index={0} className="ccp-ark-slider-thumb"><Slider.HiddenInput/></Slider.Thumb>
+          </Slider.Control>
+        </Slider.Root>
 
         <div className="flex justify-end gap-2 pt-1">
           <Button

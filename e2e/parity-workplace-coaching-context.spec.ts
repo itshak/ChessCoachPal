@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {createNativeLesson} from "./helpers/native-lesson";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
@@ -51,13 +52,13 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
   const history=page.getByRole("region",{name:"Material learning history"});
   const captureVenue=capture.locator("select").first();
   const historyVenue=history.locator("label").filter({hasText:"Workplace (optional)"}).locator("select");
-  await expect(captureVenue).toHaveValue(school);
+  await expect(selectBacking(captureVenue)).toHaveValue(school);
   await page.goto("/learning#material-history");
-  await expect(historyVenue).toHaveValue(school);
+  await expect(selectBacking(historyVenue)).toHaveValue(school);
   for(const [fragment,picker] of [["/coaching#lesson-completion",completion],["/learning#learning-records",learning]] as const){
    await page.goto(fragment);
-   await expect(picker.locator('option[value="'+schoolLesson+'"]')).toHaveCount(1);
-   await expect(picker.locator('option[value="'+privateLesson+'"]')).toHaveCount(0);
+   await expect(selectBacking(picker).locator('option[value="'+schoolLesson+'"]')).toHaveCount(1);
+   await expect(selectBacking(picker).locator('option[value="'+privateLesson+'"]')).toHaveCount(0);
   }
   const discovery=await page.request.post("/api/agent/v1",{headers:{origin},data:{action:"sessions.list",workplaceId:school}});
   expect(discovery.status(),await discovery.text()).toBe(200);
@@ -107,13 +108,13 @@ test("PARITY: Coaching drafts and lesson discovery follow selected workplace wit
 
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:null,expectedSelectedWorkplaceId:school,confirmed:true})).error).toBeUndefined();
   await page.goto("/coaching#lesson-capture");
-  await expect(captureVenue).toHaveValue("");
+  await expect(selectBacking(captureVenue)).toHaveValue("");
   await page.goto("/learning#material-history");
-  await expect(historyVenue).toHaveValue("");
+  await expect(selectBacking(historyVenue)).toHaveValue("");
   for(const [fragment,picker] of [["/coaching#lesson-completion",completion],["/learning#learning-records",learning]] as const){
    await page.goto(fragment);
-   await expect(picker.locator('option[value="'+schoolLesson+'"]')).toHaveCount(1);
-   await expect(picker.locator('option[value="'+privateLesson+'"]')).toHaveCount(1);
+   await expect(selectBacking(picker).locator('option[value="'+schoolLesson+'"]')).toHaveCount(1);
+   await expect(selectBacking(picker).locator('option[value="'+privateLesson+'"]')).toHaveCount(1);
   }
  }finally{
   await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacherId,email,password);

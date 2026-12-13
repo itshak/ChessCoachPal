@@ -36,7 +36,7 @@ export function SessionObservationsEditor({session,onSaved}:{session:CanonicalCa
  const changed=[startMode,durationMode,locationMode,outcome,dateBasis].some(m=>m!=="keep");
  const origin=(mode:Mode)=>mode==="unknown"?"unknown":mode==="planned"?"teacher_confirmed_planned":"teacher_observed";
  function chooser(label:string,value:Mode,onChange:(m:Mode)=>void){
-  return <label className="block text-sm">{label}<ArkSelect className={field} value={value} onChange={e=>onChange(e.target.value as Mode)}>
+  return <label className="block text-sm">{label}<ArkSelect className={field} value={value} onValueChange={selectedValue=>onChange(selectedValue as Mode)}>
    {modes.map(m=><option key={m} value={m}>{t(m==="keep"?"keepObservation":m==="unknown"?"unknownObservation":m==="planned"?"confirmedPlanned":"enterObservation")}</option>)}
   </ArkSelect></label>;
  }
@@ -78,12 +78,12 @@ export function SessionObservationsEditor({session,onSaved}:{session:CanonicalCa
  {error&&<p role="alert" className="text-error text-sm">{error}</p>}
  <fieldset disabled={busy} className="space-y-3">
  <label className="block text-sm">{words.outcome}: {words[session.instructor_outcome??"unknown"]}
-  <ArkSelect className={field} value={outcome} onChange={e=>setOutcome(e.target.value as typeof outcome)}>
+  <ArkSelect className={field} value={outcome} onValueChange={selectedValue=>setOutcome(selectedValue as typeof outcome)}>
    {(["keep","unknown","worked","available","not_performed"] as const).filter(x=>x!=="worked"||session.status==="completed").map(x=><option key={x} value={x}>{words[x]}</option>)}
   </ArkSelect></label>
  {outcome!=="keep"&&outcome!=="unknown"&&<label className="block text-sm">{words.note}<ArkTextarea className={field} rows={2} maxLength={1000} value={outcomeNote} onChange={e=>setOutcomeNote(e.target.value)}/></label>}
  <label className="block text-sm">{words.date}: {words[session.financial_service_date_basis??"unreviewed"]}
-  <ArkSelect className={field} value={dateBasis} onChange={e=>setDateBasis(e.target.value as typeof dateBasis)}>
+  <ArkSelect className={field} value={dateBasis} onValueChange={selectedValue=>setDateBasis(selectedValue as typeof dateBasis)}>
    {(["keep","unreviewed","planned","actual"] as const).map(x=><option key={x} value={x}>{words[x]}</option>)}
   </ArkSelect></label>
  {chooser(t("observedStart"),startMode,setStartMode)}

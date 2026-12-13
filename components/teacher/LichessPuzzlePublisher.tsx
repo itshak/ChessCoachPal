@@ -181,7 +181,7 @@ export function LichessPuzzlePublisher(){
      className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs"/>
    </label>
    <label className="text-sm">{t("orientation")}
-    <ArkSelect value={orientation} onChange={e=>{invalidate();setOrientation(e.target.value as "white"|"black");}}
+    <ArkSelect value={orientation} onValueChange={selectedValue=>{invalidate();setOrientation(selectedValue as "white"|"black");}}
      className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2">
      <option value="white">{t("whiteBottom")}</option>
      <option value="black">{t("blackBottom")}</option>

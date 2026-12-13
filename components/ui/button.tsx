@@ -27,8 +27,8 @@ const variantClasses: Record<Variant, string> = {
 };
 
 const sizeClasses: Record<Size, string> = {
-  sm: "px-3 py-1.5 text-sm rounded-lg",
-  md: "px-4 py-2 text-base rounded-lg",
+  sm: "px-3 py-2 text-sm rounded-lg min-h-10",
+  md: "px-4 py-2.5 text-base rounded-lg min-h-11",
   lg: "px-6 py-3 text-lg rounded-xl",
   xl: "px-8 py-4 text-xl rounded-xl min-h-[56px]",
 };

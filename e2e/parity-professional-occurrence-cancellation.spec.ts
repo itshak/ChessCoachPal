@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -154,7 +155,7 @@ test("PARITY:PARITY-professional-occurrence-cancellation skips and restores exac
   expect(await read("slot_occurrence_exceptions")).toEqual(exceptions);
   await panel.getByRole("button",{name:"Close date editor"}).press("Enter");
   await actionButton.press("Enter");
-  await panel.getByLabel("Action").selectOption("restore");
+  await chooseOption(panel.getByLabel("Action"), "restore");
   await originalInput.fill(original);
   await reviewButton.press("Enter");
   await expect(panel.getByRole("status")).toContainText("it is not created now");

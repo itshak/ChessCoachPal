@@ -304,7 +304,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   </ArkButton>
   {pinned? <p>{t("exactMode")}{roster&&<>{" "}<bdi dir="auto">{roster.title}</bdi></>}</p>: <label className="block">{t("lesson")}
    <ArkSelect className={select} aria-label={t("lessonToComplete")} value={sessionId}
-     disabled={busy} onChange={e=>switchLesson(e.target.value)}>
+     disabled={busy} onValueChange={selectedValue=>switchLesson(selectedValue)}>
     {!sessions.length&&<option value="">{t("noSessions")}</option>}
     {sessions.map(s=><option value={s.id} key={s.id}>
      {s.title} · {formatLocalizedInstantDate(s.starts_at,locale,s.sessionTimeZone)} · {statusName(s.status)}
@@ -318,8 +318,8 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     return <div key={person.studentId} data-roster-student-id={person.studentId} className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-2">
      <label><bdi dir="auto">{person.name}</bdi>: {t("attendance")}
       <ArkSelect className={select} aria-label={t("attendanceFor",{name:person.name})} data-student-id={person.studentId}
-       disabled={Boolean(pinned)&&busy} value={decision?.status??""} required onChange={e=>change(person.studentId,{
-         status:e.target.value as Decision["status"],
+       disabled={Boolean(pinned)&&busy} value={decision?.status??""} required onValueChange={selectedValue=>change(person.studentId,{
+         status:selectedValue as Decision["status"],
        })}>
        <option value="">{t("chooseAttendance")}</option>
        {statuses.map(key=><option key={key} value={key}>{t(key)}</option>)}
@@ -339,7 +339,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     <legend className="font-medium">{t("instructorService")}</legend>
     <p className="text-sm text-muted">{t("instructorServiceHelp")}</p>
     <label className="block">{t("instructorService")}
-     <ArkSelect className={select} aria-label={t("instructorService")} value={instructorOutcome} onChange={e=>{setInstructorOutcome(e.target.value as InstructorServiceChoice);setDirty(true);clearApproval();}}>
+     <ArkSelect className={select} aria-label={t("instructorService")} value={instructorOutcome} onValueChange={selectedValue=>{setInstructorOutcome(selectedValue as InstructorServiceChoice);setDirty(true);clearApproval();}}>
       {(["keep","unknown","worked","available","not_performed"] as const).map(outcome=><option key={outcome} value={outcome}>{t(`instructor_${outcome}` as const)}</option>)}
      </ArkSelect>
     </label>
@@ -364,7 +364,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
      {materialChoices&&<>
       {!materialChoices.materials.length?<p role="status">{t("combinedNoMaterial")}</p>:
        <label className="block">{t("combinedMaterial")}
-        <ArkSelect className={select} value={materialId} onChange={e=>{setDirty(true);setMaterialId(e.target.value);clearApproval();}}>
+        <ArkSelect className={select} value={materialId} onValueChange={selectedValue=>{setDirty(true);setMaterialId(selectedValue);clearApproval();}}>
          <option value="">{t("combinedChooseMaterial")}</option>
          {materialChoices.materials.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}
         </ArkSelect>

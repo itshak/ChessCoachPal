@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {expect,test} from "@playwright/test";
@@ -51,7 +52,7 @@ test("PARITY: newly completed archived lesson is read-only until exact signed HT
   }finally{await readContext.close();}
   await page.goto("/coaching#lesson-capture");
   await page.getByLabel("Student names, one per line (1–50)").fill(studentNames.join("\n"));
-  await page.getByLabel("Workplace / time zone").selectOption(input.workplaceId);
+  await chooseOption(page.getByLabel("Workplace / time zone"), input.workplaceId);
   await page.getByLabel("Lesson title").fill(args.title);
   await page.getByLabel("Start time in workplace time zone").fill(input.localStart);
   await page.getByLabel("Instructor minutes (15–480)").fill("45");
@@ -63,9 +64,9 @@ test("PARITY: newly completed archived lesson is read-only until exact signed HT
   const archivedOutcome=page.getByRole("combobox",{name:/Attendance for Signed archived student/});
   const activeOutcome=page.getByRole("combobox",{name:/Attendance for Signed active student/});
   await archivedOutcome.press("ArrowDown");
-  await expect(archivedOutcome).toHaveValue("present");
+  await expect(selectBacking(archivedOutcome)).toHaveValue("present");
   await activeOutcome.press("End");
-  await expect(activeOutcome).toHaveValue("excused");
+  await expect(selectBacking(activeOutcome)).toHaveValue("excused");
   await review.press("Enter");
   await expect(page.getByText(/Teacher calendar day:/)).toContainText(preview.calendar.teacherDay);
   const commit=page.getByRole("button",{name:"Confirm reactivation and record completed lesson"});

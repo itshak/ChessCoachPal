@@ -9,16 +9,16 @@ export function CoachingLocationFields({value,onChange,nullLabel="inherit"}:{val
  const t=useTranslations("nativeDefaults"),c=useTranslations("calendar");
  const patch=(next:Partial<CoachingLocation>)=>{if(value)onChange({...value,...next});};
  return <div className="grid gap-3 sm:grid-cols-2">
- <label className="block text-sm">{t("location")}<ArkSelect aria-label={t("location")} className={field} value={value?.kind??""} onChange={e=>{
-  const kind=kinds.find(k=>k===e.target.value);
+ <label className="block text-sm">{t("location")}<ArkSelect aria-label={t("location")} className={field} value={value?.kind??""} onValueChange={selectedValue=>{
+  const kind=kinds.find(k=>k===selectedValue);
   onChange(kind?{kind,delivery_mode:kind==="online"?"video":kind==="telephone"?"telephone":kind==="unspecified"?"unspecified":"in_person",label:null,address:null,remote_platform:null,meeting_url:null}:null);
  }}>
  <option value="">{nullLabel==="inherit"?t("inherit"):c("unknownObservation")}</option>
  {kinds.map(k=><option value={k} key={k}>{t(k)}</option>)}
  </ArkSelect></label>
  {value&&value.kind!=="unspecified"&&<>
- <label className="block text-sm">{t("delivery")}<ArkSelect aria-label={t("delivery")} className={field} value={value.delivery_mode} onChange={e=>{
-  const mode=e.target.value as CoachingLocation["delivery_mode"];
+ <label className="block text-sm">{t("delivery")}<ArkSelect aria-label={t("delivery")} className={field} value={value.delivery_mode} onValueChange={selectedValue=>{
+  const mode=selectedValue as CoachingLocation["delivery_mode"];
   patch({delivery_mode:mode,...(["video","hybrid","other"].includes(mode)?{}:{remote_platform:null,meeting_url:null})});
  }}>
  {modes.filter(m=>value.kind==="online"?["video","other","unspecified"].includes(m):value.kind==="telephone"?["telephone","other","unspecified"].includes(m):true).map(m=><option value={m} key={m}>{t(m)}</option>)}

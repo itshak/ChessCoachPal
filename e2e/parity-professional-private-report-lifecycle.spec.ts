@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {createNativeLesson,correctNativeAttendance} from "./helpers/native-lesson";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {createHash,randomBytes,randomUUID} from "node:crypto";
@@ -146,7 +147,7 @@ test("PARITY:PARITY-professional-private-report-lifecycle reviews, replaces and 
    await savedList.getByRole("button",{name:/עברית/}).click();
    const decision=panel.getByRole("region",{name:"Saved report decisions"});
    await decision.getByRole("button",{name:"Find a saved replacement"}).click();
-   await decision.getByLabel("Newer private report").selectOption(replacement.publicationId);
+   await chooseOption(decision.getByLabel("Newer private report"), replacement.publicationId);
    await decision.getByRole("button",{name:"Review replacing this report"}).click();
    await expect(decision.getByText(/Previous approvals not individually withdrawn: 1/)).toBeVisible();
    await approve(original.publicationId,second.portalGrantId);

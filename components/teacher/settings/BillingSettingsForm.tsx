@@ -27,7 +27,7 @@ export function BillingSettingsForm({policy}:{policy:TeacherPolicy}){
   <p className="mb-4 text-sm text-muted">{t("nativeTermsHint")}</p>
   <form onSubmit={save} className="space-y-3">
    <label className="block text-sm">{t("currency")}<ArkInput required pattern="[A-Za-z]{3}" maxLength={3} className={field} value={currency} onChange={e=>setCurrency(e.target.value)}/></label>
-   <label className="block text-sm">{t("invoiceDates")}<ArkSelect className={field} value={cadence} onChange={e=>setCadence(e.target.value as InvoiceCadence)}>
+   <label className="block text-sm">{t("invoiceDates")}<ArkSelect className={field} value={cadence} onValueChange={selectedValue=>setCadence(selectedValue as InvoiceCadence)}>
     <option value="monthly">{t("previousMonth")}</option><option value="manual">{t("monthToDate")}</option></ArkSelect></label>
    <Button size="sm" type="submit" disabled={busy}>{busy?t("saving"):t("save")}</Button>
    {message&&<p role="status" className="text-sm text-muted">{message}</p>}
