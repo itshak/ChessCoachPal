@@ -4,12 +4,10 @@ test("Lessons uses roster focus, in-place editing and student-specific evidence"
  await page.locator(".desktop-sidebar").getByRole("button",{name:"Lessons",exact:true}).click();
  const rows=page.locator(".review-lesson-directory [data-record]"),pane=page.locator(".review-lesson-workspace");
  await expect(rows.first()).toBeFocused();
- await expect(pane.getByRole("form",{name:"Private lesson note"})).toHaveCount(0);
+ await expect(pane.getByRole("form",{name:"Private lesson note"})).toBeVisible();
  const duration=pane.locator(".review-duration-value"),number=await duration.locator("strong").boundingBox(),unit=await duration.locator("small").boundingBox();
  expect(unit.x).toBeGreaterThan(number.x+number.width-1);expect(unit.y).toBeLessThan(number.y+number.height);
- const extras=pane.getByRole("button",{name:"Additional lesson notes and preparation"});
- await extras.click();await expect(pane.getByRole("form",{name:"Feedback draft"})).toBeVisible();
- await extras.click();await expect(pane.getByRole("form",{name:"Feedback draft"})).toHaveCount(0);
+ await expect(pane.getByRole("form",{name:"Feedback draft"})).toBeVisible();
  await rows.first().focus();
 
  await page.screenshot({path:info.outputPath("lessons-desktop.png")});
