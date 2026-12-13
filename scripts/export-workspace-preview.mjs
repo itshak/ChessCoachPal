@@ -7,7 +7,7 @@ const out=resolve(process.argv[2]||"");
 if(!process.argv[2]||out===repo)throw new Error("Specify a new isolated export directory");
 await mkdir(join(out,"src"),{recursive:true});
 const lab=join(repo,"experiments/design-lab");
-for(const file of ["ark.jsx","brand.jsx","coach-context.jsx","prototype-data.js","review-prototype.jsx","review-identity.jsx","review-identity.css","prototype.css","style.css","logo-source.svg"]){
+for(const file of ["ark.jsx","brand.jsx","coach-context.jsx","prototype-data.js","review-prototype.jsx","review-materials.jsx","review-identity.jsx","review-identity.css","prototype.css","style.css","logo-source.svg"]){
  const content=(await readFile(join(lab,"src",file),"utf8")).replaceAll("../../../app/design-lab/fixtures.ts","./fixtures.ts").replaceAll("../../../public/provider-marks/","./").replaceAll("../../../components/ui/strength-dial","./strength-dial").replaceAll("../../../components/ui/student-visuals","./student-visuals").replaceAll("../../../components/ui/workspace-focus","./workspace-focus");
  await writeFile(join(out,"src",file),content);
 }
