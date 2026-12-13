@@ -43,6 +43,17 @@ names/icons/grouping as candidates for actual screenshot review and approval.
   restructuring. Include responsive single-line label and reachability checks.
   Follow the approved visual-review/release process.
 
+## Interaction efficiency and the reference student inspector
+
+Read [WORKSPACE_INTERACTION_DESIGN.md](WORKSPACE_INTERACTION_DESIGN.md). Study
+Streaks on iPhone and Mac for clarity, direct action and progressive disclosure.
+The three-column student directory/inspector is a reference slice: inline
+name-only creation, immediately select the new record, optional detail edits
+in the inspector, and a large readable at-a-glance profile rather than nested
+menus and forms. Measure common task interaction costs before/after; preserve
+required approvals, data integrity, accessibility and MCP parity. Follow the
+owner visual acceptance process.
+
 ## Method — review each screen, then redesign
 
 1. Run the actual production-build screenshot workflow on the exact starting
