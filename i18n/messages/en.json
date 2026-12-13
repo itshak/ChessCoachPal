@@ -534,6 +534,9 @@
     "attendanceSavedNotice": "Attendance saved."
   },
   "students": {
+    "identityLookupFailed": "Could not check for an existing student. Try again.",
+    "confirmSameName": "A student already uses this name or alias. Create a separate student record?",
+    "selectedOutsideRoster": "Selected student is outside the current roster filter.",
     "title": "Students",
     "add": "Add student",
     "profile": "Student profile",

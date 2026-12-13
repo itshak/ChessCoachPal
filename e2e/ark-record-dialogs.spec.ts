@@ -9,9 +9,9 @@ test("student draft cancellation does not write and the Russian empty action rem
  await page.waitForURL("**/dashboard");
  await page.goto("/students");
  const trigger=page.getByTestId("add-student-open");
- await expect(trigger).toHaveClass(/ccp-empty-create/);
+ await expect(trigger).toBeVisible();
  await trigger.click();
- const dialog=page.getByRole("dialog",{name:"Add Student"});
+ const dialog=page.getByTestId("inline-student-create");
  await dialog.getByLabel("Student name").fill("Discarded draft");
  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
  const discard=page.getByRole("alertdialog");
@@ -27,7 +27,7 @@ test("student draft cancellation does not write and the Russian empty action rem
  await page.setViewportSize({width:360,height:812});
  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"ru"}})).status()).toBe(200);
  await page.goto("/students");
- await expect(trigger).toHaveText(/Добавить ученика/);
- await expect(page.getByText("Пока нет учеников",{exact:true})).toHaveCount(0);
+ await expect(trigger).toHaveAccessibleName(/Добавить ученика/);
+ await expect(page.getByText("Пока нет учеников",{exact:true})).toBeVisible();
  await expect(page.getByText("Нажмите «Добавить ученика», чтобы создать первую запись.")).toHaveCount(0);
 });

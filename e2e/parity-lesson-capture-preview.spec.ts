@@ -287,6 +287,13 @@ isolatedTeacherTest("PARITY:PARITY-archived-exact-lesson-candidate-is-clarificat
   const activeOnly=await call("ccp_students_resolve",{names:[names[0]]});
   expect(activeOnly.error).toBeUndefined();
   expect(activeOnly.data.issues[0].code).toBe("NOT_FOUND");
+  const lookup={names:[names[0]],includeArchived:true};
+  const archivedLookup=await call("ccp_students_resolve",lookup);
+  expect(archivedLookup.error).toBeUndefined();
+  const lookupResponse=await page.request.post("/api/students/resolve",{data:lookup});
+  expect(lookupResponse.status()).toBe(200);
+  expect(await lookupResponse.json()).toEqual(archivedLookup.data);
+  expect(archivedLookup.data.resolutions[0]).toMatchObject({studentId:ids[0],status:"archived",archived:true});
   const after=await call("ccp_students_lifecycle_preview",{studentId:ids[0]});
   expect(after.error).toBeUndefined();
   expect(after.data.archived).toBe(true);

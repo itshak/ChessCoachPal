@@ -147,9 +147,14 @@ test("PARITY:PARITY-students-create retains canonical Hebrew names across MCP an
  const id=await mcpStudent(callTool,hebrew);
  expect((await browserProfile(page,id)).name).toBe(hebrew);
  const websiteName=unique("מדריך צעיר");
- const created=await page.request.post("/api/students",{data:{name:websiteName}});
- expect(created.status(),await created.text()).toBe(201);
- const webId=(await created.json()).id as string;
+ await page.goto("/students");
+ await page.getByTestId("add-student-open").click();
+ const inline=page.getByTestId("inline-student-create");
+ await inline.getByLabel("Student name").fill(websiteName);
+ await inline.getByLabel("Student name").press("Enter");
+ await expect(page).toHaveURL(/\/students\/[^/?]+/);
+ const webId=new URL(page.url()).pathname.split("/").pop()!;
+ expect((await browserProfile(page,webId)).birthdate).toBeNull();
  expect((await callTool("ccp_students_profile",{
    studentId:webId,
  })).data).toMatchObject({id:webId,name:websiteName});

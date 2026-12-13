@@ -382,16 +382,17 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  }finally{await guestContext.close();}
 });
 
-test("empty Students action opens an Ark dialog without replacing the directory",async({page,isolatedTeacher})=>{
+test("inline student creation preserves the directory and selects the saved record",async({page,isolatedTeacher})=>{
  await login(page,isolatedTeacher);
  await page.goto("/students");
  const trigger=page.getByTestId("add-student-open");
  await expect(trigger).toHaveCount(1);
- await expect(trigger).toHaveClass(/ccp-empty-create/);
- await expect(page.getByText("No students yet",{exact:true})).toHaveCount(0);
+ await expect(trigger).toBeVisible();
+ await expect(page.getByText("No students yet",{exact:true})).toBeVisible();
  await expect(page.getByText("Select Add Student to create your first student.")).toHaveCount(0);
  await trigger.click();
- const dialog=page.getByRole("dialog",{name:"Add Student"});
+ const dialog=page.getByTestId("inline-student-create");
+ await expect(page.getByRole("dialog",{name:"Add Student"})).toHaveCount(0);
  await expect(dialog).toBeVisible();
  await expect(page).toHaveURL(/\/students$/);
  await expect(dialog.getByLabel("Student name")).toBeFocused();
@@ -404,14 +405,20 @@ test("empty Students action opens an Ark dialog without replacing the directory"
  await expect(dialog).toBeVisible();
  await dialog.getByLabel("Student name").fill("Overlay learner");
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
- await dialog.getByRole("button",{name:"Add Student",exact:true}).click();
+ await dialog.getByLabel("Student name").press("Enter");
  await expect(page).toHaveURL(/\/students\/[^/?]+/);
  await expect(page.getByRole("heading",{name:"Overlay learner",exact:true})).toBeVisible();
+ await page.setViewportSize({width:1440,height:900});
+ await expect(page.locator('a[data-student-directory-id][aria-current="page"]')).toContainText("Overlay learner");
+ await expect(trigger).toBeVisible();
+ await trigger.click();
+ await expect(dialog.getByLabel("Student name")).toBeFocused();
+ await page.keyboard.press("Escape");
  await page.goto("/students");
- await expect(page.getByTestId("add-student-open")).not.toHaveClass(/ccp-empty-create/);
+ await expect(page.getByTestId("add-student-open")).toBeVisible();
  await expect(page.getByRole("link",{name:/^Overlay learner/})).toBeVisible();
  await page.goto("/students?q=not-matching");
- await expect(page.getByTestId("add-student-open")).not.toHaveClass(/ccp-empty-create/);
+ await expect(page.getByTestId("add-student-open")).toBeVisible();
  await page.getByTestId("add-student-open").click();
  await expect(dialog).toBeVisible();
  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();

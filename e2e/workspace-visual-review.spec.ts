@@ -176,3 +176,42 @@ test("visual review: immediate Lessons and Settings navigation, without hover le
  await writeFile(info.outputPath("immediate-navigation.json"),JSON.stringify(metrics,null,2));
  expect(metrics.length).toBe(8);
 });
+
+isolatedTeacherTest("visual review: inline name-only creation",async({page,baseURL,isolatedTeacher},info)=>{
+ guard(baseURL);test.setTimeout(120000);
+ await page.goto("/login");
+ await page.locator('form input[type=email]').fill(isolatedTeacher.email);
+ await page.locator('form input[type=password]').fill(isolatedTeacher.password);
+ await page.locator('form button[type=submit]').click();
+ await page.waitForURL("**/dashboard");
+ await configure(page,profiles[0]);
+ await page.goto("/students");
+ const trigger=page.getByTestId("add-student-open");
+ await expect(trigger).toBeVisible();
+ await page.screenshot({path:info.outputPath("student-create-empty.png"),animations:"disabled"});
+ const start=clock.now();
+ await trigger.click();
+ const field=page.getByTestId("inline-student-create").getByLabel("Student name");
+ await expect(field).toBeFocused();
+ await field.fill("Synthetic reference learner");
+ await page.screenshot({path:info.outputPath("student-create-inline.png"),animations:"disabled"});
+ const submit=clock.now();
+ await field.press("Enter");
+ await expect(page).toHaveURL(/\/students\/[^/?]+/);
+ await expect(page.getByRole("heading",{name:"Synthetic reference learner",exact:true})).toBeVisible();
+ await expect(page.locator('a[data-student-directory-id][aria-current="page"]')).toContainText("Synthetic reference learner");
+ const elapsed=clock.now()-submit;
+ await expect(page.locator(loaders)).toHaveCount(0);
+ await page.screenshot({path:info.outputPath("student-create-selected.png"),animations:"disabled"});
+ await writeFile(info.outputPath("student-create-interactions.json"),JSON.stringify({
+  pointerActivations:1,fillActions:1,enterActivations:1,submitToSelectedMs:elapsed,
+  totalMsIncludingScreenshot:clock.now()-start
+ },null,2));
+ await configure(page,profiles[2]);
+ await page.goto("/students");
+ await expect(trigger).toBeVisible();
+ await trigger.click();
+ await expect(page.getByTestId("inline-student-create").locator("input")).toBeFocused();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+ await page.screenshot({path:info.outputPath("student-create-mobile-he.png"),animations:"disabled"});
+});
