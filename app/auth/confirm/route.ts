@@ -3,6 +3,7 @@ import { requestOrigin } from "@/lib/server/http";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { stringFromUserMetadata } from "@/lib/onboarding";
 import { ensureTeacherForAuthUser } from "@/lib/server/ensure-teacher";
+import { isAppLocale } from "@/i18n/locales";
 import type { EmailOtpType } from "@supabase/supabase-js";
 
 /**
@@ -64,11 +65,13 @@ export async function GET(req: NextRequest) {
       "display_name"
     );
     const timezone = stringFromUserMetadata(user.user_metadata, "timezone");
+    const locale = user.user_metadata?.preferred_locale;
     await ensureTeacherForAuthUser(serviceClient, {
       userId: user.id,
       email: user.email,
       displayName,
       timezone,
+      ...(isAppLocale(locale) ? {preferredLocale: locale} : {}),
     });
 
     await supabase
