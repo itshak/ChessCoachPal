@@ -239,10 +239,10 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  function changeSkill(i,v){if(v===null)return;const newSkills=skills.map((x,n)=>n===i?v:x);onUpdate({skills:newSkills,skillEvents:[...(student.skillEvents??[]),{i,date:new Date().toISOString(),value:v}]});setActiveSkill(null);}
  function ratingPoints(p){const c=activeControl(p),base=fixtureLinked(p)?demoRatingHistory[student.id]?.[p]?.[c]??[]:[];return filterRatingPeriod(base.map((v,i)=>({date:historyDates[i],value:v})),ratingPeriod,demoAsOf);}
 
- function materialRow(m){
+ function materialRow(m,{nested=false}={}){
  return <InlineRecord key={m.id} kind="material" recordId={m.id} initialOpen={returnContext?.materialEvidence===m.id} className="review-material-record" label={m.title+" · "+w[m.stage]} summary={<><span className="review-topic-mark" data-topic={m.topic}><VIcon id={m.topic==="tactics"?"zap":m.topic==="endgames"?"rook":"book"}/></span><span className="review-material-body"><strong>{m.title}</strong><small>{skillLabel(m.topic)} · {dateText(m.date,locale)}</small></span><span className="review-stage" data-stage={m.stage}>{w[m.stage]}</span></>}>
  <InlineNote label={w.materialNotes} value={m.note||""} w={w} onSave={note=>onUpdate({materials:materialRows.map(row=>row.id===m.id?{...row,note}:row)})}/>
- <div className="review-record-links">{m.materialId&&<button type="button" data-drill-link="material" className="review-symbol-button" aria-label={w.openMaterial} title={w.openMaterial} onClick={()=>onOpenMaterial(m.materialId,{tab,materialEvidence:m.id,link:"material"})}><VIcon id="arrow"/></button>}</div>
+ <div className="review-record-links">{m.materialId&&<button type="button" data-drill-link="material" className="review-symbol-button" aria-label={w.openMaterial} title={w.openMaterial} onClick={()=>onOpenMaterial(m.materialId,{tab,lesson: nested?m.lesson:null,materialEvidence:m.id,link:"material"})}><VIcon id="arrow"/></button>}</div>
  </InlineRecord>
  }
  function lessonCard(s,overview=false){
@@ -252,7 +252,7 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  {!overview&&s.objective&&<h3 className="review-lesson-subject" dir="auto">{s.objective}</h3>}
  <InlineNote label={w.studentNote} value={note} w={w} onSave={text=>onUpdate({lessonNotes:{...student.lessonNotes,[s.id]:text}})}/>
  <button type="button" data-drill-link="lesson" className="review-symbol-button" aria-label={w.lessonContent} title={w.lessonContent} onClick={()=>onOpenLesson(s.id,{tab,lesson:s.id,link:"lesson"})}><VIcon id="arrow"/></button>
-
+ {materials.length>0&&<section className="review-inline-materials"><div className="review-inline-heading"><h3>{w.materials}</h3><span>{materials.length}</span></div>{materials.map(m=>materialRow(m,{nested:true}))}</section>}
  </InlineRecord>
  }
  function assignmentRow(a){return <InlineRecord key={a.id} kind="assignment" recordId={a.id} className="review-material-record" label={a.title+" · "+w[a.status]} summary={<><span className="review-topic-mark" data-topic={a.status==="reviewDue"?"tactics":"openings"}><VIcon id={a.status==="reviewDue"?"check":"note"}/></span><span className="review-material-body"><strong>{a.title}</strong><small>{a.due?w.due+" "+dateText(a.due,locale):""}</small></span><span className="review-stage" data-stage={a.status}>{w[a.status]}</span></>}>

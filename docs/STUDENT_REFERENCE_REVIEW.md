@@ -109,4 +109,4 @@ Rename the visible Progress tab to Skills while preserving the old fragment. A s
 
 New-student creation is the first editable roster row below the stationary search/filter toolbar, with icon-only cancel/commit. The same order applies in production and the synthetic preview.
 
-Lessons is session-only: no nested material evidence or duplicate Materials section. Full lesson remains reachable; student-specific material evidence lives in Materials and Journal. Overview retains a concise material summary and separate recent-material section, not a nested evidence list. Production training plans are under Skills.
+Lessons lists only sessions at the top level. Inside an expanded lesson (including Last lesson on Overview), retain the material evidence for that exact student and session, including individual notes and links. No separate Materials section after the lesson list. Materials and Journal provide the cross-lesson views. Production training plans are under Skills.

@@ -1,5 +1,5 @@
 import {test,expect} from "@playwright/test";
-test("Journal notes keep their reading geometry when editing, including material records",async({page},info)=>{
+test("Journal notes keep their reading geometry when editing, including nested materials",async({page},info)=>{
  await page.setViewportSize({width:1440,height:900});
  await page.goto("/?review=1");
  const last=page.locator(".review-last-record");
@@ -20,11 +20,8 @@ test("Journal notes keep their reading geometry when editing, including material
   await note.getByRole("button",{name:"Save",exact:true}).click();await expect(read).toContainText("Another line of coaching evidence.");await expect(edit).toBeFocused();
  }
  await verify(last.locator(':scope > .review-inline-body > .review-paper-note'),"Student notes");
- await expect(last.locator('[data-inline-record="material"]')).toHaveCount(0);
- await page.locator(".review-tabs").getByRole("button",{name:"Materials",exact:true}).click();
- const m=page.locator('.review-material-group [data-inline-record="material"]').filter({hasText:"Lucena position"}).first();await m.locator(".review-inline-trigger").click();
+ const m=last.locator('[data-inline-record="material"]').first();await m.locator(".review-inline-trigger").click();
  await verify(m.locator(".review-paper-note"),"Material notes");
- await page.locator(".review-tabs").getByRole("button",{name:"Lessons",exact:true}).click();
  await page.locator(".review-tabs").getByRole("button",{name:"Materials",exact:true}).click();
  const standalone=page.locator('.review-material-group [data-inline-record="material"]').filter({hasText:"Lucena position"}).first();
  await standalone.locator(".review-inline-trigger").click();
