@@ -1,0 +1,102 @@
+name: Production workspace visual review
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "components/**"
+      - "i18n/**"
+      - "e2e/workspace-visual-review.spec.ts"
+      - ".github/workflows/workspace-visual-review.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: workspace-visual-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CCP_RUNTIME_SCHEMA: baseline
+      CCP_SUCCESSOR_BROWSER_TEST: "1"
+      CCP_VISUAL_REVIEW: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Start disposable synthetic database
+        run: |
+          bash scripts/start-runtime-test-schema.sh
+          bash scripts/check-runtime-test-schema.sh
+      - name: Configure isolated app
+        run: |
+          eval "$(supabase status -o env)"
+          token_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+          echo "::add-mask::$token_key"
+          echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+            echo "TOKEN_ENCRYPTION_KEY=$token_key"
+            echo "MCP_PUBLIC_ORIGIN=http://localhost:3000"
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+            echo "LICHESS_API_ORIGIN=http://127.0.0.1:3999"
+            echo "CCP_SYNTHETIC_VISION_ORIGIN=http://127.0.0.1:3998"
+            echo "CCP_SYNTHETIC_RATINGS_ORIGIN=http://127.0.0.1:3995"
+            echo "CCP_SYNTHETIC_STRIPE_ORIGIN=http://127.0.0.1:3997"
+            echo "CCP_SYNTHETIC_AI_ORIGIN=http://127.0.0.1:3996"
+            echo "EMAIL_PROVIDER=smtp"
+            echo "SMTP_HOST=127.0.0.1"
+            echo "SMTP_PORT=54325"
+            echo "EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test"
+          } >> "$GITHUB_ENV"
+      - name: Build and start actual production application
+        run: |
+          npm run build
+          npm run start &
+          npx --yes wait-on --timeout 60000 http://localhost:3000
+      - run: npx playwright install chromium
+      - name: Capture authenticated screens and fast navigation
+        run: npx playwright test e2e/workspace-visual-review.spec.ts
+      - name: Summarize objective diagnostics
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          manifests=list(Path("test-results").rglob("review-manifest.json"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              print("## Visual review (synthetic records only)",file=f)
+              print("Screenshot review remains a human/agent visual acceptance step. Word counts and overflow are diagnostics, not design scores.",file=f)
+              print("| Screen | Words | Overflow px | Loading visible |",file=f)
+              print("|---|---:|---:|---|",file=f)
+              for manifest in manifests:
+                  for row in json.loads(manifest.read_text())["rows"]:
+                      print(f"| {row['screen']} | {row['words']} | {row['overflowPx']} | {row['loading']} |",file=f)
+              for report in Path("test-results").rglob("immediate-navigation.json"):
+                  print("### Immediate navigation (no hover warm-up)",file=f)
+                  print("| Route | Batch dwell ms | Ready ms | RSC | API | Loading frames | Reload |",file=f)
+                  print("|---|---:|---:|---:|---:|---:|---|",file=f)
+                  for row in json.loads(report.read_text()):
+                      print(f"| {row['route']} | {row['dwellBeforeBatchMs']} | {row['readyMs']:.0f} | {row['rsc']} | {row['reads']} | {(row['visual'] or {}).get('frames','unknown')} | {row['documentReload']} |",file=f)
+          PY
+      - name: Upload screenshots and review manifests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workspace-visual-review
+          path: |
+            test-results/**/*-viewport.png
+            test-results/**/*-full.png
+            test-results/**/review-manifest.json
+            test-results/**/immediate-navigation.json
+          if-no-files-found: error
+          retention-days: 14
