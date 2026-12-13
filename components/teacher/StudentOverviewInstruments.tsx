@@ -22,7 +22,7 @@ export function StudentStrength({studentId,initial,updatedAt}:{studentId:string;
   }catch{setValue(previous);setError(st("saveProfileError"));}
   finally{lock.current=false;setBusy(false);}
  }
- return <div className="ccp-student-v3-tile ccp-student-strength-tile"><StrengthDial value={value} label={t("strengthShort")} unsetLabel={st("notAssessed")} disabled={busy} onCommit={next=>void save(next)}/>{error&&<p role="alert" className="text-xs text-error">{error}</p>}</div>;
+ return <div className="ccp-student-v3-tile ccp-student-strength-tile"><StrengthDial entry value={value} label={t("strengthShort")} unsetLabel={st("notAssessed")} disabled={busy} onCommit={next=>void save(next)}/>{error&&<p role="alert" className="text-xs text-error">{error}</p>}</div>;
 }
 
 const controls=["rapid","blitz","bullet","classical","daily","puzzle"] as const;

@@ -70,7 +70,7 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
       <svg className="ccp-workplace-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 9 6 6 6-6"/></svg>
     </ArkButton>
     <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog">
-     <div className="ccp-dialog-header"><Dialog.Title>{t("workplaceFilter")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-icon-button" disabled={busy}>{common("close")}</Dialog.CloseTrigger></div>
+     <div className="ccp-dialog-header"><Dialog.Title>{t("workplaceFilter")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-edit-action" data-action="cancel" disabled={busy} aria-label={common("close")} title={common("close")}><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6 6 18"/></svg></Dialog.CloseTrigger></div>
      {items.length>5&&<ArkInput ref={search} type="search" autoComplete="off" aria-label={common("search")} className="ccp-page-search" value={query} onChange={e=>setQuery(e.target.value)}/>}
      <div className="ccp-dialog-links">{matches.map(w=><ArkButton key={w.id} type="button" className="ccp-record-row" data-workplace-option={w.id}
       aria-pressed={w.id===(current??"all")} disabled={busy} onClick={()=>void change(w.id)}><bdi dir="auto">{w.name}</bdi>{w.id===(current??"all")&&<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m5 12 4 4L19 6"/></svg>}</ArkButton>)}

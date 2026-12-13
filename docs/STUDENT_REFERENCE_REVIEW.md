@@ -66,3 +66,12 @@ The owner selected 1–10 for skills as well as overall strength. This supersede
 
 ### Automatic grade precision
 Auto derives the unrounded mean of all current assessed skills, displayed to one locale-aware decimal place (e.g. 6.2). Manual strength and individual skills remain integer 1–10. The ring represents partial segments for fractional Auto values. The previous rounded-integer Auto proposal is superseded.
+
+## Fifth slice — keyboard-first navigation
+The owner made keyboard-first workspace navigation mandatory. See ADR-0041 and the OpenSpec keyboard acceptance gate. Students and shared shell/section components implement the first slice; native AT and every other screen still require acceptance.
+
+### Inline lesson/material inspection
+Lesson, material and assignment reading now expands in context in the synthetic reference instead of opening a modal. A record header remains the focus origin; Enter opens and focuses its named region, Escape closes the innermost editor or record and restores the trigger. Notes are read-first, with an explicit pencil action and local Save/Cancel. The production overview uses shared Ark disclosures; the full production history/collection card redesign remains a separate acceptance task.
+
+### Owner correction: compact editing surfaces
+The preview uses shared checkmark and X actions instead of visible Save/Cancel/Close labels, polished modal header and spacing, focus restoration, reduced-motion support. Lesson/material/assignment readers expand inline, note editing opens in place. Essential labels and validation errors stay readable. Production shared record-dialog close and student profile actions use the same icon contract; legacy editors across other screens still require an audit.

@@ -1,14 +1,14 @@
 "use client";
 import {useRef,useState,useEffect,type PointerEvent,type KeyboardEvent} from "react";
 import "./strength-dial.css";
-type Props={value:number|null;label:string;unsetLabel:string;disabled?:boolean;max?:number;decimals?:number;locale?:string;readOnly?:boolean;allowClear?:boolean;editing?:boolean;onEditingChange?:(active:boolean)=>void;onCommit:(value:number|null)=>void};
+type Props={value:number|null;label:string;unsetLabel:string;disabled?:boolean;max?:number;entry?:boolean;decimals?:number;locale?:string;readOnly?:boolean;allowClear?:boolean;editing?:boolean;onEditingChange?:(active:boolean)=>void;onCommit:(value:number|null)=>void};
 const START=135,SWEEP=270;
 export function gradeColor(value:number,max=10){return value<=0?"#8b8c9e":"hsl("+Math.round(8+(value-1)*132/Math.max(1,max-1))+" 76% 51%)";}
 const point=(angle:number,r:number)=>[60+Math.cos(angle*Math.PI/180)*r,60+Math.sin(angle*Math.PI/180)*r] as const;
 function segment(i:number,max:number){const span=SWEEP/max,a=point(START+i*span+6,46),b=point(START+(i+1)*span-6,46);return "M"+a.join(" ")+" A46 46 0 0 1 "+b.join(" ");}
 function polar(e:PointerEvent<HTMLDivElement>){const r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;return {angle:(Math.atan2(y,x)*180/Math.PI-START+720)%360,radial:Math.hypot(x,y)/Math.min(r.width,r.height)};}
 function step(angle:number,max:number){if(angle>SWEEP)return angle>315?1:max;return Math.max(1,Math.min(max,Math.floor(angle/(SWEEP/max))+1));}
-export function StrengthDial({value,label,unsetLabel,disabled=false,max=10,decimals=0,locale,readOnly=false,allowClear=true,editing,onEditingChange,onCommit}:Props){
+export function StrengthDial({value,label,unsetLabel,disabled=false,max=10,entry=false,decimals=0,locale,readOnly=false,allowClear=true,editing,onEditingChange,onCommit}:Props){
  const [internal,setInternal]=useState(false),[preview,setPreview]=useState<number|undefined>(),[dragging,setDragging]=useState(false);
  const activeEdit=editing??internal,root=useRef<HTMLDivElement>(null);
  const drag=useRef<{id:number;startX:number;startY:number;startValue:number;center:boolean;next:number|null;wasEditing:boolean;moved:boolean}|null>(null);
@@ -49,14 +49,14 @@ export function StrengthDial({value,label,unsetLabel,disabled=false,max=10,decim
  }
  function key(e:KeyboardEvent<HTMLDivElement>){
   if(disabled)return;
-  if(e.key==="Escape"){activate(false);return;}
+  if(e.key==="Escape"){if(activeEdit){e.preventDefault();e.stopPropagation();activate(false);}return;}
   if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!activeEdit)activate(true);else if(preview!==undefined)commit(preview);else activate(false);return;}
   if(readOnly)return;
   let next:number|null;
   switch(e.key){case "ArrowRight":case "ArrowUp":next=Math.min(max,(value??0)+1);break;case "ArrowLeft":case "ArrowDown":next=Math.max(1,(value??2)-1);break;case "Home":next=1;break;case "End":next=max;break;case "Delete":case "Backspace":if(!allowClear)return;next=null;break;default:return;}
   e.preventDefault();commit(next);
  }
- return <div ref={root} className="ccp-direct-dial" role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value??0} aria-valuetext={value===null?unsetLabel:format(value)+" / "+max} aria-disabled={disabled} aria-readonly={readOnly} title={label+" · "+(value===null?unsetLabel:format(value))} data-editing={activeEdit} data-dragging={dragging} style={{"--grade-color":gradeColor(active,max)} as React.CSSProperties}
+ return <div ref={root} className="ccp-direct-dial" data-focus-entry={entry||undefined} role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value??0} aria-valuetext={value===null?unsetLabel:format(value)+" / "+max} aria-disabled={disabled} aria-readonly={readOnly} title={label+" · "+(value===null?unsetLabel:format(value))} data-editing={activeEdit} data-dragging={dragging} style={{"--grade-color":gradeColor(active,max)} as React.CSSProperties}
   onPointerDown={begin} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)} onPointerLeave={()=>{if(!drag.current)setPreview(undefined)}} onKeyDown={key}>
   <svg viewBox="0 0 120 120" aria-hidden="true">
    {Array.from({length:max},(_,i)=><path key={i} className="ccp-dial-segment" style={{stroke:gradeColor(i+1,max)}} data-lit={i+1<=active} d={segment(i,max)} fill="none" strokeWidth="8" strokeLinecap="round"/>)}

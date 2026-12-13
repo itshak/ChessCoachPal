@@ -2365,6 +2365,7 @@
     "components/teacher/StudentInitials.tsx",
     "components/teacher/StudentOverviewInstruments.tsx",
     "components/teacher/StudentRecentCoaching.tsx",
+    "components/teacher/StudentKeyboardScope.tsx",
     "components/teacher/StudentLessonNotes.tsx",
     "components/teacher/StudentNotesEditor.tsx",
     "components/teacher/StudentPortalSharingPanel.tsx",

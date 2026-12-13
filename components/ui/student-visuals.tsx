@@ -1,4 +1,5 @@
 "use client";
+import {ark} from "@ark-ui/react/factory";
 import {useState} from "react";
 import {gradeColor} from "./strength-dial";
 import "./student-visuals.css";
@@ -20,8 +21,8 @@ export function SkillRadar({axes,max=5,label,previousLabel,onSelect}:{axes:Axis[
  const shown=n>8?[String(i+1)]:lines.slice(0,2).map((x,j)=>x.length>16?x.slice(0,15)+"…":j===1&&lines.length>2?x+"…":x);
  return <g key={a.id}>{a.value!==null&&<circle cx={p[0]} cy={p[1]} r="5" fill={gradeColor(a.value,max)}/>}<text x={l[0]} y={l[1]+4} textAnchor={anchor} className="ccp-radar-number"><title>{a.label}</title>{shown.map((part,j)=><tspan key={j} x={l[0]} dy={j?13:0}>{part}</tspan>)}</text></g>})}
  </svg>
- <div className="ccp-radar-legend">{axes.map(a=><button type="button" disabled={!onSelect} key={a.id} onClick={()=>onSelect?.(a.id)} className="ccp-radar-key"><span style={{background:gradeColor(a.value??0,max)}}/><bdi>{n>8?String(axes.indexOf(a)+1)+". ":""}{a.label}</bdi><strong>{a.value??"—"}</strong></button>)}</div>
- {previous&&<label className="ccp-radar-compare"><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/>{previousLabel}</label>}
+ <div className="ccp-radar-legend">{axes.map(a=><ark.button type="button" disabled={!onSelect} key={a.id} onClick={()=>onSelect?.(a.id)} className="ccp-radar-key"><span style={{background:gradeColor(a.value??0,max)}}/><bdi>{n>8?String(axes.indexOf(a)+1)+". ":""}{a.label}</bdi><strong>{a.value??"—"}</strong></ark.button>)}</div>
+ {previous&&<label className="ccp-radar-compare"><ark.input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/>{previousLabel}</label>}
  </div>;
 }
 export type TrendPoint={date:string;value:number};
@@ -41,5 +42,5 @@ export function RatingTrend({points,locale,label,emptyLabel,color="#a99ae8"}:{po
  {clean.length>1&&<path d={path} fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>}
  {clean.map((p,i)=><circle key={i} cx={x(p)} cy={y(p)} r={idx===i?5:2.7} fill={color}/>)}
  <text x="45" y="149" className="ccp-trend-axis">{date(clean[0].date)}</text><text x="320" y="149" textAnchor="end" className="ccp-trend-axis">{date(clean[clean.length-1].date)}</text>
- </svg>{clean.length>1&&<input type="range" min="0" max={clean.length-1} value={idx} aria-label={label} onChange={e=>setSelected(Number(e.target.value))}/>}</div>;
+ </svg>{clean.length>1&&<ark.input type="range" min="0" max={clean.length-1} value={idx} aria-label={label} onChange={e=>setSelected(Number(e.target.value))}/>}</div>;
 }

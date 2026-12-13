@@ -107,7 +107,7 @@ export async function StudentDirectory({
         {showArchived && <ArkInput type="hidden" name="show" value="archived" />}
         <label className="min-w-0 flex-1 text-sm font-medium">
           {t("search")}
-          <ArkInput name="q" type="search" key={query} defaultValue={query} maxLength={80} dir="auto" className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-base" />
+          <ArkInput name="q" type="search" aria-keyshortcuts="Alt+Shift+F" key={query} defaultValue={query} maxLength={80} dir="auto" className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-base" />
         </label>
         <ArkButton type="submit" className="min-h-11 rounded-lg border border-border px-4 font-semibold text-primary">{common("search")}</ArkButton>
         {query && <Link href={clearHref} className="min-h-11 content-center px-3 text-primary">{common("cancel")}</Link>}

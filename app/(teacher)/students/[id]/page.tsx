@@ -1,4 +1,5 @@
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
+import {StudentKeyboardScope} from "@/components/teacher/StudentKeyboardScope";
 import {StudentRecentCoaching} from "@/components/teacher/StudentRecentCoaching";
 import {TrainingHomeworkPanel} from "@/components/teacher/TrainingHomeworkPanel";
 import {StudentInitials} from "@/components/teacher/StudentInitials";
@@ -111,10 +112,10 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const v=await getTranslations("workspaceViews");
   const nav=await getTranslations("nav");
   return (
-    <div className="ccp-student-workspace">
+    <StudentKeyboardScope selectedId={id} backHref={backHref}><div className="ccp-student-workspace">
       <RouteMasterDetail key={id} masterLabel={st("title")} detailLabel={st("profile")} mobileDetail={true} backHref={backHref} showMobileBack={false}
       master={<StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>}
-      detail={<article className="min-w-0 text-base leading-relaxed">
+      detail={<article data-student-detail className="min-w-0 text-base leading-relaxed">
       <Link href={backHref} className="inline-flex min-h-11 items-center gap-2 mb-3 text-muted hover:text-foreground"><span aria-hidden="true" className="inline-block rtl:rotate-180">←</span>{" "}{t("back")}</Link>
       <header className="pb-2 mb-2">
       <div className="ccp-student-hero">
@@ -195,6 +196,6 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
 </>}
 ]}/>      </article>}/>
-    </div>
+    </div></StudentKeyboardScope>
   );
 }

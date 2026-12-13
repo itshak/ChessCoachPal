@@ -1,6 +1,6 @@
 "use client";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
-import {useEffect,useRef,useState,type ReactNode} from "react";
+import {useEffect,useRef,useState,type ReactNode,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Link from "next/link";
 import {usePathname,useSearchParams} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
@@ -10,6 +10,7 @@ import {Portal} from "@ark-ui/react/portal";
 import {useWorkspaceNavigation} from "./use-workspace-navigation";
 import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
 import "./workspace-shell.css";
+import {available,firstAvailable,focusElement,rowTarget,nestedEscape,modalOpen,enterPane} from "./workspace-focus";
 import "./workspace-layout.css";
 
 const brandLabel="ChessCoachPal";
@@ -53,7 +54,25 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
  const [dialog,setDialog]=useState<"search"|"more"|null>(null),[query,setQuery]=useState("");
  const search=useRef<HTMLButtonElement>(null),trigger=useRef<HTMLElement|null>(null),input=useRef<HTMLInputElement>(null);
  function open(kind:"search"|"more",element:HTMLElement|null){trigger.current=element;setQuery("");setDialog(kind);}
- useEffect(()=>{function key(e:KeyboardEvent){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"&&!e.repeat){e.preventDefault();trigger.current=search.current;setQuery("");setDialog("search");}}window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);},[]);
+ useEffect(()=>{function key(e:KeyboardEvent){if(!e.defaultPrevented&&!modalOpen()&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"&&!e.repeat){e.preventDefault();trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:search.current;setQuery("");setDialog("search");}}window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);},[]);
+ function navigationKeys(e:ReactKeyboardEvent<HTMLElement>){
+  if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!(e.target instanceof HTMLElement))return;
+  const target=e.target.closest<HTMLElement>(".ccp-nav-link");
+  if(!target||!e.currentTarget.contains(target))return;
+  const rows=Array.from(e.currentTarget.querySelectorAll<HTMLElement>(".ccp-nav-link")).filter(available);
+  const next=rowTarget(target,rows,e.key);
+  if(next){e.preventDefault();focusElement(next);return;}
+  if((e.key==="Enter"||e.key===" ")&&target.getAttribute("aria-current")==="page"){
+   const main=document.getElementById("workspace-main");
+   const entry=firstAvailable(main,'[data-student-directory-id][aria-current="page"]')??firstAvailable(main,"[data-student-directory-id]")??firstAvailable(main,"[data-focus-entry]");
+   if(focusElement(entry)||enterPane(main)){e.preventDefault();e.stopPropagation();}
+  }
+ }
+ function mainKeys(e:ReactKeyboardEvent<HTMLElement>){
+  if(e.defaultPrevented||e.key!=="Escape"||!(e.target instanceof HTMLElement)||nestedEscape(e.target)||modalOpen())return;
+  const target=firstAvailable(document,'.ccp-nav-link[aria-current="page"]')??firstAvailable(document,'.ccp-nav-link[data-active="true"]');
+  if(focusElement(target)){e.preventDefault();e.stopPropagation();}
+ }
  const isMore=secondary.some(x=>x.key!=="reports"&&active(pathname,x.href))||active(pathname,"/account")||active(pathname,"/help");
  const captureActive=pathname==="/coaching"&&searchParams?.get("capture")==="1";
  const isMobileMore=isMore||active(pathname,"/reports")||(!captureActive&&primary.slice(3).some(x=>active(pathname,x.href)));
@@ -64,11 +83,11 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
  const matches=destinations.filter(x=>t(x.key).toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
  return <LocaleProvider locale={locale}><div className="ccp-shell">
   <a className="ccp-skip" href="#workspace-main">{t("skipToContent")}</a>
-  <div className="ccp-shell-sidebar">{brand}<nav aria-label={t("navigation")}>{primary.map(navLink)}{destinations.filter(x=>x.key==="reports").map(navLink)}{more()}</nav></div>
+  <div className="ccp-shell-sidebar">{brand}<nav aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{destinations.filter(x=>x.key==="reports").map(navLink)}{more()}</nav></div>
   <div className="ccp-shell-topbar"><div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><ArkButton ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} onClick={e=>open("search",e.currentTarget)}><Icon name="search"/><span>{t("searchPages")}</span><kbd>{shortcut}</kbd></ArkButton>{utilities}</div></div>
-  <nav className="ccp-tablet-nav" aria-label={t("navigation")}>{primary.map(navLink)}{more(false,true)}</nav>
-  <main id="workspace-main" className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{children}</main>
-  <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")}>{mobile.map(navLink)}{more(true)}</nav>
+  <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{more(false,true)}</nav>
+  <main id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{children}</main>
+  <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")} onKeyDown={navigationKeys}>{mobile.map(navLink)}{more(true)}</nav>
   <Dialog.Root open={dialog!==null} onOpenChange={e=>{if(!e.open)setDialog(null);}} closeOnEscape initialFocusEl={()=>dialog==="search"?input.current:null} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
    <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog">
     <div className="ccp-dialog-header"><Dialog.Title>{dialog==="search"?t("searchPages"):t("more")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-icon-button" aria-label={t("closeSearch")}><Icon name="close"/></Dialog.CloseTrigger></div>

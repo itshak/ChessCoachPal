@@ -1,8 +1,9 @@
 "use client";
-import {useSyncExternalStore,useRef,type ReactNode} from "react";
+import {useSyncExternalStore,useRef,useLayoutEffect,type ReactNode,type KeyboardEvent} from "react";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {useTranslations} from "next-intl";
 import "./workspace-layout.css";
+import {available,focusElement,rowTarget,firstAvailable,enterPane,nestedEscape,modalOpen} from "./workspace-focus";
 
 type View={id:string;label:string;content:ReactNode;aliases?:string[];href?:string;icon?:string};
 function subscribe(callback:()=>void){
@@ -19,14 +20,47 @@ export function WorkspaceViews({label,views,initialView}:{label:string;views:Vie
  const fragment=useSyncExternalStore(subscribe,hash,serverHash);
  const selected=views.find(v=>v.id===fragment||v.aliases?.includes(fragment))??views.find(v=>v.id===initialView)??views[0];
  const dirty=useRef(false);
+ const root=useRef<HTMLDivElement>(null),navRef=useRef<HTMLElement>(null),panel=useRef<HTMLDivElement>(null);
+ const enterRequest=useRef<string|null>(null),entered=useRef<string|null>(null);
+ const links=()=>Array.from(navRef.current?.querySelectorAll<HTMLAnchorElement>("a[href]")??[]).filter(available);
+ const currentLink=()=>links().find(a=>a.getAttribute("aria-current")==="page");
+ useLayoutEffect(()=>{
+  if(enterRequest.current!==selected?.id)return;
+  enterRequest.current=null;
+  if(selected&&!modalOpen()&&enterPane(panel.current))entered.current=selected.id;
+ },[selected?.id]);
+ async function select(v:View,enter:boolean){
+  if(v.id===selected?.id){if(enter&&enterPane(panel.current))entered.current=v.id;return;}
+  if(v.href&&!v.href.startsWith("#")){window.location.assign(v.href);return;}
+  if(dirty.current&&!await confirm({message:t("leaveDraft")}))return;
+  dirty.current=false;entered.current=null;
+  if(enter)enterRequest.current=v.id;
+  const href=v.href??"#"+v.id;
+  window.history.pushState(null,"",href);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+ }
+ function navKeys(e:KeyboardEvent<HTMLElement>){
+  const target=e.target;
+  if(e.defaultPrevented||!(target instanceof HTMLAnchorElement)||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!navRef.current?.contains(target))return;
+  const all=links();
+  const rtl=getComputedStyle(navRef.current).direction==="rtl";
+  const key=e.key==="ArrowRight"?(rtl?"ArrowUp":"ArrowDown"):e.key==="ArrowLeft"?(rtl?"ArrowDown":"ArrowUp"):e.key;
+  const next=rowTarget(target,all,key);
+  if(next){e.preventDefault();focusElement(next);const v=views[all.indexOf(next)];if(v&&!v.href)void select(v,false);return;}
+  if(e.key==="Enter"||e.key===" "){const v=views[all.indexOf(target)];if(v&&!v.href){e.preventDefault();void select(v,true);}}
+ }
+ function escape(e:KeyboardEvent<HTMLDivElement>){
+  if(e.defaultPrevented||e.key!=="Escape"||!(e.target instanceof HTMLElement)||nestedEscape(e.target)||modalOpen())return;
+  if(entered.current===selected?.id&&panel.current?.contains(e.target)&&focusElement(currentLink())){entered.current=null;e.preventDefault();e.stopPropagation();}
+ }
  const currentPage="page" as const;
  if(!selected)return null;
- return <div className="ccp-workspace-views">
-  <nav aria-label={label} className="ccp-view-nav">
+ return <div ref={root} className="ccp-workspace-views" onKeyDown={escape}>
+  <nav ref={navRef} aria-label={label} className="ccp-view-nav" onKeyDown={navKeys}>
    {views.map(v=><a key={v.id} href={v.href??("#"+v.id)} aria-current={selected.id===v.id?currentPage:undefined}
-     onClick={async e=>{if(v.id===selected.id)return;if(!dirty.current)return;const href=e.currentTarget.href;e.preventDefault();if(!await confirm({message:t("leaveDraft")}))return;dirty.current=false;window.location.assign(href);}}>{v.icon&&iconPaths[v.icon]&&<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[v.icon]}/></svg>}{v.label}</a>)}
+     onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||v.href&&!v.href.startsWith("#"))return;e.preventDefault();void select(v,false);}}>{v.icon&&iconPaths[v.icon]&&<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[v.icon]}/></svg>}{v.label}</a>)}
   </nav>
-  <div key={selected.id} id={selected.id} className="ccp-view-content" onChangeCapture={e=>{if(e.target instanceof HTMLElement&&e.target.closest("form"))dirty.current=true;}}>
+  <div ref={panel} key={selected.id} id={selected.id} tabIndex={-1} className="ccp-view-content" onChangeCapture={e=>{if(e.target instanceof HTMLElement&&e.target.closest("form"))dirty.current=true;}}>
    {selected.content}
   </div>
  </div>;

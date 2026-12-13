@@ -329,7 +329,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
     </li>)}</ul>
    </div>}
    {rows.length===0&&<p className="text-sm text-muted">{t("noEvidence")}</p>}
-   {fixedStudentId&&grouped.length>0&&<div className="ccp-material-filter-row" role="group" aria-label={detail("materialTopics")}><button type="button" aria-pressed={!topic} onClick={()=>setTopic("")}>{library("all")}</button>{grouped.map(([key,group])=><button type="button" key={key} aria-pressed={topic===key} onClick={()=>setTopic(key)}><bdi>{group.name}</bdi></button>)}</div>}
+   {fixedStudentId&&grouped.length>0&&<div className="ccp-material-filter-row" role="group" aria-label={detail("materialTopics")}><ArkButton type="button" aria-pressed={!topic} onClick={()=>setTopic("")}>{library("all")}</ArkButton>{grouped.map(([key,group])=><ArkButton type="button" key={key} aria-pressed={topic===key} onClick={()=>setTopic(key)}><bdi>{group.name}</bdi></ArkButton>)}</div>}
    {grouped.filter(([key])=>!topic||key===topic||!grouped.some(([k])=>k===topic)).map(([key,group])=><div key={key} className="ccp-material-topic-group">
     {fixedStudentId&&<h3><bdi>{group.name}</bdi></h3>}
     <ul className="space-y-2">{group.items.map(row=><li key={row.id} className="ccp-material-evidence-card">

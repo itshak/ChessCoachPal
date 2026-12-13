@@ -4,7 +4,7 @@ import { useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { EditAction } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
 
@@ -54,9 +54,7 @@ export function StudentNotesEditor({
           </p>
         </div>
         {dirty && (
-          <Button size="sm" variant="primary" onClick={handleSave} disabled={saving}>
-            {saving?t("saving"):t("save")}
-          </Button>
+          <EditAction kind="save" type="button" label={saving?t("saving"):t("save")} onClick={handleSave} disabled={saving}/>
         )}
       </div>
       <RichTextEditor

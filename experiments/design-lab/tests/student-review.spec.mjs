@@ -1,0 +1,38 @@
+import {test,expect} from "@playwright/test";
+
+test("Review: keyboard entry, inline lesson/material reading and icon editing",async({page},info)=>{
+ await page.setViewportSize({width:1649,height:900});
+ const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto("/?review=1");
+ const rows=page.locator(".student-list [data-record]");
+ await expect(rows.first()).toBeFocused();
+ await page.keyboard.press("ArrowDown");await expect(rows.nth(1)).toBeFocused();
+ await page.keyboard.press("Enter");await expect(page.locator(".review-strength-tile [role=slider]")).toBeFocused();
+ await page.keyboard.press("Escape");await expect(rows.nth(1)).toBeFocused();
+ await page.keyboard.press("Home");await page.keyboard.press("Enter");
+ const last=page.locator(".review-last-record"),trigger=last.locator(":scope > .review-inline-trigger");
+ await trigger.focus();await page.keyboard.press("Enter");
+ await expect(last.locator(":scope > .review-inline-body")).toBeFocused();
+ await expect(page.getByRole("dialog")).toHaveCount(0);
+ const note=last.locator(":scope > .review-inline-body > .review-inline-note").filter({has:page.getByRole("heading",{name:"Student notes",exact:true})});
+ await note.getByRole("button",{name:"Edit Student notes"}).click();
+ await note.getByRole("textbox").fill("Updated individual note");
+ const save=note.getByRole("button",{name:"Save",exact:true}),cancel=note.getByRole("button",{name:"Cancel",exact:true});
+ await expect(save).toHaveText("");await expect(cancel).toHaveText("");await expect(save.locator("svg")).toHaveCount(1);
+ await save.click();await expect(note.getByText("Updated individual note",{exact:true})).toBeVisible();
+ const material=last.locator('[data-inline-record="material"]').first();
+ await material.locator(".review-inline-trigger").focus();await page.keyboard.press("Enter");
+ await expect(material.locator(".review-inline-body")).toBeFocused();
+ await page.keyboard.press("Escape");await expect(material.locator(".review-inline-trigger")).toBeFocused();
+ await page.keyboard.press("Escape");await expect(trigger).toBeFocused();
+ await trigger.click();await page.screenshot({path:info.outputPath("inline-lesson.png"),fullPage:true});
+ await page.getByRole("button",{name:"Edit profile",exact:true}).click();
+ const dialog=page.getByRole("dialog");
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole("button",{name:"Close",exact:true})).toHaveText("");
+ await expect(dialog.getByRole("button",{name:"Save",exact:true})).toHaveText("");
+ await page.screenshot({path:info.outputPath("compact-profile.png"),fullPage:true});
+ await page.keyboard.press("Escape");await expect(dialog).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"Edit profile",exact:true})).toBeFocused();
+ expect(errors).toEqual([]);
+});

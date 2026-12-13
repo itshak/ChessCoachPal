@@ -4,7 +4,7 @@ import {Field} from "@ark-ui/react/field";
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {useTranslations} from "next-intl";
-import {Button} from "@/components/ui/button";
+import {Button,EditAction} from "@/components/ui/button";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -88,7 +88,7 @@ export function InlineStudentCreate({initialOpen=false,returnHref,heading}:{init
  }
  return <div className="min-w-0">
   <div className="flex min-w-0 items-center justify-between gap-2">{heading}
-  <Button ref={trigger} type="button" variant="ghost" data-testid="add-student-open"
+  <Button ref={trigger} type="button" variant="ghost" data-testid="add-student-open" aria-keyshortcuts="Alt+Shift+N"
    aria-label={t("addButton")} title={t("addButton")} aria-expanded={open}
    className="!p-0 min-h-11 min-w-11 text-primary" disabled={busy} onClick={()=>{if(open){void cancel();}else{setOpen(true);}}}>
    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -102,8 +102,8 @@ export function InlineStudentCreate({initialOpen=false,returnHref,heading}:{init
     {error&&<Field.ErrorText role="alert" className="text-sm text-error">{error}</Field.ErrorText>}
    </Field.Root>
    <div className="flex items-center justify-end gap-1">
-    <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={cancel} disabled={busy}>{common("cancel")}</Button>
-    <Button type="submit" size="sm" className="min-h-11" disabled={busy||!name.trim()}>{busy?t("adding"):t("addButton")}</Button>
+    <EditAction kind="cancel" type="button" label={common("cancel")} onClick={cancel} disabled={busy}/>
+    <EditAction kind="save" type="submit" label={busy?t("adding"):t("addButton")} disabled={busy||!name.trim()}/>
    </div>
   </form>}
  </div>;

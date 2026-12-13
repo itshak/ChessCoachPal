@@ -62,3 +62,9 @@ Keep recovery encryption keys independently recoverable; bucket access alone
 does not establish recoverability. Do not weaken existing cutover gates.
 
 Keep upstream MIT attribution and obey current ChessCoachPal proprietary licensing; see [legal notices](THIRD_PARTY_NOTICES.md).
+
+## Mandatory keyboard-first UI contract
+Every new or modified UI must follow [ADR-0041](docs/adr/0041-keyboard-first-workspace-navigation.md). Keyboard-only and assistive-technology navigation are release requirements; preserve focus origins, test real sequential and arrow navigation, and never equate mouse or screenshot tests with accessibility acceptance.
+
+## Mandatory visual economy
+Use recognizable accessible icons for unambiguous compact actions (checkmark saves, X cancels/closes, pencil edits); do not repeat their labels visibly. Localized accessible names and tooltips, keyboard operation and visible focus are mandatory. Keep essential input labels, meaningful records, errors and risky-action confirmation language. Read-only lesson/material inspection expands inline; editing controls appear only on demand. Apply across every redesigned screen, with no icon-only ambiguity.
