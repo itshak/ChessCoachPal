@@ -27,7 +27,7 @@ test("Review: keyboard entry, inline lesson/material reading and icon editing",a
  await page.keyboard.press("Escape");await expect(trigger).toBeFocused();
  await page.locator(".review-tabs").getByRole("button",{name:"Lessons",exact:true}).click();
  const content=page.locator(".review-tab-content"),lesson=content.locator('[data-inline-record="lesson"]').first();
- await expect(content.locator(':scope > .review-section-body > .review-section-heading')).toHaveCount(1);
+ await expect(content.locator(':scope > .review-section-body > .review-section-heading')).toHaveCount(0);
  await lesson.locator(":scope > .review-inline-trigger").click();
  await expect(lesson.locator('[data-inline-record="material"]')).toHaveCount(2);
  await expect(lesson.locator('[data-inline-record="material"]').first()).toContainText("Lucena position");

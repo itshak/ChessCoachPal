@@ -39,22 +39,23 @@ export function RatingPeriodControl({value,onChange,labels,label}:{value:RatingP
 
 export function RatingTrend({points,locale,label,emptyLabel,color="#a99ae8",domain,fullDate=false}:{points:TrendPoint[];locale:string;label:string;emptyLabel:string;color?:string;domain?:[number,number];fullDate?:boolean}){
  const clean=points.filter(p=>Number.isFinite(p.value)&&Number.isFinite(Date.parse(p.date))).slice().sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
- const [selected,setSelected]=useState<number|null>(null);
- if(!clean.length)return <div className="ccp-trend-empty">{emptyLabel}</div>;
- const low=domain?.[0]??Math.floor((Math.min(...clean.map(p=>p.value))-20)/25)*25,high=domain?.[1]??Math.ceil((Math.max(...clean.map(p=>p.value))+20)/25)*25;
- const ticks=domain?(high===5?[1,2,3,4,5]:[1,2,4,6,8,10]):[low,(low+high)/2,high];
- const first=Date.parse(clean[0].date),last=Date.parse(clean[clean.length-1].date),span=Math.max(1,last-first);
- const x=(p:TrendPoint)=>45+((last===first ? .5 :(Date.parse(p.date)-first)/span)*275),y=(p:TrendPoint)=>22+(high-p.value)/(high-low)*104;
+ const [selected,setSelected]=useState<number|null>(null),[active,setActive]=useState(false);
+ const low=domain?.[0]??(clean.length?Math.floor((Math.min(...clean.map(p=>p.value))-20)/25)*25:0),high=domain?.[1]??(clean.length?Math.ceil((Math.max(...clean.map(p=>p.value))+20)/25)*25:100);
+ const ticks=domain?(high===5?[1,2,3,4,5]:[1,2,4,6,8,10]):clean.length?[low,(low+high)/2,high]:[];
+ const first=clean.length?Date.parse(clean[0].date):0,last=clean.length?Date.parse(clean[clean.length-1].date):0,span=Math.max(1,last-first);
+ const x=(p:TrendPoint)=>54+(last===first?.5:(Date.parse(p.date)-first)/span)*550,y=(p:TrendPoint)=>25+(high-p.value)/Math.max(1,high-low)*156;
  const path=clean.map((p,i)=>(i?"L":"M")+x(p)+" "+y(p)).join(" ");
- const idx=selected===null?clean.length-1:Math.min(selected,clean.length-1),p=clean[idx],delta=clean[clean.length-1].value-clean[0].value;
+ const idx=selected===null?clean.length-1:Math.min(selected,clean.length-1),p=clean[idx],delta=clean.length>1?clean[clean.length-1].value-clean[0].value:0;
  const date=(s:string)=>new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",...(fullDate?{year:"numeric"} as const:{}),timeZone:"UTC"}).format(new Date(s));
- return <div className="ccp-rating-trend"><div className="ccp-trend-head"><strong>{p.value}</strong>{clean.length>1&&<span style={{color:delta>=0?"#66b989":"#e98585"}}>{delta>0?"+":""}{delta}</span>}<small>{date(p.date)}</small></div>
- <svg viewBox="0 0 340 158" role="img" aria-label={label+": "+clean.map(p=>date(p.date)+" "+p.value).join(", ")}>
- {ticks.map(v=><g key={v}><line x1="45" x2="320" y1={22+(high-v)/(high-low)*104} y2={22+(high-v)/(high-low)*104} className="ccp-radar-grid"/><text x="38" y={26+(high-v)/(high-low)*104} textAnchor="end" className="ccp-trend-axis">{Math.round(v)}</text></g>)}
- {clean.length>1&&<path d={path} fill="none" stroke={color} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>}
- {clean.map((p,i)=><circle key={i} cx={x(p)} cy={y(p)} r={idx===i?5:2.7} fill={color}/>)}
- {last===first?<text x="182.5" y="149" textAnchor="middle" className="ccp-trend-axis">{date(p.date)}</text>:<><text x="45" y="149" className="ccp-trend-axis">{date(clean[0].date)}</text><text x="320" y="149" textAnchor="end" className="ccp-trend-axis">{date(clean[clean.length-1].date)}</text></>}
- </svg>{clean.length>1&&<ark.input type="range" min="0" max={clean.length-1} value={idx} aria-label={label} onChange={e=>setSelected(Number(e.target.value))}/>}</div>;
+ return <div className="ccp-rating-trend"><div className="ccp-trend-head"><strong>{p?.value??"—"}</strong>{clean.length>1&&<span style={{color:delta===0?"inherit":delta>0?"#66b989":"#e98585"}}>{delta>0?"+":""}{delta}</span>}<small>{p?date(p.date):""}</small></div>
+ <div className="ccp-trend-plot" role={p?"slider":undefined} tabIndex={p?0:undefined} aria-label={label} aria-valuemin={p?1:undefined} aria-valuemax={p?clean.length:undefined} aria-valuenow={p?idx+1:undefined} aria-valuetext={p?date(p.date)+" · "+p.value:undefined} onFocus={()=>setActive(true)} onBlur={()=>{setActive(false);setSelected(null)}} onKeyDown={e=>{if(!p)return;let next=idx;if(e.key==="ArrowLeft"||e.key==="ArrowDown")next--;else if(e.key==="ArrowRight"||e.key==="ArrowUp")next++;else if(e.key==="Home")next=0;else if(e.key==="End")next=clean.length-1;else if(e.key==="Escape"){setSelected(null);setActive(false);e.stopPropagation();return}else return;e.preventDefault();e.stopPropagation();setActive(true);setSelected(Math.max(0,Math.min(clean.length-1,next)));}}>
+ <svg viewBox="0 0 640 214" role="img" aria-label={label+": "+(p?clean.map(p=>date(p.date)+" "+p.value).join(", "):emptyLabel)} onPointerMove={e=>{if(!clean.length)return;const matrix=e.currentTarget.getScreenCTM();if(!matrix)return;const at=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).x;let nearest=0;for(let i=1;i<clean.length;i++)if(Math.abs(x(clean[i])-at)<Math.abs(x(clean[nearest])-at))nearest=i;setSelected(nearest);setActive(true)}} onPointerLeave={()=>{setSelected(null);setActive(false)}} onPointerDown={()=>setActive(true)}>
+ {(ticks.length?ticks:[low,(low+high)/2,high]).map(v=><g key={v}><line x1="54" x2="604" y1={y({value:v,date:""})} y2={y({value:v,date:""})} className="ccp-radar-grid"/>{ticks.length>0&&<text x="45" y={y({value:v,date:""})+4} textAnchor="end" className="ccp-trend-axis">{Math.round(v)}</text>}</g>)}
+ {clean.length>1&&<path d={path} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>}
+ {clean.map((point,i)=><circle key={i} cx={x(point)} cy={y(point)} r={idx===i?4.5:2.5} fill={color}/>)}
+ {p&&<>{last===first?<text x="329" y="202" textAnchor="middle" className="ccp-trend-axis">{date(p.date)}</text>:<><text x="54" y="202" className="ccp-trend-axis">{date(clean[0].date)}</text><text x="604" y="202" textAnchor="end" className="ccp-trend-axis">{date(clean[clean.length-1].date)}</text></>}
+ {active&&<g className="ccp-trend-crosshair" pointerEvents="none"><line x1={x(p)} x2={x(p)} y1="25" y2="181"/><line x1="54" x2="604" y1={y(p)} y2={y(p)}/><circle cx={x(p)} cy={y(p)} r="6" fill={color} stroke="currentColor" strokeWidth="1.5"/><g transform={"translate("+Math.max(54,Math.min(524,x(p)-40))+" "+Math.max(2,y(p)-33)+")"}><rect width="80" height="26" rx="7"/><text x="40" y="17" textAnchor="middle">{p.value}</text></g></g>}</>}
+ </svg></div></div>;
 }
 
 export function SkillHistory({series,max=5,locale,labels,asOf}:{series:{id:string;label:string;points:TrendPoint[]}[];max?:number;locale:string;labels:{skill:string;history:string;empty:string;period:string;week:string;month:string;year:string;all:string};asOf?:number}){

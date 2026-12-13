@@ -232,7 +232,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
  }
  return <section className="rounded-xl border border-border bg-surface p-4 space-y-4" aria-label={t("aria")}>
   <div>
-   <h2 className="text-lg font-semibold">{t("title")}</h2>
+   {!fixedStudentId&&<h2 className="text-lg font-semibold">{t("title")}</h2>}
    <p className="text-sm text-muted">{t("intro")}</p>
   </div>
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}

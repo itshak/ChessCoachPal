@@ -277,3 +277,5 @@
 }
 
 .ccp-record-dialog{position:relative;padding-block-start:44px}.ccp-dialog-corner-close{position:absolute;inset-block-start:6px;inset-inline-end:6px;z-index:2}.ccp-record-dialog>[data-part=title].sr-only{margin:0;padding:0;border:0}
+
+.ccp-student-workspace .ccp-view-nav .ccp-secondary-views{flex:none;min-width:44px;min-height:44px;justify-content:center;padding:8px;border:0;background:transparent;color:var(--color-muted)}.ccp-student-workspace .ccp-view-nav .ccp-secondary-views:hover{background:var(--color-surface-dim)}

@@ -82,7 +82,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
   setBusy(true);setError("");setRequested({...requested,offset:result.nextOffset});
  }
  return <section aria-label={t("aria")} className="min-w-0 space-y-4" data-workspace-loading={busy||undefined}>
-  <h2 className="text-lg font-semibold">{t("title")}</h2>
+  {!fixedStudentId&&<h2 className="text-lg font-semibold">{t("title")}</h2>}
   <Disclosure className="ccp-disclosure" label={<>{t("dateRange")}</>}>
    <form onSubmit={submit} className="flex flex-wrap gap-3 items-end py-3">
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <ArkInput type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>

@@ -110,3 +110,7 @@ Rename the visible Progress tab to Skills while preserving the old fragment. A s
 New-student creation is the first editable roster row below the stationary search/filter toolbar, with icon-only cancel/commit. The same order applies in production and the synthetic preview.
 
 Lessons lists only sessions at the top level. Inside an expanded lesson (including Last lesson on Overview), retain the material evidence for that exact student and session, including individual notes and links. No separate Materials section after the lesson list. Materials and Journal provide the cross-lesson views. Production training plans are under Skills.
+
+Remove duplicate tab headings; rating provider chooser is an anchored menu with only selected provider visible. FIDE mark sourced from https://www.fide.com/wp-content/uploads/FIDE-Blue-3.png (provider identification, not affiliation). Shared SVG chart now supports direct pointer crosshair/value and keyboard point navigation, with fixed plot geometry even with no observations.
+
+Secondary section navigation: selecting Contacts, Finance or Reports reveals exactly one ordinary active tab immediately before the permanent ellipsis. Selecting a primary tab hides the temporary tab; switching secondary destinations replaces it. Keep the ellipsis itself neutral, always available, and keyboard accessible. No duplicate heading within Reports.

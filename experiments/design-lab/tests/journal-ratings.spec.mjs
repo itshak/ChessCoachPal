@@ -31,9 +31,10 @@ test("Ratings displays one source and one graph with inline account editing",asy
  await page.goto("/?review=1");
  await page.locator(".review-big-metric[aria-label^='Chess.com']").click();
  const group=page.locator(".review-source-selector");
- await expect(group.getByRole("button",{name:"Chess.com",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(group.getByRole("button",{name:"Rating source · Chess.com"})).toBeVisible();
+ await expect(page.getByRole("menuitem",{name:"FIDE"})).toHaveCount(0);
  await expect(page.locator(".review-provider-single")).toHaveCount(1);
- await group.getByRole("button",{name:"FIDE",exact:true}).click();
+ await group.getByRole("button",{name:"Rating source · Chess.com"}).click();await page.getByRole("menuitem",{name:"FIDE",exact:true}).click();
  await expect(page.locator(".ccp-rating-trend svg")).toHaveCount(1);
  await page.getByRole("button",{name:"All time",exact:true}).click();
  const identity=group.locator(".review-account-identity");
@@ -55,7 +56,7 @@ test("Ratings displays one source and one graph with inline account editing",asy
  await identity.getByRole("button",{name:"Save",exact:true}).click();
  await expect(identity).toContainText("#87654321");
  await expect(identity.locator(".review-registered-name")).toHaveCount(0);
- await group.getByRole("button",{name:"Lichess",exact:true}).click();
+ await group.getByRole("button",{name:"Rating source · FIDE"}).click();await page.getByRole("menuitem",{name:"Lichess",exact:true}).click();
  await expect(identity).toContainText("@DemoDaniel");
  await page.getByRole("button",{name:"Edit Lichess",exact:true}).click();
  await expect(page.getByRole("textbox",{name:"Lichess Username"})).toBeFocused();
@@ -68,7 +69,7 @@ test("Ratings displays one source and one graph with inline account editing",asy
  await group.getByRole("button",{name:"Add rating source"}).click();
  await page.getByRole("textbox",{name:"Rating name"}).fill("Club assessment");
  await page.locator(".review-source-form").getByRole("button",{name:"Save",exact:true}).click();
- await expect(group.getByRole("button",{name:"Club assessment"})).toHaveAttribute("aria-pressed","true");
+ await expect(group.getByRole("button",{name:"Rating source · Club assessment"})).toBeVisible();
  await page.getByRole("button",{name:"Record rating"}).click();
  await page.getByRole("spinbutton",{name:"Rating",exact:true}).fill("1234");
  await page.locator(".review-account-edit").getByRole("button",{name:"Save",exact:true}).click();

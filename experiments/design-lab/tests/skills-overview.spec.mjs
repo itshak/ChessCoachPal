@@ -25,7 +25,10 @@ test("Skills has one editable numeric surface per skill and an optional radar co
  await history.getByRole("button",{name:"Week",exact:true}).click();
  await expect(history.locator(".ccp-trend-head strong")).toHaveText("8");
  await history.getByRole("button",{name:"All time",exact:true}).click();
- await expect(history.locator("input[type=range]")).toHaveCount(1);
+ await expect(history.locator("input[type=range]")).toHaveCount(0);
+ const plot=history.getByRole("slider");await plot.focus();await page.keyboard.press("Home");await expect(history.locator(".ccp-trend-crosshair")).toBeVisible();
+ await page.keyboard.press("End");await expect(history.locator(".ccp-trend-head strong")).toHaveText("8");
+ await plot.locator("svg").hover({position:{x:100,y:100}});await expect(history.locator(".ccp-trend-crosshair")).toBeVisible();
  await selector.getByRole("button",{name:"Tactics",exact:true}).focus();await page.keyboard.press("ArrowRight");
  await expect(selector.getByRole("button",{name:"Calculation",exact:true})).toHaveAttribute("aria-pressed","true");
  const tactics=summary.getByRole("slider",{name:"Tactics",exact:true});

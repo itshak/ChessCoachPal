@@ -12,7 +12,7 @@ for(const file of ["ark.jsx","brand.jsx","coach-context.jsx","prototype-data.js"
  await writeFile(join(out,"src",file),content);
 }
 for(const file of ["strength-dial.tsx","strength-dial.css","student-visuals.tsx","student-visuals.css","workspace-focus.ts"])await writeFile(join(out,"src",file),await readFile(join(repo,"components/ui",file)));
-for(const mark of ["lichess.svg","chesscom.svg"])await writeFile(join(out,"src",mark),await readFile(join(repo,"public/provider-marks",mark)));
+for(const mark of ["lichess.svg","chesscom.svg","fide.png"])await writeFile(join(out,"src",mark),await readFile(join(repo,"public/provider-marks",mark)));
 await writeFile(join(out,"src/fixtures.ts"),await readFile(join(repo,"app/design-lab/fixtures.ts")));
 await writeFile(join(out,"index.html"),'<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>ChessCoachPal · Workspace preview</title></head><body><div id="root"></div><script type="module" src="/src/review-prototype.jsx"></script></body></html>');
 await writeFile(join(out,"package.json"),JSON.stringify({name:"chesscoachpal-workspace-preview",private:true,type:"module",scripts:{build:"vite build"},dependencies:{"@ark-ui/react":"5.37.0",react:"19.2.3","react-dom":"19.2.3"},devDependencies:{vite:"7.3.1"}},null,2));
