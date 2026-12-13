@@ -17,3 +17,5 @@ Initials and deterministic icons without schema changes are useful immediate fal
 
 ## Preview acceptance
 Use existing approved design-lab shell, explicit synthetic preview, no backend connection, no production environment variables, no real students, no auth/MCP bypass in the production app. Preview has a separate Vercel project, editable local-only student/trainer/workplace identities, preset and custom raster selection, a name-only create path, responsive inspector and navigation. This is a UX prototype, not production runtime verification. Maintain the original laboratory and existing deployment; publish versioned candidate preview links. For faithful production testing, extract shared UI and inject fixture adapter, or host actual candidate Next app against a disposable DB on aiserver after separate review.
+
+See [WORKSPACE_PREVIEW_DEPLOYMENT.md](WORKSPACE_PREVIEW_DEPLOYMENT.md) for the deployed synthetic review and repeatable export.
