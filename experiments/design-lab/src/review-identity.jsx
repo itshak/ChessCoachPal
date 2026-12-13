@@ -338,3 +338,46 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  </A.Modal>
  </div>
 }
+
+const lessonWords={
+ en:{subject:"Lesson title",objective:"Lesson content",participants:"Students",attendance:"Attendance",present:"Present",absent:"Absent",late:"Late",unmarked:"Unmarked",completed:"Completed",scheduled:"Scheduled",minutes:"min",shared:"Shared note",private:"Private lesson note",nextAction:"Next focus",search:"Search lessons",all:"All",past:"Past",upcoming:"Upcoming",noResults:"No matching lessons",openStudent:"Open student",materials:"Materials",prepare:"Prepare lesson",record:"Record lesson"},
+ ru:{subject:"Название урока",objective:"Содержание урока",participants:"Ученики",attendance:"Посещаемость",present:"Присутствовал",absent:"Отсутствовал",late:"Опоздал",unmarked:"Не отмечено",completed:"Завершён",scheduled:"Запланирован",minutes:"мин",shared:"Общая заметка",private:"Личная заметка урока",nextAction:"Следующая цель",search:"Поиск уроков",all:"Все",past:"Прошедшие",upcoming:"Предстоящие",noResults:"Нет подходящих уроков",openStudent:"Открыть ученика",materials:"Материалы",prepare:"Подготовить урок",record:"Записать урок"},
+ he:{subject:"שם השיעור",objective:"תוכן השיעור",participants:"תלמידים",attendance:"נוכחות",present:"נוכח",absent:"נעדר",late:"איחר",unmarked:"לא סומן",completed:"הושלם",scheduled:"מתוכנן",minutes:"דק׳",shared:"הערה משותפת",private:"הערה פרטית לשיעור",nextAction:"מיקוד להמשך",search:"חיפוש שיעורים",all:"הכל",past:"קודמים",upcoming:"קרובים",noResults:"אין שיעורים תואמים",openStudent:"פתיחת תלמיד",materials:"חומרים",prepare:"הכנת שיעור",record:"תיעוד שיעור"}
+};
+export const lessonWorkspaceWords=locale=>({...appearanceWords(locale),...lessonWords[locale]||lessonWords.en});
+export function ReviewLesson({lesson,students,identities,locale,workplaceName,onUpdate,onStudentUpdate,onOpenStudent,onOpenMaterial,onCapture,completed}){
+ const w=lessonWorkspaceWords(locale),[editing,setEditing]=useState(false),[title,setTitle]=useState(lesson.title),editRef=useRef(null),input=useRef(null);
+ const participants=lesson.participants.map(id=>students.find(s=>s.id===id)).filter(Boolean);
+ const evidence=participants.flatMap(s=>(s.materials??demoMaterials[s.id]??[]).filter(m=>m.lesson===lesson.id).map(m=>({s,m})));
+ const materials=[...new Map(evidence.map(({m})=>[m.materialId,m])).values()];
+ const date=new Date(lesson.date+"T12:00:00Z");
+ const status=completed?w.completed:w.scheduled;
+ useLayoutEffect(()=>{if(editing)input.current?.focus({preventScroll:true})},[editing]);
+ function finish(){setEditing(false);requestAnimationFrame(()=>focusElement(editRef.current))}
+ function save(){const name=title.trim();if(!name)return;onUpdate({title:name});finish()}
+ function mark(s){return lesson.attendance?.[s.id]??"unmarked"}
+ return <div className="review-inspector review-v3 review-lesson-workspace">
+ <div className="review-person review-lesson-identity">
+ <div className="review-lesson-date"><strong>{date.getUTCDate()}</strong><span>{new Intl.DateTimeFormat(locale,{month:"short",timeZone:"UTC"}).format(date)}</span></div>
+ <div className="review-person-text"><form className="review-lesson-name" data-editing={editing} data-note-dirty={editing&&title!==lesson.title} onSubmit={e=>{e.preventDefault();save()}} onKeyDown={e=>{if(editing&&e.key==="Escape"){e.preventDefault();e.stopPropagation();finish()}}}>
+ <h1 data-record-destination tabIndex={-1} aria-hidden={editing||undefined}>{lesson.title}</h1>{editing&&<input ref={input} value={title} aria-label={w.subject} maxLength={120} onChange={e=>setTitle(e.target.value)}/>}
+ <div className="review-lesson-title-actions">{editing?<><A.IconAction kind="cancel" label={w.cancel} type="button" onClick={finish}/><A.IconAction kind="save" label={w.save} type="submit" disabled={!title.trim()}/></>:<button type="button" ref={editRef} data-focus-entry className="review-symbol-button" aria-label={w.edit+" "+w.subject} onClick={()=>{setTitle(lesson.title);setEditing(true)}}><VIcon id="pencil"/></button>}</div></form>
+ <div className="review-workplaces"><span><IdentityMark name={workplaceName(lesson.workplace)} identity={identities[lesson.workplace]} size={26}/>{workplaceName(lesson.workplace)}</span><span className="review-lesson-status" data-completed={completed}><VIcon id={completed?"check":"clock"}/>{status}</span></div></div></div>
+ <div className="review-lesson-metrics"><div className="review-big-metric"><VIcon id="clock"/><span><strong>{lesson.time}</strong></span></div><div className="review-big-metric"><VIcon id="calendar"/><span><strong>{lesson.duration??60}</strong><small>{w.minutes}</small></span></div><div className="review-big-metric"><VIcon id="person"/><strong>{participants.length}</strong></div></div>
+ <InlineNote label={w.objective} value={lesson.objective||""} w={w} onSave={objective=>onUpdate({objective})}/>
+ <div className="review-lesson-section-heading"><h2><VIcon id="person"/>{w.participants}</h2><span>{participants.length}</span></div>
+ <div className="review-lesson-participants">{participants.map(s=><InlineRecord key={s.id} kind="participant" recordId={s.id} label={s.name} summary={<><IdentityMark name={s.name} identity={identities[s.id]} size={48}/><span className="review-material-body"><strong>{s.name}</strong></span><span className="review-attendance-mark" data-status={mark(s)} title={w[mark(s)]} aria-label={w[mark(s)]}><VIcon id={mark(s)==="present"?"check":mark(s)==="late"?"clock":mark(s)==="absent"?"close":"person"}/></span></>}>
+ <div className="review-attendance-controls" role="group" aria-label={w.attendance}>{["unmarked","present","late","absent"].map(v=><button type="button" key={v} aria-pressed={mark(s)===v} onClick={()=>onUpdate({attendance:{...lesson.attendance,[s.id]:v}})}>{w[v]}</button>)}</div>
+ <InlineNote label={w.studentNote} value={s.lessonNotes?.[lesson.id]??demoLessonNotes[s.id]?.[lesson.id]??""} w={w} onSave={text=>onStudentUpdate(s.id,{lessonNotes:{...s.lessonNotes,[lesson.id]:text}})}/>
+ <div className="review-record-links"><button className="review-symbol-button" type="button" aria-label={w.openStudent+" · "+s.name} title={w.openStudent} onClick={()=>onOpenStudent(s.id,lesson.id)}><VIcon id="arrow"/></button></div>
+ </InlineRecord>)}</div>
+ {materials.length>0&&<><div className="review-lesson-section-heading"><h2><VIcon id="book"/>{w.materials}</h2><span>{materials.length}</span></div><div className="review-lesson-participants">{materials.map(m=><InlineRecord key={m.materialId} kind="lesson-material" recordId={m.materialId} label={m.title} summary={<><span className="review-topic-mark" data-topic={m.topic}><VIcon id={m.topic==="endgames"?"rook":"book"}/></span><span className="review-material-body"><strong>{m.title}</strong></span></>}>
+ {evidence.filter(x=>x.m.materialId===m.materialId).map(({s,m:row})=><div key={row.id} className="review-lesson-evidence"><div className="review-journal-origin"><IdentityMark name={s.name} identity={identities[s.id]} size={32}/><strong>{s.name}</strong></div><InlineNote label={w.materialNotes} value={row.note||""} w={w} onSave={note=>onStudentUpdate(s.id,{materials:(s.materials??demoMaterials[s.id]??[]).map(x=>x.id===row.id?{...x,note}:x)})}/></div>)}
+ <div className="review-record-links"><button type="button" className="review-symbol-button" aria-label={w.openMaterial} title={w.openMaterial} onClick={()=>onOpenMaterial(m.materialId,lesson.id)}><VIcon id="arrow"/></button></div>
+ </InlineRecord>)}</div></>}
+ <InlineNote label={w.private} showLabel value={lesson.privateNote||""} w={w} onSave={privateNote=>onUpdate({privateNote})}/>
+ <InlineNote label={w.shared} showLabel value={lesson.sharedNote||""} w={w} onSave={sharedNote=>onUpdate({sharedNote})}/>
+ <InlineNote label={w.nextAction} showLabel value={lesson.nextAction||""} w={w} onSave={nextAction=>onUpdate({nextAction})}/>
+ {!completed&&<button className="primary review-lesson-capture" type="button" onClick={onCapture}><VIcon id="calendar"/>{w.prepare}</button>}
+ </div>
+}

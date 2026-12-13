@@ -96,3 +96,5 @@ before and after, plus task recordings/metrics, EN/RU/HE, desktop and mobile.
 Obtain owner visual approval before propagating the chosen pattern across
 Home, Lessons, Calendar, Materials, Stats and secondary administration.
 No production deployment or schema change in this review.
+
+Owner visual acceptance of Students was recorded on 2026-12-14. Start propagation with Lessons, then Materials; this is not approval of production persistence or the release. Keep Workplaces and Groups in secondary management, accessible via More and the workplace selector, not primary sidebar destinations. Future group enrollment must support drag-and-drop and an equivalent keyboard-accessible assign action. A drop adds the intended membership, never silently removes another.
