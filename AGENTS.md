@@ -74,3 +74,5 @@ Reserve stable scrollbar gutters at the page and independent vertical scroll con
 Compact self-explanatory editors must not render a visible dialog title bar, redundant heading, or header divider. Keep the dialog's localized semantic accessible title visually hidden; use the content's identity or recognizable icon and a corner close action. Preserve essential field labels and meaningful risk/error explanations. Prefer inline editing and anchored menus to modals.
 
 Simple scalar, contact and note changes must edit the original widget in place, with explicit commit and cancel, rather than open a new overlay. Preserve its unit/currency, distinguish unknown from zero, and keep focus on the invoking control after save/cancel. Complex multi-record, risky or externally consequential transitions retain required review.
+
+Read-to-edit transitions must preserve the original content position, typography, line wrapping and surface dimensions when the value is unchanged. Journal notes (including material-specific notes) must use one shared in-place editing treatment, not an inset form or a second copy of the note.

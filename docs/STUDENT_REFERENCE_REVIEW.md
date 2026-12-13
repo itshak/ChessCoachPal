@@ -82,3 +82,6 @@ Owner direction: the header pencil edits name, optional alias, level, workplace 
 Owner correction: compact overlays no longer have a visible title bar or divider; accessible dialog names remain. Header identity editing stays in place, full info remains under More.
 
 Finance hourly rate, contact details, coach notes and goals now edit inline in the synthetic review. Zero and unset are distinct; the demo rate is ILS. Do not map this synthetic rate to an invented production field or bypass canonical finance controls.
+
+### Stable journal editing and rating source switcher
+All synthetic learner, material, coach and goal notes share the same journal surface. Read and edit modes use identical text layout and dimensions; the edit state overlays a transparent textarea on an invisible sizing mirror and swaps only the toolbar icons. Escape cancels, Ctrl/Cmd+Enter saves, and focus returns to the edit trigger. The single-provider rating preview uses a provider switcher, one time-control chart and inline account editing; custom tracks are synthetic and explicitly coach-recorded, not provider ratings.
