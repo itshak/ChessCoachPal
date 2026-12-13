@@ -1,6 +1,6 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
-import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
 import { toLocalDateString } from "@/lib/schedule";
 import {teacherInvoicesList} from "@/lib/server/teacher-billing-read-service";
@@ -31,10 +31,7 @@ export default async function BillingPage({
   const showPaymentCredentials=params.paymentSettings==="1";
   const refundReview=typeof params.reviewReceipt==="string"&&/^[0-9a-f-]{36}$/i.test(params.reviewReceipt)&&typeof params.reviewRefund==="string"&&/^re_[A-Za-z0-9_]{1,237}$/.test(params.reviewRefund)?{paymentId:params.reviewReceipt,refundId:params.reviewRefund}:null;
   const offset=/^\d{1,5}$/.test(params.offset??"")?Number(params.offset):0;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
 
   if (!user) return null;
 

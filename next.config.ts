@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import {NAVIGATION_CACHE_SECONDS} from "./lib/navigation-performance";
 import createNextIntlPlugin from "next-intl/plugin";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -23,6 +24,9 @@ const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : "standalone",
   // Unicode invoice fonts must exist in Vercel functions and standalone images.
   outputFileTracingIncludes: {"/*": ["./assets/fonts/*.ttf"]},
+  // Full prefetch uses the private in-memory Router Cache. Cap snapshots
+  // rather than letting the framework's five-minute default hide MCP edits.
+  experimental: {staleTimes:{dynamic:0,static:NAVIGATION_CACHE_SECONDS}},
   turbopack: {
     root: projectRoot,
   },

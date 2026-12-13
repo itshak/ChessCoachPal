@@ -1,0 +1,78 @@
+"use client";
+import {useCallback,useEffect,useRef,useTransition} from "react";
+import {useRouter} from "next/navigation";
+// Next 16.4 defaults manual prefetch to AUTO; request FULL explicitly.
+import {PrefetchKind} from "next/dist/client/components/router-reducer/router-reducer-types";
+import {createClient} from "@/lib/supabase/client";
+import {useHasLessonDrafts} from "@/components/teacher/LessonDraftProvider";
+import {canWarmWorkspace,CORE_WORKSPACES,NAVIGATION_CACHE_SECONDS,shouldSpeculate} from "@/lib/navigation-performance";
+
+/** Only the authenticated tab's Next.js memory cache; no HTML or personal
+ * records in localStorage, CacheStorage, service workers or server caches. */
+export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:string){
+ const router=useRouter(),hasDrafts=useHasLessonDrafts();
+ const [,startTransition]=useTransition();
+ const warmed=useRef(new Map<string,number>());
+ const epoch=useRef(0);
+ const warm=useCallback((href:string)=>{
+  if(!canWarmWorkspace(href)||document.visibilityState!=="visible")return;
+  if(!shouldSpeculate((navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection))return;
+  const now=Date.now(),prior=warmed.current.get(href);
+  if(prior!==undefined&&now-prior<NAVIGATION_CACHE_SECONDS*1000)return;
+  warmed.current.set(href,now);
+  const current=epoch.current;
+  router.prefetch(href,{kind:PrefetchKind.FULL,onInvalidate:()=>{if(epoch.current===current&&warmed.current.get(href)===now)warmed.current.delete(href);}});
+ },[router]);
+ useEffect(()=>{
+  epoch.current++;
+  warmed.current.clear();
+ },[ownerId,scope]);
+ // Warm likely destinations in small staggered batches AFTER the initial
+ // foreground route is ready. All other workspace links warm on intent.
+ useEffect(()=>{
+  let cancelled=false,timer:ReturnType<typeof setTimeout>|undefined,idle:number|undefined;
+  const queue=CORE_WORKSPACES.filter(href=>href!==pathname);
+  let index=0;
+  const next=()=>{
+   if(cancelled||index>=queue.length)return;
+   warm(queue[index++]);timer=setTimeout(next,1200);
+  };
+  const ready=()=>{
+   if(cancelled)return;
+   if(document.querySelector("#workspace-main [data-workspace-loading]:not([hidden])")){
+    timer=setTimeout(ready,300);return;
+   }
+   if("requestIdleCallback" in window)idle=window.requestIdleCallback(next,{timeout:1500});
+   else timer=setTimeout(next,300);
+  };
+  timer=setTimeout(ready,700);
+  return ()=>{cancelled=true;if(timer!==undefined)clearTimeout(timer);if(idle!==undefined)window.cancelIdleCallback(idle);};
+ },[pathname,scope,warm]);
+ // Returning from another tab (including an MCP/chat session) must not keep
+ // an old prefetched snapshot alive. Do not disturb active lesson drafts.
+ useEffect(()=>{
+  let awayAt:number|null=null;
+  const leave=()=>{awayAt??=Date.now();};
+  const back=()=>{
+   if(document.visibilityState!=="visible"||awayAt===null)return;
+   const elapsed=Date.now()-awayAt;awayAt=null;
+   if(elapsed<3000||hasDrafts())return;
+   epoch.current++;warmed.current.clear();
+   startTransition(()=>router.refresh());
+  };
+  const visibility=()=>document.visibilityState==="hidden"?leave():back();
+  window.addEventListener("blur",leave);window.addEventListener("focus",back);
+  document.addEventListener("visibilitychange",visibility);
+  return()=>{window.removeEventListener("blur",leave);window.removeEventListener("focus",back);document.removeEventListener("visibilitychange",visibility);};
+ },[router,hasDrafts,startTransition]);
+ // A new identity must never reuse the previous identity's client route cache.
+ useEffect(()=>{
+  const {data:{subscription}}=createClient().auth.onAuthStateChange((event,session)=>{
+   if(event==="SIGNED_OUT"||(session?.user.id&&session.user.id!==ownerId)){
+    window.location.replace("/login");
+   }
+  });
+  return()=>subscription.unsubscribe();
+ },[ownerId]);
+ return warm;
+}

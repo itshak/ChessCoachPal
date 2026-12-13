@@ -1,6 +1,6 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
-import { createClient } from "@/lib/supabase/server";
 import { NewEventForm } from "@/components/teacher/events/NewEventForm";
 
 export async function generateMetadata(){const t=await getTranslations("newEventPage");return {title:t("title")};}
@@ -23,10 +23,7 @@ export default async function NewEventPage({
 }) {
   const t=await getTranslations("newEventPage");
   const params = await searchParams;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
   const [{data:students},{data:workplaces}] = await Promise.all([

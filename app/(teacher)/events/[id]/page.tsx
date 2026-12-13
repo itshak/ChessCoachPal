@@ -1,7 +1,7 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {getTranslations} from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { EventDetailClient } from "@/components/teacher/events/EventDetailClient";
 import {getPolicy} from "@/lib/server/scheduling";
 import {teacherEventDetail,TeacherEventError} from "@/lib/server/teacher-events-service";
@@ -17,10 +17,7 @@ export default async function EventDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
   const t=await getTranslations("eventPage");
 

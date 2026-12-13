@@ -1112,7 +1112,7 @@ const catalogue = [
   },
   {
     name:"ccp_teacher_context_get",
-    description:"Read trusted local date, timezone, workplaces and preferredLocale (en/he/ru). Answer in the explicit user message language, else preferredLocale. Preserve student names and chess notation.",
+    description:"Read the current trusted server local date, timezone, workplaces and preferredLocale (en/he/ru). This read is live, independent of short-lived browser navigation snapshots. Answer in the explicit user message language, else preferredLocale. Preserve student names and chess notation.",
     schema:z.object({}).strict(),scope:"coach:read",readOnly:true,
   },
   {

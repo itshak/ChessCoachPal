@@ -177,3 +177,20 @@
 /* Nested discard/approval dialogs sit above the record editor. */
 .ccp-confirm-positioner{z-index:111;}
 .ccp-dialog-backdrop:has(+ .ccp-confirm-positioner){z-index:110;}
+
+/* Cold route shell: heading and record region stay anchored, even if data
+   cannot safely be prefetched. No animated full-page replacement. */
+.ccp-loading-shell{min-block-size:min(65dvh,680px);}
+.ccp-loading-grid{display:grid;gap:24px;min-width:0;}
+.ccp-loading-primary,.ccp-loading-inspector{min-width:0;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-surface);padding:16px;}
+.ccp-loading-row{display:flex;flex-direction:column;justify-content:center;gap:8px;min-height:64px;border-bottom:1px solid var(--color-border-subtle);}
+.ccp-loading-row:last-child{border-bottom:0;}
+.ccp-loading-row span,.ccp-loading-inspector span,.ccp-loading-toolbar{display:block;background:var(--color-skeleton);border-radius:6px;height:12px;width:55%;max-width:100%;}
+.ccp-loading-row span+span{width:32%;height:10px;}
+.ccp-loading-inspector span{margin-bottom:18px;width:85%;}
+.ccp-loading-inspector span+span{width:65%;}
+.ccp-loading-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));min-height:340px;margin-top:20px;}
+.ccp-loading-calendar div{border:1px solid var(--color-border-subtle);border-inline-end:0;}
+.ccp-loading-calendar div:last-child{border-inline-end:1px solid var(--color-border-subtle);}
+@media(min-width:800px){.ccp-loading-grid[data-layout=master]{grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);}}
+@media(max-width:799px){.ccp-loading-inspector{display:none;}.ccp-loading-calendar{grid-template-columns:repeat(7,minmax(0,1fr));min-height:240px;}}

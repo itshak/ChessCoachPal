@@ -1,3 +1,5 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
+import {contactsWorkspaceInitial} from "@/lib/server/workspace-initial-data";
 import {getTranslations} from "next-intl/server";
 import {ContactsManager} from "@/components/teacher/ContactsManager";
 
@@ -6,12 +8,14 @@ export async function generateMetadata(){
   return {title:t("title")};
 }
 export default async function ContactsPage(){
-  const t=await getTranslations("contacts");
+  const [t,{db,user}]=await Promise.all([getTranslations("contacts"),teacherRenderAuth()]);
+  if(!user)return null;
+  const initial=await contactsWorkspaceInitial(db,user.id).catch(()=>null);
   return <div className="max-w-6xl">
     <header className="mb-6">
       <h1 className="text-2xl font-bold">{t("title")}</h1>
       <p className="mt-1 text-sm text-muted">{t("intro")}</p>
     </header>
-    <ContactsManager/>
+    <ContactsManager initial={initial}/>
   </div>;
 }

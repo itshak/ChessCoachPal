@@ -1,7 +1,6 @@
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {getTranslations} from "next-intl/server";
 import {redirect} from "next/navigation";
-import {createClient} from "@/lib/supabase/server";
-import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import { CoachingReportPanel } from "@/components/teacher/CoachingReportPanel";
 
 export async function generateMetadata(){
@@ -10,10 +9,9 @@ export async function generateMetadata(){
 }
 
 export default async function ReportsPage() {
-  const db=await createClient();
-  const {data:{user}}=await db.auth.getUser();
+  const {db,user}=await teacherRenderAuth();
   if(!user)redirect("/login");
-  const [t,context]=await Promise.all([getTranslations("reports"),teacherWorkplaceContextGet(db,user.id)]);
+  const [t,context]=await Promise.all([getTranslations("reports"),teacherRenderWorkplaceContext()]);
   return <div className="max-w-6xl space-y-6">
     <header>
       <h1 className="text-2xl font-bold">{t("pageTitle")}</h1>

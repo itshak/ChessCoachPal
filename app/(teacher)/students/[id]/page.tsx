@@ -1,9 +1,9 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import type { Metadata } from "next";
 import {getTranslations} from "next-intl/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import {LearnerReportPreviewPanel} from "@/components/teacher/LearnerReportPreviewPanel";
 import {LearnerEvidencePanel} from "@/components/teacher/LearnerEvidencePanel";
 import {learnerEvidenceSchema,teacherLearnerEvidence} from "@/lib/server/learner-evidence";
@@ -39,8 +39,7 @@ import {NextStudentLesson} from "./NextStudentLesson";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const t=await getTranslations("studentDetail");
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return { title: t("student") };
   const { data } = await supabase.from("students").select("name").eq("id", id).eq("teacher_id", user.id).maybeSingle();
   return { title: data?.name ?? t("student") };
@@ -49,8 +48,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function StudentDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{show?:string;q?:string}> }) {
   const { id } = await params;
   const t=await getTranslations("studentDetail");
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
   const [

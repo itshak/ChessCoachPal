@@ -7,6 +7,7 @@ import {CONTACT_QUERY_MAX_LENGTH,filterContactsByDisplayName,normalizedDisplayNa
 import {Card} from "@/components/ui/card";
 import {Button} from "@/components/ui/button";
 import {RecordDialog} from "@/components/ui/record-dialog";
+import {isFreshHydration} from "@/lib/navigation-performance";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 
 type Contact={
@@ -51,7 +52,8 @@ async function jsonResponse<T>(response:Response):Promise<T>{
   return data as T;
 }
 
-export function ContactsManager(){
+type InitialContacts={contacts:Contact[];payers:Payer[];students:Student[];loadedAt:number};
+export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
   const t=useTranslations("contacts"),common=useTranslations("common"),views=useTranslations("workspaceViews");
   const confirm=useConfirm();
   const previousContact=useRef<string|null>(null),previousPayer=useRef<string|null>(null);
@@ -59,7 +61,7 @@ export function ContactsManager(){
   const contactEditTrigger=useRef<HTMLButtonElement>(null),payerEditTrigger=useRef<HTMLButtonElement>(null);
   const [contactEditing,setContactEditing]=useState(false),[payerEditing,setPayerEditing]=useState(false);
   const payerSelection=useRef(0);
-  const [contacts,setContacts]=useState<Contact[]>([]);
+  const [contacts,setContacts]=useState<Contact[]>(()=>initial?.contacts??[]);
   const [contactQuery,setContactQuery]=useState("");
   const visibleContacts=useMemo(()=>filterContactsByDisplayName(contacts,contactQuery),[contacts,contactQuery]);
   const duplicateNames=useMemo(()=>{
@@ -71,9 +73,9 @@ export function ContactsManager(){
     return groups;
   },[contacts]);
   const contactSelection=useRef(0);
-  const [payers,setPayers]=useState<Payer[]>([]);
-  const [students,setStudents]=useState<Student[]>([]);
-  const [loading,setLoading]=useState(true);
+  const [payers,setPayers]=useState<Payer[]>(()=>initial?.payers??[]);
+  const [students,setStudents]=useState<Student[]>(()=>initial?.students??[]);
+  const [loading,setLoading]=useState(!initial);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -91,29 +93,38 @@ export function ContactsManager(){
   const [payer,setPayer]=useState<PayerDetail|null>(null);
   const [payerForm,setPayerForm]=useState<PayerForm>(emptyPayer);
 
+  const reloadSequence=useRef(0);
   const reload=useCallback(async()=>{
+    const sequence=++reloadSequence.current;
     try{
-      const [contactRows,payerRows]=await Promise.all([
-        fetch("/api/contacts",{cache:"no-store"}).then(jsonResponse<Contact[]>),
-        fetch("/api/billing-accounts",{cache:"no-store"}).then(jsonResponse<Payer[]>),
-      ]);
+      const loadRoster=async()=>{
       const learnerRows:Student[]=[];
       for(let offset=0;offset<=20000;offset+=500){
-        const result=await fetch("/api/students?limit=500&offset="+offset,
-          {cache:"no-store"}).then(jsonResponse<{students:Student[];nextOffset:number|null}>);
+        const result=await fetch("/api/students?limit=500&offset="+offset,{cache:"no-store"}).then(jsonResponse<{students:Student[];nextOffset:number|null}>);
         learnerRows.push(...result.students.map(s=>({id:s.id,name:s.name})));
-        if(result.nextOffset===null)break;
-        if(offset>=20000)throw new Error("ROSTER_TOO_LARGE");
+        if(result.nextOffset===null)return learnerRows;
       }
+      throw new Error("ROSTER_TOO_LARGE");
+      };
+      const [contactRows,payerRows,learnerRows]=await Promise.all([
+        fetch("/api/contacts",{cache:"no-store"}).then(jsonResponse<Contact[]>),
+        fetch("/api/billing-accounts",{cache:"no-store"}).then(jsonResponse<Payer[]>),loadRoster(),
+      ]);
+      if(sequence!==reloadSequence.current)return;
       setContacts(contactRows);setPayers(payerRows);setStudents(learnerRows);
       setError("");
     }catch{
-      setError(t("loadError"));
+      if(sequence===reloadSequence.current)setError(t("loadError"));
     }finally{
-      setLoading(false);
+      if(sequence===reloadSequence.current)setLoading(false);
     }
   },[t]);
-  useEffect(()=>{void reload();},[reload]);
+  const firstHydration=useRef(true);
+  useEffect(()=>{
+    const first=firstHydration.current;firstHydration.current=false;
+    if(!(first&&isFreshHydration(initial?.loadedAt)))void reload();
+    return()=>{reloadSequence.current++;};
+  },[reload,initial]);
 
   function resetMessages(){setError("");setNotice("");}
   const contactBaseline:ContactForm=editingContact==="new"?emptyContact:contact?{
