@@ -14,6 +14,21 @@ test("Finance uses local editing, preserves zero and cancels without mutation",a
  await expect(trigger).toContainText("0.00");
  await trigger.click();await input.fill("");await tile.getByRole("button",{name:"Save",exact:true}).click();
  await expect(trigger).toHaveText("—");
+ const credit=page.locator(".review-inline-credit"),creditEdit=credit.getByRole("button",{name:"Edit Credit",exact:true});
+ for(const [card,name] of [[tile,"Edit Hourly rate"],[credit,"Edit Credit"]]){
+  const pencil=card.getByRole("button",{name,exact:true}),bounds=await card.boundingBox(),button=await pencil.boundingBox();
+  expect(button.x+button.width).toBeGreaterThan(bounds.x+bounds.width-22);
+  expect(button.y-bounds.y).toBeLessThan(22);
+  await pencil.click();await expect(card.getByRole("spinbutton")).toBeFocused();
+  const editing=await card.boundingBox();
+  for(const key of ["x","y","width","height"])expect(Math.abs(bounds[key]-editing[key])).toBeLessThan(1);
+  await page.keyboard.press("Escape");await expect(pencil).toBeFocused();
+ }
+ await creditEdit.click();await credit.getByRole("spinbutton").fill("125.50");await credit.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(credit.locator(".review-rate-trigger")).toContainText("125.50");await expect(creditEdit).toBeFocused();
+ await creditEdit.click();await credit.getByRole("spinbutton").fill("99");await page.keyboard.press("Escape");await expect(credit.locator(".review-rate-trigger")).toContainText("125.50");
+ await creditEdit.click();await credit.getByRole("spinbutton").fill("0");await credit.getByRole("button",{name:"Save",exact:true}).click();await expect(credit.locator(".review-rate-trigger")).toContainText("0.00");
+ await creditEdit.click();await credit.getByRole("spinbutton").fill("");await credit.getByRole("button",{name:"Save",exact:true}).click();await expect(credit.locator(".review-rate-trigger")).toHaveText("—");
  await page.locator(".review-tabs").getByRole("button",{name:"Contacts",exact:true}).click();
  await page.locator(".review-inline-contact button").click();await expect(page.getByRole("dialog")).toHaveCount(0);
  await page.locator(".review-inline-contact input[name=contact]").fill("Demo parent");

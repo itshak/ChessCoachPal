@@ -15,7 +15,7 @@ import {MaterialLibraryNavigation,MaterialLibraryPlacements} from "@/components/
 import {libraryCall,materialFilters,type LibraryView,type Page,type LibraryMaterialSummary} from "@/lib/material-library-client";
 
 type MaterialKind="game"|"puzzle"|"drill"|"study_chapter"|"external_link";
-type Material={
+export type Material={
   id:string;kind:MaterialKind;title:string;description:string;source_url:string|null;revision:number;archived_at:string|null;
   chess_games:{pgn:string;white_player:string;black_player:string;result:string}|null;
   chess_puzzles:{fen:string;solution:string|null;themes:string[]}|null;
@@ -37,7 +37,7 @@ function StoredPosition({fen,label}:{fen:string;label:string}){
  </div>;
 }
 export type MaterialCatalogInitial={materials:Material[];total:number;nextOffset:number|null;loadedAt:number};
-export function LearningMaterialsCatalog({initial=null}:{initial?:MaterialCatalogInitial|null}){
+export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linkedUnavailable=false}:{initial?:MaterialCatalogInitial|null;linkedMaterial?:Material|null;linkedUnavailable?:boolean}){
   const t=useTranslations("materialCatalog"),nav=useTranslations("nav"),common=useTranslations("common");
   const toUserError=useLocalizedApiError(),confirm=useConfirm(),views=useTranslations("workspaceViews");
   const editorOrigin=useRef<HTMLElement|null>(null);
@@ -47,18 +47,19 @@ export function LearningMaterialsCatalog({initial=null}:{initial?:MaterialCatalo
     study_chapter:t("kindChapter"),external_link:t("kindExternal")
   };
   const [items,setItems]=useState<Material[]>(()=>initial?.materials??[]);
+  const [linkedDetail,setLinkedDetail]=useState(linkedMaterial);
   const [libraryView,setLibraryView]=useState<LibraryView>({view:"all"}),[libraryRefresh,setLibraryRefresh]=useState(0);
   const [cursor,setCursor]=useState<string|null>(null),[nextCursor,setNextCursor]=useState<string|null>(null);
   const [scopedDetail,setScopedDetail]=useState<Material|null>(null),[detailLoading,setDetailLoading]=useState(false);
   const scoped=libraryView.view!=="all"||libraryView.archive==="archived";
-  const detailSequence=useRef(0),selectedRef=useRef<string|null>(null);
+  const detailSequence=useRef(0),selectedRef=useRef<string|null>(linkedMaterial?.id??null);
   const libraryLabels=useTranslations("materialLibrary");
-  const [selectedId,setSelectedId]=useState<string|null>(null);
-  const [formOpen,setFormOpen]=useState(false),[detailOpen,setDetailOpen]=useState(true),[mobileDetail,setMobileDetail]=useState(false);
+  const [selectedId,setSelectedId]=useState<string|null>(linkedMaterial?.id??null);
+  const [formOpen,setFormOpen]=useState(false),[detailOpen,setDetailOpen]=useState(true),[mobileDetail,setMobileDetail]=useState(Boolean(linkedMaterial));
   const [loading,setLoading]=useState(!initial),[listUnavailable,setListUnavailable]=useState(false);
   const initialRevalidation=useRef(Boolean(initial));
   const listRequest=useRef(0),origin=useRef<HTMLElement|null>(null);
-  const selected=!loading&&!listUnavailable?(scoped?(scopedDetail?.id===selectedId?scopedDetail:null):items.find(item=>item.id===selectedId)??null):null;
+  const selected=!loading&&!listUnavailable?(scoped?(scopedDetail?.id===selectedId?scopedDetail:null):items.find(item=>item.id===selectedId)??(linkedDetail?.id===selectedId?linkedDetail:null)):null;
   const [editing,setEditing]=useState<{id:string;revision:number}|null>(null);
   const [relationSource,setRelationSource]=useState<Material|null>(null);
   const [targetMaterialId,setTargetMaterialId]=useState("");
@@ -125,8 +126,19 @@ export function LearningMaterialsCatalog({initial=null}:{initial?:MaterialCatalo
     if(!response.ok){if(sequence===listRequest.current){setLoading(false);setListUnavailable(true);}throw new Error(t("loadFailed"));}
     const data=await response.json() as {materials:Material[];total:number;nextOffset:number|null};
     if(sequence!==listRequest.current)return;
-    setItems(data.materials);setTotal(data.total);setNextOffset(data.nextOffset);setLoading(false);
-  },[filter,search,showArchived,offset,t,scoped,libraryView,cursor,libraryRefresh]);
+    setItems(data.materials);setTotal(data.total);setNextOffset(data.nextOffset);
+    if(linkedMaterial&&selectedRef.current===linkedMaterial.id){
+     const inPage=data.materials.find(m=>m.id===linkedMaterial.id);
+     if(inPage)setLinkedDetail(inPage);
+     else{
+      const res=await fetch("/api/training/materials?id="+encodeURIComponent(linkedMaterial.id),{cache:"no-store"});
+      if(sequence!==listRequest.current)return;
+      setLinkedDetail(res.ok?await res.json():null);
+      if(!res.ok)setError(t("loadError"));
+     }
+    }
+    setLoading(false);
+  },[filter,search,showArchived,offset,t,scoped,libraryView,cursor,libraryRefresh,linkedMaterial]);
   const firstHydration=useRef(true);
   useEffect(()=>{let active=true;
     if(firstHydration.current){
@@ -409,6 +421,7 @@ export function LearningMaterialsCatalog({initial=null}:{initial?:MaterialCatalo
     {!relationSource&&!archivePreview&&!selected&&(detailLoading?<p role="status" className="text-muted">{common("loading")}</p>:<p className="text-muted">{t("selectMaterial")}</p>)}
   </div>;
   const hasDetail=Boolean(relationSource||archivePreview||selected||detailLoading||(selectedId&&loading));
+  const displayedItems=linkedDetail&&selectedId===linkedDetail.id&&!scoped&&!items.some(item=>item.id===linkedDetail.id)?[linkedDetail,...items]:items;
   const master=<><div className="space-y-3 ccp-library-catalog-list">
     <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2>{!emptyCreate&&<Button type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>}</div>
       <div className="flex gap-2 flex-wrap">
@@ -424,11 +437,12 @@ export function LearningMaterialsCatalog({initial=null}:{initial?:MaterialCatalo
     {loading&&<p role="status">{common("loading")}</p>}
     {!loading&&listUnavailable&&<p role="alert">{t("loadError")}</p>}
     {emptyCreate?<Button variant="secondary" type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>:!loading&&!listUnavailable&&!items.length&&<p>{common("noResults")}</p>}
-    {!loading&&!listUnavailable&&items.map(material=><div key={material.id} data-material-id={material.id} className="min-w-0"><RecordRow title={<bdi dir="auto">{material.title}</bdi>} description={labels[material.kind]} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
+    {!loading&&!listUnavailable&&displayedItems.map(material=><div key={material.id} data-material-id={material.id} className="min-w-0"><RecordRow title={<bdi dir="auto">{material.title}</bdi>} description={labels[material.kind]} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
     {scoped&&!listUnavailable&&!loading&&(cursor||nextCursor)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!cursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(null);}}>{libraryLabels("firstPage")}</ArkButton><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!nextCursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(nextCursor);}}>{common("next")}</ArkButton></nav>}
     {!scoped&&!listUnavailable&&!loading&&(offset>0||nextOffset!==null)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" disabled={reviewOpen||offset===0} onClick={()=>{setSelectedId(null);setOffset(Math.max(0,offset-100));}} className="ccp-quiet-action disabled:opacity-50">{common("previous")}</ArkButton><ArkButton type="button" disabled={reviewOpen||nextOffset===null||nextOffset>100000} onClick={()=>{if(nextOffset!==null){setSelectedId(null);setOffset(nextOffset);}}} className="ccp-quiet-action disabled:opacity-50">{common("next")}</ArkButton></nav>}
   </div><MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/></>;
   return <section className="space-y-4 ccp-material-workspace" aria-label={t("aria")} data-workspace-loading={loading||undefined}>
+    {linkedUnavailable&&<p role="status" className="text-sm text-muted">{t("loadFailed")}</p>}
     {error&&!formOpen&&<p role="alert" className="text-sm text-error">{error}</p>}
     {status&&<p role="status" className="text-sm text-success">{status}</p>}
     {editor}

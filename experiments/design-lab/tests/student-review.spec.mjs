@@ -27,7 +27,7 @@ test("Review: keyboard entry, inline lesson/material reading and icon editing",a
  await page.keyboard.press("Escape");await expect(trigger).toBeFocused();
  await trigger.click();await page.screenshot({path:info.outputPath("inline-lesson.png"),fullPage:true});
  await page.getByRole("button",{name:"Edit profile",exact:true}).click();
- const inline=page.locator(".review-profile-inline"),dialog=page.getByRole("dialog");
+ const inline=page.locator(".review-header-identity"),dialog=page.getByRole("dialog");
  await expect(dialog).toHaveCount(0);
  await expect(inline.locator('input[name="name"]')).toBeFocused();
  await expect(inline.locator('input[type="date"]')).toHaveCount(0);
@@ -36,8 +36,10 @@ test("Review: keyboard entry, inline lesson/material reading and icon editing",a
  await expect(page.getByRole("button",{name:"Edit profile",exact:true})).toBeFocused();
  await page.getByRole("button",{name:"Edit profile",exact:true}).click();
  await inline.locator('input[name="alias"]').fill("דניאל");
+ await inline.getByRole("button",{name:"Edit Workplaces / Groups"}).click();
  await inline.locator('input[name="level"]').fill("Intermediate");
  await inline.getByRole("button",{name:"Junior group",exact:true}).click();
+ await inline.getByRole("button",{name:"Close",exact:true}).click();
  await expect(inline.getByRole("button",{name:"Save",exact:true})).toHaveText("");
  await page.screenshot({path:info.outputPath("inline-profile.png"),fullPage:true});
  await inline.getByRole("button",{name:"Save",exact:true}).click();

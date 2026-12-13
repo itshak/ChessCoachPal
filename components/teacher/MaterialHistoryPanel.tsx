@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {libraryCall,type Page,type LibraryCollection} from "@/lib/material-library-client";
 import {useConfirm,usePrompt} from "@/components/ui/confirm-dialog";
 import {Disclosure} from "@/components/ui/disclosure";
@@ -337,7 +338,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
       <strong><bdi dir="auto">{row.learning_materials?.title||t("unknownMaterial")}</bdi></strong>
       <div className="text-xs text-muted">{stageLabel(row.stage)} · {row.occurred_on}</div>
       {row.note&&<p className="whitespace-pre-wrap mt-2 break-words" dir="auto">{row.note}</p>}
-      {row.learning_materials?.source_url&&<a className="text-primary underline" target="_blank" rel="noopener noreferrer" href={row.learning_materials.source_url}>{t("sourceLink")}</a>}
+      <Link className="text-primary inline-flex min-h-11 items-center me-3" href={"/learning?material="+row.material_id+"#material-library"}>{detail("openMaterial")} ›</Link>{row.session_id&&<Link className="text-primary inline-flex min-h-11 items-center me-3" href={"/coaching/lessons/"+row.session_id}>{detail("openLesson")} ›</Link>}{row.learning_materials?.source_url&&<a className="text-primary underline" target="_blank" rel="noopener noreferrer" href={row.learning_materials.source_url}>{t("sourceLink")}</a>}
      </div>
      <ArkButton type="button" className="text-sm text-primary disabled:opacity-50 shrink-0" disabled={busy} onClick={()=>void retract(row)}>{t("correct")}</ArkButton>
     </li>)}</ul>

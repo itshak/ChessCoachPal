@@ -96,6 +96,9 @@ test("PARITY:PARITY-material-links shares the typed catalog and revision guarded
  await catalog.getByRole("button",{name:/Test study/}).filter({hasText:material.data.material.title}).click();
  await expect(catalog.getByRole("heading",{name:material.data.material.title,exact:true})).toBeVisible();
  await expect(catalog.getByRole("link",{name:"Open original source"})).toHaveAttribute("href","https://lichess.org/study/AbCd1234");
+ await page.goto("/learning?material="+materialId+"#material-library");
+ await expect(catalog.locator(".ccp-inspector").getByRole("heading",{name:material.data.material.title,exact:true})).toBeVisible();
+ await expect(catalog.getByRole("link",{name:"Open original source"})).toHaveAttribute("href","https://lichess.org/study/AbCd1234");
  await page.setViewportSize({width:390,height:844});
  await expect(catalog.locator(".ccp-inspector")).toBeVisible();
  await expect(catalog.locator(".ccp-master")).toBeHidden();

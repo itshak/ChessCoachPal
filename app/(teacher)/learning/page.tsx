@@ -1,5 +1,6 @@
-import {teacherMaterialCatalogList} from "@/lib/server/learning-materials";
-import type {MaterialCatalogInitial} from "@/components/teacher/LearningMaterialsCatalog";
+import {teacherMaterialCatalogGet,teacherMaterialCatalogList} from "@/lib/server/learning-materials";
+import {z} from "zod";
+import type {MaterialCatalogInitial,Material} from "@/components/teacher/LearningMaterialsCatalog";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import Link from "next/link";
@@ -22,13 +23,13 @@ export async function generateMetadata(){
   return {title:t("learning")};
 }
 
-type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[];lichess?:string|string[]};
+type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[];lichess?:string|string[];material?:string|string[]};
 
 export default async function LearningPage({searchParams}:{searchParams:Promise<LearningSearch>}) {
   const t=await getTranslations("nav");
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
-  const {dailyHomework,dueThrough,lichess}=await searchParams;
+  const {dailyHomework,dueThrough,lichess,material}=await searchParams;
   if(dailyHomework!==undefined || dueThrough!==undefined) {
     const home=await getTranslations("dashboard");
     const input=dailyHomeworkFocusInput.safeParse({assignmentId:dailyHomework,dueThrough});
@@ -55,14 +56,16 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   const {selectedWorkplaceId:workplaceId,workplaces}=await teacherRenderWorkplaceContext();
   const scope=workplaceId??"all";
   const initialMaterials=await teacherMaterialCatalogList(db,user.id,{limit:100,offset:0,includeArchived:false}).then(data=>({...data,loadedAt:Date.now()}) as unknown as MaterialCatalogInitial).catch(()=>null);
+  const parsed=z.string().uuid().safeParse(material);
+  const linkedMaterial=parsed.success?await teacherMaterialCatalogGet(db,user.id,parsed.data).then(value=>value as unknown as Material).catch(()=>null):null;
   const materials=await getTranslations("materialCatalog");
   const lichessName="Lichess";
-  const lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
+  const materialLibraryView="material-library",lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
   const v=await getTranslations("workspaceViews");
   return <div className="space-y-6 ccp-learning-page">
     <h1 className="text-2xl font-bold">{t("learning")}</h1>
-    <WorkspaceViews label={t("learning")} initialView={lichess!==undefined?lichessLibraryView:undefined} views={[
-      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog initial={initialMaterials}/>},
+    <WorkspaceViews label={t("learning")} initialView={material!==undefined?materialLibraryView:lichess!==undefined?lichessLibraryView:undefined} views={[
+      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog key={typeof material==="string"?material:materialLibraryView} initial={initialMaterials} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
       {id:"lichess-library",label:lichessName,content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
         {id:"source-search",label:v("sourceSearch"),content:<><LichessStudyExplorer/><StudyPreferencesPanel/></>},
         {id:"source-evidence",label:v("sourceEvidence"),content:<><StudyChapterEvidencePanel/><PuzzleSeriesPanel/><FenReviewPanel/></>},

@@ -85,3 +85,8 @@ Finance hourly rate, contact details, coach notes and goals now edit inline in t
 
 ### Stable journal editing and rating source switcher
 All synthetic learner, material, coach and goal notes share the same journal surface. Read and edit modes use identical text layout and dimensions; the edit state overlays a transparent textarea on an invisible sizing mirror and swaps only the toolbar icons. Escape cancels, Ctrl/Cmd+Enter saves, and focus returns to the edit trigger. The single-provider rating preview uses a provider switcher, one time-control chart and inline account editing; custom tracks are synthetic and explicitly coach-recorded, not provider ratings.
+
+### Stable identity editing and record drill-through
+The header keeps its name, alias, avatar and membership line in their reading geometry; the name and alias become editable in their original text slots. Level and membership choices open from an anchored local control. Student evidence links address the exact lesson or material by record identity. The synthetic catalog includes all referenced materials, illustrative board previews and a return path to the originating expanded student record. Production deep links use the owner-scoped existing catalog lookup and canonical lesson route, including material records outside the first catalog page. No new schema.
+
+Finance tiles share a fixed-geometry editor with corner pencil, check and cancel; the amount can also activate edit. Credit is an illustrative monetary value in the synthetic preview only. Production credit remains a ledger/package adjustment requiring unit, scope, expected balance, reason and canonical review; do not overwrite a computed balance.
