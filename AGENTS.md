@@ -68,3 +68,5 @@ Every new or modified UI must follow [ADR-0041](docs/adr/0041-keyboard-first-wor
 
 ## Mandatory visual economy
 Use recognizable accessible icons for unambiguous compact actions (checkmark saves, X cancels/closes, pencil edits); do not repeat their labels visibly. Localized accessible names and tooltips, keyboard operation and visible focus are mandatory. Keep essential input labels, meaningful records, errors and risky-action confirmation language. Read-only lesson/material inspection expands inline; editing controls appear only on demand. Apply across every redesigned screen, with no icon-only ambiguity.
+
+Reserve stable scrollbar gutters at the page and independent vertical scroll containers. Tab changes, filtering, and inline expansion must not change the width or horizontal position of persistent navigation, headers, or metric instruments. Verify short-to-long-to-short content with classic (space-consuming) scrollbars, not only overlay scrollbars.

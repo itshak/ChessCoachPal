@@ -76,3 +76,5 @@
 @media(max-width:559px){.ccp-top-brand .ccp-brand-mark{width:28px!important;height:28px!important;}}
 
 @media(max-width:799px){.ccp-search-trigger{min-width:44px;justify-content:center;}}
+
+.ccp-shell-sidebar,.ccp-dialog{scrollbar-gutter:stable;}

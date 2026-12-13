@@ -26,6 +26,18 @@ export function SkillRadar({axes,max=5,label,previousLabel,onSelect}:{axes:Axis[
  </div>;
 }
 export type TrendPoint={date:string;value:number};
+export type RatingPeriod="week"|"month"|"year"|"all";
+export function filterRatingPeriod(points:TrendPoint[],period:RatingPeriod,asOf=Date.now()){
+ const cutoff=new Date(asOf);
+ if(period==="week")cutoff.setUTCDate(cutoff.getUTCDate()-7);
+ else if(period==="month"){const day=cutoff.getUTCDate();cutoff.setUTCDate(1);cutoff.setUTCMonth(cutoff.getUTCMonth()-1);const end=new Date(cutoff);end.setUTCMonth(end.getUTCMonth()+1,0);cutoff.setUTCDate(Math.min(day,end.getUTCDate()));}
+ else if(period==="year"){const month=cutoff.getUTCMonth();cutoff.setUTCFullYear(cutoff.getUTCFullYear()-1);if(cutoff.getUTCMonth()!==month)cutoff.setUTCDate(0);}
+ return points.filter(p=>{const date=Date.parse(p.date);return Number.isFinite(date)&&date<=asOf&&(period==="all"||date>=cutoff.getTime());});
+}
+export function RatingPeriodControl({value,onChange,labels,label}:{value:RatingPeriod;onChange:(value:RatingPeriod)=>void;labels:Record<RatingPeriod,string>;label:string}){
+ return <div className="ccp-rating-periods" role="group" aria-label={label}>{(["week","month","year","all"] as const).map(p=><ark.button key={p} type="button" aria-pressed={value===p} onClick={()=>onChange(p)}>{labels[p]}</ark.button>)}</div>;
+}
+
 export function RatingTrend({points,locale,label,emptyLabel,color="#a99ae8"}:{points:TrendPoint[];locale:string;label:string;emptyLabel:string;color?:string}){
  const clean=points.filter(p=>Number.isFinite(p.value)&&Number.isFinite(Date.parse(p.date))).slice().sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
  const [selected,setSelected]=useState<number|null>(null);

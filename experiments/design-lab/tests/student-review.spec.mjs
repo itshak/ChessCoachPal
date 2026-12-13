@@ -14,7 +14,7 @@ test("Review: keyboard entry, inline lesson/material reading and icon editing",a
  await trigger.focus();await page.keyboard.press("Enter");
  await expect(last.locator(":scope > .review-inline-body")).toBeFocused();
  await expect(page.getByRole("dialog")).toHaveCount(0);
- const note=last.locator(":scope > .review-inline-body > .review-inline-note").filter({has:page.getByRole("heading",{name:"Student notes",exact:true})});
+ const note=last.locator(":scope > .review-inline-body > .review-inline-note").filter({has:page.getByRole("button",{name:"Edit Student notes"})});
  await note.getByRole("button",{name:"Edit Student notes"}).click();
  await note.getByRole("textbox").fill("Updated individual note");
  const save=note.getByRole("button",{name:"Save",exact:true}),cancel=note.getByRole("button",{name:"Cancel",exact:true});

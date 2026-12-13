@@ -262,3 +262,16 @@
 
 .ccp-edit-action{display:inline-grid;place-items:center;width:46px;height:46px;min-width:46px;min-height:46px;border:0;border-radius:13px;cursor:pointer;background:var(--color-surface-dim);color:var(--color-foreground);transition:transform .15s,background .15s}.ccp-edit-action[data-action=save]{background:var(--color-primary);color:var(--color-on-primary)}.ccp-edit-action[data-action=cancel]{background:transparent;color:var(--color-muted)}.ccp-edit-action:hover{filter:brightness(1.1)}.ccp-edit-action:active{transform:scale(.95)}.ccp-edit-action:disabled{opacity:.5;cursor:not-allowed}.ccp-edit-action:focus-visible{outline:2px solid var(--color-primary);outline-offset:3px}.ccp-dialog.ccp-record-dialog{border-radius:24px}.ccp-dialog-header [data-part=title]{font-size:1.35rem;font-weight:650;letter-spacing:-.025em}
 @media(prefers-reduced-motion:reduce){.ccp-edit-action{transition:none;transform:none}}
+
+.ccp-lesson-subject{font-size:clamp(19px,2.2vw,25px);font-weight:600;line-height:1.4}.ccp-journal-note{background:var(--color-surface-dim);border-radius:16px;border-inline-start:3px solid var(--color-primary);padding:16px;display:grid;gap:8px;font-size:18px;line-height:1.65}.ccp-student-last .ccp-ark-disclosure-content{padding-block-start:16px;border-block-start:1px solid var(--color-border-subtle);margin-block-start:12px}
+
+/* Preserve the inline width of independently scrolling workspace panes. */
+@media(min-width:800px){
+ .ccp-student-workspace .ccp-master,.ccp-home-workspace .ccp-inspector{scrollbar-gutter:stable;}
+}
+@supports not (scrollbar-gutter:stable){
+ html{overflow-y:scroll;}
+ @media(min-width:800px){
+  .ccp-student-workspace .ccp-master,.ccp-home-workspace .ccp-inspector{overflow-y:scroll;}
+ }
+}

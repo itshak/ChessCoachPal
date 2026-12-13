@@ -30,3 +30,5 @@ export function Objective({label,value,onChange,invalid,error}) {
 export function Check({label,checked,onChange}) {
   return <Checkbox.Root className="check" checked={checked} onCheckedChange={e=>onChange(e.checked===true)}><Checkbox.HiddenInput/><Checkbox.Control><Checkbox.Indicator>✓</Checkbox.Indicator></Checkbox.Control><Checkbox.Label>{label}</Checkbox.Label></Checkbox.Root>;
 }
+
+export function AnchoredActions({triggerRef,label,trigger,items,onPick}){return <Menu.Root positioning={{placement:"bottom-end",gutter:6}} onSelect={e=>onPick(e.value)}><Menu.Trigger ref={triggerRef} type="button" className="review-symbol-button" aria-label={label} title={label}>{trigger}</Menu.Trigger><Portal><Menu.Positioner className="review-more-positioner"><Menu.Content className="review-more-menu">{items.map(i=><Menu.Item key={i.id} value={i.id} className="review-more-item">{i.icon}<span>{i.label}</span></Menu.Item>)}</Menu.Content></Menu.Positioner></Portal></Menu.Root>;}
