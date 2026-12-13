@@ -4,6 +4,14 @@ test("Lessons uses roster focus, in-place editing and student-specific evidence"
  await page.locator(".desktop-sidebar").getByRole("button",{name:"Lessons",exact:true}).click();
  const rows=page.locator(".review-lesson-directory [data-record]"),pane=page.locator(".review-lesson-workspace");
  await expect(rows.first()).toBeFocused();
+ await expect(pane.getByRole("form",{name:"Private lesson note"})).toHaveCount(0);
+ const duration=pane.locator(".review-duration-value"),number=await duration.locator("strong").boundingBox(),unit=await duration.locator("small").boundingBox();
+ expect(unit.x).toBeGreaterThan(number.x+number.width-1);expect(unit.y).toBeLessThan(number.y+number.height);
+ const extras=pane.getByRole("button",{name:"Additional lesson notes and preparation"});
+ await extras.click();await expect(pane.getByRole("form",{name:"Feedback draft"})).toBeVisible();
+ await extras.click();await expect(pane.getByRole("form",{name:"Feedback draft"})).toHaveCount(0);
+ await rows.first().focus();
+
  await page.screenshot({path:info.outputPath("lessons-desktop.png")});
  await page.keyboard.press("ArrowDown");await expect(rows.nth(1)).toBeFocused();
  await page.keyboard.press("Home");await expect(rows.first()).toBeFocused();
@@ -14,6 +22,7 @@ test("Lessons uses roster focus, in-place editing and student-specific evidence"
  await expect(rows.first()).toContainText("Rook endings practice");
  const participant=pane.locator('[data-inline-record="participant"][data-record-id="s1"]');
  await participant.locator(".review-inline-trigger").click();
+ await expect(participant.locator(".review-attendance-controls button svg")).toHaveCount(4);
  await participant.getByRole("button",{name:"Present",exact:true}).click();
  await expect(participant.getByRole("button",{name:"Present",exact:true})).toHaveAttribute("aria-pressed","true");
  await participant.getByRole("button",{name:"Edit Student notes"}).click();await participant.getByRole("textbox").fill("Review the bridge again.");await participant.getByRole("button",{name:"Save",exact:true}).click();
