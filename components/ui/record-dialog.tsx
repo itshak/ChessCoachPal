@@ -23,12 +23,10 @@ export function RecordDialog({open,title,description,busy=false,dirty=false,onCl
   <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/>
    <Dialog.Positioner className="ccp-dialog-positioner ccp-record-dialog-positioner">
     <Dialog.Content className={contentClass} aria-busy={busy}>
-     <header className="ccp-dialog-header">
-      <Dialog.Title>{title}</Dialog.Title>
-      <Dialog.CloseTrigger type="button" className="ccp-edit-action" data-action="cancel" disabled={busy} aria-label={common("close")} title={common("close")}>
+     <Dialog.Title className="sr-only">{title}</Dialog.Title>
+      <Dialog.CloseTrigger type="button" className="ccp-edit-action ccp-dialog-corner-close" data-action="cancel" disabled={busy} aria-label={common("close")} title={common("close")}>
        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </Dialog.CloseTrigger>
-     </header>
      {description&&<Dialog.Description className="text-sm text-muted">{description}</Dialog.Description>}
      {children}
     </Dialog.Content>

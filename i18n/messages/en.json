@@ -1239,6 +1239,18 @@
     "cancel": "Cancel"
   },
   "ratingHistory": {
+    "username": "Username",
+    "editAccount": "Edit account",
+    "period": "Rating period",
+    "week": "Week",
+    "month": "Month",
+    "year": "Year",
+    "allTime": "All time",
+    "moreHistory": "Load earlier observations",
+    "partialHistory": "More observations are available.",
+    "noPeriod": "No provider observations in this period.",
+    "historicalAccount": "Recorded account history",
+    "journal": "Student notes",
     "aria": "Online chess rating history",
     "title": "Online ratings by source and time control",
     "intro": "This history contains only Lichess and Chess.com. FIDE and national ratings are shown in the federation section. These snapshots are separate from teacher-assessed strength (1–10). A public username does not prove account ownership. Ratings across providers or time controls must not be averaged.",

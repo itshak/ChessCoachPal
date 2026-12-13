@@ -275,3 +275,5 @@
   .ccp-student-workspace .ccp-master,.ccp-home-workspace .ccp-inspector{overflow-y:scroll;}
  }
 }
+
+.ccp-record-dialog{position:relative;padding-block-start:44px}.ccp-dialog-corner-close{position:absolute;inset-block-start:6px;inset-inline-end:6px;z-index:2}.ccp-record-dialog>[data-part=title].sr-only{margin:0;padding:0;border:0}

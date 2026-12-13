@@ -32,14 +32,14 @@ export async function StudentRecentCoaching({db,teacherId,studentId,evidence,arc
  const materialNote=(row:unknown)=>row&&typeof row==="object"&&"note" in row&&typeof row.note==="string"?row.note:"";
  const date=(s:string)=>new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(s.length===10?s+"T12:00:00Z":s));
  const studentNotes=lastNotes?.data??[];
- const excerpt=studentNotes.find(n=>n.private_body?.trim())?.private_body||studentNotes.find(n=>n.body?.trim())?.body||attendance?.data?.note||"";
+
  return <div className="ccp-student-workflow">
- {last&&lastSession?.data?<Disclosure inlineRecord className="ccp-student-last" label={<><span className="ccp-workflow-kicker"><Mark kind="calendar"/>{t("lastLesson")}</span><span className="ccp-last-title"><strong><bdi>{lastSession.data.title}</bdi></strong><time dateTime={last.startsAt}>{last.localDate?date(last.localDate):last.startsAt.slice(0,16).replace("T"," ")+" UTC"}</time></span><span className="text-sm text-muted">{ev(`status.${last.attendance}`)}</span>{excerpt&&<span className="ccp-workflow-excerpt" dir="auto">{excerpt}</span>}</>}>
-  <div className="space-y-3 pt-4"><p className="whitespace-pre-wrap" dir="auto">{lastSession.data.lesson_note}</p>
-   {studentNotes.map((n,i)=><div key={i} className="space-y-2"><p className="whitespace-pre-wrap" dir="auto">{n.body}</p><p className="whitespace-pre-wrap" dir="auto">{n.private_body}</p></div>)}
+ {last&&lastSession?.data?<Disclosure inlineRecord className="ccp-student-last" label={<><span className="ccp-workflow-kicker"><Mark kind="calendar"/>{t("lastLesson")}</span><span className="ccp-last-title"><strong><bdi>{lastSession.data.title}</bdi></strong><time dateTime={last.startsAt}>{last.localDate?date(last.localDate):last.startsAt.slice(0,16).replace("T"," ")+" UTC"}</time></span><span className="text-sm text-muted">{ev(`status.${last.attendance}`)}</span></>}>
+  <div className="space-y-3 pt-4"><p className="ccp-lesson-subject whitespace-pre-wrap" dir="auto">{lastSession.data.lesson_note}</p>
+   {studentNotes.map((n,i)=><div key={i} className="ccp-journal-note"><Mark kind="note"/>{n.body&&<p className="whitespace-pre-wrap" dir="auto">{n.body}</p>}{n.private_body&&<p className="whitespace-pre-wrap" dir="auto">{n.private_body}</p>}</div>)}
    {attendance?.data?.note&&<p className="whitespace-pre-wrap" dir="auto">{attendance.data.note}</p>}
    {(lastNotes?.error||attendance?.error||!lastMaterials)&&<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>}
-   {lastMaterials?.entries.map(row=><div className="ccp-workflow-row" key={row.id}><Mark kind="book"/><div className="min-w-0"><strong><bdi>{row.learning_materials?.title??m("unknownMaterial")}</bdi></strong>{materialNote(row)&&<p className="whitespace-pre-wrap text-sm" dir="auto">{materialNote(row)}</p>}</div></div>)}
+   {lastMaterials?.entries.map(row=><div className="ccp-workflow-row" key={row.id}><Mark kind="book"/><div className="min-w-0"><strong><bdi>{row.learning_materials?.title??m("unknownMaterial")}</bdi></strong>{materialNote(row)&&<p className="whitespace-pre-wrap text-base" dir="auto">{materialNote(row)}</p>}</div></div>)}
    <Link href={"/coaching/lessons/"+last.sessionId} className="inline-flex min-h-11 items-center text-primary font-medium">{t("openLesson")} ›</Link>
   </div></Disclosure>:last||!evidence?<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>:null}
  {!archived&&<section><div className="ccp-workflow-heading"><h2><Mark kind="note"/>{t("assignmentsShort")}</h2><Link href="#student-materials" className="text-primary min-h-11 inline-flex items-center">{t("seeAll")} ›</Link></div>

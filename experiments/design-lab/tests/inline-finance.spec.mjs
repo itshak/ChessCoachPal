@@ -1,0 +1,22 @@
+import {test,expect} from "@playwright/test";
+test("Finance uses local editing, preserves zero and cancels without mutation",async({page})=>{
+ await page.goto("/?review=1");
+ await page.locator(".review-tabs").getByRole("button",{name:"Finance",exact:true}).click();
+ const tile=page.locator(".review-inline-rate"),trigger=tile.locator(".review-rate-trigger");
+ const original=await trigger.innerText();
+ await trigger.click();await expect(page.getByRole("dialog")).toHaveCount(0);
+ const input=tile.getByRole("spinbutton");await expect(input).toBeFocused();
+ await input.fill("275.50");await page.keyboard.press("Escape");
+ await expect(trigger).toBeFocused();await expect(trigger).toHaveText(original);
+ await trigger.click();await input.fill("275.50");await tile.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(trigger).toContainText("275.50");await expect(trigger).toBeFocused();
+ await trigger.click();await input.fill("0");await tile.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(trigger).toContainText("0.00");
+ await trigger.click();await input.fill("");await tile.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(trigger).toHaveText("—");
+ await page.locator(".review-tabs").getByRole("button",{name:"Contacts",exact:true}).click();
+ await page.locator(".review-inline-contact button").click();await expect(page.getByRole("dialog")).toHaveCount(0);
+ await page.locator(".review-inline-contact input[name=contact]").fill("Demo parent");
+ await page.locator(".review-inline-contact").getByRole("button",{name:"Save",exact:true}).click();
+ await expect(page.locator(".review-inline-contact")).toContainText("Demo parent");
+});

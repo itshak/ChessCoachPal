@@ -161,19 +161,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 </>},
 {id:"student-materials",label:t("materialsShort"),icon:"materials",content:<><MaterialHistoryPanel fixedStudentId={id}/><TrainingHomeworkPanel fixedStudentId={id}/></>},
 {id:"student-ratings",label:st("chessProfile"),icon:"ratings",aliases:["automatic-ratings"],content:<>
-<StudentChessProfileEditor key={id}
-        studentId={id}
-        initialAliases={student.name_aliases ?? []}
-        initialStrength={student.strength ?? null}
-        initialLichessUsername={student.lichess_username ?? null}
-        initialChesscomUsername={student.chesscom_username ?? null}
-        initialLichessRating={student.lichess_rating ?? null}
-        initialChesscomRating={student.chesscom_rating ?? null}
-        initialGoals={student.chess_goals ?? ""}
-        initialRatings={student.chess_ratings ?? {}}
-      />
-      <StudentAutomaticRatingsPanel studentId={id} />
-      <StudentRatingHistoryPanel studentId={id} />
+<StudentRatingHistoryPanel key={id} studentId={id} handles={{lichess:student.lichess_username,chesscom:student.chesscom_username}} updatedAt={student.updated_at}/>
+      <StudentAutomaticRatingsPanel key={id+":"+student.lichess_username+":"+student.chesscom_username} studentId={id}/>
       <StudentFederationsPanel studentId={id} />
 </>},
 {id:"student-relationships",label:t("contacts"),icon:"contacts",aliases:["student-contacts"],content:<>
@@ -190,6 +179,17 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <div className="mb-8">
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
       </div>
+<StudentChessProfileEditor key={id}
+        studentId={id}
+        initialAliases={student.name_aliases ?? []}
+        initialStrength={student.strength ?? null}
+        initialLichessUsername={student.lichess_username ?? null}
+        initialChesscomUsername={student.chesscom_username ?? null}
+        initialLichessRating={student.lichess_rating ?? null}
+        initialChesscomRating={student.chesscom_rating ?? null}
+        initialGoals={student.chess_goals ?? ""}
+        initialRatings={student.chess_ratings ?? {}}
+      />
       <ChessLearningPanel fixedStudentId={id} />
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",content:<>

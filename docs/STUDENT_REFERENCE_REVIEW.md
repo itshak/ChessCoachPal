@@ -75,3 +75,10 @@ Lesson, material and assignment reading now expands in context in the synthetic 
 
 ### Owner correction: compact editing surfaces
 The preview uses shared checkmark and X actions instead of visible Save/Cancel/Close labels, polished modal header and spacing, focus restoration, reduced-motion support. Lesson/material/assignment readers expand inline, note editing opens in place. Essential labels and validation errors stay readable. Production shared record-dialog close and student profile actions use the same icon contract; legacy editors across other screens still require an audit.
+
+### Inline identity editing
+Owner direction: the header pencil edits name, optional alias, level, workplace and group membership in place. Read-first header shows recorded alias and group chips as well as workplace. More opens a compact menu; Student information is the secondary full read view, with its own full edit state. Saving or cancelling the inline editor restores focus to the header pencil. Full edit does not require reopening the profile after save. Preview membership changes remain synthetic; production membership transitions must use canonical dated, reviewed operations, not overwrite relationships.
+
+Owner correction: compact overlays no longer have a visible title bar or divider; accessible dialog names remain. Header identity editing stays in place, full info remains under More.
+
+Finance hourly rate, contact details, coach notes and goals now edit inline in the synthetic review. Zero and unset are distinct; the demo rate is ILS. Do not map this synthetic rate to an invented production field or bypass canonical finance controls.

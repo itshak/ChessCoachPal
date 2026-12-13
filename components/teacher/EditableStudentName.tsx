@@ -29,8 +29,8 @@ export function EditableStudentName({studentId,initialName,initialAliases,update
    <h1 className="min-w-0 text-2xl font-bold break-words"><bdi dir="auto">{initialName}</bdi></h1>
    <ArkButton type="button" ref={trigger} aria-label={t("editProfile")} title={t("editProfile")} onClick={show} className="ccp-student-symbol-button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20l4-1 12-12-4-4L4 15z M14 5l5 5"/></svg></ArkButton>
   </div>
-  <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog">
-   <div className="ccp-dialog-header"><Dialog.Title>{t("editProfile")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-edit-action" data-action="cancel" disabled={busy} aria-label={common("close")} title={common("close")}><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6 6 18"/></svg></Dialog.CloseTrigger></div>
+  <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog ccp-record-dialog">
+   <Dialog.Title className="sr-only">{t("editProfile")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-edit-action ccp-dialog-corner-close" data-action="cancel" disabled={busy} aria-label={common("close")} title={common("close")}><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M18 6 6 18"/></svg></Dialog.CloseTrigger>
    <form className="space-y-3" onSubmit={e=>{e.preventDefault();void save()}}>
     <label className="block text-sm">{st("name")}<ArkInput className="ccp-field-control" dir="auto" required maxLength={120} value={name} onChange={e=>setName(e.target.value)}/></label>
     <label className="block text-sm">{t("optionalAliases")}<ArkInput className="ccp-field-control" dir="auto" maxLength={2400} value={aliases} onChange={e=>setAliases(e.target.value)}/></label>
