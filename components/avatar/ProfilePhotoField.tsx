@@ -57,6 +57,7 @@ export function ProfilePhotoField({
   onUrlChange,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const t=useTranslations("profilePhoto");
   const toUserError=useLocalizedApiError();
   const [url, setUrl] = useState<string | null>(initialUrl);
@@ -185,6 +186,7 @@ export function ProfilePhotoField({
   return (
     <div className="flex flex-col items-center gap-1.5 shrink-0">
       <ArkButton
+        ref={triggerRef}
         type="button"
         onClick={openPicker}
         disabled={busy}
@@ -226,6 +228,7 @@ export function ProfilePhotoField({
       />
       {message && (
         <p
+          role="status"
           className={`text-xs max-w-[5.5rem] text-center ${
             message.type === "success" ? "text-success" : "text-error"
           }`}
@@ -237,6 +240,7 @@ export function ProfilePhotoField({
         <AvatarCropDialog
           src={cropSrc}
           busy={busy}
+          returnFocus={()=>triggerRef.current}
           onCancel={() => {
             if (busy) return;
             URL.revokeObjectURL(cropSrc);

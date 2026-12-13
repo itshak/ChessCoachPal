@@ -1,8 +1,11 @@
 "use client";
-import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
+import {ArkInput} from "@/components/ui/ark-controls";
+import {Button} from "@/components/ui/button";
+import {Dialog} from "@ark-ui/react/dialog";
+import {Portal} from "@ark-ui/react/portal";
 import {useTranslations} from "next-intl";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   AVATAR_CROP_VIEWPORT,
   AVATAR_OUTPUT_MIME,
@@ -19,6 +22,7 @@ type Props = {
   onCancel: () => void;
   onConfirm: (blob: Blob) => void | Promise<void>;
   busy?: boolean;
+  returnFocus?: () => HTMLElement | null;
 };
 
 /**
@@ -31,7 +35,7 @@ function isSafeCropSrc(value: string): boolean {
   return value.startsWith("blob:");
 }
 
-export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false }: Props) {
+export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false, returnFocus }: Props) {
   const t=useTranslations("avatarCrop");
   const imgRef = useRef<HTMLImageElement>(null);
   const dragRef = useRef<{
@@ -48,14 +52,6 @@ export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false }: Pro
   const [exporting, setExporting] = useState(false);
   // Crop UI only accepts blob:/data:image/ URLs from createObjectURL / file pick.
   const safeSrc = isSafeCropSrc(src) ? src : undefined;
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape" && !busy && !exporting) onCancel();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [busy, exporting, onCancel]);
 
   const coverScale =
     natural == null
@@ -152,28 +148,14 @@ export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false }: Pro
   const disabled = busy || exporting || !natural;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
-      <ArkButton
-        type="button"
-        className="absolute inset-0 bg-black/50 border-0 cursor-default"
-        aria-label={t("cancelCrop")}
-        onClick={() => {
-          if (!busy && !exporting) onCancel();
-        }}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="avatar-crop-title"
-        className="relative z-10 w-full max-w-sm rounded-xl border border-border bg-surface shadow-xl p-4 space-y-3"
-      >
-        <h2 id="avatar-crop-title" className="text-base font-semibold">
-          {t("title")}
-        </h2>
-        <p className="text-xs text-muted">
-          {t("hint")}
-        </p>
-
+    <Dialog.Root open finalFocusEl={returnFocus} closeOnEscape={!busy&&!exporting} closeOnInteractOutside={!busy&&!exporting}
+      onOpenChange={details=>{if(!details.open&&!busy&&!exporting)onCancel();}}>
+      <Portal>
+        <Dialog.Backdrop className="ccp-dialog-backdrop"/>
+        <Dialog.Positioner className="ccp-dialog-positioner">
+          <Dialog.Content className="ccp-dialog max-w-sm space-y-3">
+            <Dialog.Title className="text-base font-semibold">{t("title")}</Dialog.Title>
+            <Dialog.Description className="text-xs text-muted">{t("hint")}</Dialog.Description>
         <div
           className="relative mx-auto overflow-hidden touch-none select-none bg-surface-dim rounded-lg cursor-grab active:cursor-grabbing"
           style={{
@@ -239,24 +221,24 @@ export function AvatarCropDialog({ src, onCancel, onConfirm, busy = false }: Pro
         </label>
 
         <div className="flex justify-end gap-2 pt-1">
-          <ArkButton
-            type="button"
-            className="px-3 py-1.5 text-sm rounded-lg border border-border hover:bg-surface-dim disabled:opacity-40"
+          <Button
+            type="button" variant="secondary" size="sm"
             disabled={busy || exporting}
             onClick={onCancel}
           >
             {t("cancel")}
-          </ArkButton>
-          <ArkButton
-            type="button"
-            className="px-3 py-1.5 text-sm rounded-lg bg-primary text-white hover:opacity-90 disabled:opacity-40"
+          </Button>
+          <Button
+            type="button" size="sm"
             disabled={disabled}
             onClick={() => void handleConfirm()}
           >
             {busy||exporting?t("saving"):t("use")}
-          </ArkButton>
+          </Button>
         </div>
-      </div>
-    </div>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
   );
 }

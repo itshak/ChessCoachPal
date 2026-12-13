@@ -245,3 +245,15 @@ html[lang="he"] body { --font-nunito: var(--font-hebrew), var(--font-inter); }
 .ccp-radio-item{display:flex;align-items:center;gap:8px;min-height:44px;font-size:.875rem;cursor:pointer;}
 .ccp-ark-radio-input{accent-color:var(--color-primary);flex:none;}
 .ccp-radio-item[data-disabled]{cursor:not-allowed;}
+
+/* Ark long-list select: independent scroll area, no clipped card overflow. */
+.ccp-ark-list-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;font-size:.875rem;cursor:pointer;}
+.ccp-ark-list-trigger:disabled{opacity:.5;cursor:not-allowed;}
+.ccp-ark-list-positioner{z-index:95;}
+.ccp-ark-list-content{max-height:min(320px, var(--available-height, 50dvh));overflow-y:scroll;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:auto;scrollbar-color:var(--color-muted) var(--color-surface);background:var(--color-surface);color:var(--color-foreground);border:1px solid var(--color-border);border-radius:10px;padding:4px;box-shadow:0 10px 32px #0004;outline:none;}
+.ccp-ark-list-content::-webkit-scrollbar{width:12px;}
+.ccp-ark-list-content::-webkit-scrollbar-track{background:var(--color-surface);}
+.ccp-ark-list-content::-webkit-scrollbar-thumb{background:var(--color-muted);border:3px solid var(--color-surface);border-radius:8px;}
+.ccp-ark-list-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 10px;font-size:.875rem;cursor:pointer;border-radius:6px;overflow-wrap:anywhere;}
+.ccp-ark-list-item[data-highlighted]{background:var(--color-surface-dim);outline:1px solid var(--color-primary);outline-offset:-1px;}
+.ccp-ark-list-item[data-state=checked]{color:var(--color-primary);font-weight:600;}
