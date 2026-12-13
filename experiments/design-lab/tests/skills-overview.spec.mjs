@@ -36,7 +36,6 @@ test("Skills has one editable numeric surface per skill and an optional radar co
  await selector.getByRole("button",{name:"Tactics",exact:true}).click();
  await expect(history.locator(".ccp-trend-head strong")).toHaveText("9");
  await page.screenshot({path:info.outputPath("skill-history.png")});
- await page.locator(".review-tabs").getByRole("button",{name:"Journal",exact:true}).click();
  const note=page.getByRole("form",{name:"Training goals"});await expect(note.locator(".review-paper-label")).toHaveText("Training goals");
  const oldNote=await note.locator(".review-paper-text").innerText();
  await note.getByRole("button",{name:"Edit Training goals"}).click();await note.getByRole("textbox",{name:"Training goals"}).fill("Work on rook endgames");await page.keyboard.press("Escape");await expect(note.locator(".review-paper-text")).toHaveText(oldNote);
