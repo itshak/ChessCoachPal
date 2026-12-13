@@ -48,10 +48,10 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
  const accountTrigger=useRef<HTMLButtonElement>(null),accountInput=useRef<HTMLInputElement>(null);
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [loadingMore,setLoadingMore]=useState(false);
- useEffect(()=>{if(editing)accountInput.current?.focus();},[editing]);
+ useEffect(()=>{if(editing)accountInput.current?.focus({preventScroll:true});},[editing]);
  function closeEditor(){setEditing(false);requestAnimationFrame(()=>accountTrigger.current?.focus());}
  async function saveHandle(e:React.FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy)return;setBusy(true);setError("");
+  e.preventDefault();if(busy||!editing)return;setBusy(true);setError("");
   try{
    const res=await fetch("/api/students/"+studentId,{method:"PUT",headers:{"Content-Type":"application/json","If-Match":JSON.stringify(updatedAt)},body:JSON.stringify({[provider==="lichess"?"lichessUsername":"chesscomUsername"]:draft.trim()||null})});
    const body=await res.json().catch(()=>null);if(!res.ok)throw new Error(toUserError(body,st("saveProfileError")));
@@ -135,14 +135,14 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
  }
  return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-4 space-y-3">
   <h2 className="font-semibold text-lg">{t("title")}</h2>
-  <div className="flex gap-2 items-center">
+  <div className="flex gap-2 items-center flex-wrap">
    {(["lichess","chesscom"] as const).map(p=><ArkButton key={p} type="button" disabled={busy||loadingMore||editing} aria-label={providerLabel[p]} aria-pressed={provider===p} className="ccp-edit-action" onClick={()=>{setProvider(p);setControl("rapid");setPreview(null);setCursor(null);setExternalApproved(false);}}><Image src={"/provider-marks/"+p+".svg"} alt="" width={30} height={32} unoptimized className={"ccp-provider-mark "+p}/></ArkButton>)}
-   <ArkButton type="button" ref={accountTrigger} aria-label={t("editAccount")+" "+providerLabel[provider]} title={t("editAccount")+" "+providerLabel[provider]} disabled={busy||loadingMore} className="ccp-student-symbol-button" onClick={()=>{setDraft(handles[provider]??"");setEditing(true);}}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 20l4-1 12-12-4-4L4 15z M14 5l5 5"/></svg></ArkButton>
+   <form className="ccp-rating-account-identity" data-editing={editing} onSubmit={saveHandle} onKeyDown={e=>{if(e.key==="Escape"&&editing&&!busy){e.preventDefault();e.stopPropagation();closeEditor();}}}>
+    <div className="ccp-rating-account-slot"><bdi aria-hidden={editing||undefined}>{handles[provider]?"@"+handles[provider]:"—"}</bdi>
+    {editing&&<label className="ccp-rating-account-field"><span aria-hidden="true">@</span><ArkInput ref={accountInput} aria-label={t("username")} placeholder={t("username")} value={draft} maxLength={30} onChange={e=>setDraft(e.target.value)} dir="ltr" autoComplete="off" disabled={busy}/></label>}</div>
+    <div className="ccp-rating-account-actions">{editing?<><EditAction kind="cancel" label={common("cancel")} type="button" disabled={busy} onClick={closeEditor}/><EditAction kind="save" label={st("saveProfile")} type="submit" disabled={busy}/></>:<ArkButton type="button" ref={accountTrigger} aria-label={t("editAccount")+" "+providerLabel[provider]} title={t("editAccount")+" "+providerLabel[provider]} disabled={busy||loadingMore} className="ccp-student-symbol-button" onClick={()=>{setDraft(handles[provider]??"");setEditing(true);}}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 20l4-1 12-12-4-4L4 15z M14 5l5 5"/></svg></ArkButton>}</div>
+   </form>
   </div>
-  {editing&&<form className="flex gap-2 items-center flex-wrap" onSubmit={saveHandle} onKeyDown={e=>{if(e.key==="Escape"&&!busy){e.preventDefault();e.stopPropagation();closeEditor();}}}>
-   <label className="flex items-center gap-2 flex-1 min-w-0"><span aria-hidden="true">@</span><ArkInput ref={accountInput} aria-label={t("username")} className={field} value={draft} maxLength={30} onChange={e=>setDraft(e.target.value)}/></label>
-   <EditAction kind="cancel" label={common("cancel")} type="button" disabled={busy} onClick={closeEditor}/><EditAction kind="save" label={st("saveProfile")} type="submit" disabled={busy}/>
-  </form>}
   <RatingPeriodControl value={period} onChange={setPeriod} label={t("period")} labels={{week:t("week"),month:t("month"),year:t("year"),all:t("allTime")}}/>
   <div className="flex gap-2 flex-wrap" role="group" aria-label={t("timeControl")}>{controls[provider].map(c=><ArkButton key={c} type="button" disabled={loadingMore} aria-pressed={control===c} className="rounded-xl px-3 py-2 min-h-11 border border-border" onClick={()=>setControl(c)}>{t(c)}</ArkButton>)}</div>
 

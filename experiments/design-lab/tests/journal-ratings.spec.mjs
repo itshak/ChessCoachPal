@@ -36,15 +36,35 @@ test("Ratings displays one source and one graph with inline account editing",asy
  await group.getByRole("button",{name:"FIDE",exact:true}).click();
  await expect(page.locator(".ccp-rating-trend svg")).toHaveCount(1);
  await page.getByRole("button",{name:"All time",exact:true}).click();
+ const identity=group.locator(".review-account-identity");
+ await expect(identity).toContainText("Example, Daniel");
+ await expect(identity).toContainText("#12345678");
+ const before=await identity.boundingBox();
  await page.getByRole("button",{name:"Edit FIDE",exact:true}).click();
+ await expect(identity.locator("input")).toHaveCount(1);
+ await expect(identity.locator(".review-registered-name")).toHaveText("Example, Daniel");
+ const during=await identity.boundingBox();
+ for(const key of ["x","y","width","height"])expect(Math.abs(before[key]-during[key])).toBeLessThan(1);
+
  await expect(page.getByRole("textbox",{name:"FIDE Player ID"})).toBeFocused();
  await expect(page.getByRole("dialog")).toHaveCount(0);
  await page.keyboard.press("Escape");
+ await expect(page.getByRole("button",{name:"Edit FIDE",exact:true})).toBeFocused();
+ await page.getByRole("button",{name:"Edit FIDE",exact:true}).click();
+ await page.getByRole("textbox",{name:"FIDE Player ID"}).fill("87654321");
+ await identity.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(identity).toContainText("#87654321");
+ await expect(identity.locator(".review-registered-name")).toHaveCount(0);
  await group.getByRole("button",{name:"Lichess",exact:true}).click();
+ await expect(identity).toContainText("@DemoDaniel");
  await page.getByRole("button",{name:"Edit Lichess",exact:true}).click();
  await expect(page.getByRole("textbox",{name:"Lichess Username"})).toBeFocused();
- await expect(page.locator(".review-account-edit input[type=number]")).toHaveCount(0);
+ await expect(identity.locator("input[type=number]")).toHaveCount(0);
+ await page.getByRole("textbox",{name:"Lichess Username"}).fill("NotSaved");
+
  await page.keyboard.press("Escape");
+ await expect(identity).toContainText("@DemoDaniel");
+ await expect(page.getByRole("button",{name:"Edit Lichess",exact:true})).toBeFocused();
  await group.getByRole("button",{name:"Add rating source"}).click();
  await page.getByRole("textbox",{name:"Rating name"}).fill("Club assessment");
  await page.locator(".review-source-form").getByRole("button",{name:"Save",exact:true}).click();
