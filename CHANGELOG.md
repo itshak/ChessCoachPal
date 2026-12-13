@@ -6,6 +6,18 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
+## [0.3.1] - 2026-12-13
+
+### Changed
+- Prioritize full, bounded session-memory prefetch of teacher workspaces and reuse verified authentication and workplace context within each server render.
+- Hydrate initial contact, material and lesson-history lists from canonical services, parallelize independent reads, and preserve stable route-shaped loading shells.
+- Refresh browser snapshots on return to the application when safe; preserve live MCP and API reads, tenant isolation and current database volumes.
+
+### Verification
+- PR #300 passed all applicable hosted checks, including full browser smoke, fresh-schema regression, targeted parity, recovery and signed runtime acceptance.
+- Authenticated baseline/candidate benchmark (three repetitions on disposable stacks): repeat navigation medians fell from 878 to 110 ms for Home, 876 to 106 ms for Students and 890 to 109 ms for Coaching. All 13 candidate workspace repeat medians were below 200 ms. Production timings remain to be measured.
+- Application-only patch: no database migration, reset or infrastructure deployment. The exact published release and mixed-runtime compatibility checks remain mandatory.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added
