@@ -2,21 +2,13 @@
 
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {useTranslations} from "next-intl";
+import {useTranslations,useLocale} from "next-intl";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {StrengthDial} from "@/components/ui/strength-dial";
-import {SkillRadar} from "@/components/ui/student-visuals";
+import {SkillRadar,SkillHistory} from "@/components/ui/student-visuals";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-
-// Recharts is heavy; load it only when a student actually has ratings.
-function LoadingCharts(){const t=useTranslations("skills");return <div className="h-64 flex items-center justify-center text-sm text-muted">{t("loadingCharts")}</div>;}
-const SkillsCharts = dynamic(() => import("./SkillsCharts"), {
-  ssr: false,
-  loading: LoadingCharts,
-});
 
 export interface Dimension {
   id: string;
@@ -41,7 +33,7 @@ export function SkillsPanel({
   dimensions: Dimension[];
   assessments: Assessment[];
 }) {
-  const t=useTranslations("skills");
+  const t=useTranslations("skills"),period=useTranslations("ratingHistory"),locale=useLocale();
   const router = useRouter();
   const [activeSkill,setActiveSkill]=useState<string|null>(null);
   const [overrides,setOverrides]=useState<Record<string,number>>({});
@@ -67,32 +59,7 @@ export function SkillsPanel({
   }, [assessments, dimensionById]);
 
   useEffect(()=>{setOverrides({});},[assessments]);
-  const radarData = useMemo(
-    () =>
-      dimensions.map((d) => ({
-        skill: d.name,
-        rating: latest.get(d.id)?.rating ?? 0,
-      })),
-    [dimensions, latest]
-  );
-
-  // One trend point per assessment date; each dimension is a line.
-  const trendData = useMemo(() => {
-    const byDate = new Map<string, Record<string, number | string>>();
-    for (const a of assessments) {
-      const dim = dimensionById.get(a.dimension_id);
-      if (!dim) continue;
-      const row = byDate.get(a.assessed_on) ?? { date: a.assessed_on };
-      row[dim.name] = a.rating;
-      byDate.set(a.assessed_on, row);
-    }
-    return [...byDate.values()].sort((a, b) =>
-      String(a.date) < String(b.date) ? -1 : 1
-    );
-  }, [assessments, dimensionById]);
-
-  const hasTrend = trendData.length >= 2;
-
+  const series=dimensions.map(d=>({id:d.id,label:d.name,points:assessments.filter(a=>a.dimension_id===d.id).map(a=>({date:a.assessed_on,value:a.rating}))}));
   const axes=dimensions.map(d=>{
     const rows=assessments.filter(a=>a.dimension_id===d.id);
     const current=overrides[d.id]??latest.get(d.id)?.rating??null;
@@ -137,12 +104,13 @@ export function SkillsPanel({
       )}
 
       {error&&<p role="alert" className="text-sm text-error">{error}</p>}
-      <SkillRadar axes={axes} label={t("title")} previousLabel={t("previousAssessment")} onSelect={setActiveSkill}/>
-      <div className="ccp-skill-tiles my-4">{axes.map(a=><article className="ccp-skill-tile" key={a.id}>
-        <h3><bdi>{a.label}</bdi></h3>
+      <div className="ccp-skills-overview"><SkillRadar axes={axes} label={t("title")} previousLabel={t("previousAssessment")}/>
+      <div className="ccp-skill-tiles my-4">{axes.map((a,i)=><article className="ccp-skill-tile" key={a.id}>
+        <h3><bdi>{axes.length>8?String(i+1)+". ":""}{a.label}</bdi></h3>
         <StrengthDial max={5} value={a.value} label={a.label} unsetLabel={t("unassessed")} allowClear={false} disabled={saving} editing={activeSkill===a.id} onEditingChange={v=>setActiveSkill(old=>v?a.id:old===a.id?null:old)} onCommit={v=>void saveOne(a.id,v)}/>
-      </article>)}</div>
-      {hasTrend&&<SkillsCharts radarData={radarData} trendData={trendData} dimensions={dimensions} hasTrend={hasTrend} showRadar={false}/>}
+        {a.previous!=null&&a.value!=null&&<small className="ccp-skill-change" data-direction={Math.sign(a.value-a.previous)} aria-label={t("previousAssessment")+": "+a.previous+" → "+a.value} title={t("previousAssessment")+": "+a.previous+" → "+a.value}>{a.value>a.previous?"+":""}{a.value-a.previous}</small>}
+      </article>)}</div></div>
+      <SkillHistory max={5} series={series} locale={locale} labels={{skill:t("title"),history:t("overTime"),empty:t("emptyPeriod"),period:period("period"),week:period("week"),month:period("month"),year:period("year"),all:period("allTime")}}/>
     </Card>
   );
 }

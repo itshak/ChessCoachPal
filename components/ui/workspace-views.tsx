@@ -1,29 +1,32 @@
 "use client";
 import {useSyncExternalStore,useRef,useLayoutEffect,type ReactNode,type KeyboardEvent} from "react";
+import {Menu} from "@ark-ui/react/menu";
+import {Portal} from "@ark-ui/react/portal";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {useTranslations} from "next-intl";
 import "./workspace-layout.css";
 import {available,focusElement,rowTarget,firstAvailable,enterPane,nestedEscape,modalOpen} from "./workspace-focus";
 
-type View={id:string;label:string;content:ReactNode;aliases?:string[];href?:string;icon?:string};
+type View={id:string;label:string;content:ReactNode;aliases?:string[];href?:string;icon?:string;secondary?:boolean};
 function subscribe(callback:()=>void){
  window.addEventListener("hashchange",callback);window.addEventListener("popstate",callback);
  return ()=>{window.removeEventListener("hashchange",callback);window.removeEventListener("popstate",callback);};
 }
-const iconPaths:Record<string,string>={materials:"M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15",overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",lessons:"M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5",ratings:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l4 3",contacts:"M3 5h18v14H3z M8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M5 16a3 3 0 0 1 6 0 M14 9h4 M14 13h4",finance:"M3 6h18v13H3z M16 11h5v4h-5z M3 6l14-3v3",progress:"M3 20h18 M6 16v-5 M12 16V8 M18 16V4",reports:"M5 3h11l3 3v15H5z M8 10h8 M8 14h8 M8 18h5"};
+const iconPaths:Record<string,string>={journal:"M4 3h16v18H4z M8 3v18 M11 8h6 M11 12h6 M11 16h4",materials:"M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15",overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",lessons:"M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5",ratings:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l4 3",contacts:"M3 5h18v14H3z M8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M5 16a3 3 0 0 1 6 0 M14 9h4 M14 13h4",finance:"M3 6h18v13H3z M16 11h5v4h-5z M3 6l14-3v3",progress:"M3 20h18 M6 16v-5 M12 16V8 M18 16V4",reports:"M5 3h11l3 3v15H5z M8 10h8 M8 14h8 M8 18h5"};
 const hash=()=>window.location.hash.slice(1);
 const serverHash=()=>"";
 /** A section is a reading destination, not a hidden mounted collection of forms.
  * Existing fragment links remain resolvable through explicit aliases. */
 export function WorkspaceViews({label,views,initialView}:{label:string;views:View[];initialView?:string}){
- const t=useTranslations("workspaceViews"),confirm=useConfirm();
+ const t=useTranslations("workspaceViews"),journal=useTranslations("studentJournal"),confirm=useConfirm();
  const fragment=useSyncExternalStore(subscribe,hash,serverHash);
  const selected=views.find(v=>v.id===fragment||v.aliases?.includes(fragment))??views.find(v=>v.id===initialView)??views[0];
  const dirty=useRef(false);
  const root=useRef<HTMLDivElement>(null),navRef=useRef<HTMLElement>(null),panel=useRef<HTMLDivElement>(null);
  const enterRequest=useRef<string|null>(null),entered=useRef<string|null>(null);
  const links=()=>Array.from(navRef.current?.querySelectorAll<HTMLAnchorElement>("a[href]")??[]).filter(available);
- const currentLink=()=>links().find(a=>a.getAttribute("aria-current")==="page");
+ const secondaryRef=useRef<HTMLButtonElement>(null);
+ const currentLink=()=>selected?.secondary?secondaryRef.current:links().find(a=>a.getAttribute("aria-current")==="page");
  useLayoutEffect(()=>{
   if(enterRequest.current!==selected?.id)return;
   enterRequest.current=null;
@@ -46,8 +49,8 @@ export function WorkspaceViews({label,views,initialView}:{label:string;views:Vie
   const rtl=getComputedStyle(navRef.current).direction==="rtl";
   const key=e.key==="ArrowRight"?(rtl?"ArrowUp":"ArrowDown"):e.key==="ArrowLeft"?(rtl?"ArrowDown":"ArrowUp"):e.key;
   const next=rowTarget(target,all,key);
-  if(next){e.preventDefault();focusElement(next);const v=views[all.indexOf(next)];if(v&&!v.href)void select(v,false);return;}
-  if(e.key==="Enter"||e.key===" "){const v=views[all.indexOf(target)];if(v&&!v.href){e.preventDefault();void select(v,true);}}
+  if(next){e.preventDefault();focusElement(next);const v=views.find(v=>v.id===next.dataset.viewId);if(v&&!v.href)void select(v,false);return;}
+  if(e.key==="Enter"||e.key===" "){const v=views.find(v=>v.id===target.dataset.viewId);if(v&&!v.href){e.preventDefault();void select(v,true);}}
  }
  function escape(e:KeyboardEvent<HTMLDivElement>){
   if(e.defaultPrevented||e.key!=="Escape"||!(e.target instanceof HTMLElement)||nestedEscape(e.target)||modalOpen())return;
@@ -57,8 +60,9 @@ export function WorkspaceViews({label,views,initialView}:{label:string;views:Vie
  if(!selected)return null;
  return <div ref={root} className="ccp-workspace-views" onKeyDown={escape}>
   <nav ref={navRef} aria-label={label} className="ccp-view-nav" onKeyDown={navKeys}>
-   {views.map(v=><a key={v.id} href={v.href??("#"+v.id)} aria-current={selected.id===v.id?currentPage:undefined}
+   {views.filter(v=>!v.secondary).map(v=><a data-view-id={v.id} key={v.id} href={v.href??("#"+v.id)} aria-current={selected.id===v.id?currentPage:undefined}
      onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||v.href&&!v.href.startsWith("#"))return;e.preventDefault();void select(v,false);}}>{v.icon&&iconPaths[v.icon]&&<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[v.icon]}/></svg>}{v.label}</a>)}
+   {views.some(v=>v.secondary)&&<Menu.Root positioning={{placement:"bottom-end"}} onSelect={e=>{const v=views.find(v=>v.id===e.value);if(v)void select(v,false);}}><Menu.Trigger ref={secondaryRef} className="ccp-secondary-views" aria-label={journal("otherSections")} aria-current={selected.secondary?currentPage:undefined}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg>{selected.secondary&&selected.label}</Menu.Trigger><Portal><Menu.Positioner style={{zIndex:1000}}><Menu.Content className="ccp-secondary-menu">{views.filter(v=>v.secondary).map(v=><Menu.Item key={v.id} value={v.id}>{v.label}</Menu.Item>)}</Menu.Content></Menu.Positioner></Portal></Menu.Root>}
   </nav>
   <div ref={panel} key={selected.id} id={selected.id} tabIndex={-1} className="ccp-view-content" onChangeCapture={e=>{if(e.target instanceof HTMLElement&&e.target.closest("form"))dirty.current=true;}}>
    {selected.content}

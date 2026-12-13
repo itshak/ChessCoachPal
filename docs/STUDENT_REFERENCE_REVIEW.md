@@ -93,3 +93,16 @@ Finance tiles share a fixed-geometry editor with corner pencil, check and cancel
 
 ### Rating account identity
 The source selector now includes the current account identity, with a pencil that replaces only the handle/ID text with an inline field. Account changes clear stale synthetic provider observations, and Escape restores the original value and focus. FIDE shows a registered-name fixture only for its matching synthetic ID; the production federation contract currently stores ID and rating evidence, not a provider-returned registered name, and does not automate FIDE retrieval. Never substitute the student's local name for that external identity.
+
+### Simplified skills overview
+The radar chart is the visual summary; editable skill gauges are the sole numeric readout. The duplicate radar legend and synthetic previous/current bar list are removed. Changes are shown beside each gauge, with a previous-assessment overlay on the radar; actual production longitudinal history remains available under a disclosure. Wide layouts pair the radar with the gauges; narrow layouts stack them. The production assessment scale is still the existing 1–5 contract; the preview uses the proposed 1–10 scale. No schema or rating conversions in this slice.
+
+The progress note is explicitly Training goals (existing chessGoals, not a progress observation). Preview uses the shared journal; production goals use the same read/edit layout and canonical profile patch, with errors and audit history preserved. Keyboard dial arrows now modify a draft after explicit activation, Enter commits and Escape cancels rather than saving an intermediate value.
+
+### Student journal
+Primary Journal consolidates goals, general private notes, dated lesson observations and student-specific material evidence by source identity. Contacts, Finance and Reports are secondary destinations. Material cards link only to the canonical material. Source privacy and immutable material evidence are preserved: production journal is a reading projection for dated notes, with editing via their canonical record; synthetic entries edit in place. Existing 100 lesson-note cap is disclosed; material evidence paginates. No new schema or generic note table.
+
+Journal also includes the existing dated skill assessment note field (not inferred from ratings). General private notes and current goals remain separate from observations. Material and skill evidence stays immutable in production; direct correction/append requires the canonical reviewed operation.
+
+### Skill history
+Rename the visible Progress tab to Skills while preserving the old fragment. A single shared skill selector displays a dated, fixed-scale chart with week/month/year/all-time ranges. The existing append-only skill_assessments records already store assessed_on, created_at, rating and note; no schema change is required for this history. Preview uses explicit synthetic historical assessments plus new edits. Production remains 1–5 until a separately reviewed 1–10 migration is implemented; do not silently reinterpret historical ratings.

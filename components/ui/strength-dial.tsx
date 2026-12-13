@@ -9,10 +9,10 @@ function segment(i:number,max:number){const span=SWEEP/max,a=point(START+i*span+
 function polar(e:PointerEvent<HTMLDivElement>){const r=e.currentTarget.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;return {angle:(Math.atan2(y,x)*180/Math.PI-START+720)%360,radial:Math.hypot(x,y)/Math.min(r.width,r.height)};}
 function step(angle:number,max:number){if(angle>SWEEP)return angle>315?1:max;return Math.max(1,Math.min(max,Math.floor(angle/(SWEEP/max))+1));}
 export function StrengthDial({value,label,unsetLabel,disabled=false,max=10,entry=false,decimals=0,locale,readOnly=false,allowClear=true,editing,onEditingChange,onCommit}:Props){
- const [internal,setInternal]=useState(false),[preview,setPreview]=useState<number|undefined>(),[dragging,setDragging]=useState(false);
+ const [internal,setInternal]=useState(false),[preview,setPreview]=useState<number|null|undefined>(),[dragging,setDragging]=useState(false);
  const activeEdit=editing??internal,root=useRef<HTMLDivElement>(null);
  const drag=useRef<{id:number;startX:number;startY:number;startValue:number;center:boolean;next:number|null;wasEditing:boolean;moved:boolean}|null>(null);
- const shown=activeEdit&&!readOnly?preview??value:value,active=shown??0;
+ const shown=activeEdit&&!readOnly&&preview!==undefined?preview:value,active=shown??0;
  const format=(n:number|null)=>n===null?"—":new Intl.NumberFormat(locale,{minimumFractionDigits:decimals,maximumFractionDigits:decimals,useGrouping:false}).format(n);
  const knob=point(START+(Math.max(1,active)-.5)*SWEEP/max,46);
  function activate(v:boolean){setInternal(v);onEditingChange?.(v);if(!v)setPreview(undefined);}
@@ -51,12 +51,13 @@ export function StrengthDial({value,label,unsetLabel,disabled=false,max=10,entry
   if(disabled)return;
   if(e.key==="Escape"){if(activeEdit){e.preventDefault();e.stopPropagation();activate(false);}return;}
   if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!activeEdit)activate(true);else if(preview!==undefined)commit(preview);else activate(false);return;}
-  if(readOnly)return;
+  if(readOnly||!activeEdit)return;
+  const current=preview===undefined?value:preview;
   let next:number|null;
-  switch(e.key){case "ArrowRight":case "ArrowUp":next=Math.min(max,(value??0)+1);break;case "ArrowLeft":case "ArrowDown":next=Math.max(1,(value??2)-1);break;case "Home":next=1;break;case "End":next=max;break;case "Delete":case "Backspace":if(!allowClear)return;next=null;break;default:return;}
-  e.preventDefault();commit(next);
+  switch(e.key){case "ArrowRight":case "ArrowUp":next=Math.min(max,(current??0)+1);break;case "ArrowLeft":case "ArrowDown":next=Math.max(1,(current??2)-1);break;case "Home":next=1;break;case "End":next=max;break;case "Delete":case "Backspace":if(!allowClear)return;next=null;break;default:return;}
+  e.preventDefault();setPreview(next);
  }
- return <div ref={root} className="ccp-direct-dial" data-focus-entry={entry||undefined} role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value??0} aria-valuetext={value===null?unsetLabel:format(value)+" / "+max} aria-disabled={disabled} aria-readonly={readOnly} title={label+" · "+(value===null?unsetLabel:format(value))} data-editing={activeEdit} data-dragging={dragging} style={{"--grade-color":gradeColor(active,max)} as React.CSSProperties}
+ return <div ref={root} className="ccp-direct-dial" data-focus-entry={entry||undefined} role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={shown??0} aria-valuetext={shown===null?unsetLabel:format(shown)+" / "+max} aria-disabled={disabled} aria-readonly={readOnly} title={label+" · "+(value===null?unsetLabel:format(value))} data-editing={activeEdit} data-dragging={dragging} style={{"--grade-color":gradeColor(active,max)} as React.CSSProperties}
   onPointerDown={begin} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)} onPointerLeave={()=>{if(!drag.current)setPreview(undefined)}} onKeyDown={key}>
   <svg viewBox="0 0 120 120" aria-hidden="true">
    {Array.from({length:max},(_,i)=><path key={i} className="ccp-dial-segment" style={{stroke:gradeColor(i+1,max)}} data-lit={i+1<=active} d={segment(i,max)} fill="none" strokeWidth="8" strokeLinecap="round"/>)}

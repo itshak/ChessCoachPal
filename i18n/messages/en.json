@@ -1,4 +1,19 @@
 {
+  "studentJournal": {
+    "journal": "Journal",
+    "otherSections": "Other student sections",
+    "allNotes": "All",
+    "lessonFilter": "Lessons",
+    "materialFilter": "Materials",
+    "progressFilter": "Skills",
+    "privateNotes": "Private notes",
+    "journalEmpty": "No dated notes yet",
+    "leaveNoteDraft": "Discard unsaved note?",
+    "journalPartial": "More lesson notes may be available in Lessons.",
+    "loadEarlier": "Load earlier notes",
+    "journalUnavailable": "Some notes could not be loaded.",
+    "loading": "Loading…"
+  },
   "workspaceViews": {
     "completeLesson": "Complete lesson",
     "recordLesson": "Record lesson",
@@ -586,7 +601,7 @@
     "chesscomUsername": "Chess.com username",
     "lichessRating": "Lichess rating (teacher-recorded, general)",
     "chesscomRating": "Chess.com rating (teacher-recorded, general)",
-    "teachingGoals": "Teaching goals",
+    "teachingGoals": "Training goals",
     "goalsPlaceholder": "Goals, priorities and planned chess topics",
     "ratingsByControl": "Ratings by time control",
     "ratingAria": "{provider} {control} rating",
@@ -3229,6 +3244,7 @@
     }
   },
   "skills": {
+    "emptyPeriod": "No assessments in this period.",
     "previousAssessment": "Previous assessment",
     "unassessed": "Not assessed",
     "loadingCharts": "Loading charts…",

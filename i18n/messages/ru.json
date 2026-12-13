@@ -1,4 +1,19 @@
 {
+  "studentJournal": {
+    "journal": "Дневник",
+    "otherSections": "Другие разделы ученика",
+    "allNotes": "Все",
+    "lessonFilter": "Уроки",
+    "materialFilter": "Материалы",
+    "progressFilter": "Навыки",
+    "privateNotes": "Личные заметки",
+    "journalEmpty": "Пока нет датированных заметок",
+    "leaveNoteDraft": "Отменить несохранённую заметку?",
+    "journalPartial": "Другие заметки могут быть доступны в уроках.",
+    "loadEarlier": "Загрузить ранние заметки",
+    "journalUnavailable": "Не удалось загрузить часть заметок.",
+    "loading": "Загрузка…"
+  },
   "workspaceViews": {
     "completeLesson": "Завершить урок",
     "recordLesson": "Записать урок",
@@ -586,7 +601,7 @@
     "chesscomUsername": "Имя пользователя Chess.com",
     "lichessRating": "Рейтинг Lichess (введён тренером, общий)",
     "chesscomRating": "Рейтинг Chess.com (введён тренером, общий)",
-    "teachingGoals": "Учебные цели",
+    "teachingGoals": "Цели обучения",
     "goalsPlaceholder": "Цели, приоритеты и запланированные шахматные темы",
     "ratingsByControl": "Рейтинги по контролю времени",
     "ratingAria": "Рейтинг {provider} в контроле {control}",
@@ -3229,6 +3244,7 @@
     }
   },
   "skills": {
+    "emptyPeriod": "Нет оценок за этот период.",
     "previousAssessment": "Предыдущая оценка",
     "unassessed": "Без оценки",
     "loadingCharts": "Загрузка графиков…",

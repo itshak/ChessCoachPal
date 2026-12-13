@@ -1,4 +1,19 @@
 {
+  "studentJournal": {
+    "journal": "יומן",
+    "otherSections": "מדורי תלמיד נוספים",
+    "allNotes": "הכל",
+    "lessonFilter": "שיעורים",
+    "materialFilter": "חומרים",
+    "progressFilter": "מיומנויות",
+    "privateNotes": "הערות פרטיות",
+    "journalEmpty": "אין עדיין הערות מתוארכות",
+    "leaveNoteDraft": "לבטל הערה שלא נשמרה?",
+    "journalPartial": "ייתכן שיש הערות נוספות בשיעורים.",
+    "loadEarlier": "טעינת הערות קודמות",
+    "journalUnavailable": "לא ניתן היה לטעון חלק מההערות.",
+    "loading": "טוען…"
+  },
   "workspaceViews": {
     "completeLesson": "השלמת שיעור",
     "recordLesson": "תיעוד שיעור",
@@ -586,7 +601,7 @@
     "chesscomUsername": "שם משתמש ב-Chess.com",
     "lichessRating": "דירוג Lichess (רישום המאמן, כללי)",
     "chesscomRating": "דירוג Chess.com (רישום המאמן, כללי)",
-    "teachingGoals": "מטרות הוראה",
+    "teachingGoals": "מטרות אימון",
     "goalsPlaceholder": "מטרות, סדרי עדיפויות ונושאי שחמט מתוכננים",
     "ratingsByControl": "דירוגים לפי בקרת זמן",
     "ratingAria": "דירוג {provider} בבקרת זמן {control}",
@@ -3229,6 +3244,7 @@
     }
   },
   "skills": {
+    "emptyPeriod": "אין הערכות בתקופה זו.",
     "previousAssessment": "הערכה קודמת",
     "unassessed": "ללא הערכה",
     "loadingCharts": "טוענים תרשימים…",

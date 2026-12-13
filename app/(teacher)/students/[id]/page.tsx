@@ -68,12 +68,12 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     supabase.from("students").select("*")
       .eq("id", id).eq("teacher_id", user.id).single(),
     getOrSeedDimensions(supabase, user.id),
-    supabase.from("skill_assessments").select("id, dimension_id, rating, assessed_on, created_at")
+    supabase.from("skill_assessments").select("id, dimension_id, rating, note, assessed_on, created_at")
       .eq("student_id", id).order("assessed_on").order("created_at"),
     learnerEvidenceSchema.safeParse({studentId:id}).success
       ? teacherLearnerEvidence(supabase,user.id,{studentId:id}).catch(()=>null) : Promise.resolve(null),
     supabase.from("session_notes").select(
-      "id,body,private_body,shared_with_contacts,emailed_at,updated_at,teaching_sessions!session_notes_session_teacher_fkey(starts_at,local_timezone)"
+      "id,session_id,body,private_body,shared_with_contacts,emailed_at,updated_at,teaching_sessions!session_notes_session_teacher_fkey(starts_at,local_timezone,title)"
     ).eq("teacher_id",user.id).eq("student_id",id)
      .order("updated_at",{ascending:false}).limit(100),
     getPolicy(supabase, user.id),
@@ -82,11 +82,11 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
   const lessonNotes=(lessonNoteRows??[]).flatMap(row=>{
     const session=oneToOne(row.teaching_sessions as
-      {starts_at:string;local_timezone:string|null}|
-      {starts_at:string;local_timezone:string|null}[]|null);
+      {starts_at:string;local_timezone:string|null;title:string}|
+      {starts_at:string;local_timezone:string|null;title:string}[]|null);
     if(!session||!(row.body?.trim()||row.private_body?.trim()))return [];
     return [{
-      id:row.id,body:row.body??"",privateBody:row.private_body??"",
+      id:row.id,sessionId:row.session_id,title:session.title,body:row.body??"",privateBody:row.private_body??"",
       sharedWithContacts:row.shared_with_contacts,emailedAt:row.emailed_at,
       lessonDate:toLocalDateString(new Date(session.starts_at),
         session.local_timezone||policy.timezone),
@@ -110,6 +110,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const history=await getTranslations("lessonHistory");
 
   const v=await getTranslations("workspaceViews");
+  const journal=await getTranslations("studentJournal");
+  const skills=await getTranslations("skills");
   const nav=await getTranslations("nav");
   return (
     <StudentKeyboardScope selectedId={id} backHref={backHref}><div className="ccp-student-workspace">
@@ -156,8 +158,6 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 <UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
       <Link href="#student-materials" className="inline-flex items-center min-h-11 text-primary">{t("materialsShort")} ›</Link>
       <StudentTrainingPlansPanel studentId={id} />
-      <StudentLessonNotes key={id} notes={lessonNotes} timezone={policy.timezone} />
-      <StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes ?? ""}/>
 </>},
 {id:"student-materials",label:t("materialsShort"),icon:"materials",content:<><MaterialHistoryPanel fixedStudentId={id}/><TrainingHomeworkPanel fixedStudentId={id}/></>},
 {id:"student-ratings",label:st("chessProfile"),icon:"ratings",aliases:["automatic-ratings"],content:<>
@@ -165,20 +165,23 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <StudentAutomaticRatingsPanel key={id+":"+student.lichess_username+":"+student.chesscom_username} studentId={id}/>
       <StudentFederationsPanel studentId={id} />
 </>},
-{id:"student-relationships",label:t("contacts"),icon:"contacts",aliases:["student-contacts"],content:<>
+{id:"student-relationships",label:t("contacts"),icon:"contacts",secondary:true,aliases:["student-contacts"],content:<>
 <StudentContactsPanel studentId={id} />
       <StudentBillingAssignmentsPanel studentId={id} workplaces={sharingWorkplaces}/>
       <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
 </>},
-{id:"student-finance",label:t("financeShort"),icon:"finance",content:<>
+{id:"student-finance",label:t("financeShort"),icon:"finance",secondary:true,content:<>
 {!student.archived_at&&<NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>}
 <NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
 </>},
-{id:"student-progress",label:t("progress"),icon:"progress",content:<>
-<h2  className="scroll-mt-4 text-lg font-semibold mb-3">{t("progress")}</h2>
+{id:"student-progress",label:skills("title"),icon:"progress",aliases:["student-skills"],content:<>
+
       <div className="mb-8">
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
       </div>
+      <ChessLearningPanel fixedStudentId={id} />
+</>},
+{id:"student-journal",label:journal("journal"),icon:"journal",content:<>
 <StudentChessProfileEditor key={id}
         studentId={id}
         initialAliases={student.name_aliases ?? []}
@@ -190,9 +193,10 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         initialGoals={student.chess_goals ?? ""}
         initialRatings={student.chess_ratings ?? {}}
       />
-      <ChessLearningPanel fixedStudentId={id} />
+<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""}/>
+<StudentLessonNotes key={id} studentId={id} notes={lessonNotes} progressNotes={(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note}))} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>
 </>},
-{id:"student-reports",label:nav("reports"),icon:"reports",content:<>
+{id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
 </>}
 ]}/>      </article>}/>

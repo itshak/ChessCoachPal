@@ -55,8 +55,9 @@ test("PARITY:PARITY-students-strength-goals-history tracks teacher goals and 1-1
    x.field_name==="strength"&&x.previous_value===6&&x.next_value===8))
    .toBe(true);
  expect((await call("ccp_students_chess_history",{studentId:id})).data).toEqual(later);
- await page.goto("/students/"+id+"#student-ratings");
- await expect(page.getByLabel("Teaching goals")).toHaveValue(
+ await page.goto("/students/"+id+"#student-journal");
+ await page.getByRole("button",{name:"Edit Training goals"}).click();
+ await expect(page.getByRole("textbox",{name:"Training goals"})).toHaveValue(
    "Plan: calculate knight forks before rook endings");
  const impact=await page.request.get("/api/students/"+id+"?deletePreview=true");
  expect(impact.status()).toBe(200);
