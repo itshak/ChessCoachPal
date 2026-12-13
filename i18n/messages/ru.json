@@ -1342,6 +1342,9 @@
     }
   },
   "studentDetail": {
+    "editProfile": "Редактировать профиль",
+    "optionalAliases": "Другие имена / псевдонимы (необязательно, через запятую)",
+    "unspecifiedControl": "Контроль времени не указан",
     "strengthShort": "Оценка тренера",
     "editStrength": "Изменить оценку тренера: {value}",
     "applyStrength": "Сохранить",

@@ -156,7 +156,7 @@ export async function StudentDirectory({
                               </span>
                             )}
                           </div>
-                          {Boolean(student.name_aliases?.length) && <p className="text-sm text-muted break-words"><bdi dir="auto">{student.name_aliases?.join(" · ")}</bdi></p>}
+
                         </div>
                       </div>
                     </Card>

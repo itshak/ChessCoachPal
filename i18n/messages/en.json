@@ -1342,6 +1342,9 @@
     }
   },
   "studentDetail": {
+    "editProfile": "Edit profile",
+    "optionalAliases": "Other names / aliases (optional, comma-separated)",
+    "unspecifiedControl": "Time control not recorded",
     "strengthShort": "Coach strength",
     "editStrength": "Edit coach strength: {value}",
     "applyStrength": "Save",

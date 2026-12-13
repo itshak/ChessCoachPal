@@ -228,3 +228,30 @@
 @keyframes ccp-student-appear{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.ccp-student-workspace .ccp-view-content{animation:none}.ccp-strength-value,.ccp-student-metric-link{transition:none}}
 @media(max-width:799px){.ccp-student-hero{gap:12px}.ccp-student-initials-large{width:64px;height:64px;font-size:24px}.ccp-student-instruments{gap:10px}.ccp-student-instrument{min-width:76px}.ccp-student-metric-link{padding-inline:4px}.ccp-strength-trigger{width:82px;height:82px}.ccp-student-metric-value{font-size:24px}}
+
+/* Student V3: pictograms and values occupy one horizontal reading row. */
+.ccp-student-workspace .ccp-student-instruments{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:stretch;margin-block:12px 20px}
+.ccp-student-v3-tile{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;min-height:122px;padding:5px 8px;border-radius:18px;background:color-mix(in srgb,var(--color-surface) 78%,var(--color-background));color:var(--color-foreground);text-decoration:none;transition:background .18s,transform .18s}
+.ccp-student-v3-tile:not(.ccp-student-strength-tile):hover{background:var(--color-surface-dim);transform:translateY(-2px)}
+.ccp-student-strength-tile{flex-direction:column;gap:1px}
+.ccp-student-strength-tile [role=alert]{max-width:100%;overflow-wrap:anywhere}
+.ccp-student-v3-tile>svg,.ccp-provider-mark{width:44px;height:52px;flex:none;object-fit:contain;color:var(--color-primary)}
+.ccp-provider-mark.lichess{filter:invert(1)}[data-teacher-theme=light] .ccp-provider-mark.lichess{filter:none}
+.ccp-provider-mark.chesscom{filter:brightness(0) saturate(100%) invert(62%) sepia(52%) saturate(540%) hue-rotate(43deg) brightness(99%)}
+.ccp-student-v3-value{display:grid;gap:4px;min-width:0;text-align:start}
+.ccp-student-v3-value strong,.ccp-student-v3-tile>strong{font-size:clamp(23px,2.8vw,36px);line-height:1;font-weight:650;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.ccp-student-v3-value small{font-size:12px;color:var(--color-muted);text-transform:capitalize;line-height:1.15}
+.ccp-student-symbol-button{display:grid;place-items:center;min-width:44px;min-height:44px;flex:none;border-radius:13px;color:var(--color-muted);transition:background .15s,color .15s}
+.ccp-student-symbol-button:hover{color:var(--color-primary);background:var(--color-surface-dim)}
+.ccp-student-symbol-button svg{width:24px;height:24px}
+.ccp-student-workspace .ccp-view-nav{border:0;gap:5px;padding-block:4px 8px}
+.ccp-student-workspace .ccp-view-nav a{border:0;border-radius:12px;padding-inline:9px}
+.ccp-student-workspace .ccp-view-nav a[aria-current=page]{background:color-mix(in srgb,var(--color-primary) 12%,transparent)}
+.ccp-student-workspace .ccp-view-nav a svg{width:21px;height:21px}
+.ccp-student-workspace .ccp-student-manage{border:0;justify-self:end}
+.ccp-student-workspace .ccp-student-manage .ccp-ark-disclosure-trigger{width:auto;margin-inline-start:auto}
+.ccp-next-lesson-v3{display:block;border-radius:22px;padding:20px;background:color-mix(in srgb,var(--color-primary) 12%,var(--color-surface));color:var(--color-foreground);text-decoration:none;transition:transform .18s}
+.ccp-next-lesson-v3:hover{transform:translateY(-2px)}.ccp-next-lesson-v3 time strong{font-size:clamp(28px,4vw,43px);line-height:1.1;font-weight:650;letter-spacing:-.04em}
+@media(max-width:1350px){.ccp-student-workspace .ccp-student-instruments{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:799px){.ccp-student-v3-tile{min-height:94px;gap:9px}.ccp-student-v3-tile>svg,.ccp-provider-mark{width:34px;height:40px}.ccp-student-v3-value strong,.ccp-student-v3-tile>strong{font-size:29px}.ccp-student-workspace .ccp-student-instruments{gap:8px}}
+@media(prefers-reduced-motion:reduce){.ccp-student-v3-tile,.ccp-next-lesson-v3{transition:none}.ccp-student-v3-tile:hover,.ccp-next-lesson-v3:hover{transform:none}}

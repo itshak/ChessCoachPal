@@ -1342,6 +1342,9 @@
     }
   },
   "studentDetail": {
+    "editProfile": "עריכת פרופיל",
+    "optionalAliases": "שמות נוספים / כינויים (אופציונלי, מופרדים בפסיקים)",
+    "unspecifiedControl": "קצב משחק לא תועד",
     "strengthShort": "רמה לפי המאמן",
     "editStrength": "עריכת רמה לפי המאמן: {value}",
     "applyStrength": "שמירה",

@@ -8,9 +8,11 @@ if(!process.argv[2]||out===repo)throw new Error("Specify a new isolated export d
 await mkdir(join(out,"src"),{recursive:true});
 const lab=join(repo,"experiments/design-lab");
 for(const file of ["ark.jsx","brand.jsx","coach-context.jsx","prototype-data.js","review-prototype.jsx","review-identity.jsx","review-identity.css","prototype.css","style.css","logo-source.svg"]){
- const content=(await readFile(join(lab,"src",file),"utf8")).replaceAll("../../../app/design-lab/fixtures.ts","./fixtures.ts");
+ const content=(await readFile(join(lab,"src",file),"utf8")).replaceAll("../../../app/design-lab/fixtures.ts","./fixtures.ts").replaceAll("../../../public/provider-marks/","./").replaceAll("../../../components/ui/strength-dial","./strength-dial");
  await writeFile(join(out,"src",file),content);
 }
+for(const file of ["strength-dial.tsx","strength-dial.css"])await writeFile(join(out,"src",file),await readFile(join(repo,"components/ui",file)));
+for(const mark of ["lichess.svg","chesscom.svg"])await writeFile(join(out,"src",mark),await readFile(join(repo,"public/provider-marks",mark)));
 await writeFile(join(out,"src/fixtures.ts"),await readFile(join(repo,"app/design-lab/fixtures.ts")));
 await writeFile(join(out,"index.html"),'<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>ChessCoachPal · Workspace preview</title></head><body><div id="root"></div><script type="module" src="/src/review-prototype.jsx"></script></body></html>');
 await writeFile(join(out,"package.json"),JSON.stringify({name:"chesscoachpal-workspace-preview",private:true,type:"module",scripts:{build:"vite build"},dependencies:{"@ark-ui/react":"5.37.0",react:"19.2.3","react-dom":"19.2.3"},devDependencies:{vite:"7.3.1"}},null,2));

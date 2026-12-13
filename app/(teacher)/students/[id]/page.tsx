@@ -114,31 +114,30 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       master={<StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>}
       detail={<article className="min-w-0 text-base leading-relaxed">
       <Link href={backHref} className="inline-flex min-h-11 items-center gap-2 mb-3 text-muted hover:text-foreground"><span aria-hidden="true" className="inline-block rtl:rotate-180">←</span>{" "}{t("back")}</Link>
-      <header className="border-b border-border pb-5 mb-5">
+      <header className="pb-2 mb-2">
       <div className="ccp-student-hero">
         <StudentInitials name={student.name} large/>
         <div className="min-w-0 flex-1">
-          <EditableStudentName key={id+":"+student.name} studentId={id} initialName={student.name}/>
+          <EditableStudentName key={id+":"+student.updated_at} studentId={id} initialName={student.name} initialAliases={student.name_aliases??[]} updatedAt={student.updated_at}>
+            <StudentInfoCard studentId={id} initialLevel={student.level??null} initialBirthdate={student.birthdate??null} initialPracticeStartDate={student.practice_start_date??null} createdAt={student.created_at}/>
+          </EditableStudentName>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             {student.archived_at&&<span>{st("archived")}</span>}
             {student.level&&<bdi dir="auto">{student.level}</bdi>}
             {sharingWorkplaces.map(w=><bdi dir="auto" key={w.id}>{w.name}</bdi>)}
           </div>
-          {Boolean(student.name_aliases?.length)&&<p className="text-sm text-muted mt-1 break-words"><bdi dir="auto">{student.name_aliases?.join(" · ")}</bdi></p>}
         </div>
       </div>
       <div className="ccp-student-instruments">
-        <StudentStrength key={id+":"+student.updated_at} studentId={id} initial={student.strength} updatedAt={student.updated_at}/>
-        <StudentRating provider="Lichess" value={student.lichess_rating}/>
-        <StudentRating provider="Chess.com" value={student.chesscom_rating}/>
-        <a href="#learner-evidence" className="ccp-student-instrument ccp-student-metric-link">
-          <span className="ccp-student-rating-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg></span>
-          <span className="ccp-student-metric-value">{learnerEvidence?.completed.total??"—"}</span>
-          <span className="ccp-student-metric-label">{t("completedRecords")}</span>
-          <span className="ccp-student-metric-sub">{t("recordedOnly")}</span>
+        <StudentStrength key={id} studentId={id} initial={student.strength} updatedAt={student.updated_at}/>
+        <StudentRating provider="Lichess" value={student.lichess_rating} ratings={student.chess_ratings}/>
+        <StudentRating provider="Chess.com" value={student.chesscom_rating} ratings={student.chess_ratings}/>
+        <a href="#learner-evidence" className="ccp-student-v3-tile" title={t("completedRecords")} aria-label={t("completedRecords")+": "+(learnerEvidence?.completed.total??"—")}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5 M8 15l3 3 5-5"/></svg>
+          <strong>{learnerEvidence?.completed.total??"—"}</strong>
         </a>
       </div>
-      <Disclosure label={t("manageStudent")} className="ccp-disclosure" triggerClassName="text-sm">
+      <Disclosure label={<span className="ccp-student-symbol-button" title={t("manageStudent")}><span className="sr-only">{t("manageStudent")}</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg></span>} className="ccp-student-manage" triggerClassName="text-sm">
         <div className="flex flex-wrap gap-2 pb-3"><ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)}/><RemoveStudentButton studentId={id} studentName={student.name}/></div>
       </Disclosure>
       </header>
@@ -147,15 +146,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 {!student.archived_at&&<NextStudentLesson db={supabase} teacherId={user.id} studentId={id} timezone={policy.timezone}/>}
       <CoachBriefingPanel key={id} studentId={id} />
       <LearnerEvidencePanel evidence={learnerEvidence} />
-      <StudentInfoCard
-        studentId={id}
-        initialLevel={student.level ?? null}
-        initialBirthdate={student.birthdate ?? null}
-        initialPracticeStartDate={student.practice_start_date ?? null}
-        createdAt={student.created_at}
 
-
-      />
 </>},
 {id:"student-learning",label:history("title"),icon:"lessons",content:<>
 <UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
