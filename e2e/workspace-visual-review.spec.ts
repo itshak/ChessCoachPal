@@ -1,0 +1,178 @@
+import {expect,test,type Page,type TestInfo} from "@playwright/test";
+import {signInAsTeacher} from "./helpers/auth";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
+import {mkdir,writeFile} from "node:fs/promises";
+import {performance as clock} from "node:perf_hooks";
+
+// Skip at suite registration, before any isolated-teacher fixture is started.
+test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
+if(process.env.CCP_VISUAL_REVIEW==="1"){
+ const urls=[process.env.PLAYWRIGHT_BASE_URL??"http://localhost:3000",process.env.NEXT_PUBLIC_SUPABASE_URL??""];
+ if(process.env.CI!=="true"||process.env.GITHUB_ACTIONS!=="true"||urls.some(value=>!value||!["localhost","127.0.0.1","[::1]"].includes(new URL(value).hostname)))
+  throw new Error("Visual review requires a dedicated hosted runner and loopback-only app/database");
+}
+const routes=["dashboard","schedule","students","coaching","learning","settings","reports","contacts","events","billing","account","ai-connections","help"];
+const main="#workspace-main";
+const loaders=main+" [data-workspace-loading]:visible, "+main+" [aria-busy=true]:visible";
+const profiles=[
+ {name:"desktop-en-dark",locale:"en",theme:"dark",width:1440,height:900},
+ {name:"desktop-ru-dark",locale:"ru",theme:"dark",width:1440,height:900},
+ {name:"mobile-he-dark",locale:"he",theme:"dark",width:390,height:844},
+ {name:"tablet-en-dark",locale:"en",theme:"dark",width:1024,height:768},
+ {name:"desktop-en-light",locale:"en",theme:"light",width:1440,height:900},
+] as const;
+type Profile=typeof profiles[number];
+type Evidence={screen:string;path:string;ready:boolean;loading:boolean;words:number;overflowPx:number;pageHeight:number;viewport:string;heading:string;files:string[]};
+function guard(baseURL:string|undefined){
+ for(const value of [baseURL,process.env.NEXT_PUBLIC_SUPABASE_URL]){
+  expect(value,"A disposable loopback app and DB are mandatory").toBeTruthy();
+  expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(value!).hostname);
+ }
+ expect(process.env.CI).toBe("true");
+ expect(process.env.GITHUB_ACTIONS).toBe("true");
+}
+async function configure(page:Page,profile:Profile){
+ const saved=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:profile.locale}});
+ expect(saved.ok()).toBeTruthy();
+ await page.evaluate(theme=>localStorage.setItem("chesscoachpal-teacher-theme",theme),profile.theme);
+ await page.setViewportSize({width:profile.width,height:profile.height});
+}
+async function capture(page:Page,info:TestInfo,screen:string,path:string,profile:Profile):Promise<Evidence>{
+ await page.goto(path,{waitUntil:"domcontentloaded"});
+ await expect(page.locator(main)).toBeVisible();
+ await expect(page.locator("html")).toHaveAttribute("lang",profile.locale);
+ await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",profile.theme);
+ // Actual rendered content, never disable loading or hide defects in CSS.
+ const ready=await page.locator(loaders).count()===0 || await expect(page.locator(loaders)).toHaveCount(0,{timeout:12000}).then(()=>true,()=>false);
+ await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});
+ // Observe bounded DOM text stability for unmarked asynchronous widgets.
+ let last="",stable=0;
+ for(let i=0;i<15&&stable<3;i++){
+  const text=await page.locator(main).innerText();
+  stable=text===last?stable+1:0;last=text;
+  await page.waitForTimeout(200);
+ }
+ const metrics=await page.locator(main).evaluate(el=>({
+  words:((el as HTMLElement).innerText.match(/\S+/g)??[]).length,
+  overflowPx:Math.max(0,document.documentElement.scrollWidth-innerWidth),
+  pageHeight:document.documentElement.scrollHeight,
+  heading:el.querySelector("h1")?.textContent?.trim()??"",
+ }));
+ const files=[screen+"-viewport.png",screen+"-full.png"];
+ await page.screenshot({path:info.outputPath(files[0]),animations:"disabled"});
+ await page.screenshot({path:info.outputPath(files[1]),fullPage:true,animations:"disabled"});
+ const url=new URL(page.url());
+ expect(url.pathname).toBe(new URL(path,page.url()).pathname);
+ return {screen,path:path.replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/gi,":synthetic-id"),ready,loading:await page.locator(loaders).count()>0,viewport:profile.width+"x"+profile.height,...metrics,files};
+}
+async function report(info:TestInfo,rows:Evidence[],errors:number,extra:unknown={}){
+ await mkdir(info.outputDir,{recursive:true});
+ await writeFile(info.outputPath("review-manifest.json"),JSON.stringify({rows,pageErrors:errors,extra},null,2));
+}
+const deep=[
+ ["calendar-recurring","/schedule#recurring-slots"],["calendar-makeup","/schedule#makeup"],
+ ["lessons-management","/coaching#coaching-admin"],["lessons-completion","/coaching#lesson-completion"],["lessons-capture","/coaching?capture=1"],
+ ["settings-calendar","/settings#scheduling-policy"],["settings-billing","/settings#billing-policy"],["settings-workplaces","/settings#workplace-policy"],["settings-compensation","/settings#compensation"],
+ ["learning-lichess","/learning#lichess-library"],["learning-evidence","/learning#learning-evidence"],
+ ["account-security","/account#security"],["account-connections","/account#connections"],["account-preferences","/account#preferences"],["account-data","/account#data-management"],["events-new","/events/new"],
+ ["student-overview","/students/10000000-0000-0000-0000-000000000001"],
+ ["student-learning","/students/10000000-0000-0000-0000-000000000001#student-learning"],
+ ["student-ratings","/students/10000000-0000-0000-0000-000000000001#student-ratings"],
+ ["student-progress","/students/10000000-0000-0000-0000-000000000001#student-progress"],
+ ["student-contacts","/students/10000000-0000-0000-0000-000000000001#student-relationships"],
+ ["student-finance","/students/10000000-0000-0000-0000-000000000001#student-finance"],
+ ["student-reports","/students/10000000-0000-0000-0000-000000000001#student-reports"],
+ ["lesson-detail","/coaching/lessons/70000000-0000-0000-0000-000000000001"],
+] as const;
+test("visual review: actual populated workspaces and details",async({page,baseURL},info)=>{
+ test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
+ guard(baseURL);test.setTimeout(600000);
+ let errors=0;page.on("pageerror",()=>errors++);
+ const rows:Evidence[]=[];
+ try{
+  await signInAsTeacher(page);
+  for(const profile of profiles){
+   await configure(page,profile);
+   for(const route of routes)rows.push(await capture(page,info,profile.name+"-"+route,"/"+route,profile));
+   if(profile.name==="desktop-en-dark"){
+    for(const [name,path] of deep)rows.push(await capture(page,info,profile.name+"-"+name,path,profile));
+   }
+  }
+ }finally{
+  await report(info,rows,errors);
+  const saved=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"en"}});
+  expect(saved.ok()).toBeTruthy();
+ }
+ expect(rows.length).toBe(routes.length*profiles.length+deep.length);
+ expect(errors,"Uncaught browser errors during capture").toBe(0);
+});
+isolatedTeacherTest("visual review: actual empty account",async({page,baseURL,isolatedTeacher},info)=>{
+ test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
+ guard(baseURL);test.setTimeout(180000);
+ let errors=0;page.on("pageerror",()=>errors++);
+ const rows:Evidence[]=[];
+ try{
+  await page.goto("/login");
+  await page.locator('form input[type=email]').fill(isolatedTeacher.email);
+  await page.locator('form input[type=password]').fill(isolatedTeacher.password);
+  await page.locator('form button[type=submit]').click();
+  await page.waitForURL("**/dashboard");
+  for(const profile of [profiles[1],profiles[2]]){
+   await configure(page,profile);
+   for(const route of ["dashboard","schedule","students","coaching","settings","learning"])
+    rows.push(await capture(page,info,"empty-"+profile.name+"-"+route,"/"+route,profile));
+  }
+ }finally{await report(info,rows,errors);}
+ expect(rows.length).toBe(12);
+ expect(errors).toBe(0);
+});
+test("visual review: immediate Lessons and Settings navigation, without hover lead time",async({page,baseURL},info)=>{
+ test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
+ guard(baseURL);test.setTimeout(120000);
+ await signInAsTeacher(page);
+ await configure(page,profiles[0]);
+ await page.goto("/dashboard");
+ await expect(page.locator(main+" h1").first()).toBeVisible();
+ const metrics=[];
+ for(const dwell of [0,35000]){
+  for(const route of ["coaching","settings","coaching","settings"]){
+   if(dwell&&metrics.length===4)await page.waitForTimeout(dwell);
+   await page.evaluate(()=>{
+    const m={active:true,frames:0,ms:0,last:performance.now()};
+    Object.assign(window,{__visualNav:m});
+    const tick=(now:number)=>{
+     if(!m.active)return;
+     if(Array.from(document.querySelectorAll("#workspace-main [data-workspace-loading]")).some(el=>el.getClientRects().length>0)){
+      m.frames++;m.ms+=now-m.last;
+     }
+     m.last=now;requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+   });
+   let rsc=0,reads=0;
+   const track=(r:import("@playwright/test").Request)=>{
+    const url=new URL(r.url());
+    if(r.headers().rsc==="1"||url.searchParams.has("_rsc"))rsc++;
+    if(url.pathname.startsWith("/api/"))reads++;
+   };
+   page.on("request",track);
+   const start=clock.now();
+   try{
+    // Focus-free activation via the real anchor, no artificial 1.5s hover.
+    await page.locator('.ccp-shell-sidebar a[href="/'+route+'"]').evaluate((el:HTMLAnchorElement)=>el.click());
+    await page.waitForURL(url=>url.pathname==="/"+route);
+    await expect(page.locator(main+" h1").first()).toBeVisible();
+    await expect(page.locator(loaders)).toHaveCount(0);
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const visual=await page.evaluate(()=>{
+     const m=(window as unknown as {__visualNav?:{active:boolean;frames:number;ms:number}}).__visualNav;
+     if(!m)return null;
+     m.active=false;return {frames:m.frames,ms:m.ms};
+    });
+    metrics.push({route,dwellBeforeBatchMs:dwell,readyMs:clock.now()-start,rsc,reads,visual,documentReload:visual===null});
+   }finally{page.off("request",track);}
+  }
+ }
+ await writeFile(info.outputPath("immediate-navigation.json"),JSON.stringify(metrics,null,2));
+ expect(metrics.length).toBe(8);
+});
