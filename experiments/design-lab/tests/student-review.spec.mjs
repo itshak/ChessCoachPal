@@ -61,6 +61,18 @@ test("Review: keyboard entry, inline lesson/material reading and icon editing",a
  await expect(dialog).toBeVisible();
  await expect(dialog).toHaveAccessibleName("Student information");
  await expect(dialog.locator(".review-dialog-header")).toHaveCount(0);
+ const avatar=dialog.locator(".review-identity-trigger");
+ await avatar.click();
+ const picker=page.getByRole("dialog",{name:"Student avatar",exact:true});
+ await expect(picker).toBeVisible();
+ await picker.getByRole("button",{name:"Star",exact:true}).click();
+ await expect(picker).toHaveCount(0);
+ await expect(avatar).toBeFocused();
+ await expect(avatar.locator("svg path")).toHaveAttribute("d",/^M12 3l2/);
+ await avatar.click();await page.keyboard.press("Escape");await expect(picker).toHaveCount(0);
+ await expect(avatar).toBeFocused();
+ await expect(dialog).toBeVisible();
+
  await dialog.getByRole("button",{name:"Edit profile",exact:true}).click();
  await expect(dialog.locator('input[name="birthday"]')).toBeVisible();
  await dialog.locator('input[name="birthday"]').fill("2012-03-14");
@@ -68,5 +80,6 @@ test("Review: keyboard entry, inline lesson/material reading and icon editing",a
  await expect(dialog.locator(".review-info-grid")).toBeVisible();
  await page.keyboard.press("Escape");await expect(dialog).toHaveCount(0);
  await expect(page.getByRole("button",{name:"More",exact:true})).toBeFocused();
+ await expect(page.locator(".review-person .review-identity-trigger svg path")).toHaveAttribute("d",/^M12 3l2/);
  expect(errors).toEqual([]);
 });

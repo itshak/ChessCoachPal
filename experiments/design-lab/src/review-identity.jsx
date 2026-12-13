@@ -40,12 +40,19 @@ const accents=["iris","champagne","sage","blue","rose","slate"];
 const iconNames={en:["Person","School","Home","Rook","Book","Trophy","Target","Globe","Star","Briefcase","Laptop","Heart"],he:["אדם","בית ספר","בית","צריח","ספר","גביע","מטרה","גלובוס","כוכב","תיק","מחשב","לב"],ru:["Человек","Школа","Дом","Ладья","Книга","Кубок","Цель","Глобус","Звезда","Портфель","Ноутбук","Сердце"]};
 function Glyph({id}){return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={glyphs[id]||glyphs.person}/></svg>}
 export function IdentityMark({name,identity={},size=38,defaultIcon}){const initials=name.trim().split(/\s+/u).slice(0,2).map(n=>Array.from(n)[0]||"").join("").toUpperCase()||"?";return <span className="review-identity" data-accent={identity.accent||"iris"} style={{width:size,height:size}} aria-hidden="true">{identity.image?<img alt="" src={identity.image}/>:identity.icon||defaultIcon?<Glyph id={identity.icon||defaultIcon}/>:initials}</span>}
-export function IdentityPicker({name,identity={},onChange,locale,kind,defaultIcon,size=42}){
- const w=appearanceWords(locale),[open,setOpen]=useState(false),[error,setError]=useState("");
- const label=w[kind]||w.appearance;
- async function read(e){const f=e.target.files?.[0];e.target.value="";if(!f)return;if(!["image/png","image/jpeg","image/webp"].includes(f.type)||f.size>2*1024*1024){setError(w.error);return}try{const bitmap=await createImageBitmap(f);const canvas=document.createElement("canvas");canvas.width=canvas.height=256;const edge=Math.min(bitmap.width,bitmap.height);canvas.getContext("2d").drawImage(bitmap,(bitmap.width-edge)/2,(bitmap.height-edge)/2,edge,edge,0,0,256,256);bitmap.close();onChange({...identity,image:canvas.toDataURL("image/webp",.86),icon:null});setError("");setOpen(false)}catch{setError(w.error)}}
- return <><button type="button" className="review-identity-trigger" aria-label={label+" — "+name} title={label} onClick={()=>{setError("");setOpen(true)}}><IdentityMark name={name} identity={identity} size={size} defaultIcon={defaultIcon}/><span className="review-edit-mark" aria-hidden="true">✎</span></button><A.Modal closeLabel={w.close} open={open} onOpenChange={setOpen} label={label}><p className="detail-meta">{name}</p><div className="review-icon-grid">{Object.keys(glyphs).map((id,i)=><button type="button" key={id} aria-label={iconNames[locale]?.[i]||id} aria-pressed={identity.icon===id&&!identity.image} onClick={()=>{onChange({...identity,icon:id,image:null});setOpen(false)}}><IdentityMark name={name} identity={{icon:id,accent:identity.accent}} size={40}/></button>)}</div><div className="review-colors">{accents.map(accent=><button key={accent} type="button" aria-label={accent} aria-pressed={identity.accent===accent} onClick={()=>onChange({...identity,accent})}><IdentityMark name="" identity={{accent,icon:"star"}} size={32}/></button>)}</div><label className="review-file">{w.photo}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={read}/></label>{error&&<p role="alert">{error}</p>}<button type="button" onClick={()=>{onChange({});setOpen(false)}}>{w.initials}</button><small>{w.demo}</small></A.Modal></>
+export function IdentityPicker({name,identity={},onChange,locale,kind,defaultIcon,size=42,onOpenPicker,triggerRef:externalTriggerRef}){
+ const w=appearanceWords(locale),[open,setOpen]=useState(false);
+ const label=w[kind]||w.appearance,localRef=useRef(null),triggerRef=externalTriggerRef||localRef;
+
+ return <><button ref={triggerRef} type="button" className="review-identity-trigger" aria-label={label+" — "+name} title={label} onClick={()=>{onOpenPicker?onOpenPicker():setOpen(true)}}><IdentityMark name={name} identity={identity} size={size} defaultIcon={defaultIcon}/><span className="review-edit-mark" aria-hidden="true">✎</span></button>{!onOpenPicker&&<A.Modal closeLabel={w.close} open={open} onOpenChange={setOpen} label={label} returnFocus={triggerRef}><IdentityPickerContent name={name} identity={identity} onChange={onChange} locale={locale} onDone={()=>setOpen(false)}/></A.Modal>}</>
 }
+function IdentityPickerContent({name,identity={},onChange,locale,onDone}){
+ const w=appearanceWords(locale),[error,setError]=useState(""),gridRef=useRef(null);
+ useLayoutEffect(()=>{(gridRef.current?.querySelector('[aria-pressed="true"]')||gridRef.current?.querySelector("button"))?.focus({preventScroll:true});},[]);
+ async function read(e){const f=e.target.files?.[0];e.target.value="";if(!f)return;if(!["image/png","image/jpeg","image/webp"].includes(f.type)||f.size>2*1024*1024){setError(w.error);return}try{const bitmap=await createImageBitmap(f);const canvas=document.createElement("canvas");canvas.width=canvas.height=256;const edge=Math.min(bitmap.width,bitmap.height);canvas.getContext("2d").drawImage(bitmap,(bitmap.width-edge)/2,(bitmap.height-edge)/2,edge,edge,0,0,256,256);bitmap.close();onChange({...identity,image:canvas.toDataURL("image/webp",.86),icon:null});setError("");onDone()}catch{setError(w.error)}}
+ return <><p className="detail-meta">{name}</p><div ref={gridRef} className="review-icon-grid">{Object.keys(glyphs).map((id,i)=><button type="button" key={id} aria-label={iconNames[locale]?.[i]||id} aria-pressed={identity.icon===id&&!identity.image} onClick={()=>{onChange({...identity,icon:id,image:null});onDone()}}><IdentityMark name={name} identity={{icon:id,accent:identity.accent}} size={40}/></button>)}</div><div className="review-colors">{accents.map(accent=><button key={accent} type="button" aria-label={accent} aria-pressed={identity.accent===accent} onClick={()=>onChange({...identity,accent})}><IdentityMark name="" identity={{accent,icon:"star"}} size={32}/></button>)}</div><label className="review-file">{w.photo}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={read}/></label>{error&&<p role="alert">{error}</p>}<button type="button" onClick={()=>{onChange({});onDone()}}>{w.initials}</button><small>{w.demo}</small></>
+}
+
 const controls=["rapid","blitz","bullet","classical","daily","puzzle"];
 const marks={lichess:lichessMark,chesscom:chesscomMark,fide:fideMark};
 const visualPaths={pencil:"M4 20l4-1 12-12-4-4L4 15z M14 5l5 5",clock:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2",calendar:"M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5",note:"M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5",chart:"M3 20h18 M5 15l5-5 4 3 6-8",arrow:"M9 5l7 7-7 7",check:"m5 12 4 4 10-10",dots:"M5 12h.01 M12 12h.01 M19 12h.01",mail:"M3 5h18v14H3z M3 6l9 7 9-7",wallet:"M3 6h18v14H3z M3 6l14-3v3 M16 11h5v4h-5z",report:"M5 3h10l4 4v14H5z M8 12h8 M8 16h8",zap:"m13 2-9 12h7l-1 8 10-13h-7z",close:"M6 6l12 12 M18 6 6 18"};
@@ -107,13 +114,13 @@ function StudentProfileForm({student,workplaces,groups,groupChoices,workplaceCho
  {removed&&<p className="review-membership-warning">{w.membershipReview}</p>}
  <div className="review-edit-actions">{onCancel&&<A.IconAction kind="cancel" label={w.cancel} type="button" onClick={onCancel}/>}<A.IconAction kind="save" label={w.save} type="submit"/></div></form>
 }
-function StudentInformation({student,identity,workplaces,groups,groupChoices,workplaceName,identities,w,locale,onEdit}){
+function StudentInformation({student,identity,onIdentity,onOpenAvatar,avatarRef,focusAvatar,workplaces,groups,groupChoices,workplaceName,identities,w,locale,onEdit}){
  const editRef=useRef(null);
- useLayoutEffect(()=>{if(onEdit)editRef.current?.focus()},[]);
+ useLayoutEffect(()=>{if(focusAvatar)avatarRef.current?.focus();else if(onEdit)editRef.current?.focus()},[]);
  const date=v=>v?new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"UTC"}).format(new Date(v+"T12:00:00Z")):"—";
  const today=new Date(),birth=student.birthday?new Date(student.birthday+"T12:00:00Z"):null;
  const age=birth?today.getUTCFullYear()-birth.getUTCFullYear()-Number(today.getUTCMonth()<birth.getUTCMonth()||today.getUTCMonth()===birth.getUTCMonth()&&today.getUTCDate()<birth.getUTCDate()):null;
- return <div className="review-info-profile"><div className="review-info-identity"><IdentityMark name={student.name} identity={identity} size={72}/><div><h2><bdi>{student.name}</bdi></h2>{student.alias&&<p dir="auto">{student.alias}</p>}{student.level&&<p>{student.level}</p>}</div><button ref={editRef} type="button" className="review-symbol-button" aria-label={w.profileEdit} onClick={onEdit}><VIcon id="pencil"/></button></div>
+ return <div className="review-info-profile"><div className="review-info-identity"><IdentityPicker name={student.name} identity={identity} onChange={onIdentity} locale={locale} kind="student" size={72} onOpenPicker={onOpenAvatar} triggerRef={avatarRef}/><div><h2><bdi>{student.name}</bdi></h2>{student.alias&&<p dir="auto">{student.alias}</p>}{student.level&&<p>{student.level}</p>}</div><button ref={editRef} type="button" className="review-symbol-button" aria-label={w.profileEdit} onClick={onEdit}><VIcon id="pencil"/></button></div>
  <div className="review-info-grid"><div><VIcon id="calendar"/><span>{w.birthday}</span><strong>{date(student.birthday)}</strong></div><div><VIcon id="person"/><span>{w.age}</span><strong>{age===null?"—":age}</strong></div><div><VIcon id="clock"/><span>{w.practice}</span><strong>{date(student.practice)}</strong></div></div>
  <section><h3>{w.workplaceMembership}</h3><div className="review-info-members">{workplaces.map(name=><span key={name}><IdentityMark name={workplaceName(name)} identity={identities[name]} defaultIcon="school" size={30}/>{workplaceName(name)}</span>)}{!workplaces.length&&<span>—</span>}</div></section>
  <section><h3>{w.groups}</h3><div className="review-info-members">{groups.map(id=><span key={id}><VIcon id="person"/>{w[groupChoices.find(g=>g.id===id)?.label]||id}</span>)}{!groups.length&&<span>—</span>}</div></section></div>
@@ -195,7 +202,7 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
 
  const tabs=[["overview","person"],["lessons","calendar"],["materials","book"],["ratings","chart"],["progress","target"],["journal","note"]];
  const secondaryTabs=[["contacts","mail"],["finance","wallet"],["reports","report"]];
- const activeSecondary=secondaryTabs.find(([id])=>id===tab),secondaryRef=useRef(null),inspectorRef=useRef(null);
+ const activeSecondary=secondaryTabs.find(([id])=>id===tab),secondaryRef=useRef(null),inspectorRef=useRef(null),infoAvatarRef=useRef(null),infoAvatarReturn=useRef(false);
  const completed=past.filter(s=>s.participants.includes(student.id));
  const accountHandle=p=>student[p+"Handle"]??fixtureHandles[student.id]?.[p]??"";
  const fixtureLinked=p=>!!accountHandle(p)&&accountHandle(p)===fixtureHandles[student.id]?.[p];
@@ -314,12 +321,11 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  {tab==="reports"&&<div className="review-section-body"><div className="review-report-controls"><select aria-label={w.period} value={period} onChange={e=>setPeriod(e.target.value)}><option value="all">{locale==="he"?"הכל":locale==="ru"?"Всё":"All"}</option><option value="recent">{w.recent}</option></select></div><article className="review-report"><IdentityMark name={student.name} identity={identity} size={56}/><h3><bdi>{student.name}</bdi></h3><div className="review-report-metric"><VIcon id="calendar"/><strong>{period==="recent"?Math.min(1,completed.length):completed.length}</strong></div><p>{student.history||w.noneYet}</p></article></div>}
  </div>
  {saved&&<span className="review-saved-indicator" role="status" aria-label={w.saved}><VIcon id="check"/></span>}
- <A.Modal closeLabel={w.close} open={modal!==null} onOpenChange={open=>{if(!open)setModal(null)}} label={modal==="profile"?w.profileEdit:w.studentInformation} returnFocus={moreRef}>
+ <A.Modal closeLabel={w.close} open={modal!==null} onOpenChange={open=>{if(!open){if(modal==="info-avatar"){infoAvatarReturn.current=true;setModal("info")}else setModal(null)}}} label={modal==="profile"?w.profileEdit:modal==="info-avatar"?w.student:w.studentInformation} returnFocus={moreRef}>
 
  {modal==="profile"&&<StudentProfileForm {...profileProps} onCancel={()=>setModal("info")} onSave={patch=>{onUpdate(patch);setSaved(true);setModal("info")}}/>}
- {modal==="info"&&<StudentInformation student={student} identity={identity} workplaces={workplaces} groups={groups} groupChoices={groupChoices} workplaceName={workplaceName} identities={workplaceIdentities} w={w} locale={locale} onEdit={()=>setModal("profile")}/>}
-
-
+ {modal==="info"&&<StudentInformation student={student} identity={identity} onIdentity={onIdentity} avatarRef={infoAvatarRef} focusAvatar={infoAvatarReturn.current} onOpenAvatar={()=>{infoAvatarReturn.current=false;setModal("info-avatar")}} workplaces={workplaces} groups={groups} groupChoices={groupChoices} workplaceName={workplaceName} identities={workplaceIdentities} w={w} locale={locale} onEdit={()=>setModal("profile")}/>}
+ {modal==="info-avatar"&&<IdentityPickerContent name={student.name} identity={identity} locale={locale} onChange={onIdentity} onDone={()=>{infoAvatarReturn.current=true;setModal("info")}}/>}
  </A.Modal>
  </div>
 }

@@ -114,3 +114,5 @@ Lessons lists only sessions at the top level. Inside an expanded lesson (includi
 Remove duplicate tab headings; rating provider chooser is an anchored menu with only selected provider visible. FIDE mark sourced from https://www.fide.com/wp-content/uploads/FIDE-Blue-3.png (provider identification, not affiliation). Shared SVG chart now supports direct pointer crosshair/value and keyboard point navigation, with fixed plot geometry even with no observations.
 
 Secondary section navigation: selecting Contacts, Finance or Reports reveals exactly one ordinary active tab immediately before the permanent ellipsis. Selecting a primary tab hides the temporary tab; switching secondary destinations replaces it. Keep the ellipsis itself neutral, always available, and keyboard accessible. No duplicate heading within Reports.
+
+Full student information uses the same avatar picker and identity state as the profile header and directory. Closing the picker restores focus to its invoking avatar without closing full information. Synthetic identity only; no student image persistence migration in this slice.
