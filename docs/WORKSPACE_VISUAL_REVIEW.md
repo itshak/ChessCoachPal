@@ -65,3 +65,12 @@ ledger with route/state, before screenshot, issue, proposed change, implementati
 after screenshot, parity and accessibility evidence, owner decision and open
 issues. A green capture workflow is not a visual approval. Do not deploy a
 redesign until the owner approves the actual screenshots and required CI passes.
+
+## Navigation and Stats review expansion
+
+Follow [WORKSPACE_INFORMATION_ARCHITECTURE.md](WORKSPACE_INFORMATION_ARCHITECTURE.md).
+Add actual shell and menu screenshots in all locales, label line-count and
+clipping assertions at the supported widths, semantic icon uniqueness, keyboard
+and advanced destination reachability checks, and synthetic Stats fixtures
+(empty/populated/partial) before accepting the redesigned navigation. The first
+baseline capture workflow is not yet these full acceptance tests.

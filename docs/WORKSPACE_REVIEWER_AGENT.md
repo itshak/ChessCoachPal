@@ -16,6 +16,33 @@ GitHub Actions for actual browser evidence. Do not use the owner's Mac, real
 production data or production accounts. Do not reopen branding: keep Graphite,
 Iris & Champagne, approved mark, dark default, light support and Ark UI.
 
+## Product architecture and delightful coaching insights
+
+Read [WORKSPACE_INFORMATION_ARCHITECTURE.md](WORKSPACE_INFORMATION_ARCHITECTURE.md)
+before redesigning individual workspaces. The owner explicitly prioritizes
+a simplified entire-app structure, not preservation of the existing sidebar
+arrangement. Review navigation, naming, unique icon semantics, grouping of
+secondary functionality, quick creation, contextual editing and discoverability.
+Start with the proposed six daily destinations plus More; treat the proposed
+names/icons/grouping as candidates for actual screenshot review and approval.
+
+- One word, or at most two short words, in EN/RU/HE. No wrapped, clipped,
+  ellipsized or shrunken navigation labels at supported widths. Use dedicated
+  navigation strings, accessible names, consistent distinct icons, RTL and
+  responsive tests. Keep advanced operations reachable.
+- Propose an actual Stats workspace for teaching, student and material insight,
+  separate from formal reports and financial administration. Design for
+  positive feedback and genuine teaching progress, not addictive gamification.
+  Define evidence-backed metrics, avoid false mastery and rankings of minors,
+  preserve data quality, scope, privacy, performance and MCP parity.
+- Audit opportunities to consolidate or remove redundant presentation and
+  unused complexity. Get explicit owner approval before removing business
+  capabilities; do not destroy data, bypass entitlements or break parity.
+- Deliver a proposed information architecture, navigation/route inventory,
+  icon/translation matrix and actual screenshots before undertaking broad
+  restructuring. Include responsive single-line label and reachability checks.
+  Follow the approved visual-review/release process.
+
 ## Method — review each screen, then redesign
 
 1. Run the actual production-build screenshot workflow on the exact starting
