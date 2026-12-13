@@ -1,4 +1,7 @@
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
+import {StudentInitials} from "@/components/teacher/StudentInitials";
+import {StudentStrength,StudentRating} from "@/components/teacher/StudentOverviewInstruments";
+import {Disclosure} from "@/components/ui/disclosure";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import type { Metadata } from "next";
 import {getTranslations} from "next-intl/server";
@@ -100,7 +103,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   if(directoryParams.q)backQuery.set("q",directoryParams.q);
   const backHref="/students"+(backQuery.size?"?"+backQuery.toString():"")+"#student-row-"+id;
   const st=await getTranslations("students");
-  const common=await getTranslations("common");
+
   const history=await getTranslations("lessonHistory");
 
   const v=await getTranslations("workspaceViews");
@@ -112,38 +115,35 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       detail={<article className="min-w-0 text-base leading-relaxed">
       <Link href={backHref} className="inline-flex min-h-11 items-center gap-2 mb-3 text-muted hover:text-foreground"><span aria-hidden="true" className="inline-block rtl:rotate-180">←</span>{" "}{t("back")}</Link>
       <header className="border-b border-border pb-5 mb-5">
-      <div className="ccp-student-identity flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
-        <div className="min-w-0">
-          <EditableStudentName studentId={id} initialName={student.name} />
+      <div className="ccp-student-hero">
+        <StudentInitials name={student.name} large/>
+        <div className="min-w-0 flex-1">
+          <EditableStudentName key={id+":"+student.name} studentId={id} initialName={student.name}/>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-            <span>{student.archived_at?st("archived"):st("active")}</span>
+            {student.archived_at&&<span>{st("archived")}</span>}
             {student.level&&<bdi dir="auto">{student.level}</bdi>}
             {sharingWorkplaces.map(w=><bdi dir="auto" key={w.id}>{w.name}</bdi>)}
           </div>
           {Boolean(student.name_aliases?.length)&&<p className="text-sm text-muted mt-1 break-words"><bdi dir="auto">{student.name_aliases?.join(" · ")}</bdi></p>}
-          <a href="#student-contacts" className="text-sm text-primary hover:underline">
-            {t("contacts")}
-          </a>
-          <a href="#learner-evidence" className="ms-4 text-sm text-primary hover:underline">
-            {t("learnerEvidenceLink")}
-          </a>
-        </div>
-        <div className="ccp-student-lifecycle-actions flex flex-wrap gap-2 min-w-0">
-          <ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)} />
-          <RemoveStudentButton studentId={id} studentName={student.name} />
         </div>
       </div>
-
-      <dl className="ccp-metrics">
-        {[
-          {label:st("teacherStrength"),value:student.strength==null?common("unknown"):`${student.strength}/10`,unknown:student.strength==null},
-          {label:st("lichessRating"),value:student.lichess_rating??common("unknown"),unknown:student.lichess_rating==null},
-          {label:st("chesscomRating"),value:student.chesscom_rating??common("unknown"),unknown:student.chesscom_rating==null},
-        ].map(metric=><div key={metric.label} className="min-w-0"><dt className="text-sm text-muted">{metric.label}</dt><dd data-unknown={metric.unknown} className="mt-1 text-2xl font-semibold tabular-nums">{metric.value}</dd></div>)}
-      </dl>
+      <div className="ccp-student-instruments">
+        <StudentStrength key={id+":"+student.updated_at} studentId={id} initial={student.strength} updatedAt={student.updated_at}/>
+        <StudentRating provider="Lichess" value={student.lichess_rating}/>
+        <StudentRating provider="Chess.com" value={student.chesscom_rating}/>
+        <a href="#learner-evidence" className="ccp-student-instrument ccp-student-metric-link">
+          <span className="ccp-student-rating-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg></span>
+          <span className="ccp-student-metric-value">{learnerEvidence?.completed.total??"—"}</span>
+          <span className="ccp-student-metric-label">{t("completedRecords")}</span>
+          <span className="ccp-student-metric-sub">{t("recordedOnly")}</span>
+        </a>
+      </div>
+      <Disclosure label={t("manageStudent")} className="ccp-disclosure" triggerClassName="text-sm">
+        <div className="flex flex-wrap gap-2 pb-3"><ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)}/><RemoveStudentButton studentId={id} studentName={student.name}/></div>
+      </Disclosure>
       </header>
 <WorkspaceViews label={st("profile")} views={[
-{id:"student-overview",label:v("overview"),aliases:["learner-evidence"],content:<>
+{id:"student-overview",label:v("overview"),icon:"overview",aliases:["learner-evidence"],content:<>
 {!student.archived_at&&<NextStudentLesson db={supabase} teacherId={user.id} studentId={id} timezone={policy.timezone}/>}
       <CoachBriefingPanel key={id} studentId={id} />
       <LearnerEvidencePanel evidence={learnerEvidence} />
@@ -157,14 +157,14 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
       />
 </>},
-{id:"student-learning",label:history("title"),content:<>
+{id:"student-learning",label:history("title"),icon:"lessons",content:<>
 <UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
       <MaterialHistoryPanel fixedStudentId={id}/>
       <StudentTrainingPlansPanel studentId={id} />
       <StudentLessonNotes key={id} notes={lessonNotes} timezone={policy.timezone} />
       <StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes ?? ""}/>
 </>},
-{id:"student-ratings",label:st("chessProfile"),aliases:["automatic-ratings"],content:<>
+{id:"student-ratings",label:st("chessProfile"),icon:"ratings",aliases:["automatic-ratings"],content:<>
 <StudentChessProfileEditor key={id}
         studentId={id}
         initialAliases={student.name_aliases ?? []}
@@ -180,23 +180,23 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <StudentRatingHistoryPanel studentId={id} />
       <StudentFederationsPanel studentId={id} />
 </>},
-{id:"student-relationships",label:t("contacts"),aliases:["student-contacts"],content:<>
+{id:"student-relationships",label:t("contacts"),icon:"contacts",aliases:["student-contacts"],content:<>
 <StudentContactsPanel studentId={id} />
       <StudentBillingAssignmentsPanel studentId={id} workplaces={sharingWorkplaces}/>
       <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
 </>},
-{id:"student-finance",label:v("finance"),content:<>
+{id:"student-finance",label:t("financeShort"),icon:"finance",content:<>
 {!student.archived_at&&<NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>}
 <NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
 </>},
-{id:"student-progress",label:t("progress"),content:<>
+{id:"student-progress",label:t("progress"),icon:"progress",content:<>
 <h2  className="scroll-mt-4 text-lg font-semibold mb-3">{t("progress")}</h2>
       <div className="mb-8">
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
       </div>
       <ChessLearningPanel fixedStudentId={id} />
 </>},
-{id:"student-reports",label:nav("reports"),content:<>
+{id:"student-reports",label:nav("reports"),icon:"reports",content:<>
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
 </>}
 ]}/>      </article>}/>

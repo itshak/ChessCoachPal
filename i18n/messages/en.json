@@ -1342,6 +1342,16 @@
     }
   },
   "studentDetail": {
+    "strengthShort": "Coach strength",
+    "editStrength": "Edit coach strength: {value}",
+    "applyStrength": "Save",
+    "strengthConflict": "Student changed. Reload before saving.",
+    "ratingDetails": "Open {provider} ratings",
+    "generalRating": "General · coach entered",
+    "completedRecords": "Completed records",
+    "recordedOnly": "Recorded sessions only",
+    "manageStudent": "Manage student",
+    "financeShort": "Finance",
     "nextLesson": "Next scheduled lesson",
     "nextWindow": "Current workplace context · next 30 days · persisted sessions only",
     "nextNone": "No scheduled lesson found in this window.",

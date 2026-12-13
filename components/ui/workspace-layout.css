@@ -194,3 +194,37 @@
 .ccp-loading-calendar div:last-child{border-inline-end:1px solid var(--color-border-subtle);}
 @media(min-width:800px){.ccp-loading-grid[data-layout=master]{grid-template-columns:minmax(0,1.65fr) minmax(260px,1fr);}}
 @media(max-width:799px){.ccp-loading-inspector{display:none;}.ccp-loading-calendar{grid-template-columns:repeat(7,minmax(0,1fr));min-height:240px;}}
+
+/* Student reference: scoped visual instruments, identity and compact destinations. */
+.ccp-student-initials{display:inline-grid;place-items:center;flex:none;width:40px;height:40px;border-radius:30%;font-weight:650;font-size:15px;line-height:1;background:color-mix(in srgb,var(--color-primary) 16%,var(--color-surface));color:var(--color-primary);letter-spacing:-.03em}
+.ccp-student-initials[data-shade="1"]{background:color-mix(in srgb,#9fc6b3 18%,var(--color-surface));color:var(--color-foreground)}
+.ccp-student-initials[data-shade="2"]{background:color-mix(in srgb,#cdb58d 20%,var(--color-surface));color:var(--color-foreground)}
+.ccp-student-initials[data-shade="3"]{background:color-mix(in srgb,#9fbfe7 19%,var(--color-surface));color:var(--color-foreground)}
+.ccp-student-initials-large{width:80px;height:80px;font-size:30px}
+.ccp-student-hero{display:flex;gap:18px;align-items:center;margin-block:8px 22px}
+.ccp-student-hero h1{font-size:clamp(1.5rem,2.7vw,2.15rem);line-height:1.2;letter-spacing:-.035em}
+.ccp-student-instruments{display:flex;gap:clamp(12px,3vw,28px);flex-wrap:wrap;align-items:start;margin-block:18px 22px}
+.ccp-student-instrument{min-width:92px;max-width:100%;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;color:var(--color-foreground);text-decoration:none}
+.ccp-strength-trigger{position:relative;width:94px;height:94px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;cursor:pointer;color:var(--color-primary)}
+.ccp-strength-ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ccp-strength-track{opacity:.22}.ccp-strength-value{transition:stroke-dasharray .24s ease}
+.ccp-strength-number{font-size:31px;font-weight:650;color:var(--color-foreground);font-variant-numeric:tabular-nums}
+.ccp-strength-number small{font-size:12px;font-weight:500;color:var(--color-muted)}
+.ccp-student-metric-value{font-size:29px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}
+.ccp-student-metric-label{font-size:12px;font-weight:550;color:var(--color-muted);max-width:128px}
+.ccp-student-metric-sub{font-size:11px;color:var(--color-muted)}
+.ccp-student-rating-mark{display:grid;place-items:center;width:42px;height:42px;color:var(--color-primary)}
+.ccp-student-rating-mark svg{width:26px;height:26px}
+.ccp-student-metric-link{padding:5px 8px;border-radius:12px;min-height:112px;transition:background .16s}
+.ccp-student-metric-link:hover,.ccp-strength-trigger:hover{background:color-mix(in srgb,var(--color-primary) 9%,transparent)}
+.ccp-strength-editor{max-width:min(100%,260px);display:grid;gap:8px;padding:10px;border:1px solid var(--color-border-subtle);border-radius:12px;background:var(--color-surface)}
+.ccp-strength-options{display:grid;grid-template-columns:repeat(5,minmax(34px,1fr));gap:4px}
+.ccp-strength-options button{min-height:44px;border:1px solid var(--color-border-subtle);border-radius:7px;font-weight:600}
+.ccp-strength-options button[aria-pressed=true]{background:var(--color-primary);color:var(--color-on-primary)}
+.ccp-student-workspace .ccp-view-nav{flex-wrap:nowrap;overflow-x:auto;gap:8px;scrollbar-width:thin;max-width:100%}
+.ccp-student-workspace .ccp-view-nav a{flex:none;white-space:nowrap;gap:6px;padding-inline:7px;font-size:13px}
+.ccp-student-workspace .ccp-view-nav a svg{width:18px;height:18px;flex:none}
+.ccp-student-workspace .ccp-view-content{animation:ccp-student-appear .16s ease-out}
+@keyframes ccp-student-appear{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.ccp-student-workspace .ccp-view-content{animation:none}.ccp-strength-value,.ccp-student-metric-link{transition:none}}
+@media(max-width:799px){.ccp-student-hero{gap:12px}.ccp-student-initials-large{width:64px;height:64px;font-size:24px}.ccp-student-instruments{gap:10px}.ccp-student-instrument{min-width:76px}.ccp-student-metric-link{padding-inline:4px}.ccp-strength-trigger{width:82px;height:82px}.ccp-student-metric-value{font-size:24px}}

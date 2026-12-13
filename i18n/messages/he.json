@@ -1342,6 +1342,16 @@
     }
   },
   "studentDetail": {
+    "strengthShort": "רמה לפי המאמן",
+    "editStrength": "עריכת רמה לפי המאמן: {value}",
+    "applyStrength": "שמירה",
+    "strengthConflict": "פרטי התלמיד השתנו. יש לרענן לפני השמירה.",
+    "ratingDetails": "פתיחת דירוגי {provider}",
+    "generalRating": "כללי · לפי המאמן",
+    "completedRecords": "שיעורים שהושלמו",
+    "recordedOnly": "שיעורים מתועדים בלבד",
+    "manageStudent": "ניהול תלמיד",
+    "financeShort": "כספים",
     "nextLesson": "השיעור המתוכנן הבא",
     "nextWindow": "מסגרת העבודה הנוכחית · 30 הימים הבאים · שיעורים שנשמרו בלבד",
     "nextNone": "לא נמצא שיעור מתוכנן בטווח זה.",

@@ -4,6 +4,7 @@ import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {StudentDirectoryScroll} from "./StudentDirectoryScroll";
 import { Card } from "@/components/ui/card";
+import {StudentInitials} from "@/components/teacher/StudentInitials";
 import { InlineStudentCreate } from "@/components/teacher/InlineStudentCreate";
 import {teacherStudentsRoster} from "@/lib/server/student-profile-service";
 import {
@@ -144,9 +145,10 @@ export async function StudentDirectory({
                       padding="sm"
                       className={rowClass+" !border-0 !rounded-none !bg-transparent ccp-student-list-row"}
                     >
-                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <StudentInitials name={student.name}/>
                         <div className="min-w-0 flex-1">
-                          <div className="min-w-0 font-semibold text-lg break-words [overflow-wrap:anywhere]">
+                          <div className="min-w-0 font-semibold text-base break-words [overflow-wrap:anywhere]">
                             <bdi dir="auto">{student.name}</bdi>
                             {student.archived_at && (
                               <span className="ms-2 text-xs font-normal text-muted">

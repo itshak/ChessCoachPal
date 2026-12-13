@@ -480,3 +480,29 @@ test("PARITY:PARITY-students-route-basic-revision-update shares website and MCP 
  expect(conflicting.error?.code).toBe("CONFLICT");
  expect((await browserProfile(page,id)).level).toBe(args.level);
 });
+
+test("PARITY: inline strength instrument saves through canonical revision guard",async({page,request})=>{
+ const callTool=await delegatedTool(page,request);
+ const id=await mcpStudent(callTool,unique("Strength instrument"));
+ await page.goto("/students/"+id);
+ const trigger=page.getByRole("button",{name:/Edit coach strength/});
+ await expect(trigger).toBeVisible();
+ const initial=await browserProfile(page,id);
+ await trigger.click();
+ const editor=page.getByRole("form",{name:"Coach strength"});
+ await editor.getByRole("button",{name:"7",exact:true}).click();
+ const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/api/students/"+id));
+ await editor.getByRole("button",{name:"Save",exact:true}).click();
+ expect((await saved).status()).toBe(200);
+ await expect(trigger).toHaveAccessibleName(/7/);
+ const current=await browserProfile(page,id);
+ expect(current.strength).toBe(7);
+ expect((await callTool("ccp_students_profile",{studentId:id})).data).toMatchObject({id,strength:7});
+ const stale=await page.request.put("/api/students/"+id,{headers:{"If-Match":JSON.stringify(initial.updated_at)},data:{strength:3}});
+ expect(stale.status()).toBe(409);
+ expect((await browserProfile(page,id)).strength).toBe(7);
+ const mcp=await callTool("ccp_students_profile_edit",{studentId:id,expectedUpdatedAt:current.updated_at,changes:{strength:8},confirmed:true});
+ expect(mcp.error).toBeUndefined();
+ await page.reload();
+ await expect(trigger).toHaveAccessibleName(/8/);
+});
