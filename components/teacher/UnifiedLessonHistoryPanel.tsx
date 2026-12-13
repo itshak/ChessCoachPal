@@ -15,24 +15,25 @@ type Response={entries:Row[];total:number;nextOffset:number|null;summary:{
  bookedInstructorMinutes:number;evidencedInstructorMinutes:number;evidencedMinutesWithoutStart:number;
  canonicalSessionCount:number;participantAttendanceDecisions:number};
  warnings:string[];filter:{timezone:string;from:string;to:string;workplaceId:string|null}};
+export type LessonHistoryInitial=Response;
 type HistoryQuery={from:string;to:string;workplaceId:string;offset:number};
 const classes="min-w-0 w-full max-w-full rounded-lg border border-border bg-surface px-3 py-2 min-h-11 text-base text-foreground";
 const warning="Booked minutes do not prove instruction. Evidenced interval minutes require reviewed instructor work, actual start and duration; recorded durations without start are reported separately.";
 
-export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,initialDate,includeUpcoming=false}:{
- fixedStudentId?:string;initialWorkplaceId?:string|null;initialDate:string;includeUpcoming?:boolean;
+export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,initialDate,includeUpcoming=false,initial=null,initialWorkplaces=[]}:{
+ fixedStudentId?:string;initialWorkplaceId?:string|null;initialDate:string;includeUpcoming?:boolean;initial?:LessonHistoryInitial|null;initialWorkplaces?:Workplace[];
 }){
  const t=useTranslations("lessonHistory"),locale=useLocale(),common=useTranslations("common");
  const toUserError=useLocalizedApiError();
  const statusText=(status:string)=>status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
  const [from,setFrom]=useState(()=>addDays(initialDate,-30));
  const [to,setTo]=useState(()=>addDays(initialDate,includeUpcoming?14:0));
- const [workplaces,setWorkplaces]=useState<Workplace[]>([]);
+ const [workplaces,setWorkplaces]=useState<Workplace[]>(initialWorkplaces);
  const [workplaceId,setWorkplaceId]=useState(initialWorkplaceId??"");
  const [requested,setRequested]=useState<HistoryQuery>(()=>({from,to,workplaceId,offset:0}));
- const [rows,setRows]=useState<Row[]>([]);
- const [result,setResult]=useState<Response|null>(null);
- const [busy,setBusy]=useState(true),[error,setError]=useState(""),[workplaceError,setWorkplaceError]=useState("");
+ const [rows,setRows]=useState<Row[]>(()=>initial?.entries??[]);
+ const [result,setResult]=useState<Response|null>(initial);
+ const [busy,setBusy]=useState(!initial),[error,setError]=useState(""),[workplaceError,setWorkplaceError]=useState("");
  const [statusFilter,setStatusFilter]=useState(""),[query,setQuery]=useState("");
  const workplaceName=(id:string|null)=>workplaces.find(w=>w.id===id)?.name??common("unknown");
  const rowLabel=(row:Row)=>row.studentIds.length>1?t("groupLesson"):row.studentIds.length===1?t("privateLesson"):common("unknown");

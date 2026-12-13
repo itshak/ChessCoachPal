@@ -1,13 +1,12 @@
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
-import { createClient } from "@/lib/supabase/server";
 import {StudentDirectoryScroll} from "./StudentDirectoryScroll";
 import { Card } from "@/components/ui/card";
 import { AddStudentDialog } from "@/components/teacher/AddStudentForm";
 import { ageFromBirthdate } from "@/lib/students";
 import {teacherStudentsRoster} from "@/lib/server/student-profile-service";
-import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import {
   loadAccountEntitlementSummary,
   reachedStudentCapacity,
@@ -30,10 +29,7 @@ export async function StudentDirectory({
   selectedId?: string;
 }) {
   const t=await getTranslations("students");
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
 
   if (!user) return null;
 
@@ -52,13 +48,14 @@ export async function StudentDirectory({
   // The roster opts into selected workplace context; global identity
   // choosers keep their existing unscoped list.
   // Oversized scoped rosters fail visibly instead of truncating.
+  const entitlementPromise=loadAccountEntitlementSummary(supabase).catch(()=>null);
   const students: StudentListRow[] = [];
   const pageSize = 500;
   const maxRows = 20_000;
   let rosterError: string | null = null;
   // Keep one effective selection across all pages in this render.
   let workplaceId:string|null=null;
-  try{workplaceId=(await teacherWorkplaceContextGet(supabase,user.id)).selectedWorkplaceId;}
+  try{workplaceId=(await teacherRenderWorkplaceContext()).selectedWorkplaceId;}
   catch{rosterError=t("rosterLoadFailed");}
   for (let offset = 0; !rosterError&&offset <= maxRows; offset += pageSize) {
     try{
@@ -81,7 +78,7 @@ export async function StudentDirectory({
   if(rosterError)students.length=0;
 
   const [entitlements, tHosted] = await Promise.all([
-    loadAccountEntitlementSummary(supabase).catch(() => null),
+    entitlementPromise,
     getTranslations("hosted"),
   ]);
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;

@@ -1,12 +1,11 @@
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {getLocale,getTranslations} from "next-intl/server";
 import {z} from "zod";
-import {createClient} from "@/lib/supabase/server";
 import {sessionsDetails,attendanceList,workplacesList} from "@/lib/server/coach-service";
 import {sessionNotesList} from "@/lib/server/canonical-session-notes";
 import {LessonNotesReadout} from "./LessonNotesReadout";
-import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 
 const serverNowMs=()=>new Date().getTime();
 
@@ -17,13 +16,12 @@ export async function generateMetadata(){
 export default async function LessonDetailPage({params}:{params:Promise<{id:string}>}){
  const {id}=await params;
  if(!z.string().uuid().safeParse(id).success)notFound();
- const db=await createClient();
- const {data:{user}}=await db.auth.getUser();
+ const {db,user}=await teacherRenderAuth();
  if(!user)return null;
  const lesson=await sessionsDetails(db,user.id,id);
  if(!lesson)notFound();
  const [attendance,workplaces,context,notes,t,h,c,d,common,nav,locale]=await Promise.all([
-  attendanceList(db,user.id,id),workplacesList(db,user.id),teacherWorkplaceContextGet(db,user.id),
+  attendanceList(db,user.id,id),workplacesList(db,user.id),teacherRenderWorkplaceContext(),
   sessionNotesList(db,user.id,id).catch(()=>null),
   getTranslations("coaching"),getTranslations("lessonHistory"),getTranslations("calendar"),
   getTranslations("dashboard"),getTranslations("common"),getTranslations("nav"),getLocale(),

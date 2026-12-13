@@ -1,0 +1,110 @@
+name: Navigation performance
+on:
+  pull_request:
+    paths:
+      - "app/**"
+      - "components/**"
+      - "lib/navigation-performance.ts"
+      - "lib/server/teacher-render-context.ts"
+      - "lib/server/workspace-initial-data.ts"
+      - "next.config.ts"
+      - "e2e/navigation-performance.spec.ts"
+      - ".github/workflows/navigation-performance.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: navigation-performance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, candidate]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Use identical benchmark on both revisions
+        env:
+          VARIANT: ${{ matrix.variant }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          cp e2e/navigation-performance.spec.ts "$RUNNER_TEMP/navigation-performance.spec.ts"
+          if [[ "$VARIANT" == baseline && -n "$BASE_SHA" ]]; then
+            git checkout --detach "$BASE_SHA"
+          fi
+          cp "$RUNNER_TEMP/navigation-performance.spec.ts" e2e/navigation-performance.spec.ts
+          git rev-parse HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Start disposable local database
+        run: bash scripts/start-runtime-test-schema.sh
+      - name: Configure local test stack
+        run: |
+          eval "$(supabase status -o env)"
+          echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+            echo "MCP_PUBLIC_ORIGIN=http://localhost:3000"
+            echo "TOKEN_ENCRYPTION_KEY=$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+          } >> "$GITHUB_ENV"
+      - name: Build and start production app
+        run: |
+          npm run build
+          npm run start &
+          npx --yes wait-on --timeout 60000 http://localhost:3000
+      - run: npx playwright install chromium
+      - name: Measure navigation
+        env:
+          CCP_NAVIGATION_BENCHMARK: "1"
+        run: npx playwright test e2e/navigation-performance.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: navigation-${{ matrix.variant }}
+          path: test-results/navigation-performance.json
+          if-no-files-found: error
+  compare:
+    if: github.event_name == 'pull_request'
+    needs: measure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: navigation-*
+          path: reports
+      - name: Report per-route medians and visual stability
+        run: |
+          python3 - <<'PYCODE'
+          import json, statistics, os
+          from pathlib import Path
+          a=json.loads(Path("reports/navigation-baseline/navigation-performance.json").read_text())
+          b=json.loads(Path("reports/navigation-candidate/navigation-performance.json").read_text())
+          def median(data, route, phase, field):
+              v=[m[field] for m in data["metrics"] if m["route"]==route and m["phase"]==phase and field in m]
+              return round(statistics.median(v),1) if v else None
+          routes=list(dict.fromkeys(m["route"] for m in b["metrics"]))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              print("## Authenticated navigation benchmark",file=f)
+              print("Milliseconds (median); three repetitions; separate equivalent CI runners. Switch latency excludes the stated 1.5-second prefetch opportunity. These are seeded test-stack timings, not production-user timings.",file=f)
+              print("| Route | Document before → after | First switch before → after | Repeat switch before → after | Repeat loading ms before → after |",file=f)
+              print("|---|---:|---:|---:|---:|",file=f)
+              for route in routes:
+                  cells=[]
+                  for phase,field in [("document","readyMs"),("first-switch","readyMs"),("repeat-switch","readyMs"),("repeat-switch","loadingMs")]:
+                      cells.append(f'{median(a,route,phase,field)} → {median(b,route,phase,field)}')
+                  print("| "+route+" | "+" | ".join(cells)+" |",file=f)
+          PYCODE

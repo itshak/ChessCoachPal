@@ -1,6 +1,6 @@
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
-import {createClient} from "@/lib/supabase/server";
 import {getPolicy} from "@/lib/server/scheduling";
 import {addDays,isDateString,toLocalDateString} from "@/lib/schedule";
 import {formatEventDateKey} from "@/lib/events";
@@ -8,7 +8,6 @@ import {teacherCalendarProjection,mergeTeacherCalendar} from "@/lib/server/teach
 import {canonicalCalendarWindow} from "@/lib/server/canonical-calendar-read";
 import {canonicalSlotsList} from "@/lib/server/canonical-slot-service";
 import {canonicalMakeupCreditsList} from "@/lib/server/canonical-makeup-service";
-import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import {workplaceCurrentStudentIds} from "@/lib/server/workplace-student-scope";
 import {calendarRange,calendarView} from "@/components/teacher/schedule/calendar-view";
 import {CanonicalScheduleBoard} from "@/components/teacher/schedule/CanonicalScheduleBoard";
@@ -26,20 +25,22 @@ export default async function SchedulePage({
 }:{searchParams:Promise<{week?:string;session?:string;view?:string}>}){
  const t=await getTranslations("calendar");
  const v=await getTranslations("workspaceViews");
- const db=await createClient(),{data:{user}}=await db.auth.getUser();
+ const {db,user}=await teacherRenderAuth();
  if(!user)return null;
  const {week,session:requestedSession,view:rawView}=await searchParams;
  const view=calendarView(rawView);
- const policy=await getPolicy(db,user.id);
- const context=await teacherWorkplaceContextGet(db,user.id);
+ const [policy,context,workplacesRes]=await Promise.all([
+  getPolicy(db,user.id),teacherRenderWorkplaceContext(),
+  db.from("workplaces").select("id,name,timezone,archived_at")
+    .eq("teacher_id",user.id).order("created_at").order("id"),
+ ]);
+
  const selection=context.selectedWorkplaceId;
  const currentStudentIds=selection?await workplaceCurrentStudentIds(db,user.id,selection):null;
  const now=new Date();
  const timezone=context.selectedWorkplace?.timezone??policy.timezone;
  const today=toLocalDateString(now,timezone);
  const teacherToday=toLocalDateString(now,policy.timezone);
- const workplacesRes=await db.from("workplaces").select("id,name,timezone,archived_at")
-   .eq("teacher_id",user.id).order("created_at").order("id");
  if(workplacesRes.error)throw new Error("Unable to load calendar workplaces");
  const workplaceTimezones=Object.fromEntries((workplacesRes.data??[]).map(w=>[w.id,w.timezone]));
  const workplaceNames=Object.fromEntries((workplacesRes.data??[]).map(w=>[w.id,w.name]));

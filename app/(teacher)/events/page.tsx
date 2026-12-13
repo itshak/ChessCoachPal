@@ -1,7 +1,7 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import Link from "next/link";
 import {getLocale,getTranslations} from "next-intl/server";
 import {useTranslations} from "next-intl";
-import { createClient } from "@/lib/supabase/server";
 import { getPolicy } from "@/lib/server/scheduling";
 import { formatEventWhen } from "@/lib/events";
 import type {Enums} from "@/lib/supabase/successor-database.generated";
@@ -78,10 +78,7 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
 
 export default async function EventsPage() {
   const t=await getTranslations("events"),locale=await getLocale();
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
   const policy = await getPolicy(supabase, user.id);

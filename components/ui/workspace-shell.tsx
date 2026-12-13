@@ -7,6 +7,7 @@ import {useLocale,useTranslations} from "next-intl";
 import {Dialog} from "@ark-ui/react/dialog";
 import {LocaleProvider} from "@ark-ui/react/locale";
 import {Portal} from "@ark-ui/react/portal";
+import {useWorkspaceNavigation} from "./use-workspace-navigation";
 import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
 import "./workspace-shell.css";
 import "./workspace-layout.css";
@@ -46,8 +47,9 @@ const mobile=[...primary.slice(0,3),{href:"/coaching?capture=1",key:"capture",ic
 const destinations=[...primary,...secondary,{href:"/account",key:"account",icon:"settings",tour:"account"},{href:"/help",key:"help",icon:"learning",tour:"help"}] as const;
 type Destination=(typeof destinations)[number]|(typeof mobile)[number];
 function active(path:string,href:string){const route=href.split("?")[0];return path===route||path.startsWith(route+"/");}
-export function WorkspaceShell({workspace,utilities,children}:{workspace:ReactNode;utilities:ReactNode;children:ReactNode}){
+export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{workspace:ReactNode;utilities:ReactNode;children:ReactNode;ownerId:string;scope:string}){
  const t=useTranslations("nav"),locale=useLocale(),pathname=usePathname()||"",searchParams=useSearchParams();
+ const warm=useWorkspaceNavigation(ownerId,pathname,scope);
  const [dialog,setDialog]=useState<"search"|"more"|null>(null),[query,setQuery]=useState("");
  const search=useRef<HTMLButtonElement>(null),trigger=useRef<HTMLElement|null>(null),input=useRef<HTMLInputElement>(null);
  function open(kind:"search"|"more",element:HTMLElement|null){trigger.current=element;setQuery("");setDialog(kind);}
@@ -55,9 +57,9 @@ export function WorkspaceShell({workspace,utilities,children}:{workspace:ReactNo
  const isMore=secondary.some(x=>x.key!=="reports"&&active(pathname,x.href))||active(pathname,"/account")||active(pathname,"/help");
  const captureActive=pathname==="/coaching"&&searchParams?.get("capture")==="1";
  const isMobileMore=isMore||active(pathname,"/reports")||(!captureActive&&primary.slice(3).some(x=>active(pathname,x.href)));
- const navLink=(x:Destination)=> {const current=(x.key==="capture"?captureActive:active(pathname,x.href))?("page" as const):undefined;return <Link key={x.href} href={x.href} data-tour={x.tour} aria-current={current} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
+ const navLink=(x:Destination)=> {const current=(x.key==="capture"?captureActive:active(pathname,x.href))?("page" as const):undefined;return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} aria-current={current} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
  const more=(mobileTab=false,tablet=false)=><ArkButton type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:tablet?(isMore||active(pathname,"/reports")):isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></ArkButton>;
- const brand=<Link className="ccp-shell-brand" href="/dashboard" aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
+ const brand=<Link className="ccp-shell-brand" href="/dashboard" prefetch={false} onPointerEnter={()=>warm("/dashboard")} onFocus={()=>warm("/dashboard")} aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
  const focused=["/settings","/account","/ai-connections"].some(x=>active(pathname,x));
  const matches=destinations.filter(x=>t(x.key).toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
  return <LocaleProvider locale={locale}><div className="ccp-shell">

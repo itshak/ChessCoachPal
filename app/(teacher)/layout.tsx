@@ -1,11 +1,11 @@
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, themeColorFor, themeModeFromCookie } from "@/lib/pwa";
 import { redirect } from "next/navigation";
-import { createClient, createServiceClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { requiresBetaCode } from "@/lib/entitlements";
 import { stringFromUserMetadata } from "@/lib/onboarding";
 import { ensureTeacherForAuthUser } from "@/lib/server/ensure-teacher";
-import { teacherWorkplaceContextGet } from "@/lib/server/teacher-workplace-context";
 import { OnboardingTour } from "@/components/teacher/OnboardingTour";
 import { PushOwnership } from "@/components/teacher/PushOwnership";
 import { WorkspaceShell } from "@/components/ui/workspace-shell";
@@ -30,10 +30,7 @@ export default async function TeacherLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
 
   if (!user) {
     redirect("/login");
@@ -61,14 +58,14 @@ export default async function TeacherLayout({
     teacher = retry.data;
   }
 
-  const context=teacher?await teacherWorkplaceContextGet(supabase,user.id):null;
+  const context=teacher?await teacherRenderWorkplaceContext():null;
   const showTour = teacher != null && teacher.onboarding_tour_completed_at == null;
 
   return (
     <TeacherThemeProvider>
       <PushOwnership />
       <LessonDraftProvider key={user.id}>
-      <WorkspaceShell workspace={<WorkplaceSwitcher workplaces={context?.workplaces??[]}
+      <WorkspaceShell ownerId={user.id} scope={context?.selectedWorkplaceId??"all"} workspace={<WorkplaceSwitcher workplaces={context?.workplaces??[]}
         selectedWorkplaceId={context?.selectedWorkplaceId??null}
         selectionWasStale={context?.selectionWasStale??false}/>}
         utilities={<TeacherUtilities teacherName={teacher?.display_name ?? user.email ?? "Teacher"} avatarUrl={teacher?.avatar_url ?? null}/>}>

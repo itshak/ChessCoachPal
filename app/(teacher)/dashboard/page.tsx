@@ -1,10 +1,10 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {AddStudentDialog} from "@/components/teacher/AddStudentForm";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {RouteMasterDetail} from "@/components/ui/workspace-layout";
 import {getLocale,getTranslations} from "next-intl/server";
-import { createClient } from "@/lib/supabase/server";
 import { Card } from "@/components/ui/card";
 import {AdaptiveAgenda,RecentTeaching} from "./AdaptiveAgenda";
 import {loadHomeAgenda} from "./home-agenda-data";
@@ -24,8 +24,7 @@ export default async function DashboardPage({ searchParams }: {
   const words=homeCopy(locale);
   const v=await getTranslations("workspaceViews");
   const now=new Date();
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
   const { date: rawDate, homeworkAfter, upcomingAfter, prepareSession, closeReview: rawCloseReview, ratingFreshness: rawFreshness, creditExpiryWorkplace, agendaStart } = await searchParams;
@@ -39,11 +38,12 @@ export default async function DashboardPage({ searchParams }: {
     <p role="alert">{t("dailyUnavailable")}</p><Link className="text-primary underline" href="/schedule">{words.calendar}</Link></div>;
   const {summary,students,teacher,daily,nextScheduled}=pageModel;
   const adaptive=rawDate===undefined&&filters.success;
-  const home=adaptive&&daily?await loadHomeAgenda(supabase,user.id,summary.workplaceId,daily,agendaStart,now,nextScheduled):null;
-  const prepareTarget=prepareSession??(adaptive&&!home?.next?.projection?home?.next?.id:undefined);
   const creditInput=professionalCreditExpiryInput.safeParse({workplaceId:creditExpiryWorkplace});
-  const creditExpiry=creditInput.success
-    ? await teacherProfessionalCreditExpiry(supabase,user.id,creditInput.data).catch(()=>null) : null;
+  const [home,creditExpiry]=await Promise.all([
+    adaptive&&daily?loadHomeAgenda(supabase,user.id,summary.workplaceId,daily,agendaStart,now,nextScheduled):Promise.resolve(null),
+    creditInput.success?teacherProfessionalCreditExpiry(supabase,user.id,creditInput.data).catch(()=>null):Promise.resolve(null),
+  ]);
+  const prepareTarget=prepareSession??(adaptive&&!home?.next?.projection?home?.next?.id:undefined);
   const dashboardState=new URLSearchParams();
   if(daily?.date)dashboardState.set("date",daily.date);
   if(filters.success&&filters.data.closeReview)dashboardState.set("closeReview","1");

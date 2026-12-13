@@ -1804,7 +1804,7 @@
       "existingTools": [
         "ccp_teacher_context_get"
       ],
-      "explanation": "Website/MCP share signed-in teacher server clock, configured local date, day-of-week, IANA timezone and owner-filtered workplaces without model date assumptions.",
+      "explanation": "Website/MCP share signed-in teacher server clock, configured local date, day-of-week, IANA timezone and owner-filtered workplaces without model date assumptions. MCP and the context API remain uncached; only authenticated browser navigation uses bounded memory snapshots. Server render request deduplication preserves RLS and owner filtering.",
       "evidenceTest": "e2e/parity-conversational-batch.spec.ts"
     },
     {

@@ -1,9 +1,9 @@
+import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {resolveRequestLocale} from "@/i18n/server";
 import {localeDetails} from "@/i18n/locales";
-import { createClient } from "@/lib/supabase/server";
 import { AccountSettings } from "@/components/teacher/AccountSettings";
 import { AccountMfaSettings } from "@/components/teacher/AccountMfaSettings";
 import { LichessConnectionPanel } from "@/components/teacher/LichessConnectionPanel";
@@ -30,10 +30,7 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
   const t=await getTranslations("account");
   const v=await getTranslations("workspaceViews");
   const nav=await getTranslations("nav");
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const {db:supabase,user}=await teacherRenderAuth();
 
   if (!user) return null;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import {isFreshHydration} from "@/lib/navigation-performance";
 import {RecordDialog} from "@/components/ui/record-dialog";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {Button} from "@/components/ui/button";
@@ -35,7 +36,8 @@ function StoredPosition({fen,label}:{fen:string;label:string}){
   {rows.flatMap((row,i)=>row.map((piece,j)=><span key={i*8+j} aria-hidden="true" data-dark={(i+j)%2===1} data-white={!!piece&&piece===piece.toUpperCase()}>{pieces[piece]??""}</span>))}
  </div>;
 }
-export function LearningMaterialsCatalog(){
+export type MaterialCatalogInitial={materials:Material[];total:number;nextOffset:number|null;loadedAt:number};
+export function LearningMaterialsCatalog({initial=null}:{initial?:MaterialCatalogInitial|null}){
   const t=useTranslations("materialCatalog"),nav=useTranslations("nav"),common=useTranslations("common");
   const toUserError=useLocalizedApiError(),confirm=useConfirm(),views=useTranslations("workspaceViews");
   const editorOrigin=useRef<HTMLElement|null>(null);
@@ -44,7 +46,7 @@ export function LearningMaterialsCatalog(){
     game:t("kindGame"),puzzle:t("kindPuzzle"),drill:t("kindDrill"),
     study_chapter:t("kindChapter"),external_link:t("kindExternal")
   };
-  const [items,setItems]=useState<Material[]>([]);
+  const [items,setItems]=useState<Material[]>(()=>initial?.materials??[]);
   const [libraryView,setLibraryView]=useState<LibraryView>({view:"all"}),[libraryRefresh,setLibraryRefresh]=useState(0);
   const [cursor,setCursor]=useState<string|null>(null),[nextCursor,setNextCursor]=useState<string|null>(null);
   const [scopedDetail,setScopedDetail]=useState<Material|null>(null),[detailLoading,setDetailLoading]=useState(false);
@@ -53,7 +55,8 @@ export function LearningMaterialsCatalog(){
   const libraryLabels=useTranslations("materialLibrary");
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [formOpen,setFormOpen]=useState(false),[detailOpen,setDetailOpen]=useState(true),[mobileDetail,setMobileDetail]=useState(false);
-  const [loading,setLoading]=useState(true),[listUnavailable,setListUnavailable]=useState(false);
+  const [loading,setLoading]=useState(!initial),[listUnavailable,setListUnavailable]=useState(false);
+  const initialRevalidation=useRef(Boolean(initial));
   const listRequest=useRef(0),origin=useRef<HTMLElement|null>(null);
   const selected=!loading&&!listUnavailable?(scoped?(scopedDetail?.id===selectedId?scopedDetail:null):items.find(item=>item.id===selectedId)??null):null;
   const [editing,setEditing]=useState<{id:string;revision:number}|null>(null);
@@ -62,8 +65,8 @@ export function LearningMaterialsCatalog(){
   const [relationType,setRelationType]=useState<"extracted_from"|"derived_from"|"prerequisite">("derived_from");
   const [relationAction,setRelationAction]=useState<"link"|"unlink">("link");
   const [relations,setRelations]=useState<Array<{from_material_id:string;to_material_id:string;relation_type:string}>>([]);
-  const [total,setTotal]=useState(0);
-  const [offset,setOffset]=useState(0),[nextOffset,setNextOffset]=useState<number|null>(null);
+  const [total,setTotal]=useState(initial?.total??0);
+  const [offset,setOffset]=useState(0),[nextOffset,setNextOffset]=useState<number|null>(initial?.nextOffset??null);
   const [kind,setKind]=useState<MaterialKind>("game");
   const [title,setTitle]=useState("");
   const [description,setDescription]=useState("");
@@ -93,7 +96,10 @@ export function LearningMaterialsCatalog(){
   }|null>(null);
   const load=useCallback(async()=>{
     const sequence=++listRequest.current;
-    setLoading(true);setListUnavailable(false);
+    const background=initialRevalidation.current&&!scoped&&!filter&&!search.trim()&&!showArchived&&offset===0&&libraryRefresh===0;
+    initialRevalidation.current=false;
+    if(!background)setLoading(true);
+    setListUnavailable(false);
     if(scoped){
       try{
        const data=await libraryCall<Page<LibraryMaterialSummary>>("materials_list",{...materialFilters(libraryView),
@@ -121,10 +127,15 @@ export function LearningMaterialsCatalog(){
     if(sequence!==listRequest.current)return;
     setItems(data.materials);setTotal(data.total);setNextOffset(data.nextOffset);setLoading(false);
   },[filter,search,showArchived,offset,t,scoped,libraryView,cursor,libraryRefresh]);
+  const firstHydration=useRef(true);
   useEffect(()=>{let active=true;
+    if(firstHydration.current){
+      firstHydration.current=false;
+      if(isFreshHydration(initial?.loadedAt)){initialRevalidation.current=false;return;}
+    }
     void load().catch(()=>{if(active){setError(t("loadError"));setLoading(false);setListUnavailable(true);}});
     return()=>{active=false;listRequest.current+=1;};
-  },[load,t]);
+  },[load,t,initial]);
   function reveal(){origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDetailOpen(true);setMobileDetail(true);}
   function back(){setMobileDetail(false);requestAnimationFrame(()=>{origin.current?.scrollIntoView({block:"nearest"});origin.current?.focus({preventScroll:true});});}
   function choose(material:Material){if(formOpen||busy||relationSource||archivePreview)return;setSelectedId(material.id);selectedRef.current=material.id;setError("");setStatus("");reveal();if(scoped){setScopedDetail(null);setDetailLoading(true);const seq=++detailSequence.current;void fetch("/api/training/materials?id="+encodeURIComponent(material.id),{cache:"no-store"}).then(async res=>{if(!res.ok)throw Error(t("loadError"));const data=await res.json();if(seq===detailSequence.current)setScopedDetail(data);}).catch(()=>{if(seq===detailSequence.current)setError(t("loadError"));}).finally(()=>{if(seq===detailSequence.current)setDetailLoading(false);});}}

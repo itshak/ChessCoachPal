@@ -1,9 +1,10 @@
+import {teacherMaterialCatalogList} from "@/lib/server/learning-materials";
+import type {MaterialCatalogInitial} from "@/components/teacher/LearningMaterialsCatalog";
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import Link from "next/link";
 import { dailyHomeworkFocusInput, teacherDailyHomeworkFocus } from "@/lib/server/daily-homework";
 import {getTranslations} from "next-intl/server";
-import {createClient} from "@/lib/supabase/server";
-import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import { LearningMaterialsCatalog } from "@/components/teacher/LearningMaterialsCatalog";
 import { TrainingHomeworkPanel } from "@/components/teacher/TrainingHomeworkPanel";
 import { ChessLearningPanel } from "@/components/teacher/ChessLearningPanel";
@@ -25,8 +26,7 @@ type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[
 
 export default async function LearningPage({searchParams}:{searchParams:Promise<LearningSearch>}) {
   const t=await getTranslations("nav");
-  const db=await createClient();
-  const {data:{user}}=await db.auth.getUser();
+  const {db,user}=await teacherRenderAuth();
   if(!user)return null;
   const {dailyHomework,dueThrough,lichess}=await searchParams;
   if(dailyHomework!==undefined || dueThrough!==undefined) {
@@ -52,8 +52,9 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
       </section>
     </div>;
   }
-  const {selectedWorkplaceId:workplaceId,workplaces}=await teacherWorkplaceContextGet(db,user.id);
+  const {selectedWorkplaceId:workplaceId,workplaces}=await teacherRenderWorkplaceContext();
   const scope=workplaceId??"all";
+  const initialMaterials=await teacherMaterialCatalogList(db,user.id,{limit:100,offset:0,includeArchived:false}).then(data=>({...data,loadedAt:Date.now()}) as unknown as MaterialCatalogInitial).catch(()=>null);
   const materials=await getTranslations("materialCatalog");
   const lichessName="Lichess";
   const lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
@@ -61,7 +62,7 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   return <div className="space-y-6 ccp-learning-page">
     <h1 className="text-2xl font-bold">{t("learning")}</h1>
     <WorkspaceViews label={t("learning")} initialView={lichess!==undefined?lichessLibraryView:undefined} views={[
-      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog/>},
+      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog initial={initialMaterials}/>},
       {id:"lichess-library",label:lichessName,content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
         {id:"source-search",label:v("sourceSearch"),content:<><LichessStudyExplorer/><StudyPreferencesPanel/></>},
         {id:"source-evidence",label:v("sourceEvidence"),content:<><StudyChapterEvidencePanel/><PuzzleSeriesPanel/><FenReviewPanel/></>},

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import {useTranslations} from "next-intl";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { releasePushSubscription } from "@/lib/push-client";
 import { NotificationBell } from "@/components/teacher/NotificationBell";
@@ -27,7 +27,6 @@ function AccountMenu({
   avatarUrl: string | null;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const t = useTranslations("nav");
   const { theme, toggleTheme } = useTeacherTheme();
   const [open, setOpen] = useState(false);
@@ -61,8 +60,7 @@ function AccountMenu({
     await releasePushSubscription();
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    window.location.replace("/login");
   }
 
   return (

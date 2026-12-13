@@ -1,11 +1,12 @@
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
 import Link from "next/link";
-import {createClient} from "@/lib/supabase/server";
 import {getPolicy} from "@/lib/server/scheduling";
-import {toLocalDateString} from "@/lib/schedule";
+import {teacherUnifiedLessonHistory} from "@/lib/server/unified-lesson-service";
+import type {LessonHistoryInitial} from "@/components/teacher/UnifiedLessonHistoryPanel";
+import {addDays,toLocalDateString} from "@/lib/schedule";
 import {dailyCloseRosterInput} from "@/lib/server/daily-lesson-close";
-import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import { ChessCoachWorkspace } from "@/components/teacher/ChessCoachWorkspace";
 import { UnifiedLessonHistoryPanel } from "@/components/teacher/UnifiedLessonHistoryPanel";
 import { LessonCompletionPanel } from "@/components/teacher/LessonCompletionPanel";
@@ -17,10 +18,9 @@ export async function generateMetadata(){
 }
 
 export default async function CoachingPage({searchParams}:{searchParams:Promise<{recordSession?:string|string[];recordWorkplace?:string|string[];capture?:string|string[]}>}) {
-  const db=await createClient();
-  const {data:{user}}=await db.auth.getUser();
+  const {db,user}=await teacherRenderAuth();
   if(!user)return null;
-  const context=await teacherWorkplaceContextGet(db,user.id);
+  const context=await teacherRenderWorkplaceContext();
   const selected=context.selectedWorkplaceId;
   const nav=await getTranslations("nav");
   const v=await getTranslations("workspaceViews");
@@ -47,10 +47,11 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   }
   const policy=await getPolicy(db,user.id);
   const today=toLocalDateString(new Date(),context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
+  const initialHistory=await teacherUnifiedLessonHistory(db,user.id,{from:addDays(today,-30),to:addDays(today,14),workplaceId:selected,offset:0,limit:50},{teacherTimezone:policy.timezone}).then(data=>data as unknown as LessonHistoryInitial).catch(()=>null);
   return <div className="space-y-4">
     <header className="ccp-page-heading"><h1>{nav("lessons")}</h1><Link href="/coaching?capture=1" className="ccp-primary-action">{nav("capture")}</Link></header>
     <WorkspaceViews label={nav("lessons")} views={[
-      {id:"lesson-history",label:v("history"),content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} includeUpcoming/>},
+      {id:"lesson-history",label:v("history"),content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} initial={initialHistory} initialWorkplaces={context.workplaces} includeUpcoming/>},
       {id:"coaching-admin",label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline","admin-workplaces","admin-students","admin-groups","admin-schedule","admin-sessions"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
       {id:"lesson-completion",label:v("completeLesson"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},
       {id:"lesson-capture",label:v("recordLesson"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},
