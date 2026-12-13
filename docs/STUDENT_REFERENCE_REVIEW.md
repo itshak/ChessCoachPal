@@ -108,3 +108,5 @@ Journal also includes the existing dated skill assessment note field (not inferr
 Rename the visible Progress tab to Skills while preserving the old fragment. A single shared skill selector displays a dated, fixed-scale chart with week/month/year/all-time ranges. The existing append-only skill_assessments records already store assessed_on, created_at, rating and note; no schema change is required for this history. Preview uses explicit synthetic historical assessments plus new edits. Production remains 1–5 until a separately reviewed 1–10 migration is implemented; do not silently reinterpret historical ratings.
 
 New-student creation is the first editable roster row below the stationary search/filter toolbar, with icon-only cancel/commit. The same order applies in production and the synthetic preview.
+
+Lessons is session-only: no nested material evidence or duplicate Materials section. Full lesson remains reachable; student-specific material evidence lives in Materials and Journal. Overview retains a concise material summary and separate recent-material section, not a nested evidence list. Production training plans are under Skills.

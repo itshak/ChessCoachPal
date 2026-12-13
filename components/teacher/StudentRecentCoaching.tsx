@@ -19,12 +19,11 @@ export async function StudentRecentCoaching({db,teacherId,studentId,evidence,arc
  const [t,m,h,ev,locale]=await Promise.all([getTranslations("studentDetail"),getTranslations("materialHistory"),getTranslations("homework"),getTranslations("learnerEvidence"),getLocale()]);
  const last=evidence?.completed.records[0];
  const filter={studentId,includeVoided:false,offset:0,limit:10};
- const [history,assignments,lastSession,lastNotes,lastMaterials,attendance]=await Promise.all([
+ const [history,assignments,lastSession,lastNotes,attendance]=await Promise.all([
   teacherMaterialHistory(db,teacherId,filter).catch(()=>null),
   archived?Promise.resolve(null):teacherAssignmentsList(db,teacherId,{studentId,limit:30,offset:0}).catch(()=>null),
   last?db.from("teaching_sessions").select("id,title,lesson_note").eq("teacher_id",teacherId).eq("id",last.sessionId).maybeSingle():Promise.resolve(null),
   last?db.from("session_notes").select("body,private_body").eq("teacher_id",teacherId).eq("student_id",studentId).eq("session_id",last.sessionId):Promise.resolve(null),
-  last?teacherMaterialHistory(db,teacherId,{...filter,sessionId:last.sessionId}).catch(()=>null):Promise.resolve(null),
   last?db.from("session_attendance").select("note").eq("teacher_id",teacherId).eq("student_id",studentId).eq("session_id",last.sessionId).maybeSingle():Promise.resolve(null),
  ]);
  const pending=(assignments?.assignments??[] as unknown[]).map(row=>{const a=row as unknown as Assignment;return {a,status:state(a)}}).filter(a=>a.status!==null).sort((x,y)=>Number(y.status==="reviewDue")-Number(x.status==="reviewDue")||String(x.a.due_on??"9999").localeCompare(String(y.a.due_on??"9999")));
@@ -38,8 +37,8 @@ export async function StudentRecentCoaching({db,teacherId,studentId,evidence,arc
   <div className="space-y-3 pt-4"><p className="ccp-lesson-subject whitespace-pre-wrap" dir="auto">{lastSession.data.lesson_note}</p>
    {studentNotes.map((n,i)=><div key={i} className="ccp-journal-note"><Mark kind="note"/>{n.body&&<p className="whitespace-pre-wrap" dir="auto">{n.body}</p>}{n.private_body&&<p className="whitespace-pre-wrap" dir="auto">{n.private_body}</p>}</div>)}
    {attendance?.data?.note&&<p className="whitespace-pre-wrap" dir="auto">{attendance.data.note}</p>}
-   {(lastNotes?.error||attendance?.error||!lastMaterials)&&<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>}
-   {lastMaterials?.entries.map(row=><div className="ccp-workflow-row" key={row.id}><Mark kind="book"/><div className="min-w-0"><strong><bdi>{row.learning_materials?.title??m("unknownMaterial")}</bdi></strong>{materialNote(row)&&<p className="whitespace-pre-wrap text-base" dir="auto">{materialNote(row)}</p>}<Link className="text-primary inline-flex min-h-11 items-center" href={"/learning?material="+row.material_id+"#material-library"} aria-label={t("openMaterial")} title={t("openMaterial")}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg></Link></div></div>)}
+   {(lastNotes?.error||attendance?.error)&&<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>}
+
    <Link href={"/coaching/lessons/"+last.sessionId} className="inline-flex min-h-11 items-center text-primary font-medium">{t("openLesson")} ›</Link>
   </div></Disclosure>:last||!evidence?<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>:null}
  {!archived&&<section><div className="ccp-workflow-heading"><h2><Mark kind="note"/>{t("assignmentsShort")}</h2><Link href="#student-materials" className="text-primary min-h-11 inline-flex items-center">{t("seeAll")} ›</Link></div>

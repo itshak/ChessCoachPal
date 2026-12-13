@@ -156,8 +156,6 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 </>},
 {id:"student-learning",label:history("title"),icon:"lessons",content:<>
 <UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
-      <Link href="#student-materials" className="inline-flex items-center min-h-11 text-primary">{t("materialsShort")} ›</Link>
-      <StudentTrainingPlansPanel studentId={id} />
 </>},
 {id:"student-materials",label:t("materialsShort"),icon:"materials",content:<><MaterialHistoryPanel fixedStudentId={id}/><TrainingHomeworkPanel fixedStudentId={id}/></>},
 {id:"student-ratings",label:st("chessProfile"),icon:"ratings",aliases:["automatic-ratings"],content:<>
@@ -180,6 +178,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
       </div>
       <ChessLearningPanel fixedStudentId={id} />
+      <StudentTrainingPlansPanel studentId={id} />
 </>},
 {id:"student-journal",label:journal("journal"),icon:"journal",content:<>
 <StudentChessProfileEditor key={id}
