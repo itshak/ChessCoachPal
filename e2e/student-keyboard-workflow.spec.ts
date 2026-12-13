@@ -31,7 +31,13 @@ test("Students keyboard journey preserves roster origin and nested Escape",async
  await page.keyboard.press("Enter");await expect(dial).toHaveAttribute("data-editing","true");
  await page.keyboard.press("Escape");await expect(dial).toBeFocused();await expect(dial).toHaveAttribute("data-editing","false");
  await page.keyboard.press("Escape");await expect(origin).toBeFocused();
+ const search=page.getByRole("search"),before=await search.boundingBox();
  await page.keyboard.press("Alt+Shift+N");await expect(page.getByTestId("inline-student-create").getByRole("textbox")).toBeFocused();
+ const form=await page.getByTestId("inline-student-create").boundingBox(),first=await rows.first().boundingBox();
+ expect(await search.boundingBox()).toEqual(before);
+ expect(form!.y).toBeGreaterThanOrEqual(before!.y+before!.height-1);
+ expect(first!.y).toBeGreaterThanOrEqual(form!.y+form!.height-1);
+
  await page.keyboard.press("Escape");await expect(page.getByTestId("add-student-open")).toBeFocused();
  await page.keyboard.press("Alt+Shift+F");await expect(page.getByRole("searchbox")).toBeFocused();
  await page.keyboard.press("Escape");await expect(origin).toBeFocused();

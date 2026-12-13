@@ -85,8 +85,8 @@ export async function StudentDirectory({
 
   return (
     <div>
-      <div className="mb-4">
-        <InlineStudentCreate heading={selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold">{t("title")}</h1>} returnHref={filterHref(showArchived)} initialOpen={params.add==="1"}/>
+      <InlineStudentCreate heading={selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold">{t("title")}</h1>} returnHref={filterHref(showArchived)} initialOpen={params.add==="1"}>
+        <div className="mb-4">
         <p className="text-xs text-muted mt-2">
           {showArchived ? (
             <Link href={filterHref(false)} className="text-primary font-semibold">
@@ -122,6 +122,7 @@ export async function StudentDirectory({
       )}
       {rosterError && <p role="alert" className="mb-4 text-sm text-error">{rosterError}</p>}
 
+      </InlineStudentCreate>
       <div className="min-w-0">
         <div className="min-w-0">
           {rosterError ? null : !students.length ? (

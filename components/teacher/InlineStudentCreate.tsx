@@ -10,7 +10,7 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 /** Name-only creation. The same atomic website/MCP transaction owns the write.
  * A retry after an uncertain response retains its original request ID. */
-export function InlineStudentCreate({initialOpen=false,returnHref,heading}:{initialOpen?:boolean;returnHref:string;heading:ReactNode}){
+export function InlineStudentCreate({initialOpen=false,returnHref,heading,children}:{initialOpen?:boolean;returnHref:string;heading:ReactNode;children?:ReactNode}){
  const t=useTranslations("students"),common=useTranslations("common"),router=useRouter();
  const confirm=useConfirm(),toUserError=useLocalizedApiError();
  const trigger=useRef<HTMLButtonElement>(null),input=useRef<HTMLInputElement>(null);
@@ -93,9 +93,10 @@ export function InlineStudentCreate({initialOpen=false,returnHref,heading}:{init
    className="!p-0 min-h-11 min-w-11 text-primary" disabled={busy} onClick={()=>{if(open){void cancel();}else{setOpen(true);}}}>
    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14"/></svg>
   </Button></div>
-  {open&&<form data-testid="inline-student-create" aria-label={t("addButton")} onSubmit={submit} className="mt-2 min-w-0 space-y-2"
+  {children}
+  {open&&<form data-testid="inline-student-create" aria-label={t("addButton")} onSubmit={submit} className="mb-3 min-w-0 flex flex-wrap items-start gap-2"
    onKeyDown={event=>{if(event.key==="Escape"){event.preventDefault();event.stopPropagation();void cancel();}}}>
-   <Field.Root required disabled={busy} invalid={Boolean(error)}>
+   <Field.Root className="min-w-0 flex-1" required disabled={busy} invalid={Boolean(error)}>
     <Field.Label className="sr-only">{t("name")}</Field.Label>
     <Field.Input ref={input} className="ccp-field-control" value={name} maxLength={120} placeholder={t("name")}
      autoComplete="off" dir="auto" onChange={e=>{setName(e.target.value);setError(null);}}/>
