@@ -1,26 +1,33 @@
 import {test,expect} from "@playwright/test";
 test("Materials library browses nested collections, creates independent materials and shares placements",async({page})=>{
  await page.setViewportSize({width:1649,height:900});await page.goto("/?review=1");
- const nav=page.locator(".desktop-sidebar"),dir=page.locator(".review-library-directory"),pane=page.locator(".review-library-inspector"),rows=dir.locator(".review-library-records [data-record]");
+ const nav=page.locator(".desktop-sidebar"),dir=page.locator(".review-library-directory"),pane=page.locator(".review-library-inspector:not(.review-library-folder-overview)"),rows=dir.locator(".review-library-records [data-record]");
  await nav.getByRole("button",{name:"Materials",exact:true}).click();
- await expect(rows).toHaveCount(6);await expect(rows.first()).toBeFocused();
- await page.keyboard.press("ArrowDown");await expect(rows.nth(1)).toBeFocused();await page.keyboard.press("Enter");await expect(pane.getByRole("button",{name:"Edit Material name"})).toBeFocused();
- await dir.getByRole("button",{name:"Endgames 4",exact:true}).click();
+ const folders=dir.locator("[data-folder]"),root=dir.locator(".review-library-root"),back=dir.getByRole("button",{name:"Back to parent folder"});
+ await expect(rows).toHaveCount(0);await expect(folders).toHaveCount(4);await expect(folders.first()).toBeFocused();await expect(pane).toHaveCount(0);await expect(back).toBeDisabled();
+ await page.keyboard.press("Enter");await expect(folders).toHaveCount(2);await expect(rows).toHaveCount(1);await expect(rows.first()).toContainText("Basic mates");await expect(pane).toHaveCount(0);
  await dir.getByRole("button",{name:"Rook endgames 2",exact:true}).click();
+ await expect(folders).toHaveCount(0);await expect(rows).toHaveCount(2);
+ await back.click();await expect(dir.getByRole("button",{name:"Rook endgames 2",exact:true})).toBeFocused();await expect(rows).toHaveCount(1);
+ await page.keyboard.press("Backspace");await expect(folders).toHaveCount(4);await expect(rows).toHaveCount(0);
+ await root.getByRole("button",{name:"All materials",exact:true}).click();await expect(folders).toHaveCount(0);await expect(rows).toHaveCount(6);
+ await rows.first().focus();await page.keyboard.press("ArrowDown");await expect(rows.nth(1)).toBeFocused();await page.keyboard.press("Enter");await expect(pane.getByRole("button",{name:"Edit Material name"})).toBeFocused();
+ await root.getByRole("button",{name:"Library",exact:true}).click();
+ await dir.getByRole("button",{name:"Endgames 4",exact:true}).click();await dir.getByRole("button",{name:"Rook endgames 2",exact:true}).click();
  await expect(rows).toHaveCount(2);
  await rows.first().click();await expect(pane.getByRole("heading",{name:"Lucena position"})).toBeVisible();
  await pane.getByRole("button",{name:"Organize material"}).click();
  await pane.getByRole("checkbox",{name:"Tactics",exact:true}).check();
  await pane.getByRole("button",{name:"Save",exact:true}).click();
  await expect(pane.locator(".review-library-placements")).toContainText("Tactics");
- await dir.getByRole("button",{name:/All materials/}).click();
+ await root.getByRole("button",{name:"Library",exact:true}).click();
  await dir.getByRole("button",{name:"Tactics 2",exact:true}).click();
  await expect(rows).toHaveCount(2);
  await dir.getByRole("button",{name:/All materials/}).click();await expect(rows).toHaveCount(6);
  await dir.getByRole("button",{name:"Add material",exact:true}).click();await dir.getByRole("textbox",{name:"Material name"}).fill("Calculation exercise");
  await dir.getByRole("button",{name:"Save",exact:true}).click();
  await expect(pane.getByRole("heading",{name:"Calculation exercise"})).toBeVisible();await expect(rows).toHaveCount(7);
- await dir.locator(".review-library-root").getByRole("button",{name:/Uncategorized/}).click();await expect(rows).toHaveCount(1);
+ await dir.locator(".review-library-root").getByRole("button",{name:/Uncategorized/}).click();await expect(rows).toHaveCount(1);await rows.first().click();
  await pane.getByRole("button",{name:"Edit Description"}).click();await pane.getByRole("textbox",{name:"Description"}).fill("Compare candidate moves.");await pane.getByRole("button",{name:"Save",exact:true}).click();
  await dir.getByRole("button",{name:/All materials/}).click();
  await dir.getByRole("button",{name:"Add material",exact:true}).click();await dir.getByRole("textbox",{name:"Material name"}).fill("New endgame position");await dir.getByRole("combobox",{name:"Material type"}).selectOption("position");await dir.getByRole("button",{name:"Save",exact:true}).click();
@@ -30,7 +37,7 @@ test("Materials library browses nested collections, creates independent material
  await expect(pane.getByRole("img")).toBeVisible();
  await dir.getByRole("button",{name:"Collections",exact:true}).last().click();await page.getByRole("menuitem",{name:"Add collection"}).click();
  await dir.getByRole("textbox",{name:"Collection name"}).fill("Calculation");await dir.getByRole("button",{name:"Save",exact:true}).click();
- await expect(dir.getByRole("button",{name:"Calculation 0",exact:true})).toBeVisible();
+ await root.getByRole("button",{name:"Library",exact:true}).click();await expect(dir.getByRole("button",{name:"Calculation 0",exact:true})).toBeVisible();
  await dir.getByRole("searchbox",{name:"Search materials"}).fill("Lucena");
  await expect(rows).toHaveCount(1);await rows.first().click();
  await expect(pane.getByRole("heading",{name:"Lucena position"})).toBeVisible();
@@ -42,7 +49,7 @@ test("Materials library browses nested collections, creates independent material
 test("Materials mobile detail returns to list",async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto("/?review=1");
  await page.locator(".mobile-tabs").getByRole("button",{name:"More"}).click();await page.locator(".more-menu").getByRole("button",{name:"Materials"}).click();
- await page.locator(".review-library-records [data-record]").first().click();await expect(page.locator(".review-library-inspector")).toBeVisible();
+ await page.locator("[data-folder=endgames]").click();await page.locator('[data-folder=rook-endings]').click();await page.locator(".review-library-records [data-record]").first().click();await expect(page.locator(".review-library-inspector")).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  await page.locator(".detail-tools").getByRole("button",{name:"Back",exact:true}).click();await expect(page.locator(".review-library-directory")).toBeVisible();
 });

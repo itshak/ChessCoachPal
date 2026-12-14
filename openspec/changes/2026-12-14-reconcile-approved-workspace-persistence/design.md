@@ -24,3 +24,5 @@ This is a requirements crosswalk, not an executable migration. Reopen exact base
 
 ## Rollout
 Deliver approved visual preview first; implement no-DDL wiring and canonical test cases independently of proposed DDL. Freeze the exact candidate matrix and ADR, coordinate one successor, then implement shared typed web/MCP operations and regenerate parity inventory. Test actual client discoverability separately. Keep all status and receipts truthful; synthetic tests are not production acceptance.
+
+Materials Finder contract: direct-child browse by default; root unplaced materials, compact All/Uncategorized virtual views, breadcrumb/parent navigation, explicit recursive scoped search. Use existing collection list and material list with direct-versus-descendant selection; verify bounded reads and distinct results, exact link return and keyboard focus. No new DDL.
