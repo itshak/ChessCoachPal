@@ -34,7 +34,7 @@ test("Materials library browses nested collections, creates independent material
  await pane.getByRole("button",{name:"Edit position"}).click();await pane.getByRole("textbox",{name:"FEN position"}).fill("bad");
  await pane.locator(".review-library-fen").getByRole("button",{name:"Save",exact:true}).click();await expect(pane.getByRole("alert")).toBeVisible();
  await pane.getByRole("textbox",{name:"FEN position"}).fill("7k/8/6K1/8/8/8/8/R7 w - - 0 1");await pane.locator(".review-library-fen").getByRole("button",{name:"Save",exact:true}).click();
- await expect(pane.getByRole("img")).toBeVisible();
+ await expect(pane.locator(".review-gigaboard")).toBeVisible();
  await dir.getByRole("button",{name:"Collections",exact:true}).last().click();await page.getByRole("menuitem",{name:"Add collection"}).click();
  await dir.getByRole("textbox",{name:"Collection name"}).fill("Calculation");await dir.getByRole("button",{name:"Save",exact:true}).click();
  await root.getByRole("button",{name:"Library",exact:true}).click();await expect(dir.getByRole("button",{name:"Calculation 0",exact:true})).toBeVisible();

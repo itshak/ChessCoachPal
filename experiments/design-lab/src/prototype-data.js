@@ -23,5 +23,5 @@ export const materialCatalog=[
  {id:"forks",title:"Knight forks",topic:"Tactics",description:"Find a knight move that attacks two targets at once.",fen:"4k3/8/8/3N4/8/8/8/4K2r w - - 0 1"},
  {id:"italian",title:"Italian game — development",topic:"Openings",description:"Develop minor pieces, control the centre and prepare king safety.",fen:"r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"},
  {id:"opposition",title:"Opposition",topic:"Endgames",description:"Use king opposition to gain entry in a pawn ending.",fen:"8/8/4k3/8/4K3/4P3/8/8 w - - 0 1"},
- {id:"mates",title:"Basic mates",topic:"Endgames",description:"Practise the basic king-and-rook mating technique.",fen:"7k/8/6K1/8/8/8/8/R7 w - - 0 1"}
+ {id:"mates",title:"Basic mates",topic:"Endgames",description:"Practise the basic king-and-rook mating technique.",fen:"7k/8/6K1/8/8/8/8/R7 w - - 0 1",pgn:"1. Ra8# *",solution:"Ra8# — the king covers g7 and h7."}
 ];
