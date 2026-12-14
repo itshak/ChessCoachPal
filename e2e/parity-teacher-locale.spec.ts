@@ -75,7 +75,7 @@ test("PARITY: teacher language preference persists identically via website and M
     const hebrewOnlineRatings=page.getByRole("region",{name:"היסטוריית דירוגי שחמט מקוונים",exact:true});
     await expect(hebrewOnlineRatings.getByRole("heading",{name:"דירוגים מקוונים לפי מקור וקצב משחק",exact:true})).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();
-    await expect(page.getByRole("heading",{name:"מיומנויות שחמט"})).toBeVisible();
+    await expect(page.locator(".ccp-skill-panel").getByRole("heading",{name:"מיומנויות שחמט",exact:true})).toBeVisible();
     await expect(page.getByRole("heading",{name:"למידת שחמט"})).toBeVisible();
     await page.locator('a[href="#student-materials"]').click();
     await expect(page.getByRole("region",{name:"היסטוריית ראיות ללמידת חומרים",exact:true})).toBeVisible();
@@ -114,7 +114,7 @@ test("PARITY: teacher language preference persists identically via website and M
     const russianOnlineRatings=page.getByRole("region",{name:"История шахматных онлайн-рейтингов",exact:true});
     await expect(russianOnlineRatings.getByRole("heading",{name:"Онлайн-рейтинги по источникам и контролю времени",exact:true})).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();
-    await expect(page.getByRole("heading",{name:"Шахматные навыки"})).toBeVisible();
+    await expect(page.locator(".ccp-skill-panel").getByRole("heading",{name:"Шахматные навыки",exact:true})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Изучение шахмат"})).toBeVisible();
     await page.locator('a[href="#student-materials"]').click();
     await expect(page.getByRole("region",{name:"История доказательств освоения материалов",exact:true})).toBeVisible();

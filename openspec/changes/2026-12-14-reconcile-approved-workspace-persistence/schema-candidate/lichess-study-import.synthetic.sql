@@ -198,5 +198,63 @@ DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE name='Revoked folder')
  THEN RAISE EXCEPTION 'Revoked review wrote collection'; END IF;
 END $$;
+-- Exact canonical backup and restore after revocation, on a disposable owner.
+-- The surrounding synthetic transaction rolls back all fixtures.
+SET CONSTRAINTS ALL IMMEDIATE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $$ DECLARE b jsonb; req uuid:=gen_random_uuid(); BEGIN
+ b:=public.ccp_successor_teacher_backup_export(auth.uid());
+ IF jsonb_array_length(b->'tables'->'lichess_chapter_snapshots')<>3
+ OR jsonb_array_length(b->'tables'->'lichess_study_collections')<>1
+ OR b->'tables'?'lichess_import_reviews' OR b->'tables'?'teacher_lichess_connections'
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(b->'tables'->'lichess_chapter_snapshots') s WHERE s->>'private_pgn'='1. e4 e5 *')
+ THEN RAISE EXCEPTION 'Private snapshot recovery inventory incorrect'; END IF;
+ PERFORM public.ccp_teacher_account_erasure_request(req,true,'DELETE MY ACCOUNT');
+ PERFORM set_config('ccp_test.backup',b::text,true);
+ PERFORM set_config('ccp_test.erase',req::text,true);
+END $$;
+RESET ROLE;
+SELECT set_config('ccp_test.backup_hash',public.ccp_coaching_command_hash(current_setting('ccp_test.backup')::jsonb),true);
+SELECT set_config('ccp_test.bad_backup',jsonb_set(current_setting('ccp_test.backup')::jsonb,'{tables,lichess_chapter_snapshots,0,study_id}','"Else1234"')::text,true);
+SELECT set_config('ccp_test.bad_hash',public.ccp_coaching_command_hash(current_setting('ccp_test.bad_backup')::jsonb),true);
+SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $$ DECLARE t uuid:='00000000-0000-4000-8000-0000000000a1'; result jsonb; BEGIN
+ result:=public.ccp_teacher_account_erase(t,current_setting('ccp_test.erase')::uuid);
+ IF result->>'ownerDataErased'<>'true' THEN RAISE EXCEPTION 'Account erasure failed'; END IF;
+ BEGIN
+  PERFORM public.ccp_successor_teacher_backup_restore(t,current_setting('ccp_test.bad_backup')::jsonb,current_setting('ccp_test.bad_hash'));
+  RAISE EXCEPTION 'Invalid snapshot provenance restored';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM<>'LICHESS_SNAPSHOT_PROVENANCE_MISMATCH' THEN RAISE; END IF;
+ END;
+ result:=public.ccp_successor_teacher_backup_restore(t,current_setting('ccp_test.backup')::jsonb,current_setting('ccp_test.backup_hash'));
+ IF result->>'exactDomainReadback'<>'true' THEN RAISE EXCEPTION 'Exact restore failed'; END IF;
+END $$;
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $$ DECLARE b jsonb:=current_setting('ccp_test.backup')::jsonb; restored jsonb; BEGIN
+ restored:=public.ccp_successor_teacher_backup_export(auth.uid());
+ IF restored->'tables' IS DISTINCT FROM b->'tables' OR restored->'teacher_profile' IS DISTINCT FROM b->'teacher_profile'
+ THEN RAISE EXCEPTION 'Stored study backup differed after restore'; END IF;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM public.lichess_import_reviews) OR EXISTS(SELECT 1 FROM public.teacher_lichess_connections)
+ THEN RAISE EXCEPTION 'Transient or credential state survived erasure/restore'; END IF;
+ IF (SELECT count(*) FROM public.lichess_chapter_snapshots)<>3 THEN RAISE EXCEPTION 'Lost stored chapter revision'; END IF;
+END $$;
+\echo LICHESS_NATIVE_RECOVERY_OK
+-- Optional exact synthetic transfer for a separate disposable target.
+\if :{?backup_output}
+\o :backup_output
+\pset tuples_only on
+\pset format unaligned
+SELECT replace(encode(convert_to(current_setting('ccp_test.backup'),'UTF8'),'base64'),chr(10),'');
+\o
+\endif
 ROLLBACK;
 \echo LICHESS_CANDIDATE_SYNTHETIC_OK

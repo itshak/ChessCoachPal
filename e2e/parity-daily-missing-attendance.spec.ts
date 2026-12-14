@@ -128,6 +128,55 @@ test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
       expect(web.daily.missingAttendance.status).toBe("ready");
       return web.daily.missingAttendance.sessions;
     };
+    const historyQuery={from:yesterday,to:playingAt.slice(0,10),workplaceId:first};
+    const historyResponse=await page.request.get("/api/coaching/unified-lessons?"+new URLSearchParams(historyQuery));
+    expect(historyResponse.status()).toBe(200);
+    const history=await historyResponse.json();
+    const mcpHistory=await tool("ccp_lessons_history_unified",historyQuery);
+    expect(mcpHistory.error).toBeUndefined();expect(mcpHistory.data).toEqual(history);
+    const byId=new Map(history.entries.map((row:{id:string})=>[row.id,row]));
+    expect(byId.get(ended)).toMatchObject({status:"scheduled",recordingStatus:"awaiting_recording"});
+    expect(byId.get(marked)).toMatchObject({status:"completed",recordingStatus:"completed"});
+    expect(byId.get(missingRoster)).toMatchObject({status:"scheduled",recordingStatus:"awaiting_recording"});
+    expect(byId.get(playing)).toMatchObject({status:"scheduled",recordingStatus:"scheduled"});
+    expect(byId.has(outside)).toBe(false);
+    await page.goto("/coaching");
+    const historyRow=page.locator('[data-history-session-id="'+ended+'"]');
+    await expect(historyRow).toHaveAttribute("data-recording-status","awaiting_recording");
+    await expect(historyRow.getByText("Awaiting recording",{exact:true})).toBeVisible();
+    await historyRow.getByRole("link").click();
+    await expect(page.locator('[data-recording-status="awaiting_recording"]')).toBeVisible();
+    await expect(page.locator('a[href^="/coaching?recordSession='+ended+'&"]')).toBeVisible();
+    await page.locator('a[href^="/coaching?recordSession='+ended+'&"]').click();
+    const guided=page.getByRole("region",{name:"Complete coaching lesson"});
+    await expect(guided.locator("[data-roster-student-id]")).toHaveCount(1);
+    const seenLearners=new Set<string>();
+    for(let i=0;i<students.length;i++){
+      const learner=guided.locator("[data-roster-student-id]");
+      const learnerId=await learner.getAttribute("data-roster-student-id");
+      expect(students).toContain(learnerId);
+      expect(seenLearners.has(learnerId!)).toBe(false);seenLearners.add(learnerId!);
+      const next=guided.getByRole("button",{name:i===students.length-1?"Review recording":"Next learner",exact:true});
+      if(learnerId===students[0]){
+        await expect(learner.getByRole("button",{name:"Present",exact:true})).toHaveAttribute("aria-pressed","true");
+      }else{
+        await expect(next).toBeDisabled();
+        await learner.getByRole("button",{name:"Late",exact:true}).click();
+        await learner.getByRole("textbox").fill("Unsaved guided evidence");
+      }
+      await next.click();
+      if(i<students.length-1){
+        await expect(learner).not.toHaveAttribute("data-roster-student-id",learnerId!);
+        await expect(learner.getByRole("heading")).toBeFocused();
+      }
+    }
+    expect([...seenLearners].sort()).toEqual([...students].sort());
+    await expect(guided.locator("[data-roster-student-id]")).toHaveCount(2);
+    await expect(guided.getByRole("button",{name:"Complete lesson",exact:true})).toBeDisabled();
+    await expect(guided.getByRole("combobox",{name:"Attendance for "+names[1]})).toHaveValue("late");
+    expect((await decisions()).data).toEqual(before.data);
+    expect((await sessions()).data).toEqual(originalSessions.data);
+
     const rows=await read(yesterday);
     const href="/schedule?session="+ended+"#lesson-attendance-"+ended;
     expect(rows.map(({id,reason,missingCount,scheduleHref}:{

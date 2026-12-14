@@ -17,14 +17,14 @@ export async function generateMetadata(){
   return {title:t("heading"),description:t("metadataDescription")};
 }
 
-export default async function CoachingPage({searchParams}:{searchParams:Promise<{recordSession?:string|string[];recordWorkplace?:string|string[];capture?:string|string[]}>}) {
+export default async function CoachingPage({searchParams}:{searchParams:Promise<{recordSession?:string|string[];recordWorkplace?:string|string[];capture?:string|string[];guided?:string|string[]}>}) {
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
   const context=await teacherRenderWorkplaceContext();
   const selected=context.selectedWorkplaceId;
   const nav=await getTranslations("nav");
   const v=await getTranslations("workspaceViews");
-  const {recordSession,recordWorkplace,capture}=await searchParams;
+  const {recordSession,recordWorkplace,capture,guided}=await searchParams;
   const exact=recordSession!==undefined||recordWorkplace!==undefined;
   const pin=dailyCloseRosterInput.safeParse({sessionId:recordSession,dailyWorkplaceId:recordWorkplace==="all"?null:recordWorkplace});
   if(exact){
@@ -32,7 +32,7 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
     return <div id="lesson-completion" className="max-w-6xl">
       {pin.success&&pin.data.dailyWorkplaceId!==undefined
         ? <LessonCompletionPanel key={pin.data.sessionId+":"+(pin.data.dailyWorkplaceId??"all")}
-          pinned={{sessionId:pin.data.sessionId,workplaceId:pin.data.dailyWorkplaceId}}/>
+          pinned={{sessionId:pin.data.sessionId,workplaceId:pin.data.dailyWorkplaceId}} guidedStart={guided==="1"}/>
         : <p role="alert">{t("exactUnavailable")}</p>}
     </div>;
   }

@@ -2468,6 +2468,7 @@
     "qrAlt": "Payment QR code"
   },
   "lessonHistory": {
+    "awaitingRecording": "Awaiting recording",
     "dateRange": "Date range and workplace",
     "summary": "Teaching totals and evidence",
     "evidenceWarning": "Booked minutes do not prove instruction. Evidenced interval minutes require reviewed instructor work, actual start and duration; recorded durations without start are reported separately.",
@@ -2806,6 +2807,12 @@
     }
   },
   "lessonCompletion": {
+    "guidedRecording": "Guided recording",
+    "allLearners": "Review all learners",
+    "guidedProgress": "{current} / {total}",
+    "previousLearner": "Previous learner",
+    "nextLearner": "Next learner",
+    "reviewRecording": "Review recording",
     "instructorService": "Instructor service",
     "instructorServiceHelp": "Record the instructor’s work independently from learner attendance. Leaving it unchanged does not infer that work was performed.",
     "instructor_keep": "Keep existing evidence",

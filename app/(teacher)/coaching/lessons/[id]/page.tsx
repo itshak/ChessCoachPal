@@ -5,6 +5,7 @@ import {getLocale,getTranslations} from "next-intl/server";
 import {z} from "zod";
 import {sessionsDetails,attendanceList,workplacesList} from "@/lib/server/coach-service";
 import {sessionNotesList} from "@/lib/server/canonical-session-notes";
+import {lessonRecordingStatus} from "@/lib/unified-lesson-history";
 import {LessonNotesReadout} from "./LessonNotesReadout";
 
 const serverNowMs=()=>new Date().getTime();
@@ -41,10 +42,12 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
    default:return common("unknown");
   }
  };
- const lessonStatus=lesson.status==="scheduled"?h("scheduled"):lesson.status==="completed"?h("completed"):lesson.status==="cancelled"?h("cancelled"):common("unknown");
+ const recordingStatus=lessonRecordingStatus(lesson.status,lesson.starts_at,lesson.duration_minutes,now);
+ const recordingTone=recordingStatus==="awaiting_recording"?"error":undefined;
+ const lessonStatus=recordingStatus==="awaiting_recording"?h("awaitingRecording"):lesson.status==="scheduled"?h("scheduled"):lesson.status==="completed"?h("completed"):lesson.status==="cancelled"?h("cancelled"):common("unknown");
  const scheduleHref="/schedule?session="+encodeURIComponent(id)+"#lesson-notes-"+id;
  const prepareHref="/dashboard?prepareSession="+encodeURIComponent(id)+"#lesson-preparation";
- const closeHref="/coaching?"+new URLSearchParams({recordSession:id,recordWorkplace:context.selectedWorkplaceId??"all"});
+ const closeHref="/coaching?"+new URLSearchParams({recordSession:id,recordWorkplace:context.selectedWorkplaceId??"all",guided:"1"});
  const complete=await getTranslations("lessonCompletion");
  const participantNames=(lesson.participants??[]).map(participant=>{
   const record=participant.students as unknown as {name:string}|{name:string}[]|null;
@@ -55,7 +58,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
   <header className="border-b border-border pb-5 space-y-3">
    <div className="flex flex-wrap gap-2 items-start justify-between">
     <h1 className="text-2xl font-semibold break-words"><bdi dir="auto">{lesson.title}</bdi></h1>
-    <span className="rounded-lg border border-border px-3 py-1 text-sm">{lessonStatus}</span>
+    <span className="ccp-status rounded-lg border border-border px-3 py-1 text-sm" data-recording-status={recordingStatus} data-tone={recordingTone}>{lessonStatus}</span>
    </div>
    <p className="text-muted">
     <time dateTime={lesson.starts_at}>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:lesson.sessionTimeZone}).format(new Date(lesson.starts_at))}</time>

@@ -10,7 +10,7 @@ import {addDays} from "@/lib/schedule";
 
 type Workplace={id:string;name:string};
 type Row={id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
- status:string;studentIds:string[];workplaceId:string|null;booked:boolean;delivered:boolean};
+ status:string;recordingStatus:string;studentIds:string[];workplaceId:string|null;booked:boolean;delivered:boolean};
 type Response={entries:Row[];total:number;nextOffset:number|null;summary:{
  bookedInstructorMinutes:number;evidencedInstructorMinutes:number;evidencedMinutesWithoutStart:number;
  canonicalSessionCount:number;participantAttendanceDecisions:number};
@@ -25,7 +25,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
 }){
  const t=useTranslations("lessonHistory"),locale=useLocale(),common=useTranslations("common");
  const toUserError=useLocalizedApiError();
- const statusText=(status:string)=>status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
+ const statusText=(status:string)=>status==="awaiting_recording"?t("awaitingRecording"):status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
  const [from,setFrom]=useState(()=>addDays(initialDate,-30));
  const [to,setTo]=useState(()=>addDays(initialDate,includeUpcoming?14:0));
  const [workplaces,setWorkplaces]=useState<Workplace[]>(initialWorkplaces);
@@ -37,11 +37,11 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
  const [statusFilter,setStatusFilter]=useState(""),[query,setQuery]=useState("");
  const workplaceName=(id:string|null)=>workplaces.find(w=>w.id===id)?.name??common("unknown");
  const rowLabel=(row:Row)=>row.studentIds.length>1?t("groupLesson"):row.studentIds.length===1?t("privateLesson"):common("unknown");
- const statusTone=(status:string)=>status==="completed"?"success":status==="cancelled"?"neutral":"accent";
+ const statusTone=(status:string)=>status==="awaiting_recording"?"error":status==="completed"?"success":status==="cancelled"?"neutral":"accent";
  const rowDate=(row:Row)=>new Date(row.startsAt).toLocaleString(locale,{timeZone:row.timeZone});
  const needle=query.trim().toLocaleLowerCase(locale);
- const visibleRows=rows.filter(row=>(!statusFilter||row.status===statusFilter)&&(!needle||
-  [row.title,rowLabel(row),rowDate(row),workplaceName(row.workplaceId),statusText(row.status)].join(" ").toLocaleLowerCase(locale).includes(needle)));
+ const visibleRows=rows.filter(row=>(!statusFilter||row.recordingStatus===statusFilter)&&(!needle||
+  [row.title,rowLabel(row),rowDate(row),workplaceName(row.workplaceId),statusText(row.recordingStatus)].join(" ").toLocaleLowerCase(locale).includes(needle)));
  function clearHistory(){setResult(null);setRows([]);setError("");}
  useEffect(()=>{
   const controller=new AbortController();
@@ -108,19 +108,19 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     <label className="block text-sm min-w-0">{common("status")}
      <ArkSelect className={"block "+classes} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
       <option value="">{t("showAll")}</option>
-      {["scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
+      {["awaiting_recording","scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
      </ArkSelect>
     </label>
    </div>}
    <ol className="divide-y divide-border-subtle">
-    {visibleRows.map(row=><li className="py-3 min-w-0 [overflow-wrap:anywhere]" key={row.id} data-history-session-id={row.id}>
+    {visibleRows.map(row=><li className="ccp-history-row py-3 min-w-0 [overflow-wrap:anywhere]" key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
      <Link href={"/coaching/lessons/"+row.id} className="ccp-linked-record">
       <strong><bdi dir="auto">{row.title}</bdi></strong>
       <span className="ccp-record-meta"><bdi>{rowDate(row)}</bdi>{" · "}<bdi dir="ltr">{row.timeZone}</bdi></span>
      </Link>
      <div className="flex flex-wrap justify-between gap-2 text-sm">
       <span>{rowLabel(row)}{" · "}{t("minutes",{count:row.durationMinutes})}{" · "}{t("students",{count:row.studentIds.length})}</span>
-      <span className="ccp-status" data-tone={statusTone(row.status)}>{statusText(row.status)}</span>
+      <span className="ccp-status" data-tone={statusTone(row.recordingStatus)}>{statusText(row.recordingStatus)}</span>
      </div>
      <p className="ccp-record-meta"><bdi dir="auto">{workplaceName(row.workplaceId)}</bdi>{" · "}{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</p>
     </li>)}

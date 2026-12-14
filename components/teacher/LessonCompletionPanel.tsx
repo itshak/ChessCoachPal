@@ -49,13 +49,20 @@ async function api<T>(action:string,args:Record<string,unknown>={},fallback="Una
  * No unmarked learner is silently treated as present, and a completed
  * lesson never implies material mastery or homework completion.
  */
-export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:string|null;pinned?:Pin}={}){
+export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false}:{workplaceId?:string|null;pinned?:Pin;guidedStart?:boolean}={}){
  const t=useTranslations("lessonCompletion"),locale=useLocale();
   const toUserError=useLocalizedApiError();
  const statusName=(status:string)=>status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
  const [sessions,setSessions]=useState<Session[]>([]);
  const [sessionId,setSessionId]=useState(pinned?.sessionId??"");
  const [roster,setRoster]=useState<Roster|null>(null);
+ const [guideIndex,setGuideIndex]=useState<number|null>(guidedStart?0:null);
+ const guideHeading=useRef<HTMLHeadingElement>(null),reviewHeading=useRef<HTMLParagraphElement>(null);
+ const guiding=guideIndex!==null&&roster!==null&&guideIndex<roster.participants.length;
+ function guideTo(index:number|null){
+  setGuideIndex(index);clearApproval();
+  requestAnimationFrame(()=>{if(index!==null&&roster&&index<roster.participants.length)guideHeading.current?.focus({preventScroll:true});else reviewHeading.current?.focus({preventScroll:true});});
+ }
  const [decisions,setDecisions]=useState<Record<string,Decision>>({});
  const [lessonNote,setLessonNote]=useState("");
  const [instructorOutcome,setInstructorOutcome]=useState<InstructorServiceChoice>("keep");
@@ -138,6 +145,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   setError("");
   const current=new Map(register.map(x=>[x.student_id,x]));
   setRoster(details);
+  setGuideIndex(old=>old===null?null:0);
   const savedDecisions=Object.fromEntries(details.participants.map(p=>{
     const r=current.get(p.studentId);
     return [p.studentId,{
@@ -178,7 +186,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
   if(roster&&dirty&&roster.sessionId===sessionId){
    getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote,instructor:{outcome:instructorOutcome,note:instructorNote}});
   }
-  rosterLoad.current++;setRoster(null);setDecisions({});setSessionId(id);
+  rosterLoad.current++;setGuideIndex(guidedStart?0:null);setRoster(null);setDecisions({});setSessionId(id);
   setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setDirty(false);setDraftNotice("");clearApproval();setNotice("");setError("");
  }
 
@@ -281,6 +289,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
 
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
+  if(guiding)return;
   if(withMaterial)await saveCombined();
   else await commit(true);
  }
@@ -312,11 +321,25 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
    </ArkSelect>
   </label>}
   {roster&&<form onSubmit={submit} data-session-id={roster.sessionId} className="space-y-3">
-   <p className="text-sm font-medium">{t("frozenRoster",{count:roster.participants.length,status:statusName(roster.status)})}</p>
-   {roster.participants.map(person=>{
+   <p ref={reviewHeading} tabIndex={-1} className="text-sm font-medium">{t("frozenRoster",{count:roster.participants.length,status:statusName(roster.status)})}</p>
+   {roster.participants.length>0&&<div className="flex flex-wrap items-center justify-between gap-2">
+    <ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>guideTo(guiding?null:0)}>{t(guiding?"allLearners":"guidedRecording")}</ArkButton>
+    {guiding&&<span className="text-sm tabular-nums" role="status">{t("guidedProgress",{current:guideIndex!+1,total:roster.participants.length})}</span>}
+   </div>}
+   {roster.participants.filter((_,index)=>!guiding||index===guideIndex).map(person=>{
     const decision=decisions[person.studentId];
     return <div key={person.studentId} data-roster-student-id={person.studentId} className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-2">
-     <label><bdi dir="auto">{person.name}</bdi>: {t("attendance")}
+     {guiding?<div className="space-y-3">
+      <h3 ref={guideHeading} tabIndex={-1} className="text-xl font-semibold"><bdi dir="auto">{person.name}</bdi></h3>
+      <div role="group" aria-label={t("attendanceFor",{name:person.name})} className="ccp-guided-attendance">
+       {statuses.map(key=><ArkButton key={key} type="button" disabled={busy} aria-pressed={decision?.status===key} data-attendance-choice={key}
+        className="ccp-guided-choice" onClick={()=>change(person.studentId,{status:key})}>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/><path d={key==="present"?"m7 12 3 3 7-7":key==="late"?"M12 7v5l3 2":key==="absent"?"m9 9 6 6m0-6-6 6":"M8 12h8"}/></svg>
+        <span>{t(key)}</span>
+       </ArkButton>)}
+      </div>
+     </div>:<label><bdi dir="auto">{person.name}</bdi>: {t("attendance")}
       <ArkSelect className={select} aria-label={t("attendanceFor",{name:person.name})} data-student-id={person.studentId}
        disabled={Boolean(pinned)&&busy} value={decision?.status??""} required onChange={e=>change(person.studentId,{
          status:e.target.value as Decision["status"],
@@ -324,13 +347,20 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
        <option value="">{t("chooseAttendance")}</option>
        {statuses.map(key=><option key={key} value={key}>{t(key)}</option>)}
       </ArkSelect>
-     </label>
+     </label>}
      <label>{t("attendanceNote")}
       <ArkInput className={select} maxLength={5000} disabled={Boolean(pinned)&&busy} value={decision?.note??""}
        onChange={e=>change(person.studentId,{note:e.target.value})}/>
      </label>
     </div>;
    })}
+   {guiding&&<div className="flex justify-between gap-3">
+    <ArkButton type="button" className="ccp-guided-nav" aria-label={t("previousLearner")} title={t("previousLearner")} disabled={busy||guideIndex===0} onClick={()=>guideTo(Math.max(0,guideIndex!-1))}>
+     <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="M19 12H5m7-7-7 7 7 7"/></svg></ArkButton>
+    <ArkButton type="button" className="ccp-guided-nav" aria-label={t(guideIndex===roster.participants.length-1?"reviewRecording":"nextLearner")} title={t(guideIndex===roster.participants.length-1?"reviewRecording":"nextLearner")} disabled={busy||!decisions[roster.participants[guideIndex!].studentId]?.status} onClick={()=>guideTo(guideIndex!+1)}>
+     <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></ArkButton>
+   </div>}
+   {!guiding&&<>
    <label className="block">{t("sharedNote")}
     <ArkTextarea className={select} maxLength={10000} rows={4} disabled={Boolean(pinned)&&busy} value={lessonNote}
      onChange={e=>{setLessonNote(e.target.value);setDirty(true);clearApproval();}}/>
@@ -406,6 +436,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned}:{workplaceId?:st
     className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-50">
      {t("saveAttendance")}
    </ArkButton>}
+   </>}
   </form>}
  </section>;
 }

@@ -2468,6 +2468,7 @@
     "qrAlt": "קוד QR לתשלום"
   },
   "lessonHistory": {
+    "awaitingRecording": "ממתין לתיעוד",
     "dateRange": "טווח תאריכים ומקום עבודה",
     "summary": "סיכומי הוראה וראיות",
     "evidenceWarning": "דקות משוריינות אינן הוכחה להוראה. חישוב דקות הוראה לפי טווחי זמן דורש אישור עבודה, שעת התחלה ומשך בפועל; משכים מתועדים ללא שעת התחלה מוצגים בנפרד.",
@@ -2806,6 +2807,12 @@
     }
   },
   "lessonCompletion": {
+    "guidedRecording": "תיעוד מודרך",
+    "allLearners": "סקירת כל התלמידים",
+    "guidedProgress": "{current} / {total}",
+    "previousLearner": "התלמיד הקודם",
+    "nextLearner": "התלמיד הבא",
+    "reviewRecording": "סקירת התיעוד",
     "instructorService": "עבודת המורה",
     "instructorServiceHelp": "יש לתעד את עבודת המורה בנפרד מנוכחות התלמידים. השארת הנתון ללא שינוי אינה קובעת שעבודה בוצעה.",
     "instructor_keep": "שמירת התיעוד הקיים",

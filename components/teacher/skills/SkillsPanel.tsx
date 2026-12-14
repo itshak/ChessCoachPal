@@ -81,7 +81,7 @@ export function SkillsPanel({
   }
 
   return (
-    <Card padding="sm">
+    <Card padding="sm" className="ccp-skill-panel">
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-semibold">{t("title")}</h3>
         <div className="flex items-center gap-2">

@@ -1,9 +1,16 @@
+/** Recording is a read-only projection of the canonical schedule, never a new
+ * persisted status or a claim about attendance, delivery, or compensation. */
+export function lessonRecordingStatus(status:string,startsAt:string,durationMinutes:number,nowMs:number){
+ const start=Date.parse(startsAt);
+ return status==="scheduled"&&Number.isFinite(start)&&Number.isFinite(durationMinutes)&&durationMinutes>0&&start+durationMinutes*60_000<=nowMs
+  ?"awaiting_recording":status;
+}
 /** Exact instructor time is an interval union across canonical sessions.
  * Group roster size never multiplies a teacher's actual minutes.
  */
 export type LessonTimelineItem={
  id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
- status:string;studentIds:string[];workplaceId:string|null;
+ status:string;recordingStatus:string;studentIds:string[];workplaceId:string|null;
  delivered:boolean;booked:boolean;
  actualStartsAt:string|null;actualDurationMinutes:number|null;
 };
