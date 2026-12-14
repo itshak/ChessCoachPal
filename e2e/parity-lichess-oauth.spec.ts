@@ -329,6 +329,8 @@ test("PARITY: candidate study import, shared review receipt and exact stored sna
  const provider=await startMockLichess();
  try{
   const call=await delegatedTool(page,request);
+  const tools=new Map((await call.listTools()).map(t=>[t.name,t]));
+  for(const name of ["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info"])expect(tools.get(name)?.inputSchema,name).toBeDefined();
   await page.request.delete("/api/lichess/connection",{data:{confirmed:true}});
   await page.goto("/api/lichess/connect?mode=read");
   await page.waitForURL(u=>u.pathname==="/learning"&&u.searchParams.get("lichess")==="connected");
@@ -362,7 +364,11 @@ test("PARITY: candidate study import, shared review receipt and exact stored sna
   const mcp=await call("ccp_lichess_snapshot_replay_info",input);
   expect(mcp.error).toBeUndefined();expect(mcp.data).toEqual(info);
   expect(mcp.data).not.toHaveProperty("pgn");
+  // Stored replay must work even after the provider connection is removed.
+  expect((await page.request.delete("/api/lichess/connection",{data:{confirmed:true}})).status()).toBe(200);
   await panel.getByRole("link",{name:"Rook endgame: Lucena position",exact:true}).click();
+  await expect(page).toHaveURL(u=>u.pathname==="/learning"&&u.searchParams.get("material")===chapter.materialId&&u.hash==="#material-library");
+  await expect(page.locator("#material-library .ccp-inspector").getByRole("heading",{name:"Rook endgame: Lucena position",exact:true})).toBeVisible();
   await expect(page.getByRole("region",{name:"Saved Lichess snapshot"})).toBeVisible();
   await page.getByRole("region",{name:"Saved Lichess snapshot"}).getByRole("button",{name:"Next move",exact:true}).click();
   await expect(page.getByRole("region",{name:"Saved Lichess snapshot"}).locator(".ccp-material-replay")).toHaveAttribute("data-ply","1");

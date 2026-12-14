@@ -12,7 +12,7 @@ test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teac
   const byName=new Map(catalogue.map(tool=>[tool.name,tool]));
   const inventory=JSON.parse(readFileSync(resolve("scripts/mcp-website-parity.json"),"utf8"));
   const routes=(inventory.apiRoutes as Array<{
-    path:string;kind:string;parity:string;existingTools:string[];
+    path:string;kind:string;parity:string;existingTools:string[];activation?:string;
   }>).filter(x=>x.kind==="teacher");
   expect(routes.length).toBeGreaterThanOrEqual(138);
   expect(new Set(routes.map(route=>route.path)).size).toBe(routes.length);
@@ -21,6 +21,20 @@ test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teac
   for(const route of routes){
     expect(route.parity,route.path).toBe("mcp");
     expect(route.existingTools.length,route.path).toBeGreaterThan(0);
+    if(route.activation!==undefined){
+      expect(route.activation).toBe("disposable-workspace-schema-candidate");
+      expect(route.path).toBe("app/api/lichess/import/route.ts");
+      const enabled=process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE==="true";
+      if(!enabled){
+        for(const name of route.existingTools){
+          expect(byName.has(name),name+" must stay hidden before activation").toBe(false);
+          expect((await call(name,{})).error?.code).toBe("NOT_FOUND");
+        }
+        expect((await page.request.get("/api/lichess/import")).status()).toBe(503);
+        expect((await page.request.post("/api/lichess/import",{data:{}})).status()).toBe(503);
+        continue;
+      }
+    }
     for(const name of route.existingTools){
       expect(byName.has(name),route.path+" -> missing deployed "+name).toBe(true);
       expect(byName.get(name)?.inputSchema).toBeDefined();

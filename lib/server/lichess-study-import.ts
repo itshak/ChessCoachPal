@@ -7,7 +7,8 @@ import {LichessConnectionError} from "@/lib/server/lichess-connections";
 
 import {lichessImportPreviewSchema,lichessImportCommitSchema,lichessImportPlanSchema,lichessImportReceiptSchema,lichessSnapshotInputSchema} from "@/lib/lichess-import-contract";
 import {materialReplay} from "@/lib/material-replay";
-export function lichessImportAvailable(){if(process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE!=="true"||process.env.CI!=="true")return false;try{return ["localhost","127.0.0.1","[::1]"].includes(new URL(process.env.NEXT_PUBLIC_SUPABASE_URL??"").hostname)}catch{return false}}
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+export const lichessImportAvailable=workspaceSchemaCandidateEnabled;
 function requireCandidate(){if(!lichessImportAvailable())throw new LichessConnectionError(503,"IMPORT_UNAVAILABLE","Study import is not available")}
 function failed(error:{message?:string}|null){
  const code=error?.message??"IMPORT_UNAVAILABLE";

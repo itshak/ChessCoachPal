@@ -1,5 +1,6 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 
 /** Shared root-object contracts for website review and delegated MCP. */
 export const backupImportPreviewSchema=z.object({payload:z.unknown()}).strict();
@@ -100,6 +101,7 @@ export const BACKUP_TABLES=[
  "rating_snapshot_request_claims",
  "teacher_study_chapter_index"
 ] as const;
+export const CANDIDATE_BACKUP_TABLES=[...BACKUP_TABLES,"lichess_chapter_snapshots","lichess_study_collections"] as const;
 export type StudioDataExport={
  contract:typeof BACKUP_CONTRACT;
  exported_at:string;
@@ -118,8 +120,9 @@ export function parseExportPayload(raw:unknown):StudioDataExport|null{
  raw.contract!==BACKUP_CONTRACT||!id.safeParse(raw.owner_id).success||
  typeof raw.exported_at!=="string"||!Number.isFinite(Date.parse(raw.exported_at))||
  !record(raw.tables)||!record(raw.teacher_profile)||Object.keys(raw.teacher_profile).sort().join(",")!==profileKeys.join(","))return null;
- if(Object.keys(raw.tables).sort().join(",")!==[...BACKUP_TABLES].sort().join(","))return null;
- for(const name of BACKUP_TABLES){
+ const tableNames=workspaceSchemaCandidateEnabled()?CANDIDATE_BACKUP_TABLES:BACKUP_TABLES;
+ if(Object.keys(raw.tables).sort().join(",")!==[...tableNames].sort().join(","))return null;
+ for(const name of tableNames){
   const rows=raw.tables[name];
   if(!Array.isArray(rows)||!rows.every(record))return null;
   for(const row of rows){

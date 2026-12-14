@@ -5,6 +5,7 @@ test("Header edits preserve reading geometry; exact record drill-through and ret
  await page.goto("/?review=1");
  const header=page.locator(".review-person"),pencil=page.getByRole("button",{name:"Edit profile",exact:true});
  const geometry=()=>page.evaluate(()=>Object.fromEntries([".review-person",".review-identity-trigger",".review-header-name-slot",".review-header-alias-slot",".review-metric-rail",".review-tabs"].map(s=>{const r=document.querySelector(s).getBoundingClientRect();return [s,[r.x,r.y,r.width,r.height]]})));
+ await expect(header).toBeVisible();await expect(pencil).toBeVisible();
  const before=await geometry();await pencil.click();await expect(header.locator('input[name="name"]')).toBeFocused();const during=await geometry();console.log({before,during});
  for(const key of Object.keys(before))for(let i=0;i<4;i++)expect(Math.abs(before[key][i]-during[key][i]),key+" "+i).toBeLessThan(2);
  await page.screenshot({path:info.outputPath("header-edit.png")});

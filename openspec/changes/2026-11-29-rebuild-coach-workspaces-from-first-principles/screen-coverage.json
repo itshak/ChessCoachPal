@@ -652,7 +652,17 @@
         {
           "path": "app/api/lichess/studies/route.ts",
           "tools": [
-            "ccp_lichess_studies_search"
+            "ccp_lichess_studies_search",
+            "ccp_lichess_chapter_replay_info"
+          ],
+          "evidence": "e2e/parity-lichess-oauth.spec.ts"
+        },
+        {
+          "path": "app/api/lichess/import/route.ts",
+          "tools": [
+            "ccp_lichess_study_import_preview",
+            "ccp_lichess_study_import_commit",
+            "ccp_lichess_snapshot_replay_info"
           ],
           "evidence": "e2e/parity-lichess-oauth.spec.ts"
         },

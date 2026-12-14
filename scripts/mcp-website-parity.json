@@ -1232,6 +1232,7 @@
         "ccp_lichess_study_import_commit",
         "ccp_lichess_snapshot_replay_info"
       ],
+      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Candidate-only authenticated import preview and commit use the same server-verified source, owner-bound SQL transaction and receipt on web and delegated MCP. Snapshot reads use exact content revision with private PGN excluded from model. Candidate CI is required before schema activation; not released.",
       "evidenceTest": "e2e/parity-lichess-oauth.spec.ts"
     },

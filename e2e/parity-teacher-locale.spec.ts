@@ -78,7 +78,7 @@ test("PARITY: teacher language preference persists identically via website and M
     await expect(page.getByRole("heading",{name:"מיומנויות שחמט"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"למידת שחמט"})).toBeVisible();
     await page.locator('a[href="#student-materials"]').click();
-    await expect(page.getByRole("heading",{name:"חומרים שהוקצו, נלמדו והושלמו"})).toBeVisible();
+    await expect(page.getByRole("region",{name:"היסטוריית ראיות ללמידת חומרים",exact:true})).toBeVisible();
     await page.locator('a[href="#student-overview"]').click();
     await page.getByRole("button",{name:"עריכת פרופיל",exact:true}).click();
     await expect(page.getByText("מתאמן מאז",{exact:true})).toBeVisible();
@@ -117,7 +117,7 @@ test("PARITY: teacher language preference persists identically via website and M
     await expect(page.getByRole("heading",{name:"Шахматные навыки"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Изучение шахмат"})).toBeVisible();
     await page.locator('a[href="#student-materials"]').click();
-    await expect(page.getByRole("heading",{name:"Назначенные, изученные и завершённые материалы"})).toBeVisible();
+    await expect(page.getByRole("region",{name:"История доказательств освоения материалов",exact:true})).toBeVisible();
     await page.locator('a[href="#student-overview"]').click();
     await page.getByRole("button",{name:"Редактировать профиль",exact:true}).click();
     await expect(page.getByText("Занимается с",{exact:true})).toBeVisible();

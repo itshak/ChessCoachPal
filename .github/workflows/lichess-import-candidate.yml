@@ -33,6 +33,7 @@ jobs:
           candidate=openspec/changes/2026-12-14-reconcile-approved-workspace-persistence/schema-candidate
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lichess-study-import.sql"
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lichess-study-import.synthetic.sql"
+          bash "$candidate/run-lichess-race.sh" ci
           docker exec supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema'"
       - name: Export Supabase keys to environment
         run: |

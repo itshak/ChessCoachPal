@@ -129,6 +129,55 @@ DO $$ BEGIN
  IF (SELECT title FROM public.learning_materials WHERE id=(current_setting('ccp_test.receipt')::jsonb->'chapters'->0->>'materialId')::uuid)<>'Local teacher title'
  THEN RAISE EXCEPTION 'Local title not retained'; END IF;
 END $$;
+-- An archived identity must never silently be cloned or restored by import.
+SET ROLE authenticated;
+DO $$ DECLARE m public.learning_materials%ROWTYPE; BEGIN
+ SELECT * INTO m FROM public.learning_materials WHERE id=(current_setting('ccp_test.receipt')::jsonb->'chapters'->0->>'materialId')::uuid;
+ PERFORM public.ccp_material_lifecycle_change(m.id,m.revision,'archive',gen_random_uuid());
+END $$;
+RESET ROLE;
+SET ROLE service_role;
+DO $$ DECLARE plan jsonb; BEGIN
+ plan:=public.ccp_lichess_import_stage(
+ '00000000-0000-4000-8000-0000000000a1','StUd1234',repeat('a',64),NULL,'Archived conflict folder',
+ current_setting('ccp_test.refresh')::jsonb);
+ IF plan->>'committable'<>'false' OR plan->>'reviewId' IS NOT NULL OR plan->'chapters'->0->>'action'<>'archived_conflict'
+ OR plan->'chapters'->0->>'materialId' IS DISTINCT FROM current_setting('ccp_test.receipt')::jsonb->'chapters'->0->>'materialId'
+ THEN RAISE EXCEPTION 'Archived identity was not resolved as a conflict'; END IF;
+END $$;
+RESET ROLE;
+SET ROLE authenticated;
+DO $$ DECLARE m public.learning_materials%ROWTYPE; BEGIN
+ SELECT * INTO m FROM public.learning_materials WHERE id=(current_setting('ccp_test.receipt')::jsonb->'chapters'->0->>'materialId')::uuid;
+ IF m.archived_at IS NULL THEN RAISE EXCEPTION 'Import changed archive state'; END IF;
+ PERFORM public.ccp_material_lifecycle_change(m.id,m.revision,'restore',gen_random_uuid());
+END $$;
+RESET ROLE;
+-- An expired review cannot create or place anything.
+SET ROLE service_role;
+SELECT set_config('ccp_test.expired',public.ccp_lichess_import_stage(
+ '00000000-0000-4000-8000-0000000000a1','StUd1234',repeat('a',64),NULL,'Expired folder',
+ current_setting('ccp_test.refresh')::jsonb)::text,false);
+RESET ROLE;
+UPDATE public.lichess_import_reviews SET expires_at=clock_timestamp()-interval '1 second'
+ WHERE id=(current_setting('ccp_test.expired')::jsonb->>'reviewId')::uuid;
+SET ROLE authenticated;
+DO $$ BEGIN
+ BEGIN
+  PERFORM public.ccp_lichess_import_commit((current_setting('ccp_test.expired')::jsonb->>'reviewId')::uuid,true);
+  RAISE EXCEPTION 'Expired review committed';
+ EXCEPTION WHEN invalid_parameter_value THEN
+  IF SQLERRM<>'PREVIEW_EXPIRED' THEN RAISE; END IF;
+ END;
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM public.material_library_collections WHERE name IN ('Expired folder','Archived conflict folder'))
+ THEN RAISE EXCEPTION 'Conflicted or expired review wrote a folder'; END IF;
+ IF (SELECT count(*) FROM public.learning_materials WHERE teacher_id='00000000-0000-4000-8000-0000000000a1')<>2
+ THEN RAISE EXCEPTION 'Archived review duplicated the canonical identity'; END IF;
+END $$;
+
 -- Revocation after review invalidates uncommitted imports.
 SET ROLE service_role;
 SELECT set_config('ccp_test.review',public.ccp_lichess_import_stage(

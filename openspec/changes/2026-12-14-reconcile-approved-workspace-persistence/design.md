@@ -34,3 +34,5 @@ Owner requests implementation in the production application source, Materials/Li
 
 ### Materials implementation evidence
 Live connected chapter replay is implemented using verified provider content and a bounded legal move tree. The inactive import candidate now supplies exact source identity, private versioned PGN custody, reviewed atomic import/refresh and shared browser/MCP services. Local disposable SQL acceptance passed; the candidate-only CI covers actual Supabase and synthetic provider/browser/MCP. See [candidate evidence and activation gates](schema-candidate/README.md).
+
+Local follow-up acceptance passed concurrent import locking, archive conflict and expiration cases, and canonical synthetic account erasure. Candidate recovery inventories now include private saved snapshots and collection bindings, but exclude transient import reviews and credential state. Corrected receipt navigation and candidate-only discovery assertions require a fresh hosted rerun. Independent exact restore and export privacy acceptance remain open.

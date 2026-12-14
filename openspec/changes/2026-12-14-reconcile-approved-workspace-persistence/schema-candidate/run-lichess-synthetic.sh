@@ -37,3 +37,5 @@ echo 'Exact canonical baseline installed with minimal Supabase platform fixtures
 echo 'Candidate DDL installed'
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lichess-study-import.synthetic.sql" >"$root/test.log" 2>&1 || { tail -45 "$root/test.log"; exit 1; }
 tail -3 "$root/test.log"
+
+bash "$candidate/run-lichess-race.sh" local

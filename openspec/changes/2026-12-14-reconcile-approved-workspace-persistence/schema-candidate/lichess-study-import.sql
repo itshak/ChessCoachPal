@@ -12,12 +12,12 @@ CREATE TABLE public.lichess_chapter_snapshots (
  study_id text NOT NULL CHECK(study_id ~ '^[A-Za-z0-9]{8}$'),
  chapter_id text NOT NULL CHECK(chapter_id ~ '^[A-Za-z0-9]{8}$'),
  digest text NOT NULL CHECK(digest ~ '^[a-f0-9]{64}$'),
- pgn text NOT NULL CHECK(octet_length(pgn) BETWEEN 1 AND 150000),
+ private_pgn text NOT NULL CHECK(octet_length(private_pgn) BETWEEN 1 AND 150000),
  fetched_at timestamptz NOT NULL,
  PRIMARY KEY(teacher_id,material_id,digest),
  FOREIGN KEY(teacher_id,material_id,content_revision)
  REFERENCES public.material_content_revisions(teacher_id,material_id,revision) ON DELETE CASCADE,
- CHECK(digest=encode(extensions.digest(convert_to(pgn,'UTF8'),'sha256'),'hex'))
+ CHECK(digest=encode(extensions.digest(convert_to(private_pgn,'UTF8'),'sha256'),'hex'))
 );
 
 CREATE TABLE public.lichess_study_collections (
@@ -179,7 +179,7 @@ BEGIN
   ELSE
    mid:=material.id;content_rev:=material.current_content_revision;reused:=reused+1;
   END IF;
-  INSERT INTO public.lichess_chapter_snapshots(teacher_id,material_id,content_revision,study_id,chapter_id,digest,pgn,fetched_at)
+  INSERT INTO public.lichess_chapter_snapshots(teacher_id,material_id,content_revision,study_id,chapter_id,digest,private_pgn,fetched_at)
    VALUES(owner_id,mid,content_rev,stage.study_id,chapter,v_digest,x->>'pgn',stage.fetched_at) ON CONFLICT DO NOTHING;
   result:=public.ccp_material_library_membership_add(gen_random_uuid(),rev,mid,target);
   rev:=(result->>'libraryRevision')::bigint;
@@ -227,10 +227,88 @@ CREATE TRIGGER lichess_preserve_snapshot_digest BEFORE UPDATE ON public.learning
 -- revision, NOT by latest provider title or unverified external digest alone.
 CREATE FUNCTION public.ccp_lichess_snapshot_read(p_teacher uuid,p_material uuid,p_content_revision bigint)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $read$
- SELECT jsonb_build_object('studyId',s.study_id,'chapterId',s.chapter_id,'digest',s.digest,'pgn',s.pgn,'fetchedAt',s.fetched_at)
+ SELECT jsonb_build_object('studyId',s.study_id,'chapterId',s.chapter_id,'digest',s.digest,'pgn',s.private_pgn,'fetchedAt',s.fetched_at)
  FROM public.material_content_revisions r JOIN public.lichess_chapter_snapshots s
  ON (s.teacher_id,s.material_id,s.digest)=(r.teacher_id,r.material_id,r.source_digest)
  WHERE r.teacher_id=p_teacher AND r.material_id=p_material AND r.revision=p_content_revision
 $read$;
 REVOKE ALL ON FUNCTION public.ccp_lichess_snapshot_read(uuid,uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.ccp_lichess_snapshot_read(uuid,uuid,bigint) TO service_role;
+
+-- Recovery inventories replace the exact locked source functions in the
+-- future consolidated successor. Do not export pending review payloads or
+-- provider connection bindings. Only exact browser backup contains PGN.
+CREATE OR REPLACE FUNCTION public.ccp_successor_backup_tables()
+RETURNS text[] LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $backup_tables$
+ SELECT ARRAY[
+  'teacher_settings','contacts','students','student_contacts','billing_accounts',
+  'workplaces','ccp_historical_attendance_evidence','class_groups',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
+  'teacher_study_preferences','chess_skill_categories','skill_dimensions',
+  'chess_observations','skill_assessments','student_federation_memberships',
+  'events','event_students','portal_access_grants','portal_event_invitations',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
+  'chess_study_chapters','lichess_chapter_snapshots','lichess_study_collections','learning_material_relations',
+  'material_library_collections','material_library_memberships','material_links',
+  'material_teaching_evidence','training_assignments','assignment_attempts',
+  'assignment_reviews','student_training_plans','student_training_plan_revisions',
+  'lesson_slots','teaching_sessions','session_participants','session_attendance',
+  'session_notes','compensation_agreements','compensation_agreement_versions',
+  'compensation_version_closures','compensation_agreement_components',
+  'session_financial_terms_snapshots','invoices','credit_packages',
+  'period_liability_assessments','financial_obligations','received_payments','payment_allocations',
+  'financial_reversals','compensation_revenue_evidence','invoice_items',
+  'participant_financial_decisions','participant_financial_decision_reversals',
+  'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
+  'credit_entitlement_lots','credit_entitlement_lot_debits',
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+ 'ccp_session_attendance_audit','ccp_session_note_audit','chess_material_defaults','chess_material_default_history',
+ 'material_library_state','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','slot_occurrence_exceptions','student_chess_profile_history',
+ 'student_rating_snapshots','rating_snapshot_request_claims','teacher_study_chapter_index'
+ ]::text[]
+$backup_tables$;
+CREATE OR REPLACE FUNCTION public.ccp_successor_erasure_tables()
+RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
+AS $erase_tables$
+ SELECT ARRAY(SELECT DISTINCT t FROM unnest(public.ccp_successor_backup_tables()||ARRAY[
+ 'agent_tool_receipts','ccp_event_request_receipts','ccp_session_attendance_audit',
+ 'ccp_session_note_audit','ccp_student_create_receipts','chess_material_defaults',
+ 'chess_material_default_history','learning_material_edit_receipts','learning_material_lifecycle_receipts',
+ 'learning_material_relation_receipts','material_library_receipts','material_library_state',
+ 'rating_snapshot_request_claims','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','skill_assessment_write_receipts',
+ 'skill_dimension_create_receipts','slot_occurrence_exceptions','student_chess_profile_history',
+ 'student_rating_snapshots','student_training_plan_receipts','teacher_study_chapter_index',
+ 'account_usage_events','account_usage_periods','agent_oauth_codes','agent_oauth_grants',
+ 'ccp_credit_redemption_return_receipts','ccp_delivery_outbox','ccp_historical_import_stages',
+ 'entitlement_audit_events','lichess_puzzle_publications','lichess_puzzle_series','notifications',
+ 'platform_billing_customers','platform_subscriptions','push_subscriptions',
+ 'student_rating_refresh_jobs','student_rating_refresh_receipts','student_rating_sync_consents',
+ 'teacher_backup_import_receipts','teacher_entitlement_grants','teacher_lichess_connection_events',
+ 'teacher_lichess_connections','teacher_spreadsheet_import_receipts','lichess_import_reviews']::text[]) t ORDER BY t)
+$erase_tables$;
+REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables(),public.ccp_successor_erasure_tables() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Bind imported bytes to the source identity and digest of their immutable
+-- canonical revision, including trusted backup restore. A local rename can
+-- reuse the same digest; a change of provider identity cannot.
+CREATE FUNCTION public.ccp_lichess_snapshot_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $guard$
+BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'LICHESS_SNAPSHOT_IMMUTABLE' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.material_content_revisions r
+  WHERE (r.teacher_id,r.material_id,r.revision)=(NEW.teacher_id,NEW.material_id,NEW.content_revision)
+  AND r.kind='study_chapter' AND r.source_digest=NEW.digest
+  AND r.payload->'details'->>'provider'='lichess'
+  AND r.payload->'details'->>'studyId'=NEW.study_id
+  AND r.payload->'details'->>'chapterId'=NEW.chapter_id)
+ THEN RAISE EXCEPTION 'LICHESS_SNAPSHOT_PROVENANCE_MISMATCH' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END
+$guard$;
+REVOKE ALL ON FUNCTION public.ccp_lichess_snapshot_guard() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER lichess_snapshot_guard BEFORE INSERT OR UPDATE OR DELETE ON public.lichess_chapter_snapshots
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_lichess_snapshot_guard();

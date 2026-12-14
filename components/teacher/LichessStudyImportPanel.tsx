@@ -6,7 +6,7 @@ import {ContextActions} from "@/components/ui/workspace-layout";
 import {MaterialCollectionPicker} from "@/components/teacher/MaterialLibraryNavigation";
 import type {LibraryCollection} from "@/lib/material-library-client";
 import {lichessImportPlanSchema,lichessImportReceiptSchema,type LichessImportPlan,type LichessImportReceipt} from "@/lib/lichess-import-contract";
-import Link from "next/link";
+
 
 type ChapterOption={chapterId:string;chapterName:string};
 export function LichessStudyImportPanel({studyId,studyName,chapter,chapters,onClose}:{studyId:string;studyName:string;chapter?:ChapterOption;chapters:ChapterOption[];onClose:()=>void}){
@@ -32,7 +32,7 @@ export function LichessStudyImportPanel({studyId,studyName,chapter,chapters,onCl
   <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{t("title")}</h3>
    <ArkButton className="ccp-library-up" type="button" aria-label={common("close")} title={common("close")} disabled={busy} onClick={onClose}><span aria-hidden="true">×</span></ArkButton></div>
   {receipt?<><p role="status">{t("saved",{created:receipt.created,refreshed:receipt.refreshed,reused:receipt.reused})}</p>
-   <div className="space-y-2">{receipt.chapters.map(c=><Link key={c.chapterId} className="text-primary underline block" href={"/learning?material="+c.materialId+"#material-library"}><bdi>{plan?.chapters.find(p=>p.chapterId===c.chapterId)?.chapterName??c.chapterId}</bdi></Link>)}</div></>:
+   <div className="space-y-2">{receipt.chapters.map(c=><a key={c.chapterId} className="text-primary underline block" href={"/learning?material="+c.materialId+"#material-library"}><bdi>{plan?.chapters.find(p=>p.chapterId===c.chapterId)?.chapterName??c.chapterId}</bdi></a>)}</div></>:
    plan?<><p>{t("reviewHint")}</p><ul className="space-y-1">{plan.chapters.map(c=><li key={c.chapterId} className="flex flex-wrap justify-between gap-2"><bdi dir="auto">{c.chapterName}</bdi><span className="text-sm text-muted">{t(c.action)}</span></li>)}</ul>
     {!plan.committable&&<p role="alert">{t("archivedHint")}</p>}
     <ContextActions><ArkButton type="button" className="ccp-library-button" disabled={busy||!plan.committable} onClick={()=>void submit("commit")}>{t("apply")}</ArkButton>
