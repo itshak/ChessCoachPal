@@ -1,5 +1,5 @@
 "use client";
-import {useMemo,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
 import {Chessboard,useChessGame} from "gigaboard";
 import {materialReplay,type MaterialPosition} from "@/lib/material-replay";
 import {ArkButton} from "@/components/ui/ark-controls";
@@ -12,6 +12,7 @@ export function MaterialReplayBoard({fen,pgn}:{fen?:string;pgn?:string}){
  if(!states)return <p role="status">{t("boardUnavailable")}</p>;
  return <Replay key={fen+"|"+pgn} states={states}/>;
 }
+export function MaterialReplayPositions({states}:{states:MaterialPosition[]}){return <Replay states={states}/>;}
 function Replay({states}:{states:MaterialPosition[]}){
  const t=useTranslations("materialCatalog");
  const [trail,setTrail]=useState<{line:MaterialPosition[];index:number}[]>([]),[index,setIndex]=useState(0),[flipped,setFlipped]=useState(false),[exploring,setExploring]=useState(false);
@@ -33,4 +34,23 @@ function Replay({states}:{states:MaterialPosition[]}){
  {line[index+1]?.branches.map((v,i)=><ArkButton key={i} type="button" className="ccp-library-button" onClick={()=>branch(v)}>{t("variation")} · {v[1]?.label}</ArkButton>)}
  {trail.length>0&&<ArkButton type="button" className="ccp-library-button" onClick={parent}>{t("returnLine")}</ArkButton>}
  </div>
+}
+
+export function StoredLichessChapterReplay({materialId,contentRevision}:{materialId:string;contentRevision:number}){
+ const t=useTranslations("lichessImport"),common=useTranslations("common");
+ const [result,setResult]=useState<{positions:MaterialPosition[];digest:string}|null>(null),[status,setStatus]=useState<"loading"|"missing"|"error"|"ready">("loading");
+ useEffect(()=>{
+  const abort=new AbortController();
+  void fetch("/api/lichess/import?"+new URLSearchParams({materialId,contentRevision:String(contentRevision)}),{signal:abort.signal,cache:"no-store"}).then(async response=>{
+   if(abort.signal.aborted)return;
+   if(response.status===404){setStatus("missing");return;}
+   if(!response.ok)throw Error("snapshot");
+   const data=await response.json();
+   if(data.materialId!==materialId||data.contentRevision!==contentRevision||!Array.isArray(data.positions)||!data.positions.length||typeof data.digest!=="string")throw Error("snapshot");
+   if(!abort.signal.aborted){setResult({positions:data.positions,digest:data.digest});setStatus("ready")}
+  }).catch(()=>{if(!abort.signal.aborted)setStatus("error")});
+  return ()=>abort.abort();
+ },[materialId,contentRevision]);
+ if(status!=="ready"||!result)return <p role="status" className="text-sm text-muted">{status==="loading"?common("loading"):t(status==="missing"?"notStored":"failed")}</p>;
+ return <section aria-label={t("storedSnapshot")}><p className="text-sm text-muted">{t("storedSnapshot")}</p><MaterialReplayPositions key={result.digest} states={result.positions}/></section>;
 }

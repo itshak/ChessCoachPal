@@ -1220,6 +1220,22 @@
       "evidenceTest": "e2e/parity-conversational-batch.spec.ts"
     },
     {
+      "path": "app/api/lichess/import/route.ts",
+      "methods": [
+        "POST",
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lichess_study_import_preview",
+        "ccp_lichess_study_import_commit",
+        "ccp_lichess_snapshot_replay_info"
+      ],
+      "explanation": "Candidate-only authenticated import preview and commit use the same server-verified source, owner-bound SQL transaction and receipt on web and delegated MCP. Snapshot reads use exact content revision with private PGN excluded from model. Candidate CI is required before schema activation; not released.",
+      "evidenceTest": "e2e/parity-lichess-oauth.spec.ts"
+    },
+    {
       "path": "app/api/lichess/puzzles/preview/route.ts",
       "methods": [
         "POST"
@@ -1254,9 +1270,10 @@
       "kind": "teacher",
       "parity": "mcp",
       "existingTools": [
-        "ccp_lichess_studies_search"
+        "ccp_lichess_studies_search",
+        "ccp_lichess_chapter_replay_info"
       ],
-      "explanation": "OAuth study:read and server-only bounded NDJSON/PGN metadata search share one service for website and MCP. Authenticated E2E at d18356c uses a 40-chapter synthetic Lichess provider, proves exact chapter 32, scoped revocation, input errors and absence of credentials from model output.",
+      "explanation": "OAuth study:read and server-only bounded NDJSON/PGN metadata search share one service for website and MCP. Authenticated E2E uses a 40-chapter synthetic Lichess provider, proves exact chapter 32, scoped revocation, input errors and absence of credentials from model output. Exact chapter replay metadata (digest, initial position, mainline length) comes from the same verified source service via website and MCP; the signed-in browser additionally renders the private move tree and annotations. Neither receives raw PGN or tokens.",
       "evidenceTest": "e2e/parity-lichess-oauth.spec.ts"
     },
     {
@@ -2345,6 +2362,7 @@
     "components/teacher/LichessConnectionPanel.tsx",
     "components/teacher/LichessPuzzlePublisher.tsx",
     "components/teacher/LichessStudyExplorer.tsx",
+    "components/teacher/LichessStudyImportPanel.tsx",
     "components/teacher/MaterialHistoryPanel.tsx",
     "components/teacher/MaterialLibraryNavigation.tsx",
     "components/teacher/MaterialReplayBoard.tsx",

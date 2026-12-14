@@ -92,7 +92,9 @@ test("EN/HE/RU: 390px students list wraps very long original Unicode names and s
       const link=page.locator('a[href^="/students/"]').filter({hasText:name});
       await expect(link).toBeVisible();
       await expect(link.locator("bdi").first()).toHaveText(name);
-      await expect(link.getByText(level)).toBeVisible();
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(2);
+      await link.click();
+      await expect(page.locator("article[data-student-detail]").getByText(level,{exact:true}).first()).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth),
         `${locale}: long real student names/levels must not overflow mobile UI`)
         .toBeLessThanOrEqual(2);

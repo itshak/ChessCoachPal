@@ -6,8 +6,10 @@ import {useTranslations} from "next-intl";
 import {MasterDetail,RecordRow,RecordTitle} from "@/components/ui/workspace-layout";
 import {Disclosure} from "@/components/ui/disclosure";
 import {available,firstAvailable,focusElement,rowTarget,nestedEscape} from "@/components/ui/workspace-focus";
-import {MaterialReplayBoard} from "@/components/teacher/MaterialReplayBoard";
+import type {MaterialPosition} from "@/lib/material-replay";
+import {MaterialReplayBoard,MaterialReplayPositions} from "@/components/teacher/MaterialReplayBoard";
 import Link from "next/link";
+import {LichessStudyImportPanel} from "@/components/teacher/LichessStudyImportPanel";
 
 type Study={id:string;name:string;createdAt:number|null;updatedAt:number|null};
 type Chapter={studyId:string;studyName:string;chapterNumber:number;chapterId:string|null;chapterName:string;chapterUrl:string;eco:string|null;opening:string|null;fen:string|null};
@@ -15,17 +17,26 @@ type Result={username:string;studies:Study[];matches:Chapter[];chapterCount:numb
 
 /** The same owner-scoped metadata read is exposed to website and MCP.
  * Do not fetch private PGN in the client or imply a metadata read imported content. */
-export function LichessStudyExplorer(){
+export function LichessStudyExplorer({importEnabled=false}:{importEnabled?:boolean}){
  const t=useTranslations("lichessExplorer"),common=useTranslations("common"),nav=useTranslations("nav"),catalog=useTranslations("materialCatalog"),library=useTranslations("materialLibrary");
- const toUserError=useLocalizedApiError();
+ const toUserError=useLocalizedApiError(),imp=useTranslations("lichessImport");
+ const [importMode,setImportMode]=useState<"study"|"chapter"|null>(null);
  const [query,setQuery]=useState(""),[studyId,setStudyId]=useState(""),[chapterNumber,setChapterNumber]=useState(""),[current,setCurrent]=useState<Study|null>(null);
  const [result,setResult]=useState<Result|null>(null),[selected,setSelected]=useState<Chapter|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [replay,setReplay]=useState<{key:string;digest:string;positions:MaterialPosition[]}|null>(null),[replayError,setReplayError]=useState(""),[replayBusy,setReplayBusy]=useState(false);
+ const selectedKey=selected?.studyId+":"+selected?.chapterId;
+ useEffect(()=>{if(!selected?.chapterId)return;const controller=new AbortController();let active=true;
+  setReplay(null);setReplayError("");setReplayBusy(true);
+  const params=new URLSearchParams({studyId:selected.studyId,chapterId:selected.chapterId});
+  void fetch("/api/lichess/studies?"+params,{cache:"no-store",signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok||data.studyId!==selected.studyId||data.chapterId!==selected.chapterId||!Array.isArray(data.positions)||!data.positions.length)throw Error("Replay unavailable");if(active)setReplay({key:selectedKey,digest:data.digest,positions:data.positions})}).catch(()=>{if(active)setReplayError(t("replayUnavailable"))}).finally(()=>{if(active)setReplayBusy(false)});
+  return ()=>{active=false;controller.abort()};
+ },[selected,selectedKey,t]);
  const [detailOpen,setDetailOpen]=useState(true),[mobileDetail,setMobileDetail]=useState(false);
  const root=useRef<HTMLElement>(null),origin=useRef<HTMLElement|null>(null),abort=useRef<AbortController|null>(null),sequence=useRef(0),focusStudy=useRef<string|null>(null);
  useEffect(()=>()=>{abort.current?.abort()},[]);
  async function load(id:string,keywords:string,number:string,study:Study|null){
   abort.current?.abort();const controller=new AbortController();abort.current=controller;const seq=++sequence.current;
-  setCurrent(study);setStudyId(id);setSelected(null);setMobileDetail(false);setResult(null);setBusy(true);setError("");
+  setImportMode(null);setCurrent(study);setStudyId(id);setSelected(null);setMobileDetail(false);setResult(null);setBusy(true);setError("");
   try{
    const params=new URLSearchParams({limit:"100"});if(id)params.set("studyId",id);if(keywords.trim())params.set("query",keywords.trim());if(number.trim())params.set("chapterNumber",number.trim());
    const res=await fetch("/api/lichess/studies?"+params,{credentials:"same-origin",cache:"no-store",signal:controller.signal});
@@ -36,7 +47,7 @@ export function LichessStudyExplorer(){
  function search(e:FormEvent){e.preventDefault();void load(studyId,query,chapterNumber,current?.id===studyId?current:null)}
  function openStudy(s:Study){setQuery("");setChapterNumber("");void load(s.id,"","",s)}
  function up(){focusStudy.current=current?.id??studyId;setQuery("");setChapterNumber("");void load("","","",null)}
- function choose(c:Chapter){origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setSelected(c);setDetailOpen(true);setMobileDetail(true)}
+ function choose(c:Chapter){setImportMode(null);origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setSelected(c);setDetailOpen(true);setMobileDetail(true)}
  function back(){setMobileDetail(false);requestAnimationFrame(()=>focusElement(origin.current))}
  useEffect(()=>{if(!result)return;const id=focusStudy.current;focusStudy.current=null;if(id){requestAnimationFrame(()=>focusElement(Array.from(root.current?.querySelectorAll<HTMLElement>("[data-study-id] button")??[]).find(e=>e.parentElement?.dataset.studyId===id)||firstAvailable(root.current,".ccp-lichess-directory .ccp-record-row")))}},[result]);
  const providerName="Lichess";
@@ -49,6 +60,7 @@ export function LichessStudyExplorer(){
    <Disclosure label={t("advancedSearch")}><label className="block text-sm">{t("studyId")}<ArkInput className="w-full rounded-md border border-border p-2" value={studyId} onChange={e=>{setStudyId(e.target.value);setCurrent(null);setSelected(null);setResult(null);setMobileDetail(false)}} maxLength={8} pattern="[a-zA-Z0-9]{8}"/></label><label className="block text-sm">{t("chapterNumber")}<ArkInput className="w-full rounded-md border border-border p-2" type="number" min={1} max={64} disabled={!studyId} value={chapterNumber} onChange={e=>setChapterNumber(e.target.value)}/></label></Disclosure>
   </form>
   {inStudy&&<div className="ccp-library-breadcrumb"><ArkButton type="button" className="ccp-library-up" aria-label={common("back")} title={common("back")} disabled={busy} onClick={up}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5m7-7-7 7 7 7"/></svg></ArkButton><strong><bdi>{displayName}</bdi></strong></div>}
+  {importEnabled&&inStudy&&result&&<ArkButton type="button" className="ccp-library-button" onClick={()=>{origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setSelected(null);setImportMode("study");setDetailOpen(true);setMobileDetail(true)}}>{imp("study")}</ArkButton>}
   {busy&&<p role="status">{common("loading")}</p>}{error&&<p role="alert" className="text-error">{error}</p>}
   {!result&&!busy&&!error&&<ArkButton type="button" className="ccp-library-button" onClick={()=>void load("","","",null)}>{t("browseStudies")}</ArkButton>}
   {result&&<div className="ccp-library-tree">{result.studies.map(s=><div key={s.id} data-study-id={s.id}><RecordRow title={<span className="ccp-folder-row-title"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 5h7l3 3h8v12H3z"/></svg><bdi>{s.name}</bdi></span>} onSelect={()=>openStudy(s)}/></div>)}
@@ -56,7 +68,9 @@ export function LichessStudyExplorer(){
    {!result.studies.length&&!result.matches.length&&<p>{t("noMatches")}</p>}</div>}
   <Link href="/account#connections" className="text-sm text-primary">{t("manageConnection")}</Link>
  </div>;
- const detail=selected?<div className="space-y-4"><RecordTitle title={<bdi>{selected.chapterName}</bdi>} subtitle={<bdi>{selected.studyName} · {t("chapter",{number:selected.chapterNumber})}</bdi>}/>{selected.fen&&<MaterialReplayBoard fen={selected.fen}/>}<p className="text-sm text-muted">{t("metadataOnly")}</p><a className="text-primary underline" href={selected.chapterUrl} target="_blank" rel="noopener noreferrer">{catalog("originalSource")}</a></div>:<div className="ccp-material-folder-summary"><RecordTitle title={inStudy?<bdi>{displayName}</bdi>:t("browseStudies")}/>{inStudy&&result&&<p>{t("chapterCount",{count:result.chapterCount})}</p>}</div>;
+ const selectedChapter=selected?.chapterId?{chapterId:selected.chapterId,chapterName:selected.chapterName}:undefined;
+ const importPanel=importEnabled&&importMode?<LichessStudyImportPanel key={studyId+":"+importMode+":"+selected?.chapterId} studyId={studyId} studyName={displayName} chapter={importMode==="chapter"?selectedChapter:undefined} chapters={(result?.matches??[]).flatMap(c=>c.chapterId?[{chapterId:c.chapterId,chapterName:c.chapterName}]:[])} onClose={()=>setImportMode(null)}/>:null;
+ const detail=selected?<div className="space-y-4"><RecordTitle title={<bdi>{selected.chapterName}</bdi>} subtitle={<bdi>{selected.studyName} · {t("chapter",{number:selected.chapterNumber})}</bdi>}/>{replay?.key===selectedKey?<MaterialReplayPositions key={replay.digest} states={replay.positions}/>:<>{selected.fen&&<MaterialReplayBoard key={selectedKey} fen={selected.fen}/>} {selected.chapterId&&replayBusy&&<p role="status">{common("loading")}</p>}{selected.chapterId&&replayError&&<p role="status">{replayError}</p>}</>}<p className="text-sm text-muted">{t(replay?.key===selectedKey?"liveReplay":"metadataOnly")}</p>{importEnabled&&selectedChapter&&<ArkButton type="button" className="ccp-library-button" onClick={()=>setImportMode("chapter")}>{imp("chapter")}</ArkButton>}{importPanel}<a className="text-primary underline" href={selected.chapterUrl} target="_blank" rel="noopener noreferrer">{catalog("originalSource")}</a></div>:<div className="ccp-material-folder-summary"><RecordTitle title={inStudy?<bdi>{displayName}</bdi>:t("browseStudies")}/>{inStudy&&result&&<p>{t("chapterCount",{count:result.chapterCount})}</p>}{importPanel}</div>;
  return <section ref={root} aria-label={t("aria")} className="ccp-material-workspace" onKeyDown={e=>{
   if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!(e.target instanceof HTMLElement))return;
   const row=e.target.closest<HTMLElement>(".ccp-lichess-directory .ccp-record-row");

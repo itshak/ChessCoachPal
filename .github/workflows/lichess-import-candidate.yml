@@ -1,0 +1,84 @@
+name: Lichess import schema candidate
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lichess-import-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CCP_RUNTIME_SCHEMA: baseline
+      CCP_WORKSPACE_SCHEMA_CANDIDATE: "true"
+      CCP_SUCCESSOR_BROWSER_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Start a new disposable baseline
+        run: bash scripts/start-runtime-test-schema.sh
+      - name: Apply and verify inactive candidate on fresh runner only
+        run: |
+          set -euo pipefail
+          candidate=openspec/changes/2026-12-14-reconcile-approved-workspace-persistence/schema-candidate
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lichess-study-import.sql"
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lichess-study-import.synthetic.sql"
+          docker exec supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema'"
+      - name: Export Supabase keys to environment
+        run: |
+          eval "$(supabase status -o env)"
+          token_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+          echo "::add-mask::$token_key"
+          cron_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+          echo "::add-mask::$cron_key"
+          echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+            echo "TOKEN_ENCRYPTION_KEY=$token_key"
+            echo "CRON_SECRET=$cron_key"
+            echo "MCP_PUBLIC_ORIGIN=http://localhost:3000"
+            echo "LICHESS_API_ORIGIN=http://127.0.0.1:3999" # CI-only loopback OAuth provider, never production
+            echo "CCP_SYNTHETIC_VISION_ORIGIN=http://127.0.0.1:3998" # fixed loopback AI vision stub
+            echo "CCP_SYNTHETIC_RATINGS_ORIGIN=http://127.0.0.1:3995" # fixed public chess rating mock
+            echo "CCP_SYNTHETIC_STRIPE_ORIGIN=http://127.0.0.1:3997" # fixed loopback Stripe stub
+            echo "CCP_SYNTHETIC_AI_ORIGIN=http://127.0.0.1:3996" # fixed loopback optional AI mapping stub
+            echo "EMAIL_PROVIDER=smtp"
+            echo "SMTP_HOST=127.0.0.1"
+            echo "SMTP_PORT=54325"
+            echo "EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test"
+          } >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: npm run build
+
+      - name: Start app
+        run: |
+          npm run start &
+          npx --yes wait-on --timeout 60000 http://localhost:3000
+
+      - name: Install Playwright browsers
+        # GitHub-hosted runners have Chromium runtime libraries; avoid an
+        # extra apt font-package fetch (prior CI failed on Ubuntu mirror DNS).
+        # Browser launch still fails if any required library is missing.
+        run: npx playwright install chromium
+      - name: Verify browser and delegated MCP parity against synthetic provider
+        run: npx playwright test e2e/parity-lichess-oauth.spec.ts --grep 'chapter-32|candidate study import' --workers=1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: lichess-import-candidate-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

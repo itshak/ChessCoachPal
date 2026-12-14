@@ -71,11 +71,11 @@ test("PARITY: teacher language preference persists identically via website and M
     const studentLink=page.locator('a[href^="/students/"]').first();
     await expect(studentLink).toBeVisible();
     await studentLink.click();
-    await page.locator('a[href="#student-ratings"]').click();
+    await page.locator('a[data-view-id="student-ratings"]').click();
     const hebrewOnlineRatings=page.getByRole("region",{name:"היסטוריית דירוגי שחמט מקוונים",exact:true});
     await expect(hebrewOnlineRatings.getByRole("heading",{name:"דירוגים מקוונים לפי מקור וקצב משחק",exact:true})).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();
-    await expect(page.getByRole("heading",{name:"התקדמות"})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"מיומנויות שחמט"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"למידת שחמט"})).toBeVisible();
     await page.locator('a[href="#student-materials"]').click();
     await expect(page.getByRole("heading",{name:"חומרים שהוקצו, נלמדו והושלמו"})).toBeVisible();
@@ -110,11 +110,11 @@ test("PARITY: teacher language preference persists identically via website and M
     const russianStudentLink=page.locator('a[href^="/students/"]').first();
     await expect(russianStudentLink).toBeVisible();
     await russianStudentLink.click();
-    await page.locator('a[href="#student-ratings"]').click();
+    await page.locator('a[data-view-id="student-ratings"]').click();
     const russianOnlineRatings=page.getByRole("region",{name:"История шахматных онлайн-рейтингов",exact:true});
     await expect(russianOnlineRatings.getByRole("heading",{name:"Онлайн-рейтинги по источникам и контролю времени",exact:true})).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();
-    await expect(page.getByRole("heading",{name:"Прогресс"})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Шахматные навыки"})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Изучение шахмат"})).toBeVisible();
     await page.locator('a[href="#student-materials"]').click();
     await expect(page.getByRole("heading",{name:"Назначенные, изученные и завершённые материалы"})).toBeVisible();

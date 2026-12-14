@@ -1,3 +1,5 @@
+import {lichessImportPreviewSchema,lichessImportCommitSchema,lichessSnapshotInputSchema} from "@/lib/lichess-import-contract";
+import {lichessImportAvailable,teacherLichessImportPreview,teacherLichessImportCommit,teacherLichessSnapshotReplay} from "@/lib/server/lichess-study-import";
 import {bulkInvoicePreviewSchema,bulkInvoiceCommitSchema} from "@/lib/billing-bulk-contract";
 import {backupImportPreviewSchema,backupImportApplySchema} from "@/lib/data-transfer";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipJoinSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
@@ -60,7 +62,7 @@ import {teacherCsvExport} from "@/lib/server/teacher-csv-export";
 
 import {eventChanges} from "@/lib/server/teacher-event-schemas";
 import { lichessConnectionStatus,lichessConnectionHandoff,disconnectLichess,LichessConnectionError } from "@/lib/server/lichess-connections";
-import {teacherLichessStudiesSearch} from "@/lib/server/lichess-studies";
+import {teacherLichessStudiesSearch,teacherLichessChapterReplay,lichessChapterReplaySchema} from "@/lib/server/lichess-studies";
 import {puzzleDraftSchema,puzzlePublishSchema} from "@/lib/lichess-puzzles";
 import {teacherLichessPuzzlePreview,teacherLichessPuzzlePublish,LichessPuzzleError} from "@/lib/server/lichess-puzzles";
 import {teacherImageFenPropose,imageFenInputSchema,ImageFenError} from "@/lib/server/teacher-image-fen";
@@ -1246,6 +1248,26 @@ const catalogue = [
     scope:"coach:read",readOnly:true,
   },
   {
+    name:"ccp_lichess_chapter_replay_info",
+    description:"Read the exact connected Lichess study chapter's verified current content digest, initial FEN, mainline ply count and source URL. Requires study:read. Private PGN and annotations are not sent to MCP; open the signed-in website for interactive replay.",
+    schema:lichessChapterReplaySchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_lichess_study_import_preview",
+    description:"Review an import of a whole connected Lichess study or exact chapter IDs into an owned collection or a new folder. Requires provider read consent and confirmed external fetch. No library writes until confirmed commit.",
+    schema:lichessImportPreviewSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lichess_study_import_commit",
+    description:"Commit the exact reviewed Lichess import with explicit confirmation. Atomic deduplicated materials, versioned snapshots and placement; repeat the review ID for its receipt.",
+    schema:lichessImportCommitSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lichess_snapshot_replay_info",
+    description:"Read metadata for an exact owned stored material content revision, including the source digest, initial FEN and mainline ply count, without private PGN or annotations.",
+    schema:lichessSnapshotInputSchema,scope:"coach:read",readOnly:true,
+  },
+  {
     name:"ccp_lichess_connect_handoff",
     description:"Return a secure browser URL to authorize Lichess study:read or study:write with OAuth PKCE. Optionally return to Account Settings or Training & Materials. No credentials enter MCP.",
     schema:z.object({
@@ -1886,7 +1908,9 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-export const toolScopeByName = new Map<string,string>(catalogue.map(t => [t.name,t.scope]));
+const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info"]);
+const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
+export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
 const destructiveTool = (name:string,readOnly:boolean) => !readOnly &&
   (/(?:^|_)(?:delete|void|revoke|rotate|cancel|unlink|reverse|clear|refund|split|correct)(?:_|$)/.test(name) ||
@@ -1894,13 +1918,13 @@ const destructiveTool = (name:string,readOnly:boolean) => !readOnly &&
     "ccp_billing_invoices_bulk"].includes(name));
 const externalTool = (name:string) => [
   "ccp_student_ratings_refresh_preview","ccp_lichess_image_fen_propose",
-  "ccp_lichess_puzzle_publish","ccp_events_email_invites",
+  "ccp_lichess_puzzle_publish","ccp_lichess_chapter_replay_info","ccp_lichess_study_import_preview","ccp_events_email_invites",
   "ccp_billing_invoice_checkout","ccp_billing_invoice_checkout_cancel","ccp_billing_invoice_send",
   "ccp_billing_invoices_bulk","ccp_materials_chapters_sync",
   "ccp_import_spreadsheet_suggest",
 ].includes(name);
 
-export const exposedTools = catalogue.map(t => ({
+export const exposedTools = availableCatalogue.map(t => ({
   name: t.name, title: t.name,
   description: t.description,
   inputSchema: z.toJSONSchema(t.schema),
@@ -1913,7 +1937,7 @@ export const exposedTools = catalogue.map(t => ({
 }));
 
 export function validateCall(name: string, input: unknown) {
-  const tool = catalogue.find(t => t.name === name);
+  const tool = availableCatalogue.find(t => t.name === name);
   if (!tool) return { error: { code: "NOT_FOUND", message: "Unknown tool" } };
   const parsed = tool.schema.safeParse(input);
   if (!parsed.success) return { error: {
@@ -2779,6 +2803,18 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_lichess_studies_search": {
         const a=args as {studyId?:string;query?:string;chapterNumber?:number;limit:number};
         return {data:await teacherLichessStudiesSearch(teacherId,a)};
+      }
+      case "ccp_lichess_chapter_replay_info": {
+        return {data:await teacherLichessChapterReplay(teacherId,lichessChapterReplaySchema.parse(args),"model")};
+      }
+      case "ccp_lichess_study_import_preview": {
+        return {data:await teacherLichessImportPreview(teacherId,lichessImportPreviewSchema.parse(args))};
+      }
+      case "ccp_lichess_study_import_commit": {
+        return {data:await teacherLichessImportCommit(db,lichessImportCommitSchema.parse(args))};
+      }
+      case "ccp_lichess_snapshot_replay_info": {
+        return {data:await teacherLichessSnapshotReplay(teacherId,lichessSnapshotInputSchema.parse(args),"model")};
       }
       case "ccp_lichess_connect_handoff": {
         const a=args as {mode:"read"|"write";returnTo:"learning"|"account"};

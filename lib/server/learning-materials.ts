@@ -111,7 +111,7 @@ export class MaterialCatalogError extends Error {
   }
 }
 const fail = (status:number, code:string, message:string) => new MaterialCatalogError(status,code,message);
-const select = "id,teacher_id,kind,title,description,source_url,revision,archived_at,created_at,updated_at,chess_games(pgn,white_player,black_player,result),chess_puzzles(fen,solution,themes),chess_drills(instructions,mode,repetitions),chess_study_chapters(provider,study_id,chapter_id)";
+const select = "id,teacher_id,kind,title,description,source_url,revision,current_content_revision,archived_at,created_at,updated_at,chess_games(pgn,white_player,black_player,result),chess_puzzles(fen,solution,themes),chess_drills(instructions,mode,repetitions),chess_study_chapters(provider,study_id,chapter_id)";
 // PostgREST may materialize a composite-FK 1:1 relation as a one-element array.
 // Stabilize the website/MCP contract to one nullable typed payload object.
 function normalizeMaterial(row:Record<string,unknown>) {

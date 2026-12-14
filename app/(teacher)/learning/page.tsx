@@ -10,6 +10,7 @@ import { LearningMaterialsCatalog } from "@/components/teacher/LearningMaterials
 import { TrainingHomeworkPanel } from "@/components/teacher/TrainingHomeworkPanel";
 import { ChessLearningPanel } from "@/components/teacher/ChessLearningPanel";
 import { LichessConnectionPanel } from "@/components/teacher/LichessConnectionPanel";
+import {lichessImportAvailable} from "@/lib/server/lichess-study-import";
 import { LichessStudyExplorer } from "@/components/teacher/LichessStudyExplorer";
 import { LichessPuzzlePublisher } from "@/components/teacher/LichessPuzzlePublisher";
 import { MaterialHistoryPanel } from "@/components/teacher/MaterialHistoryPanel";
@@ -65,9 +66,9 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   return <div className="space-y-6 ccp-learning-page">
     <h1 className="text-2xl font-bold">{t("learning")}</h1>
     <WorkspaceViews label={t("learning")} initialView={material!==undefined?materialLibraryView:lichess!==undefined?lichessLibraryView:undefined} views={[
-      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog key={typeof material==="string"?material:materialLibraryView} initial={initialMaterials} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
+      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog key={typeof material==="string"?material:materialLibraryView} initial={initialMaterials} importEnabled={lichessImportAvailable()} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
       {id:"lichess-library",label:lichessName,content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
-        {id:"source-search",label:v("sourceSearch"),content:<LichessStudyExplorer/>},
+        {id:"source-search",label:v("sourceSearch"),content:<LichessStudyExplorer importEnabled={lichessImportAvailable()}/>},
         {id:"study-preferences",label:v("preferences"),secondary:true,content:<StudyPreferencesPanel/>},
         {id:"source-evidence",label:v("sourceEvidence"),secondary:true,content:<><StudyChapterEvidencePanel/><PuzzleSeriesPanel/><FenReviewPanel/></>},
         {id:"source-publish",label:v("publish"),secondary:true,content:<LichessPuzzlePublisher/>},

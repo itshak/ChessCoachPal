@@ -113,8 +113,10 @@ test("PARITY:PARITY-students-multicontrol-ratings-history supports named chess p
  expect(mcpHistory.error).toBeUndefined();
  expect(mcpHistory.data.entries).toEqual(entries);
  await page.goto("/students/"+id+"#student-ratings");
- await expect(page.getByLabel("lichess rapid rating")).toHaveValue("1810");
- await expect(page.getByLabel("chesscom blitz rating")).toHaveValue("1740");
+ // The approved overview displays the prioritized rapid rating. The API/history
+ // assertions above still verify each distinct time control, including blitz.
+ await expect(page.locator(".ccp-student-v3-rating").filter({hasText:"1810"})).toHaveAccessibleName(/Lichess.*1810/);
+ await expect(page.locator(".ccp-student-v3-rating").filter({hasText:"1840"})).toHaveAccessibleName(/Chess.com.*1840/);
  const missingId="00000000-0000-4000-8000-000000000001";
  const siteMissing=await page.request.get(
    "/api/students/"+missingId+"?chessHistory=true");

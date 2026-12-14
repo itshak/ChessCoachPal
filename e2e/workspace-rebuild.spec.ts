@@ -19,8 +19,8 @@ test("production workspaces mount focused views and fit three viewport widths",a
  await expect(page.getByPlaceholder("Student name")).toBeVisible();
  await page.goto("/learning");
  await expect(page.locator("#material-library")).toBeVisible();
- await expect(page.locator(".ccp-material-workspace .ccp-inspector")).toHaveCount(0);
- await expect(page.locator(".ccp-material-workspace .ccp-inspector-toggle")).toHaveCount(0);
+ await expect(page.locator(".ccp-material-workspace .ccp-inspector .ccp-material-folder-summary")).toBeVisible();
+ await expect(page.locator(".ccp-material-workspace .ccp-material-replay")).toHaveCount(0);
  await expect(page.getByRole("region",{name:"Student chess homework"})).toHaveCount(0);
  await page.goto("/learning#assignments");
  await expect(page.getByRole("region",{name:"Student chess homework"})).toBeVisible();
@@ -253,6 +253,7 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  await capture(page,testInfo,"student-archived-directory");
  await archivedRow.click();
  await expect(page.locator("#workspace-main article h1:visible")).toContainText("Synthetic archived learner");
+ await page.locator(".ccp-student-manage").getByRole("button",{name:"Manage student",exact:true}).click();
  await expect(page.getByRole("button",{name:"Restore",exact:true})).toBeVisible();
  await capture(page,testInfo,"student-archived-profile");
  await page.getByRole("button",{name:"Restore",exact:true}).click();

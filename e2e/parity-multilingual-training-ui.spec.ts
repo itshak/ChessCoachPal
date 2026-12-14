@@ -49,7 +49,7 @@ test("reviewed en/he/ru learning, teaching-evidence, and lesson-capture controls
       const studentLink=page.locator('a[href^="/students/"]').first();
       await expect(studentLink).toBeVisible();
       await studentLink.click();
-      await page.locator('a[href="#student-learning"]').click();
+      await page.locator('a[data-view-id="student-progress"]').click();
       await expect(page.getByRole("heading",{name:lang.plans})).toBeVisible();
       await page.goto("/coaching#lesson-capture");
       await expect(page.getByRole("heading",{name:lang.capture})).toBeVisible();

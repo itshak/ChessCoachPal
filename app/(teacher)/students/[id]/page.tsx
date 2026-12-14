@@ -128,7 +128,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
           </EditableStudentName>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             {student.archived_at&&<span>{st("archived")}</span>}
-            {student.level&&<bdi dir="auto">{student.level}</bdi>}
+            {student.level&&<bdi dir="auto" className="min-w-0 break-words [overflow-wrap:anywhere]">{student.level}</bdi>}
             {sharingWorkplaces.map(w=><bdi dir="auto" key={w.id}>{w.name}</bdi>)}
           </div>
         </div>

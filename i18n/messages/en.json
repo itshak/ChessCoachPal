@@ -2906,6 +2906,8 @@
     "unknownPhoto": "Unverified from photo:"
   },
   "lichessExplorer": {
+    "replayUnavailable": "Live moves are unavailable for this chapter.",
+    "liveReplay": "Live Lichess content · not yet saved in your library.",
     "advancedSearch": "Advanced search",
     "browseStudies": "Browse studies",
     "manageConnection": "Manage Lichess connection",
@@ -4344,5 +4346,25 @@
     "renameDescendantsHint": "Select an archived descendant and its new name. The reviewed restore validates the exact archive batch; no individual rename happens yet.",
     "appendRename": "Add rename to restore plan",
     "noActivePlacements": "No active collection on this page; archived placements are preserved."
+  },
+  "lichessImport": {
+    "title": "Review study import",
+    "study": "Import study",
+    "chapter": "Import chapter",
+    "wholeStudy": "Include the whole study",
+    "newFolder": "Create a new folder",
+    "previewHint": "Preview fetches the selected chapters from Lichess. Nothing is saved to the library until you confirm.",
+    "reviewHint": "Review new, refreshed and reused materials. Existing titles, placements and history are preserved.",
+    "archivedHint": "An archived material conflicts with this import. Restore it or change the selection, then preview again.",
+    "create": "New",
+    "refresh": "Refresh snapshot",
+    "reuse": "Reuse",
+    "archived_conflict": "Archived conflict",
+    "apply": "Import reviewed study",
+    "saved": "Imported {created}, refreshed {refreshed}, reused {reused}.",
+    "reviewAgain": "The review or destination changed. Preview again before importing.",
+    "failed": "The Lichess import or snapshot could not be loaded.",
+    "storedSnapshot": "Saved Lichess snapshot",
+    "notStored": "No saved snapshot for this material revision."
   }
 }

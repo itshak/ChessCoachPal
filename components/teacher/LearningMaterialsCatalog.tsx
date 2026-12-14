@@ -1,6 +1,6 @@
 "use client";
 
-import {MaterialReplayBoard} from "@/components/teacher/MaterialReplayBoard";
+import {MaterialReplayBoard,StoredLichessChapterReplay} from "@/components/teacher/MaterialReplayBoard";
 import {isFreshHydration} from "@/lib/navigation-performance";
 import {RecordDialog} from "@/components/ui/record-dialog";
 import {useConfirm} from "@/components/ui/confirm-dialog";
@@ -17,7 +17,7 @@ import {libraryCall,materialFilters,type LibraryView,type Page,type LibraryMater
 
 type MaterialKind="game"|"puzzle"|"drill"|"study_chapter"|"external_link";
 export type Material={
-  id:string;kind:MaterialKind;title:string;description:string;source_url:string|null;revision:number;archived_at:string|null;
+  id:string;kind:MaterialKind;title:string;description:string;source_url:string|null;revision:number;current_content_revision?:number;archived_at:string|null;
   chess_games:{pgn:string;white_player:string;black_player:string;result:string}|null;
   chess_puzzles:{fen:string;solution:string|null;themes:string[]}|null;
   chess_drills:{instructions:string;mode:string;repetitions:number|null}|null;
@@ -27,7 +27,7 @@ const field="w-full rounded-lg border border-border bg-surface p-2 text-foregrou
 const button="rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50";
 const kinds:MaterialKind[]=["game","puzzle","drill","study_chapter","external_link"];
 export type MaterialCatalogInitial={materials:Material[];total:number;nextOffset:number|null;loadedAt:number};
-export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linkedUnavailable=false}:{initial?:MaterialCatalogInitial|null;linkedMaterial?:Material|null;linkedUnavailable?:boolean}){
+export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linkedUnavailable=false,importEnabled=false}:{importEnabled?:boolean;initial?:MaterialCatalogInitial|null;linkedMaterial?:Material|null;linkedUnavailable?:boolean}){
   const t=useTranslations("materialCatalog"),nav=useTranslations("nav"),common=useTranslations("common");
   const toUserError=useLocalizedApiError(),confirm=useConfirm(),views=useTranslations("workspaceViews");
   const editorOrigin=useRef<HTMLElement|null>(null);
@@ -403,6 +403,7 @@ export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linke
         {material.chess_drills&&<RecordProse>{material.chess_drills.instructions}</RecordProse>}
         {material.chess_games&&<MaterialReplayBoard key={material.id} pgn={material.chess_games.pgn}/>}
         {material.chess_games&&<Disclosure  label={<>{t("gamePgn")}</>}><pre dir="ltr" className="whitespace-pre-wrap break-all text-sm">{material.chess_games.pgn}</pre></Disclosure>}
+        {importEnabled&&material.chess_study_chapters?.provider==="lichess"&&material.current_content_revision&&<StoredLichessChapterReplay key={material.id+":"+material.current_content_revision} materialId={material.id} contentRevision={material.current_content_revision}/>}
         {material.chess_study_chapters&&<p className="text-xs text-muted">{t("studyChapterSummary",{
         study:material.chess_study_chapters.study_id,
         chapter:material.chess_study_chapters.chapter_id||t("notSpecified")})}</p>}

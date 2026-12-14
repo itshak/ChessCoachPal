@@ -66,7 +66,7 @@ async function startMockLichess(){
           `[ChapterURL "https://lichess.org/study/StUd1234/${chapterId}"]`,
           `[Opening "${index===32?"Lucena bridge":"Four Knights"}"]`,
           `[ECO "${index===32?"E00":"C47"}"]`,
-          '[Result "*"]',"","*",
+          '[Result "*"]',"",index===32?"1. e4 e5 (1... c5) 2. Nf3 *":"*",
         ].join("\n");
       }).join("\n\n");
       res.writeHead(200,{"Content-Type":"application/x-chess-pgn"});
@@ -284,6 +284,21 @@ test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PG
     await browser.getByRole("button",{name:/Rook endgame: Lucena position/}).click();
     await expect(browser.locator(".ccp-inspector").getByRole("heading",{name:"Rook endgame: Lucena position"})).toBeVisible();
     await expect(browser.getByRole("link",{name:"Open original source"})).toHaveAttribute("href","https://lichess.org/study/StUd1234/Ch000032");
+    await expect(browser.locator(".ccp-material-replay")).toHaveAttribute("data-ply","0");
+    await browser.getByRole("button",{name:"Next move",exact:true}).click();
+    await expect(browser.locator(".ccp-material-replay")).toHaveAttribute("data-ply","1");
+    const replay=await page.request.get("/api/lichess/studies?studyId=StUd1234&chapterId=Ch000032");
+    expect(replay.status()).toBe(200);
+    const replayBody=await replay.json();
+    expect(replayBody.positions[2].branches[0][1].label).toBe("1... c5");
+    expect(replayBody).not.toHaveProperty("pgn");
+    const modelReplay=await call("ccp_lichess_chapter_replay_info",{studyId:"StUd1234",chapterId:"Ch000032"});
+    expect(modelReplay.error).toBeUndefined();
+    const {positions,...replayInfo}=replayBody;
+    expect(modelReplay.data).toEqual(replayInfo);
+    expect(modelReplay.data).not.toHaveProperty("positions");
+    expect(modelReplay.data).not.toHaveProperty("pgn");
+    expect((await page.request.get("/api/lichess/studies?studyId=StUd1234&chapterId=Ch000099")).status()).toBe(404);
     const impossible=await page.request.get(
       "/api/lichess/studies?studyId=StUd1234&chapterNumber=64");
     expect(impossible.status()).toBe(200);
@@ -307,4 +322,52 @@ test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PG
     }).catch(()=>{});
     await close(provider.server);
   }
+});
+
+test("PARITY: candidate study import, shared review receipt and exact stored snapshot",async({page,request})=>{
+ test.skip(process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE!=="true","Inactive schema candidate");
+ const provider=await startMockLichess();
+ try{
+  const call=await delegatedTool(page,request);
+  await page.request.delete("/api/lichess/connection",{data:{confirmed:true}});
+  await page.goto("/api/lichess/connect?mode=read");
+  await page.waitForURL(u=>u.pathname==="/learning"&&u.searchParams.get("lichess")==="connected");
+  await page.goto("/learning#source-search");
+  const browser=page.getByRole("region",{name:"Lichess study and chapter search",exact:true});
+  await browser.getByRole("button",{name:"Browse studies",exact:true}).click();
+  await browser.getByRole("button",{name:"Synthetic chess endgames",exact:true}).click();
+  await browser.getByRole("button",{name:"Import study",exact:true}).click();
+  const panel=browser.getByRole("region",{name:"Review study import",exact:true});
+  const previewResponse=page.waitForResponse(res=>res.url().endsWith("/api/lichess/import")&&res.request().method()==="POST");
+  await panel.getByRole("button",{name:"Preview changes",exact:true}).click();
+  const preview=await previewResponse;expect(preview.status(),await preview.text()).toBe(200);
+  const plan=await preview.json();expect(plan.committable).toBe(true);expect(plan.chapters).toHaveLength(40);
+  const commitResponse=page.waitForResponse(res=>res.url().endsWith("/api/lichess/import")&&res.request().method()==="POST");
+  await panel.getByRole("button",{name:"Import reviewed study",exact:true}).click();
+  const commit=await commitResponse;expect(commit.status(),await commit.text()).toBe(200);
+  const receipt=await commit.json();expect(receipt).toMatchObject({created:40,refreshed:0,reused:0,replayed:false});
+  const replay=await call("ccp_lichess_study_import_commit",{reviewId:plan.reviewId,confirmed:true});
+  expect(replay.error).toBeUndefined();expect(replay.data).toEqual({...receipt,replayed:true});
+  const chapter=receipt.chapters.find((c:{chapterId:string})=>c.chapterId==="Ch000032");
+  expect(chapter).toBeDefined();
+  const second=await call("ccp_lichess_study_import_preview",{studyId:"StUd1234",chapterIds:["Ch000032"],destination:{collectionId:receipt.collectionId},confirmedExternal:true});
+  expect(second.error).toBeUndefined();expect(second.data.chapters[0]).toMatchObject({action:"reuse",materialId:chapter.materialId});
+  const secondCommit=await page.request.post("/api/lichess/import",{data:{action:"commit",input:{reviewId:second.data.reviewId,confirmed:true}}});
+  expect(secondCommit.status(),await secondCommit.text()).toBe(200);
+  expect(await secondCommit.json()).toMatchObject({created:0,reused:1,refreshed:0});
+  const input={materialId:chapter.materialId,contentRevision:chapter.contentRevision};
+  const saved=await page.request.get("/api/lichess/import?"+new URLSearchParams({materialId:input.materialId,contentRevision:String(input.contentRevision)}));
+  expect(saved.status(),await saved.text()).toBe(200);
+  const {positions,...info}=await saved.json();expect(positions).toHaveLength(4);
+  const mcp=await call("ccp_lichess_snapshot_replay_info",input);
+  expect(mcp.error).toBeUndefined();expect(mcp.data).toEqual(info);
+  expect(mcp.data).not.toHaveProperty("pgn");
+  await panel.getByRole("link",{name:"Rook endgame: Lucena position",exact:true}).click();
+  await expect(page.getByRole("region",{name:"Saved Lichess snapshot"})).toBeVisible();
+  await page.getByRole("region",{name:"Saved Lichess snapshot"}).getByRole("button",{name:"Next move",exact:true}).click();
+  await expect(page.getByRole("region",{name:"Saved Lichess snapshot"}).locator(".ccp-material-replay")).toHaveAttribute("data-ply","1");
+ }finally{
+  await page.request.delete("/api/lichess/connection",{data:{confirmed:true}}).catch(()=>{});
+  await close(provider.server);
+ }
 });
