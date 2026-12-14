@@ -790,6 +790,15 @@
           "evidence": "e2e/agent-mcp.spec.ts"
         },
         {
+          "path": "app/api/coaching/lesson-recording-draft/route.ts",
+          "tools": [
+            "ccp_lesson_recording_draft_read",
+            "ccp_lesson_recording_draft_save",
+            "ccp_lesson_recording_draft_discard"
+          ],
+          "evidence": "e2e/parity-lesson-recording-draft.spec.ts"
+        },
+        {
           "path": "app/api/coaching/lesson-handover/route.ts",
           "tools": [
             "ccp_lesson_handover_read",

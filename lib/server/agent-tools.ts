@@ -1,3 +1,5 @@
+import {recordingDraftReadSchema,recordingDraftSaveSchema,recordingDraftDiscardSchema} from "@/lib/lesson-recording-draft-contract";
+import {teacherRecordingDraftRead,teacherRecordingDraftSave,teacherRecordingDraftDiscard,RecordingDraftError} from "@/lib/server/lesson-recording-draft";
 import {lessonHandoverReadSchema,lessonHandoverSaveSchema,lessonHandoverAckSchema} from "@/lib/lesson-handover-contract";
 import {teacherLessonHandoverRead,teacherLessonHandoverSave,teacherLessonHandoverAcknowledge,LessonHandoverError} from "@/lib/server/lesson-handover";
 import {lichessImportPreviewSchema,lichessImportCommitSchema,lichessSnapshotInputSchema} from "@/lib/lichess-import-contract";
@@ -1285,6 +1287,21 @@ const catalogue = [
     schema:lessonHandoverAckSchema,scope:"coach:write",readOnly:false,
   },
   {
+    name:"ccp_lesson_recording_draft_read",
+    description:"Read an exact owned lesson's private unfinished recording checkpoint with explicit confirmation of private access. Reports ready, stale or empty; stale content may be reviewed manually but never applied automatically.",
+    schema:recordingDraftReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_lesson_recording_draft_save",
+    description:"Save a bounded private unfinished recording checkpoint, including exact session/attendance revisions, unmarked learners, notes and optional material selection. Requires confirmation and request ID. No attendance, completion, instruction or payment is recorded. Never store final approval.",
+    schema:recordingDraftSaveSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lesson_recording_draft_discard",
+    description:"Explicitly discard the exact current private recording checkpoint using its revision and a UUID request. Does not discard canonical attendance or notes. The draft revision remains monotonic.",
+    schema:recordingDraftDiscardSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_lichess_connect_handoff",
     description:"Return a secure browser URL to authorize Lichess study:read or study:write with OAuth PKCE. Optionally return to Account Settings or Training & Materials. No credentials enter MCP.",
     schema:z.object({
@@ -1925,7 +1942,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge"]);
+const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2842,6 +2859,15 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_lesson_handover_acknowledge": {
         return {data:await teacherLessonHandoverAcknowledge(db,lessonHandoverAckSchema.parse(args))};
       }
+      case "ccp_lesson_recording_draft_read": {
+        return {data:await teacherRecordingDraftRead(db,recordingDraftReadSchema.parse(args))};
+      }
+      case "ccp_lesson_recording_draft_save": {
+        return {data:await teacherRecordingDraftSave(db,recordingDraftSaveSchema.parse(args))};
+      }
+      case "ccp_lesson_recording_draft_discard": {
+        return {data:await teacherRecordingDraftDiscard(db,recordingDraftDiscardSchema.parse(args))};
+      }
       case "ccp_lichess_connect_handoff": {
         const a=args as {mode:"read"|"write";returnTo:"learning"|"account"};
         return {data:lichessConnectionHandoff(a.mode,a.returnTo)};
@@ -3176,7 +3202,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       return {error:{code:error.code,message:error.message}};
     if (error instanceof PrivateLearnerReportError || error instanceof LearnerReportPreviewError || error instanceof LearnerEvidenceError || error instanceof CoachBriefingError || error instanceof DailyPreparationError || error instanceof DailyCloseError)
       return {error:{code:error.code,message:error.message}};
-    if (error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
+    if (error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof MaterialDefaultError)
       return {error:{code:error.code,message:error.message}};

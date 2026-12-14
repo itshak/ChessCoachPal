@@ -25,12 +25,14 @@ describe("inactive workspace schema contract",()=>{
  });
  it("preserves the private imported PGN in a browser export, not either model export format",()=>{
   const tables={lichess_chapter_snapshots:[{teacher_id:owner,private_pgn:"synthetic chapter content",digest:"a".repeat(64)}],
-   chess_games:[{teacher_id:owner,pgn:"synthetic teacher-authored game"}]};
+   chess_games:[{teacher_id:owner,pgn:"synthetic teacher-authored game"}],lesson_recording_drafts:[{teacher_id:owner,revision:1,private_payload:{lessonNote:"synthetic unfinished recording"}}]};
   const projection=safeExportValue(tables);
-  expect(projection).toEqual({lichess_chapter_snapshots:[{teacher_id:owner,digest:"a".repeat(64)}],chess_games:tables.chess_games});
+  expect(projection).toEqual({lichess_chapter_snapshots:[{teacher_id:owner,digest:"a".repeat(64)}],chess_games:tables.chess_games,lesson_recording_drafts:[{teacher_id:owner,revision:1}]});
   const payload={contract:"chesscoachpal-clean-successor-2026-12-03" as const,owner_id:owner,exported_at:"2026-12-14T00:00:00Z",teacher_profile:{},tables};
   expect(tableCsv(csvTables(payload).lichess_chapter_snapshots)).toContain("synthetic chapter content");
   expect(tableCsv(csvTables(payload,{redactContacts:true}).lichess_chapter_snapshots)).not.toContain("synthetic chapter content");
   expect(tableCsv(csvTables(payload,{redactContacts:true}).lichess_chapter_snapshots)).not.toContain("private_pgn");
+  expect(tableCsv(csvTables(payload).lesson_recording_drafts)).toContain("synthetic unfinished recording");
+  expect(tableCsv(csvTables(payload,{redactContacts:true}).lesson_recording_drafts)).not.toContain("synthetic unfinished recording");
  });
 });

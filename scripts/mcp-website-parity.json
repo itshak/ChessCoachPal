@@ -726,6 +726,22 @@
       "evidenceTest": "e2e/parity-student-progress.spec.ts"
     },
     {
+      "path": "app/api/coaching/lesson-recording-draft/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lesson_recording_draft_read",
+        "ccp_lesson_recording_draft_save",
+        "ccp_lesson_recording_draft_discard"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Inactive exact successor candidate: bounded private recording checkpoints with exact roster and revision validation, explicit resume and discard, idempotent owner-locked writes, and automatic transactional consumption on canonical completion. The candidate browser/MCP scenario verifies reload, privacy, replay and no attendance mutations.",
+      "evidenceTest": "e2e/parity-lesson-recording-draft.spec.ts"
+    },
+    {
       "path": "app/api/coaching/lesson-handover/route.ts",
       "methods": [
         "POST"

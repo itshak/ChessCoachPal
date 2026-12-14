@@ -154,7 +154,7 @@ function HeaderIdentity({student,workplaces,groups,groupChoices,workplaceChoices
  const d=editing&&draft?draft:{name:student.name,alias:student.alias||"",level:student.level||"",workplaces,groups};
  const set=(key,value)=>setDraft(old=>({...old,[key]:value}));
  function toggleWorkplace(name){setDraft(old=>old.workplaces.includes(name)?{...old,workplaces:old.workplaces.filter(x=>x!==name),groups:old.groups.filter(id=>groupChoices.find(g=>g.id===id)?.workplace!==name)}:{...old,workplaces:[...old.workplaces,name]})}
- function closeChoices(){setChoices(false);requestAnimationFrame(()=>chooser.current?.focus({preventScroll:true}))}
+ function closeChoices(){chooser.current?.focus({preventScroll:true});setChoices(false)}
  function save(e){e.preventDefault();if(!editing||!draft?.name.trim())return;if((workplaces.some(x=>!d.workplaces.includes(x))||groups.some(x=>!d.groups.includes(x)))&&!window.confirm(w.membershipReview))return;onSave({...d,name:d.name.trim(),alias:d.alias.trim(),level:d.level.trim()})}
  return <form className="review-header-identity" data-editing={editing} onSubmit={save} onKeyDown={e=>{if(editing&&e.key==="Escape"){e.preventDefault();e.stopPropagation();if(choices)closeChoices();else onCancel()}}}>
  <div className="review-header-main">
@@ -202,7 +202,9 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  const w=appearanceWords(locale),[tab,setTab]=useState(returnContext?.tab??"overview"),[modal,setModal]=useState(null),[ratingControl,setRatingControl]=useState({}),[ratingProvider,setRatingProvider]=useState("lichess"),[addingRating,setAddingRating]=useState(false),[newRatingName,setNewRatingName]=useState(""),[recordingRating,setRecordingRating]=useState(false),[ratingPeriod,setRatingPeriod]=useState("month"),[accountEdit,setAccountEdit]=useState(null),[accountDraft,setAccountDraft]=useState(""),[saved,setSaved]=useState(false),[period,setPeriod]=useState("all");
  const profileRef=useRef(null),noteRef=useRef(null),moreRef=useRef(null),profileArea=useRef(null),[sourceLesson,setSourceLesson]=useState(null),[sourceMaterial,setSourceMaterial]=useState(null),[journalOrigin,setJournalOrigin]=useState(returnContext?.journalOrigin??null),[journalReturn,setJournalReturn]=useState(null),[inlineEdit,setInlineEdit]=useState(false);
 
- function endInline(){setInlineEdit(false);requestAnimationFrame(()=>focusElement(profileRef.current));}
+ const restoreProfileFocus=useRef(false);
+ useLayoutEffect(()=>{if(!inlineEdit&&restoreProfileFocus.current){restoreProfileFocus.current=false;focusElement(profileRef.current)}},[inlineEdit]);
+ function endInline(){restoreProfileFocus.current=true;setInlineEdit(false);}
  const profileProps={student,workplaces,groups,groupChoices,workplaceChoices,workplaceName,identities:workplaceIdentities,w};
 
  const tabs=[["overview","person"],["lessons","calendar"],["materials","book"],["ratings","chart"],["progress","target"],["journal","note"]];

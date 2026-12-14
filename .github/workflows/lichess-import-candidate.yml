@@ -33,9 +33,11 @@ jobs:
           candidate=openspec/changes/2026-12-14-reconcile-approved-workspace-persistence/schema-candidate
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lichess-study-import.sql"
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lesson-handover.sql"
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lesson-recording-draft.sql"
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lichess-study-import.synthetic.sql"
           bash "$candidate/run-lichess-race.sh" ci
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lesson-handover.synthetic.sql"
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lesson-recording-draft.synthetic.sql"
           docker exec supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema'"
       - name: Export Supabase keys to environment
         run: |
@@ -79,7 +81,7 @@ jobs:
       - name: Verify browser and delegated MCP parity against synthetic provider
         run: npx playwright test e2e/parity-lichess-oauth.spec.ts --grep 'chapter-32|candidate study import' --workers=1
       - name: Verify signed lesson handover browser and MCP parity
-        run: npx playwright test e2e/parity-lesson-handover.spec.ts --workers=1
+        run: npx playwright test e2e/parity-lesson-handover.spec.ts e2e/parity-lesson-recording-draft.spec.ts --workers=1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

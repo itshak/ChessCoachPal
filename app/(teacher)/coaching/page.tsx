@@ -9,6 +9,7 @@ import {addDays,toLocalDateString} from "@/lib/schedule";
 import {dailyCloseRosterInput} from "@/lib/server/daily-lesson-close";
 import { ChessCoachWorkspace } from "@/components/teacher/ChessCoachWorkspace";
 import { UnifiedLessonHistoryPanel } from "@/components/teacher/UnifiedLessonHistoryPanel";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import { LessonCompletionPanel } from "@/components/teacher/LessonCompletionPanel";
 import { LessonCapturePreviewPanel } from "@/components/teacher/LessonCapturePreviewPanel";
 
@@ -32,7 +33,7 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
     return <div id="lesson-completion" className="max-w-6xl">
       {pin.success&&pin.data.dailyWorkplaceId!==undefined
         ? <LessonCompletionPanel key={pin.data.sessionId+":"+(pin.data.dailyWorkplaceId??"all")}
-          pinned={{sessionId:pin.data.sessionId,workplaceId:pin.data.dailyWorkplaceId}} guidedStart={guided==="1"}/>
+          pinned={{sessionId:pin.data.sessionId,workplaceId:pin.data.dailyWorkplaceId}} guidedStart={guided==="1"} durableDrafts={workspaceSchemaCandidateEnabled()}/>
         : <p role="alert">{t("exactUnavailable")}</p>}
     </div>;
   }
