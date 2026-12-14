@@ -1585,6 +1585,17 @@
     "retractFailed": "Could not correct history"
   },
   "materialCatalog": {
+    "boardUnavailable": "This saved position or move sequence cannot be replayed.",
+    "firstMove": "First position",
+    "previousMove": "Previous move",
+    "nextMove": "Next move",
+    "lastMove": "Last position",
+    "exploring": "Exploring",
+    "startPosition": "Start position",
+    "flipBoard": "Flip board",
+    "returnPosition": "Return to recorded position",
+    "variation": "Variation",
+    "returnLine": "Return to previous line",
     "aria": "Typed learning materials catalog",
     "title": "Learning materials library",
     "intro": "Games, puzzles, drills and study chapters have separate chess-specific records in one searchable catalog. Saving a resource does not mark it as taught or mastered.",
@@ -2895,6 +2906,11 @@
     "unknownPhoto": "Unverified from photo:"
   },
   "lichessExplorer": {
+    "advancedSearch": "Advanced search",
+    "browseStudies": "Browse studies",
+    "manageConnection": "Manage Lichess connection",
+    "metadataOnly": "Authorized chapter metadata. Open the original study for its full moves. Import and refresh of local snapshots are not yet available.",
+    "chapterCount": "{count} chapters",
     "searchFailed": "Lichess study search failed",
     "loadFailed": "Could not load study chapters",
     "unavailable": "Study unavailable",

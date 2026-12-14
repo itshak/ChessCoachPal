@@ -4,7 +4,7 @@ import {libraryPublicPlanSchema} from "@/lib/material-library-preview-contract";
 import {libraryReceiptSchema,LIBRARY_REVIEW_LIMIT} from "@/lib/material-library-review-contract";
 import {materialLibraryOperations} from "@/lib/material-library-operations";
 import {z} from "zod";
-export type LibraryView={view:"all"|"uncategorized"|"collection";collection?:LibraryCollection;descendants?:boolean;archive?:"active"|"archived"|"all"};
+export type LibraryView={view:"root"|"all"|"uncategorized"|"collection";collection?:LibraryCollection;descendants?:boolean;archive?:"active"|"archived"|"all"};
 export type Page<T>={items:T[];nextCursor:string|null;libraryRevision:number};
 export type Plan=z.infer<typeof libraryPublicPlanSchema>;
 export type Receipt=z.infer<typeof libraryReceiptSchema>;
@@ -25,6 +25,6 @@ export async function libraryCall<T>(suffix:string,input:Record<string,unknown>=
  if(!response.ok||result.ok!==true)throw new LibraryClientError(typeof result.error?.code==="string"?result.error.code:"RETRYABLE_CONFLICT");
  return result.data as T;
 }
-export function materialFilters(view:LibraryView){return {view:view.view,archive:view.archive??"active",
- ...(view.view==="collection"?{collectionId:view.collection!.id,descendants:view.descendants??false,
+export function materialFilters(view:LibraryView,query=""){return {view:view.view==="root"?(query.trim()?"all":"uncategorized"):view.view,archive:view.archive??"active",
+ ...(view.view==="collection"?{collectionId:view.collection!.id,descendants:!!query.trim()||!!view.descendants,
  includeArchivedCollection:!!view.collection?.archivedAt}:{} )};}

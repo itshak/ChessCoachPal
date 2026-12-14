@@ -277,6 +277,13 @@ test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PG
     expect(model.data).toEqual(chapter);
     expect(JSON.stringify(model.data)).not.toContain([...provider.tokens.keys()][0]);
 
+    await page.goto("/learning#source-search");
+    const browser=page.getByRole("region",{name:"Lichess study and chapter search",exact:true});
+    await browser.getByRole("button",{name:"Browse studies",exact:true}).click();
+    await browser.getByRole("button",{name:"Synthetic chess endgames",exact:true}).click();
+    await browser.getByRole("button",{name:/Rook endgame: Lucena position/}).click();
+    await expect(browser.locator(".ccp-inspector").getByRole("heading",{name:"Rook endgame: Lucena position"})).toBeVisible();
+    await expect(browser.getByRole("link",{name:"Open original source"})).toHaveAttribute("href","https://lichess.org/study/StUd1234/Ch000032");
     const impossible=await page.request.get(
       "/api/lichess/studies?studyId=StUd1234&chapterNumber=64");
     expect(impossible.status()).toBe(200);

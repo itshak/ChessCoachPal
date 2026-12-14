@@ -137,9 +137,9 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await row.click();
   await expect(page.locator(".ccp-material-workspace .ccp-inspector")).toBeVisible();
   await expect(page.locator(".ccp-material-workspace .ccp-inspector").getByRole("heading",{name:"Synthetic rook ending resource",exact:true})).toBeVisible();
-  const board=page.locator(".ccp-material-board:visible");
+  const board=page.locator(".ccp-material-replay-board:visible");
   await expect(board).toHaveCount(1);
-  await expect(board.locator("span")).toHaveCount(64);
+  await expect(board.getByRole("gridcell")).toHaveCount(64);
   const rect=await board.boundingBox();expect(rect).not.toBeNull();
   expect(Math.abs(rect!.width-rect!.height)).toBeLessThanOrEqual(1);
   await capture(page,testInfo,"populated-material-detail-"+suffix);

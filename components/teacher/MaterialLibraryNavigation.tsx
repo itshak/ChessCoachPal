@@ -47,8 +47,8 @@ function useCollectionPage(parentId:string|null,query:string,includeArchived:boo
   cursor,
  };
 }
-function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSelect,disabled=false,depth=0,canSelect}:{
- parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;canSelect?:(c:LibraryCollection)=>boolean;
+function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSelect,disabled=false,depth=0,canSelect,direct=false}:{
+ parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;direct?:boolean;canSelect?:(c:LibraryCollection)=>boolean;
 }){
  const t=useTranslations("materialLibrary"),common=useTranslations("common");
  const {page,loading,failed,next,first,cursor}=useCollectionPage(parentId,query,includeArchived,refresh);
@@ -59,9 +59,9 @@ function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSe
   {!loading&&!failed&&page?.items.length===0&&<p className="text-sm text-muted">{t("emptyCollections")}</p>}
   {page?.items.map(c=><div key={c.id} className="min-w-0">
    <div className="ccp-library-branch">
-    {!query&&depth<11&&(c.childCount>0||includeArchived)&&<ArkButton type="button" className={btn} disabled={disabled} aria-expanded={expanded.has(c.id)}
+    {!direct&&!query&&depth<11&&(c.childCount>0||includeArchived)&&<ArkButton type="button" className={btn} disabled={disabled} aria-expanded={expanded.has(c.id)}
      aria-label={t(expanded.has(c.id)?"collapse":"expand",{name:c.name})} onClick={()=>setExpanded(old=>{const n=new Set(old);if(n.has(c.id))n.delete(c.id);else n.add(c.id);return n;})}>{expanded.has(c.id)?"−":"+"}</ArkButton>}
-    <RecordRow title={<bdi dir="auto">{query?pathLabel(c.path):c.name}</bdi>} description={c.archivedAt?t("archived"):undefined}
+    <RecordRow title={<span className="ccp-folder-row-title">{direct&&<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 5h7l3 3h8v12H3z"/></svg>}<bdi dir="auto">{query?pathLabel(c.path):c.name}</bdi></span>} description={c.archivedAt?t("archived"):undefined}
      meta={c.directActiveMaterialCount} selected={selected===c.id} disabled={disabled||canSelect?.(c)===false} onSelect={()=>onSelect(c)}/>
    </div>
    {expanded.has(c.id)&&!query&&<div className="ccp-library-child"><CollectionRows parentId={c.id} includeArchived={includeArchived} refresh={refresh}
@@ -155,7 +155,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
 }){
  const t=useTranslations("materialLibrary"),common=useTranslations("common"),locale=useLocale(),errorText=useLibraryError();
  const more=useTranslations("workspaceViews");
- const [query,setQuery]=useState(""),[archived,setArchived]=useState(false),[expanded,setExpanded]=useState(true);
+ const [query,setQuery]=useState(""),[archived,setArchived]=useState(false);
  const [editor,setEditor]=useState<Editor|null>(null),[name,setName]=useState(""),[description,setDescription]=useState("");
  const [parent,setParent]=useState<LibraryCollection|null>(null),[before,setBefore]=useState<LibraryCollection|null>(null);
  const [templates,setTemplates]=useState<Template[]>([]),[template,setTemplate]=useState<Template|null>(null);
@@ -206,8 +206,8 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
   }
   setEditor(null);
   if(current){void libraryCall<{collection:LibraryCollection}>("collection_get",{id:current.id}).then(r=>{
-   if(r.collection.archivedAt&&!archived)onView({view:"all"});else onView({...view,collection:r.collection});
-  }).catch(()=>onView({view:"all"}));}
+   if(r.collection.archivedAt&&!archived)onView({view:"root"});else onView({...view,collection:r.collection});
+  }).catch(()=>onView({view:"root"}));}
   return receipt;
  }
  async function preview(suffix:string,input:Record<string,unknown>,commit:string){
@@ -266,25 +266,28 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
  }
  const locked=disabled||busy||editor!==null;
  const pick=(c:LibraryCollection)=>onView({view:"collection",collection:c,descendants:false});
+ async function goParent(){if(!current?.parentId){onView({view:"root"});return;}await perform(async()=>{const result=await libraryCall<{collection:LibraryCollection}>("collection_get",{id:current.parentId});pick(result.collection);});}
+ const folderMode=view.view==="root"||view.view==="collection";
  return <section className="ccp-library-nav" aria-label={t("collections")}>
-  <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{t("collections")}</h3>
-   <ArkButton type="button" className={btn} aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{t(expanded?"hideTree":"showTree")}</ArkButton></div>
   <nav className="ccp-library-virtual" aria-label={t("views")}>
-   {(["all","uncategorized","archived"] as const).map(v=><ArkButton type="button" key={v} className={btn}
+   {(["root","all","uncategorized","archived"] as const).map(v=><ArkButton type="button" key={v} className={btn}
     aria-pressed={v==="archived"?view.archive==="archived":view.view===v&&view.archive!=="archived"} disabled={locked}
-    onClick={()=>onView(v==="archived"?{view:"all",archive:"archived"}:{view:v})}>{t(v)}</ArkButton>)}
+    onClick={()=>{setQuery("");onView(v==="archived"?{view:"all",archive:"archived"}:{view:v})}}>{t(v)}</ArkButton>)}
   </nav>
-  {current&&<nav className="ccp-library-breadcrumb" aria-label={t("path")}>
-   <ArkButton type="button" className={btn} disabled={locked} onClick={()=>onView({view:"all"})}>{t("root")}</ArkButton>
-   {current.path.map((n,i)=><ArkButton type="button" className={btn} key={i} disabled={locked||i===current.path.length-1} onClick={()=>void perform(async()=>{
+  <nav className="ccp-library-breadcrumb" aria-label={t("path")}>
+   <ArkButton type="button" className="ccp-library-up" aria-label={common("back")} title={common("back")} disabled={locked||view.view==="root"} onClick={()=>void goParent()}><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></ArkButton>
+   <ArkButton type="button" className={btn} disabled={locked||view.view==="root"} onClick={()=>{setQuery("");onView({view:"root"})}}>{t("root")}</ArkButton>
+   {current?.path.map((n,i)=><ArkButton type="button" className={btn} key={i} disabled={locked||i===current.path.length-1} onClick={()=>void perform(async()=>{
     const result=await libraryCall<{matches:LibraryCollection[];resolution:string}>("collection_resolve",{ref:{path:current.path.slice(0,i+1)},includeArchived:archived});
-    if(result.resolution!=="unique")throw new LibraryClientError("NOT_FOUND");pick(result.matches[0]);
+    if(result.resolution!=="unique")throw new LibraryClientError("NOT_FOUND");setQuery("");pick(result.matches[0]);
    })}><bdi dir="auto">{n}</bdi></ArkButton>)}
-  </nav>}
-  {expanded&&<><label className="block text-sm">{t("searchCollections")}<ArkInput className={field} value={query} maxLength={160} disabled={locked} onChange={e=>setQuery(e.target.value)}/></label>
+  </nav>
+  {folderMode&&<CollectionRows direct parentId={current?.id??null} includeArchived={archived} refresh={refresh} onSelect={c=>{setQuery("");pick(c)}} disabled={locked}/>}
+  <Disclosure className="ccp-disclosure" label={<>{more("collectionTools")}</>}>
+   <label className="block text-sm">{t("searchCollections")}<ArkInput className={field} value={query} maxLength={160} disabled={locked} onChange={e=>setQuery(e.target.value)}/></label>
    <label className="flex gap-2 items-center text-sm"><ArkInput type="checkbox" checked={archived} disabled={locked} onChange={e=>setArchived(e.target.checked)}/>{t("showArchivedCollections")}</label>
-   <CollectionRows parentId={null} query={query} includeArchived={archived} refresh={refresh} selected={current?.id} onSelect={pick} disabled={locked}/></>}
-  {current&&<label className="flex gap-2 items-center text-sm"><ArkInput type="checkbox" disabled={locked} checked={view.descendants??false} onChange={e=>onView({...view,descendants:e.target.checked})}/>{t("includeDescendants")}</label>}
+   {query.trim()&&<CollectionRows direct parentId={null} query={query} includeArchived={archived} refresh={refresh} onSelect={c=>{setQuery("");pick(c)}} disabled={locked}/>}
+  </Disclosure>
   <ContextActions>
    <ArkButton type="button" className={btn} disabled={locked} onClick={()=>begin("create")}>{t("create")}</ArkButton>
    {active&&<>{(["rename","move","archive"] as const).map(m=><ArkButton type="button" className={btn} key={m} disabled={locked} onClick={()=>begin(m)}>{t(m)}</ArkButton>)}</>}

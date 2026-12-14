@@ -2347,6 +2347,7 @@
     "components/teacher/LichessStudyExplorer.tsx",
     "components/teacher/MaterialHistoryPanel.tsx",
     "components/teacher/MaterialLibraryNavigation.tsx",
+    "components/teacher/MaterialReplayBoard.tsx",
     "components/teacher/NativeDefaultsEditor.tsx",
     "components/teacher/NativeFinanceLedgerPanel.tsx",
     "components/teacher/NativeTermsEditors.tsx",

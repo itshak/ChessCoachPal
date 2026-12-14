@@ -22,3 +22,16 @@
 
 @media(min-width:1200px){.ccp-material-workspace .ccp-master .ccp-library-nav,.ccp-material-workspace .ccp-master .ccp-library-catalog-list{grid-row:1;}.ccp-material-workspace .ccp-master:has(.ccp-inspector-toggle) .ccp-library-nav,.ccp-material-workspace .ccp-master:has(.ccp-inspector-toggle) .ccp-library-catalog-list{grid-row:2;}}
 @media(min-width:800px) and (max-width:1199px){.ccp-material-workspace .ccp-master-detail[data-open=false] .ccp-master:has(.ccp-inspector-toggle) .ccp-library-nav,.ccp-material-workspace .ccp-master-detail[data-open=false] .ccp-master:has(.ccp-inspector-toggle) .ccp-library-catalog-list{grid-row:2;}.ccp-material-workspace .ccp-master .ccp-inspector-toggle{grid-column:1/-1;grid-row:1;}}
+
+/* Approved Finder structure: one directory column and a generous inspector. */
+.ccp-material-workspace .ccp-library-nav{padding:0;border:0;gap:8px}
+.ccp-material-workspace .ccp-library-virtual .ccp-library-button{min-height:36px;padding:4px 8px;font-size:12px;border-color:transparent}
+.ccp-library-breadcrumb{align-items:center}.ccp-library-breadcrumb .ccp-library-button{min-height:36px;border:0;padding:4px 6px}
+.ccp-library-up{width:44px;height:44px;display:grid;place-items:center;border-radius:8px}.ccp-library-up:disabled{opacity:.4}.ccp-library-up:dir(rtl) svg{transform:scaleX(-1)}
+.ccp-folder-row-title{display:flex;gap:10px;align-items:center;min-width:0}.ccp-folder-row-title svg{flex:none;color:var(--color-primary)}
+.ccp-material-workspace .ccp-library-tree .ccp-record-row{min-height:58px;border:0;border-bottom:1px solid var(--color-border-subtle);border-radius:0}
+.ccp-material-workspace .ccp-library-catalog-list{min-width:0}
+@media(min-width:800px){.ccp-material-workspace .ccp-master-detail[data-open=true]{grid-template-columns:minmax(220px,1fr) minmax(0,2.15fr)}.ccp-material-workspace .ccp-master-detail .ccp-master,.ccp-material-workspace .ccp-master-detail[data-mobile-detail=true] .ccp-master,.ccp-material-workspace .ccp-master-detail[data-open=false] .ccp-master{display:flex;flex-direction:column;gap:12px;min-width:0}.ccp-material-workspace .ccp-master .ccp-library-catalog-list{width:100%}}
+.ccp-material-folder-summary{padding:24px 0}
+
+.ccp-material-replay{display:grid;gap:8px;width:min(100%,480px);margin-inline:auto;min-width:0}.ccp-material-replay-board{aspect-ratio:1;min-width:0;width:100%}.ccp-material-replay-controls{display:flex;align-items:center;gap:2px}.ccp-material-replay-controls>span{flex:1;min-width:0;text-align:center;font-size:13px}.ccp-material-replay-controls button{font-size:22px;min-width:36px}.ccp-material-replay-moves{display:flex;flex-wrap:wrap;gap:4px}.ccp-material-replay-moves button[aria-current=step]{color:var(--color-primary);background:color-mix(in srgb,var(--color-primary) 12%,transparent)}
