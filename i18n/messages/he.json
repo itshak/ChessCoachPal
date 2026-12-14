@@ -2468,6 +2468,10 @@
     "qrAlt": "קוד QR לתשלום"
   },
   "lessonHandover": {
+    "preparationTitle": "הערות משיעורים קודמים",
+    "preparationCounts": "{pending} ממתינות · {acknowledged} נקראו",
+    "preparationUnavailable": "מצב ההערות אינו זמין",
+    "preparationEmpty": "אין הערות לשיעור זה.",
     "title": "העברת מידע לשיעור הבא",
     "show": "הצגת מידע פרטי",
     "hide": "הסתרת מידע פרטי",

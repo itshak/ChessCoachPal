@@ -2468,6 +2468,10 @@
     "qrAlt": "Payment QR code"
   },
   "lessonHandover": {
+    "preparationTitle": "Handover from previous lessons",
+    "preparationCounts": "{pending} pending · {acknowledged} acknowledged",
+    "preparationUnavailable": "Handover status unavailable",
+    "preparationEmpty": "No handover for this lesson.",
     "title": "Lesson handover",
     "show": "Show private handover",
     "hide": "Hide private handover",

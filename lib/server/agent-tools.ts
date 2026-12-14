@@ -1875,7 +1875,7 @@ const catalogue = [
   },
   {
     name:"ccp_lesson_preparation_get",
-    description:"Read one upcoming exact canonical lesson from the active workplace or All. Uses only its frozen roster for bounded recorded material coverage, verified observations at that venue, teacher-wide assignment counts, and current planned/in-progress goal counts on active teacher-wide plans. Goals are not venue evidence. Shows unavailable, unrecorded and truncated evidence separately. No goal text, participant notes, inferred proficiency, or writes.",
+    description:"Read one upcoming exact canonical lesson from the active workplace or All. Uses only its frozen roster for bounded recorded material coverage, verified observations at that venue, teacher-wide assignment counts, and current planned/in-progress goal counts on active teacher-wide plans. Goals are not venue evidence. Shows unavailable, unrecorded and truncated evidence separately. When the workspace candidate is enabled, returns pending and acknowledged handover counts only; use ccp_lesson_handover_read with explicit private confirmation to read the original note. No goal text, participant notes, inferred proficiency, or writes.",
     schema:dailyLessonPreparationInput,scope:"coach:read",readOnly:true,
   },
   {

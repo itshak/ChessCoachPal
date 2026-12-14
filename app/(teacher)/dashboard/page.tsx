@@ -1,3 +1,4 @@
+import {PreparationHandover} from "@/components/teacher/PreparationHandover";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {AddStudentDialog} from "@/components/teacher/AddStudentForm";
 import {Disclosure} from "@/components/ui/disclosure";
@@ -57,6 +58,14 @@ export default async function DashboardPage({ searchParams }: {
       .then(data=>({kind:"ready" as const,data}))
       .catch((error:unknown)=>({kind:error instanceof DailyPreparationError && error.status===404
         ? "not_found" as const : "unavailable" as const}));
+  // Resolve display names only for the exact already-authorized frozen roster.
+  // Names are a website presentation detail, not part of the count-only MCP projection.
+  const handoverPeople=preparation?.kind==="ready"&&preparation.data.handover
+    ? await supabase.from("session_participants").select("student_id,student:students!session_participants_student_id_teacher_id_fkey(name)")
+      .eq("teacher_id",user.id).eq("session_id",preparation.data.lesson.id).limit(51)
+      .overrideTypes<{student_id:string;student:{name:string}|null}[],{merge:false}>()
+      .then(result=>result.error||!result.data||result.data.length>50?[]:result.data.flatMap(row=>row.student?[{id:row.student_id,name:row.student.name}]:[]))
+    : [];
   const dailyTime = daily && new Intl.DateTimeFormat(locale, {
     timeZone: daily.timeZone, timeStyle: "short",
   });
@@ -318,6 +327,7 @@ export default async function DashboardPage({ searchParams }: {
           <h3 className="text-xl font-semibold leading-snug"><bdi dir="auto">{t("dailyPrepareOpen",{title:preparation.data.lesson.title})}</bdi></h3>
           <p className="text-muted my-2"><bdi>{new Intl.DateTimeFormat(locale,{dateStyle:"full",timeStyle:"short",timeZone:preparation.data.lesson.timeZone}).format(new Date(preparation.data.lesson.startsAt))}</bdi>{" · "}{t("minutes",{count:preparation.data.lesson.durationMinutes})}</p>
           <p className="text-muted mb-3"><bdi>{preparation.data.lesson.timeZone}</bdi></p>
+          {preparation.data.handover&&preparation.data.handoverSessionUpdatedAt&&<PreparationHandover key={preparation.data.lesson.id+":"+preparation.data.handoverSessionUpdatedAt} sessionId={preparation.data.lesson.id} updatedAt={preparation.data.handoverSessionUpdatedAt} timeZone={preparation.data.lesson.timeZone} initial={preparation.data.handover} participants={handoverPeople}/>}
           {!preparation.data.history ? <p>{t(preparation.data.status === "roster_not_recorded"
             ? "dailyPrepareUnknownRoster" : "dailyPrepareRosterLimit")}</p> :
             <div className="space-y-3">

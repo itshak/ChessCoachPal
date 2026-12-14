@@ -70,7 +70,9 @@ DO $$ DECLARE src uuid:=current_setting('ccp_test.source')::uuid; dst uuid:=curr
  EXCEPTION WHEN invalid_parameter_value THEN NULL;
  END;
  SELECT updated_at INTO target_rev FROM public.teaching_sessions WHERE id=dst;
+ IF public.ccp_lesson_handover_summary(dst) IS DISTINCT FROM '{"pending":1,"acknowledged":0}'::jsonb THEN RAISE EXCEPTION 'Pending preparation summary incorrect'; END IF;
  r:=public.ccp_lesson_handover_ack(src,'lesson',1,dst,target_rev,k,true);
+ IF public.ccp_lesson_handover_summary(dst) IS DISTINCT FROM '{"pending":0,"acknowledged":1}'::jsonb THEN RAISE EXCEPTION 'Acknowledged preparation summary incorrect'; END IF;
  IF r->>'acknowledged'<>'true' OR r->>'replayed'<>'false' THEN RAISE EXCEPTION 'Acknowledgment failed'; END IF;
  IF (public.ccp_lesson_handover_ack(src,'lesson',1,dst,target_rev,k,true))->>'replayed'<>'true' THEN RAISE EXCEPTION 'Acknowledgment replay failed'; END IF;
  IF (public.ccp_lesson_handover_read(dst,'target',true))->0->>'acknowledged'<>'true' THEN RAISE EXCEPTION 'Acknowledgment not persisted'; END IF;
@@ -86,6 +88,7 @@ DO $$ DECLARE src uuid:=current_setting('ccp_test.source')::uuid; dst uuid:=curr
  EXCEPTION WHEN serialization_failure THEN NULL;
  END;
  -- A reviewed cancellation does not modify or duplicate the source note.
+ IF public.ccp_lesson_handover_summary(dst) IS DISTINCT FROM '{"pending":1,"acknowledged":0}'::jsonb THEN RAISE EXCEPTION 'Revised preparation summary incorrect'; END IF;
  PERFORM public.ccp_lesson_handover_ack(src,'lesson',2,dst,target_rev,gen_random_uuid(),true);
  PERFORM public.ccp_coaching_commit_lesson_observations(dst,target_rev,'{"status":"cancelled","instructorOutcome":"not_performed","instructorOutcomeNote":"Synthetic cancellation"}',
  jsonb_build_array(jsonb_build_object('studentId','00000000-0000-4000-8000-0000000000d1','status','teacher_cancelled','expectedUpdatedAt',NULL,'note','','cancelReason','Synthetic cancellation')),gen_random_uuid(),true);

@@ -616,7 +616,7 @@
       "existingTools": [
         "ccp_lesson_preparation_get"
       ],
-      "explanation": "Same exact-session Daily dashboard, signed GET and delegated MCP. Same-owner active workplace or All, frozen roster, nonvoid explicit prior material, verified observation counts, teacher-wide assignment counts and bounded current planned/in-progress goal totals on the frozen learners’ active teacher-wide plans. No goal text, learner notes, recurrence, or invented mastery.",
+      "explanation": "Same exact-session Daily dashboard, signed GET and delegated MCP. Same-owner active workplace or All, frozen roster, nonvoid explicit prior material, verified observation counts, teacher-wide assignment counts and bounded current planned/in-progress goal totals on the frozen learners’ active teacher-wide plans. No goal text, learner notes, recurrence, or invented mastery. Candidate-only handover counts use the same exact target resolver; private text remains in the explicitly confirmed handover read. Home and Calendar acknowledgment reuse the existing handover API. Candidate evidence: e2e/parity-lesson-handover.spec.ts.",
       "evidenceTest": "e2e/parity-daily-lesson-preparation.spec.ts"
     },
     {
@@ -2408,6 +2408,7 @@
     "components/teacher/LessonCompletionPanel.tsx",
     "components/teacher/LessonDraftProvider.tsx",
     "components/teacher/LessonHandoverPanel.tsx",
+    "components/teacher/PreparationHandover.tsx",
     "components/teacher/LichessConnectionPanel.tsx",
     "components/teacher/LichessPuzzlePublisher.tsx",
     "components/teacher/LichessStudyExplorer.tsx",

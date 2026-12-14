@@ -2,7 +2,7 @@ import "server-only";
 import {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
-import {lessonHandoverReadSchema,lessonHandoverSaveSchema,lessonHandoverAckSchema,lessonHandoverRowsSchema,lessonHandoverSaveReceiptSchema,lessonHandoverAckReceiptSchema} from "@/lib/lesson-handover-contract";
+import {lessonHandoverSummarySchema,type LessonHandoverSummary,lessonHandoverReadSchema,lessonHandoverSaveSchema,lessonHandoverAckSchema,lessonHandoverRowsSchema,lessonHandoverSaveReceiptSchema,lessonHandoverAckReceiptSchema} from "@/lib/lesson-handover-contract";
 
 export class LessonHandoverError extends Error {
  constructor(public status:number,public code:string,message:string){super(message)}
@@ -37,4 +37,15 @@ export async function teacherLessonHandoverAcknowledge(db:SupabaseClient,raw:z.i
   p_target:a.targetSessionId,p_target_updated_at:a.expectedTargetUpdatedAt,p_request:a.requestId,p_confirmed:a.confirmed});
  if(error)throw failure(error);const parsed=lessonHandoverAckReceiptSchema.safeParse(data);if(!parsed.success)throw failure(null);
  return parsed.data;
+}
+
+/** Counts only. Private text continues to require the explicit read action. */
+export async function teacherLessonHandoverSummary(db:SupabaseClient,sessionId:string):Promise<LessonHandoverSummary>{
+ available();
+ try{
+  const {data,error}=await db.rpc("ccp_lesson_handover_summary",{p_session:sessionId});
+  const parsed=lessonHandoverSummarySchema.safeParse(data);
+  if(!error&&parsed.success)return {status:"ready",...parsed.data};
+ }catch{/* Preserve unavailable rather than claim no handover. */}
+ return {status:"unavailable",pending:null,acknowledged:null};
 }

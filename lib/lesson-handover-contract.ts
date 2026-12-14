@@ -23,3 +23,6 @@ export const lessonHandoverRowsSchema=z.array(z.object({
 export const lessonHandoverSaveReceiptSchema=z.object({sourceSessionId:uuid,scopeKey:scope,revision:z.number().int().positive(),cleared:z.boolean(),replayed:z.boolean()}).strict();
 export const lessonHandoverAckReceiptSchema=z.object({sourceSessionId:uuid,scopeKey:scope,revision:z.number().int().positive(),targetSessionId:uuid,acknowledged:z.literal(true),replayed:z.boolean()}).strict();
 export type LessonHandoverRow=z.infer<typeof lessonHandoverRowsSchema>[number];
+
+export const lessonHandoverSummarySchema=z.object({pending:z.number().int().min(0).max(100),acknowledged:z.number().int().min(0).max(100)}).strict().refine(x=>x.pending+x.acknowledged<=100);
+export type LessonHandoverSummary={status:"ready";pending:number;acknowledged:number}|{status:"unavailable";pending:null;acknowledged:null};

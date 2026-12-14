@@ -1,3 +1,4 @@
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
@@ -107,7 +108,7 @@ export default async function SchedulePage({
    key={[anchorDate,view,selection??"all"].join(":")} calendarStatus={calendarStatus}
    weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
    selectedWorkplaceId={selection} workplaceTimezones={workplaceTimezones} workplaceNames={workplaceNames}
-   sessions={scopedCalendar} events={events} students={students}
+   sessions={scopedCalendar} events={events} students={students} handoverEnabled={workspaceSchemaCandidateEnabled()}
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>
 </>},
 {id:"recurring-slots",label:v("slots"),content:<>

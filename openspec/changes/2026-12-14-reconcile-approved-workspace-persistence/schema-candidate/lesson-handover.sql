@@ -219,3 +219,28 @@ SET search_path=pg_catalog AS $backup_tables$
  ]::text[]
 $backup_tables$;
 REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Preparation metadata never returns private note text. Resolve through the
+-- same canonical target function, with the same bounded result contract.
+CREATE FUNCTION public.ccp_lesson_handover_summary(p_session uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE owner uuid:=auth.uid(); target public.teaching_sessions%ROWTYPE; pending integer; done integer;
+BEGIN
+ IF owner IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO target FROM public.teaching_sessions WHERE teacher_id=owner AND id=p_session;
+ IF NOT FOUND THEN RAISE EXCEPTION 'HANDOVER_SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT count(*) FILTER(WHERE NOT q.acknowledged),count(*) FILTER(WHERE q.acknowledged)
+ INTO pending,done
+ FROM (
+  SELECT t.acknowledged
+  FROM (SELECT DISTINCT ON(source_session_id,scope_key) *
+   FROM public.lesson_handover_revisions WHERE teacher_id=owner
+   ORDER BY source_session_id,scope_key,revision DESC) h
+  CROSS JOIN LATERAL public.ccp_lesson_handover_target(h) t
+  WHERE h.workplace_id=target.workplace_id AND t.target_id=p_session LIMIT 101
+ ) q;
+ IF pending+done>100 THEN RAISE EXCEPTION 'HANDOVER_RESULT_LIMIT' USING ERRCODE='54000'; END IF;
+ RETURN jsonb_build_object('pending',pending,'acknowledged',done);
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_lesson_handover_summary(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_lesson_handover_summary(uuid) TO authenticated;

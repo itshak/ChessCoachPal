@@ -18,8 +18,9 @@ test("PARITY: candidate private lesson handover uses exact source and target rev
   expect(made.error).toBeUndefined();return made.data.session;
  }
  const source=await lesson("Synthetic previous lesson","2024-01-10T10:00:00Z");
- const next=await lesson("Synthetic next lesson","2024-01-11T10:00:00Z");
- const later=await lesson("Synthetic later lesson","2024-01-12T10:00:00Z");
+ const future=new Date(Date.now()+48*3600000).toISOString();
+ const next=await lesson("Synthetic next lesson",future);
+ const later=await lesson("Synthetic later lesson",new Date(Date.now()+72*3600000).toISOString());
  const read=(sessionId:string,direction:"source"|"target")=>call("ccp_lesson_handover_read",{sessionId,direction,confirmedPrivate:true});
  async function post(action:string,input:object){
   const response=await page.request.post("/api/coaching/lesson-handover",{data:{action,input}});
@@ -47,6 +48,29 @@ test("PARITY: candidate private lesson handover uses exact source and target rev
  expect(target.data[0]).toMatchObject({sourceSessionId:source.id,revision:1,targetSessionId:next.id,acknowledged:false});
  expect(await post("read",{sessionId:next.id,direction:"target",confirmedPrivate:true})).toEqual(target.data);
  expect((await read(later.id,"target")).data).toEqual([]);
+ const prep=await call("ccp_lesson_preparation_get",{sessionId:next.id});
+ expect(prep.error).toBeUndefined();
+ expect(prep.data.handover).toEqual({status:"ready",pending:1,acknowledged:0});
+ expect(JSON.stringify(prep.data)).not.toContain("Synthetic private rook ending");
+ const prepApi=await page.request.get("/api/coaching/lesson-preparation?sessionId="+next.id);
+ expect(prepApi.status()).toBe(200);
+ expect(await prepApi.json()).toEqual(prep.data);
+ const home="/dashboard?prepareSession="+next.id;
+ await page.goto(home);
+ const handover=page.getByRole("region",{name:"Handover from previous lessons",exact:true});
+ await expect(handover.getByText("1 pending · 0 acknowledged",{exact:true})).toBeVisible();
+ await expect(page.getByText("Synthetic private rook ending",{exact:true})).toHaveCount(0);
+ await handover.getByRole("button",{name:"Show private handover",exact:true}).click();
+ await expect(handover.getByText("Synthetic private rook ending",{exact:true})).toBeVisible();
+ await page.goto("/schedule?session="+next.id);
+ await page.locator('[data-calendar-session="'+next.id+'"] button').first().click();
+ await expect(handover.getByText("1 pending · 0 acknowledged",{exact:true})).toBeVisible();
+ await handover.getByRole("button",{name:"Show private handover",exact:true}).click();
+ await expect(handover.getByText("Synthetic private rook ending",{exact:true})).toBeVisible();
+ await handover.getByRole("button",{name:"Acknowledge",exact:true}).click();
+ await expect(handover.getByText("0 pending · 1 acknowledged",{exact:true})).toBeVisible();
+ await page.goto(home);
+ await expect(handover.getByText("0 pending · 1 acknowledged",{exact:true})).toBeVisible();
  await page.goto("/coaching/lessons/"+next.id);
  await panel.getByRole("button",{name:"Show private handover",exact:true}).click();
  await expect(panel.getByText("Synthetic private rook ending",{exact:true})).toBeVisible();
@@ -67,6 +91,11 @@ test("PARITY: candidate private lesson handover uses exact source and target rev
  const outdated=await call("ccp_lesson_handover_acknowledge",{...ackInput,requestId:randomUUID()});
  expect(outdated.error?.code).toBe("STALE_REVISION");
  expect((await read(next.id,"target")).data[0]).toMatchObject({revision:2,acknowledged:false,privateBody:update.privateBody});
+ await page.goto(home);
+ await expect(handover.getByText("1 pending · 0 acknowledged",{exact:true})).toBeVisible();
+ await handover.getByRole("button",{name:"Show private handover",exact:true}).click();
+ await expect(handover.getByText(update.privateBody,{exact:true})).toBeVisible();
+ await page.goto("/coaching/lessons/"+next.id);
  await page.reload();await panel.getByRole("button",{name:"Show private handover",exact:true}).click();
  await panel.getByRole("button",{name:"Acknowledge",exact:true}).click();
  await expect(panel.locator("[data-handover-target]").getByText("Acknowledged",{exact:true})).toBeVisible();

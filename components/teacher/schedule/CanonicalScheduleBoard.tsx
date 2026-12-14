@@ -1,5 +1,6 @@
 "use client";
 
+import {PreparationHandover} from "@/components/teacher/PreparationHandover";
 import {SessionObservationsEditor} from "./SessionObservationsEditor";
 import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
 import type {CoachingLocation} from "@/lib/coaching-location";
@@ -53,12 +54,12 @@ async function jsonResponse(res:Response){
  * participant, and all writes use the exact website/MCP domain operations.
  */
 export function CanonicalScheduleBoard({
- weekStart,rangeEnd,anchorDate,view,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,
+ weekStart,rangeEnd,anchorDate,view,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,
 }:{
  weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
  workplaceTimezones:Readonly<Record<string,string>>;workplaceNames:Readonly<Record<string,string>>;
  sessions:CanonicalCalendarRow[];events:Event[];
- students:Student[];workplaces:Workplace[];durationOptions:number[];
+ students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;
 }){
  const confirmAction=useConfirm();
  const currentPage="page" as const;
@@ -583,6 +584,7 @@ export function CanonicalScheduleBoard({
      </ul>
     </section>
     {open.projection&&<ArkButton disabled={busy} onClick={()=>bookProjection(open)}>{words.book}</ArkButton>}
+    {handoverEnabled&&!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<PreparationHandover key={open.id+":"+open.updated_at} sessionId={open.id} updatedAt={open.updated_at} timeZone={open.local_timezone||workplaceTimezones[open.workplace_id]||timezone} participants={open.participants.map(p=>({id:p.studentId,name:p.name}))}/>}
     {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="text-primary underline" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}>{words.prepare}</Link>}
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}

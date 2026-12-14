@@ -2468,6 +2468,10 @@
     "qrAlt": "QR-код для оплаты"
   },
   "lessonHandover": {
+    "preparationTitle": "Заметки из предыдущих уроков",
+    "preparationCounts": "{pending} ожидают · {acknowledged} прочитано",
+    "preparationUnavailable": "Статус заметок недоступен",
+    "preparationEmpty": "Нет заметок к этому уроку.",
     "title": "Заметки к следующему уроку",
     "show": "Показать личные заметки",
     "hide": "Скрыть личные заметки",

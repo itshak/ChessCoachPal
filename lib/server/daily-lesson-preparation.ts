@@ -1,3 +1,5 @@
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+import {teacherLessonHandoverSummary} from "@/lib/server/lesson-handover";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {addDays, DEFAULT_POLICY, toLocalDateString, zonedTimeToUtc} from "@/lib/schedule";
@@ -44,7 +46,7 @@ async function currentTrainingGoals(db:SupabaseClient,teacherId:string,students:
   }catch{return withheld("unavailable");}
 }
 type Session={
-  id:string; title:string; workplace_id:string; starts_at:string; duration_minutes:number;
+  id:string; title:string; workplace_id:string; starts_at:string; duration_minutes:number; updated_at:string;
   local_timezone:string|null; roster:{student_id:string}[];
   venue:{timezone:string}|null;
 };
@@ -62,7 +64,7 @@ const signal=(count:number)=>({status:count ? "recorded" as const : "not_recorde
 export async function teacherDailyLessonPreparation(db:SupabaseClient,teacherId:string,sessionId:string,now=new Date()){
   const selection=(await teacherWorkplaceContextGet(db,teacherId)).selectedWorkplaceId;
   let query=db.from("teaching_sessions").select(
-    "id,title,workplace_id,starts_at,duration_minutes,local_timezone,"+
+    "id,title,workplace_id,starts_at,duration_minutes,local_timezone,updated_at,"+
     "roster:session_participants!session_participants_session_id_teacher_id_fkey(student_id),venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)",
   ).eq("teacher_id",teacherId).eq("id",sessionId).eq("status","scheduled").gte("starts_at",now.toISOString())
     .limit(ROSTER_LIMIT+1,{referencedTable:"roster"});
@@ -74,8 +76,9 @@ export async function teacherDailyLessonPreparation(db:SupabaseClient,teacherId:
   const timeZone=row.local_timezone||row.venue?.timezone||DEFAULT_POLICY.timezone;
   const {id,title,starts_at,duration_minutes,workplace_id}=row;
   const lesson={id,title,startsAt:starts_at,durationMinutes:duration_minutes,workplaceId:workplace_id,timeZone};
+  const handover=workspaceSchemaCandidateEnabled()?await teacherLessonHandoverSummary(db,id):undefined;
   const unknown=(status:"roster_not_recorded"|"roster_limit_exceeded")=>({
-    lesson,status,participantCount:null,history:null,trainingGoals:null,
+    lesson,status,participantCount:null,history:null,trainingGoals:null,...(handover?{handover,handoverSessionUpdatedAt:row.updated_at}:{}),
   });
   if(!row.roster.length)return unknown("roster_not_recorded");
   if(row.roster.length>ROSTER_LIMIT)return unknown("roster_limit_exceeded");
@@ -116,7 +119,7 @@ export async function teacherDailyLessonPreparation(db:SupabaseClient,teacherId:
       stage:r.stage,date:r.occurred_on,sourceId:r.id});
   }
   return {
-    lesson,status:"ready" as const,participantCount:ids.length,trainingGoals,
+    lesson,status:"ready" as const,participantCount:ids.length,trainingGoals,...(handover?{handover,handoverSessionUpdatedAt:row.updated_at}:{}),
     history:{from,to,material:{status:truncated ? "truncated" as const : visible.length ? "recorded" as const : "not_recorded" as const,
       participantsWithEvidence,participantsWithoutEvidence:truncated ? null : ids.length-participantsWithEvidence,
       entries:[...materials.values()]},
