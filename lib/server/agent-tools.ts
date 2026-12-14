@@ -1,3 +1,5 @@
+import {studentJournalReadSchema,studentJournalWriteSchema} from "@/lib/student-journal-contract";
+import {teacherStudentJournalRead,teacherStudentJournalWrite,StudentJournalError} from "@/lib/server/student-journal";
 import {multiMaterialPreviewInput,multiMaterialCommitInput} from "@/lib/server/lesson-multiple-materials-contract";
 import {teacherMultiMaterialPreview,teacherMultiMaterialCommit} from "@/lib/server/lesson-multiple-materials";
 import {recordingDraftReadSchema,recordingDraftSaveSchema,recordingDraftDiscardSchema} from "@/lib/lesson-recording-draft-contract";
@@ -1274,6 +1276,16 @@ const catalogue = [
     schema:lichessSnapshotInputSchema,scope:"coach:read",readOnly:true,
   },
   {
+    name:"ccp_student_journal_read",
+    description:"With explicit teacher confirmation of private access, read dated independent journal notes for an exact owned student, including archived learners. Omit noteId for latest entries (voided notes marked with null body) ordered by original timestamp; supply noteId for revision history including voids. Use the returned cursor to continue. Never share private notes with contacts or infer mastery.",
+    schema:studentJournalReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_student_journal_write",
+    description:"Append or correct an exact student's private journal note, using a new UUID and expectedRevision=0 for creation, current revision for correction, and explicit confirmation with a request UUID. A null body voids an existing note while retaining its history. Does not change lesson evidence or legacy undated notes.",
+    schema:studentJournalWriteSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_lesson_handover_read",
     description:"With explicit teacher confirmation of private-note access, read next-lesson handover notes written in an exact owned source lesson or assigned to an exact owned target lesson. Never share these notes with learners or family contacts.",
     schema:lessonHandoverReadSchema,scope:"coach:read",readOnly:true,
@@ -1954,7 +1966,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit"]);
+const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2866,6 +2878,12 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_lichess_snapshot_replay_info": {
         return {data:await teacherLichessSnapshotReplay(teacherId,lichessSnapshotInputSchema.parse(args),"model")};
       }
+      case "ccp_student_journal_read": {
+        return {data:await teacherStudentJournalRead(db,studentJournalReadSchema.parse(args))};
+      }
+      case "ccp_student_journal_write": {
+        return {data:await teacherStudentJournalWrite(db,studentJournalWriteSchema.parse(args))};
+      }
       case "ccp_lesson_handover_read": {
         return {data:await teacherLessonHandoverRead(db,lessonHandoverReadSchema.parse(args))};
       }
@@ -3218,7 +3236,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       return {error:{code:error.code,message:error.message}};
     if (error instanceof PrivateLearnerReportError || error instanceof LearnerReportPreviewError || error instanceof LearnerEvidenceError || error instanceof CoachBriefingError || error instanceof DailyPreparationError || error instanceof DailyCloseError)
       return {error:{code:error.code,message:error.message}};
-    if (error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
+    if (error instanceof StudentJournalError || error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof MaterialDefaultError)
       return {error:{code:error.code,message:error.message}};

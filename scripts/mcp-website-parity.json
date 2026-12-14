@@ -1752,6 +1752,21 @@
       "evidenceTest": "e2e/parity-professional-learner-report-preview.spec.ts"
     },
     {
+      "path": "app/api/students/journal/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_student_journal_read",
+        "ccp_student_journal_write"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Candidate dated private notes, revision history and explicit voiding. Owner-scoped typed canonical read/write and idempotent revisions, shared by website and MCP. Legacy undated notes retained separately. Signed candidate parity evidence.",
+      "evidenceTest": "e2e/parity-student-journal.spec.ts"
+    },
+    {
       "path": "app/api/students/[id]/route.ts",
       "methods": [
         "GET",
@@ -2437,6 +2452,7 @@
     "components/teacher/StudentKeyboardScope.tsx",
     "components/teacher/StudentLessonNotes.tsx",
     "components/teacher/StudentNotesEditor.tsx",
+    "components/teacher/StudentDatedJournal.tsx",
     "components/teacher/StudentPortalSharingPanel.tsx",
     "components/teacher/StudentRatingHistoryPanel.tsx",
     "components/teacher/StudentTrainingPlansPanel.tsx",

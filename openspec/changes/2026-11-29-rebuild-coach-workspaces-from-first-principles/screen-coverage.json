@@ -1438,6 +1438,14 @@
           "evidence": "e2e/parity-daily-learner-evidence.spec.ts"
         },
         {
+          "path": "app/api/students/journal/route.ts",
+          "tools": [
+            "ccp_student_journal_read",
+            "ccp_student_journal_write"
+          ],
+          "evidence": "e2e/parity-student-journal.spec.ts"
+        },
+        {
           "path": "app/api/students/[id]/route.ts",
           "tools": [
             "ccp_students_profile",

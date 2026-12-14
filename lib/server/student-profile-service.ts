@@ -1,3 +1,5 @@
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+import {teacherStudentJournalRevisionCount} from "@/lib/server/student-journal";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {z} from "zod";
 import {studentUpdateSchema} from "@/lib/server/api-schemas";
@@ -210,6 +212,10 @@ export async function teacherStudentDeleteImpact(db: Db, teacherId: string, stud
   if(counts.some(row=>row.error))
     throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Unable to verify linked teaching history; deletion not performed");
   const blockers=Object.fromEntries(references.map(([name],i)=>[name,counts[i].count??0])) as Record<string,number>;
+  if(workspaceSchemaCandidateEnabled()){
+    try{blockers.journalRevisions=await teacherStudentJournalRevisionCount(db,studentId);}
+    catch{throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Unable to verify journal history; deletion not performed");}
+  }
   return {studentId,name:student.name,archived:Boolean(student.archived_at),
     updatedAt:student.updated_at,blockers,canDelete:Object.values(blockers).every(count=>count===0)};
 }

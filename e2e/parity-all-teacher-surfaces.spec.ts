@@ -23,7 +23,7 @@ test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teac
     expect(route.existingTools.length,route.path).toBeGreaterThan(0);
     if(route.activation!==undefined){
       expect(route.activation).toBe("disposable-workspace-schema-candidate");
-      expect(["app/api/lichess/import/route.ts","app/api/coaching/lesson-handover/route.ts","app/api/coaching/lesson-recording-draft/route.ts","app/api/coaching/lesson-completion/materials/route.ts"]).toContain(route.path);
+      expect(["app/api/lichess/import/route.ts","app/api/coaching/lesson-handover/route.ts","app/api/coaching/lesson-recording-draft/route.ts","app/api/coaching/lesson-completion/materials/route.ts","app/api/students/journal/route.ts"]).toContain(route.path);
       const enabled=process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE==="true";
       if(!enabled){
         for(const name of route.existingTools){

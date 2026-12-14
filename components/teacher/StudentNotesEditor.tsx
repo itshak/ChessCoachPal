@@ -10,13 +10,13 @@ import { RichTextEditor } from "@/components/ui/RichTextEditor";
 
 export function StudentNotesEditor({
   studentId,
-  initialNotes,
+  initialNotes,legacy=false,
 }: {
   studentId: string;
-  initialNotes: string;
+  initialNotes: string;legacy?:boolean;
 }) {
   const router = useRouter();
-  const t=useTranslations("studentNotes");
+  const t=useTranslations("studentNotes"),journal=useTranslations("studentJournal");
   const { showToast } = useToast();
   const [notes, setNotes] = useState(initialNotes);
   const [saving, setSaving] = useState(false);
@@ -47,10 +47,10 @@ export function StudentNotesEditor({
       <div className="flex items-center justify-between mb-2">
         <div>
           <label className="text-xs text-muted font-medium">
-            {t("title")}
+            {legacy?journal("legacyNotes"):t("title")}
           </label>
           <p className="text-[11px] text-muted mt-0.5">
-            {t("hint")}
+            {legacy?journal("legacyHint"):t("hint")}
           </p>
         </div>
         {dirty && (

@@ -101,7 +101,7 @@ export const BACKUP_TABLES=[
  "rating_snapshot_request_claims",
  "teacher_study_chapter_index"
 ] as const;
-export const CANDIDATE_BACKUP_TABLES=[...BACKUP_TABLES,"lichess_chapter_snapshots","lichess_study_collections","lesson_handover_revisions","lesson_handover_acknowledgments","lesson_recording_drafts"] as const;
+export const CANDIDATE_BACKUP_TABLES=[...BACKUP_TABLES,"lichess_chapter_snapshots","lichess_study_collections","lesson_handover_revisions","lesson_handover_acknowledgments","lesson_recording_drafts","student_journal_revisions"] as const;
 export type StudioDataExport={
  contract:typeof BACKUP_CONTRACT;
  exported_at:string;

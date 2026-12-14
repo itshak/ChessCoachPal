@@ -1,3 +1,5 @@
+import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {StudentKeyboardScope} from "@/components/teacher/StudentKeyboardScope";
 import {StudentRecentCoaching} from "@/components/teacher/StudentRecentCoaching";
@@ -192,7 +194,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         initialGoals={student.chess_goals ?? ""}
         initialRatings={student.chess_ratings ?? {}}
       />
-<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""}/>
+{workspaceSchemaCandidateEnabled()&&<StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone}/>}
+{(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
 <StudentLessonNotes key={id} studentId={id} notes={lessonNotes} progressNotes={(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note}))} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
