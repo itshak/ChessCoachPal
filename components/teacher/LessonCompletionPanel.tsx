@@ -7,8 +7,9 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import {recordingDraftPayloadSchema,recordingDraftSnapshotSchema,recordingDraftReceiptSchema,type RecordingDraftSnapshot} from "@/lib/lesson-recording-draft-contract";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
-import {useLessonDrafts,type LessonDecision as Decision,type InstructorServiceChoice} from "./LessonDraftProvider";
+import {useLessonDrafts,type LessonDecision as Decision,type InstructorServiceChoice,type RecordingMaterial} from "./LessonDraftProvider";
 import {useLocale,useTranslations} from "next-intl";
+import type {MultiMaterialCommitInput} from "@/lib/server/lesson-multiple-materials-contract";
 import type { DailyCombinedCommitInput } from "@/lib/server/daily-lesson-combined";
 
 type Session={id:string;title:string;status:string;starts_at:string;sessionTimeZone:string};
@@ -20,9 +21,10 @@ class CombinedResponseError extends Error {
  constructor(readonly status:number,readonly code:string){super(code)}
 }
 type MaterialOption={id:string;title:string};
+type MultiReview={materials:{id:string;title:string;contentRevision:string}[];proposed:Omit<MultiMaterialCommitInput,"requestId"|"confirmed">};
 type CombinedReview={material:MaterialOption;proposed:Omit<DailyCombinedCommitInput,"requestId"|"confirmed">};
-async function combinedRequest<T>(action:"preview"|"commit",payload:object):Promise<T>{
- const result=await fetch("/api/coaching/lesson-completion",{method:"POST",cache:"no-store",
+async function combinedRequest<T>(action:"preview"|"commit"|"previewMaterials"|"commitMaterials",payload:object):Promise<T>{
+ const result=await fetch(action==="previewMaterials"||action==="commitMaterials"?"/api/coaching/lesson-completion/materials":"/api/coaching/lesson-completion",{method:"POST",cache:"no-store",
   headers:{"Content-Type":"application/json"},body:JSON.stringify({action,...payload})});
  const body=await result.json();
  if(!result.ok)throw new CombinedResponseError(result.status,typeof body?.code==="string"?body.code:"DATABASE_ERROR");
@@ -90,6 +92,9 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
  const [materialId,setMaterialId]=useState("");
  const [taught,setTaught]=useState<string[]>([]);
  const [review,setReview]=useState<CombinedReview|null>(null);
+ const [multiMaterials,setMultiMaterials]=useState<RecordingMaterial[]>([]);
+ const [multiReview,setMultiReview]=useState<MultiReview|null>(null);
+ const hasReview=durableDrafts?!!multiReview:!!review;
  const [combinedKey,setCombinedKey]=useState<string|null>(null);
  const getDrafts=useLessonDrafts((pinned?"exact:":"general:")+(pinned?.workplaceId??workplaceId??"all"));
  const [dirty,setDirty]=useState(false);
@@ -102,9 +107,9 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
  useEffect(()=>{
   if(!dirty||busy||!roster||roster.sessionId!==sessionId)return;
   getDrafts().set(sessionId,{revision:revisionOf(roster,decisions),decisions,lessonNote,instructor:{outcome:instructorOutcome,note:instructorNote},
-   ...(pinned?{material:{enabled:withMaterial,query:materialQuery,choices:materialChoices,id:materialId,taught}}:{})});
- },[dirty,busy,roster,sessionId,decisions,lessonNote,instructorOutcome,instructorNote,pinned,withMaterial,materialQuery,materialChoices,materialId,taught,getDrafts]);
- const clearApproval=useCallback(()=>{setConfirmed(false);setReview(null);setCombinedKey(null);},[]);
+   ...(pinned?{material:{enabled:withMaterial,query:materialQuery,choices:materialChoices,id:materialId,taught},multiMaterials,guideIndex}:{})});
+ },[dirty,busy,roster,sessionId,decisions,lessonNote,instructorOutcome,instructorNote,pinned,withMaterial,materialQuery,materialChoices,materialId,taught,multiMaterials,guideIndex,getDrafts]);
+ const clearApproval=useCallback(()=>{setConfirmed(false);setReview(null);setMultiReview(null);setCombinedKey(null);},[]);
 
  // A slow roster read must never replace the learner decisions for a newer
  // selected session. The transaction also verifies all revisions in SQL.
@@ -171,11 +176,11 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
   if(valid){
    setDecisions(draft.decisions);setLessonNote(draft.lessonNote);setInstructorOutcome(draft.instructor?.outcome??"keep");setInstructorNote(draft.instructor?.note??"");setDirty(true);setDraftNotice(t("draftRestored"));
    setWithMaterial(draft.material?.enabled??false);setMaterialQuery(draft.material?.query??"");
-   setMaterialChoices(draft.material?.choices??null);setMaterialId(draft.material?.id??"");setTaught(draft.material?.taught??[]);
+   setMaterialChoices(draft.material?.choices??null);setMaterialId(draft.material?.id??"");setTaught(draft.material?.taught??[]);setMultiMaterials(draft.multiMaterials??[]);if(draft.guideIndex!==undefined)setGuideIndex(draft.guideIndex);
   }else{
    if(draft)drafts.delete(id);
    setDecisions(savedDecisions);setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setDirty(false);setDraftNotice(draft?t("draftChanged"):"");
-   setWithMaterial(false);setMaterialQuery("");setMaterialChoices(null);setMaterialId("");setTaught([]);
+   setWithMaterial(false);setMaterialQuery("");setMaterialChoices(null);setMaterialId("");setTaught([]);setMultiMaterials([]);
   }
   setConfirmed(false);
   if(durableDrafts&&details.status==="scheduled"){
@@ -209,8 +214,10 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
  function change(studentId:string,patch:Partial<Decision>){
   setDirty(true);
   setDecisions(old=>({...old,[studentId]:{...old[studentId],...patch}}));
-  if(patch.status==="absent"||patch.status==="excused"||patch.status==="")
+  if(patch.status==="absent"||patch.status==="excused"||patch.status===""){
    setTaught(old=>old.filter(id=>id!==studentId));
+   setMultiMaterials(old=>old.map(m=>({...m,learners:m.learners.filter(l=>l.studentId!==studentId)})));
+  }
   clearApproval();
  }
 
@@ -222,6 +229,10 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
    setDurableSnapshot(snapshot);setDurableResumed(false);durableKey.current=null;
   }catch{setError(t("durableFailed"));}finally{setBusy(false);}
  }
+ function updateMultiLearner(materialId:string,studentId:string,note:string|null){
+  setMultiMaterials(old=>old.map(m=>m.materialId===materialId?{...m,learners:note===null?m.learners.filter(l=>l.studentId!==studentId):m.learners.some(l=>l.studentId===studentId)?m.learners.map(l=>l.studentId===studentId?{studentId,note}:l):[...m.learners,{studentId,note}]}:m));
+  setDirty(true);clearApproval();
+ }
  function resumeSavedDraft(){
   const snapshot=durableSnapshot,p=snapshot?.privatePayload;
   if(!roster||busy||snapshot?.state!=="ready"||!p)return;
@@ -230,8 +241,8 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
    setDraftNotice(t("durableStale"));return;
   }
   clearApproval();setDecisions(next);setLessonNote(p.lessonNote);setInstructorOutcome(p.instructor.outcome);setInstructorNote(p.instructor.note);
-  setWithMaterial(p.material!==null);setMaterialId(p.material?.materialId??"");setTaught(p.material?.taughtStudentIds??[]);
-  setMaterialQuery("");setMaterialChoices(p.material?.materialId&&snapshot.materialTitle?{materials:[{id:p.material.materialId,title:snapshot.materialTitle}],total:1}:null);
+  setWithMaterial(p.materials.length>0);setMaterialId("");setTaught([]);setMaterialQuery("");setMaterialChoices(null);
+  setMultiMaterials(p.materials.map(m=>({...m,title:snapshot.materialTitles.find(t=>t.id===m.materialId)?.title??m.materialId})));
   setGuideIndex(p.guideIndex);setDurableResumed(true);getDrafts().delete(roster.sessionId);setDirty(false);setDraftNotice(t("durableResumed"));
  }
  async function persistSavedDraft(discard=false){
@@ -239,7 +250,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
   if(!discard&&durableSnapshot.state!=="empty"&&!durableResumed)return;
   const payload=discard?null:recordingDraftPayloadSchema.safeParse({
    attendance:roster.participants.map(p=>decisions[p.studentId]),lessonNote,instructor:{outcome:instructorOutcome,note:instructorNote},
-   material:withMaterial?{materialId:materialId||null,taughtStudentIds:taught}:null,guideIndex,
+   materials:multiMaterials.map(({materialId,learners})=>({materialId,learners})),guideIndex,
   });
   if(payload&&!payload.success){setError(t("durableFailed"));return;}
   const input={sessionId:roster.sessionId,expectedRevision:durableSnapshot.revision,confirmed:true,
@@ -272,28 +283,35 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
  }
 
  async function reviewCombined(){
-  if(!pinned||!withMaterial||!roster||busy||!materialId||!taught.length)return;
+  if(!pinned||!withMaterial||!roster||busy||(durableDrafts?(!multiMaterials.length||multiMaterials.some(m=>!m.learners.length)):(!materialId||!taught.length)))return;
   const attendance=roster.participants.map(p=>decisions[p.studentId]);
   if(attendance.some(d=>!d?.status)){setError(t("attendanceRequired"));return;}
   setBusy(true);setError("");clearApproval();
   try{
-   const result=await combinedRequest<CombinedReview>("preview",{
-    sessionId:roster.sessionId,dailyWorkplaceId:pinned.workplaceId,expectedUpdatedAt:roster.updatedAt,
-    materialId,taughtStudentIds:taught,attendance,...(lessonNote.trim()?{lessonNote}:{}),
-    instructorObservation:instructorOutcome==="keep"?{}:{instructorOutcome,instructorOutcomeNote:instructorOutcome==="unknown"?"":instructorNote},
-   });
-   setReview(result);setCombinedKey(crypto.randomUUID());
+   const common={sessionId:roster.sessionId,dailyWorkplaceId:pinned.workplaceId,expectedUpdatedAt:roster.updatedAt,attendance,
+    ...(lessonNote.trim()?{lessonNote}:{}),
+    instructorObservation:instructorOutcome==="keep"?{}:{instructorOutcome,instructorOutcomeNote:instructorOutcome==="unknown"?"":instructorNote}};
+   if(durableDrafts){
+    const result=await combinedRequest<MultiReview>("previewMaterials",{...common,materials:multiMaterials.map(({materialId,learners})=>({materialId,learners}))});
+    setMultiReview(result);
+   }else{
+    const result=await combinedRequest<CombinedReview>("preview",{...common,materialId,taughtStudentIds:taught});
+    setReview(result);
+   }
+   setCombinedKey(crypto.randomUUID());
   }catch(e){
    setError(e instanceof CombinedResponseError&&e.status===409?t("combinedChanged"):t("combinedPreviewFailed"));
   }finally{setBusy(false);}
  }
 
  async function saveCombined(){
-  if(!withMaterial||!review||!combinedKey||!confirmed||busy)return;
+  if(!withMaterial||!hasReview||!combinedKey||!confirmed||busy)return;
   setBusy(true);setError("");setNotice("");
   try{
-   await combinedRequest("commit",{...review.proposed,requestId:combinedKey,confirmed:true});
-   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setTaught([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
+   if(durableDrafts&&multiReview)await combinedRequest("commitMaterials",{...multiReview.proposed,requestId:combinedKey,confirmed:true});
+   else if(review)await combinedRequest("commit",{...review.proposed,requestId:combinedKey,confirmed:true});
+   else return;
+   setNotice(t("combinedSaved"));setRoster(null);setLessonNote("");setInstructorOutcome("keep");setInstructorNote("");setTaught([]);setMultiMaterials([]);setDirty(false);getDrafts().delete(roster?.sessionId??"");clearApproval();
   }catch(e){
    // Unknown connection/result keeps the identical reviewed payload and key
    // for replay. A typed refusal requires a separate review.
@@ -397,6 +415,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
       <p className="whitespace-pre-wrap break-words" dir="auto">{durableSnapshot.privatePayload?.lessonNote}</p>
       {durableSnapshot.privatePayload?.attendance.map(x=><div key={x.studentId} className="text-sm"><bdi>{roster.participants.find(p=>p.studentId===x.studentId)?.name??x.studentId}</bdi>{" · "}{x.status?t(x.status):t("chooseAttendance")}<p dir="auto" className="whitespace-pre-wrap break-words">{x.note}</p></div>)}
       <p className="whitespace-pre-wrap break-words" dir="auto">{durableSnapshot.privatePayload?.instructor.note}</p>
+      {durableSnapshot.privatePayload?.materials.map(m=><div key={m.materialId}><bdi>{m.materialId}</bdi>{m.learners.map(l=><p key={l.studentId} dir="auto">{roster.participants.find(p=>p.studentId===l.studentId)?.name??l.studentId}: {l.note}</p>)}</div>)}
      </Disclosure>
     </div>}
    </section>}
@@ -455,7 +474,47 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
      <ArkTextarea className={select} rows={2} maxLength={1000} value={instructorNote} onChange={e=>{setInstructorNote(e.target.value);setDirty(true);clearApproval();}}/>
     </label>}
    </fieldset>}
-   {pinned&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
+   {pinned&&durableDrafts&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
+    <legend className="font-medium">{t("multiHeading")}</legend>
+    <p className="text-sm text-muted">{t("combinedContentAttestation")}</p>
+    <label className="block">{t("combinedSearchLabel")}
+     <ArkInput className={select} maxLength={120} value={materialQuery} onChange={e=>setMaterialQuery(e.target.value)}
+      onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void searchMaterial();}}}/>
+    </label>
+    <ArkButton type="button" className="underline" onClick={()=>void searchMaterial()}>{t("combinedSearch")}</ArkButton>
+    {materialChoices&&<div className="space-y-2">
+     {!materialChoices.materials.length?<p role="status">{t("combinedNoMaterial")}</p>:<label className="block">{t("combinedMaterial")}
+      <ArkSelect className={select} value={materialId} onChange={e=>setMaterialId(e.target.value)}>
+       <option value="">{t("combinedChooseMaterial")}</option>
+       {materialChoices.materials.map(m=><option key={m.id} value={m.id} disabled={multiMaterials.some(x=>x.materialId===m.id)}>{m.title}</option>)}
+      </ArkSelect></label>}
+     {materialChoices.total>materialChoices.materials.length&&<p>{t("combinedRefine")}</p>}
+     <ArkButton type="button" className="ccp-quiet-action" disabled={!materialId||multiMaterials.length>=10||multiMaterials.some(m=>m.materialId===materialId)}
+      onClick={()=>{const m=materialChoices.materials.find(m=>m.id===materialId);if(m){setMultiMaterials(old=>[...old,{materialId:m.id,title:m.title,learners:[]}]);setWithMaterial(true);setMaterialId("");setDirty(true);clearApproval()}}}>
+       {t("multiAdd")}
+     </ArkButton>
+    </div>}
+    {multiMaterials.map(m=><section key={m.materialId} aria-label={m.title} data-recording-material={m.materialId} className="rounded-lg border border-border p-3 space-y-3">
+     <div className="flex justify-between items-center gap-2"><h3 className="font-semibold min-w-0 break-words"><bdi>{m.title}</bdi></h3>
+      <ArkButton type="button" className="ccp-quiet-action" aria-label={t("multiRemove",{name:m.title})} onClick={()=>{const next=multiMaterials.filter(x=>x.materialId!==m.materialId);setMultiMaterials(next);setWithMaterial(next.length>0);setDirty(true);clearApproval()}}>
+       <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" strokeWidth="2" fill="none"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </ArkButton>
+     </div>
+     {roster.participants.map(p=>{
+      const learner=m.learners.find(x=>x.studentId===p.studentId),eligible=["present","late"].includes(decisions[p.studentId]?.status??"");
+      return <div key={p.studentId} className="space-y-1">
+       <label className="flex items-center gap-2"><ArkInput type="checkbox" disabled={!eligible} checked={!!learner} onChange={e=>updateMultiLearner(m.materialId,p.studentId,e.target.checked?"":null)}/><bdi>{p.name}</bdi></label>
+       {learner&&<label className="block text-sm">{t("multiObservation",{name:p.name})}<ArkTextarea className={select} rows={2} maxLength={2000} dir="auto" value={learner.note} onChange={e=>updateMultiLearner(m.materialId,p.studentId,e.target.value)}/></label>}
+      </div>
+     })}
+    </section>)}
+    {multiMaterials.length>0&&<ArkButton type="button" className="underline" disabled={multiMaterials.some(m=>!m.learners.length)||roster.participants.some(p=>!decisions[p.studentId]?.status)} onClick={()=>void reviewCombined()}>{t("multiReview")}</ArkButton>}
+    {multiReview&&<div role="status" className="rounded border border-border p-3 space-y-1">
+     <p>{t("multiReviewed",{count:multiReview.materials.length})}</p>
+     {multiReview.materials.map(m=><p key={m.id}><bdi>{m.title}</bdi>{" · "}{t("combinedContentRevision",{revision:m.contentRevision})}</p>)}
+    </div>}
+   </fieldset>}
+   {pinned&&!durableDrafts&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
     <legend className="font-medium">{t("combinedHeading")}</legend>
     <label className="flex gap-2 items-center">
      <ArkInput type="checkbox" checked={withMaterial} onChange={e=>{setDirty(true);setWithMaterial(e.target.checked);clearApproval();}}/>
@@ -499,14 +558,14 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
     </>}
    </fieldset>}
    <label className="flex gap-2 items-center">
-    <ArkInput type="checkbox" disabled={busy||(withMaterial&&!review)} checked={confirmed}
+    <ArkInput type="checkbox" disabled={busy||(withMaterial&&!hasReview)} checked={confirmed}
      onChange={e=>setConfirmed(e.target.checked)}/>
-    {t(withMaterial?"combinedApproval":"approval")}
+    {t(withMaterial?(durableDrafts?"multiApproval":"combinedApproval"):"approval")}
    </label>
-   <ArkButton type="submit" disabled={busy||!confirmed||withMaterial&&!review||roster.sessionId!==sessionId||!roster.participants.length||
+   <ArkButton type="submit" disabled={busy||!confirmed||withMaterial&&!hasReview||roster.sessionId!==sessionId||!roster.participants.length||
       roster.participants.some(p=>!decisions[p.studentId]?.status)}
     className="rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50">
-     {busy?t("recording"):t(withMaterial?"combinedComplete":"complete")}
+     {busy?t("recording"):t(withMaterial?(durableDrafts?"multiComplete":"combinedComplete"):"complete")}
    </ArkButton>
    {!pinned&&<ArkButton type="button" disabled={busy||!confirmed||roster.sessionId!==sessionId||
       roster.participants.some(p=>!decisions[p.studentId]?.status)}

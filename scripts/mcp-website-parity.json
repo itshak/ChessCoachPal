@@ -578,6 +578,21 @@
       "evidenceTest": "e2e/parity-archived-lesson-recovery.spec.ts"
     },
     {
+      "path": "app/api/coaching/lesson-completion/materials/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_daily_lesson_complete_with_materials_preview",
+        "ccp_daily_lesson_complete_with_materials_commit"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Inactive candidate multi-material exact preview and atomic confirmation. Reuses canonical frozen attendance and material teaching evidence with one individual note per material and learner, pins reviewed content revisions and consumes any saved draft in the transaction.",
+      "evidenceTest": "e2e/parity-lesson-multiple-materials.spec.ts"
+    },
+    {
       "path": "app/api/coaching/lesson-completion/route.ts",
       "methods": [
         "POST"

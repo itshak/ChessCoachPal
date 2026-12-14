@@ -16,10 +16,10 @@ REVOKE ALL ON public.lesson_recording_drafts FROM PUBLIC,anon,authenticated,serv
 -- Validate the bounded private checkpoint independently of API validation.
 CREATE FUNCTION public.ccp_lesson_draft_shape(p jsonb) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
-DECLARE a jsonb; m jsonb; ids uuid[]:='{}'; learner uuid; taught uuid[]:='{}'; x jsonb;
+DECLARE a jsonb; m jsonb; ids uuid[]:='{}'; learner uuid; taught uuid[]; x jsonb; mid uuid; mids uuid[]:='{}';
 BEGIN
- IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT p ?& ARRAY['attendance','lessonNote','instructor','material','guideIndex']
- OR (p-ARRAY['attendance','lessonNote','instructor','material','guideIndex'])<>'{}'::jsonb
+ IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT p ?& ARRAY['attendance','lessonNote','instructor','materials','guideIndex']
+ OR (p-ARRAY['attendance','lessonNote','instructor','materials','guideIndex'])<>'{}'::jsonb
  OR octet_length(p::text)>150000 OR jsonb_typeof(p->'attendance') IS DISTINCT FROM 'array'
  OR jsonb_typeof(p->'lessonNote') IS DISTINCT FROM 'string' OR length(p->>'lessonNote')>10000
  OR jsonb_typeof(p->'instructor') IS DISTINCT FROM 'object'
@@ -42,19 +42,21 @@ BEGIN
   IF learner=ANY(ids) OR (a->>'expectedUpdatedAt' IS NOT NULL AND NOT isfinite((a->>'expectedUpdatedAt')::timestamptz)) THEN RETURN false; END IF;
   ids:=array_append(ids,learner);
  END LOOP;
- m:=p->'material';
- IF m='null'::jsonb THEN RETURN true; END IF;
- IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR NOT m ?& ARRAY['materialId','taughtStudentIds']
- OR (m-ARRAY['materialId','taughtStudentIds'])<>'{}'::jsonb OR jsonb_typeof(m->'materialId') NOT IN ('null','string')
- OR jsonb_typeof(m->'taughtStudentIds') IS DISTINCT FROM 'array' THEN RETURN false; END IF;
- IF m->>'materialId' IS NOT NULL THEN PERFORM (m->>'materialId')::uuid; END IF;
- IF jsonb_array_length(m->'taughtStudentIds')>50 THEN RETURN false; END IF;
- FOR x IN SELECT value FROM jsonb_array_elements(m->'taughtStudentIds') LOOP
-  IF jsonb_typeof(x) IS DISTINCT FROM 'string' THEN RETURN false; END IF;
-  learner:=(x#>>'{}')::uuid;
-  IF learner=ANY(taught) OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p->'attendance') j
-   WHERE (j->>'studentId')::uuid=learner AND j->>'status' IN ('present','late')) THEN RETURN false; END IF;
-  taught:=array_append(taught,learner);
+ IF jsonb_typeof(p->'materials') IS DISTINCT FROM 'array' OR jsonb_array_length(p->'materials')>10 THEN RETURN false; END IF;
+ FOR m IN SELECT value FROM jsonb_array_elements(p->'materials') LOOP
+  IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR NOT m ?& ARRAY['materialId','learners']
+   OR (m-ARRAY['materialId','learners'])<>'{}'::jsonb OR jsonb_typeof(m->'materialId') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(m->'learners') IS DISTINCT FROM 'array' OR jsonb_array_length(m->'learners')>50 THEN RETURN false; END IF;
+  mid:=(m->>'materialId')::uuid;
+  IF mid=ANY(mids) THEN RETURN false; END IF;
+  mids:=array_append(mids,mid); taught:='{}';
+  FOR x IN SELECT value FROM jsonb_array_elements(m->'learners') LOOP
+   IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR NOT x ?& ARRAY['studentId','note'] OR (x-ARRAY['studentId','note'])<>'{}'::jsonb
+    OR jsonb_typeof(x->'studentId') IS DISTINCT FROM 'string' OR jsonb_typeof(x->'note') IS DISTINCT FROM 'string' OR length(x->>'note')>2000 THEN RETURN false; END IF;
+   learner:=(x->>'studentId')::uuid;
+   IF learner=ANY(taught) OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p->'attendance') j WHERE (j->>'studentId')::uuid=learner AND j->>'status' IN ('present','late')) THEN RETURN false; END IF;
+   taught:=array_append(taught,learner);
+  END LOOP;
  END LOOP;
  RETURN true;
 EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range THEN RETURN false;
@@ -72,15 +74,15 @@ BEGIN
   LEFT JOIN public.session_attendance a ON a.teacher_id=t AND a.session_id=s AND a.student_id=r.student_id
   WHERE r.student_id IS NULL OR a.updated_at IS DISTINCT FROM (j->>'expectedUpdatedAt')::timestamptz)
  THEN RETURN false; END IF;
- IF p->'material'->>'materialId' IS NOT NULL AND NOT EXISTS(
-  SELECT 1 FROM public.learning_materials m WHERE m.teacher_id=t AND m.id=(p->'material'->>'materialId')::uuid AND m.archived_at IS NULL
- ) THEN RETURN false; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p->'materials') j WHERE NOT EXISTS(
+  SELECT 1 FROM public.learning_materials m WHERE m.teacher_id=t AND m.id=(j->>'materialId')::uuid AND m.archived_at IS NULL
+ )) THEN RETURN false; END IF;
  RETURN true;
 END $$;
 
 CREATE FUNCTION public.ccp_lesson_draft_read(p_session uuid,p_confirmed_private boolean)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
-DECLARE t uuid:=auth.uid(); s public.teaching_sessions%ROWTYPE; d public.lesson_recording_drafts%ROWTYPE; state text; material_title text;
+DECLARE t uuid:=auth.uid(); s public.teaching_sessions%ROWTYPE; d public.lesson_recording_drafts%ROWTYPE; state text; material_titles jsonb:='[]'::jsonb;
 BEGIN
  IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
  IF p_confirmed_private IS DISTINCT FROM true THEN RAISE EXCEPTION 'DRAFT_PRIVATE_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
@@ -89,11 +91,13 @@ BEGIN
  SELECT * INTO d FROM public.lesson_recording_drafts WHERE teacher_id=t AND session_id=p_session;
  state:=CASE WHEN d.private_payload IS NULL THEN 'empty'
  WHEN public.ccp_lesson_draft_matches(t,p_session,d.source_updated_at,d.private_payload) THEN 'ready' ELSE 'stale' END;
- IF state='ready' AND d.private_payload->'material'->>'materialId' IS NOT NULL THEN
-  SELECT title INTO material_title FROM public.learning_materials WHERE teacher_id=t AND id=(d.private_payload->'material'->>'materialId')::uuid;
+ IF state='ready' THEN
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'title',m.title) ORDER BY j.ordinality),'[]'::jsonb) INTO material_titles
+  FROM jsonb_array_elements(d.private_payload->'materials') WITH ORDINALITY j(value,ordinality)
+  JOIN public.learning_materials m ON m.teacher_id=t AND m.id=(j.value->>'materialId')::uuid;
  END IF;
  RETURN jsonb_build_object('sessionId',p_session,'revision',coalesce(d.revision,0),'state',state,
- 'sourceUpdatedAt',d.source_updated_at,'currentSessionUpdatedAt',s.updated_at,'privatePayload',d.private_payload,'materialTitle',material_title);
+ 'sourceUpdatedAt',d.source_updated_at,'currentSessionUpdatedAt',s.updated_at,'privatePayload',d.private_payload,'materialTitles',material_titles);
 END $$;
 
 -- Save or explicitly discard a private checkpoint. Receipt contains no text,

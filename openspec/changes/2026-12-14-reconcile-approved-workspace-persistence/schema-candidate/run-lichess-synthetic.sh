@@ -20,6 +20,7 @@ echo 'Exact canonical baseline installed with minimal Supabase platform fixtures
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lichess-study-import.sql" >"$root/candidate.log" 2>&1 || { tail -35 "$root/candidate.log"; exit 1; }
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-handover.sql" >"$root/handover-ddl.log" 2>&1 || { tail -35 "$root/handover-ddl.log"; exit 1; }
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-recording-draft.sql" >"$root/draft-ddl.log" 2>&1 || { tail -35 "$root/draft-ddl.log"; exit 1; }
+"$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-multiple-materials.sql" >"$root/multi-ddl.log" 2>&1 || { tail -35 "$root/multi-ddl.log"; exit 1; }
 echo 'Candidate DDL installed'
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -v backup_output="$root/synthetic-backup.b64" -f "$candidate/lichess-study-import.synthetic.sql" >"$root/test.log" 2>&1 || { tail -45 "$root/test.log"; exit 1; }
 tail -3 "$root/test.log"
@@ -29,6 +30,8 @@ bash "$candidate/run-lichess-race.sh" local
 tail -3 "$root/handover-test.log"
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-recording-draft.synthetic.sql" >"$root/draft-test.log" 2>&1 || { tail -40 "$root/draft-test.log"; exit 1; }
 tail -3 "$root/draft-test.log"
+"$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-multiple-materials.synthetic.sql" >"$root/multi-test.log" 2>&1 || { tail -40 "$root/multi-test.log"; exit 1; }
+tail -3 "$root/multi-test.log"
 
 
 # Read back the exact exported content in a different cluster. Both the
@@ -45,6 +48,7 @@ export PGHOST="$root/target-socket" PGPORT=55438
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lichess-study-import.sql"
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-handover.sql"
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-recording-draft.sql"
+"$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-multiple-materials.sql"
 # COPY the base64 representation rather than executing any payload as SQL.
 {
  cat <<'SQL'

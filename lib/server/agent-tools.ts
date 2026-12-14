@@ -1,3 +1,5 @@
+import {multiMaterialPreviewInput,multiMaterialCommitInput} from "@/lib/server/lesson-multiple-materials-contract";
+import {teacherMultiMaterialPreview,teacherMultiMaterialCommit} from "@/lib/server/lesson-multiple-materials";
 import {recordingDraftReadSchema,recordingDraftSaveSchema,recordingDraftDiscardSchema} from "@/lib/lesson-recording-draft-contract";
 import {teacherRecordingDraftRead,teacherRecordingDraftSave,teacherRecordingDraftDiscard,RecordingDraftError} from "@/lib/server/lesson-recording-draft";
 import {lessonHandoverReadSchema,lessonHandoverSaveSchema,lessonHandoverAckSchema} from "@/lib/lesson-handover-contract";
@@ -1852,6 +1854,16 @@ const catalogue = [
     schema:dailyHomeworkFocusInput,scope:"coach:read",readOnly:true,
   },
   {
+    name:"ccp_daily_lesson_complete_with_materials_preview",
+    description:"Review closing one exact ended lesson with every frozen learner's attendance and up to ten distinct owned materials. Each material has explicitly taught present/late learners and an optional individual note. Pins current content revisions. No writes.",
+    schema:multiMaterialPreviewInput,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_daily_lesson_complete_with_materials_commit",
+    description:"After explicit coach confirmation, submit the exact multiple-material preview payload unchanged with confirmed=true and requestId. One atomic completion records attendance, instructor evidence, pinned material links and per-learner teaching observations; no inferred mastery. Retry identical request ID safely.",
+    schema:multiMaterialCommitInput,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_daily_lesson_complete_with_material_preview",
     description:"Review closing the exact ended scheduled Daily lesson with the complete frozen roster, separately entered participant and optional shared notes, and independent optional instructor service evidence and one existing owned catalog material whose exact content revision was taught only to explicitly selected present or late learners. First read the exact Daily roster with ccp_sessions_roster_preview and keep its workplace, session and individual revisions unchanged while supplying the proposed decisions. This read changes nothing.",
     schema:dailyCombinedPreviewInput,scope:"coach:read",readOnly:true,
@@ -1942,7 +1954,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard"]);
+const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2067,6 +2079,10 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await teacherTrainingPlanCommit(db,teacherId,args as Parameters<typeof teacherTrainingPlanCommit>[2])};
       case "ccp_daily_homework_focus_get":
         return {data:await teacherDailyHomeworkFocus(db,teacherId,args as z.infer<typeof dailyHomeworkFocusInput>)};
+      case "ccp_daily_lesson_complete_with_materials_preview":
+        return {data:await teacherMultiMaterialPreview(db,teacherId,args as z.input<typeof multiMaterialPreviewInput>)};
+      case "ccp_daily_lesson_complete_with_materials_commit":
+        return {data:await teacherMultiMaterialCommit(db,args as z.input<typeof multiMaterialCommitInput>)};
       case "ccp_daily_lesson_complete_with_material_preview":
         return {data:await teacherDailyCombinedPreview(db,teacherId,args as z.infer<typeof dailyCombinedPreviewInput>)};
       case "ccp_daily_lesson_complete_with_material_commit":

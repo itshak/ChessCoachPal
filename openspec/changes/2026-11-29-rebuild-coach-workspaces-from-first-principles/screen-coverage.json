@@ -868,6 +868,14 @@
       "destination": "/coaching#lesson-completion",
       "apiRoutes": [
         {
+          "path": "app/api/coaching/lesson-completion/materials/route.ts",
+          "tools": [
+            "ccp_daily_lesson_complete_with_materials_preview",
+            "ccp_daily_lesson_complete_with_materials_commit"
+          ],
+          "evidence": "e2e/parity-lesson-multiple-materials.spec.ts"
+        },
+        {
           "path": "app/api/coaching/lesson-completion/route.ts",
           "tools": [
             "ccp_daily_lesson_complete_with_material_preview",

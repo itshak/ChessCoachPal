@@ -42,7 +42,7 @@ SELECT set_config('ccp_test.draft_source',pg_temp.hlesson('Draft lesson','2024-0
 DO $$ DECLARE s uuid:=current_setting('ccp_test.draft_source')::uuid; ts timestamptz; p jsonb; receipt jsonb; req uuid:=gen_random_uuid(); BEGIN
  SELECT updated_at INTO ts FROM public.teaching_sessions WHERE id=s;
  p:=jsonb_build_object('attendance',jsonb_build_array(jsonb_build_object('studentId','00000000-0000-4000-8000-0000000000d1','status','','note','Private unfinished note','expectedUpdatedAt',NULL)),
- 'lessonNote','Draft shared note','instructor',jsonb_build_object('outcome','keep','note',''),'material',NULL,'guideIndex',0);
+ 'lessonNote','Draft shared note','instructor',jsonb_build_object('outcome','keep','note',''),'materials','[]'::jsonb,'guideIndex',0);
  IF public.ccp_lesson_draft_read(s,true)->>'state'<>'empty' THEN RAISE EXCEPTION 'New lesson already had draft'; END IF;
  receipt:=public.ccp_lesson_draft_write(s,0,ts,p,req,true);
  IF receipt->>'revision'<>'1' OR receipt->>'replayed'<>'false' OR receipt::text LIKE '%Private unfinished note%' THEN RAISE EXCEPTION 'Draft receipt incorrect'; END IF;
@@ -94,11 +94,11 @@ DO $$ DECLARE s uuid:=current_setting('ccp_test.draft_second')::uuid; ts timesta
  SELECT updated_at INTO ts FROM public.teaching_sessions WHERE id=s;
  m:=(public.ccp_material_catalog_create('game','Synthetic draft material','','https://example.invalid/game','{"pgn":"1. e4 *","result":"*"}',gen_random_uuid())->>'id')::uuid;
  p:=jsonb_set(p,'{attendance,0,status}','"present"');
- p:=jsonb_set(p,'{material}',jsonb_build_object('materialId',m,'taughtStudentIds',jsonb_build_array(learner)));
+ p:=jsonb_set(p,'{materials}',jsonb_build_array(jsonb_build_object('materialId',m,'learners',jsonb_build_array(jsonb_build_object('studentId',learner,'note','Draft material note')))));
  PERFORM public.ccp_lesson_draft_write(s,0,ts,p,gen_random_uuid(),true);
- IF public.ccp_lesson_draft_read(s,true)->>'materialTitle'<>'Synthetic draft material' OR public.ccp_lesson_draft_read(s,true)->'privatePayload' IS DISTINCT FROM p THEN RAISE EXCEPTION 'Selected material checkpoint did not roundtrip'; END IF;
+ IF public.ccp_lesson_draft_read(s,true)->'materialTitles'->0->>'title'<>'Synthetic draft material' OR public.ccp_lesson_draft_read(s,true)->'privatePayload' IS DISTINCT FROM p THEN RAISE EXCEPTION 'Selected material checkpoint did not roundtrip'; END IF;
  BEGIN
-  PERFORM public.ccp_lesson_draft_write(s,1,ts,jsonb_set(p,'{material,materialId}',to_jsonb(gen_random_uuid())),gen_random_uuid(),true);
+  PERFORM public.ccp_lesson_draft_write(s,1,ts,jsonb_set(p,'{materials,0,materialId}',to_jsonb(gen_random_uuid())),gen_random_uuid(),true);
   RAISE EXCEPTION 'Unknown material accepted';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
 END $$;

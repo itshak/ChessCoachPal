@@ -2831,6 +2831,14 @@
     }
   },
   "lessonCompletion": {
+    "multiHeading": "חומרים שנלמדו",
+    "multiAdd": "הוספת חומר",
+    "multiRemove": "הסרת {name}",
+    "multiObservation": "הערה עבור {name}",
+    "multiReviewed": "נבדקו {count} חומרים",
+    "multiReview": "סקירת השיעור והחומרים שנלמדו",
+    "multiApproval": "אני מאשר את החלטות הנוכחות, ההערות והחומרים שנבחרו.",
+    "multiComplete": "השלמת שיעור ושמירת חומרים",
     "durableTitle": "טיוטת תיעוד שמורה",
     "durableHelp": "שמרו טיוטה פרטית כדי להמשיך לאחר רענון או במכשיר אחר. התיעוד הסופי עדיין דורש בדיקה ואישור.",
     "durableRefresh": "בדיקת טיוטה שמורה",
