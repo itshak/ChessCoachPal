@@ -6,6 +6,8 @@ import {z} from "zod";
 import {sessionsDetails,attendanceList,workplacesList} from "@/lib/server/coach-service";
 import {sessionNotesList} from "@/lib/server/canonical-session-notes";
 import {lessonRecordingStatus} from "@/lib/unified-lesson-history";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+import {LessonHandoverPanel} from "@/components/teacher/LessonHandoverPanel";
 import {LessonNotesReadout} from "./LessonNotesReadout";
 
 const serverNowMs=()=>new Date().getTime();
@@ -100,6 +102,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
    <p className="whitespace-pre-wrap break-words" dir="auto">{lesson.lesson_note||common("unknown")}</p>
    <Link href={scheduleHref} className="inline-flex min-h-11 items-center text-primary underline">{common("edit")}{" · "}{c("notes")}</Link>
   </section>
+  {workspaceSchemaCandidateEnabled()&&<LessonHandoverPanel key={id} sessionId={id} updatedAt={lesson.updated_at} canWrite={lesson.status!=="cancelled"} wholeScope={lesson.roster_mode==="standard"} participants={participantNames} timezone={lesson.sessionTimeZone}/>}
   <LessonNotesReadout key={id} sessionId={id} initialNotes={notes} participants={participantNames}/>
  </article>;
 }

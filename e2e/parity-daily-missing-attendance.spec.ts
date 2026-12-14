@@ -145,7 +145,8 @@ test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
     await expect(historyRow).toHaveAttribute("data-recording-status","awaiting_recording");
     await expect(historyRow.getByText("Awaiting recording",{exact:true})).toBeVisible();
     await historyRow.getByRole("link").click();
-    await expect(page.locator('[data-recording-status="awaiting_recording"]')).toBeVisible();
+    await expect(page).toHaveURL(u=>u.pathname==='/coaching/lessons/'+ended);
+    await expect(page.locator('article header [data-recording-status="awaiting_recording"]')).toBeVisible();
     await expect(page.locator('a[href^="/coaching?recordSession='+ended+'&"]')).toBeVisible();
     await page.locator('a[href^="/coaching?recordSession='+ended+'&"]').click();
     const guided=page.getByRole("region",{name:"Complete coaching lesson"});

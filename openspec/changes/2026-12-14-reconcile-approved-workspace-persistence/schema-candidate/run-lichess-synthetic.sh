@@ -18,11 +18,14 @@ export PGHOST="$root/socket" PGPORT=55437 PGUSER=postgres PGDATABASE=postgres
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$repo/supabase/migrations/20261107000000_chesscoachpal_baseline.sql" >"$root/baseline.log" 2>&1 || { tail -35 "$root/baseline.log"; exit 1; }
 echo 'Exact canonical baseline installed with minimal Supabase platform fixtures'
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lichess-study-import.sql" >"$root/candidate.log" 2>&1 || { tail -35 "$root/candidate.log"; exit 1; }
+"$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-handover.sql" >"$root/handover-ddl.log" 2>&1 || { tail -35 "$root/handover-ddl.log"; exit 1; }
 echo 'Candidate DDL installed'
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -v backup_output="$root/synthetic-backup.b64" -f "$candidate/lichess-study-import.synthetic.sql" >"$root/test.log" 2>&1 || { tail -45 "$root/test.log"; exit 1; }
 tail -3 "$root/test.log"
 
 bash "$candidate/run-lichess-race.sh" local
+"$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-handover.synthetic.sql" >"$root/handover-test.log" 2>&1 || { tail -40 "$root/handover-test.log"; exit 1; }
+tail -3 "$root/handover-test.log"
 
 
 # Read back the exact exported content in a different cluster. Both the
@@ -37,6 +40,7 @@ export PGHOST="$root/target-socket" PGPORT=55438
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/synthetic-platform.sql"
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$repo/supabase/migrations/20261107000000_chesscoachpal_baseline.sql" >"$root/target-baseline.log" 2>&1 || { tail -35 "$root/target-baseline.log"; exit 1; }
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lichess-study-import.sql"
+"$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-handover.sql"
 # COPY the base64 representation rather than executing any payload as SQL.
 {
  cat <<'SQL'

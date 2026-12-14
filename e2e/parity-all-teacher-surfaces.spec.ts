@@ -23,15 +23,16 @@ test("PARITY:PARITY-all-teacher-route-field-action-contract discovers every teac
     expect(route.existingTools.length,route.path).toBeGreaterThan(0);
     if(route.activation!==undefined){
       expect(route.activation).toBe("disposable-workspace-schema-candidate");
-      expect(route.path).toBe("app/api/lichess/import/route.ts");
+      expect(["app/api/lichess/import/route.ts","app/api/coaching/lesson-handover/route.ts"]).toContain(route.path);
       const enabled=process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE==="true";
       if(!enabled){
         for(const name of route.existingTools){
           expect(byName.has(name),name+" must stay hidden before activation").toBe(false);
           expect((await call(name,{})).error?.code).toBe("NOT_FOUND");
         }
-        expect((await page.request.get("/api/lichess/import")).status()).toBe(503);
-        expect((await page.request.post("/api/lichess/import",{data:{}})).status()).toBe(503);
+        const href=route.path.replace(/^app/,"").replace(/\/route\.ts$/,"");
+        if(route.path==="app/api/lichess/import/route.ts")expect((await page.request.get(href)).status()).toBe(503);
+        expect((await page.request.post(href,{data:{}})).status()).toBe(503);
         continue;
       }
     }

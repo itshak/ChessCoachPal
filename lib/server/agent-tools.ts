@@ -1,3 +1,5 @@
+import {lessonHandoverReadSchema,lessonHandoverSaveSchema,lessonHandoverAckSchema} from "@/lib/lesson-handover-contract";
+import {teacherLessonHandoverRead,teacherLessonHandoverSave,teacherLessonHandoverAcknowledge,LessonHandoverError} from "@/lib/server/lesson-handover";
 import {lichessImportPreviewSchema,lichessImportCommitSchema,lichessSnapshotInputSchema} from "@/lib/lichess-import-contract";
 import {lichessImportAvailable,teacherLichessImportPreview,teacherLichessImportCommit,teacherLichessSnapshotReplay} from "@/lib/server/lichess-study-import";
 import {bulkInvoicePreviewSchema,bulkInvoiceCommitSchema} from "@/lib/billing-bulk-contract";
@@ -1268,6 +1270,21 @@ const catalogue = [
     schema:lichessSnapshotInputSchema,scope:"coach:read",readOnly:true,
   },
   {
+    name:"ccp_lesson_handover_read",
+    description:"With explicit teacher confirmation of private-note access, read next-lesson handover notes written in an exact owned source lesson or assigned to an exact owned target lesson. Never share these notes with learners or family contacts.",
+    schema:lessonHandoverReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_lesson_handover_save",
+    description:"Save a reviewed coach-private next-lesson instruction from an owned lesson, optionally for a frozen participant. Requires the exact source timestamp, latest note revision (0 for new), explicit confirmation and UUID request. Empty body explicitly clears a previous note. No attendance or finance changes.",
+    schema:lessonHandoverSaveSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lesson_handover_acknowledge",
+    description:"Acknowledge the exact latest private handover revision for its current eligible target lesson with explicit confirmation and current target timestamp. Cancellation or a revised note can reopen it. Does not complete a lesson.",
+    schema:lessonHandoverAckSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_lichess_connect_handoff",
     description:"Return a secure browser URL to authorize Lichess study:read or study:write with OAuth PKCE. Optionally return to Account Settings or Training & Materials. No credentials enter MCP.",
     schema:z.object({
@@ -1908,7 +1925,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info"]);
+const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2816,6 +2833,15 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_lichess_snapshot_replay_info": {
         return {data:await teacherLichessSnapshotReplay(teacherId,lichessSnapshotInputSchema.parse(args),"model")};
       }
+      case "ccp_lesson_handover_read": {
+        return {data:await teacherLessonHandoverRead(db,lessonHandoverReadSchema.parse(args))};
+      }
+      case "ccp_lesson_handover_save": {
+        return {data:await teacherLessonHandoverSave(db,lessonHandoverSaveSchema.parse(args))};
+      }
+      case "ccp_lesson_handover_acknowledge": {
+        return {data:await teacherLessonHandoverAcknowledge(db,lessonHandoverAckSchema.parse(args))};
+      }
       case "ccp_lichess_connect_handoff": {
         const a=args as {mode:"read"|"write";returnTo:"learning"|"account"};
         return {data:lichessConnectionHandoff(a.mode,a.returnTo)};
@@ -3150,7 +3176,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       return {error:{code:error.code,message:error.message}};
     if (error instanceof PrivateLearnerReportError || error instanceof LearnerReportPreviewError || error instanceof LearnerEvidenceError || error instanceof CoachBriefingError || error instanceof DailyPreparationError || error instanceof DailyCloseError)
       return {error:{code:error.code,message:error.message}};
-    if (error instanceof UnifiedHistoryError)
+    if (error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof MaterialDefaultError)
       return {error:{code:error.code,message:error.message}};

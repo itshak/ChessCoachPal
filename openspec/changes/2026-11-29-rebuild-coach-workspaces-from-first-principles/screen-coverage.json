@@ -788,6 +788,15 @@
             "ccp_lessons_history_unified"
           ],
           "evidence": "e2e/agent-mcp.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-handover/route.ts",
+          "tools": [
+            "ccp_lesson_handover_read",
+            "ccp_lesson_handover_save",
+            "ccp_lesson_handover_acknowledge"
+          ],
+          "evidence": "e2e/parity-lesson-handover.spec.ts"
         }
       ]
     },

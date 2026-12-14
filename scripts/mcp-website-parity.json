@@ -726,6 +726,22 @@
       "evidenceTest": "e2e/parity-student-progress.spec.ts"
     },
     {
+      "path": "app/api/coaching/lesson-handover/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lesson_handover_read",
+        "ccp_lesson_handover_save",
+        "ccp_lesson_handover_acknowledge"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Inactive exact successor candidate: confirmed private handover read, revision-checked write and exact target acknowledgment share canonical owner-locked SQL and typed web/MCP inputs. Candidate signed browser/MCP checks verify private scope, persistence, replay, current target and no attendance writes. Baseline hides both interfaces.",
+      "evidenceTest": "e2e/parity-lesson-handover.spec.ts"
+    },
+    {
       "path": "app/api/coaching/unified-lessons/route.ts",
       "methods": [
         "GET"
@@ -2360,6 +2376,7 @@
     "components/teacher/LessonCapturePreviewPanel.tsx",
     "components/teacher/LessonCompletionPanel.tsx",
     "components/teacher/LessonDraftProvider.tsx",
+    "components/teacher/LessonHandoverPanel.tsx",
     "components/teacher/LichessConnectionPanel.tsx",
     "components/teacher/LichessPuzzlePublisher.tsx",
     "components/teacher/LichessStudyExplorer.tsx",
