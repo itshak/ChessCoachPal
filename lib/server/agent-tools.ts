@@ -150,7 +150,7 @@ const safeStudentProfile = (row: Record<string,unknown>) => ({
 });
 import {
  skillDimensionsList, skillDimensionsCreate, skillDimensionsUpdate, skillDimensionsDeleteImpact, skillDimensionsDelete,
- studentSkillAssessmentsList, studentSkillAssessmentsRecord, TeacherSkillsError,
+ studentSkillAssessmentsList, studentSkillAssessmentsRecord, TeacherSkillsError, skillAssessmentMax,
 } from "@/lib/server/teacher-skills-service";
 import {
  contactCreateSchema,contactUpdateSchema,contactListSchema,studentContactLinkSchema,
@@ -1331,14 +1331,14 @@ const catalogue = [
   },
   {
     name:"ccp_student_skill_assessments_list",
-    description:"Page through complete timestamped 1–5 skill history for an owned student, including archived learners.",
+    description:"Page through complete timestamped skill history for an owned student, including archived learners. The active schema determines the assessment scale (1–5 baseline or 1–10 candidate); converted grades retain original rating and recorded scale.",
     schema:z.object({studentId:uuid,limit:z.number().int().min(1).max(1000).default(1000),offset:z.number().int().min(0).max(1000000).default(0)}).strict(),scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_student_skill_assessments_record",
-    description:"Append teacher-approved 1–5 skill assessments atomically, optionally backdated to an explicit coach-local assessedOn date (YYYY-MM-DD; not future). Supply the same idempotencyKey UUID on retries; replays retain the original date.",
+    description:"Append teacher-approved skill assessments atomically using the active schema rating range, optionally backdated to an explicit coach-local assessedOn date (YYYY-MM-DD; not future). Supply the same idempotencyKey UUID on retries; replays retain the original date.",
     schema:z.object({studentId:uuid,ratings:z.array(z.object({
-      dimensionId:uuid,rating:z.number().int().min(1).max(5),note:z.string().max(2000).optional(),
+      dimensionId:uuid,rating:z.number().int().min(1).max(skillAssessmentMax()),note:z.string().max(2000).optional(),
     }).strict()).min(1).max(20),assessedOn:z.string().date().optional(),idempotencyKey:uuid.optional(),confirmed:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
   },

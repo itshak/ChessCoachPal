@@ -3339,6 +3339,9 @@
     }
   },
   "skills": {
+    "historyUnavailable": "היסטוריית המיומנויות אינה זמינה.",
+    "convertedHistoryHint": "הערכות קודמות בסולם 1–5 הומרו לסולם 1–10; הציונים המקוריים נשמרו.",
+    "originalGrade": "במקור {rating}/5",
     "emptyPeriod": "אין הערכות בתקופה זו.",
     "previousAssessment": "הערכה קודמת",
     "unassessed": "ללא הערכה",

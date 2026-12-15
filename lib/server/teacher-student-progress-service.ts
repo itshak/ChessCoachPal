@@ -1,7 +1,7 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {belongsToCurrentOnlineRating,readOnlineRatingFreshness} from "./online-rating-freshness";
 import {teacherStudentProfile} from "@/lib/server/student-profile-service";
-import {skillDimensionsList,studentSkillAssessmentsList} from "@/lib/server/teacher-skills-service";
+import {skillDimensionsList,studentSkillAssessmentsComplete,skillAssessmentMax} from "@/lib/server/teacher-skills-service";
 import {teacherMaterialAggregate} from "@/lib/server/teacher-material-history";
 import {teacherHistoricalAttendanceSummary} from "@/lib/server/teacher-historical-attendance";
 
@@ -77,18 +77,10 @@ export async function teacherStudentProgressReport(
 
  // The old implementation only read the first 1000 assessments and silently
  // truncated longer history. Always return a complete bounded history.
- const assessments:Awaited<ReturnType<typeof studentSkillAssessmentsList>>=[];
- for(let offset=0;offset<=5000;offset+=1000){
-   const page=await studentSkillAssessmentsList(db,teacherId,studentId,{offset,limit:1000});
-   if(offset+page.length>5000)
-     throw new Error("Student assessments exceed safe report limit (5000 observations)");
-   assessments.push(...page);
-   if(page.length<1000)break;
-   if(offset===5000)throw new Error("Student assessments exceed safe report limit (5000 observations)");
- }
+ const assessments=await studentSkillAssessmentsComplete(db,teacherId,studentId);
  const byDimension=new Map<string,{
    rating:number;assessedOn:string;observations:number;
-   trend:Array<{id:string;rating:number;assessedOn:string}>;
+   trend:Array<{id:string;rating:number;assessedOn:string;recordedScale?:number;originalRating?:number|null}>;
  }>();
  for(const row of assessments){
    const prior=byDimension.get(row.dimension_id);
@@ -96,7 +88,7 @@ export async function teacherStudentProgressReport(
      rating:row.rating,assessedOn:row.assessed_on,
      observations:(prior?.observations??0)+1,
      trend:[...(prior?.trend??[]),{
-       id:row.id,rating:row.rating,assessedOn:row.assessed_on,
+       id:row.id,rating:row.rating,assessedOn:row.assessed_on,...(row.recorded_scale?{recordedScale:row.recorded_scale,originalRating:row.original_rating}:{}),
      }],
    });
  }
@@ -114,6 +106,7 @@ export async function teacherStudentProgressReport(
    skills:dimensions.map(d=>({
      dimensionId:d.id,name:d.name,sortOrder:d.sort_order,
      latestRating:byDimension.get(d.id)?.rating??null,
+     ...(skillAssessmentMax()===10?{scale:10}:{}),
      assessedOn:byDimension.get(d.id)?.assessedOn??null,
      observations:byDimension.get(d.id)?.observations??0,
      trend:byDimension.get(d.id)?.trend??[],

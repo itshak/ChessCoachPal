@@ -152,3 +152,7 @@ The schema-candidate dated private-note editor now supplies cards to the existin
 
 ### Historical training goals — 2026-12-15
 The current training-goals editor now lives in Skills. The unified Journal projects nonempty previous goal values from the existing owner-scoped, paginated chess-profile history endpoint, using each event's recorded replacement instant in the teacher timezone. This includes MCP edits; the canonical history trigger already excludes unchanged values. The Skills journal filter includes these historical cards; links return to Skills. First-time goal creation does not invent a past goal; separate replacements of the same text remain distinct by event ID. No new persistence, API or MCP operation is needed. The general profile audit disclosure remains accessible in Skills. Older history pages load independently; full cross-source cursor/visual acceptance remains open.
+
+
+### Canonical skill scale — inactive construction, 2026-12-15
+The candidate uses a single converted 1–10 assessment stream with original 1–5 grades retained, and accepts new integer grades on the same reviewed website/MCP operation. Current gauges, radar and selected history points share the runtime scale, with explicit conversion provenance. No new assessment table or historical teacher observation is invented. All applicable views retain their existing baseline behavior until exact successor approval; automatic strength remains a separate slice. See the candidate README for migration, receipt and recovery gates.

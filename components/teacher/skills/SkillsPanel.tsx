@@ -22,16 +22,20 @@ export interface Assessment {
   rating: number;
   assessed_on: string; // YYYY-MM-DD
   created_at: string;
+  original_rating?:number|null;
+  recorded_scale?:5|10;
 }
 
 export function SkillsPanel({
   studentId,
   dimensions,
-  assessments,
+  assessments,max=5,unavailable=false,
 }: {
   studentId: string;
   dimensions: Dimension[];
   assessments: Assessment[];
+  max?:5|10;
+  unavailable?:boolean;
 }) {
   const t=useTranslations("skills"),period=useTranslations("ratingHistory"),locale=useLocale();
   const router = useRouter();
@@ -59,15 +63,15 @@ export function SkillsPanel({
   }, [assessments, dimensionById]);
 
   useEffect(()=>{setOverrides({});},[assessments]);
-  const series=dimensions.map(d=>({id:d.id,label:d.name,points:assessments.filter(a=>a.dimension_id===d.id).map(a=>({date:a.assessed_on,value:a.rating}))}));
+  const series=dimensions.map(d=>({id:d.id,label:d.name,points:assessments.filter(a=>a.dimension_id===d.id).map(a=>({date:a.assessed_on,value:a.rating,originalRating:a.original_rating}))}));
   const axes=dimensions.map(d=>{
     const rows=assessments.filter(a=>a.dimension_id===d.id);
     const current=overrides[d.id]??latest.get(d.id)?.rating??null;
-    return {id:d.id,label:d.name,value:current,previous:rows.length>1?rows[rows.length-2].rating:null};
+    return {id:d.id,label:d.name,value:current,previous:rows.length>1?rows[rows.length-2].rating:null,original:overrides[d.id]===undefined?latest.get(d.id)?.original_rating:null};
   });
   function startRating(){setActiveSkill(dimensions[0]?.id??null);}
   async function saveOne(dimensionId:string,value:number|null){
-    if(value===null||saveLock.current)return;
+    if(value===null||saveLock.current||unavailable)return;
     saveLock.current=true;setSaving(true);setError(null);setActiveSkill(null);
     const ratings=[{dimensionId,rating:value}];
     const signature=JSON.stringify(ratings);
@@ -91,7 +95,7 @@ export function SkillsPanel({
           >
             {managing?t("done"):t("edit")}
           </ArkButton>
-          {dimensions.length>0 && (
+          {dimensions.length>0&&!unavailable && (
             <Button size="sm" variant="secondary" onClick={startRating}>
               {t("rate")}
             </Button>
@@ -103,14 +107,17 @@ export function SkillsPanel({
         <ManageDimensions dimensions={dimensions} onChanged={() => router.refresh()} />
       )}
 
+      {unavailable&&<p role="alert" className="text-sm text-error">{t("historyUnavailable")}</p>}
+      {max===10&&assessments.some(a=>a.recorded_scale===5)&&<p className="text-sm text-muted">{t("convertedHistoryHint")}</p>}
       {error&&<p role="alert" className="text-sm text-error">{error}</p>}
-      <div className="ccp-skills-overview"><SkillRadar axes={axes} label={t("title")} previousLabel={t("previousAssessment")}/>
+      <div className="ccp-skills-overview"><SkillRadar max={max} axes={axes} label={t("title")} previousLabel={t("previousAssessment")}/>
       <div className="ccp-skill-tiles my-4">{axes.map((a,i)=><article className="ccp-skill-tile" key={a.id}>
         <h3><bdi>{axes.length>8?String(i+1)+". ":""}{a.label}</bdi></h3>
-        <StrengthDial max={5} value={a.value} label={a.label} unsetLabel={t("unassessed")} allowClear={false} disabled={saving} editing={activeSkill===a.id} onEditingChange={v=>setActiveSkill(old=>v?a.id:old===a.id?null:old)} onCommit={v=>void saveOne(a.id,v)}/>
+        <StrengthDial max={max} value={a.value} label={a.label} unsetLabel={t("unassessed")} allowClear={false} disabled={saving||unavailable} editing={activeSkill===a.id} onEditingChange={v=>setActiveSkill(old=>v?a.id:old===a.id?null:old)} onCommit={v=>void saveOne(a.id,v)}/>
+        {a.original!=null&&<small className="text-muted">{t("originalGrade",{rating:a.original})}</small>}
         {a.previous!=null&&a.value!=null&&<small className="ccp-skill-change" data-direction={Math.sign(a.value-a.previous)} aria-label={t("previousAssessment")+": "+a.previous+" → "+a.value} title={t("previousAssessment")+": "+a.previous+" → "+a.value}>{a.value>a.previous?"+":""}{a.value-a.previous}</small>}
       </article>)}</div></div>
-      <SkillHistory max={5} series={series} locale={locale} labels={{skill:t("title"),history:t("overTime"),empty:t("emptyPeriod"),period:period("period"),week:period("week"),month:period("month"),year:period("year"),all:period("allTime")}}/>
+      <SkillHistory max={max} originalLabel={rating=>t("originalGrade",{rating})} series={series} locale={locale} labels={{skill:t("title"),history:t("overTime"),empty:t("emptyPeriod"),period:period("period"),week:period("week"),month:period("month"),year:period("year"),all:period("allTime")}}/>
     </Card>
   );
 }

@@ -3339,6 +3339,9 @@
     }
   },
   "skills": {
+    "historyUnavailable": "Skill history is unavailable.",
+    "convertedHistoryHint": "Earlier 1–5 assessments are converted to 1–10; original grades are retained.",
+    "originalGrade": "Originally {rating}/5",
     "emptyPeriod": "No assessments in this period.",
     "previousAssessment": "Previous assessment",
     "unassessed": "Not assessed",

@@ -1,5 +1,6 @@
 import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+import {skillAssessmentMax,studentSkillAssessmentsComplete} from "@/lib/server/teacher-skills-service";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {StudentKeyboardScope} from "@/components/teacher/StudentKeyboardScope";
 import {StudentRecentCoaching} from "@/components/teacher/StudentRecentCoaching";
@@ -70,8 +71,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     supabase.from("students").select("*")
       .eq("id", id).eq("teacher_id", user.id).single(),
     getOrSeedDimensions(supabase, user.id),
-    supabase.from("skill_assessments").select("id, dimension_id, rating, note, assessed_on, created_at")
-      .eq("student_id", id).order("assessed_on").order("created_at"),
+    studentSkillAssessmentsComplete(supabase,user.id,id).then(data=>({data})).catch(()=>({data:null})),
     learnerEvidenceSchema.safeParse({studentId:id}).success
       ? teacherLearnerEvidence(supabase,user.id,{studentId:id}).catch(()=>null) : Promise.resolve(null),
     supabase.from("session_notes").select(
@@ -96,7 +96,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     }];
   });
 
-  const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note}));
+  const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note??""}));
   const today=toLocalDateString(new Date(),policy.timezone);
   const [sharingWorkplaces,{data:workplaceRows}]=await Promise.all([
     studentCurrentWorkplaces(supabase,user.id,id),
@@ -178,7 +178,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 {id:"student-progress",label:skills("title"),icon:"progress",aliases:["student-skills"],content:<>
 
       <div className="mb-8">
-        <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
+        <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} max={skillAssessmentMax()} unavailable={assessments===null} />
       </div>
       <StudentChessProfileEditor key={id}
         studentId={id}

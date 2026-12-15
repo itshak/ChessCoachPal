@@ -3339,6 +3339,9 @@
     }
   },
   "skills": {
+    "historyUnavailable": "История навыков недоступна.",
+    "convertedHistoryHint": "Прежние оценки по шкале 1–5 переведены в шкалу 1–10; исходные оценки сохранены.",
+    "originalGrade": "Исходная оценка: {rating}/5",
     "emptyPeriod": "Нет оценок за этот период.",
     "previousAssessment": "Предыдущая оценка",
     "unassessed": "Без оценки",

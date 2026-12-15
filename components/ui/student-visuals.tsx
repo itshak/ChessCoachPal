@@ -24,7 +24,7 @@ export function SkillRadar({axes,max=5,label,previousLabel}:{axes:Axis[];max?:nu
  {previous&&<ark.button type="button" className="ccp-radar-compare" aria-pressed={compare} onClick={()=>setCompare(v=>!v)}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 12a8 8 0 1 0 2-5M4 4v5h5"/><path d="M12 8v5l3 2"/></svg>{previousLabel}</ark.button>}
  </div>;
 }
-export type TrendPoint={date:string;value:number};
+export type TrendPoint={date:string;value:number;originalRating?:number|null};
 export type RatingPeriod="week"|"month"|"year"|"all";
 export function filterRatingPeriod(points:TrendPoint[],period:RatingPeriod,asOf=Date.now()){
  const cutoff=new Date(asOf);
@@ -37,7 +37,7 @@ export function RatingPeriodControl({value,onChange,labels,label}:{value:RatingP
  return <div className="ccp-rating-periods" role="group" aria-label={label}>{(["week","month","year","all"] as const).map(p=><ark.button key={p} type="button" aria-pressed={value===p} onClick={()=>onChange(p)}>{labels[p]}</ark.button>)}</div>;
 }
 
-export function RatingTrend({points,locale,label,emptyLabel,color="#a99ae8",domain,fullDate=false}:{points:TrendPoint[];locale:string;label:string;emptyLabel:string;color?:string;domain?:[number,number];fullDate?:boolean}){
+export function RatingTrend({points,locale,label,emptyLabel,color="#a99ae8",domain,fullDate=false,originalLabel}:{points:TrendPoint[];locale:string;label:string;emptyLabel:string;color?:string;domain?:[number,number];fullDate?:boolean;originalLabel?:(rating:number)=>string}){
  const clean=points.filter(p=>Number.isFinite(p.value)&&Number.isFinite(Date.parse(p.date))).slice().sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
  const [selected,setSelected]=useState<number|null>(null),[active,setActive]=useState(false);
  const low=domain?.[0]??(clean.length?Math.floor((Math.min(...clean.map(p=>p.value))-20)/25)*25:0),high=domain?.[1]??(clean.length?Math.ceil((Math.max(...clean.map(p=>p.value))+20)/25)*25:100);
@@ -47,10 +47,11 @@ export function RatingTrend({points,locale,label,emptyLabel,color="#a99ae8",doma
  const path=clean.map((p,i)=>(i?"L":"M")+x(p)+" "+y(p)).join(" ");
  const idx=selected===null?clean.length-1:Math.min(selected,clean.length-1),p=clean[idx],delta=clean.length>1?clean[clean.length-1].value-clean[0].value:0;
  const plotRole=p?"slider":undefined;
+ const provenance=(point:TrendPoint)=>point.originalRating!=null&&originalLabel?originalLabel(point.originalRating):"";
  const date=(s:string)=>new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",...(fullDate?{year:"numeric"} as const:{}),timeZone:"UTC"}).format(new Date(s));
- return <div className="ccp-rating-trend"><div className="ccp-trend-head"><strong>{p?.value??"—"}</strong>{clean.length>1&&<span style={{color:delta===0?"inherit":delta>0?"#66b989":"#e98585"}}>{delta>0?"+":""}{delta}</span>}<small>{p?date(p.date):""}</small></div>
- <div className="ccp-trend-plot" role={plotRole} tabIndex={p?0:undefined} aria-label={label} aria-valuemin={p?1:undefined} aria-valuemax={p?clean.length:undefined} aria-valuenow={p?idx+1:undefined} aria-valuetext={p?date(p.date)+" · "+p.value:undefined} onFocus={()=>setActive(true)} onBlur={()=>{setActive(false);setSelected(null)}} onKeyDown={e=>{if(!p)return;let next=idx;if(e.key==="ArrowLeft"||e.key==="ArrowDown")next--;else if(e.key==="ArrowRight"||e.key==="ArrowUp")next++;else if(e.key==="Home")next=0;else if(e.key==="End")next=clean.length-1;else if(e.key==="Escape"){setSelected(null);setActive(false);e.stopPropagation();return}else return;e.preventDefault();e.stopPropagation();setActive(true);setSelected(Math.max(0,Math.min(clean.length-1,next)));}}>
- <svg viewBox="0 0 640 214" role="img" aria-label={label+": "+(p?clean.map(p=>date(p.date)+" "+p.value).join(", "):emptyLabel)} onPointerMove={e=>{if(!clean.length)return;const matrix=e.currentTarget.getScreenCTM();if(!matrix)return;const at=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).x;let nearest=0;for(let i=1;i<clean.length;i++)if(Math.abs(x(clean[i])-at)<Math.abs(x(clean[nearest])-at))nearest=i;setSelected(nearest);setActive(true)}} onPointerLeave={()=>{setSelected(null);setActive(false)}} onPointerDown={()=>setActive(true)}>
+ return <div className="ccp-rating-trend"><div className="ccp-trend-head"><strong>{p?.value??"—"}</strong>{clean.length>1&&<span style={{color:delta===0?"inherit":delta>0?"#66b989":"#e98585"}}>{delta>0?"+":""}{delta}</span>}<small>{p?date(p.date):""}</small>{p&&provenance(p)&&<small>{provenance(p)}</small>}</div>
+ <div className="ccp-trend-plot" role={plotRole} tabIndex={p?0:undefined} aria-label={label} aria-valuemin={p?1:undefined} aria-valuemax={p?clean.length:undefined} aria-valuenow={p?idx+1:undefined} aria-valuetext={p?date(p.date)+" · "+p.value+(provenance(p)?" · "+provenance(p):""):undefined} onFocus={()=>setActive(true)} onBlur={()=>{setActive(false);setSelected(null)}} onKeyDown={e=>{if(!p)return;let next=idx;if(e.key==="ArrowLeft"||e.key==="ArrowDown")next--;else if(e.key==="ArrowRight"||e.key==="ArrowUp")next++;else if(e.key==="Home")next=0;else if(e.key==="End")next=clean.length-1;else if(e.key==="Escape"){setSelected(null);setActive(false);e.stopPropagation();return}else return;e.preventDefault();e.stopPropagation();setActive(true);setSelected(Math.max(0,Math.min(clean.length-1,next)));}}>
+ <svg viewBox="0 0 640 214" role="img" aria-label={label+": "+(p?clean.map(p=>date(p.date)+" "+p.value+(provenance(p)?" "+provenance(p):"")).join(", "):emptyLabel)} onPointerMove={e=>{if(!clean.length)return;const matrix=e.currentTarget.getScreenCTM();if(!matrix)return;const at=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).x;let nearest=0;for(let i=1;i<clean.length;i++)if(Math.abs(x(clean[i])-at)<Math.abs(x(clean[nearest])-at))nearest=i;setSelected(nearest);setActive(true)}} onPointerLeave={()=>{setSelected(null);setActive(false)}} onPointerDown={()=>setActive(true)}>
  {(ticks.length?ticks:[low,(low+high)/2,high]).map(v=><g key={v}><line x1="54" x2="604" y1={y({value:v,date:""})} y2={y({value:v,date:""})} className="ccp-radar-grid"/>{ticks.length>0&&<text x="45" y={y({value:v,date:""})+4} textAnchor="end" className="ccp-trend-axis">{Math.round(v)}</text>}</g>)}
  {clean.length>1&&<path d={path} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>}
  {clean.map((point,i)=><circle key={i} cx={x(point)} cy={y(point)} r={idx===i?4.5:2.5} fill={color}/>)}
@@ -59,7 +60,7 @@ export function RatingTrend({points,locale,label,emptyLabel,color="#a99ae8",doma
  </svg></div></div>;
 }
 
-export function SkillHistory({series,max=5,locale,labels,asOf}:{series:{id:string;label:string;points:TrendPoint[]}[];max?:number;locale:string;labels:{skill:string;history:string;empty:string;period:string;week:string;month:string;year:string;all:string};asOf?:number}){
+export function SkillHistory({series,max=5,locale,labels,asOf,originalLabel}:{series:{id:string;label:string;points:TrendPoint[]}[];max?:number;locale:string;labels:{skill:string;history:string;empty:string;period:string;week:string;month:string;year:string;all:string};asOf?:number;originalLabel?:(rating:number)=>string}){
  const [chosen,setChosen]=useState<string|null>(null),[period,setPeriod]=useState<RatingPeriod>("all");
  const active=series.find(s=>s.id===chosen)??series.find(s=>s.points.length>0)??series[0];
  if(!active)return null;
@@ -70,7 +71,7 @@ export function SkillHistory({series,max=5,locale,labels,asOf}:{series:{id:strin
   const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("button")),i=buttons.indexOf(document.activeElement as HTMLButtonElement);
   if(i<0)return;e.preventDefault();const rtl=locale.split("-")[0]==="he";const next=e.key==="Home"?0:e.key==="End"?buttons.length-1:(i+((e.key==="ArrowRight")!==rtl?1:-1)+buttons.length)%buttons.length;buttons[next].focus();buttons[next].click();
  }}>{series.map(s=><ark.button key={s.id} type="button" aria-pressed={s.id===active.id} onClick={()=>setChosen(s.id)}><bdi>{s.label}</bdi></ark.button>)}</div>
- <RatingTrend key={active.id+":"+period} points={points} locale={locale} label={labels.history+" · "+active.label} emptyLabel={labels.empty} domain={[1,max]} color="#a99ae8" fullDate/>
+ <RatingTrend key={active.id+":"+period} points={points} locale={locale} label={labels.history+" · "+active.label} emptyLabel={labels.empty} domain={[1,max]} color="#a99ae8" fullDate originalLabel={originalLabel}/>
  <RatingPeriodControl value={period} onChange={setPeriod} labels={labels} label={labels.period}/>
  </section>;
 }
