@@ -1,5 +1,8 @@
 {
   "studentJournal": {
+    "previousGoals": "מטרות אימון קודמות",
+    "loadEarlierGoals": "טעינת מטרות קודמות",
+    "retryGoals": "ניסיון חוזר לטעינת היסטוריית מטרות",
     "datedNotes": "הערות פרטיות מתוארכות",
     "showDatedNotes": "הצגת הערות מתוארכות",
     "addDatedNote": "הוספת הערה",

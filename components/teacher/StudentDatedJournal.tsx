@@ -13,7 +13,7 @@ async function send(action:"read"|"write",input:object,signal:AbortSignal){
  return res.json();
 }
 type Draft={noteId:string;revision:number;body:string};
-export function StudentDatedJournal({studentId,timeZone,...evidence}:StudentEvidenceJournalProps&{timeZone:string}){
+export function StudentDatedJournal({studentId,timeZone,...evidence}:StudentEvidenceJournalProps){
  const t=useTranslations("studentJournal"),common=useTranslations("common"),locale=useLocale(),confirm=useConfirm();
  const [entries,setEntries]=useState<StudentJournalEntry[]|null>(null),[next,setNext]=useState<string|null>(null),[draft,setDraft]=useState<Draft|null>(null);
  const [history,setHistory]=useState<{noteId:string;entries:StudentJournalEntry[];next:number|null}|null>(null);
@@ -76,7 +76,7 @@ export function StudentDatedJournal({studentId,timeZone,...evidence}:StudentEvid
     </>}
    </article>
   </div>}));
- return <StudentLessonNotes {...evidence} studentId={studentId} privateCards={cards}
+ return <StudentLessonNotes {...evidence} studentId={studentId} timeZone={timeZone} privateCards={cards}
  privateReady={entries!==null} privateBusy={busy} privateHasMore={next!==null} privateEditing={draft!==null}
  privateControls={<>  <div className="flex items-center justify-between gap-2"><span className="text-sm text-muted">{t("datedPrivateHint")}</span>
    {entries===null?<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>void run(read)}>{t("showDatedNotes")}</ArkButton>:<ArkButton ref={add} type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>edit()}>{t("addDatedNote")}</ArkButton>}

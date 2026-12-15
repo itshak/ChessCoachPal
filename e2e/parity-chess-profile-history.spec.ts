@@ -56,6 +56,16 @@ test("PARITY:PARITY-students-strength-goals-history tracks teacher goals and 1-1
    .toBe(true);
  expect((await call("ccp_students_chess_history",{studentId:id})).data).toEqual(later);
  await page.goto("/students/"+id+"#student-journal");
+ const journal=page.getByRole("region",{name:"Journal",exact:true});
+ const oldGoal=journal.locator("[data-student-goal-history]");
+ await expect(oldGoal).toHaveCount(1);
+ await expect(oldGoal).toContainText("Learn tactical motifs and elementary rook endings");
+ await expect(journal.getByText("Plan: calculate knight forks before rook endings",{exact:true})).toHaveCount(0);
+ await journal.getByRole("button",{name:"Lessons",exact:true}).click();
+ await expect(oldGoal).toHaveCount(0);
+ await journal.getByRole("button",{name:"Skills",exact:true}).click();
+ await expect(oldGoal).toHaveCount(1);
+ await page.goto("/students/"+id+"#student-progress");
  await page.getByRole("button",{name:"Edit Training goals"}).click();
  await expect(page.getByRole("textbox",{name:"Training goals"})).toHaveValue(
    "Plan: calculate knight forks before rook endings");

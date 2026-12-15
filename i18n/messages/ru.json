@@ -1,5 +1,8 @@
 {
   "studentJournal": {
+    "previousGoals": "Предыдущие цели обучения",
+    "loadEarlierGoals": "Загрузить более ранние цели",
+    "retryGoals": "Повторить загрузку истории целей",
     "datedNotes": "Личные заметки с датой",
     "showDatedNotes": "Показать заметки",
     "addDatedNote": "Добавить заметку",

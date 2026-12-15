@@ -180,11 +180,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <div className="mb-8">
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
       </div>
-      <ChessLearningPanel fixedStudentId={id} />
-      <StudentTrainingPlansPanel studentId={id} />
-</>},
-{id:"student-journal",label:journal("journal"),icon:"journal",content:<>
-<StudentChessProfileEditor key={id}
+      <StudentChessProfileEditor key={id}
         studentId={id}
         initialAliases={student.name_aliases ?? []}
         initialStrength={student.strength ?? null}
@@ -195,10 +191,15 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         initialGoals={student.chess_goals ?? ""}
         initialRatings={student.chess_ratings ?? {}}
       />
+      <ChessLearningPanel fixedStudentId={id} />
+      <StudentTrainingPlansPanel studentId={id} />
+</>},
+{id:"student-journal",label:journal("journal"),icon:"journal",content:<>
+
 {(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
 {workspaceSchemaCandidateEnabled()?
  <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>:
- <StudentLessonNotes key={id} studentId={id} notes={lessonNotes} progressNotes={journalProgressNotes} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>}
+ <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>}
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />

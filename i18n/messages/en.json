@@ -1,5 +1,8 @@
 {
   "studentJournal": {
+    "previousGoals": "Previous training goals",
+    "loadEarlierGoals": "Load earlier goals",
+    "retryGoals": "Retry goal history",
     "datedNotes": "Dated private notes",
     "showDatedNotes": "Show dated notes",
     "addDatedNote": "Add note",
