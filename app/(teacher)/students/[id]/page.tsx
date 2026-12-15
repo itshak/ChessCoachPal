@@ -96,6 +96,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     }];
   });
 
+  const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note}));
   const today=toLocalDateString(new Date(),policy.timezone);
   const [sharingWorkplaces,{data:workplaceRows}]=await Promise.all([
     studentCurrentWorkplaces(supabase,user.id,id),
@@ -194,9 +195,10 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         initialGoals={student.chess_goals ?? ""}
         initialRatings={student.chess_ratings ?? {}}
       />
-{workspaceSchemaCandidateEnabled()&&<StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone}/>}
 {(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
-<StudentLessonNotes key={id} studentId={id} notes={lessonNotes} progressNotes={(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note}))} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>
+{workspaceSchemaCandidateEnabled()?
+ <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>:
+ <StudentLessonNotes key={id} studentId={id} notes={lessonNotes} progressNotes={journalProgressNotes} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>}
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />

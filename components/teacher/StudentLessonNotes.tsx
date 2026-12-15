@@ -2,16 +2,19 @@
 import Link from "next/link";
 import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations,useLocale} from "next-intl";
-import {useEffect,useState} from "react";
+import {useEffect,useState,type ReactNode} from "react";
 import "@/components/ui/student-visuals.css";
+import {compareJournalTimeline} from "@/lib/student-journal-timeline";
 
 export type StudentLessonNote={id:string;sessionId:string;title:string;body:string;privateBody:string;sharedWithContacts:boolean;emailedAt:string|null;lessonDate:string;updatedAt:string};
 type MaterialNote={id:string;material_id:string;session_id:string|null;occurred_on:string;note:string;learning_materials:{title:string}|null};
-type ProgressNote={id:string;date:string;title:string;note:string};
+export type ProgressNote={id:string;date:string;title:string;note:string};
 type Page={entries:MaterialNote[];nextOffset:number|null};
-export function StudentLessonNotes({notes,progressNotes,studentId,partial=false,unavailable=false}:{notes:StudentLessonNote[];progressNotes:ProgressNote[];studentId:string;partial?:boolean;unavailable?:boolean}){
+export type StudentEvidenceJournalProps={notes:StudentLessonNote[];progressNotes:ProgressNote[];studentId:string;partial?:boolean;unavailable?:boolean};
+export type PrivateJournalCard={id:string;date:string;recordedAt:string;content:ReactNode};
+export function StudentLessonNotes({notes,progressNotes,studentId,partial=false,unavailable=false,privateCards,privateControls,privateFooter,privateReady=false,privateBusy=false,privateHasMore=false,privateEditing=false}:StudentEvidenceJournalProps&{privateCards?:PrivateJournalCard[];privateControls?:ReactNode;privateFooter?:ReactNode;privateReady?:boolean;privateBusy?:boolean;privateHasMore?:boolean;privateEditing?:boolean}){
  const t=useTranslations("studentJournal"),lesson=useTranslations("lessonNotes"),calendar=useTranslations("calendar"),detail=useTranslations("studentDetail"),material=useTranslations("materialHistory"),locale=useLocale();
- const [filter,setFilter]=useState<"all"|"lesson"|"material"|"progress">("all"),[rows,setRows]=useState<MaterialNote[]>([]),[next,setNext]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(false);
+ const [filter,setFilter]=useState<"all"|"lesson"|"material"|"progress"|"private">("all"),[rows,setRows]=useState<MaterialNote[]>([]),[next,setNext]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(false);
  async function read(offset:number,signal?:AbortSignal){
   setLoading(true);setError(false);
   try{const response=await fetch("/api/coaching/materials?studentId="+encodeURIComponent(studentId)+"&limit=100&offset="+offset,{cache:"no-store",signal});if(!response.ok)throw Error();
@@ -20,12 +23,13 @@ export function StudentLessonNotes({notes,progressNotes,studentId,partial=false,
   }catch{if(!signal?.aborted)setError(true);}finally{if(!signal?.aborted)setLoading(false);}
  }
  useEffect(()=>{const controller=new AbortController();void read(0,controller.signal);return()=>controller.abort();},[studentId]);
- const entries=[...notes.map(n=>({kind:"lesson" as const,id:n.id,date:n.lessonDate,n})),...rows.filter(r=>r.note?.trim()).map(n=>({kind:"material" as const,id:n.id,date:n.occurred_on,n})),...progressNotes.map(n=>({kind:"progress" as const,id:n.id,date:n.date,n}))].filter(r=>filter==="all"||r.kind===filter).sort((a,b)=>b.date.localeCompare(a.date)||a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id));
- return <section className="ccp-student-journal">
- <div className="ccp-journal-filters" role="group" aria-label={t("journal")}>{(["all","lesson","material","progress"] as const).map(f=><ArkButton key={f} type="button" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{t(f==="all"?"allNotes":f==="lesson"?"lessonFilter":f==="material"?"materialFilter":"progressFilter")}</ArkButton>)}</div>
+ const entries=[...notes.map(n=>({kind:"lesson" as const,id:n.id,date:n.lessonDate,n})),...rows.filter(r=>r.note?.trim()).map(n=>({kind:"material" as const,id:n.id,date:n.occurred_on,n})),...progressNotes.map(n=>({kind:"progress" as const,id:n.id,date:n.date,n})),...(privateCards??[]).map(n=>({kind:"private" as const,id:n.id,date:n.date,recordedAt:n.recordedAt,n}))].filter(r=>filter==="all"||r.kind===filter).sort(compareJournalTimeline);
+ return <section aria-label={t("journal")} className="ccp-student-journal">
+ {(filter==="all"||filter==="private")&&privateControls}
+ <div className="ccp-journal-filters" role="group" aria-label={t("journal")}>{(["all","lesson","material","progress","private"] as const).filter(f=>f!=="private"||privateCards!==undefined).map(f=><ArkButton key={f} type="button" aria-pressed={filter===f} disabled={privateEditing} onClick={()=>setFilter(f)}>{t(f==="all"?"allNotes":f==="lesson"?"lessonFilter":f==="material"?"materialFilter":f==="private"?"privateNotes":"progressFilter")}</ArkButton>)}</div>
  {entries.map((entry,i)=><div className="ccp-journal-entry" key={entry.kind+":"+entry.id}>
  {(i===0||entries[i-1].date!==entry.date)&&<time dateTime={entry.date}>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"UTC"}).format(new Date(entry.date+"T12:00:00Z"))}</time>}
- {entry.kind==="lesson"?<article className="ccp-journal-entry-card">
+ {entry.kind==="private"?entry.n.content:entry.kind==="lesson"?<article className="ccp-journal-entry-card">
  <div className="ccp-journal-origin"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5"/></svg><strong dir="auto">{entry.n.title||detail("openLesson")}</strong><Link aria-label={detail("openLesson")} title={detail("openLesson")} href={"/coaching/lessons/"+entry.n.sessionId} className="ccp-student-symbol-button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg></Link></div>
  {entry.n.privateBody.trim()&&<div><small>{lesson("private")}</small><p dir="auto">{entry.n.privateBody}</p></div>}
  {entry.n.body.trim()&&<div><small>{calendar("familyNote")}{entry.n.emailedAt?" · "+lesson("emailed"):""}</small><p dir="auto">{entry.n.body}</p></div>}
@@ -34,8 +38,9 @@ export function StudentLessonNotes({notes,progressNotes,studentId,partial=false,
  </article>}</div>)}
  {loading&&<p role="status" className="text-sm text-muted">{t("loading")}</p>}
  {(error||unavailable)&&<p role="status" className="text-sm text-error">{t("journalUnavailable")}</p>}
- {!loading&&!error&&!unavailable&&!entries.length&&next===null&&<p className="text-muted">{t("journalEmpty")}</p>}
+ {!loading&&!error&&!unavailable&&!entries.length&&next===null&&!privateBusy&&!(privateHasMore&&(filter==="all"||filter==="private"))&&(filter!=="private"||privateReady)&&!(filter==="all"&&privateCards!==undefined&&!privateReady)&&<p className="text-muted">{t("journalEmpty")}</p>}
  {next!==null&&(filter==="all"||filter==="material")&&<ArkButton type="button" className="text-primary min-h-11" disabled={loading} onClick={()=>void read(next)}>{t("loadEarlier")}</ArkButton>}
+ {(filter==="all"||filter==="private")&&privateFooter}
  {partial&&(filter==="all"||filter==="lesson")&&<p className="text-muted text-sm">{t("journalPartial")}</p>}
  </section>;
 }

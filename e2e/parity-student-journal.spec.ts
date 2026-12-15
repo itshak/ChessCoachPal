@@ -16,12 +16,17 @@ test("PARITY: independent private dated student journal preserves revisions and 
   expect(response.status(),await response.text()).toBe(200);return response.json();
  };
  await page.goto("/students/"+studentId+"#student-journal");
- const panel=page.getByRole("region",{name:"Dated private notes",exact:true});
+ const panel=page.getByRole("region",{name:"Journal",exact:true});
  await panel.getByRole("button",{name:"Show dated notes",exact:true}).click();
  await panel.getByRole("button",{name:"Add note",exact:true}).click();
  await panel.getByRole("textbox",{name:"Note",exact:true}).fill("Synthetic first journal entry");
  await panel.getByRole("button",{name:"Save",exact:true}).click();
  await expect(panel.getByText("Synthetic first journal entry",{exact:true})).toBeVisible();
+ await panel.getByRole("button",{name:"Lessons",exact:true}).click();
+ await expect(panel.getByText("Synthetic first journal entry",{exact:true})).toHaveCount(0);
+ await panel.getByRole("button",{name:"Private notes",exact:true}).click();
+ await expect(panel.getByText("Synthetic first journal entry",{exact:true})).toBeVisible();
+ await panel.getByRole("button",{name:"All",exact:true}).click();
  const first=await read();expect(first.error).toBeUndefined();expect(first.data.entries).toHaveLength(1);
  const original=first.data.entries[0];
  expect(original).toMatchObject({revision:1,privateBody:"Synthetic first journal entry"});

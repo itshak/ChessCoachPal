@@ -3,6 +3,8 @@ import {useEffect,useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {ArkButton,ArkTextarea} from "@/components/ui/ark-controls";
 import {useConfirm} from "@/components/ui/confirm-dialog";
+import {StudentLessonNotes,type StudentEvidenceJournalProps} from "./StudentLessonNotes";
+import {toLocalDateString} from "@/lib/schedule";
 import {studentJournalPageSchema,studentJournalReceiptSchema,type StudentJournalEntry} from "@/lib/student-journal-contract";
 
 async function send(action:"read"|"write",input:object,signal:AbortSignal){
@@ -11,7 +13,7 @@ async function send(action:"read"|"write",input:object,signal:AbortSignal){
  return res.json();
 }
 type Draft={noteId:string;revision:number;body:string};
-export function StudentDatedJournal({studentId,timeZone}:{studentId:string;timeZone:string}){
+export function StudentDatedJournal({studentId,timeZone,...evidence}:StudentEvidenceJournalProps&{timeZone:string}){
  const t=useTranslations("studentJournal"),common=useTranslations("common"),locale=useLocale(),confirm=useConfirm();
  const [entries,setEntries]=useState<StudentJournalEntry[]|null>(null),[next,setNext]=useState<string|null>(null),[draft,setDraft]=useState<Draft|null>(null);
  const [history,setHistory]=useState<{noteId:string;entries:StudentJournalEntry[];next:number|null}|null>(null);
@@ -37,7 +39,8 @@ export function StudentDatedJournal({studentId,timeZone}:{studentId:string;timeZ
   requestAnimationFrame(()=>field.current?.focus());
  }
  function end(){
-  setDraft(null);requestAnimationFrame(()=>{if(origin.current?.isConnected)origin.current.focus();else add.current?.focus()});
+  const noteId=draft?.revision?draft.noteId:null;
+  setDraft(null);requestAnimationFrame(()=>{const restored=noteId?document.getElementById("student-journal-edit-"+noteId):null;if(origin.current?.isConnected)origin.current.focus();else if(restored instanceof HTMLButtonElement)restored.focus();else add.current?.focus()});
  }
  async function write(noteId:string,revision:number,body:string|null,signal:AbortSignal){
   const input={studentId,noteId,expectedRevision:revision,privateBody:body,confirmed:true};
@@ -53,33 +56,34 @@ export function StudentDatedJournal({studentId,timeZone}:{studentId:string;timeZ
    if(!signal.aborted)setHistory(old=>({noteId,entries:beforeRevision&&old?.noteId===noteId?[...old.entries,...result.entries]:result.entries,next:result.nextRevision}));
   })
  }
- return <section aria-label={t("datedNotes")} className="ccp-student-journal mb-6">
-  <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{t("datedNotes")}</h2>
-   {entries===null?<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>void run(read)}>{t("showDatedNotes")}</ArkButton>:<ArkButton ref={add} type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>edit()}>{t("addDatedNote")}</ArkButton>}
-  </div>
-  {entries!==null&&<p className="text-sm text-muted">{t("datedPrivateHint")}</p>}
-  {busy&&<p role="status">{common("loading")}</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
-  {draft&&<form className="ccp-journal-entry-card" onSubmit={e=>{e.preventDefault();if(!busy&&draft.body.trim())void run(signal=>write(draft.noteId,draft.revision,draft.body.trim(),signal))}} onKeyDown={e=>{if(e.key==="Escape"&&!busy){e.preventDefault();e.stopPropagation();if(!draft.body.trim()||draft.body===(entries?.find(x=>x.noteId===draft.noteId)?.privateBody??""))end();else void confirm({message:t("leaveNoteDraft")}).then(ok=>{if(ok)end()});}}}>
+ const editor=draft&&<form className="ccp-journal-entry-card" onSubmit={e=>{e.preventDefault();if(!busy&&draft.body.trim())void run(signal=>write(draft.noteId,draft.revision,draft.body.trim(),signal))}} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&!busy&&e.target===field.current){e.preventDefault();if(draft.body.trim())void run(signal=>write(draft.noteId,draft.revision,draft.body.trim(),signal));return;}if(e.key==="Escape"&&!busy){e.preventDefault();e.stopPropagation();if(!draft.body.trim()||draft.body===(entries?.find(x=>x.noteId===draft.noteId)?.privateBody??""))end();else void confirm({message:t("leaveNoteDraft")}).then(ok=>{if(ok)end()});}}}>
    <label>{t("noteText")}<ArkTextarea ref={field} className="w-full rounded-lg border border-border p-3 bg-background" rows={4} maxLength={5000} dir="auto" value={draft.body} disabled={busy} onChange={e=>setDraft({...draft,body:e.target.value})}/></label>
    <div className="flex gap-2"><ArkButton type="submit" className="ccp-primary-action" disabled={busy||!draft.body.trim()}>{common("save")}</ArkButton>
     <ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={end}>{common("cancel")}</ArkButton></div>
-  </form>}
-  {entries?.length===0&&!draft&&<p className="text-muted">{t("journalEmpty")}</p>}
-  {entries?.map(row=><div key={row.noteId} className="ccp-journal-entry" data-student-journal-note={row.noteId}>
-   <time dateTime={row.recordedAt}>{date(row.recordedAt)}</time>
-   <article className="ccp-journal-entry-card">
+  </form>;
+ const cards=(entries??[]).map(row=>({id:row.noteId,date:toLocalDateString(new Date(row.recordedAt),timeZone),recordedAt:row.recordedAt,content:<div data-student-journal-note={row.noteId}>
+   <article className="ccp-journal-entry-card"><div className="ccp-journal-origin"><strong>{t("privateNotes")}</strong><time dateTime={row.recordedAt}>{date(row.recordedAt)}</time></div>
+    {draft?.noteId===row.noteId?editor:<>
     {row.privateBody===null?<p className="text-muted">{t("noteVoided")}</p>:<p dir="auto">{row.privateBody}</p>}
     {row.revision>1&&<small>{t("noteRevision",{revision:row.revision})} · {date(row.revisedAt)}</small>}
     <div className="flex flex-wrap gap-2">
-     {row.privateBody!==null&&<><ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>edit(row)}>{t("editDatedNote")}</ArkButton>
+     {row.privateBody!==null&&<><ArkButton type="button" className="ccp-quiet-action" id={"student-journal-edit-"+row.noteId} disabled={busy||draft!==null} onClick={()=>edit(row)}>{t("editDatedNote")}</ArkButton>
       <ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={async()=>{if(await confirm({message:t("voidConfirm"),confirmLabel:t("voidNote"),variant:"danger"}))void run(signal=>write(row.noteId,row.revision,null,signal))}}>{t("voidNote")}</ArkButton></>}
      {row.revision>1&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} aria-expanded={history?.noteId===row.noteId} onClick={()=>history?.noteId===row.noteId?setHistory(null):void showHistory(row.noteId)}>{t("noteHistory")}</ArkButton>}
     </div>
     {history?.noteId===row.noteId&&<div className="space-y-2 border-t border-border pt-3">{history.entries.map(v=><div key={v.revision}><small>{t("noteRevision",{revision:v.revision})} · {date(v.revisedAt)}</small><p dir="auto">{v.privateBody??t("noteVoided")}</p></div>)}
      {history.next!==null&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>void showHistory(row.noteId,history.next!)}>{t("loadEarlier")}</ArkButton>}</div>}
+    </>}
    </article>
-  </div>)}
-  {next&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>void run(signal=>read(signal,next))}>{t("loadEarlier")}</ArkButton>}
+  </div>}));
+ return <StudentLessonNotes {...evidence} studentId={studentId} privateCards={cards}
+ privateReady={entries!==null} privateBusy={busy} privateHasMore={next!==null} privateEditing={draft!==null}
+ privateControls={<>  <div className="flex items-center justify-between gap-2"><span className="text-sm text-muted">{t("datedPrivateHint")}</span>
+   {entries===null?<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>void run(read)}>{t("showDatedNotes")}</ArkButton>:<ArkButton ref={add} type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>edit()}>{t("addDatedNote")}</ArkButton>}
+  </div>
+  {busy&&<p role="status">{common("loading")}</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
+{draft?.revision===0&&editor}</>}
+ privateFooter={<>  {next&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>void run(signal=>read(signal,next))}>{t("loadEarlier")}</ArkButton>}
   {entries!==null&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>void run(read)}>{t("refreshDatedNotes")}</ArkButton>}
- </section>
+</>}/>;
 }
