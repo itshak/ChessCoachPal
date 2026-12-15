@@ -1388,6 +1388,11 @@
     }
   },
   "studentDetail": {
+    "strengthMode": "Режим оценки силы",
+    "strengthManual": "Вручную",
+    "strengthAuto": "Авто",
+    "strengthCoverage": "Оценено навыков: {assessed}/{required}",
+    "strengthUnavailable": "Оценка силы недоступна",
     "lastLesson": "Последний завершённый урок",
     "materialsShort": "Материалы",
     "assignmentsShort": "Задания",

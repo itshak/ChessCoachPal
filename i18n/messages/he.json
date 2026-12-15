@@ -1388,6 +1388,11 @@
     }
   },
   "studentDetail": {
+    "strengthMode": "מצב הערכת חוזק",
+    "strengthManual": "ידני",
+    "strengthAuto": "אוטומטי",
+    "strengthCoverage": "{assessed}/{required} מיומנויות הוערכו",
+    "strengthUnavailable": "הערכת החוזק אינה זמינה",
     "lastLesson": "שיעור אחרון שהושלם",
     "materialsShort": "חומרים",
     "assignmentsShort": "משימות",

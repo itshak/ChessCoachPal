@@ -8,6 +8,20 @@ import {resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/
 import {workplaceRosterDate} from "@/lib/server/workplace-student-scope";
 
 type Db = SupabaseClient;
+const strengthSummarySchema=z.object({studentId:z.string().uuid(),mode:z.enum(["manual","auto"]),manualStrength:z.number().int().nullable(),effectiveStrength:z.number().nullable(),assessed:z.number().int().nonnegative(),required:z.number().int().nonnegative(),sum:z.number().int().nonnegative(),basis:z.array(z.object({dimensionId:z.string().uuid(),assessmentId:z.string().uuid().nullable(),rating:z.number().int().nullable()}))});
+export type StudentStrengthSummary=z.infer<typeof strengthSummarySchema>;
+export async function teacherStudentStrengthSummaries(db:Db,ids:string[]){
+ if(!workspaceSchemaCandidateEnabled()||!ids.length)return new Map<string,StudentStrengthSummary>();
+ const {data,error}=await db.rpc("ccp_student_strength_summary",{p_student_ids:ids});
+ const parsed=z.array(strengthSummarySchema).safeParse(data);
+ if(error||!parsed.success||parsed.data.length!==new Set(ids).size)
+  throw new StudentProfileError(500,"DATABASE_ERROR","Student strength summary unavailable");
+ return new Map(parsed.data.map(row=>[row.studentId,row]));
+}
+async function withStrength<T extends {id:string}>(db:Db,row:T):Promise<T&{strengthSummary?:StudentStrengthSummary}>{
+ const summary=(await teacherStudentStrengthSummaries(db,[row.id])).get(row.id);
+ return summary?{...row,strengthSummary:summary}:row;
+}
 export class StudentProfileError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
@@ -59,8 +73,10 @@ export async function teacherStudentsRoster(db: Db, teacherId: string,
   const { data, error, count } = await query;
   if (error || typeof count !== "number")
     throw new StudentProfileError(500,"DATABASE_ERROR","Student roster or pagination count unavailable");
+  const rows=(data??[]) as unknown as Database["public"]["Tables"]["students"]["Row"][];
+  const summaries=await teacherStudentStrengthSummaries(db,rows.map(row=>row.id));
   return {
-    students:(data??[]) as unknown as Database["public"]["Tables"]["students"]["Row"][],
+    students:rows.map(row=>({...row,strengthSummary:summaries.get(row.id)})),
     nextOffset:count > offset+(data?.length??0) ? offset+(data?.length??0) : null,
   };
 }
@@ -69,7 +85,7 @@ export async function teacherStudentProfile(db: Db, teacherId: string, studentId
     .eq("teacher_id",teacherId).eq("id",studentId).maybeSingle();
   if (error) throw new StudentProfileError(500,"DATABASE_ERROR","Student lookup failed");
   if (!data) throw new StudentProfileError(404,"NOT_FOUND","Student not found");
-  return data;
+  return withStrength(db,data);
 }
 /** Append-only, owner-scoped manual chess ratings/strength/goals audit history. */
 export async function teacherStudentChessHistory(db:Db,teacherId:string,studentId:string,
@@ -139,6 +155,10 @@ export async function teacherStudentPatch(db: Db, teacherId: string, studentId: 
   const validated=studentUpdateSchema.safeParse(patch);
   if(!validated.success)throw new StudentProfileError(400,"VALIDATION_ERROR","Invalid student profile changes");
   patch=validated.data;
+  if(patch.strengthMode!==undefined){
+   if(!workspaceSchemaCandidateEnabled())throw new StudentProfileError(400,"VALIDATION_ERROR","Automatic strength is unavailable");
+   if(!expectedUpdatedAt)throw new StudentProfileError(400,"VALIDATION_ERROR","Strength mode requires a reviewed student revision");
+  }
   const existing = await teacherStudentProfile(db, teacherId, studentId);
   if (expectedUpdatedAt && existing.updated_at !== expectedUpdatedAt)
     throw new StudentProfileError(409,"CONFLICT","Student was modified; reload before editing");
@@ -146,6 +166,7 @@ export async function teacherStudentPatch(db: Db, teacherId: string, studentId: 
   if (patch.name !== undefined) update.name = patch.name;
   if (patch.nameAliases !== undefined) update.name_aliases = [...new Set(patch.nameAliases.map(x=>x.trim()).filter(Boolean))];
   if (patch.strength !== undefined) update.strength = patch.strength;
+  if(patch.strengthMode!==undefined)update.strength_mode=patch.strengthMode;
   if (patch.lichessUsername !== undefined) update.lichess_username = patch.lichessUsername;
   if (patch.chesscomUsername !== undefined) update.chesscom_username = patch.chesscomUsername;
   if (patch.lichessRating !== undefined) update.lichess_rating = patch.lichessRating;
@@ -179,7 +200,7 @@ export async function teacherStudentPatch(db: Db, teacherId: string, studentId: 
     throw new StudentProfileError(409,"FUTURE_COMMITMENTS","Resolve future commitments before archiving");
   if (error) throw new StudentProfileError(500,"DATABASE_ERROR","Student update failed");
   if (!data) throw new StudentProfileError(409,"CONFLICT","Student changed or was deleted; reload before editing");
-  return data;
+  return withStrength(db,data);
 }
 
 /** Deletion is distinct from archiving. Never silently cascade linked teaching history. */

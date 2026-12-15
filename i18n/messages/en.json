@@ -1388,6 +1388,11 @@
     }
   },
   "studentDetail": {
+    "strengthMode": "Strength mode",
+    "strengthManual": "Manual",
+    "strengthAuto": "Auto",
+    "strengthCoverage": "{assessed}/{required} skills assessed",
+    "strengthUnavailable": "Strength unavailable",
     "lastLesson": "Last completed lesson",
     "materialsShort": "Materials",
     "assignmentsShort": "Assignments",

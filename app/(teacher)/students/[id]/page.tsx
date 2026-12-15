@@ -1,5 +1,6 @@
 import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+import {teacherStudentStrengthSummaries} from "@/lib/server/student-profile-service";
 import {skillAssessmentMax,studentSkillAssessmentsComplete} from "@/lib/server/teacher-skills-service";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {StudentKeyboardScope} from "@/components/teacher/StudentKeyboardScope";
@@ -81,6 +82,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     getPolicy(supabase, user.id),
   ]);
   if (!student) notFound();
+  const strengthSummary=workspaceSchemaCandidateEnabled()?await teacherStudentStrengthSummaries(supabase,[id]).then(rows=>rows.get(id)).catch(()=>undefined):undefined;
 
   const lessonNotes=(lessonNoteRows??[]).flatMap(row=>{
     const session=oneToOne(row.teaching_sessions as
@@ -137,7 +139,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         </div>
       </div>
       <div className="ccp-student-instruments">
-        <StudentStrength key={id} studentId={id} initial={student.strength} updatedAt={student.updated_at}/>
+        <StudentStrength key={id} studentId={id} initial={student.strength} updatedAt={student.updated_at} summary={strengthSummary} candidate={workspaceSchemaCandidateEnabled()}/>
         <StudentRating provider="Lichess" value={student.lichess_rating} ratings={student.chess_ratings}/>
         <StudentRating provider="Chess.com" value={student.chesscom_rating} ratings={student.chess_ratings}/>
         <a href="#learner-evidence" className="ccp-student-v3-tile" title={t("completedRecords")} aria-label={t("completedRecords")+": "+(learnerEvidence?.completed.total??"—")}>

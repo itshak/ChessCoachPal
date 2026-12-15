@@ -143,7 +143,7 @@ import { studentUpdateSchema,studentCreateSchema } from "@/lib/server/api-schema
 import { createStudentWithOptionalContact } from "@/lib/server/teacher-student-create-service";
 const safeStudentProfile = (row: Record<string,unknown>) => ({
   id:row.id,name:row.name,name_aliases:row.name_aliases,level:row.level,
-  strength:row.strength,lichess_username:row.lichess_username,chesscom_username:row.chesscom_username,
+  strength:row.strength,...(row.strengthSummary?{strengthSummary:row.strengthSummary}:{}),lichess_username:row.lichess_username,chesscom_username:row.chesscom_username,
   lichess_rating:row.lichess_rating,chesscom_rating:row.chesscom_rating,
   chess_goals:row.chess_goals,chess_ratings:row.chess_ratings,
   archived_at:row.archived_at,updated_at:row.updated_at,
@@ -1387,7 +1387,7 @@ const catalogue = [
   },
   {
     name: "ccp_students_profile_edit",
-    description: "Edit one student's chess handles, aliases, strength (1-10), teacher-entered ratings, private notes and birthdate. Set changes.fideId to a validated ID or null to unlink; unlinking keeps immutable observations. Archiving/reactivation requires the separate reviewed ccp_students_lifecycle_preview and ccp_students_lifecycle_commit; this general profile tool cannot change lifecycle state. Reload after conflicts; never blindly retry.",
+    description: "Edit one student's chess handles, aliases, strength (1-10), teacher-entered ratings, private notes and birthdate. The candidate strengthMode manual/auto selects the effective grade without replacing the retained manual strength. Set changes.fideId to a validated ID or null to unlink; unlinking keeps immutable observations. Archiving/reactivation requires the separate reviewed ccp_students_lifecycle_preview and ccp_students_lifecycle_commit; this general profile tool cannot change lifecycle state. Reload after conflicts; never blindly retry.",
     schema:z.object({studentId:uuid,expectedUpdatedAt:instant,changes:studentUpdateSchema,
       confirmed:z.literal(true)}).strict().refine(v=>Object.keys(v.changes).length>0,"Changes required"),
     scope:"coach:write",readOnly:false,

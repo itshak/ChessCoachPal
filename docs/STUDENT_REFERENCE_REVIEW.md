@@ -156,3 +156,7 @@ The current training-goals editor now lives in Skills. The unified Journal proje
 
 ### Canonical skill scale — inactive construction, 2026-12-15
 The candidate uses a single converted 1–10 assessment stream with original 1–5 grades retained, and accepts new integer grades on the same reviewed website/MCP operation. Current gauges, radar and selected history points share the runtime scale, with explicit conversion provenance. No new assessment table or historical teacher observation is invented. All applicable views retain their existing baseline behavior until exact successor approval; automatic strength remains a separate slice. See the candidate README for migration, receipt and recovery gates.
+
+
+### Manual and automatic strength — inactive construction
+The header strength instrument exposes explicit Manual/Auto modes in the composed candidate. Auto derives the mean of all latest configured skill assessments, with coverage and a locale-formatted decimal; missing skills leave it unknown. Manual remains independently retained and restored when selected. Website and MCP profile edits use the same reviewed revision and canonical history; profile, roster and progress reads expose the calculation basis. No provider rating influences it.

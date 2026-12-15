@@ -94,7 +94,7 @@ export async function teacherStudentProgressReport(
  }
  return {
    student:{id:student.id,name:student.name,level:student.level,
-     strength:student.strength,lichessUsername:student.lichess_username,
+     strength:student.strength,...(student.strengthSummary?{strengthSummary:student.strengthSummary}:{}),lichessUsername:student.lichess_username,
      chesscomUsername:student.chesscom_username,
      lichessRating,chesscomRating,
      chessGoals:student.chess_goals,chessRatings:byControl,
