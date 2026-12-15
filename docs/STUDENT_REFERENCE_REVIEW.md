@@ -160,3 +160,7 @@ The candidate uses a single converted 1–10 assessment stream with original 1�
 
 ### Manual and automatic strength — inactive construction
 The header strength instrument exposes explicit Manual/Auto modes in the composed candidate. Auto derives the mean of all latest configured skill assessments, with coverage and a locale-formatted decimal; missing skills leave it unknown. Manual remains independently retained and restored when selected. Website and MCP profile edits use the same reviewed revision and canonical history; profile, roster and progress reads expose the calculation basis. No provider rating influences it.
+
+
+### Custom manual rating sources — inactive construction
+Student-specific named points sources and dated observations now have persistent canonical candidate storage and shared website/MCP operations. The 0–4000 integer range follows the approved prototype; no verified provider identity or strength is implied. The Ratings tab renders a separate custom-source selector, inline add/record controls and paged history using the shared trend. Consolidation with official provider navigation and final visual acceptance remain open.

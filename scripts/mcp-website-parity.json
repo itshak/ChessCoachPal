@@ -1752,6 +1752,16 @@
       "evidenceTest": "e2e/parity-professional-learner-report-preview.spec.ts"
     },
     {
+      "path": "app/api/students/custom-ratings/route.ts",
+      "methods": ["POST"],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": ["ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record"],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Student-specific named manual point sources and paginated observations, with exact shared confirmation and receipt contracts.",
+      "evidenceTest": "e2e/parity-custom-ratings-candidate.spec.ts"
+    },
+    {
       "path": "app/api/students/journal/route.ts",
       "methods": [
         "POST"
@@ -2453,6 +2463,7 @@
     "components/teacher/StudentLessonNotes.tsx",
     "components/teacher/StudentNotesEditor.tsx",
     "components/teacher/StudentDatedJournal.tsx",
+    "components/teacher/StudentCustomRatings.tsx",
     "components/teacher/StudentPortalSharingPanel.tsx",
     "components/teacher/StudentRatingHistoryPanel.tsx",
     "components/teacher/StudentTrainingPlansPanel.tsx",

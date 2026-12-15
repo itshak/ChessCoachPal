@@ -234,7 +234,9 @@ export async function teacherStudentDeleteImpact(db: Db, teacherId: string, stud
     throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Unable to verify linked teaching history; deletion not performed");
   const blockers=Object.fromEntries(references.map(([name],i)=>[name,counts[i].count??0])) as Record<string,number>;
   if(workspaceSchemaCandidateEnabled()){
-    try{blockers.journalRevisions=await teacherStudentJournalRevisionCount(db,studentId);}
+    try{blockers.journalRevisions=await teacherStudentJournalRevisionCount(db,studentId);
+      const sources=await db.from("student_custom_rating_sources").select("id",{head:true,count:"exact"}).eq("student_id",studentId).eq("teacher_id",teacherId);
+      if(sources.error)throw sources.error;blockers.customRatingSources=sources.count??0;}
     catch{throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Unable to verify journal history; deletion not performed");}
   }
   return {studentId,name:student.name,archived:Boolean(student.archived_at),

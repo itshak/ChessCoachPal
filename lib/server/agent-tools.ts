@@ -1,3 +1,5 @@
+import {customRatingReadSchema,customRatingSourceSchema,customRatingRecordSchema} from "@/lib/custom-rating-contract";
+import {teacherCustomRatingRead,teacherCustomRatingCreate,teacherCustomRatingRecord,CustomRatingError} from "@/lib/server/student-custom-ratings";
 import {studentJournalReadSchema,studentJournalWriteSchema} from "@/lib/student-journal-contract";
 import {teacherStudentJournalRead,teacherStudentJournalWrite,StudentJournalError} from "@/lib/server/student-journal";
 import {multiMaterialPreviewInput,multiMaterialCommitInput} from "@/lib/server/lesson-multiple-materials-contract";
@@ -1276,6 +1278,21 @@ const catalogue = [
     schema:lichessSnapshotInputSchema,scope:"coach:read",readOnly:true,
   },
   {
+    name:"ccp_student_custom_ratings_read",
+    description:"Read student-specific custom manual rating sources and a paginated dated point history for one exact source. These observations are not verified online ratings or assessed skills.",
+    schema:customRatingReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_student_custom_rating_source_create",
+    description:"Create a distinct student-specific named manual points source with explicit confirmation and UUID identity. Does not link an external account or record a grade.",
+    schema:customRatingSourceSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_student_custom_rating_record",
+    description:"Append an explicitly confirmed dated integer point observation (0–4000) to an exact custom student rating source. Preserve history and reuse the request and observation UUIDs for retries. Never changes assessed strength.",
+    schema:customRatingRecordSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_student_journal_read",
     description:"With explicit teacher confirmation of private access, read dated independent journal notes for an exact owned student, including archived learners. Omit noteId for latest entries (voided notes marked with null body) ordered by original timestamp; supply noteId for revision history including voids. Use the returned cursor to continue. Never share private notes with contacts or infer mastery.",
     schema:studentJournalReadSchema,scope:"coach:read",readOnly:true,
@@ -1966,7 +1983,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
+const candidateTools=new Set<string>(["ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2878,6 +2895,12 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_lichess_snapshot_replay_info": {
         return {data:await teacherLichessSnapshotReplay(teacherId,lichessSnapshotInputSchema.parse(args),"model")};
       }
+      case "ccp_student_custom_ratings_read":
+        return {data:await teacherCustomRatingRead(db,teacherId,customRatingReadSchema.parse(args))};
+      case "ccp_student_custom_rating_source_create":
+        return {data:await teacherCustomRatingCreate(db,customRatingSourceSchema.parse(args))};
+      case "ccp_student_custom_rating_record":
+        return {data:await teacherCustomRatingRecord(db,teacherId,customRatingRecordSchema.parse(args))};
       case "ccp_student_journal_read": {
         return {data:await teacherStudentJournalRead(db,studentJournalReadSchema.parse(args))};
       }
@@ -3236,7 +3259,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       return {error:{code:error.code,message:error.message}};
     if (error instanceof PrivateLearnerReportError || error instanceof LearnerReportPreviewError || error instanceof LearnerEvidenceError || error instanceof CoachBriefingError || error instanceof DailyPreparationError || error instanceof DailyCloseError)
       return {error:{code:error.code,message:error.message}};
-    if (error instanceof StudentJournalError || error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
+    if (error instanceof CustomRatingError || error instanceof StudentJournalError || error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof MaterialDefaultError)
       return {error:{code:error.code,message:error.message}};

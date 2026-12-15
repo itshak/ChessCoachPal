@@ -22,11 +22,12 @@ echo 'Exact canonical baseline installed with minimal Supabase platform fixtures
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-recording-draft.sql" >"$root/draft-ddl.log" 2>&1 || { tail -35 "$root/draft-ddl.log"; exit 1; }
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/lesson-multiple-materials.sql" >"$root/multi-ddl.log" 2>&1 || { tail -35 "$root/multi-ddl.log"; exit 1; }
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/student-journal.sql" >"$root/journal-ddl.log" 2>&1 || { tail -35 "$root/journal-ddl.log"; exit 1; }
-for input in skill-scale.legacy.synthetic.sql skill-scale.sql student-strength.sql skill-scale.synthetic.sql student-strength.synthetic.sql; do
+for input in skill-scale.legacy.synthetic.sql skill-scale.sql student-strength.sql student-custom-ratings.sql skill-scale.synthetic.sql student-strength.synthetic.sql student-custom-ratings.synthetic.sql; do
  "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/$input" >"$root/$input.log" 2>&1 || { tail -40 "$root/$input.log"; exit 1; }
 done
 tail -3 "$root/skill-scale.synthetic.sql.log"
 tail -3 "$root/student-strength.synthetic.sql.log"
+tail -3 "$root/student-custom-ratings.synthetic.sql.log"
 echo 'Candidate DDL installed'
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -v backup_output="$root/synthetic-backup.b64" -f "$candidate/lichess-study-import.synthetic.sql" >"$root/test.log" 2>&1 || { tail -45 "$root/test.log"; exit 1; }
 tail -3 "$root/test.log"
@@ -60,6 +61,7 @@ export PGHOST="$root/target-socket" PGPORT=55438
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/student-journal.sql"
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/skill-scale.sql"
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/student-strength.sql"
+"$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/student-custom-ratings.sql"
 # COPY the base64 representation rather than executing any payload as SQL.
 {
  cat <<'SQL'

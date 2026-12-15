@@ -1387,6 +1387,22 @@
       "unknown": "Attendance not recorded"
     }
   },
+  "customRatings": {
+    "title": "Custom ratings",
+    "addSource": "Add custom rating source",
+    "manualOnly": "Teacher-entered points only; not verified provider data or coach strength.",
+    "chooseSource": "Choose custom source",
+    "recordRating": "Record custom rating",
+    "sourceName": "Source name",
+    "ratingValue": "Rating points",
+    "observedOn": "Observation date",
+    "loading": "Loading custom ratings…",
+    "failed": "Custom rating operation failed.",
+    "retry": "Retry",
+    "empty": "No custom sources yet.",
+    "emptyHistory": "No observations in this period.",
+    "loadEarlier": "Load earlier observations"
+  },
   "studentDetail": {
     "strengthMode": "Strength mode",
     "strengthManual": "Manual",

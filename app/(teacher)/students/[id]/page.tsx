@@ -1,3 +1,4 @@
+import {StudentCustomRatings} from "@/components/teacher/StudentCustomRatings";
 import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {teacherStudentStrengthSummaries} from "@/lib/server/student-profile-service";
@@ -167,6 +168,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 <StudentRatingHistoryPanel key={id} studentId={id} handles={{lichess:student.lichess_username,chesscom:student.chesscom_username}} updatedAt={student.updated_at}/>
       <StudentAutomaticRatingsPanel key={id+":"+student.lichess_username+":"+student.chesscom_username} studentId={id}/>
       <StudentFederationsPanel studentId={id} />
+      {workspaceSchemaCandidateEnabled()&&<StudentCustomRatings key={id} studentId={id} today={today}/>}
 </>},
 {id:"student-relationships",label:t("contacts"),icon:"contacts",secondary:true,aliases:["student-contacts"],content:<>
 <StudentContactsPanel studentId={id} />

@@ -1387,6 +1387,22 @@
       "unknown": "נוכחות לא תועדה"
     }
   },
+  "customRatings": {
+    "title": "דירוגים מותאמים אישית",
+    "addSource": "הוספת מקור דירוג",
+    "manualOnly": "נקודות שהוזנו על ידי המאמן בלבד; לא דירוג מאומת או הערכת חוזק.",
+    "chooseSource": "בחירת מקור דירוג",
+    "recordRating": "תיעוד דירוג",
+    "sourceName": "שם המקור",
+    "ratingValue": "נקודות דירוג",
+    "observedOn": "תאריך תצפית",
+    "loading": "טוען דירוגים…",
+    "failed": "פעולת הדירוג נכשלה.",
+    "retry": "נסה שוב",
+    "empty": "אין מקורות מותאמים עדיין.",
+    "emptyHistory": "אין תצפיות בתקופה זו.",
+    "loadEarlier": "טעינת תצפיות קודמות"
+  },
   "studentDetail": {
     "strengthMode": "מצב הערכת חוזק",
     "strengthManual": "ידני",
