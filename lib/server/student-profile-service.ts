@@ -8,13 +8,16 @@ import {resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/
 import {workplaceRosterDate} from "@/lib/server/workplace-student-scope";
 
 type Db = SupabaseClient;
-const strengthSummarySchema=z.object({studentId:z.string().uuid(),mode:z.enum(["manual","auto"]),manualStrength:z.number().int().nullable(),effectiveStrength:z.number().nullable(),assessed:z.number().int().nonnegative(),required:z.number().int().nonnegative(),sum:z.number().int().nonnegative(),basis:z.array(z.object({dimensionId:z.string().uuid(),assessmentId:z.string().uuid().nullable(),rating:z.number().int().nullable()}))});
+// Stored student, dimension and assessment IDs include PostgreSQL UUID values from the frozen
+// synthetic seed without RFC version bits. Public input schemas stay strict.
+const strengthSummarySchema=z.object({studentId:z.guid(),mode:z.enum(["manual","auto"]),manualStrength:z.number().int().nullable(),effectiveStrength:z.number().nullable(),assessed:z.number().int().nonnegative(),required:z.number().int().nonnegative(),sum:z.number().int().nonnegative(),basis:z.array(z.object({dimensionId:z.guid(),assessmentId:z.guid().nullable(),rating:z.number().int().nullable()}))});
 export type StudentStrengthSummary=z.infer<typeof strengthSummarySchema>;
 export async function teacherStudentStrengthSummaries(db:Db,ids:string[]){
  if(!workspaceSchemaCandidateEnabled()||!ids.length)return new Map<string,StudentStrengthSummary>();
  const {data,error}=await db.rpc("ccp_student_strength_summary",{p_student_ids:ids});
  const parsed=z.array(strengthSummarySchema).safeParse(data);
- if(error||!parsed.success||parsed.data.length!==new Set(ids).size)
+ const requested=new Set(ids);
+ if(error||!parsed.success||parsed.data.length!==requested.size||new Set(parsed.data.map(row=>row.studentId)).size!==requested.size||parsed.data.some(row=>!requested.has(row.studentId)))
   throw new StudentProfileError(500,"DATABASE_ERROR","Student strength summary unavailable");
  return new Map(parsed.data.map(row=>[row.studentId,row]));
 }

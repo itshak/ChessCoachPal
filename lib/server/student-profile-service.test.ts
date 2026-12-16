@@ -1,6 +1,6 @@
-import {describe,expect,it} from "vitest";
+import {describe,expect,it,vi} from "vitest";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {teacherStudentsRoster,teacherStudentPatch,teacherStudentChessHistory} from "@/lib/server/student-profile-service";
+import {teacherStudentStrengthSummaries,teacherStudentsRoster,teacherStudentPatch,teacherStudentChessHistory} from "@/lib/server/student-profile-service";
 import {studentUpdateSchema} from "@/lib/server/api-schemas";
 
 type Student={id:string;teacher_id:string;name:string;archived_at:string|null;name_search:string};
@@ -125,4 +125,18 @@ describe("student chess history pagination parity",()=>{
     .rejects.toMatchObject({status:400,code:"VALIDATION_ERROR"});
   }
  });
+});
+
+it("reads PostgreSQL fixture identities without accepting a missing or substituted strength row",async()=>{
+ const studentId="10000000-0000-0000-0000-000000000001";
+ const row={studentId,mode:"manual",manualStrength:null,effectiveStrength:null,assessed:0,required:1,sum:0,
+  basis:[{dimensionId:"a1000000-0000-0000-0000-000000000001",assessmentId:null,rating:null}]};
+ const db={rpc:async()=>({data:[row],error:null})} as unknown as SupabaseClient;
+ try{
+  vi.stubEnv("CI","true");vi.stubEnv("CCP_WORKSPACE_SCHEMA_CANDIDATE","true");vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","http://localhost:54321");
+  expect((await teacherStudentStrengthSummaries(db,[studentId])).get(studentId)).toEqual(row);
+  await expect(teacherStudentStrengthSummaries(db,["10000000-0000-0000-0000-000000000002"])).rejects.toMatchObject({code:"DATABASE_ERROR"});
+  row.basis[0].dimensionId="invalid";
+  await expect(teacherStudentStrengthSummaries(db,[studentId])).rejects.toMatchObject({code:"DATABASE_ERROR"});
+ }finally{vi.unstubAllEnvs()}
 });
