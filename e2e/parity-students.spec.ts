@@ -193,7 +193,8 @@ test("PARITY:PARITY-students-profile-fields correctly updates name level and pri
  const trigger=page.locator("[data-student-detail] h1 button");
  await expect(trigger).toContainText(rename);
  const field=page.getByRole("textbox",{name:"Edit student name",exact:true});
- await trigger.focus();await page.keyboard.press("Enter");
+ await expect(trigger).toBeEnabled();
+ await trigger.press("Enter");
  await expect(field).toBeFocused();
  await field.fill("Unsaved name");await page.keyboard.press("Escape");
  await expect(trigger).toBeFocused();

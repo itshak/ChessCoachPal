@@ -1,5 +1,5 @@
 "use client";
-import {useState,useRef,type ReactNode} from "react";
+import {useState,useRef,useLayoutEffect,useSyncExternalStore,type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {useTranslations} from "next-intl";
 import {Dialog} from "@ark-ui/react/dialog";
@@ -8,9 +8,11 @@ import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {EditAction} from "@/components/ui/button";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
+const subscribe=()=>()=>{};
 export function EditableStudentName({studentId,initialName,initialAliases,updatedAt,children}:{studentId:string;initialName:string;initialAliases:string[];updatedAt:string;children?:ReactNode}){
  const router=useRouter(),t=useTranslations("studentDetail"),st=useTranslations("students"),common=useTranslations("common"),nameText=useTranslations("studentName"),toUserError=useLocalizedApiError();
  const [open,setOpen]=useState(false),[name,setName]=useState(initialName),[aliases,setAliases]=useState(initialAliases.join(", ")),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const ready=useSyncExternalStore(subscribe,()=>true,()=>false);
  const [inline,setInline]=useState(false);
  const revision=useRef(updatedAt),nameButton=useRef<HTMLButtonElement>(null),input=useRef<HTMLInputElement>(null);
  const trigger=useRef<HTMLButtonElement>(null),lock=useRef(false);
@@ -19,12 +21,16 @@ export function EditableStudentName({studentId,initialName,initialAliases,update
   setName(initialName);setError("");setInline(true);
   requestAnimationFrame(()=>{input.current?.focus();input.current?.select()});
  }
+ const restoring=useRef(false);
  function finish(){
+  restoring.current=true;
   setInline(false);
-  requestAnimationFrame(()=>{
-   if(document.activeElement===document.body)nameButton.current?.focus({preventScroll:true});
-  });
  }
+ useLayoutEffect(()=>{
+  if(inline||!restoring.current)return;
+  restoring.current=false;
+  if(document.activeElement===document.body)nameButton.current?.focus({preventScroll:true});
+ },[inline]);
  function show(){revision.current=updatedAt;setName(initialName);setAliases(initialAliases.join(", "));setError("");setOpen(true);}
  async function save(){
   if(lock.current||!name.trim())return;
@@ -55,7 +61,7 @@ export function EditableStudentName({studentId,initialName,initialAliases,update
  </form>;
  return <Dialog.Root open={open} onOpenChange={e=>{if(!busy){if(e.open)show();else setOpen(false)}}} closeOnEscape={!busy} closeOnInteractOutside={!busy} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
   <div className="flex min-w-0 items-center gap-2">
-   <h1 className="min-w-0 text-2xl font-bold break-words"><ArkButton ref={nameButton} type="button" className="ccp-name-trigger" aria-description={nameText("editName")} title={nameText("editStudentName")} onClick={rename}><bdi dir="auto">{initialName}</bdi></ArkButton></h1>
+   <h1 className="min-w-0 text-2xl font-bold break-words"><ArkButton ref={nameButton} disabled={!ready} type="button" className="ccp-name-trigger" aria-description={nameText("editName")} title={nameText("editStudentName")} onClick={rename}><bdi dir="auto">{initialName}</bdi></ArkButton></h1>
    <ArkButton type="button" ref={trigger} aria-label={t("editProfile")} title={t("editProfile")} onClick={show} className="ccp-student-symbol-button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20l4-1 12-12-4-4L4 15z M14 5l5 5"/></svg></ArkButton>
   </div>
   <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog ccp-record-dialog">
