@@ -96,7 +96,7 @@ export async function teacherMaterialHistory(db:Db,teacherId:string,filter:Mater
  if(error)throw failure(500,"DATABASE_ERROR","Material history unavailable");
  const rows=((data??[]) as unknown as Array<{
   id:string;student_id:string;session_id:string|null;material_id:string;stage:string;
-  workplace_id:string|null;occurred_on:string;updated_at:string;
+  workplace_id:string|null;occurred_on:string;updated_at:string;voided_at:string|null;
   learning_materials:{title:string;source_url:string|null;kind:string}|null;
   students:{name:string}|null;
  }>).slice(0,limit);

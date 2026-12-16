@@ -152,10 +152,14 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
     const homeViewport=page.viewportSize();
     await page.setViewportSize({width:390,height:844});
     await agenda.getByRole("link",{name:"Prepare "+prefix+"before midnight"}).click();
-    await expect(page.locator(".ccp-home-workspace .ccp-inspector")).toBeVisible();
+    const preparation=page.getByRole("region",{name:"Lesson preparation",exact:true});
+    await expect(preparation).toBeVisible();
+    await expect(preparation.getByRole("heading",{name:prefix+"before midnight",exact:true})).toBeVisible();
+    await expect(preparation.getByRole("region",{name:"Students",exact:true})).toBeVisible();
+    await expect(preparation.getByRole("region",{name:"Lesson plan",exact:true})).toBeVisible();
     await expect(queue).toBeHidden();
     await page.screenshot({path:testInfo.outputPath("adaptive-home-mobile-detail.png"),fullPage:true});
-    await page.getByRole("button",{name:"Back",exact:true}).click();
+    await preparation.getByRole("link",{name:"Back",exact:true}).click();
     await expect(queue).toBeVisible();
     if(homeViewport)await page.setViewportSize(homeViewport);
     await queue.getByRole("button",{name:"Coaching date",exact:true}).click();

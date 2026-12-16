@@ -40,3 +40,16 @@ Chrome ran the authenticated Next.js app with fresh, isolated Supabase services 
 The new clock occupied one line. Both page widths matched their viewport. The empty notes row kept the explicit private reveal and edit controls. Reveal and hide worked with an empty private history. The populated private-note contract is exercised separately by parity-session-completion. Development builds include the Next.js development badge.
 
 The signed student profile parity scenario passed in local Chrome against this same baseline, including Escape restoration, Web rename, delegated readback, preservation of aliases and a conflicting delegated rename with the unsaved Web draft retained.
+
+## Full lesson preparation workspace
+
+Signed-in Playwright Chromium with the same synthetic teacher, upcoming four-person group and two planned materials, on the isolated baseline. The before capture uses an archive of 7fcb88a5. Both versions use the actual Next.js dashboard route.
+
+| Size | Before | After |
+| --- | --- | --- |
+| Desktop 1728 × 989 | [Before](planner-before-1728.png) | [After](planner-after-1728.png) |
+| Mobile 390 × 989 | [Before](planner-before-390.png) | [After](planner-after-390.png) |
+
+The desktop keeps the existing navigation rail. Roster, previous and current notes share one pane. Planned items and the searchable library share the other. One click expands a learner or opens the material breakdown. One plus action adds a session association. Removing it requires a separate confirmation. No assignment, attendance, teaching claim, mastery or message is implied. Coverage counts distinct roster members with nonvoid taught or completed evidence from the lesson workplace through the last eligible civil date. The history read stops at 1,000 workplace claims and explicitly indicates partial results. Previous lesson lookup follows the last completed session for the same workplace and group or single direct learner. Ad hoc matching and automated suggestions are deferred.
+
+Local authenticated tests passed the roster scope and 2-of-3 coverage check, including a different-workplace negative control. They also passed material association creation in both directions, same-request replay, confirmed removal, private notes saved from the browser and read through delegated MCP, redaction, stale-edit rejection with draft retention and reload. Mobile Hebrew light and Russian dark desktop checks at enlarged text verified no horizontal page overflow. The developer tools badge is visible in development builds.
