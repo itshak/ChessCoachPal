@@ -61,3 +61,42 @@ test("PARITY: independent private dated student journal preserves revisions and 
  const safe=await call("ccp_settings_export",{confirmed:true});expect(safe.error).toBeUndefined();
  expect(safe.data.export.tables.student_journal_revisions.every((x:Record<string,unknown>)=>!("private_body" in x))).toBe(true);
 });
+
+test("PARITY: journal pages a split day once and only after private reveal",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const made=await call("ccp_students_create",{name:"Synthetic journal paging",idempotencyKey:randomUUID()});
+ expect(made.error).toBeUndefined();
+ const studentId=made.data.entityId as string;
+ const ids=Array.from({length:31},()=>randomUUID());
+ for(const [index,noteId] of ids.entries()){
+  const input={studentId,noteId,expectedRevision:0,privateBody:"Fixture note "+index,requestId:randomUUID(),confirmed:true};
+  const saved=await page.request.post("/api/students/journal",{data:{action:"write",input}});
+  expect(saved.status(),await saved.text()).toBe(200);
+ }
+ const first=await call("ccp_student_journal_read",{studentId,confirmedPrivate:true});
+ expect(first.data.entries).toHaveLength(30);
+ const second=await call("ccp_student_journal_read",{studentId,confirmedPrivate:true,beforeNoteId:first.data.nextNoteId});
+ expect(second.data.entries).toHaveLength(1);
+ await page.goto("/students/"+studentId+"#student-journal");
+ const panel=page.getByRole("region",{name:"Journal",exact:true});
+ const cards=panel.locator("[data-student-journal-note]");
+ await expect(cards).toHaveCount(0);
+ await panel.getByRole("button",{name:"Show dated notes",exact:true}).click();
+ await expect(cards).toHaveCount(30);
+ await panel.getByRole("button",{name:"Load earlier notes",exact:true}).click();
+ await expect(cards).toHaveCount(31);
+ const displayed=await cards.evaluateAll(nodes=>nodes.map(node=>node.getAttribute("data-student-journal-note")));
+ expect(displayed).toEqual([...first.data.entries,...second.data.entries].map(row=>row.noteId));
+ const edit=cards.last().getByRole("button",{name:"Edit note",exact:true});
+ await edit.focus();await page.keyboard.press("Enter");
+ await expect(cards.last().getByRole("textbox")).toBeFocused();
+ await page.keyboard.press("Escape");await expect(edit).toBeFocused();
+ await edit.click();
+ await cards.last().getByRole("textbox").fill("Corrected oldest note");
+ await page.keyboard.press("Enter");
+ await expect(cards.last().getByText("Corrected oldest note",{exact:true})).toBeVisible();
+ await expect(edit).toBeFocused();
+ await expect(cards).toHaveCount(31);
+ const corrected=await call("ccp_student_journal_read",{studentId,confirmedPrivate:true,noteId:displayed.at(-1)});
+ expect(corrected.data.entries.map((row:{revision:number})=>row.revision)).toEqual([2,1]);
+});

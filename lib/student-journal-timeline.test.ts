@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {compareJournalTimeline,projectHistoricalGoals,type GoalHistoryRow,type JournalTimelineKey} from "./student-journal-timeline";
+import {journalWindow,compareJournalTimeline,projectHistoricalGoals,type GoalHistoryRow,type JournalTimelineKey} from "./student-journal-timeline";
 describe("unified student journal timeline",()=>{
  it("interleaves loaded sources by civil date and orders private notes by recorded instant",()=>{
   const rows:JournalTimelineKey[]=[
@@ -37,4 +37,20 @@ describe("unified student journal timeline",()=>{
   const rows:GoalHistoryRow[]=["first","second"].map(id=>({id,field_name:"chess_goals",previous_value:"Tactics",created_at:"2026-12-13T12:00:00Z"}));
   expect(projectHistoricalGoals(rows,"UTC").map(x=>x.id)).toEqual(["first","second"]);
  });
+});
+
+it("pages a merged prefix without skipping a split day or advancing older sources",()=>{
+ const rows:JournalTimelineKey[]=["05","04","03","02","01"].map(id=>({kind:"lesson",id,date:"2026-12-"+id}));
+ const bounds={goal:"2026-12-03",material:"2026-12-03",private:"2026-12-01"};
+ expect(journalWindow(rows,1,bounds)).toEqual({entries:rows.slice(0,1),buffered:true,advance:[]});
+ expect(journalWindow(rows,4,bounds)).toEqual({entries:rows.slice(0,2),buffered:false,advance:["goal","material"]});
+ expect(journalWindow(rows,5,{private:"2026-12-01"}).entries).toEqual(rows);
+ expect(journalWindow(rows,5,{})).toEqual({entries:rows,buffered:false,advance:[]});
+});
+
+it("keeps the first private page visible when every note has the same date",()=>{
+ const date="2026-12-14";
+ const rows:JournalTimelineKey[]=[{kind:"private",id:"1",date},{kind:"progress",id:"2",date}];
+ expect(journalWindow(rows,30,{private:date})).toEqual({entries:[rows[0]],buffered:false,advance:["private"]});
+ expect(journalWindow(rows,30,{}).entries).toEqual(rows);
 });

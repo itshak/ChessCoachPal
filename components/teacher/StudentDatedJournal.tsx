@@ -47,7 +47,15 @@ export function StudentDatedJournal({studentId,timeZone,...evidence}:StudentEvid
   const signature=JSON.stringify(input);if(request.current?.signature!==signature)request.current={signature,id:crypto.randomUUID()};
   const result=studentJournalReceiptSchema.parse(await send("write",{...input,requestId:request.current.id},signal));
   if(result.noteId!==noteId||result.studentId!==studentId)throw Error();
-  await read(signal);if(!signal.aborted){request.current=null;setHistory(null);setNotice(t(result.voided?"noteVoided":"noteSaved"));end()}
+  // A correction keeps the original recorded instant. Refresh just this
+  // revision so editing an older card preserves the cursor and focus origin.
+  if(revision){
+   const page=studentJournalPageSchema.parse(await send("read",{studentId,noteId,confirmedPrivate:true,limit:1},signal));
+   const latest=page.entries[0];
+   if(page.studentId!==studentId||latest?.noteId!==noteId||latest.revision<result.revision)throw Error();
+   if(!signal.aborted)setEntries(old=>old?.map(row=>row.noteId===noteId?latest:row)??null);
+  }else await read(signal);
+  if(!signal.aborted){request.current=null;setHistory(null);setNotice(t(result.voided?"noteVoided":"noteSaved"));end()}
  }
  async function showHistory(noteId:string,beforeRevision?:number){
   await run(async signal=>{
@@ -56,8 +64,8 @@ export function StudentDatedJournal({studentId,timeZone,...evidence}:StudentEvid
    if(!signal.aborted)setHistory(old=>({noteId,entries:beforeRevision&&old?.noteId===noteId?[...old.entries,...result.entries]:result.entries,next:result.nextRevision}));
   })
  }
- const editor=draft&&<form className="ccp-journal-entry-card" onSubmit={e=>{e.preventDefault();if(!busy&&draft.body.trim())void run(signal=>write(draft.noteId,draft.revision,draft.body.trim(),signal))}} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&!busy&&e.target===field.current){e.preventDefault();if(draft.body.trim())void run(signal=>write(draft.noteId,draft.revision,draft.body.trim(),signal));return;}if(e.key==="Escape"&&!busy){e.preventDefault();e.stopPropagation();if(!draft.body.trim()||draft.body===(entries?.find(x=>x.noteId===draft.noteId)?.privateBody??""))end();else void confirm({message:t("leaveNoteDraft")}).then(ok=>{if(ok)end()});}}}>
-   <label>{t("noteText")}<ArkTextarea ref={field} className="w-full rounded-lg border border-border p-3 bg-background" rows={4} maxLength={5000} dir="auto" value={draft.body} disabled={busy} onChange={e=>setDraft({...draft,body:e.target.value})}/></label>
+ const editor=draft&&<form className="ccp-note-form" data-new={draft.revision===0} onSubmit={e=>{e.preventDefault();if(!busy&&draft.body.trim())void run(signal=>write(draft.noteId,draft.revision,draft.body.trim(),signal))}} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing&&!busy&&e.target===field.current){e.preventDefault();if(draft.body.trim())void run(signal=>write(draft.noteId,draft.revision,draft.body.trim(),signal));return;}if(e.key==="Escape"){e.preventDefault();e.stopPropagation();if(busy||e.nativeEvent.isComposing)return;if(!draft.body.trim()||draft.body===(entries?.find(x=>x.noteId===draft.noteId)?.privateBody??""))end();else void confirm({message:t("leaveNoteDraft")}).then(ok=>{if(ok)end()});}}}>
+   <label className="min-w-0"><span className="sr-only">{t("noteText")}</span><ArkTextarea ref={field} className="ccp-journal-editor" rows={draft.revision?1:3} maxLength={5000} dir="auto" value={draft.body} disabled={busy} onChange={e=>setDraft({...draft,body:e.target.value})}/></label>
    <div className="flex gap-2"><ArkButton type="submit" className="ccp-primary-action" disabled={busy||!draft.body.trim()}>{common("save")}</ArkButton>
     <ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={end}>{common("cancel")}</ArkButton></div>
   </form>;
@@ -83,7 +91,8 @@ export function StudentDatedJournal({studentId,timeZone,...evidence}:StudentEvid
   </div>
   {busy&&<p role="status">{common("loading")}</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
 {draft?.revision===0&&editor}</>}
- privateFooter={<>  {next&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>void run(signal=>read(signal,next))}>{t("loadEarlier")}</ArkButton>}
+ loadPrivate={()=>{if(next&&!draft)void run(signal=>read(signal,next))}}
+ privateFooter={<>
   {entries!==null&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy||draft!==null} onClick={()=>void run(read)}>{t("refreshDatedNotes")}</ArkButton>}
 </>}/>;
 }

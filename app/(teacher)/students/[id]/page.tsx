@@ -61,13 +61,35 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const t=await getTranslations("studentDetail");
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
+  const owner=user.id;
+  // Edits change updated_at independently of the lesson date. Walk an immutable
+  // ID cursor before projecting in each lesson's own timezone.
+  async function lessonHistory(){
+    const batch=(after?:string)=>{
+      const query=supabase.from("session_notes").select(
+        "id,session_id,body,private_body,shared_with_contacts,emailed_at,updated_at,teaching_sessions!session_notes_session_teacher_fkey(starts_at,local_timezone,title)"
+      ).eq("teacher_id",owner).eq("student_id",id).order("id").limit(250);
+      return after?query.gt("id",after):query;
+    };
+    const first=await batch();
+    if(!first.data)return {data:null,partial:true};
+    const rows=[...first.data];
+    while(rows.length%250===0&&rows.length>0){
+      const page=await batch(rows[rows.length-1].id);
+      if(!page.data)return {data:rows,partial:true};
+      if(!page.data.length)break;
+      if(rows.length>=5000)return {data:rows,partial:true};
+      rows.push(...page.data);
+    }
+    return {data:rows,partial:false};
+  }
 
   const [
     { data: student },
     dimensions,
     { data: assessments },
     learnerEvidence,
-    { data: lessonNoteRows },
+    { data: lessonNoteRows, partial:lessonPartial },
     policy,
   ] = await Promise.all([
     supabase.from("students").select("*")
@@ -76,10 +98,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     studentSkillAssessmentsComplete(supabase,user.id,id).then(data=>({data})).catch(()=>({data:null})),
     learnerEvidenceSchema.safeParse({studentId:id}).success
       ? teacherLearnerEvidence(supabase,user.id,{studentId:id}).catch(()=>null) : Promise.resolve(null),
-    supabase.from("session_notes").select(
-      "id,session_id,body,private_body,shared_with_contacts,emailed_at,updated_at,teaching_sessions!session_notes_session_teacher_fkey(starts_at,local_timezone,title)"
-    ).eq("teacher_id",user.id).eq("student_id",id)
-     .order("updated_at",{ascending:false}).limit(100),
+    lessonHistory(),
     getPolicy(supabase, user.id),
   ]);
   if (!student) notFound();
@@ -202,8 +221,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
 {(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
 {workspaceSchemaCandidateEnabled()?
- <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>:
- <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={(lessonNoteRows??[]).length>=100} unavailable={lessonNoteRows===null||assessments===null}/>}
+ <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>:
+ <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>}
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
