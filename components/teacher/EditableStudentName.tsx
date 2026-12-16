@@ -55,7 +55,7 @@ export function EditableStudentName({studentId,initialName,initialAliases,update
  </form>;
  return <Dialog.Root open={open} onOpenChange={e=>{if(!busy){if(e.open)show();else setOpen(false)}}} closeOnEscape={!busy} closeOnInteractOutside={!busy} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
   <div className="flex min-w-0 items-center gap-2">
-   <h1 className="min-w-0 text-2xl font-bold break-words"><ArkButton ref={nameButton} type="button" className="ccp-name-trigger" title={nameText("editStudentName")} onClick={rename}><bdi dir="auto">{initialName}</bdi><span className="sr-only"> · {nameText("editName")}</span></ArkButton></h1>
+   <h1 className="min-w-0 text-2xl font-bold break-words"><ArkButton ref={nameButton} type="button" className="ccp-name-trigger" aria-description={nameText("editName")} title={nameText("editStudentName")} onClick={rename}><bdi dir="auto">{initialName}</bdi></ArkButton></h1>
    <ArkButton type="button" ref={trigger} aria-label={t("editProfile")} title={t("editProfile")} onClick={show} className="ccp-student-symbol-button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20l4-1 12-12-4-4L4 15z M14 5l5 5"/></svg></ArkButton>
   </div>
   <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog ccp-record-dialog">

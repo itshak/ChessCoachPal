@@ -83,6 +83,7 @@ test("PARITY: journal pages a split day once and only after private reveal",asyn
  await expect(cards).toHaveCount(0);
  await panel.getByRole("button",{name:"Show dated notes",exact:true}).click();
  await expect(cards).toHaveCount(30);
+ await expect(panel.getByRole("button",{name:"Add note",exact:true})).toBeFocused();
  await panel.getByRole("button",{name:"Load earlier notes",exact:true}).click();
  await expect(cards).toHaveCount(31);
  const displayed=await cards.evaluateAll(nodes=>nodes.map(node=>node.getAttribute("data-student-journal-note")));
