@@ -148,7 +148,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <div className="ccp-student-hero">
         <StudentInitials name={student.name} large/>
         <div className="min-w-0 flex-1">
-          <EditableStudentName key={id+":"+student.updated_at} studentId={id} initialName={student.name} initialAliases={student.name_aliases??[]} updatedAt={student.updated_at}>
+          <EditableStudentName key={id} studentId={id} initialName={student.name} initialAliases={student.name_aliases??[]} updatedAt={student.updated_at}>
             <StudentInfoCard studentId={id} initialLevel={student.level??null} initialBirthdate={student.birthdate??null} initialPracticeStartDate={student.practice_start_date??null} createdAt={student.created_at}/>
           </EditableStudentName>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">

@@ -189,6 +189,28 @@ test("PARITY:PARITY-students-profile-fields correctly updates name level and pri
    studentId:id,includePrivate:true,confirmed:true,
  })).data as Record<string,unknown>;
  expect(confirmed.teacher_notes).toBe(after.teacher_notes);
+ await page.goto("/students/"+id);
+ const trigger=page.locator("[data-student-detail] h1 button");
+ await expect(trigger).toContainText(rename);
+ const field=page.getByRole("textbox",{name:"Edit student name",exact:true});
+ await trigger.focus();await page.keyboard.press("Enter");
+ await expect(field).toBeFocused();
+ await field.fill("Unsaved name");await page.keyboard.press("Escape");
+ await expect(trigger).toBeFocused();
+ expect((await browserProfile(page,id)).name).toBe(rename);
+ const inlineName=unique("Inline name");
+ await trigger.click();await field.fill(inlineName);await field.press("Enter");
+ await expect(trigger).toContainText(inlineName);
+ await expect(trigger).toBeFocused();
+ expect((await callTool("ccp_students_profile",{studentId:id})).data).toMatchObject({name:inlineName,name_aliases:[alias]});
+ await trigger.click();await field.fill("Keep this draft");
+ const other=unique("Updated elsewhere");
+ await updateProfile(callTool,page,id,{name:other});
+ await field.press("Enter");
+ await expect(page.locator(".ccp-inline-identity [role=alert]")).toBeVisible();
+ await expect(field).toHaveValue("Keep this draft");
+ expect((await browserProfile(page,id)).name).toBe(other);
+ await field.press("Escape");
  const siteEdit=await page.request.put("/api/students/"+id,{data:{
    nameAliases:[],lichessRating:null,chesscomRating:null,
  }});

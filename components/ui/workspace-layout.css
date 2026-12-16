@@ -294,3 +294,32 @@
 .ccp-guided-nav:disabled{opacity:.4}
 
 .ccp-guided-nav:dir(rtl) svg{transform:scaleX(-1)}
+
+.ccp-student-hero .ccp-name-trigger {
+  text-align: start;
+  min-block-size: 46px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  border-radius: .5rem;
+}
+.ccp-inline-identity {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: .375rem;
+}
+.ccp-inline-identity input {
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 46px;
+  font-size: clamp(1.5rem,2.7vw,2.15rem);
+  font-weight: 700;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  border-block-end: 2px solid var(--color-primary);
+}
+@media(max-width: 420px) {
+  .ccp-inline-identity { grid-template-columns: minmax(0,1fr) auto; }
+  .ccp-inline-identity input { grid-column: 1/-1; }
+  .ccp-inline-identity button { justify-self: end; }
+}
