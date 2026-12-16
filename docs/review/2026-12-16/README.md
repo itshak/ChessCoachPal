@@ -27,3 +27,16 @@ Verified unmarked initial attendance and explicit selection. Journal Enter focus
 Lessons keep the branch's Ark native select event adapter. PR 299 changes that adapter and its consumers together. Resolve the corresponding attendance and material selectors when adopting that PR, preserving the busy guards, revision checks and keyboard tests here. No registration changes.
 
 The journal uses each existing source's paging contract and merges the known chronological prefix in the client. Ordinary lesson notes are read in ID batches with an explicit partial indication past 5,000 rows. Existing skills history also retains its service limit. Offset-based provider histories are not a transactionally frozen snapshot during concurrent inserts.
+
+## Actual app lesson detail on the Mac
+
+Chrome ran the authenticated Next.js app with fresh, isolated Supabase services on aiserver over loopback forwarding, candidate disabled. The synthetic teacher created a learner and an elapsed 60-minute lesson through the owner-scoped API. The time uses the lesson timezone. No attendance or completion was inferred.
+
+| Viewport | Before | After |
+| --- | --- | --- |
+| 1440 × 950 | [Before](app-lesson-before-1440.png) | [After](app-lesson-after-1440.png) |
+| 390 × 950 | [Before](app-lesson-before-390.png) | [After](app-lesson-after-390.png) |
+
+The new clock occupied one line. Both page widths matched their viewport. The empty notes row kept the explicit private reveal and edit controls. Reveal and hide worked with an empty private history. The populated private-note contract is exercised separately by parity-session-completion. Development builds include the Next.js development badge.
+
+The signed student profile parity scenario passed in local Chrome against this same baseline, including Escape restoration, Web rename, delegated readback, preservation of aliases and a conflicting delegated rename with the unsaved Web draft retained.

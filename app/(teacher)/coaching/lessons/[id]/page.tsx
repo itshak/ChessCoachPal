@@ -8,6 +8,7 @@ import {sessionNotesList} from "@/lib/server/canonical-session-notes";
 import {lessonRecordingStatus} from "@/lib/unified-lesson-history";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {LessonHandoverPanel} from "@/components/teacher/LessonHandoverPanel";
+import "./lesson-detail.css";
 import {LessonNotesReadout} from "./LessonNotesReadout";
 
 const serverNowMs=()=>new Date().getTime();
@@ -55,26 +56,40 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
   const record=participant.students as unknown as {name:string}|{name:string}[]|null;
   return {id:participant.student_id,name:(Array.isArray(record)?record[0]:record)?.name??common("unknown")};
  });
- return <article className="max-w-4xl min-w-0 text-base leading-relaxed space-y-5">
+ const start=new Date(lesson.starts_at);
+ const date=new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:lesson.sessionTimeZone}).format(start);
+ const clock=new Intl.DateTimeFormat(locale,{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:lesson.sessionTimeZone}).format(start);
+ const zone=d("dailyZone",{zone:lesson.sessionTimeZone});
+ return <article className="ccp-lesson-detail max-w-3xl mx-auto min-w-0 text-base leading-relaxed space-y-5">
   <Link href="/coaching" className="inline-flex min-h-11 items-center text-primary">{nav("lessons")}</Link>
   <header className="border-b border-border pb-5 space-y-3">
    <div className="flex flex-wrap gap-2 items-start justify-between">
     <h1 className="text-2xl font-semibold break-words"><bdi dir="auto">{lesson.title}</bdi></h1>
     <span className="ccp-status rounded-lg border border-border px-3 py-1 text-sm" data-recording-status={recordingStatus} data-tone={recordingTone}>{lessonStatus}</span>
    </div>
-   <p className="text-muted">
-    <time dateTime={lesson.starts_at}>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:lesson.sessionTimeZone}).format(new Date(lesson.starts_at))}</time>
-    {" · "}<bdi dir="auto">{workspace?.name??common("unknown")}</bdi>
-   </p>
-   <p className="text-sm text-muted">{d("dailyZone",{zone:lesson.sessionTimeZone})}</p>
-   <div className="flex flex-wrap gap-4">
-    <p className="text-2xl font-semibold tabular-nums">{h("minutes",{count:lesson.duration_minutes})}</p>
-    <p className="text-2xl font-semibold tabular-nums">{h("students",{count:lesson.participants?.length??0})}</p>
+   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
+    <time dateTime={lesson.starts_at}>{date}</time>
+    <bdi dir="auto">{workspace?.name??common("unknown")}</bdi>
+    <span className="text-sm" title={zone}><span className="sr-only">{zone}</span><bdi aria-hidden="true">{lesson.sessionTimeZone}</bdi></span>
+   </div>
+   <div className="ccp-session-metrics">
+    <div>
+     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
+     <time dir="ltr" dateTime={lesson.starts_at}>{clock}</time>
+    </div>
+    <div>
+     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m0 4v4l3 2m3-8 2-2"/></svg>
+     <span>{h("minutes",{count:lesson.duration_minutes})}</span>
+    </div>
+    <div>
+     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
+     <span aria-hidden="true">{participantNames.length}</span><span className="sr-only">{h("students",{count:participantNames.length})}</span>
+    </div>
    </div>
    <div className="flex flex-wrap gap-2">
-    {inContext&&scheduled&&starts>=now&&<Link href={prepareHref} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-white">{d("dailyPrepareOpen",{title:lesson.title})}</Link>}
-    {inContext&&scheduled&&ended&&<Link href={closeHref} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-white">{complete("complete")}</Link>}
-    <Link href={scheduleHref} className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-primary">{c("notes")}</Link>
+    {inContext&&scheduled&&starts>=now&&<Link href={prepareHref} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">{d("dailyPrepareOpen",{title:lesson.title})}</Link>}
+    {inContext&&scheduled&&ended&&<Link href={closeHref} className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-on-primary">{complete("complete")}</Link>}
+
    </div>
   </header>
   <section aria-label={t("sessionAttendance")} className="border-b border-border pb-5 space-y-3">
@@ -97,12 +112,11 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
     })}
    </ul>}
   </section>
-  <section className="border-b border-border pb-5 space-y-2">
-   <h2 className="text-lg font-semibold">{t("sharedNote")}</h2>
-   <p className="whitespace-pre-wrap break-words" dir="auto">{lesson.lesson_note||common("unknown")}</p>
-   <Link href={scheduleHref} className="inline-flex min-h-11 items-center text-primary underline">{common("edit")}{" · "}{c("notes")}</Link>
-  </section>
+  {lesson.lesson_note?.trim()&&<section className="ccp-session-note" aria-label={t("sharedNote")}>
+   <h2 className="text-sm font-semibold text-muted">{t("sharedNote")}</h2>
+   <p className="whitespace-pre-wrap break-words" dir="auto">{lesson.lesson_note}</p>
+  </section>}
   {workspaceSchemaCandidateEnabled()&&<LessonHandoverPanel key={id} sessionId={id} updatedAt={lesson.updated_at} canWrite={lesson.status!=="cancelled"} wholeScope={lesson.roster_mode==="standard"} participants={participantNames} timezone={lesson.sessionTimeZone}/>}
-  <LessonNotesReadout key={id} sessionId={id} initialNotes={notes} participants={participantNames}/>
+  <LessonNotesReadout scheduleHref={scheduleHref} key={id} sessionId={id} initialNotes={notes} participants={participantNames}/>
  </article>;
 }
