@@ -1464,6 +1464,15 @@
             "ccp_students_workplaces"
           ],
           "evidence": "e2e/parity-student-workplace-import-history.spec.ts"
+        },
+        {
+          "path": "app/api/students/custom-ratings/route.ts",
+          "tools": [
+            "ccp_student_custom_ratings_read",
+            "ccp_student_custom_rating_source_create",
+            "ccp_student_custom_rating_record"
+          ],
+          "evidence": "e2e/parity-custom-ratings-candidate.spec.ts"
         }
       ]
     },
