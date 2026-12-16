@@ -1,5 +1,6 @@
 "use client";
 
+import {matchesLessonReview} from "@/lib/lesson-review";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {formatLocalizedInstantDate} from "@/i18n/date-time";
@@ -336,8 +337,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
    });
    if(pinned){
     const current=await readExact(roster.sessionId);
-    if(current.updatedAt!==roster.updatedAt||current.participants.length!==attendance.length||
-       current.attendance.some(row=>!attendance.some(d=>d.studentId===row.student_id&&d.expectedUpdatedAt===row.updated_at))){
+    if(!matchesLessonReview(current,roster,attendance)){
      setRoster(null);setConfirmed(false);
      setError(t("exactChanged"));return;
     }
@@ -351,9 +351,9 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
     requestReview.current=null;
     setSessions(old=>old.map(x=>x.id===roster.sessionId?{...x,status:"completed"}:x));
    }else{
-    await api("attendance.bulkRecord",{
-     sessionId:roster.sessionId,expectedUpdatedAt:roster.updatedAt,idempotencyKey:crypto.randomUUID(),attendance,confirmed:true,
-    },t("attendanceFailed"));
+    const payload={sessionId:roster.sessionId,expectedUpdatedAt:roster.updatedAt,attendance,confirmed:true};
+    await api("attendance.bulkRecord",{...payload,idempotencyKey:requestKey(["attendance.bulkRecord",payload])},t("attendanceFailed"));
+    requestReview.current=null;
    }
    setNotice(complete?t("committed"):t("attendanceSaved"));
    setConfirmed(false);
@@ -558,13 +558,13 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
     </>}
    </fieldset>}
    <label className="flex gap-2 items-center">
-    <ArkInput type="checkbox" disabled={busy||(withMaterial&&!hasReview)} checked={confirmed}
+    <ArkInput type="checkbox" disabled={busy||!roster.participants.length||roster.participants.some(p=>!decisions[p.studentId]?.status)||(withMaterial&&!hasReview)} checked={confirmed}
      onChange={e=>setConfirmed(e.target.checked)}/>
     {t(withMaterial?(durableDrafts?"multiApproval":"combinedApproval"):"approval")}
    </label>
    <ArkButton type="submit" disabled={busy||!confirmed||withMaterial&&!hasReview||roster.sessionId!==sessionId||!roster.participants.length||
       roster.participants.some(p=>!decisions[p.studentId]?.status)}
-    className="rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50">
+    className="rounded-lg bg-primary px-4 py-2 text-on-primary font-semibold disabled:opacity-50">
      {busy?t("recording"):t(withMaterial?(durableDrafts?"multiComplete":"combinedComplete"):"complete")}
    </ArkButton>
    {!pinned&&<ArkButton type="button" disabled={busy||!confirmed||roster.sessionId!==sessionId||

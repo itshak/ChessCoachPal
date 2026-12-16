@@ -104,6 +104,33 @@ test("PARITY: candidate private lesson handover uses exact source and target rev
  expect(unchanged.error).toBeUndefined();
  expect(unchanged.data.updatedAt).toBe(next.updated_at);
  expect(unchanged.data.status).toBe("scheduled");
+ // Acknowledgment belongs to this target, never to its replacement.
+ const cancellation={changes:{status:"cancelled"},attendance:[{studentId,status:"teacher_cancelled",
+  expectedUpdatedAt:null,note:"Reviewed cancellation",cancelReason:"Teacher unavailable",noticeAt:null}],
+  expectedUpdatedAt:next.updated_at,idempotencyKey:randomUUID(),confirmed:true};
+ const cancelled=await call("ccp_sessions_cancel",{sessionId:next.id,...cancellation});
+ expect(cancelled.error).toBeUndefined();
+ const replay=await page.request.patch("/api/coaching/sessions/"+next.id+"/lifecycle",{
+  headers:{origin:new URL(page.url()).origin},data:{operation:"lesson.observe",...cancellation}});
+ expect(replay.status(),await replay.text()).toBe(200);
+ expect(await replay.json()).toEqual({...cancelled.data,replayed:true});
+ expect((await read(next.id,"target")).data).toEqual([]);
+ const reopened=await post("read",{sessionId:later.id,direction:"target",confirmedPrivate:true});
+ expect(reopened).toMatchObject([{targetSessionId:later.id,revision:2,acknowledged:false,privateBody:update.privateBody}]);
+ expect((await read(later.id,"target")).data).toEqual(reopened);
+ const alternate=await lesson("Synthetic alternate lesson",new Date(Date.now()+96*3600000).toISOString());
+ const movedStart=new Date(Date.now()+120*3600000).toISOString().slice(0,16)+":00.000Z";
+ const fmt=new Intl.DateTimeFormat("sv-SE",{timeZone:later.local_timezone,dateStyle:"short",timeStyle:"medium",hourCycle:"h23"});
+ const local=fmt.format(new Date(movedStart)).replace(" ","T");
+ const move={newStart:movedStart,reviewedLocalStart:local,reviewedOffsetMinutes:(Date.parse(local+"Z")-Date.parse(movedStart))/60000,
+  durationMinutes:30,durationResolution:"specified",location:null,reason:"Synthetic reviewed reschedule",
+  expectedUpdatedAt:later.updated_at,idempotencyKey:randomUUID(),confirmed:true};
+ const moved=await page.request.patch("/api/coaching/sessions/"+later.id+"/lifecycle",{
+  headers:{origin:new URL(page.url()).origin},data:{operation:"session.reschedule",...move}});
+ expect(moved.status(),await moved.text()).toBe(200);
+ expect((await call("ccp_sessions_reschedule",{sessionId:later.id,...move})).data).toEqual({...await moved.json(),replayed:true});
+ expect((await read(later.id,"target")).data).toEqual([]);
+ expect((await read(alternate.id,"target")).data).toMatchObject([{revision:2,acknowledged:false,privateBody:update.privateBody}]);
  const backup=await page.request.get("/api/settings/export");
  expect(backup.status(),await backup.text()).toBe(200);
  const exact=await backup.json();
