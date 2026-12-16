@@ -44,10 +44,12 @@ export function LoginForm({
     const search=new URLSearchParams(window.location.search);
     const notice=search.get("auth_notice");
     const legacyMessage=search.get("message");
-    if(notice==="verified")setInfo(t("emailVerified"));
+    const hash=new URLSearchParams(window.location.hash.slice(1));
+    if(hash.has("error") || search.has("error"))setError({headline:t("invalidEmailLink")});
+    else if(notice==="verified")setInfo(t("emailVerified"));
     else if(notice==="invalid")setError({headline:t("invalidEmailLink")});
     else if(legacyMessage)setError({headline:legacyMessage});
-    if(notice||legacyMessage)window.history.replaceState(null,"","/login");
+    if(notice||legacyMessage||hash.has("error")||search.has("error"))window.history.replaceState(null,"","/login");
   }, [t]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -56,8 +58,41 @@ export function LoginForm({
   const [error, setError] = useState<AuthFormError | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+
+  function showConfirmation() {
+    setPassword("");
+    setAccessCode("");
+    setDisplayName("");
+    setInfo(null);
+    setError(null);
+    setAwaitingConfirmation(true);
+  }
+
+  async function resendConfirmation() {
+    setLoading(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const {error: resendError} = await withTimeout(
+        createClient().auth.resend({
+          type: "signup", email,
+          options: {emailRedirectTo: window.location.origin + "/auth/confirm?next=/dashboard"},
+        }), AUTH_REQUEST_TIMEOUT_MS
+      );
+      if (resendError) throw resendError;
+      setInfo(t("verificationResent"));
+    } catch (err) {
+      setError(authFormErrorFromUnknown(err, {action: "signup"}));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function switchMode(next: Mode) {
+    setAwaitingConfirmation(false);
+    setPassword("");
+    setAccessCode("");
     if (next === "waitlist" && !betaRequired) {
       setMode("signup");
       return;
@@ -122,9 +157,7 @@ export function LoginForm({
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(toUserError(data, t("somethingWrong")));
         if (data.needsConfirmation) {
-          setInfo(
-            t("checkEmail")
-          );
+          showConfirmation();
           return;
         }
       } else {
@@ -136,6 +169,10 @@ export function LoginForm({
           }),
           AUTH_REQUEST_TIMEOUT_MS
         );
+        if (signInError?.code === "email_not_confirmed") {
+          showConfirmation();
+          return;
+        }
         if (signInError) throw signInError;
 
         await withTimeout(
@@ -184,6 +221,22 @@ export function LoginForm({
           </p>
         </div>
 
+        {awaitingConfirmation ? (
+          <section className="flex flex-col gap-4 text-center" aria-live="polite">
+            <h2 className="text-xl font-semibold">{t("verificationTitle")}</h2>
+            <p className="text-sm text-muted">{t("verificationDescription")}</p>
+            <p className="font-semibold break-all">{email}</p>
+            <p className="text-sm text-muted">{t("verificationHelp")}</p>
+            {error && <p role="alert" className="text-error text-sm">{error.headline}</p>}
+            {info && <p role="status" className="text-primary text-sm">{info}</p>}
+            <Button type="button" size="lg" disabled={loading} onClick={resendConfirmation}>
+              {t("resendVerification")}
+            </Button>
+            <ArkButton type="button" disabled={loading} onClick={() => switchMode("signin")}>
+              {t("back")}
+            </ArkButton>
+          </section>
+        ) : <>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {mode === "signup" && (
             <ArkInput
@@ -215,7 +268,10 @@ export function LoginForm({
             />
           )}
           {mode === "signin" && (
-            <p className="text-xs text-end -mt-2">
+            <p className="text-xs text-end -mt-2 flex justify-between gap-2">
+              <ArkButton type="button" disabled={loading || !email.trim()} className="text-muted hover:text-primary transition-colors cursor-pointer" onClick={() => {showConfirmation(); void resendConfirmation();}}>
+                {t("resendVerification")}
+              </ArkButton>
               <ArkButton
                 type="button"
                 className="text-muted hover:text-primary transition-colors cursor-pointer"
@@ -312,6 +368,7 @@ export function LoginForm({
             </>
           )}
         </p>
+        </>}
       </Card>
       {showLegalLinks && (
         <p className="text-xs text-muted mt-4 flex items-center gap-3">
