@@ -1,3 +1,4 @@
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {reviewedJoin,reviewedGroupEnd,reviewedWorkplaceEnd} from "./helpers/native-membership";
 import {createClient} from "@supabase/supabase-js";
 import {SEED_TEACHER} from "./helpers/auth";
@@ -88,8 +89,8 @@ test("PARITY:PARITY-groups-create-update keeps class rename and revision identic
  expect(stale.error?.code).toBe("CONFLICT");
 });
 
-test("PARITY:PARITY-groups-memberships preserves frozen session roster after removal",async({page,request})=>{
- const callTool=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-groups-memberships preserves frozen session roster after removal",async({page,request,isolatedTeacher})=>{
+ const callTool=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const wp=await workplace(callTool),group=await createGroup(callTool,wp);
  const a=await createStudent(callTool),b=await createStudent(callTool);
  for(const studentId of [a,b]){
@@ -102,7 +103,7 @@ test("PARITY:PARITY-groups-memberships preserves frozen session roster after rem
  expect(website.status()).toBe(200);
  expect((await website.json()).data).toEqual((await callTool(
    "ccp_groups_members",{groupId:group.entityId})).data);
- const startsAt=new Date(Date.now()+800000000000+Math.floor(Math.random()*200000000)).toISOString();
+ const startsAt=new Date(Date.now()+7*86400000).toISOString();
  const created=await callTool("ccp_sessions_create",{
    workplaceId:wp,groupId:group.entityId,studentId:null,adHocStudents:null,location:null,durationResolution:"specified",
    title:label("Frozen roster lesson"),startsAt,durationMinutes:45,
