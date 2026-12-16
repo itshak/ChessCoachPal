@@ -10,6 +10,7 @@ async function startMockLichess(){
   const tokens=new Map<string,string>();
   const revoked=new Set<string>();
   let failRevoke=false;
+  let moves="1. e4 e5 (1... c5) 2. Nf3 *";
   const app=createServer(async(req,res)=>{
     const url=new URL(req.url??"/","http://127.0.0.1:3999");
     if(req.method==="GET"&&url.pathname==="/oauth"){
@@ -66,7 +67,7 @@ async function startMockLichess(){
           `[ChapterURL "https://lichess.org/study/StUd1234/${chapterId}"]`,
           `[Opening "${index===32?"Lucena bridge":"Four Knights"}"]`,
           `[ECO "${index===32?"E00":"C47"}"]`,
-          '[Result "*"]',"",index===32?"1. e4 e5 (1... c5) 2. Nf3 *":"*",
+          '[Result "*"]',"",index===32?moves:"*",
         ].join("\n");
       }).join("\n\n");
       res.writeHead(200,{"Content-Type":"application/x-chess-pgn"});
@@ -82,7 +83,7 @@ async function startMockLichess(){
   await new Promise<void>((resolve,reject)=>{
     app.once("error",reject);app.listen(3999,"127.0.0.1",resolve);
   });
-  return {server:app,tokens,revoked,setFailRevoke:(v:boolean)=>{failRevoke=v;}};
+  return {server:app,tokens,revoked,setMoves:(value:string)=>{moves=value;},setFailRevoke:(v:boolean)=>{failRevoke=v;}};
 }
 async function close(server:Server){
   await new Promise<void>((resolve,reject)=>server.close(err=>err?reject(err):resolve()));
@@ -344,6 +345,8 @@ test("PARITY: candidate study import, shared review receipt and exact stored sna
   await panel.getByRole("button",{name:"Preview changes",exact:true}).click();
   const preview=await previewResponse;expect(preview.status(),await preview.text()).toBe(200);
   const plan=await preview.json();expect(plan.committable).toBe(true);expect(plan.chapters).toHaveLength(40);
+  await expect(panel.getByRole("list")).toBeFocused();
+  await expect(panel.getByRole("listitem")).toHaveCount(40);
   const commitResponse=page.waitForResponse(res=>res.url().endsWith("/api/lichess/import")&&res.request().method()==="POST");
   await panel.getByRole("button",{name:"Import reviewed study",exact:true}).click();
   const commit=await commitResponse;expect(commit.status(),await commit.text()).toBe(200);
@@ -364,6 +367,26 @@ test("PARITY: candidate study import, shared review receipt and exact stored sna
   const mcp=await call("ccp_lichess_snapshot_replay_info",input);
   expect(mcp.error).toBeUndefined();expect(mcp.data).toEqual(info);
   expect(mcp.data).not.toHaveProperty("pgn");
+  const selection={studyId:"StUd1234",chapterIds:["Ch000032"],destination:{collectionId:receipt.collectionId},confirmedExternal:true};
+  provider.setMoves("1. e4 e5 (1... e4) *");
+  expect((await call("ccp_lichess_study_import_preview",selection)).error).toBeDefined();
+  provider.setMoves("1. d4 d5 *");
+  const refresh=await call("ccp_lichess_study_import_preview",selection);
+  expect(refresh.error).toBeUndefined();
+  expect(refresh.data.chapters).toMatchObject([{action:"refresh",materialId:chapter.materialId,chapterId:"Ch000032"}]);
+  const stale=await call("ccp_lichess_study_import_preview",selection);
+  expect(stale.error).toBeUndefined();
+  const commitReview=(reviewId:string)=>page.request.post("/api/lichess/import",{data:{action:"commit",input:{reviewId,confirmed:true}}});
+  const updated=await commitReview(refresh.data.reviewId);
+  expect(updated.status(),await updated.text()).toBe(200);
+  const refreshed=await updated.json();
+  expect(refreshed).toMatchObject({created:0,refreshed:1,reused:0});
+  expect(refreshed.chapters[0].materialId).toBe(input.materialId);
+  expect(refreshed.chapters[0].contentRevision).toBeGreaterThan(input.contentRevision);
+  expect((await commitReview(stale.data.reviewId)).status()).toBe(409);
+  expect((await call("ccp_lichess_snapshot_replay_info",input)).data).toEqual(info);
+  const latest=await call("ccp_lichess_snapshot_replay_info",{...input,contentRevision:refreshed.chapters[0].contentRevision});
+  expect(latest.data).toMatchObject({mainlinePlies:2,digest:refresh.data.chapters[0].digest});
   // Stored replay must work even after the provider connection is removed.
   expect((await page.request.delete("/api/lichess/connection",{data:{confirmed:true}})).status()).toBe(200);
   await panel.getByRole("link",{name:"Rook endgame: Lucena position",exact:true}).click();
