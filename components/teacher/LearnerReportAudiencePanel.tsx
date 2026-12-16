@@ -119,8 +119,8 @@ export function LearnerReportAudiencePanel({studentId,publicationId,blocked=fals
       <div className="grid min-w-0 gap-2">
        <label htmlFor={id+"-choice"}>{t("recipient")}</label>
        <ArkSelect id={id+"-choice"} className="w-full min-w-0 rounded border border-border bg-background px-2 py-2"
-        value={choice} disabled={blocked||busy||!!attempt} onChange={e=>{
-         setChoice(e.target.value);setReview(null);setWithdrawal(null);setIssue(null);setReceipt(null);
+        value={choice} disabled={blocked||busy||!!attempt} onValueChange={selectedValue=>{
+         setChoice(selectedValue);setReview(null);setWithdrawal(null);setIssue(null);setReceipt(null);
         }}>
         <option value="">{t("select")}</option>
         {overview.choices.map(option=><option key={option.portalGrantId} value={option.portalGrantId}>{name(option)}</option>)}

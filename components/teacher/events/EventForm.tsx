@@ -168,7 +168,7 @@ export function EventForm({
           {t("workplace")}
         </label>
         <ArkSelect id="event-workplace-id" className={inputClass}
-          value={workplaceId} onChange={(e)=>setWorkplaceId(e.target.value)}>
+          value={workplaceId} onValueChange={selectedValue=>setWorkplaceId(selectedValue)}>
           <option value="">{t("noWorkplace")}</option>
           {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
         </ArkSelect>

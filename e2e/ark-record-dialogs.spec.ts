@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 
@@ -17,7 +18,7 @@ test("student draft cancellation does not write and the Russian empty action rem
  const discard=page.getByRole("alertdialog");
  await expect(discard).toContainText("Discard this unsaved student?");
  await discard.getByRole("button",{name:"Cancel",exact:true}).click();
- await expect(dialog.getByLabel("Student name")).toHaveValue("Discarded draft");
+ await expect(selectBacking(dialog.getByLabel("Student name"))).toHaveValue("Discarded draft");
  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
  await discard.getByRole("button",{name:"Confirm",exact:true}).click();
  await expect(dialog).toBeHidden();

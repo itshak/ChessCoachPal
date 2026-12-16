@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "@playwright/test";
@@ -13,7 +14,7 @@ test("teacher website: observations and canonical typed material associations",a
  const categoryId=(await (await page.request.post("/api/agent/v1",{
    data:{action:"chess.categories.list"},
  })).json()).data[0].id as string;
- await page.getByLabel("Chess skill area").selectOption(categoryId);
+ await chooseOption(page.getByLabel("Chess skill area"), categoryId);
  const note="Teacher's material observation "+randomUUID().slice(0,8);
  await page.getByLabel("Chess observation").fill(note);
  await page.getByRole("button",{name:"Save verified observation"}).click();
@@ -28,7 +29,7 @@ test("teacher website: observations and canonical typed material associations",a
  const materialId=(await created.json()).material.id as string;
  await page.getByRole("button",{name:"Refresh material catalog"}).click();
  const learningPanel=page.locator('section[aria-label="Chess learning"]');
- await learningPanel.getByLabel("Learning material",{exact:true}).selectOption(materialId);
+ await chooseOption(learningPanel.getByLabel("Learning material",{exact:true}), materialId);
  await learningPanel.getByRole("button",{name:"Attach learning material"}).click();
  {const approval=page.getByRole("alertdialog");
   await approval.getByRole("button",{name:"Confirm",exact:true}).click();}
@@ -52,7 +53,7 @@ test("teacher website: observations and canonical typed material associations",a
  const replacementId=(await other.json()).material.id as string;
  await page.getByRole("button",{name:"Refresh material catalog"}).click();
  await learningPanel.getByRole("button",{name:"Reassign material"}).first().click();
- await learningPanel.getByLabel("Replacement learning material",{exact:true}).selectOption(replacementId);
+ await chooseOption(learningPanel.getByLabel("Replacement learning material",{exact:true}), replacementId);
  await learningPanel.getByRole("button",{name:"Save association"}).click();
  await expect(learningPanel.getByRole("status")).toContainText("association corrected");
  const revised=await page.request.post("/api/agent/v1",{

@@ -125,14 +125,14 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
       <p className="text-sm text-muted">{t("intro")}</p>
     </div>
     {!fixedStudentId&&<label className="block text-sm max-w-md">{t("student")}
-      <ArkSelect className={input} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelected("");}}>
+      <ArkSelect className={input} value={studentId} onValueChange={selectedValue=>{setStudentId(selectedValue);setSelected("");}}>
         <option value="">{t("chooseStudent")}</option>{students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
       </ArkSelect>
     </label>}
     <form onSubmit={assign} className="rounded-xl border border-border p-4 space-y-3">
       <h3 className="font-semibold">{t("assignMaterial")}</h3>
       <label className="block text-sm">{t("learningMaterial")}
-        <ArkSelect className={input} value={materialId} onChange={e=>setMaterialId(e.target.value)} required>
+        <ArkSelect className={input} value={materialId} onValueChange={selectedValue=>setMaterialId(selectedValue)} required>
           <option value="">{t("selectMaterial")}</option>
           {materials.map(m=><option key={m.id} value={m.id}>{m.title} ({kindLabel(m.kind)})</option>)}
         </ArkSelect>
@@ -175,7 +175,7 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
     {selected&&<div className="grid gap-4 md:grid-cols-2">
       <form onSubmit={attempt} className="rounded-xl border border-border p-3 space-y-2">
         <h3 className="font-semibold">{t("recordAttempt")}</h3>
-        <ArkSelect className={input} aria-label={t("outcomeAria")} value={outcome} onChange={e=>setOutcome(e.target.value as Attempt["outcome"])}>
+        <ArkSelect className={input} aria-label={t("outcomeAria")} value={outcome} onValueChange={selectedValue=>setOutcome(selectedValue as Attempt["outcome"])}>
           <option value="in_progress">{t("inProgress")}</option><option value="submitted">{t("submitted")}</option><option value="completed">{t("completed")}</option>
         </ArkSelect>
         <ArkTextarea className={input} aria-label={t("attemptNoteAria")} rows={2} maxLength={5000} value={attemptNote} onChange={e=>setAttemptNote(e.target.value)} placeholder={t("attemptPlaceholder")}/>
@@ -183,7 +183,7 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
       </form>
       <form onSubmit={review} className="rounded-xl border border-border p-3 space-y-2">
         <h3 className="font-semibold">{t("coachReview")}</h3>
-        <ArkSelect className={input} aria-label={t("verdictAria")} value={verdict} onChange={e=>setVerdict(e.target.value as Review["verdict"])}>
+        <ArkSelect className={input} aria-label={t("verdictAria")} value={verdict} onValueChange={selectedValue=>setVerdict(selectedValue as Review["verdict"])}>
           <option value="reviewed">{t("reviewed")}</option><option value="needs_work">{t("needsWork")}</option>
         </ArkSelect>
         <ArkTextarea className={input} aria-label={t("feedbackAria")} rows={2} maxLength={5000} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder={t("feedbackPlaceholder")}/>

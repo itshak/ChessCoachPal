@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import { delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
@@ -195,7 +196,7 @@ isolatedTeacherTest("PARITY:PARITY-conversational-preview-fails-closed-for-missi
   await page.setViewportSize({width:320,height:780});
   await page.goto("/coaching#lesson-capture");
   const capture=page.getByRole("region",{name:"Multi-student lesson capture"});
-  await capture.getByLabel("Workplace / time zone").selectOption(workplaceId);
+  await chooseOption(capture.getByLabel("Workplace / time zone"), workplaceId);
   await capture.getByLabel("Student names, one per line (1–50)").fill(shared+"\n"+names[2]);
   await capture.getByLabel("Lesson title").fill(common.title);
   await capture.getByLabel("Start time in workplace time zone").fill("2059-02-02T13:00");
@@ -206,7 +207,7 @@ isolatedTeacherTest("PARITY:PARITY-conversational-preview-fails-closed-for-missi
   await page.keyboard.press("Enter");
   const choice=capture.getByLabel("Choose learner for "+shared+" (entry 1)");
   await expect(choice).toBeFocused();
-  await choice.selectOption(ids[0]);
+  await chooseOption(choice, ids[0]);
   await capture.getByRole("button",{name:"Verify selected learners"}).click();
   await expect(review.getByText("This capture is waiting for your confirmation.")).toBeVisible();
   expect(((await call("ccp_sessions_list",{query:common.title,workplaceId})).data as Array<{title:string}>)

@@ -126,7 +126,7 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
      </label>
      <label className="block text-sm">{t("planStatus")}
        <ArkSelect className={field+" mt-1"} value={status}
-         onChange={e=>setStatus(e.target.value as Plan["status"])}>
+         onValueChange={selectedValue=>setStatus(selectedValue as Plan["status"])}>
          {(["draft","active","paused","completed","archived"] as const).map(x=>
            <option key={x} value={x}>{planStatus(x)}</option>)}
        </ArkSelect>
@@ -140,8 +140,8 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
          </label>
          <label className="text-sm">{t("status")}
            <ArkSelect className={field+" mt-1"} value={g.status}
-             onChange={e=>setGoals(prev=>prev.map((v,j)=>j===i?
-               {...v,status:e.target.value as Goal["status"]}:v))}>
+             onValueChange={selectedValue=>setGoals(prev=>prev.map((v,j)=>j===i?
+               {...v,status:selectedValue as Goal["status"]}:v))}>
              {(["planned","in_progress","achieved","abandoned"] as const).map(x=>
                <option key={x} value={x}>{goalStatus(x)}</option>)}
            </ArkSelect>

@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
@@ -194,7 +195,7 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  await page.goto("/coaching#lesson-completion");
  const panel=page.locator('section[aria-label="Complete coaching lesson"]');
  await expect(panel).toBeVisible();
- await panel.getByLabel("Lesson to complete").selectOption(ctx.sessionId);
+ await chooseOption(panel.getByLabel("Lesson to complete"), ctx.sessionId);
  // Recover explicitly from superseded in-flight roster reads. This button is
  // also the teacher's real UI recovery action for a transient network error.
  await panel.getByRole("button",{name:"Reload selected roster"}).click();
@@ -222,15 +223,15 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  const draftNote="Unsaved synthetic draft for exact group";
  const note=selected.locator("textarea").first();
  await note.fill(draftNote);
- await selected.locator('select[data-student-id="'+persons[0].studentId+'"]').selectOption("late");
- await panel.getByLabel("Lesson to complete").selectOption(secondId);
+ await chooseOption(selected.locator('select[data-student-id="'+persons[0].studentId+'"]'), "late");
+ await chooseOption(panel.getByLabel("Lesson to complete"), secondId);
  const other=panel.locator('form[data-session-id="'+secondId+'"]');
  await expect(other).toBeVisible();
- await expect(other.locator("textarea").first()).toHaveValue("");
- await panel.getByLabel("Lesson to complete").selectOption(ctx.sessionId);
+ await expect(selectBacking(other.locator("textarea").first())).toHaveValue("");
+ await chooseOption(panel.getByLabel("Lesson to complete"), ctx.sessionId);
  await expect(selected).toBeVisible();
- await expect(note).toHaveValue(draftNote);
- await expect(selected.locator('select[data-student-id="'+persons[0].studentId+'"]')).toHaveValue("late");
+ await expect(selectBacking(note)).toHaveValue(draftNote);
+ await expect(selectBacking(selected.locator('select[data-student-id="'+persons[0].studentId+'"]'))).toHaveValue("late");
  await expect(panel.getByRole("button",{name:"Complete lesson"})).toBeDisabled();
  await page.setViewportSize({width:1440,height:900});
  const sidebar=page.locator(".ccp-shell-sidebar");
@@ -241,17 +242,17 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  await expect(page).toHaveURL(/\/coaching(?:#lesson-completion)?$/);
   if(!(await panel.isVisible()))await page.locator('a[href="#lesson-completion"]').click();
   await expect(page).toHaveURL(/\/coaching#lesson-completion$/);
- await panel.getByLabel("Lesson to complete").selectOption(ctx.sessionId);
+ await chooseOption(panel.getByLabel("Lesson to complete"), ctx.sessionId);
  await expect(selected).toBeVisible();
- await expect(note).toHaveValue(draftNote);
- await expect(selected.locator('select[data-student-id="'+persons[0].studentId+'"]')).toHaveValue("late");
+ await expect(selectBacking(note)).toHaveValue(draftNote);
+ await expect(selectBacking(selected.locator('select[data-student-id="'+persons[0].studentId+'"]'))).toHaveValue("late");
  await expect(panel.getByRole("button",{name:"Complete lesson"})).toBeDisabled();
  const noWrite=await call("ccp_attendance_preview",{sessionId:ctx.sessionId});
  expect(noWrite.data.attendance.every((row:{status:string})=>row.status==="unmarked")).toBe(true);
  await note.fill("");
 
  for(const person of persons)
-  await selected.locator('select[data-student-id="'+person.studentId+'"]').selectOption("present");
+  await chooseOption(selected.locator('select[data-student-id="'+person.studentId+'"]'), "present");
  await panel.getByText("I confirm these attendance statuses and lesson completion.").click();
  await panel.getByRole("button",{name:"Complete lesson"}).click();
  await expect(panel.getByRole("status")).toContainText("committed atomically");

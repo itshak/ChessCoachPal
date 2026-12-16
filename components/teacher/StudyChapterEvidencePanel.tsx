@@ -105,7 +105,7 @@ export function StudyChapterEvidencePanel(){
     {t("search")}</ArkButton>
   </div>
   {chapters.length>0&&<label className="block text-sm">{t("exactChapter")}
-   <ArkSelect className={field} value={chapterId} onChange={e=>{setChapterId(e.target.value);invalid();}}>
+   <ArkSelect className={field} value={chapterId} onValueChange={selectedValue=>{setChapterId(selectedValue);invalid();}}>
     <option value="">{t("selectChapter")}</option>
     {chapters.map(x=><option key={x.study_id+":"+x.chapter_id} value={x.chapter_id}>
      #{x.chapter_number} {x.chapter_name} {x.white_player??""} – {x.black_player??""}
@@ -118,7 +118,7 @@ export function StudyChapterEvidencePanel(){
     <ArkInput className={field} value={sessionId} placeholder={t("sessionPlaceholder")}
      onChange={e=>{setSessionId(e.target.value);invalid();}} /></label>
    <label className="text-sm">{t("stage")}
-    <ArkSelect className={field} value={stage} onChange={e=>{setStage(e.target.value as "assigned"|"taught");invalid();}}>
+    <ArkSelect className={field} value={stage} onValueChange={selectedValue=>{setStage(selectedValue as "assigned"|"taught");invalid();}}>
      <option value="assigned">{t("assigned")}</option>
      <option value="taught">{t("taught")}</option>
     </ArkSelect>

@@ -106,8 +106,8 @@ export function CompletedArchivedRecoveryPanel({
      <legend className="text-sm font-semibold">{t("completedRecoveryAttendance")}</legend>
      {learners.map((learner,i)=><label className="block text-sm" key={learner.id}>
       <span>{t("completedRecoveryLearner",{name:learner.name,position:i+1})}</span>
-      <ArkSelect className={field} value={outcomes[learner.id]??""} onChange={e=>{
-       const value=e.target.value as Outcome;
+      <ArkSelect className={field} value={outcomes[learner.id]??""} onValueChange={selectedValue=>{
+       const value=selectedValue as Outcome;
        setOutcomes(old=>({...old,[learner.id]:value}));setReview(null);setConfirmed(false);
       }}>
        <option value="">{t("completedRecoveryChooseOutcome")}</option>

@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {createNativeLesson,reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
@@ -50,7 +51,7 @@ test("PARITY: workplace report and lesson history inherit the selected classroom
    .toBeUndefined();
   await page.goto("/reports");
   const picker=page.getByTestId("report-workplace-select");
-  await expect(picker).toHaveValue(schoolId);
+  await expect(selectBacking(picker)).toHaveValue(schoolId);
   const range={from:day,to:day};
   const reportHTTP=async(workplace?:string)=>{
    const q=new URLSearchParams(range);
@@ -77,7 +78,7 @@ test("PARITY: workplace report and lesson history inherit the selected classroom
   expect(selectedHistory.data.entries.map((x:{id:string})=>x.id)).toEqual([schoolSession]);
   expect(selectedHistory.data.entries[0].workplaceId).toBe(schoolId);
 
-  await picker.selectOption("all");
+  await chooseOption(picker, "all");
   await page.locator('input[type="date"]').nth(0).fill(day);
   await page.locator('input[type="date"]').nth(1).fill(day);
   const response=page.waitForResponse(r=>r.url().includes("/api/coaching/report?")&&r.url().includes("workplaceId=all"));
@@ -106,7 +107,7 @@ test("PARITY: workplace report and lesson history inherit the selected classroom
    .toBeUndefined();
   expect((await call("ccp_reports_workplace_summary",range)).data).toEqual(all.data);
   await page.goto("/reports");
-  await expect(picker).toHaveValue("all");
+  await expect(selectBacking(picker)).toHaveValue("all");
  }finally{
   await eraseNativeSeriesFixture(admin,process.env.NEXT_PUBLIC_SUPABASE_URL!,teacherId,email,password);
  }

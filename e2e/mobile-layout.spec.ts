@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { signInAsTeacher } from "./helpers/auth";
@@ -83,7 +84,7 @@ test.describe("mobile layout", () => {
       // Use the canonical private-session form and frozen-roster calendar card.
       await page.goto("/schedule");
       await page.getByRole("button",{name:"+ Private session"}).click();
-      await page.locator("select").filter({has:page.getByRole("option",{name:longName,exact:true})}).first().selectOption({label:longName});
+      await chooseOption(page.locator("select").filter({has:page.getByRole("option",{includeHidden:true,name:longName,exact:true})}).first(), {label:longName});
       await page.getByLabel("Local time",{exact:true}).fill("09:07");
        await page.getByRole("button",{name:"Create session"}).click();
        await expect(page.getByText("Private teaching session scheduled")).toBeVisible();
@@ -140,8 +141,8 @@ test.describe("mobile layout", () => {
     await page.goto("/dashboard");
 
     await page.getByRole("button", { name: "Account menu" }).click();
-    const help = page.getByRole("menuitem", { name: "Help" });
-    const signOut = page.getByRole("menuitem", { name: "Sign out" });
+    const help = page.getByRole("link", { name: "Help" });
+    const signOut = page.getByRole("button", { name: "Sign out" });
     await expect(help).toBeVisible();
     await expect(signOut).toBeVisible();
 
@@ -192,7 +193,7 @@ test.describe("mobile layout", () => {
     await enrollForCalendar(page,studentId!);
     await page.goto("/schedule");
     await page.getByRole("button",{name:"+ Private session"}).click();
-    await page.locator("select").filter({has:page.getByRole("option",{name:name,exact:true})}).first().selectOption({label:name});
+    await chooseOption(page.locator("select").filter({has:page.getByRole("option",{includeHidden:true,name:name,exact:true})}).first(), {label:name});
     await page.getByLabel("Local time",{exact:true}).fill("11:13");
      await page.getByRole("button",{name:"Create session"}).click();
      await expect(page.getByText("Private teaching session scheduled")).toBeVisible();
@@ -204,7 +205,7 @@ test.describe("mobile layout", () => {
     await expect(dialog.getByLabel("Decision")).toBeVisible();
     for(const decision of ["Present","Arrived late","Absent / no-show",
        "Student cancelled","Teacher cancelled"]){
-      await dialog.getByLabel("Decision").selectOption({label:decision});
+      await chooseOption(dialog.getByLabel("Decision"), {label:decision});
       expect(await overflowOf(page),decision+" mobile overflow").toBeLessThanOrEqual(1);
     }
     await expect(dialog.getByRole("button",{name:"Save attendance"})).toBeVisible();

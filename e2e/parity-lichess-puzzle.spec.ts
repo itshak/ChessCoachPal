@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {createHash,randomUUID} from "node:crypto";
 import {createServer,type Server} from "node:http";
 import {expect,test} from "@playwright/test";
@@ -99,9 +100,9 @@ test("PARITY:PARITY-lichess-fen-visual-correction-requires-revalidation-before-s
  await fenInput.fill(sampleFen);
  await panel.getByRole("button",{name:"Validate and review (no provider write)"}).click();
  await expect(panel.getByRole("button",{name:"Edit e2"})).toBeVisible();
- await panel.getByRole("combobox",{name:"Piece to place"}).selectOption(".");
+ await chooseOption(panel.getByRole("combobox",{name:"Piece to place"}), ".");
  await panel.getByRole("button",{name:"Edit e2"}).click();
- await expect(fenInput).toHaveValue(sampleFen.replace("/PPPPPPPP/","/PPPP1PPP/"));
+ await expect(selectBacking(fenInput)).toHaveValue(sampleFen.replace("/PPPPPPPP/","/PPPP1PPP/"));
  await expect(panel.getByRole("button",{name:"Edit e2"})).toHaveCount(0);
  await panel.getByRole("button",{name:"Validate and review (no provider write)"}).click();
  await expect(panel.getByRole("button",{name:"Edit e2"})).toBeVisible();

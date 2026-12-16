@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -29,8 +30,8 @@ test("PARITY:PARITY-professional-period-end-review finds fixed unposted amounts 
  await page.setViewportSize({width:320,height:780});
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
- await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("periodReview");
- await panel.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
+ await chooseOption(panel.getByRole("combobox",{name:"Action",exact:true}), "periodReview");
+ await chooseOption(panel.getByLabel("Workplace",{exact:true}), workplaceId);
  await panel.getByLabel("Period start",{exact:true}).fill(periodStart);
  await panel.getByLabel("Period end",{exact:true}).fill(periodEnd);
  await panel.getByRole("button",{name:"Find unposted period compensation",exact:true}).press("Enter");
@@ -38,7 +39,7 @@ test("PARITY:PARITY-professional-period-end-review finds fixed unposted amounts 
  await expect(review.getByText(/600\.00/)).toBeVisible();
  await review.getByRole("button",{name:"Calculate and review",exact:true}).press("Enter");
  const select=panel.getByLabel("Exact agreement version");
- await expect(select).toHaveValue(term.version.id);
+ await expect(selectBacking(select)).toHaveValue(term.version.id);
  await panel.getByRole("button",{name:"Calculate and review",exact:true}).press("Enter");
  await expect(panel.getByRole("region",{name:"Exact reviewed calculation"})).toContainText("600.00");
  expect(await f.ledger()).toEqual(before);

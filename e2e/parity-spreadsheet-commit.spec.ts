@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption,visibleSelect} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -252,9 +253,9 @@ test("PARITY: spreadsheet reviews an explicit active workplace before backend im
   expect(reviewedBrowser.status(),await reviewedBrowser.text()).toBe(200);
   const pick=page.getByLabel("Workplace for imported students (required)");
   const importButton=page.getByRole("button",{name:"Import 1 students",exact:true});
-  await expect(pick).toHaveValue("");
+  await expect(selectBacking(pick)).toHaveValue("");
   await expect(importButton).toBeDisabled();
-  await pick.selectOption(workplaceId);
+  await chooseOption(pick, workplaceId);
   await expect(importButton).toBeEnabled();
   await importButton.press("Enter");
   let release!:()=>void;
@@ -442,7 +443,7 @@ test("PARITY: keyboard review exposes all rows and unlocks a lost authoritative 
   const column=page.getByLabel("Workplace column (optional)");
   const reviewedNetwork=page.waitForResponse(res=>res.url().endsWith("/api/import/spreadsheet/parse")&&
     res.request().method()==="PUT"&&res.request().postDataJSON()?.workplaceColumn==="Venue");
-  await column.selectOption("Venue");
+  await chooseOption(column, "Venue");
   const resolvedPreview=await reviewedNetwork;
   expect(resolvedPreview.status(),await resolvedPreview.text()).toBe(200);
   const diagnostic=await resolvedPreview.json();
@@ -451,16 +452,16 @@ test("PARITY: keyboard review exposes all rows and unlocks a lost authoritative 
   ]);
   const identityOne=page.getByLabel("Existing student for row 2",{exact:true});
   const identityTwo=page.getByLabel("Existing student for row 3",{exact:true});
-  await identityOne.selectOption(one.id);
-  await expect(identityOne).toBeFocused();
-  await identityTwo.selectOption(two.id);
-  await expect(identityTwo).toBeFocused();
-  await expect(identityOne).toHaveValue(one.id);
+  await chooseOption(identityOne, one.id);
+  await expect(visibleSelect(identityOne)).toBeFocused();
+  await chooseOption(identityTwo, two.id);
+  await expect(visibleSelect(identityTwo)).toBeFocused();
+  await expect(selectBacking(identityOne)).toHaveValue(one.id);
   await identityOne.press("Home");
-  await expect(identityOne).toHaveValue("");
+  await expect(selectBacking(identityOne)).toHaveValue("");
   await expect(page.getByRole("button",{name:"Import 52 students",exact:true})).toBeDisabled();
-  await identityOne.selectOption(one.id);
-  await expect(identityOne).toBeFocused();
+  await chooseOption(identityOne, one.id);
+  await expect(visibleSelect(identityOne)).toBeFocused();
   const table=page.getByRole("region",{name:"Review every spreadsheet row"});
   await table.focus();
   await expect(table).toBeFocused();
@@ -505,8 +506,8 @@ test("PARITY: keyboard review exposes all rows and unlocks a lost authoritative 
   await expect(page.getByRole("button",{name:"Retry the exact import",exact:true})).toHaveCount(0);
   await expect(column).toBeEnabled();
   await expect(page.getByRole("alert").filter({hasText:/Import review changed/i})).toBeFocused();
-  await expect(identityOne).toHaveValue(one.id);
-  await expect(identityTwo).toHaveValue(two.id);
+  await expect(selectBacking(identityOne)).toHaveValue(one.id);
+  await expect(selectBacking(identityTwo)).toHaveValue(two.id);
   for(const [tableName,count] of [["students",2],["workplace_enrollments",0],["teacher_spreadsheet_import_receipts",0]] as const){
    const result=await admin.from(tableName).select("*",{count:"exact",head:true}).eq("teacher_id",teacherId);
    expect(result.error).toBeNull();expect(result.count,tableName).toBe(count);
@@ -557,9 +558,9 @@ test("PARITY: an explicitly chosen active context never silently supplies or cha
   await chooser.setFiles({name:"active-context.csv",mimeType:"text/csv",buffer:Buffer.from("Student Name\n"+learner+"\n")});
   const target=page.getByLabel("Workplace for imported students (required)");
   const submit=page.getByRole("button",{name:"Import 1 students",exact:true});
-  await expect(target).toHaveValue("");await expect(submit).toBeDisabled();
+  await expect(selectBacking(target)).toHaveValue("");await expect(submit).toBeDisabled();
   await page.getByRole("button",{name:"Use active workplace: "+original.name,exact:true}).press("Enter");
-  await expect(target).toHaveValue(original.id);await expect(submit).toBeEnabled();
+  await expect(selectBacking(target)).toHaveValue(original.id);await expect(submit).toBeEnabled();
   expect((await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBe(original.id);
 
   // A concurrent filter change and actual retirement must not retarget the approved draft.
@@ -567,7 +568,7 @@ test("PARITY: an explicitly chosen active context never silently supplies or cha
    selectedWorkplaceId:replacement.id,expectedSelectedWorkplaceId:original.id,confirmed:true,
   })).error).toBeUndefined();
   expect((await admin.from("workplaces").update({archived_at:new Date().toISOString()}).eq("id",original.id)).error).toBeNull();
-  await expect(target).toHaveValue(original.id);
+  await expect(selectBacking(target)).toHaveValue(original.id);
   const endpoint="/api/import/spreadsheet/commit";
   let response=page.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST");
   await submit.press("Enter");await page.getByRole("button",{name:"Import",exact:true}).press("Enter");
@@ -576,10 +577,10 @@ test("PARITY: an explicitly chosen active context never silently supplies or cha
   expect(failed.request().postDataJSON().workplaceId).toBe(original.id);
   expect((await failed.json()).code).toBe("IMPORT_PREVIEW_CHANGED");
   expect((await call("ccp_students_roster",{query:learner})).data.students).toEqual([]);
-  await expect(target).toHaveValue("");await expect(submit).toBeDisabled();
+  await expect(selectBacking(target)).toHaveValue("");await expect(submit).toBeDisabled();
 
   await page.getByRole("button",{name:"Use active workplace: "+replacement.name,exact:true}).press("Enter");
-  await expect(target).toHaveValue(replacement.id);await expect(submit).toBeEnabled();
+  await expect(selectBacking(target)).toHaveValue(replacement.id);await expect(submit).toBeEnabled();
   response=page.waitForResponse(r=>r.url().endsWith(endpoint)&&r.request().method()==="POST");
   await submit.press("Enter");await page.getByRole("button",{name:"Import",exact:true}).press("Enter");
   const saved=await response;

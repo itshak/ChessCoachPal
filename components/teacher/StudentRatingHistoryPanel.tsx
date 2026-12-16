@@ -138,13 +138,13 @@ export function StudentRatingHistoryPanel({studentId}:{studentId:string}){
   </div>}
   <div className="grid gap-3 sm:grid-cols-3">
    <label className="text-sm">{t("platform")}
-    <ArkSelect className={field} value={provider} onChange={e=>{const p=e.target.value as Provider;
+    <ArkSelect className={field} value={provider} onValueChange={selectedValue=>{const p=selectedValue as Provider;
       setProvider(p);setControl("rapid");setPreview(null);setCursor(null);}}>
      <option value="lichess">{providerLabel.lichess}</option><option value="chesscom">{providerLabel.chesscom}</option>
     </ArkSelect>
    </label>
    <label className="text-sm">{t("timeControl")}
-    <ArkSelect className={field} value={control} onChange={e=>setControl(e.target.value as Control)}>
+    <ArkSelect className={field} value={control} onValueChange={selectedValue=>setControl(selectedValue as Control)}>
      {controls[provider].map(x=><option key={x} value={x}>{t(x)}</option>)}
     </ArkSelect>
    </label>

@@ -381,7 +381,7 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
       </label>
       <label className="block min-w-0 text-sm">{t("workplace")}
         <ArkSelect className={field} required value={workplaceId}
-          onChange={e=>{setWorkplaceId(e.target.value);invalidate();}}>
+          onValueChange={selectedValue=>{setWorkplaceId(selectedValue);invalidate();}}>
           <option value="">{t("selectWorkplace")}</option>
           {workplaces.map(w=><option key={w.id} value={w.id}>{w.name} ({w.timezone})</option>)}
         </ArkSelect>
@@ -391,8 +391,8 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
           onChange={e=>{setTitle(e.target.value);invalidate();}} />
       </label>
       <label className="block min-w-0 text-sm">{t("timeMode")}
-        <ArkSelect className={field} value={timingMode} onChange={e=>{
-          setTimingMode(e.target.value as "explicit"|"weekly");invalidate();}}>
+        <ArkSelect className={field} value={timingMode} onValueChange={selectedValue=>{
+          setTimingMode(selectedValue as "explicit"|"weekly");invalidate();}}>
           <option value="explicit">{t("explicit")}</option>
           <option value="weekly">{t("weekly")}</option>
         </ArkSelect>
@@ -479,8 +479,8 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
         {preview.review.captureState==="learner_review_required"&&
           <ArkButton type="button" className="underline text-sm" disabled={busy||recoveryLocked}
             onClick={()=>{
-              const unresolved=learnerChoicesRef.current?.querySelector<HTMLSelectElement>(
-                'li[data-unresolved="true"] select');
+              const unresolved=learnerChoicesRef.current?.querySelector<HTMLButtonElement>(
+                'li[data-unresolved="true"] [data-ccp-select-trigger]');
               if(unresolved)unresolved.focus();else namesRef.current?.focus();
             }}>{t("resolveCaptureLearners")}</ArkButton>}
       </section>
@@ -493,7 +493,7 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
           {r.candidates.length>0&&<label className="block text-sm">
             {t("chooseExactLearner",{name:r.input,position:i+1})}
             <ArkSelect className={field} disabled={busy||recoveryLocked} value={r.candidates.some(c=>c.id===studentChoices[i])?studentChoices[i]:""}
-              onChange={e=>{const studentId=e.target.value;setStudentChoices(old=>({...old,[i]:studentId}));}}>
+              onValueChange={selectedValue=>{const studentId=selectedValue;setStudentChoices(old=>({...old,[i]:studentId}));}}>
               <option value="">{t("leaveLearnerUnselected")}</option>
               {r.candidates.map(c=><option value={c.id} key={c.id}>{t("learnerIdentityOption",{
                 name:c.name,status:c.archived?t("archivedStudent"):t("activeStudent"),id:c.id,

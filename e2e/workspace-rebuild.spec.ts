@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {expect,type Page,type TestInfo,test as publicTest} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
@@ -235,7 +236,7 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  const relations=page.locator("#student-relationships:visible");
  await expect(relations).toHaveCount(1);
  await expect(relations.getByRole("list",{name:"Payer assignment history"}).getByText("Synthetic invoice payer",{exact:true})).toBeVisible();
- await expect(relations.getByTestId("payer-workplace")).toHaveValue(workplaceId);
+ await expect(selectBacking(relations.getByTestId("payer-workplace"))).toHaveValue(workplaceId);
  await capture(page,testInfo,"student-relationships-populated");
  await page.goto("/students/"+studentId+"#student-finance");
  await expect(page.locator("#student-finance:visible")).toHaveCount(1);
@@ -297,7 +298,7 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  expect(original).toMatchObject({status:"draft",previewTotalMinor:9000,notes:"Synthetic teaching"});
  const edit=()=>bill.getByRole("region",{name:"Edit draft",exact:true});
  await bill.getByRole("button",{name:"Edit draft",exact:true}).click();
- await expect(edit().getByLabel("Notes",{exact:true})).toHaveValue("Synthetic teaching");
+ await expect(selectBacking(edit().getByLabel("Notes",{exact:true}))).toHaveValue("Synthetic teaching");
  await expect(edit()).toContainText("ILS");
  await expect(edit().getByLabel("Line description")).toHaveCount(0);
  await edit().getByLabel("Notes",{exact:true}).fill("Discarded edit");

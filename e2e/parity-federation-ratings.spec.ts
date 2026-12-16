@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {expect,test} from "@playwright/test";
@@ -106,7 +107,7 @@ test("PARITY:PARITY-federation-identity independent FIDE and national IDs, snaps
  const noForeignBrowser=await page.request.get(`/api/students/${randomUUID()}/federations`);
  expect(noForeignBrowser.status()).toBe(404);
  await page.goto(`/students/${id}#student-ratings`);
- await expect(page.getByTestId("fide-id-input")).toHaveValue("12345678");
+ await expect(selectBacking(page.getByTestId("fide-id-input"))).toHaveValue("12345678");
 });
 
 test("PARITY:PARITY-federation-read-only scoped delegation cannot write and national ID does not prove registration",async({page,request})=>{
@@ -337,7 +338,7 @@ test("PARITY: unlinking a FIDE ID removes the coach export and retains evidence"
  await page.goto(`/students/${studentId}#student-ratings`);
  const field=page.getByTestId("fide-id-input");
  const panel=page.getByTestId("federation-rating-evidence");
- await expect(field).toHaveValue(id);
+ await expect(selectBacking(field)).toHaveValue(id);
  const dateInput=page.getByLabel("FIDE effective date",{exact:true});
  await dateInput.fill(cutoff);
  await page.getByRole("button",{name:"Review effective date",exact:true}).click();
@@ -364,7 +365,7 @@ test("PARITY: unlinking a FIDE ID removes the coach export and retains evidence"
  const fresh=await page.context().newPage();
  await fresh.goto(`/students/${studentId}#student-ratings`);
  await expect(fresh.getByTestId("federation-rating-evidence")).toBeVisible();
- await expect(fresh.getByTestId("fide-id-input")).toHaveValue("");
+ await expect(selectBacking(fresh.getByTestId("fide-id-input"))).toHaveValue("");
  await expect(fresh.getByLabel("FIDE effective date",{exact:true})).toHaveCount(0);
 });
 
@@ -428,7 +429,7 @@ test("PARITY: FIDE effective-date review is keyboard usable in English, Hebrew a
     await expect(page.locator("html")).toHaveAttribute("dir",l.dir);
     const field=page.getByLabel(l.date,{exact:true});
     await field.fill(date);
-    await expect(field).toHaveValue(date);
+    await expect(selectBacking(field)).toHaveValue(date);
     const submit=page.getByRole("button",{name:l.open,exact:true});
     await submit.focus();
     await expect(submit).toBeFocused();

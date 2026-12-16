@@ -94,7 +94,7 @@ export function EventPortalInvitationPanel({eventId,workplaceId,studentIds}:{
           </li>)}</ul>}
       <div className="flex flex-col sm:flex-row items-start sm:items-end gap-2">
         <label className="text-sm flex-1 min-w-0 w-full">{t("contactGrant")}
-          <ArkSelect className={selectClass} value={grantId} onChange={e=>setGrantId(e.target.value)}>
+          <ArkSelect className={selectClass} value={grantId} onValueChange={selectedValue=>setGrantId(selectedValue)}>
             <option value="">{t("chooseGrant")}</option>
             {eligible.map(g=><option key={g.id} value={g.id}>
               {contactName(g.id)}

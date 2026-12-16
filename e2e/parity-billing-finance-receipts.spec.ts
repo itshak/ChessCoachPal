@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,type Page} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -121,12 +122,12 @@ test("PARITY: rendered generation reviews exact period slices and saves a privat
  const form=page.getByRole("region",{name:"New invoice draft",exact:true});
  await expect(form).toBeVisible();
  await expect(form.getByRole("combobox",{name:"Billing account",exact:true})).toBeVisible();
- await form.getByRole("combobox",{name:"Billing account",exact:true}).selectOption(f.scope.billingAccountId,{timeout:15000});
+ await chooseOption(form.getByRole("combobox",{name:"Billing account",exact:true}), f.scope.billingAccountId, {timeout:15000});
  await form.getByLabel("Currency",{exact:true}).fill("USD");
  await form.getByLabel("Period start",{exact:true}).fill(day);
  await form.getByLabel("Period end",{exact:true}).fill(day);
  await form.getByText("Add a reviewed source proposal",{exact:true}).click();
- await form.getByLabel("Source type",{exact:true}).selectOption("period");
+ await chooseOption(form.getByLabel("Source type",{exact:true}), "period");
  await form.getByLabel("Agreement version ID",{exact:true}).fill(versionId);
  await form.getByLabel("Student ID",{exact:true}).fill(f.studentId);
  await form.getByLabel("Review explicit period slices",{exact:true}).check();

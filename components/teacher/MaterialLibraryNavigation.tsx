@@ -138,7 +138,7 @@ function BulkComposer({refresh,disabled,onAppend}:{refresh:number;disabled:boole
  }
  const allowed=kind==="create"?!!name.trim():kind==="rename"?!!source&&!!name.trim():kind==="move"?!!source:!!source&&!!material;
  return <fieldset className="ccp-library-review" disabled={disabled}><legend>{t("composeBulk")}</legend>
-  <label>{t("operation")}<ArkSelect className={field} value={kind} onChange={e=>{setKind(e.target.value as typeof kind);setSource(null);setParent(null);setBefore(null);setName("");setDescription("");setMaterial("");}}>
+  <label>{t("operation")}<ArkSelect className={field} value={kind} onValueChange={selectedValue=>{setKind(selectedValue as typeof kind);setSource(null);setParent(null);setBefore(null);setName("");setDescription("");setMaterial("");}}>
    {(["create","rename","move","add","remove"] as const).map(k=><option key={k} value={k}>{t(`change.${k}` as const)}</option>)}</ArkSelect></label>
   {kind!=="create"&&<Picker value={source} onPick={c=>{setSource(c);if(kind==="rename"&&c){setName(c.name);setDescription(c.description);}}} refresh={refresh}/>}
   {(kind==="create"||kind==="rename")&&<><label>{t("name")}<ArkInput className={field} value={name} maxLength={80} onChange={e=>setName(e.target.value)}/></label>

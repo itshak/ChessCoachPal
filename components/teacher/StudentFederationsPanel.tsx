@@ -240,15 +240,15 @@ function StudentFederationsScope({studentId}:{studentId:string}){
     <h3 className="mb-2 text-sm font-semibold">{t("manualRatings")}</h3>
     <form onSubmit={addRating} className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-3">
      <label className="text-xs">{t("provider")}
-      <ArkSelect className={field} value={provider} onChange={e=>{
-       const value=e.target.value as "fide"|"icf";setProvider(value);
+      <ArkSelect className={field} value={provider} onValueChange={selectedValue=>{
+       const value=selectedValue as "fide"|"icf";setProvider(value);
        setControl(value==="icf"?"national":"standard");}}>
        <option value="fide">{t("fide")}</option><option value="icf">{t("icf")}</option>
       </ArkSelect>
      </label>
      <label className="text-xs">{t("category")}
       <ArkSelect className={field} value={selectedControl}
-       onChange={e=>setControl(e.target.value)} disabled={provider==="icf"}>
+       onValueChange={selectedValue=>setControl(selectedValue)} disabled={provider==="icf"}>
        {(provider==="icf"?["national"]:["standard","rapid","blitz"]).map(c=>
         <option key={c} value={c}>{t(c as "standard"|"rapid"|"blitz"|"national")}</option>)}
       </ArkSelect>

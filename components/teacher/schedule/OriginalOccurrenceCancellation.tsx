@@ -82,7 +82,7 @@ export function OriginalOccurrenceCancellation({slot,learner,onClose}:{
   <p><bdi>{learner}</bdi></p>
   <p className="text-sm">{t("help")}</p>
   <fieldset disabled={busy||!!pending||!!saved} className="grid gap-2 sm:grid-cols-2">
-   <label className="min-w-0">{t("action")}<ArkSelect className={field} value={action} onChange={e=>{setAction(e.target.value==="restore"?"restore":"cancel");clear();}}>
+   <label className="min-w-0">{t("action")}<ArkSelect className={field} value={action} onValueChange={selectedValue=>{setAction(selectedValue==="restore"?"restore":"cancel");clear();}}>
     <option value="cancel">{t("cancelChoice")}</option>
     <option value="restore">{t("restoreChoice")}</option>
    </ArkSelect></label>

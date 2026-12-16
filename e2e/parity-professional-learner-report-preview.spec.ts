@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -140,12 +141,12 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
   await page.getByText("Learner report preview",{exact:true}).click();
   const panel=page.locator('[data-scope="collapsible"][data-part="root"]').filter({has:page.getByRole("button",{name:"Learner report preview",exact:true})});
   await expect(panel).toContainText("Private to you. This preview does not save, publish, or share anything.");
-  await expect(panel.getByLabel("Workplace")).toHaveValue("");
+  await expect(selectBacking(panel.getByLabel("Workplace"))).toHaveValue("");
   await expect(panel.getByLabel("Workplace")).toBeEnabled();
-  await panel.getByLabel("Workplace").selectOption(workplaceId);
+  await chooseOption(panel.getByLabel("Workplace"), workplaceId);
   await panel.getByLabel("From date").fill(args.from);
   await panel.getByLabel("Through date").fill(args.to);
-  await panel.getByLabel("Output language").selectOption("he");
+  await chooseOption(panel.getByLabel("Output language"), "he");
   const [browserFetch]=await Promise.all([
    page.waitForResponse(res=>new URL(res.url()).pathname.endsWith("/report-preview")&&
      res.request().resourceType()==="fetch"&&res.request().method()==="GET"),
@@ -159,7 +160,7 @@ test("PARITY:PARITY-professional-learner-report-preview shows only verified atte
   await expect(report.getByRole("listitem")).toHaveCount(2);
   await expect(report.getByRole("listitem").nth(1)).toContainText("היעדרות מוצדקת");
   expect(await panel.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(await panel.evaluate(el=>el.clientWidth)+1);
-  await panel.getByLabel("Workplace").selectOption(otherWorkplace);
+  await chooseOption(panel.getByLabel("Workplace"), otherWorkplace);
   await expect(report).toHaveCount(0);
   expect(await snapshot()).toEqual(before);
  }finally{

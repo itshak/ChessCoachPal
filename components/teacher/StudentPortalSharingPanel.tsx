@@ -194,13 +194,13 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     <form onSubmit={createGrant} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">{t("contact")}
-        <ArkSelect className={field} value={contactId} onChange={e=>setContactId(e.target.value)} required>
+        <ArkSelect className={field} value={contactId} onValueChange={selectedValue=>setContactId(selectedValue)} required>
           <option value="">{t("chooseContact")}</option>
           {allowedContacts.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}
         </ArkSelect>
       </label>
       <label className="text-sm">{t("workplace")}
-        <ArkSelect className={field} value={workplaceId} onChange={e=>setWorkplaceId(e.target.value)} required>
+        <ArkSelect className={field} value={workplaceId} onValueChange={selectedValue=>setWorkplaceId(selectedValue)} required>
           <option value="">{t("chooseWorkplace")}</option>
           {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
         </ArkSelect>
@@ -216,7 +216,7 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
       </fieldset>
       {finance&&<label className="text-sm">{t("payer")}
         <ArkSelect className={field} value={billingAccountId}
-          onChange={e=>setBillingAccountId(e.target.value)} required>
+          onValueChange={selectedValue=>setBillingAccountId(selectedValue)} required>
           <option value="">{t("choosePayer")}</option>
           {availablePayers.map(p=><option key={p.id} value={p.id}>{p.displayName}</option>)}
         </ArkSelect>

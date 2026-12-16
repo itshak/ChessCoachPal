@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect} from "@playwright/test";
@@ -69,7 +70,7 @@ isolatedTeacherTest("PARITY: lesson completion dates use the frozen or owned wor
   expect(delegated).toEqual(row);
   expect(row.sessionTimeZone).toBe(wanted.timeZone);
   expect(new Date(row.starts_at).toISOString()).toBe(wanted.startsAt);
-  await expect(chooser.locator('option[value="'+wanted.id+'"]'))
+  await expect(selectBacking(chooser).locator('option[value="'+wanted.id+'"]'))
    .toHaveText(wanted.title+" · "+wanted.date+" · Запланировано");
  }
 });

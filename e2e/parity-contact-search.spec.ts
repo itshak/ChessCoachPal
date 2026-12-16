@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
@@ -72,7 +73,7 @@ test("PARITY: owned display-name contact search preserves homonyms, redaction an
  const firstRequested=new Promise<void>(r=>{requested=r;});
  const firstDelivered=new Promise<void>(r=>{responseDelivered=r;});
  const form=page.getByRole("dialog",{name:"Edit contact",exact:true});
- const kind=form.locator("select").filter({has:page.locator('option[value="organization"]')});
+ const kind=form.locator("select").filter({has:selectBacking(page).locator('option[value="organization"]')});
  const emailField=form.locator('input[type="email"]');
  const firstPath="/api/contacts/"+personId;
  let wrongWrites=0;
@@ -93,12 +94,12 @@ test("PARITY: owned display-name contact search preserves homonyms, redaction an
   await expect(org).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button",{name:"Edit",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Edit contact"})).toBeVisible();
-  await expect(kind).toHaveValue("organization");
+  await expect(selectBacking(kind)).toHaveValue("organization");
   const oldResponse=page.waitForResponse(r=>new URL(r.url()).pathname===firstPath);
   release();await firstDelivered;await (await oldResponse).finished();
   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
-  await expect(kind).toHaveValue("organization");
-  await expect(emailField).toHaveValue("");
+  await expect(selectBacking(kind)).toHaveValue("organization");
+  await expect(selectBacking(emailField)).toHaveValue("");
   expect(wrongWrites).toBe(0);
  }finally{release();await firstDelivered.catch(()=>{});await page.unroute("**"+firstPath);}
  const locale=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"he"}});

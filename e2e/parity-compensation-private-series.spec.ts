@@ -1,3 +1,4 @@
+import {chooseOption,selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -46,11 +47,11 @@ test("PARITY: private recurring coach terms use the proven root and actual non-U
  // root rather than the segment. Confirm exact amount and date.
  await page.goto("/settings#compensation");
  const form=page.locator("form").filter({has:page.getByRole("heading",{name:"New agreement",exact:true})});
- await form.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
+ await chooseOption(form.getByLabel("Workplace",{exact:true}), workplaceId);
  const roots=form.getByLabel("Recurring series",{exact:true});
- await expect(roots.locator("option")).toHaveCount(3);
- await roots.selectOption(rule.id);
- await form.getByLabel("Billing account",{exact:true}).selectOption(billingAccountId);
+ await expect(selectBacking(roots).locator("option")).toHaveCount(3);
+ await chooseOption(roots, rule.id);
+ await chooseOption(form.getByLabel("Billing account",{exact:true}), billingAccountId);
  await form.getByLabel("Effective from",{exact:true}).fill(taught);
  await form.getByLabel("Effective until (optional)",{exact:true}).fill(later);
  await form.getByLabel("Amount (minor currency units)",{exact:true}).fill("12500");

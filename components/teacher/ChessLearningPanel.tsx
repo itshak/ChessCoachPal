@@ -208,7 +208,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <label>{t("learner")}
           <ArkSelect aria-label={t("learner")} className={inputClass} value={studentId}
-            disabled={!!fixedStudentId} onChange={e=>{setStudentId(e.target.value);setSessionId("");}}>
+            disabled={!!fixedStudentId} onValueChange={selectedValue=>{setStudentId(selectedValue);setSessionId("");}}>
             {!studentId&&<option value="">{t("chooseStudent")}</option>}
             {students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
             {fixedStudentId&&!students.some(s=>s.id===fixedStudentId)&&
@@ -217,7 +217,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
         </label>
         <label>{t("relatedLesson")}
           <ArkSelect aria-label={t("relatedLessonAria")} className={inputClass} value={sessionId}
-            onChange={e=>setSessionId(e.target.value)}>
+            onValueChange={selectedValue=>setSessionId(selectedValue)}>
             <option value="">{t("allObservations")}</option>
             {sessions.map(s=><option value={s.id} key={s.id}>
               {s.title} · {new Date(s.starts_at).toLocaleDateString(locale)}
@@ -231,7 +231,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
           <h3 className="font-semibold">{t("categories")}</h3>
           <p className="text-sm text-muted">{t("categoriesHint")}</p>
           <label>{t("skillArea")}
-            <ArkSelect aria-label={t("skillAreaAria")} className={inputClass} value={categoryId} onChange={e=>setCategoryId(e.target.value)}>
+            <ArkSelect aria-label={t("skillAreaAria")} className={inputClass} value={categoryId} onValueChange={selectedValue=>setCategoryId(selectedValue)}>
               {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
             </ArkSelect>
           </label>
@@ -294,14 +294,14 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
         <form className="grid grid-cols-1 gap-2 md:grid-cols-2" onSubmit={addLink}>
           <label>{t("material")}
             <ArkSelect aria-label={t("material")} className={inputClass} value={materialId}
-              onChange={e=>setMaterialId(e.target.value)} required>
+              onValueChange={selectedValue=>setMaterialId(selectedValue)} required>
               {!materials.length&&<option value="">{t("materialEmpty")}</option>}
               {materials.map(m=><option key={m.id} value={m.id}>{m.title} · {m.kind}</option>)}
             </ArkSelect>
           </label>
           <label>{t("attachTo")}
             <ArkSelect aria-label={t("attachTo")} className={inputClass} value={target}
-              onChange={e=>setTarget(e.target.value as "student"|"session")}>
+              onValueChange={selectedValue=>setTarget(selectedValue as "student"|"session")}>
               <option value="student">{t("student")}</option>
               {sessionId&&<option value="session">{t("selectedLesson")}</option>}
             </ArkSelect>
@@ -330,7 +330,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
               </div>
               {editLinkId===link.id&&<form className="space-y-2 mt-2" onSubmit={saveLink}>
                 <ArkSelect aria-label={t("replacement")} className={inputClass}
-                  value={editMaterialId} onChange={e=>setEditMaterialId(e.target.value)}>
+                  value={editMaterialId} onValueChange={selectedValue=>setEditMaterialId(selectedValue)}>
                   {materials.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}
                 </ArkSelect>
                 <ArkButton className={actionClass} disabled={busy||!editMaterialId}>{t("saveAssociation")}</ArkButton>

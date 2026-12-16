@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {expect,test} from "@playwright/test";
@@ -50,7 +51,7 @@ test("PARITY:PARITY-reports-hebrew-rtl-csv renders RTL and exports exact MCP-loc
  await page.goto("/reports");
  const region=page.locator('section[aria-label="Teaching activity report"]');
  await expect(region).toBeVisible();
- await region.getByLabel("Report workplace").selectOption(workplaceId);
+ await chooseOption(region.getByLabel("Report workplace"), workplaceId);
  // UI chrome follows the teacher's English preference, not Hebrew workplace.
  await expect(region).toHaveAttribute("dir","ltr");
  await region.getByLabel("From date").fill(date);

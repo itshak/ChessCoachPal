@@ -1,12 +1,13 @@
 "use client";
 import {ArkButton} from "@/components/ui/ark-controls";
+import {Dialog} from "@ark-ui/react/dialog";
+import {Portal} from "@ark-ui/react/portal";
 import {useTranslations} from "next-intl";
 
 import {
   startTransition,
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
   type CSSProperties,
@@ -86,7 +87,6 @@ export function OnboardingTour({ initialShow }: { initialShow: boolean }) {
   const t=useTranslations("tour");
   const router=useRouter();
   const pathname = usePathname();
-  const titleId = useId();
   const [active, setActive] = useState(initialShow);
   const [stepIndex, setStepIndex] = useState(0);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -226,26 +226,13 @@ export function OnboardingTour({ initialShow }: { initialShow: boolean }) {
     [persist]
   );
 
-  useEffect(() => {
-    if (!visible) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") void finish();
-    }
-    document.addEventListener("keydown", onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [visible, finish]);
-
   if (!visible || !step) return null;
 
   const highlight = step.target ? rect : null;
 
   return (
-    <div className="fixed inset-0 z-[100] overflow-hidden" role="presentation">
+    <Dialog.Root open closeOnInteractOutside={false} closeOnEscape onOpenChange={details=>{if(!details.open)void finish();}}>
+      <Portal><Dialog.Positioner className="fixed inset-0 z-[100] overflow-hidden">
       {!highlight && (
         <div className="absolute inset-0 bg-black/45" aria-hidden />
       )}
@@ -262,21 +249,18 @@ export function OnboardingTour({ initialShow }: { initialShow: boolean }) {
           }}
         />
       )}
-      <div
+      <Dialog.Content
         key={step.id}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
         className="relative z-10 rounded-xl border border-border bg-surface shadow-xl p-4 space-y-3 max-h-[min(28rem,calc(100vh-2rem))] overflow-y-auto"
         style={cardPosition(highlight)}
       >
         <p className="text-[11px] uppercase tracking-wide text-muted">
           {t("step",{current:stepIndex+1,total:ONBOARDING_TOUR_STEPS.length})}
         </p>
-        <h2 id={titleId} className="text-base font-semibold">
+        <Dialog.Title className="text-base font-semibold">
           {t(`steps.${stepKey}.title`)}
-        </h2>
-        <p className="text-sm text-muted leading-relaxed">{t(`steps.${stepKey}.body`)}</p>
+        </Dialog.Title>
+        <Dialog.Description className="text-sm text-muted leading-relaxed">{t(`steps.${stepKey}.body`)}</Dialog.Description>
         <div className="flex items-center justify-between gap-2 pt-1">
           <ArkButton
             type="button"
@@ -310,7 +294,8 @@ export function OnboardingTour({ initialShow }: { initialShow: boolean }) {
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+      </Dialog.Content>
+      </Dialog.Positioner></Portal>
+    </Dialog.Root>
   );
 }

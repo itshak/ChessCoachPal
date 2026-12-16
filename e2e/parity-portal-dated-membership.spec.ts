@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -66,9 +67,9 @@ test("PARITY: portal grant authority follows the current inclusive venue-local p
  expect(futureRoster.error).toBeUndefined();expect(futureRoster.data).toEqual([]);
  await page.goto("/students/"+studentId+"#student-relationships");
  const payerVenue=page.getByTestId("payer-workplace");
- await expect(payerVenue).toHaveValue(reopened);
+ await expect(selectBacking(payerVenue)).toHaveValue(reopened);
  for(const unavailable of [ended,cancelled,future])
-  await expect(payerVenue.locator('option[value="'+unavailable+'"]')).toHaveCount(0);
+  await expect(selectBacking(payerVenue).locator('option[value="'+unavailable+'"]')).toHaveCount(0);
 
 
  const session=await call("ccp_sessions_create",{
@@ -126,7 +127,7 @@ test("PARITY: portal grant authority follows the current inclusive venue-local p
   expect(await changed.text()).not.toContain(historicalNote);
   expect((await guest.get(calendarPath)).status()).toBe(404);
   await page.reload();
-  await expect(page.getByTestId("payer-workplace").locator('option[value="'+reopened+'"]')).toHaveCount(0);
+  await expect(selectBacking(page.getByTestId("payer-workplace")).locator('option[value="'+reopened+'"]')).toHaveCount(0);
 
   const rotation=await page.request.post("/api/portal-grants/"+grantId+"/issue",
    {headers:{origin},data:{expectedRevision:2,confirmed:true}});

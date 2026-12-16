@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -141,7 +142,7 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
     expect((await page.request.get(api+"?date="+date+"&date="+tomorrow)).status()).toBe(400);
     await page.goto("/dashboard");
     const queue=page.getByRole("region",{name:"Coaching today"});
-    await expect(queue.getByLabel("Coaching date")).toHaveValue(fmt.format(new Date()));
+    await expect(selectBacking(queue.getByLabel("Coaching date"))).toHaveValue(fmt.format(new Date()));
     const agenda=page.locator("[data-home-agenda]");
     await expect(agenda.locator('[data-next-lesson="true"]')).toContainText(prefix+"before midnight");
     await expect(agenda.getByText("Next lesson",{exact:true})).toBeVisible();

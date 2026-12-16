@@ -25,9 +25,10 @@ function notifyOtherTabs(locale:AppLocale){
   }catch{/* Current tab still reloads when storage/BroadcastChannel fail. */}
 }
 
-export function LanguageSwitcher({authenticated = false, compact = false}: {
-  authenticated?: boolean; compact?: boolean;
+export function LanguageSwitcher({authenticated = false, compact = false, id}: {
+  authenticated?: boolean; compact?: boolean; id?:string;
 }) {
+  const controlId=id??(compact?"compact-language":"account-language");
   const current = useLocale();
   const t = useTranslations("language");
   const [pending, setPending] = useState(false);
@@ -102,13 +103,13 @@ export function LanguageSwitcher({authenticated = false, compact = false}: {
   }
   return (
     <div className={compact ? "flex items-center gap-2" : "space-y-1"}>
-      <label className={compact ? "text-xs text-muted" : "block text-sm font-medium"} htmlFor={compact ? "compact-language" : "account-language"}>
+      <label className={compact ? "text-xs text-muted" : "block text-sm font-medium"} htmlFor={controlId}>
         {t("label")}
       </label>
       <ArkSelect
-        id={compact ? "compact-language" : "account-language"}
+        id={controlId}
         aria-label={t("label")} value={current}
-        onChange={event => void select(event.target.value as AppLocale)}
+        onValueChange={selectedValue=>void select(selectedValue as AppLocale)}
         disabled={pending}
         className="rounded-lg border border-border bg-surface text-foreground px-2 py-1.5 text-sm"
       >

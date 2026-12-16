@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {switchWorkplace} from "./helpers/workplace-switcher";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
@@ -86,11 +87,11 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     await expect(page.getByText(firstStudentName,{exact:true})).toBeVisible();
     await expect(page.getByText(secondStudentName,{exact:true})).toHaveCount(0);
     await page.goto("/coaching#coaching-admin");
-    await expect(page.getByTestId("coaching-workplace-select")).toHaveValue(aId);
+    await expect(selectBacking(page.getByTestId("coaching-workplace-select"))).toHaveValue(aId);
     await page.goto("/reports");
-    await expect(page.getByTestId("report-workplace-select")).toHaveValue(aId);
+    await expect(selectBacking(page.getByTestId("report-workplace-select"))).toHaveValue(aId);
     await page.goto("/coaching#lesson-history");
-    await expect(page.getByTestId("history-workplace-select")).toHaveValue(aId);
+    await expect(selectBacking(page.getByTestId("history-workplace-select"))).toHaveValue(aId);
     const siteA=await page.request.get("/api/teacher/workplace-context");
     expect((await siteA.json()).selectedWorkplaceId).toBe(aId);
     const retry=await call("ccp_workplace_context_set",{
@@ -113,11 +114,11 @@ test("PARITY:PARITY-global workplace context persists across browser and MCP wit
     await expect(page.getByText(secondStudentName,{exact:true})).toBeVisible();
     await expect(page.getByText(firstStudentName,{exact:true})).toHaveCount(0);
     await page.goto("/coaching#coaching-admin");
-    await expect(page.getByTestId("coaching-workplace-select")).toHaveValue(bId);
+    await expect(selectBacking(page.getByTestId("coaching-workplace-select"))).toHaveValue(bId);
     await page.goto("/reports");
-    await expect(page.getByTestId("report-workplace-select")).toHaveValue(bId);
+    await expect(selectBacking(page.getByTestId("report-workplace-select"))).toHaveValue(bId);
     await page.goto("/coaching#lesson-history");
-    await expect(page.getByTestId("history-workplace-select")).toHaveValue(bId);
+    await expect(selectBacking(page.getByTestId("history-workplace-select"))).toHaveValue(bId);
     const toolRead=await call("ccp_workplace_context_get",{});
     expect(toolRead.error).toBeUndefined();
     expect(toolRead.data.selectedWorkplaceId).toBe(bId);

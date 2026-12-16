@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect} from "@playwright/test";
@@ -58,7 +59,7 @@ isolatedTeacherTest("PARITY: saved coach language wins on a clean device and rea
   expect(account?.status()).toBe(200);
   expect(await account!.text()).toMatch(/<html[^>]*\blang="he"[^>]*\bdir="rtl"/);
   await expect(signedOut.locator("html")).toHaveAttribute("lang","he");
-  await expect(signedOut.locator("#account-language")).toHaveValue("he");
+  await expect(selectBacking(signedOut.locator("#account-language"))).toHaveValue("he");
   const delegated=await readOnly("ccp_teacher_profile_get",{});
   expect(delegated.error).toBeUndefined();
   expect(delegated.data.preferredLocale).toBe("he");
@@ -108,9 +109,9 @@ isolatedTeacherTest("saved coach language and guest language stay separate acros
  const second=await context.newPage();
  await second.goto("/account");
  await expect(second.locator("html")).toHaveAttribute("lang","he");
- await expect(second.locator("#account-language")).toHaveValue("he");
+ await expect(selectBacking(second.locator("#account-language"))).toHaveValue("he");
  await page.getByRole("button",{name:"תפריט חשבון",exact:true}).click();
- await page.getByRole("menuitem",{name:"התנתקות",exact:true}).click();
+ await page.getByRole("button",{name:"התנתקות",exact:true}).click();
  await page.waitForURL("**/login");
  await expect(page).toHaveTitle(/Вход/);
  await expect(page.locator("html")).toHaveAttribute("lang","ru");
@@ -127,5 +128,5 @@ isolatedTeacherTest("saved coach language and guest language stay separate acros
  const signedIn=await second.goto("/account");
  expect(signedIn?.status()).toBe(200);
  expect(await signedIn!.text()).toMatch(/<html[^>]*\blang="he"[^>]*\bdir="rtl"/);
- await expect(second.locator("#account-language")).toHaveValue("he");
+ await expect(selectBacking(second.locator("#account-language"))).toHaveValue("he");
 });

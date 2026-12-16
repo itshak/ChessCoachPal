@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -93,8 +94,8 @@ test("PARITY:PARITY-credits-full-lifecycle creates, adjusts, redeems and returns
  await page.goto("/students/"+studentId+"#student-finance");
  await expect(page.getByText("Remaining 1 · funded 1 · originally 2",{exact:true})).toBeVisible();
  const settlement=page.locator("form").filter({has:page.getByRole("heading",{name:"Lesson financial settlement",exact:true})});
- await settlement.getByLabel("Exact lesson",{exact:true}).selectOption(secondId);
- await settlement.getByLabel("Type",{exact:true}).selectOption("reverse");
+ await chooseOption(settlement.getByLabel("Exact lesson",{exact:true}), secondId);
+ await chooseOption(settlement.getByLabel("Type",{exact:true}), "reverse");
  await settlement.getByLabel("Reason (at least 8 characters)",{exact:true}).fill("Teacher reviewed the second credit return");
  const sent=page.waitForRequest(r=>r.url().endsWith("/api/coaching/settlement.reverse"));
  await settlement.getByRole("button",{name:"Review and confirm",exact:true}).press("Enter");

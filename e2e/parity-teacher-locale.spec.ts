@@ -1,3 +1,4 @@
+import {selectBacking,chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
@@ -48,7 +49,7 @@ test("PARITY: teacher language preference persists identically via website and M
     await expect(page).toHaveTitle(/הגדרות חשבון/);
     await expect(page.locator("html")).toHaveAttribute("lang","he");
     await expect(page.locator("html")).toHaveAttribute("dir","rtl");
-    await expect(page.getByLabel("שפת הממשק").first()).toHaveValue("he");
+    await expect(selectBacking(page.getByLabel("שפת הממשק").first())).toHaveValue("he");
     await page.goto("/schedule");
     await expect(page).toHaveTitle(/לוח שיעורים/);
     await expect(page.getByRole("heading",{name:"לוח שיעורים"})).toBeVisible();
@@ -91,7 +92,7 @@ test("PARITY: teacher language preference persists identically via website and M
     await expect(page).toHaveTitle(/Настройки аккаунта/);
     await expect(page.locator("html")).toHaveAttribute("lang","ru");
     await expect(page.locator("html")).toHaveAttribute("dir","ltr");
-    await expect(page.getByLabel("Язык интерфейса").first()).toHaveValue("ru");
+    await expect(selectBacking(page.getByLabel("Язык интерфейса").first())).toHaveValue("ru");
     await page.goto("/schedule");
     await expect(page).toHaveTitle(/Расписание занятий/);
     await expect(page.getByRole("heading",{name:"Расписание занятий"})).toBeVisible();
@@ -251,7 +252,7 @@ test("anonymous explicitly scoped portal renders English, Hebrew RTL, Russian wi
       expect(over,locale+" portal horizontal overflow").toBeLessThanOrEqual(2);
       expect(await guest.locator("body").innerText()).toContain("Portal locale parent");
     }
-    await expect(guest.getByLabel("Язык интерфейса")).toHaveValue("ru");
+    await expect(selectBacking(guest.getByLabel("Язык интерфейса"))).toHaveValue("ru");
     // Streaming Next.js notFound may carry HTTP 200, but must not expose the
     // actual grant subject. The non-streamed guest API must reject the token.
     const invalid=await context.request.get("/portal/dev-portal-jordan");
@@ -357,11 +358,11 @@ test("LANGUAGE: changing interface language in one authenticated tab reloads ano
   try{
     await page.goto("/account");
     await second.goto("/account");
-    await page.locator("#account-language").selectOption(alternate);
+    await chooseOption(page.locator("#account-language"), alternate);
     await expect(page.locator("html")).toHaveAttribute("lang",alternate);
     await expect(second.locator("html")).toHaveAttribute("lang",alternate);
     await expect(second.locator("html")).toHaveAttribute("dir",direction);
-    await expect(second.locator("#account-language")).toHaveValue(alternate);
+    await expect(selectBacking(second.locator("#account-language"))).toHaveValue(alternate);
   }finally{
     const restored=await page.request.put("/api/auth/update-profile",{
       data:{preferredLocale:original},
@@ -386,10 +387,10 @@ test("RTL: account theme switch thumb stays within its track in both states",asy
     await page.goto("/dashboard");
     await page.getByRole("button",{name:"תפריט חשבון"}).click();
     const toggle=page.getByRole("switch");
-    await expect(toggle).toBeVisible();
+    await expect(page.locator(".ccp-theme-switch-control")).toBeVisible();
     const assertInside=async()=>{
-      const track=await toggle.boundingBox();
-      const thumb=await toggle.locator("span").boundingBox();
+      const track=await page.locator(".ccp-theme-switch-control").boundingBox();
+      const thumb=await page.locator(".ccp-theme-switch-thumb").boundingBox();
       expect(track).not.toBeNull();expect(thumb).not.toBeNull();
       expect(thumb!.x, "thumb must not leave the track on the left")
         .toBeGreaterThanOrEqual(track!.x-1);
@@ -398,11 +399,11 @@ test("RTL: account theme switch thumb stays within its track in both states",asy
     };
     const before=await toggle.getAttribute("aria-checked");
     await assertInside();
-    await toggle.click();
+    await page.locator(".ccp-theme-switch-control").click();
     await expect(toggle).toHaveAttribute("aria-checked",before==="true"?"false":"true");
     await page.waitForTimeout(230); // CSS transition must complete before geometry assertion.
     await assertInside();
-    await toggle.click();
+    await page.locator(".ccp-theme-switch-control").click();
     await expect(toggle).toHaveAttribute("aria-checked",before!);
   }finally{
     const restored=await page.request.put("/api/auth/update-profile",{

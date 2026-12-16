@@ -76,7 +76,7 @@ export function WorkplaceMembershipEndPanel({
   <p className="text-sm text-muted">{t("membershipEndExplain")}</p>
   <label className="block text-sm">{t("membershipEndSelect")}
    <ArkSelect aria-label={t("membershipEndSelect")} className={field}
-    value={studentId} onChange={e=>choose(e.target.value)} disabled={busy}>
+    value={studentId} onValueChange={selectedValue=>choose(selectedValue)} disabled={busy}>
     <option value="">{t("chooseStudent")}</option>
     {selected.map(student=><option key={student.id} value={student.id}>{student.name}</option>)}
    </ArkSelect>

@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {fixturePriorMembership} from "./helpers/native-daily-fixture";
 import {eraseNativeSeriesFixture} from "./helpers/native-series";
 import {randomUUID} from "node:crypto";
@@ -79,7 +80,7 @@ test("PARITY:PARITY-daily-archived-choices preserves no-write options and retrie
   const history=page.getByRole("link",{name:"Review history for "+name});
   async function review(days:number){
    await names.fill(name);
-   await page.getByLabel("Workplace / time zone").selectOption(workplaceId);
+   await chooseOption(page.getByLabel("Workplace / time zone"), workplaceId);
    await page.getByLabel("Lesson title").fill(title);
    await page.getByLabel("Start time in workplace time zone").fill(date(days)+"T11:00");
    const submit=page.getByRole("button",{name:"Preview only",exact:true});

@@ -672,7 +672,7 @@ const catalogue = [
   },
   {
     name:"ccp_teacher_settings_get",
-    description:"Read teacher-owned studio scheduling rules and invoice document settings with secrets redacted. Payment QR image bytes require includePaymentQrCode=true and explicit confirmation; Stripe credentials are never returned.",
+    description:"Read teacher-owned studio scheduling rules, including the default IANA timezone used when no workplace timezone applies, and invoice document settings with secrets redacted. Payment QR image bytes require includePaymentQrCode=true and explicit confirmation; Stripe credentials are never returned.",
     schema:z.object({
       includePaymentQrCode:z.boolean().default(false),
       confirmed:z.literal(true).optional(),
@@ -686,7 +686,7 @@ const catalogue = [
   },
   {
     name:"ccp_teacher_settings_update",
-    description:"Edit studio scheduling and invoice document settings, payment provider, approved payment QR and optional AI provider, or clear stored credentials with confirmation. New API keys and Stripe secrets remain browser-only secure inputs, never accepted through MCP.",
+    description:"Edit studio scheduling and invoice document settings, payment provider, approved payment QR and optional AI provider, or clear stored credentials with confirmation. Set changes.timezone to an IANA timezone identifier such as Asia/Jerusalem, America/New_York or UTC. This changes the studio default without rewriting recorded lesson timezones. New API keys and Stripe secrets remain browser-only secure inputs, never accepted through MCP.",
     schema:z.object({changes:studioPolicyPatch,confirmed:z.literal(true)}).strict()
       .refine(v=>Object.keys(v.changes).length>0,"Changes required"),
     scope:"coach:write",readOnly:false,

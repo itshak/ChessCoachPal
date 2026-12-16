@@ -1,3 +1,4 @@
+import {selectBacking} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {isolatedTeacherTest} from "./helpers/isolated-teacher";
@@ -89,7 +90,7 @@ isolatedTeacherTest("PARITY:PARITY-student-billing-assignment one explicit payer
   expect(tools.some((x:{name:string})=>x.name==="ccp_student_billing_assignments_create")).toBe(false);
  }finally{await reader.close();}
  await page.goto(`/students/${studentId}#student-relationships`);
- await expect(page.getByTestId("payer-workplace")).toHaveValue(workplaceId);
+ await expect(selectBacking(page.getByTestId("payer-workplace"))).toHaveValue(workplaceId);
 });
 
 test("PARITY:PARITY-student-payer-denies inferred debt and foreign payer",async({page,request})=>{

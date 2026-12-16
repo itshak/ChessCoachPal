@@ -1,7 +1,9 @@
 "use client";
 
 import {ArkButton} from "@/components/ui/ark-controls";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import {Popover} from "@ark-ui/react/popover";
+import {Portal} from "@ark-ui/react/portal";
 import Link from "next/link";
 import {useLocale,useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
@@ -22,7 +24,6 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notif[]>([]);
   const [unread, setUnread] = useState(0);
-  const panelRef = useRef<HTMLDivElement>(null);
 
   async function load() {
     const res = await fetch("/api/notifications");
@@ -43,17 +44,6 @@ export function NotificationBell() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    function onDocClick(e: MouseEvent) {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [open]);
-
   async function markRead(id: string) {
     await fetch("/api/notifications", {
       method: "PATCH",
@@ -73,13 +63,10 @@ export function NotificationBell() {
   }
 
   return (
-    <div className="relative" ref={panelRef}>
-      <ArkButton
+    <Popover.Root open={open} onOpenChange={details=>{setOpen(details.open);if(details.open)void load();}}
+      positioning={{placement:"bottom-end",gutter:8,fitViewport:true}} lazyMount unmountOnExit>
+      <Popover.Trigger asChild><ArkButton
         type="button"
-        onClick={() => {
-          setOpen((v) => !v);
-          if (!open) void load();
-        }}
         className="relative p-2 rounded-lg text-muted hover:text-foreground hover:bg-surface-dim cursor-pointer"
         aria-label={unread>0?t("unread",{count:unread}):t("title")}
       >
@@ -102,21 +89,11 @@ export function NotificationBell() {
             {unread > 9 ? "9+" : unread}
           </span>
         )}
-      </ArkButton>
-
-      {open && (
-        // On a phone the bell sits well inside the right edge, because the
-        // avatar and the menu button follow it. Anchoring a 320px panel to the
-        // bell therefore pushed the panel past the left of the screen and off
-        // view. Below md the panel is pinned to the viewport so it always fits;
-        // from md up there is room for the anchored dropdown.
-        <div
-          role="dialog"
-          aria-label={t("title")}
-          className="fixed start-3 end-3 top-16 mt-1 md:absolute md:start-auto md:end-0 md:top-auto md:w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface shadow-lg z-50 overflow-hidden"
-        >
+      </ArkButton></Popover.Trigger>
+      <Portal><Popover.Positioner className="ccp-ark-popover-positioner">
+        <Popover.Content aria-label={t("title")} className="ccp-ark-popover w-80">
           <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-            <span className="text-sm font-semibold">{t("title")}</span>
+            <Popover.Title className="text-sm font-semibold">{t("title")}</Popover.Title>
             {unread > 0 && (
               <ArkButton
                 type="button"
@@ -172,8 +149,8 @@ export function NotificationBell() {
             </Link>
             .
           </div>
-        </div>
-      )}
-    </div>
+        </Popover.Content>
+      </Popover.Positioner></Portal>
+    </Popover.Root>
   );
 }

@@ -97,7 +97,7 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     <form onSubmit={link} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">{t("contactDetail")}
-        <ArkSelect className={inputClass} value={contactId} onChange={e=>setContactId(e.target.value)} required>
+        <ArkSelect className={inputClass} value={contactId} onValueChange={selectedValue=>setContactId(selectedValue)} required>
           <option value="">{t("noContactSelected")}</option>
           {available.map(c=><option key={c.id} value={c.id}>{c.displayName}</option>)}
         </ArkSelect>

@@ -200,7 +200,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
   {success&&<p role="status" className="text-sm text-success">{success}</p>}
   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
    <label className="text-sm">{t("student")}
-    <ArkSelect className={input} value={studentId} disabled={!!fixedStudentId} onChange={e=>setStudentId(e.target.value)}>
+    <ArkSelect className={input} value={studentId} disabled={!!fixedStudentId} onValueChange={selectedValue=>setStudentId(selectedValue)}>
      <option value="">{t("chooseStudent")}</option>
      {students.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}
      {fixedStudentId&&!students.some(s=>s.id===fixedStudentId)&&<option value={fixedStudentId}>{t("thisStudent")}</option>}
@@ -208,7 +208,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
    </label>
    <label className="text-sm">{t("workplaceOptional")}
     <ArkSelect className={input} value={workplaceId}
-      onChange={e=>{setWorkplaceId(e.target.value);setGroupId("");}}> 
+      onValueChange={selectedValue=>{setWorkplaceId(selectedValue);setGroupId("");}}>
      <option value="">{t("allWorkplaces")}</option>
      {workplaces.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}
     </ArkSelect>
@@ -219,7 +219,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
    <p className="text-xs text-muted">{t("defaultsHint")}</p>
    <label className="text-sm block">{t("groupOptional")}
     <ArkSelect className={input} aria-label={t("groupAria")} value={groupId}
-      onChange={e=>setGroupId(e.target.value)}>
+      onValueChange={selectedValue=>setGroupId(selectedValue)}>
      <option value="">{t("allDefaults")}</option>
      {groups.filter(g=>g.workplace_id===workplaceId)
        .map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
@@ -309,13 +309,13 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
    <p className="text-xs text-muted">{t("recordHint")}</p>
    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
     <label className="text-sm">{t("studyReference")}
-     <ArkSelect className={input} value={materialId} onChange={e=>setMaterialId(e.target.value)} required>
+     <ArkSelect className={input} value={materialId} onValueChange={selectedValue=>setMaterialId(selectedValue)} required>
       {!materials.length&&<option value="">{t("firstMaterial")}</option>}
       {materials.map(r=><option key={r.id} value={r.id}>{r.title}</option>)}
      </ArkSelect>
     </label>
     <label className="text-sm">{t("stage")}
-     <ArkSelect className={input} value={stage} onChange={e=>setStage(e.target.value as typeof stage)}>
+     <ArkSelect className={input} value={stage} onValueChange={selectedValue=>setStage(selectedValue as typeof stage)}>
       <option value="assigned">{t("stageAssigned")}</option>
       <option value="taught">{t("stageTaught")}</option>
       <option value="completed">{t("stageCompleted")}</option>

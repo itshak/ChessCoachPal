@@ -341,7 +341,7 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
           {contact.status==="active"&&<form className="space-y-3" onSubmit={event=>{void linkStudent(event);}}>
             <label className={label}>{t("student")}
               <ArkSelect className={control} value={studentId} required
-                onChange={e=>setStudentId(e.target.value)}>
+                onValueChange={selectedValue=>setStudentId(selectedValue)}>
                 <option value="">{t("student")}</option>
                 {students.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
               </ArkSelect>
@@ -407,14 +407,14 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
             <div className="grid gap-3 sm:grid-cols-2">
               <label className={label}>{t("kind")}
                 <ArkSelect className={control} value={contactForm.kind}
-                  onChange={e=>setContactForm({...contactForm,kind:e.target.value as ContactForm["kind"]})}>
+                  onValueChange={selectedValue=>setContactForm({...contactForm,kind:selectedValue as ContactForm["kind"]})}>
                   <option value="person">{t("person")}</option>
                   <option value="organization">{t("organization")}</option>
                 </ArkSelect>
               </label>
               {editingContact!=="new"&&<label className={label}>{t("status")}
                 <ArkSelect className={control} value={contactForm.status}
-                  onChange={e=>setContactForm({...contactForm,status:e.target.value as ContactForm["status"]})}>
+                  onValueChange={selectedValue=>setContactForm({...contactForm,status:selectedValue as ContactForm["status"]})}>
                   <option value="active">{t("active")}</option>
                   <option value="archived">{t("archived")}</option>
                 </ArkSelect>
@@ -431,7 +431,7 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
               </label>
               <label className={label}>{t("language")}
                 <ArkSelect className={control} value={contactForm.preferredLocale}
-                  onChange={e=>setContactForm({...contactForm,preferredLocale:e.target.value as ContactForm["preferredLocale"]})}>
+                  onValueChange={selectedValue=>setContactForm({...contactForm,preferredLocale:selectedValue as ContactForm["preferredLocale"]})}>
                   <option value="">{t("defaultLanguage")}</option>
                   <option value="en">{t("englishName")}</option>
                   <option value="he">{t("hebrewName")}</option>
@@ -460,21 +460,21 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
           <div className="grid gap-3 sm:grid-cols-2">
             <label className={label}>{t("kind")}
               <ArkSelect className={control} value={payerForm.accountKind}
-                onChange={e=>setPayerForm({...payerForm,accountKind:e.target.value as PayerForm["accountKind"]})}>
+                onValueChange={selectedValue=>setPayerForm({...payerForm,accountKind:selectedValue as PayerForm["accountKind"]})}>
                 <option value="person">{t("person")}</option>
                 <option value="organization">{t("organization")}</option>
               </ArkSelect>
             </label>
             <label className={label}>{t("linkedContact")}
               <ArkSelect className={control} value={payerForm.contactId}
-                onChange={e=>setPayerForm({...payerForm,contactId:e.target.value})}>
+                onValueChange={selectedValue=>setPayerForm({...payerForm,contactId:selectedValue})}>
                 <option value="">{t("noPayerContact")}</option>
                 {contacts.map(c=><option value={c.id} key={c.id}>{c.displayName}</option>)}
               </ArkSelect>
             </label>
             {editingPayer!=="new"&&<label className={label}>{t("status")}
               <ArkSelect className={control} value={payerForm.status}
-                onChange={e=>setPayerForm({...payerForm,status:e.target.value as PayerForm["status"]})}>
+                onValueChange={selectedValue=>setPayerForm({...payerForm,status:selectedValue as PayerForm["status"]})}>
                 <option value="active">{t("active")}</option>
                 <option value="archived">{t("archived")}</option>
               </ArkSelect>

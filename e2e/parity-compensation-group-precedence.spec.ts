@@ -1,3 +1,4 @@
+import {chooseOption} from "./helpers/ark-select";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
@@ -26,7 +27,7 @@ test("PARITY: workplace coach estimates respect a frozen effective group without
  // selectable unrelated workplace agreement or a caller-entered amount.
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
- await panel.getByLabel("Completed or cancelled lesson").selectOption(first);
+ await chooseOption(panel.getByLabel("Completed or cancelled lesson"), first);
  await panel.getByRole("button",{name:"Calculate and review",exact:true}).press("Enter");
  await expect(panel.getByRole("region",{name:"Exact reviewed calculation"})).toContainText("200.00");
  expect((await f.ledger()).obligations).toEqual([]);

@@ -88,7 +88,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <ArkInput type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("to")} <ArkInput type="date" value={to} disabled={busy} onChange={e=>{setTo(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("workplace")}
-     <ArkSelect data-testid="history-workplace-select" value={workplaceId} disabled={busy} onChange={e=>{setWorkplaceId(e.target.value);clearHistory();}} className={"block "+classes}>
+     <ArkSelect data-testid="history-workplace-select" value={workplaceId} disabled={busy} onValueChange={selectedValue=>{setWorkplaceId(selectedValue);clearHistory();}} className={"block "+classes}>
       <option value="">{t("allWorkplaces")}</option>
       {workplaces.map(w=><option value={w.id} key={w.id}>{w.name}</option>)}
      </ArkSelect>
@@ -106,7 +106,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
      <ArkInput type="search" dir="auto" className={"block "+classes} value={query} onChange={e=>setQuery(e.target.value)} />
     </label>
     <label className="block text-sm min-w-0">{common("status")}
-     <ArkSelect className={"block "+classes} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+     <ArkSelect className={"block "+classes} value={statusFilter} onValueChange={selectedValue=>setStatusFilter(selectedValue)}>
       <option value="">{t("showAll")}</option>
       {["scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
      </ArkSelect>

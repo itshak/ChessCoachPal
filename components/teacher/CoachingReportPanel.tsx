@@ -75,7 +75,7 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
       </p>
       <form onSubmit={generate} className="flex min-w-0 flex-wrap items-end gap-3">
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("workplace")}
-          <ArkSelect data-testid="report-workplace-select" value={workplaceId} onChange={event => { setWorkplaceId(event.target.value); setReport(null); }}
+          <ArkSelect data-testid="report-workplace-select" value={workplaceId} onValueChange={selectedValue=>{ setWorkplaceId(selectedValue); setReport(null); }}
             required className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2">
             <option value="all">{nav("allWorkplaces")}</option>
             {workplaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -94,8 +94,8 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
           {busy ? t("generating") : t("generate")}
         </ArkButton>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("outputLocale")}
-          <ArkSelect value={reportOutputLocale} onChange={event=>{
-              setReportOutputLocale(event.target.value as ""|AppLocale);
+          <ArkSelect value={reportOutputLocale} onValueChange={selectedValue=>{
+              setReportOutputLocale(selectedValue as ""|AppLocale);
               setReport(null);setPresentation(null);
             }}
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2">

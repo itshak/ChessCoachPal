@@ -97,7 +97,7 @@ export function CanonicalMakeupPanel({
     <div className="text-sm">{t("teachingWorkplace")}: {targetVenue?.name??selected.sourceTimezone}{targetVenue&&" · "+targetVenue.timezone}</div>
     <label className="text-sm">{d("duration")}
      <ArkSelect className={field} aria-label={d("duration")} value={durationResolution}
-      onChange={e=>{setDurationResolution(e.target.value as typeof durationResolution);setRequestId(null)}}>
+      onValueChange={selectedValue=>{setDurationResolution(selectedValue as typeof durationResolution);setRequestId(null)}}>
       {(["specified","inherit","unspecified"] as const).map(mode=><option key={mode} value={mode}>{d(mode)}</option>)}
      </ArkSelect>
     </label>

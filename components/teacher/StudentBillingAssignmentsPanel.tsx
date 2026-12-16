@@ -80,14 +80,14 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
   <form onSubmit={create} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
    <label className="text-xs">{t("workplace")}
     <ArkSelect data-testid="payer-workplace" className={field} required value={workplaceId}
-     onChange={e=>setWorkplaceId(e.target.value)}>
+     onValueChange={selectedValue=>setWorkplaceId(selectedValue)}>
      <option value="">{t("selectWorkplace")}</option>
      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
     </ArkSelect>
    </label>
    <label className="text-xs">{t("billingAccount")}
     <ArkSelect data-testid="payer-account" className={field} required value={accountId}
-     onChange={e=>setAccountId(e.target.value)}>
+     onValueChange={selectedValue=>setAccountId(selectedValue)}>
      <option value="">{t("selectAccount")}</option>
      {accounts.filter(a=>a.status==="active").map(a=><option key={a.id} value={a.id}>{a.displayName}</option>)}
     </ArkSelect>
