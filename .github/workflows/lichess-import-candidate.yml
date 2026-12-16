@@ -93,6 +93,8 @@ jobs:
         run: npx playwright test e2e/parity-lichess-oauth.spec.ts --grep 'chapter-32|candidate study import' --workers=1
       - name: Verify signed lesson handover browser and MCP parity
         run: npx playwright test e2e/parity-all-teacher-surfaces.spec.ts e2e/parity-lesson-handover.spec.ts e2e/parity-lesson-recording-draft.spec.ts e2e/parity-lesson-multiple-materials.spec.ts e2e/parity-student-journal.spec.ts e2e/parity-skill-scale-candidate.spec.ts e2e/parity-student-strength-candidate.spec.ts e2e/parity-custom-ratings-candidate.spec.ts --workers=1
+      - name: Check inline identity revisions across authenticated transports
+        run: npx playwright test e2e/parity-students.spec.ts --grep PARITY-students-profile-fields --workers=1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

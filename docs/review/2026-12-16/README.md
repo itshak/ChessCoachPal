@@ -9,3 +9,21 @@ Playwright Chromium on aiserver rendered the real LichessStudyImportPanel, Ark c
 | Russian dark 390, 20px | [before](before-ru.png) | [after](after-ru.png) | 2487 → 595 |
 
 Focus moved from the document body to the scrollable chapter list in all three configurations. No horizontal page overflow. Full workspace, native screen readers, braille and physical mobile keyboard acceptance remain separate.
+
+## Lessons and Students
+
+Same Chromium fixtures and viewports as above. Screenshots in this folder use the pattern workspace-before-language.png and workspace-after-language.png. The name editor used an isolated Next router context. No saves were simulated in these captures.
+
+| Workflow | English | Hebrew | Russian |
+| --- | --- | --- | --- |
+| Lesson after explicit Space on Present | [before](lesson-before-en.png) / [after](lesson-after-en.png) | [before](lesson-before-he.png) / [after](lesson-after-he.png) | [before](lesson-before-ru.png) / [after](lesson-after-ru.png) |
+| Journal after reveal and Enter on Edit | [before](journal-before-en.png) / [after](journal-after-en.png) | [before](journal-before-he.png) / [after](journal-after-he.png) | [before](journal-before-ru.png) / [after](journal-after-ru.png) |
+| Name at rest before, Enter to edit after | [before](identity-before-en.png) / [after](identity-after-en.png) | [before](identity-before-he.png) / [after](identity-after-he.png) | [before](identity-before-ru.png) / [after](identity-after-ru.png) |
+
+Verified unmarked initial attendance and explicit selection. Journal Enter focused the editor and Escape restored the original record button. Inline rename followed the same focus path in each locale. No page overflow at tested widths. No native VoiceOver, NVDA, JAWS, braille or physical mobile keyboard test.
+
+[Candidate run 49890456518](https://github.com/itshak/ChessCoachPal/actions/runs/49890456518) at 4119683 passed 11 signed browser and delegated MCP tests using fresh disposable Supabase and a loopback provider. This includes mixed Web/MCP import reuse, refresh and stale review refusal, independent reads of both content revisions, cancellation and rescheduling of private handover, and a 31-note journal correction with focus restoration. Later presentation and inline identity changes require their own run.
+
+Lessons keep the branch's Ark native select event adapter. PR 299 changes that adapter and its consumers together. Resolve the corresponding attendance and material selectors when adopting that PR, preserving the busy guards, revision checks and keyboard tests here. No registration changes.
+
+The journal uses each existing source's paging contract and merges the known chronological prefix in the client. Ordinary lesson notes are read in ID batches with an explicit partial indication past 5,000 rows. Existing skills history also retains its service limit. Offset-based provider histories are not a transactionally frozen snapshot during concurrent inserts.
