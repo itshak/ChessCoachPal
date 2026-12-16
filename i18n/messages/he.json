@@ -2875,6 +2875,7 @@
     }
   },
   "lessonCompletion": {
+    "recordingHelp": "עזרה בתיעוד השיעור",
     "multiHeading": "חומרים שנלמדו",
     "multiAdd": "הוספת חומר",
     "multiRemove": "הסרת {name}",

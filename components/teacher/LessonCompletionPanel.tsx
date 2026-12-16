@@ -62,6 +62,7 @@ async function api<T>(action:string,args:Record<string,unknown>={},fallback="Una
 export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false,durableDrafts=false}:{workplaceId?:string|null;pinned?:Pin;guidedStart?:boolean;durableDrafts?:boolean}={}){
  const t=useTranslations("lessonCompletion"),locale=useLocale();
   const toUserError=useLocalizedApiError();
+ const [showHelp,setShowHelp]=useState(false);
  const statusName=(status:string)=>status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
  const [sessions,setSessions]=useState<Session[]>([]);
  const [sessionId,setSessionId]=useState(pinned?.sessionId??"");
@@ -374,23 +375,33 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
  }
 
  return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-5 text-[15px] leading-relaxed">
-  <header>
-   <h2 className="text-lg font-semibold">{t("title")}</h2>
-   <p className="text-sm text-muted">{t("description")}</p>
+  <header className="flex flex-wrap items-center gap-2">
+   <h2 className="min-w-0 flex-1 text-lg font-semibold [overflow-wrap:anywhere]">
+    {pinned&&roster?<bdi dir="auto">{roster.title}</bdi>:t("title")}
+   </h2>
+   <ArkButton type="button" className="ccp-student-symbol-button" aria-label={t("recordingHelp")}
+    title={t("recordingHelp")} aria-expanded={showHelp} onClick={()=>setShowHelp(value=>!value)}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round">
+     <circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.25"/>
+    </svg>
+   </ArkButton>
+   <ArkButton type="button" className="ccp-student-symbol-button" disabled={!sessionId||busy}
+    aria-label={t("reloadRoster")} title={t("reloadRoster")} onClick={()=>void refresh(sessionId)}>
+    <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
+     <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>
+    </svg>
+   </ArkButton>
   </header>
+  {showHelp&&<p className="text-sm text-muted">{t("description")}</p>}
   {error&&<p role="alert" className="text-error">{error}</p>}
   {notice&&<p role="status" className="text-success">{notice}</p>}
   {draftNotice&&<p role="status" className="text-muted">{draftNotice}</p>}
-  <p className="text-sm text-muted">{t(durableDrafts?"durableHelp":"draftLocal")}</p>
+  {showHelp&&<p className="text-sm text-muted">{t(durableDrafts?"durableHelp":"draftLocal")}</p>}
   {!pinned&&<ArkButton type="button" disabled={busy} className="text-sm underline"
    onClick={()=>void refreshSessions().catch(e=>setError(String(e)))}>
    {t("refresh")}
   </ArkButton>}
-  <ArkButton type="button" disabled={!sessionId||busy} className="text-sm underline"
-   onClick={()=>void refresh(sessionId)}>
-   {t("reloadRoster")}
-  </ArkButton>
-  {pinned? <p>{t("exactMode")}{roster&&<>{" "}<bdi dir="auto">{roster.title}</bdi></>}</p>: <label className="block">{t("lesson")}
+  {pinned? showHelp&&roster&&<p>{t("exactMode")} <bdi dir="auto">{roster.title}</bdi></p>: <label className="block">{t("lesson")}
    <ArkSelect className={select} aria-label={t("lessonToComplete")} value={sessionId}
      disabled={busy} onChange={e=>switchLesson(e.target.value)}>
     {!sessions.length&&<option value="">{t("noSessions")}</option>}
@@ -575,5 +586,6 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
    </ArkButton>}
    </>}
   </form>}
+  {!showHelp&&dirty&&<p className="text-sm text-muted">{t(durableDrafts?"durableHelp":"draftLocal")}</p>}
  </section>;
 }

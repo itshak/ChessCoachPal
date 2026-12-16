@@ -2875,6 +2875,7 @@
     }
   },
   "lessonCompletion": {
+    "recordingHelp": "Recording help",
     "multiHeading": "Materials taught",
     "multiAdd": "Add material",
     "multiRemove": "Remove {name}",

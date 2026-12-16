@@ -2875,6 +2875,7 @@
     }
   },
   "lessonCompletion": {
+    "recordingHelp": "Как записать занятие",
     "multiHeading": "Изученные материалы",
     "multiAdd": "Добавить материал",
     "multiRemove": "Удалить {name}",
