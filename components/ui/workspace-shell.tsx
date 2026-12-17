@@ -6,6 +6,7 @@ import {usePathname,useSearchParams} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
 import {Dialog} from "@ark-ui/react/dialog";
 import {LocaleProvider} from "@ark-ui/react/locale";
+import {Tooltip} from "@ark-ui/react/tooltip";
 import {Portal} from "@ark-ui/react/portal";
 import {useWorkspaceNavigation} from "./use-workspace-navigation";
 import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
@@ -15,13 +16,15 @@ import "./workspace-layout.css";
 
 const brandLabel="ChessCoachPal";
 const paths={
+ panel:"M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M9 3v18 M16 9l-3 3 3 3",
+
  home:"M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
  calendar:"M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5",
  students:"M16 21v-3a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v3 M9 9a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 3a4 4 0 0 1 0 8 M22 21v-3a5 5 0 0 0-4-5",
  capture:"M12 5v14 M5 12h14", more:"M5 12h.01 M12 12h.01 M19 12h.01",
- lessons:"M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5",
- learning:"M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15",
- settings:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2",
+ lessons:"M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M2 8h4 M2 16h4 M10 8h6 M10 12h4",
+ learning:"M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4Q16 3 12 6v15",
+ settings:"M3 7h5m6 0h7M3 17h10m6 0h2M8 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0M13 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0",
  reports:"M4 20V4 M4 20h16 M8 16v-5 M13 16V7 M18 16v-8",
  search:"M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14 M15 15l6 6",
  close:"M6 6l12 12 M6 18 18 6", next:"M9 5l7 7-7 7",
@@ -43,12 +46,28 @@ const secondary=[
  {href:"/billing",key:"billing",icon:"reports",tour:"billing"},
  {href:"/ai-connections",key:"connections",icon:"settings",tour:"account"},
 ] as const;
-const mobile=[...primary.slice(0,3),{href:"/coaching?capture=1",key:"capture",icon:"capture",tour:"coaching"}] as const;
+const capture={href:"/coaching?capture=1",key:"capture",icon:"capture",tour:"coaching"} as const;
+const mobile=[...primary.slice(0,3),capture] as const;
 const destinations=[...primary,...secondary,{href:"/account",key:"account",icon:"settings",tour:"account"},{href:"/help",key:"help",icon:"learning",tour:"help"}] as const;
 type Destination=(typeof destinations)[number]|(typeof mobile)[number];
 function active(path:string,href:string){const route=href.split("?")[0];return path===route||path.startsWith(route+"/");}
 export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{workspace:ReactNode;utilities:ReactNode;children:ReactNode;ownerId:string;scope:string}){
  const t=useTranslations("nav"),locale=useLocale(),pathname=usePathname()||"",searchParams=useSearchParams();
+ const [compact,setCompact]=useState(false);
+ const preference="ccp.sidebar.compact."+ownerId;
+ useEffect(()=>{
+  try{setCompact(localStorage.getItem(preference)==="1");}catch{/* Storage is optional. */}
+ },[preference]);
+ function toggleSidebar(){
+  setCompact(!compact);
+  try{localStorage.setItem(preference,compact?"0":"1");}catch{/* Keep this session usable. */}
+ }
+ function hint(label:string,child:ReactNode,enabled=compact){
+  return <Tooltip.Root disabled={!enabled} openDelay={220} closeDelay={0} positioning={{placement:locale==="he"?"left":"right"}}>
+   <Tooltip.Trigger asChild>{child}</Tooltip.Trigger>
+   <Portal><Tooltip.Positioner><Tooltip.Content className="ccp-rail-hint">{label}</Tooltip.Content></Tooltip.Positioner></Portal>
+  </Tooltip.Root>;
+ }
  const warm=useWorkspaceNavigation(ownerId,pathname,scope);
  const [dialog,setDialog]=useState<"search"|"more"|null>(null),[query,setQuery]=useState("");
  const search=useRef<HTMLButtonElement>(null),trigger=useRef<HTMLElement|null>(null),input=useRef<HTMLInputElement>(null);
@@ -72,19 +91,34 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
   const target=firstAvailable(document,'.ccp-nav-link[aria-current="page"]')??firstAvailable(document,'.ccp-nav-link[data-active="true"]');
   if(focusElement(target)){e.preventDefault();e.stopPropagation();}
  }
- const isMore=secondary.some(x=>x.key!=="reports"&&active(pathname,x.href))||active(pathname,"/account")||active(pathname,"/help");
+ const isMore=secondary.some(x=>active(pathname,x.href))||active(pathname,"/account")||active(pathname,"/help");
  const captureActive=pathname==="/coaching"&&searchParams?.get("capture")==="1";
- const isMobileMore=isMore||active(pathname,"/reports")||(!captureActive&&primary.slice(3).some(x=>active(pathname,x.href)));
- const navLink=(x:Destination)=> {const current=(x.key==="capture"?captureActive:active(pathname,x.href))?("page" as const):undefined;return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} aria-current={current} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
- const more=(mobileTab=false,tablet=false)=><ArkButton type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:tablet?(isMore||active(pathname,"/reports")):isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></ArkButton>;
+ const isMobileMore=isMore||(!captureActive&&primary.slice(3).some(x=>active(pathname,x.href)));
+ const navLink=(x:Destination)=> {
+  const selected=captureActive?x.key==="capture":x.key!=="capture"&&active(pathname,x.href);
+  return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
+ const more=(mobileTab=false)=><ArkButton type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></ArkButton>;
  const brand=<Link className="ccp-shell-brand" href="/dashboard" prefetch={false} onPointerEnter={()=>warm("/dashboard")} onFocus={()=>warm("/dashboard")} aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
  const focused=["/settings","/account","/ai-connections"].some(x=>active(pathname,x));
  const matches=destinations.filter(x=>t(x.key).toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
- return <LocaleProvider locale={locale}><div className="ccp-shell">
+ return <LocaleProvider locale={locale}><div className="ccp-shell" data-compact={compact}>
   <a className="ccp-skip" href="#workspace-main">{t("skipToContent")}</a>
-  <div className="ccp-shell-sidebar">{brand}<nav aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{destinations.filter(x=>x.key==="reports").map(navLink)}{more()}</nav></div>
-  <div className="ccp-shell-topbar"><div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><ArkButton ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} title={t("searchPages")} aria-keyshortcuts="Control+K Meta+K" onClick={e=>open("search",e.currentTarget)}><Icon name="search"/></ArkButton>{utilities}</div></div>
-  <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{more(false,true)}</nav>
+  <div className="ccp-shell-sidebar" id="workspace-sidebar">
+   {brand}
+   <nav aria-label={t("navigation")} onKeyDown={navigationKeys}>
+    {primary.map(x=><div key={x.key}>{hint(t(x.key),navLink(x))}</div>)}
+    <div className="ccp-rail-actions">
+     {hint(t("capture"),navLink(capture))}
+     {hint(t("moreOptions"),more(),true)}
+    </div>
+   </nav>
+  </div>
+  <div className="ccp-shell-topbar">
+   <ArkButton type="button" className="ccp-top-action ccp-rail-toggle" onClick={toggleSidebar}
+    aria-controls="workspace-sidebar" aria-expanded={!compact} aria-label={t(compact?"expandSidebar":"collapseSidebar")}
+    title={t(compact?"expandSidebar":"collapseSidebar")}><Icon name="panel"/></ArkButton>
+   <div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><ArkButton ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} title={t("searchPages")} aria-keyshortcuts="Control+K Meta+K" onClick={e=>open("search",e.currentTarget)}><Icon name="search"/></ArkButton>{utilities}</div></div>
+  <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{navLink(capture)}{more()}</nav>
   <main id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{children}</main>
   <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")} onKeyDown={navigationKeys}>{mobile.map(navLink)}{more(true)}</nav>
   <Dialog.Root open={dialog!==null} onOpenChange={e=>{if(!e.open)setDialog(null);}} closeOnEscape initialFocusEl={()=>dialog==="search"?input.current:null} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>

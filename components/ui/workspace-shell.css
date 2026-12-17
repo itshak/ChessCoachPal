@@ -167,3 +167,59 @@ button.ccp-notice-copy {cursor:pointer}
  @keyframes ccp-panel-open {from{opacity:0;transform:translateY(-5px) scale(.98)}to{opacity:1;transform:none}}
 }
 .ccp-shell-sidebar,.ccp-dialog{scrollbar-gutter:stable;}
+
+/* The rail shares the toolbar's 76px baseline. Keep icon centres stationary. */
+.ccp-rail-toggle {display:none}
+.ccp-rail-hint {
+ background:var(--color-foreground);color:var(--color-background);border-radius:12px;
+ padding:8px 14px;font-size:.9375rem;font-weight:600;box-shadow:0 5px 20px #0002;
+}
+@media(min-width:1280px){
+ .ccp-shell {grid-template-columns:max(224px,13rem) minmax(0,1fr)}
+ .ccp-shell[data-compact=true] {grid-template-columns:80px minmax(0,1fr)}
+ .ccp-rail-toggle {display:inline-flex;justify-self:start}
+ .ccp-rail-toggle svg {width:24px;height:24px}
+ .ccp-rail-toggle:dir(rtl) svg {scale:-1 1}
+ [data-compact=true] .ccp-rail-toggle svg {rotate:180deg}
+ .ccp-shell-sidebar {
+  padding:0 12px 16px;gap:18px;min-width:0;overflow-x:hidden;scrollbar-gutter:auto;scrollbar-width:thin;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--color-primary) 5%,var(--color-surface)),var(--color-surface) 55%);
+ }
+ .ccp-shell-sidebar .ccp-shell-brand {min-height:76px;padding-inline:9px;gap:10px;white-space:nowrap}
+ .ccp-shell-sidebar .ccp-brand-mark {flex:none}
+ .ccp-shell-sidebar nav {gap:6px;min-width:0;grid-template-columns:minmax(0,1fr)}
+ .ccp-shell-sidebar .ccp-nav-link {
+  min-width:0;width:100%;min-height:54px;gap:13px;padding:10px 14px;
+  border-radius:18px;font-size:1rem;font-weight:570;color:var(--color-foreground);
+ }
+ .ccp-shell-sidebar .ccp-nav-link span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .ccp-shell-sidebar .ccp-nav-link svg {width:26px;height:26px;color:var(--color-muted)}
+ .ccp-shell-sidebar .ccp-nav-link:is([aria-current=page],[data-active=true]) {
+  color:var(--color-primary);font-weight:700;
+  background:color-mix(in srgb,var(--color-primary) 15%,var(--color-surface));
+ }
+ .ccp-shell-sidebar .ccp-nav-link:is([aria-current=page],[data-active=true],:hover) svg {color:var(--color-primary)}
+ .ccp-shell-sidebar :focus-visible {outline:2px solid var(--color-primary);outline-offset:2px}
+ .ccp-rail-actions {position:relative;margin-top:12px;padding-block:18px 0;padding-inline-end:62px;border-block-start:1px solid var(--color-border-subtle)}
+ .ccp-rail-actions .ccp-nav-link[aria-haspopup] {position:absolute;inset-inline-end:0;inset-block-start:18px;width:54px;background:var(--color-surface-dim)}
+ .ccp-rail-actions [aria-haspopup] span {display:none}
+ .ccp-shell-sidebar .ccp-rail-actions a.ccp-nav-link[data-section=capture] {
+  background:var(--color-primary);color:var(--color-on-primary, var(--color-background));justify-content:center;gap:7px;
+  box-shadow:0 4px 12px color-mix(in srgb,var(--color-primary) 18%,transparent)
+ }
+ .ccp-shell-sidebar .ccp-rail-actions a.ccp-nav-link[data-section=capture] svg {color:inherit}
+ [data-compact=true] .ccp-rail-actions {padding-inline-end:0;padding-block-end:62px}
+ [data-compact=true] .ccp-rail-actions [aria-haspopup] {translate:0 62px}
+ [data-compact=true] .ccp-shell-sidebar :is(.ccp-nav-link span,.ccp-wordmark) {opacity:0;overflow:hidden}
+ [data-compact=true] .ccp-shell-sidebar .ccp-rail-actions a[data-section=capture] {gap:0}
+}
+@media(min-width:1280px) and (prefers-reduced-motion:no-preference){
+ .ccp-shell {transition:grid-template-columns .24s cubic-bezier(.22,.8,.28,1)}
+ .ccp-rail-actions {transition:padding .24s cubic-bezier(.22,.8,.28,1)}
+ .ccp-rail-actions [aria-haspopup] {transition:translate .24s cubic-bezier(.22,.8,.28,1)}
+ .ccp-rail-toggle svg {transition:rotate .24s ease}
+ .ccp-shell-sidebar :is(.ccp-nav-link span,.ccp-wordmark) {transition:opacity .16s ease .07s}
+ [data-compact=true] .ccp-shell-sidebar :is(.ccp-nav-link span,.ccp-wordmark) {transition-delay:0s}
+ .ccp-shell-sidebar .ccp-nav-link {transition:background-color .16s,transform .16s}
+ .ccp-shell-sidebar .ccp-nav-link:active {transform:scale(.95)}
+}

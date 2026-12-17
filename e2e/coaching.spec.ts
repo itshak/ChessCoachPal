@@ -151,7 +151,7 @@ test("teacher navigation centers lessons and training; contacts and billing stay
   await page.goto("/dashboard");
   await page.setViewportSize({width:1440,height:900});
   const nav=page.locator(".ccp-shell-sidebar nav");
-  for(const label of ["Home","Students","Lessons","Training & Materials","Calendar","Reports"])
+  for(const label of ["Home","Students","Lessons","Materials","Calendar","Settings","Capture"])
     await expect(nav.getByRole("link",{name:label,exact:true})).toBeVisible();
   await expect(nav.getByRole("link",{name:"Families",exact:true})).toHaveCount(0);
   await nav.getByRole("button",{name:"More coaching options"}).click();
@@ -160,7 +160,8 @@ test("teacher navigation centers lessons and training; contacts and billing stay
   await expect(more.getByRole("link",{name:"Business & billing"})).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(more).toBeHidden();
-  await nav.getByRole("link",{name:"Reports",exact:true}).click();
+  await nav.getByRole("button",{name:"More coaching options"}).click();
+  await more.getByRole("link",{name:"Reports",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Teaching reports"})).toBeVisible();
   await page.goto("/learning#assignments");
   await expect(page.getByRole("heading",{name:"Homework and training follow-up"})).toBeVisible();
