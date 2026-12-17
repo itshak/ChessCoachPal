@@ -3148,6 +3148,12 @@
     "revoke": "Revoke access"
   },
   "bell": {
+    "noHistory": "No read notifications yet.",
+    "history": "Recently read",
+    "inbox": "Unread",
+    "caughtUp": "All caught up",
+    "failed": "Could not update notifications.",
+    "markOne": "Mark {title} as read",
     "title": "Notifications",
     "unread": "Notifications ({count} unread)",
     "markAll": "Mark all read",

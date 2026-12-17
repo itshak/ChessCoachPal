@@ -392,8 +392,9 @@ test("RTL: account theme switch thumb stays within its track in both states",asy
     const toggle=page.getByRole("switch");
     await expect(toggle).toBeVisible();
     const assertInside=async()=>{
-      const track=await toggle.boundingBox();
-      const thumb=await toggle.locator("span").boundingBox();
+      const control=page.locator('.ccp-theme-control [data-part="control"]');
+      const track=await control.boundingBox();
+      const thumb=await control.locator('[data-part="thumb"]').boundingBox();
       expect(track).not.toBeNull();expect(thumb).not.toBeNull();
       expect(thumb!.x, "thumb must not leave the track on the left")
         .toBeGreaterThanOrEqual(track!.x-1);
@@ -402,11 +403,11 @@ test("RTL: account theme switch thumb stays within its track in both states",asy
     };
     const before=await toggle.getAttribute("aria-checked");
     await assertInside();
-    await toggle.click();
+    await page.locator(".ccp-theme-control").click();
     await expect(toggle).toHaveAttribute("aria-checked",before==="true"?"false":"true");
     await page.waitForTimeout(230); // CSS transition must complete before geometry assertion.
     await assertInside();
-    await toggle.click();
+    await page.locator(".ccp-theme-control").click();
     await expect(toggle).toHaveAttribute("aria-checked",before!);
   }finally{
     const restored=await page.request.put("/api/auth/update-profile",{

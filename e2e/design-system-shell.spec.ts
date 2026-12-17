@@ -21,6 +21,15 @@ isolatedTeacherTest("authenticated responsive shell, page finder and screenshots
   }
   const scope=page.locator("#global-workplace-switch");
   await expect(scope).toBeVisible();
+  await expect(scope.locator(".ccp-workplace-icon")).toBeVisible();
+  await expect(scope).toHaveAccessibleName(/Active workplace context/);
+  await expect(scope.locator("bdi")).toHaveText("All workplaces");
+  expect(await scope.locator(".sr-only").evaluate(node=>node.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+  for(const control of [page.locator(".ccp-search-trigger"),page.locator(".ccp-bell"),page.locator(".ccp-account-trigger")]){
+   const size=await control.boundingBox();
+   expect(size?.height).toBeGreaterThanOrEqual(44);
+   expect(size?.width).toBeGreaterThanOrEqual(44);
+  }
   const rect=await scope.boundingBox();
   expect(rect!.height).toBeGreaterThanOrEqual(44);
   if(name==="desktop"){

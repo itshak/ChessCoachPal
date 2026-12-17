@@ -1352,7 +1352,7 @@
         "ccp_notifications_list",
         "ccp_notifications_mark_read"
       ],
-      "explanation": "Teacher-scoped shared service powers website and MCP; real delegated OAuth browser comparison and notification write/readback in E2E",
+      "explanation": "Owner-scoped recent notifications and unread count. Browser and delegated MCP preserve the first read timestamp across retries. The inbox separates unread items and recent read history without deleting records. See e2e/parity-notifications.spec.ts.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
