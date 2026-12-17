@@ -265,6 +265,16 @@ function Library({lesson,people,planned,catalog,coverage,partial}:Props){
  </div>;
 }
 
+function CalendarTile({start,zone}:{start:string;zone:string}){
+ const locale=useLocale(),instant=new Date(start);
+ const format=(options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{...options,timeZone:zone}).format(instant);
+ return <time className="lp-date" dateTime={start} aria-label={format({dateStyle:"full"})}>
+  <span>{format({month:"short"})}</span>
+  <strong>{format({day:"numeric"})}</strong>
+  <span>{format({weekday:"short"})}</span>
+ </time>;
+}
+
 export function LessonPlanner(props:Props){
  const {people,previous,lesson,note,children,back}=props;
  const t=useTranslations("planner"),locale=useLocale(),c=useTranslations("common");
@@ -285,9 +295,10 @@ export function LessonPlanner(props:Props){
     </section>
     {previous&&<section className="lp-card lp-previous">
      <Link className="lp-row" href={"/coaching/lessons/"+previous.id} title={previous.title}>
-      <h2><Icon name="previous"/>{t("last")}</h2><Icon name="out"/>
+      <CalendarTile start={previous.start} zone={previous.zone}/>
+      <div className="lp-last-title"><h2>{t("last")}</h2><bdi>{previous.title}</bdi></div>
+      <Icon name="out"/>
      </Link>
-     <small>{date(new Date(previous.start),previous.zone)} · <bdi>{previous.title}</bdi></small>
      {previous.notes.map((n,i)=><p key={i} dir="auto">{n}</p>)}
      <PrivateNote id={previous.id} previous/>
     </section>}
