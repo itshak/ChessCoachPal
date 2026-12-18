@@ -147,9 +147,14 @@ test("PARITY:PARITY-students-create retains canonical Hebrew names across MCP an
  const id=await mcpStudent(callTool,hebrew);
  expect((await browserProfile(page,id)).name).toBe(hebrew);
  const websiteName=unique("מדריך צעיר");
- const created=await page.request.post("/api/students",{data:{name:websiteName}});
- expect(created.status(),await created.text()).toBe(201);
- const webId=(await created.json()).id as string;
+ await page.goto("/students");
+ await page.getByTestId("add-student-open").click();
+ const inline=page.getByTestId("inline-student-create");
+ await inline.getByLabel("Student name").fill(websiteName);
+ await inline.getByLabel("Student name").press("Enter");
+ await expect(page).toHaveURL(/\/students\/[^/?]+/);
+ const webId=new URL(page.url()).pathname.split("/").pop()!;
+ expect((await browserProfile(page,webId)).birthdate).toBeNull();
  expect((await callTool("ccp_students_profile",{
    studentId:webId,
  })).data).toMatchObject({id:webId,name:websiteName});
@@ -184,6 +189,29 @@ test("PARITY:PARITY-students-profile-fields correctly updates name level and pri
    studentId:id,includePrivate:true,confirmed:true,
  })).data as Record<string,unknown>;
  expect(confirmed.teacher_notes).toBe(after.teacher_notes);
+ await page.goto("/students/"+id);
+ const trigger=page.locator("[data-student-detail] h1 button");
+ await expect(trigger).toContainText(rename);
+ const field=page.getByRole("textbox",{name:"Edit student name",exact:true});
+ await expect(trigger).toBeEnabled();
+ await trigger.press("Enter");
+ await expect(field).toBeFocused();
+ await field.fill("Unsaved name");await page.keyboard.press("Escape");
+ await expect(trigger).toBeFocused();
+ expect((await browserProfile(page,id)).name).toBe(rename);
+ const inlineName=unique("Inline name");
+ await trigger.click();await field.fill(inlineName);await field.press("Enter");
+ await expect(trigger).toContainText(inlineName);
+ await expect(trigger).toBeFocused();
+ expect((await callTool("ccp_students_profile",{studentId:id})).data).toMatchObject({name:inlineName,name_aliases:[alias]});
+ await trigger.click();await field.fill("Keep this draft");
+ const other=unique("Updated elsewhere");
+ await updateProfile(callTool,page,id,{name:other});
+ await field.press("Enter");
+ await expect(page.locator(".ccp-inline-identity [role=alert]")).toBeVisible();
+ await expect(field).toHaveValue("Keep this draft");
+ expect((await browserProfile(page,id)).name).toBe(other);
+ await field.press("Escape");
  const siteEdit=await page.request.put("/api/students/"+id,{data:{
    nameAliases:[],lichessRating:null,chesscomRating:null,
  }});
@@ -474,4 +502,37 @@ test("PARITY:PARITY-students-route-basic-revision-update shares website and MCP 
  });
  expect(conflicting.error?.code).toBe("CONFLICT");
  expect((await browserProfile(page,id)).level).toBe(args.level);
+});
+
+test("PARITY: inline strength instrument saves through canonical revision guard",async({page,request})=>{
+ const callTool=await delegatedTool(page,request);
+ const id=await mcpStudent(callTool,unique("Strength instrument"));
+ await page.goto("/students/"+id);
+ const trigger=page.getByRole("slider",{name:"Coach strength"});
+ await expect(trigger).toBeVisible();
+ const initial=await browserProfile(page,id);
+ const box=await trigger.boundingBox();
+ expect(box).not.toBeNull();
+ const dialPoint=(value:number)=>{const a=(135+(value-.5)*27)*Math.PI/180;return {x:box!.x+box!.width/2+Math.cos(a)*box!.width*46/120,y:box!.y+box!.height/2+Math.sin(a)*box!.height*46/120}};
+ const start=dialPoint(2),end=dialPoint(7);
+ await page.mouse.move(start.x,start.y);
+ await expect(trigger).toHaveAttribute("data-editing","false");
+ await expect(trigger.locator(".ccp-dial-number")).toHaveText(initial.strength===null?"—":String(initial.strength));
+ await page.mouse.down();await page.mouse.move(end.x,end.y,{steps:12});
+ expect((await browserProfile(page,id)).strength).toBe(initial.strength);
+ const saved=page.waitForResponse(r=>r.request().method()==="PUT"&&r.url().endsWith("/api/students/"+id));
+ await page.mouse.up();
+ expect((await saved).status()).toBe(200);
+ await expect(trigger).toHaveAttribute("aria-valuenow","7");
+ await expect(page.getByRole("dialog")).toHaveCount(0);
+ const current=await browserProfile(page,id);
+ expect(current.strength).toBe(7);
+ expect((await callTool("ccp_students_profile",{studentId:id})).data).toMatchObject({id,strength:7});
+ const stale=await page.request.put("/api/students/"+id,{headers:{"If-Match":JSON.stringify(initial.updated_at)},data:{strength:3}});
+ expect(stale.status()).toBe(409);
+ expect((await browserProfile(page,id)).strength).toBe(7);
+ const mcp=await callTool("ccp_students_profile_edit",{studentId:id,expectedUpdatedAt:current.updated_at,changes:{strength:8},confirmed:true});
+ expect(mcp.error).toBeUndefined();
+ await page.reload();
+ await expect(trigger).toHaveAttribute("aria-valuenow","8");
 });

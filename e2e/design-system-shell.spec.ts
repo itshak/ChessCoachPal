@@ -21,6 +21,15 @@ isolatedTeacherTest("authenticated responsive shell, page finder and screenshots
   }
   const scope=page.locator("#global-workplace-switch");
   await expect(scope).toBeVisible();
+  await expect(scope.locator(".ccp-workplace-icon")).toBeVisible();
+  await expect(scope).toHaveAccessibleName(/Active workplace context/);
+  await expect(scope.locator("bdi")).toHaveText("All workplaces");
+  expect(await scope.locator(".sr-only").evaluate(node=>node.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+  for(const control of [page.locator(".ccp-search-trigger"),page.locator(".ccp-bell"),page.locator(".ccp-account-trigger")]){
+   const size=await control.boundingBox();
+   expect(size?.height).toBeGreaterThanOrEqual(44);
+   expect(size?.width).toBeGreaterThanOrEqual(44);
+  }
   const rect=await scope.boundingBox();
   expect(rect!.height).toBeGreaterThanOrEqual(44);
   if(name==="desktop"){
@@ -35,6 +44,35 @@ isolatedTeacherTest("authenticated responsive shell, page finder and screenshots
  await expect(page.locator("[data-capture-workspace]")).toBeVisible();
  await page.screenshot({path:testInfo.outputPath("shell-mobile-capture.png"),animations:"disabled"});
  await page.setViewportSize({width:1440,height:900});
+ const sidebar=page.locator(".ccp-shell-sidebar");
+ const toggle=page.locator(".ccp-rail-toggle");
+ const links=sidebar.getByRole("link").filter({has:page.locator("svg")});
+ await expect(links).toHaveText(["Home","Calendar","Students","Lessons","Materials","Settings","Capture"]);
+ await expect(sidebar.locator('[aria-current=page]')).toHaveCount(1);
+ await expect(sidebar.locator('[aria-current=page]')).toHaveAccessibleName("Capture");
+ const width=(await main.boundingBox())!.width;
+ await toggle.focus();
+ await page.keyboard.press("Space");
+ await expect(toggle).toBeFocused();
+ await expect(toggle).toHaveAccessibleName("Expand sidebar");
+ await expect(toggle).toHaveAttribute("aria-expanded","false");
+ await expect(sidebar).toHaveCSS("width","80px");
+ expect((await main.boundingBox())!.width).toBeGreaterThan(width+100);
+ await page.reload();
+ await expect(sidebar).toHaveCSS("width","80px");
+ const home=sidebar.getByRole("link",{name:"Home",exact:true});
+ await home.focus();
+ await expect(page.getByRole("tooltip")).toHaveText("Home");
+ await page.keyboard.press("ArrowDown");
+ await expect(sidebar.getByRole("link",{name:"Calendar",exact:true})).toBeFocused();
+ await sidebar.getByRole("button",{name:"More coaching options"}).click();
+ await expect(page.getByRole("dialog").getByRole("link",{name:"Reports"})).toBeVisible();
+ await page.keyboard.press("Escape");
+ await expect(sidebar.getByRole("button")).toBeFocused();
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await toggle.click();
+ await expect(toggle).toHaveAttribute("aria-expanded","true");
+ await expect(page.locator(".ccp-shell")).toHaveCSS("transition-duration","0s");
  const search=page.locator(".ccp-search-trigger");
  await search.focus();
  await page.keyboard.press("Control+k");
@@ -51,7 +89,18 @@ isolatedTeacherTest("authenticated responsive shell, page finder and screenshots
   await page.goto("/settings");
   await expect(page.locator("html")).toHaveAttribute("lang",locale);
   await expect(page.locator("html")).toHaveAttribute("dir",dir);
+  await page.setViewportSize({width:1440,height:900});
+  await page.addStyleTag({content:"html{font-size:125% !important}"});
+  await expect(links).toHaveCount(7);
+  for(const label of await sidebar.locator("nav a span").all()){
+   await expect(label).toHaveCSS("white-space","nowrap");
+   expect(await label.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await toggle.click();
+  await expect(sidebar).toHaveCSS("width","80px");
+  await toggle.click();
   await page.setViewportSize({width:390,height:844});
+  await expect(toggle).toBeHidden();
   await expect(page.locator(".ccp-mobile-nav > *")).toHaveCount(5);
   await page.screenshot({path:testInfo.outputPath(`shell-mobile-${locale}.png`),animations:"disabled"});
  }

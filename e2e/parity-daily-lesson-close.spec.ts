@@ -162,6 +162,8 @@ test("PARITY:PARITY-daily-lesson-close",async({page,request})=>{
       await approve.check();
       await expect(commit).toBeEnabled();
     };
+    await expect(panel.locator("form")).toHaveAttribute("data-session-id",ended);
+    await expect(approve).toBeDisabled();
     await fill();
     expect((await sessions()).data).toEqual(originalSessions.data);
     expect((await decisions()).data).toEqual(before.data);

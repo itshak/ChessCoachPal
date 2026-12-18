@@ -59,3 +59,8 @@ For robust investigation and Supabase reset/security hazards, read the [reusable
 ## Draft native finance operations (not yet release-accepted, 2026-11-19)
 
 The immutable financial ledger candidate has individually named MCP operations ccp_finance_ledger_list, ccp_finance_obligation_approve, ccp_finance_payment_record, ccp_finance_allocation_record and ccp_finance_reversal_record; matching website endpoints are under /api/finance-ledger. Read-only scopes expose only the list operation. The new write operations require teacher-owned scope and an explicitly confirmed exact request; they cannot initiate provider charges or refunds. Teacher-confirmed manual receipts are distinct from provider-verified funds. See docs/NATIVE_FINANCE_LEDGER.md and the active compensation OpenSpec. The old guardian-based invoice tools remain unaccepted and must be retired/rebuilt before v1 cutover.
+
+
+### Material preview activity
+
+Call `ccp_materials_aggregate` with `usage: true`, an owned `materialId` and optionally the active `workplaceId`. The matching authenticated website read uses `GET /api/coaching/materials?aggregate=true&usage=true&materialId=…`. Offset and limit page distinct learners. Counts cover the filtered history, up to 5,000 evidence records. The `usage` field counts students and linked lessons with explicit taught or completed evidence. Its date is the most recent such record. Assigned, taught and completed counts represent distinct learners per stage and can overlap. Assignment alone never establishes use. Voided records and notes are excluded. The separate history list still requires a student, session or workplace.

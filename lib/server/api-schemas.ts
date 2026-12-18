@@ -54,6 +54,7 @@ const chessRating = z.number().int().min(100).max(4000).nullable();
 export const studentUpdateSchema = z.object({
   nameAliases: aliases.optional(),
   strength: z.number().int().min(1).max(10).nullable().optional(),
+  strengthMode: z.enum(["manual","auto"]).optional(),
   lichessUsername: chessHandle.optional(),
   chesscomUsername: chessHandle.optional(),
   lichessRating: chessRating.optional(),

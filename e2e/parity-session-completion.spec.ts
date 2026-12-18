@@ -273,6 +273,9 @@ test("PARITY:PARITY-sessions-complete-website form requires explicit per-learner
  await page.goto("/coaching/lessons/"+ctx.sessionId);
  await expect(page.getByRole("heading",{name:details.data.title,exact:true})).toBeVisible();
  await expect(page.locator("article header")).toContainText("Completed");
+ const clock=page.locator(".ccp-session-metrics time");
+ await expect(clock).toHaveText(/^\d{2}:\d{2}$/);
+ await expect(clock).toHaveCSS("white-space","nowrap");
  const participants=page.getByRole("region",{name:"Session attendance"});
  await expect(participants.getByRole("listitem")).toHaveCount(2);
  await expect(participants.getByText("Present",{exact:true})).toHaveCount(2);

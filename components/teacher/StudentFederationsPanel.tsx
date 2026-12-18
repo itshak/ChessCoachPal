@@ -3,7 +3,7 @@ import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations,useLocale} from "next-intl";
 import {Card} from "@/components/ui/card";
-import {Button} from "@/components/ui/button";
+import {Button,EditAction} from "@/components/ui/button";
 import type {FideEvidenceExport} from "@/lib/server/student-federations-service";
 
 type Membership={id:string;studentId:string;federationCode:string;playerId:string;
@@ -219,7 +219,7 @@ function StudentFederationsScope({studentId}:{studentId:string}){
        <ArkInput className={field} maxLength={64} required value={editingPlayerId}
         onChange={e=>setEditingPlayerId(e.target.value)}/>
       </label>
-      <Button type="submit" disabled={busy}>{t("save")}</Button>
+      <EditAction kind="save" type="submit" label={t("save")} disabled={busy}/>
      </form>:<ArkButton type="button" className="text-primary underline" disabled={busy}
        onClick={()=>{setEditingId(member.id);setEditingPlayerId(member.playerId);}}>
        {t("edit")}</ArkButton>}

@@ -578,6 +578,21 @@
       "evidenceTest": "e2e/parity-archived-lesson-recovery.spec.ts"
     },
     {
+      "path": "app/api/coaching/lesson-completion/materials/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_daily_lesson_complete_with_materials_preview",
+        "ccp_daily_lesson_complete_with_materials_commit"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Inactive candidate multi-material exact preview and atomic confirmation. Reuses canonical frozen attendance and material teaching evidence with one individual note per material and learner, pins reviewed content revisions and consumes any saved draft in the transaction.",
+      "evidenceTest": "e2e/parity-lesson-multiple-materials.spec.ts"
+    },
+    {
       "path": "app/api/coaching/lesson-completion/route.ts",
       "methods": [
         "POST"
@@ -601,7 +616,7 @@
       "existingTools": [
         "ccp_lesson_preparation_get"
       ],
-      "explanation": "Same exact-session Daily dashboard, signed GET and delegated MCP. Same-owner active workplace or All, frozen roster, nonvoid explicit prior material, verified observation counts, teacher-wide assignment counts and bounded current planned/in-progress goal totals on the frozen learners’ active teacher-wide plans. No goal text, learner notes, recurrence, or invented mastery.",
+      "explanation": "Same exact-session Daily dashboard, signed GET and delegated MCP. Same-owner active workplace or All, frozen roster, nonvoid explicit prior material, verified observation counts, teacher-wide assignment counts and bounded current planned/in-progress goal totals on the frozen learners’ active teacher-wide plans. No goal text, learner notes, recurrence, or invented mastery. Candidate-only handover counts use the same exact target resolver; private text remains in the explicitly confirmed handover read. Home and Calendar acknowledgment reuse the existing handover API. The full preparation workspace composes owner-scoped roster, student profiles, material catalog, history and session details. Planning uses ccp_material_links_list/create/unlink_impact/unlink. Explicit private reveal and revision-checked edits use ccp_session_notes_list/save without sending feedback. Evidence in e2e/parity-lesson-planner.spec.ts and e2e/parity-lesson-handover.spec.ts.",
       "evidenceTest": "e2e/parity-daily-lesson-preparation.spec.ts"
     },
     {
@@ -634,7 +649,7 @@
         "ccp_materials_history_void",
         "ccp_materials_aggregate"
       ],
-      "explanation": "Whole-filtered material summary and individual teacher-attested evidence ledger use the same website/MCP service. Coaching and Learning prefill the selected workplace and pass it as an explicit filter; Learning homework uses the corresponding current roster for learner discovery without changing the teacher-global material catalogue or learner-owned assignment history. All/fixed-student history remains independent. e2e/parity-workplace-coaching-context.spec.ts; e2e/parity-workplace-learning-context.spec.ts. Full aggregate runs bounded pagination, checks for concurrent drift and deduplicates session/material/stage combinations across group participants. Existing explicit claims only. Provider write/read completeness and 93 strict cases remain separate blockers.",
+      "explanation": "Material preview uses ccp_materials_aggregate with usage=true and an exact owned materialId, optionally workplaceId, for distinct learners and lessons, paged activity and last use. Assignment-only and voided claims do not establish use. See e2e/parity-material-coverage.spec.ts. Whole-filtered material summary and individual teacher-attested evidence ledger use the same website/MCP service. Coaching and Learning prefill the selected workplace and pass it as an explicit filter; Learning homework uses the corresponding current roster for learner discovery without changing the teacher-global material catalogue or learner-owned assignment history. All/fixed-student history remains independent. e2e/parity-workplace-coaching-context.spec.ts; e2e/parity-workplace-learning-context.spec.ts. Full aggregate runs bounded pagination, checks for concurrent drift and deduplicates session/material/stage combinations across group participants. Existing explicit claims only. Provider write/read completeness and 93 strict cases remain separate blockers.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
@@ -726,6 +741,38 @@
       "evidenceTest": "e2e/parity-student-progress.spec.ts"
     },
     {
+      "path": "app/api/coaching/lesson-recording-draft/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lesson_recording_draft_read",
+        "ccp_lesson_recording_draft_save",
+        "ccp_lesson_recording_draft_discard"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Inactive exact successor candidate: bounded private recording checkpoints with exact roster and revision validation, explicit resume and discard, idempotent owner-locked writes, and automatic transactional consumption on canonical completion. The candidate browser/MCP scenario verifies reload, privacy, replay and no attendance mutations.",
+      "evidenceTest": "e2e/parity-lesson-recording-draft.spec.ts"
+    },
+    {
+      "path": "app/api/coaching/lesson-handover/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lesson_handover_read",
+        "ccp_lesson_handover_save",
+        "ccp_lesson_handover_acknowledge"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Inactive exact successor candidate: confirmed private handover read, revision-checked write and exact target acknowledgment share canonical owner-locked SQL and typed web/MCP inputs. Candidate signed browser/MCP checks verify private scope, persistence, replay, current target and no attendance writes. Baseline hides both interfaces.",
+      "evidenceTest": "e2e/parity-lesson-handover.spec.ts"
+    },
+    {
       "path": "app/api/coaching/unified-lessons/route.ts",
       "methods": [
         "GET"
@@ -735,7 +782,7 @@
       "existingTools": [
         "ccp_lessons_history_unified"
       ],
-      "explanation": "Browser/delegated MCP share one bounded lesson history, original workplace attribution and frozen roster filtering. Both interfaces read the recorded title and resolved per-session local timezone, with signed title navigation and read-back coverage in e2e/parity-unified-history.spec.ts. The website timeline presents existing session status, reviewed instructor work and actual duration independently; interval totals use reviewed actual starts and durations, duration-only evidence is reported separately, and attendance decisions are scoped to included dates and learner. The signed successor suite exercises exact web/MCP readback; its text and status selectors only filter loaded rows, not canonical totals. The exact lesson inspector uses the extracted sessionsDetails reader also called by ccp_sessions_details and existing attendanceList; e2e/parity-session-completion.spec.ts checks the signed record against delegated MCP. Scope: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly select All, with saved lesson timezone and recorded workplace fallback. Scope and deduplication are exercised in e2e/parity-workplace-report-scope.spec.ts alongside existing history coverage.",
+      "explanation": "Browser/delegated MCP share one bounded lesson history, original workplace attribution and frozen roster filtering. Both interfaces read the recorded title and resolved per-session local timezone, with signed title navigation and read-back coverage in e2e/parity-unified-history.spec.ts. The shared history reader derives recordingStatus awaiting_recording only for elapsed scheduled occurrences, preserving canonical status and all evidence. Signed parity-daily-missing-attendance covers website/MCP status and lesson inspector navigation with frozen rosters. The website timeline presents existing session status, reviewed instructor work and actual duration independently; interval totals use reviewed actual starts and durations, duration-only evidence is reported separately, and attendance decisions are scoped to included dates and learner. The signed successor suite exercises exact web/MCP readback; its text and status selectors only filter loaded rows, not canonical totals. The exact lesson inspector uses the extracted sessionsDetails reader also called by ccp_sessions_details and existing attendanceList; e2e/parity-session-completion.spec.ts checks the signed record against delegated MCP. Scope: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly select All, with saved lesson timezone and recorded workplace fallback. Scope and deduplication are exercised in e2e/parity-workplace-report-scope.spec.ts alongside existing history coverage.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
@@ -1220,6 +1267,23 @@
       "evidenceTest": "e2e/parity-conversational-batch.spec.ts"
     },
     {
+      "path": "app/api/lichess/import/route.ts",
+      "methods": [
+        "POST",
+        "GET"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_lichess_study_import_preview",
+        "ccp_lichess_study_import_commit",
+        "ccp_lichess_snapshot_replay_info"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Candidate-only authenticated import preview and commit use the same server-verified source, owner-bound SQL transaction and receipt on web and delegated MCP. Snapshot reads use exact content revision with private PGN excluded from model. Candidate CI is required before schema activation; not released.",
+      "evidenceTest": "e2e/parity-lichess-oauth.spec.ts"
+    },
+    {
       "path": "app/api/lichess/puzzles/preview/route.ts",
       "methods": [
         "POST"
@@ -1254,9 +1318,10 @@
       "kind": "teacher",
       "parity": "mcp",
       "existingTools": [
-        "ccp_lichess_studies_search"
+        "ccp_lichess_studies_search",
+        "ccp_lichess_chapter_replay_info"
       ],
-      "explanation": "OAuth study:read and server-only bounded NDJSON/PGN metadata search share one service for website and MCP. Authenticated E2E at d18356c uses a 40-chapter synthetic Lichess provider, proves exact chapter 32, scoped revocation, input errors and absence of credentials from model output.",
+      "explanation": "OAuth study:read and server-only bounded NDJSON/PGN metadata search share one service for website and MCP. Authenticated E2E uses a 40-chapter synthetic Lichess provider, proves exact chapter 32, scoped revocation, input errors and absence of credentials from model output. Exact chapter replay metadata (digest, initial position, mainline length) comes from the same verified source service via website and MCP; the signed-in browser additionally renders the private move tree and annotations. Neither receives raw PGN or tokens.",
       "evidenceTest": "e2e/parity-lichess-oauth.spec.ts"
     },
     {
@@ -1287,7 +1352,7 @@
         "ccp_notifications_list",
         "ccp_notifications_mark_read"
       ],
-      "explanation": "Teacher-scoped shared service powers website and MCP; real delegated OAuth browser comparison and notification write/readback in E2E",
+      "explanation": "Owner-scoped recent notifications and unread count. Browser and delegated MCP preserve the first read timestamp across retries. The inbox separates unread items and recent read history without deleting records. See e2e/parity-notifications.spec.ts.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
@@ -1687,6 +1752,31 @@
       "evidenceTest": "e2e/parity-professional-learner-report-preview.spec.ts"
     },
     {
+      "path": "app/api/students/custom-ratings/route.ts",
+      "methods": ["POST"],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": ["ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record"],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Student-specific named manual point sources and paginated observations, with exact shared confirmation and receipt contracts.",
+      "evidenceTest": "e2e/parity-custom-ratings-candidate.spec.ts"
+    },
+    {
+      "path": "app/api/students/journal/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_student_journal_read",
+        "ccp_student_journal_write"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Candidate dated private notes, revision history and explicit voiding. Owner-scoped typed canonical read/write and idempotent revisions, shared by website and MCP. Legacy undated notes retained separately. Signed candidate parity evidence.",
+      "evidenceTest": "e2e/parity-student-journal.spec.ts"
+    },
+    {
       "path": "app/api/students/[id]/route.ts",
       "methods": [
         "GET",
@@ -1704,7 +1794,7 @@
         "ccp_students_chess_history",
         "ccp_students_update"
       ],
-      "explanation": "Shared website/MCP student GET/PUT/DELETE and chess history/archive preview retain owner and revision guards. Deletion impact now queries current typed material_links and material_teaching_evidence (not removed legacy tables). Two synthetic authenticated E2E scenarios cover valid empty-profile preview, guarded concurrent website/MCP one-winner deletion, linked historical material preservation, explicit consent, and genuine foreign-tenant denial. Profiles with any historical dependencies are archived rather than erased. Source dd311cb8 passed all five CI workflows and 209 authenticated E2E scenarios, 5 deliberately skipped, zero failed. The new student lifecycle test verifies linked material survival, one-winner empty-profile deletion and genuine foreign teacher denial. Historical records continue to be archived, not erased. The route-family evidence reference now points to the broad student parity suite: profile, safe edits, archive preview, deletion impact/delete, named chess-history read and revision/idempotency update are all executed against authenticated website and delegated MCP. The dedicated material-history and concurrent-deletion E2E remains separately referenced in the new scenario checklist.",
+      "explanation": "Shared website/MCP student GET/PUT/DELETE and chess history/archive preview retain owner and revision guards. Direct-manipulation strength and profile edits send a quoted If-Match timestamp to the same teacherStudentPatch revision guard used by ccp_students_profile_edit; explicit 409 prevents stale overwrite. Deletion impact now queries current typed material_links and material_teaching_evidence (not removed legacy tables). Two synthetic authenticated E2E scenarios cover valid empty-profile preview, guarded concurrent website/MCP one-winner deletion, linked historical material preservation, explicit consent, and genuine foreign-tenant denial. Profiles with any historical dependencies are archived rather than erased. Source dd311cb8 passed all five CI workflows and 209 authenticated E2E scenarios, 5 deliberately skipped, zero failed. The new student lifecycle test verifies linked material survival, one-winner empty-profile deletion and genuine foreign teacher denial. Historical records continue to be archived, not erased. The route-family evidence reference now points to the broad student parity suite: profile, safe edits, archive preview, deletion impact/delete, named chess-history read and revision/idempotency update are all executed against authenticated website and delegated MCP. The dedicated material-history and concurrent-deletion E2E remains separately referenced in the new scenario checklist.",
       "evidenceTest": "e2e/parity-students.spec.ts"
     },
     {
@@ -1760,7 +1850,7 @@
       "existingTools": [
         "ccp_students_resolve"
       ],
-      "explanation": "Shared paginated exact Unicode student-name/alias resolver reports two input references to the SAME student as a duplicate roster reference rather than duplicate database rows; returns safe matched IDs separately but still refuses an unsafe double-counted lesson roster. Website/MCP use the same service. e2e/parity-lesson-capture-preview.spec.ts verifies alias/full-name behavior and optional en/he/ru human issue explanations without changing canonical identities, decisions or diagnostics.",
+      "explanation": "Shared paginated exact Unicode student-name/alias resolver reports two input references to the SAME student as a duplicate roster reference rather than duplicate database rows; returns safe matched IDs separately but still refuses an unsafe double-counted lesson roster. Website/MCP use the same service, including opt-in archived identity lookup for name-only creation; default remains active-only. e2e/parity-lesson-capture-preview.spec.ts verifies alias/full-name behavior and optional en/he/ru human issue explanations without changing canonical identities, decisions or diagnostics.",
       "evidenceTest": "e2e/parity-lesson-capture-preview.spec.ts"
     },
     {
@@ -1777,7 +1867,7 @@
         "ccp_students_roster",
         "ccp_students_create_full"
       ],
-      "explanation": "Website/MCP current student roster/search/basic create and atomic full student+family creation share current teacher-scoped contracts. The Ark record dialog uses the existing atomic student creation service with a stable idempotency key for identical retries, optional contact/birthdate, and no inferred workplace enrollment. Minimal name-only creation is exposed by ccp_students_create_full as well as the dialog; the modal changes presentation, not the underlying operation. Browser regression: e2e/workspace-rebuild.spec.ts. The redesigned directory submits the same bounded name/alias query to teacherStudentsRoster, preserves its archived filter in profile links and marks the selected canonical student. The active profile derives a bounded upcoming lesson from the existing canonical history reader and links to exact preparation; e2e/parity-workplace-coaching-context.spec.ts compares the selected record to delegated preparation; e2e/parity-students.spec.ts exercises the alias through delegated MCP and the signed desktop/mobile directory. The roster page opts into persisted context, with matching HTTP workplaceId=context and MCP context filters; optional UUID selects an owned workplace. Omitted or explicit All preserves global import/contact pickers and returns each canonical student once. Current rows require dated local membership; explicit archived views use started noncancelled periods and do not rewrite historical lessons. Browser/HTTP/MCP evidence: e2e/parity-workplace-roster-scope.spec.ts. E2E verifies active/archived paginated rosters, Hebrew names/aliases, student-family receipt replay/changed request, teacher-private field redaction, hosted-cap denial and named family ownership. Legacy gateway students.update divergence is separately tracked in partial agent/v1 and students/[id] routes. Direct archived-on-create uses the same confirmed website/MCP SQL receipt and excludes the archived learner from active roster/quota; the candidate exercises archived creation and changed-payload replay in e2e/parity-students.spec.ts. Historical attendance import reads this explicit includeArchived paginated student roster, equivalent to MCP ccp_students_roster. Its UI now handles this read independently from workplace list errors, with authenticated browser regression in e2e/parity-historical-import.spec.ts. ADR-0019 prelaunch schema transition: both browser and MCP write paths now commit under the same SQL ccp_student_capacity_guard using the effective plan/grant and active-state counters, with no environment-derived hosted cap as authority. SQL snapshot correctness and parallel writes remain release acceptance gates.",
+      "explanation": "Website/MCP current student roster/search/basic create and atomic full student+family creation share current teacher-scoped contracts. The Ark record dialog uses the existing atomic student creation service with a stable idempotency key for identical retries, optional contact/birthdate, and no inferred workplace enrollment. The Students inline name-only editor uses the same atomic service and stable idempotency key after exact identity preflight (including archived identities); full optional-contact creation remains available through the existing dialog and ccp_students_create_full. Presentation changes do not change the underlying creation operation. Browser regression: e2e/workspace-rebuild.spec.ts. The redesigned directory submits the same bounded name/alias query to teacherStudentsRoster, preserves its archived filter in profile links and marks the selected canonical student. The active profile derives a bounded upcoming lesson from the existing canonical history reader and links to exact preparation; e2e/parity-workplace-coaching-context.spec.ts compares the selected record to delegated preparation; e2e/parity-students.spec.ts exercises the alias through delegated MCP and the signed desktop/mobile directory. The roster page opts into persisted context, with matching HTTP workplaceId=context and MCP context filters; optional UUID selects an owned workplace. Omitted or explicit All preserves global import/contact pickers and returns each canonical student once. Current rows require dated local membership; explicit archived views use started noncancelled periods and do not rewrite historical lessons. Browser/HTTP/MCP evidence: e2e/parity-workplace-roster-scope.spec.ts. E2E verifies active/archived paginated rosters, Hebrew names/aliases, student-family receipt replay/changed request, teacher-private field redaction, hosted-cap denial and named family ownership. Legacy gateway students.update divergence is separately tracked in partial agent/v1 and students/[id] routes. Direct archived-on-create uses the same confirmed website/MCP SQL receipt and excludes the archived learner from active roster/quota; the candidate exercises archived creation and changed-payload replay in e2e/parity-students.spec.ts. Historical attendance import reads this explicit includeArchived paginated student roster, equivalent to MCP ccp_students_roster. Its UI now handles this read independently from workplace list errors, with authenticated browser regression in e2e/parity-historical-import.spec.ts. ADR-0019 prelaunch schema transition: both browser and MCP write paths now commit under the same SQL ccp_student_capacity_guard using the effective plan/grant and active-state counters, with no environment-derived hosted cap as authority. SQL snapshot correctness and parallel writes remain release acceptance gates.",
       "evidenceTest": "e2e/parity-students.spec.ts"
     },
     {
@@ -2319,6 +2409,7 @@
     "components/teacher/AccountMfaSettings.tsx",
     "components/teacher/AccountSettings.tsx",
     "components/teacher/AddStudentForm.tsx",
+    "components/teacher/InlineStudentCreate.tsx",
     "components/teacher/AgentConnections.tsx",
     "components/teacher/ArchiveStudentButton.tsx",
     "components/teacher/ChessCoachWorkspace.tsx",
@@ -2341,11 +2432,18 @@
     "components/teacher/LessonCapturePreviewPanel.tsx",
     "components/teacher/LessonCompletionPanel.tsx",
     "components/teacher/LessonDraftProvider.tsx",
+    "components/teacher/LessonHandoverPanel.tsx",
+    "components/teacher/PreparationHandover.tsx",
+    "components/teacher/LessonPlanner.tsx",
+    "components/teacher/LibraryIcon.tsx",
     "components/teacher/LichessConnectionPanel.tsx",
     "components/teacher/LichessPuzzlePublisher.tsx",
     "components/teacher/LichessStudyExplorer.tsx",
+    "components/teacher/LichessStudyImportPanel.tsx",
     "components/teacher/MaterialHistoryPanel.tsx",
     "components/teacher/MaterialLibraryNavigation.tsx",
+    "components/teacher/MaterialReplayBoard.tsx",
+    "components/teacher/MaterialUsage.tsx",
     "components/teacher/NativeDefaultsEditor.tsx",
     "components/teacher/NativeFinanceLedgerPanel.tsx",
     "components/teacher/NativeTermsEditors.tsx",
@@ -2361,8 +2459,14 @@
     "components/teacher/StudentContactsPanel.tsx",
     "components/teacher/StudentFederationsPanel.tsx",
     "components/teacher/StudentInfoCard.tsx",
+    "components/teacher/StudentInitials.tsx",
+    "components/teacher/StudentOverviewInstruments.tsx",
+    "components/teacher/StudentRecentCoaching.tsx",
+    "components/teacher/StudentKeyboardScope.tsx",
     "components/teacher/StudentLessonNotes.tsx",
     "components/teacher/StudentNotesEditor.tsx",
+    "components/teacher/StudentDatedJournal.tsx",
+    "components/teacher/StudentCustomRatings.tsx",
     "components/teacher/StudentPortalSharingPanel.tsx",
     "components/teacher/StudentRatingHistoryPanel.tsx",
     "components/teacher/StudentTrainingPlansPanel.tsx",

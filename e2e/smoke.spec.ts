@@ -21,7 +21,7 @@ test.describe("ChessCoachPal core browser flows", () => {
     await page.getByTestId("add-student-open").click();
     const name=`E2E Chess Learner ${Date.now()}`;
     await page.getByPlaceholder("Student name").fill(name);
-    await page.getByRole("dialog",{name:"Add Student"}).getByRole("button",{name:"Add Student",exact:true}).click();
+    await page.getByTestId("inline-student-create").getByRole("button",{name:"Add Student",exact:true}).click();
     await expect(page).toHaveURL(/\/students\/[^/?]+/);
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();

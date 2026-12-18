@@ -4,7 +4,7 @@ import {z} from "zod";
 import {getPolicy} from "@/lib/server/scheduling";
 import {recordedWorkplaceTimezones,resolveTeacherWorkplaceFilter,WorkplaceContextError} from "@/lib/server/teacher-workplace-context";
 import {validateReportRange,workplaceDay,reviewedInstructorWork,evidencedInstructorDuration,evidencedInstructorStart,type InstructorEvidence} from "@/lib/coaching-report";
-import {unionMinutes,type LessonTimelineItem} from "@/lib/unified-lesson-history";
+import {unionMinutes,lessonRecordingStatus,type LessonTimelineItem} from "@/lib/unified-lesson-history";
 
 type Db=SupabaseClient;
 const uuid=z.string().uuid();
@@ -104,6 +104,7 @@ export async function teacherUnifiedLessonHistory(
   ids.push(row.student_id);rosterBySession.set(row.session_id,ids);
  }
  const records:LessonTimelineItem[]=[];
+ const nowMs=Date.now();
  const timezonesUsed=new Set<string>();
  for(const session of sessions){
   const effectiveZone=session.local_timezone??recordedZones.get(session.workplace_id)??zone;
@@ -116,7 +117,7 @@ export async function teacherUnifiedLessonHistory(
   records.push({
    id:session.id,kind:"coaching",title:session.title,timeZone:effectiveZone,startsAt:session.starts_at,
    durationMinutes:session.duration_minutes,studentIds:students,
-   status:session.status,workplaceId:session.workplace_id,
+   status:session.status,recordingStatus:lessonRecordingStatus(session.status,session.starts_at,session.duration_minutes,nowMs),workplaceId:session.workplace_id,
    booked:session.status!=="cancelled",
    delivered:reviewedInstructorWork(session),
    actualStartsAt:evidencedInstructorStart(session),actualDurationMinutes:evidencedInstructorDuration(session),

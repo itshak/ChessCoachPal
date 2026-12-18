@@ -1,4 +1,7 @@
 import "server-only";
+import {createHash} from "node:crypto";
+import {z} from "zod";
+import {verifiedStudyChapters,StudyContentError} from "@/lib/lichess-study-content";
 import {LichessConnectionError,authorizedLichessToken,lichessOrigin} from "@/lib/server/lichess-connections";
 
 /**
@@ -174,4 +177,24 @@ export async function teacherLichessStudiesSearch(
     query:a.query,chapterNumber:a.chapterNumber,limit:a.limit,
   });
   return {username,studies:[] as StudySummary[],...found};
+}
+
+/** Trusted source read for review/import. Raw PGN remains server-side. */
+export async function teacherVerifiedStudySource(teacherId:string,studyId:string,chapterIds?:readonly string[]){
+ if(!studyIdPattern.test(studyId)||chapterIds?.some(id=>!studyIdPattern.test(id)))throw fail(400,"VALIDATION_ERROR","Invalid study or chapter identity");
+ const {token}=await authorizedLichessToken(teacherId,"study:read");
+ const raw=await providerRead(`/api/study/${studyId}.pgn?clocks=false&comments=true&variations=true`,token,"application/x-chess-pgn",2*1024*1024);
+ try{return {chapters:verifiedStudyChapters(studyId,raw,chapterIds),connectionDigest:createHash("sha256").update(token).digest("hex")}}catch(e){if(e instanceof StudyContentError)throw fail(e.code==="NOT_FOUND"?404:e.code==="STUDY_TOO_LARGE"?413:422,e.code,e.message);throw e;}
+}
+export async function teacherVerifiedStudyContent(teacherId:string,studyId:string,chapterIds?:readonly string[]){
+ return (await teacherVerifiedStudySource(teacherId,studyId,chapterIds)).chapters;
+}
+export const lichessChapterReplaySchema=z.object({studyId:z.string().regex(studyIdPattern),chapterId:z.string().regex(studyIdPattern)}).strict();
+/** Browser receives a replay projection. MCP receives the corresponding metadata,
+ * never raw PGN, private annotation text or provider credentials. */
+export async function teacherLichessChapterReplay(teacherId:string,input:z.infer<typeof lichessChapterReplaySchema>,projection:"browser"|"model"){
+ const {studyId,chapterId}=lichessChapterReplaySchema.parse(input);
+ const [chapter]=await teacherVerifiedStudyContent(teacherId,studyId,[chapterId]);
+ const info={studyId,chapterId,chapterName:chapter.chapterName,sourceUrl:chapter.sourceUrl,digest:chapter.digest,initialFen:chapter.positions[0].fen,mainlinePlies:chapter.positions.length-1};
+ return projection==="browser"?{...info,positions:chapter.positions}:info;
 }

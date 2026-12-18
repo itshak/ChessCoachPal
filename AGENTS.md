@@ -1,12 +1,14 @@
 # ChessCoachPal — mandatory coding-agent instructions
 
-## Mandatory development host — aiserver only
+## Development hosts
 
-**All ChessCoachPal development must run on `aiserver`.** This applies to every agent, subagent, session and development task, including repository checkouts, source editing, dependency installation, code generation, builds, tests, debugging and disposable databases. Use an isolated, non-production checkout and isolated development resources on aiserver. Verify the target hostname before executing any command. GitHub may be used for source control, review and hosted CI; GitHub Actions may execute the repository's configured verification workflows.
+**Local Mac Codex sessions.** When the owner works in Codex running locally on their Mac, use that Mac directly for ChessCoachPal development, including repository access, edits, dependency installation, code generation, builds, debugging, disposable databases, tests and browser previews. No aiserver connection or separate host exception is required. Preserve existing local changes and use isolated development resources.
+
+**Other sessions.** Use an isolated non-production checkout and development resources on `aiserver` unless the cloud exception below applies. Verify the target hostname before running remote commands. GitHub may be used for source control, review and configured hosted CI workflows.
 
 **Special notice for Antigravity cloud agents:** Owner-authorized Antigravity cloud agents executing inside their isolated cloud VM / cloud workspace are explicitly allowed to perform ChessCoachPal development, review, builds, tests and disposable database verification directly in that cloud environment and on GitHub without using `aiserver`. All other standing rules still apply without exception: never use the owner's Mac or any personal computer, and keep all work strictly separate from live Coolify services, production volumes, credentials and databases.
 
-**Never use the owner's Mac (including Aisbook-Pro.local) or any other personal computer for development.** Do not browse its filesystem, clone repositories, install dependencies, run commands or tests, or use Remote Desktop Commander against it. Do not fall back to another machine, local sandbox or personal device if aiserver access is unavailable or insufficient. Stop the affected work and report the specific blocker instead; only an explicit new instruction from the owner can authorize a one-off exception, and that exception does not change this standing rule.
+Outside the owner's local Mac Codex sessions, never use personal computers for development or as a fallback. If an authorized host is unavailable, report the specific blocker. Remote Desktop Commander remains test-only. Local Mac development uses native local tools.
 
 Keep development separate from live Coolify services, production volumes, credentials and databases. Do not change the running deployment until the required release and cutover checks pass.
 
@@ -62,3 +64,17 @@ Keep recovery encryption keys independently recoverable; bucket access alone
 does not establish recoverability. Do not weaken existing cutover gates.
 
 Keep upstream MIT attribution and obey current ChessCoachPal proprietary licensing; see [legal notices](THIRD_PARTY_NOTICES.md).
+
+## Mandatory keyboard-first UI contract
+Every new or modified UI must follow [ADR-0041](docs/adr/0041-keyboard-first-workspace-navigation.md). Keyboard-only and assistive-technology navigation are release requirements; preserve focus origins, test real sequential and arrow navigation, and never equate mouse or screenshot tests with accessibility acceptance.
+
+## Mandatory visual economy
+Use recognizable accessible icons for unambiguous compact actions (checkmark saves, X cancels/closes, pencil edits); do not repeat their labels visibly. Localized accessible names and tooltips, keyboard operation and visible focus are mandatory. Keep essential input labels, meaningful records, errors and risky-action confirmation language. Read-only lesson/material inspection expands inline; editing controls appear only on demand. Apply across every redesigned screen, with no icon-only ambiguity.
+
+Reserve stable scrollbar gutters at the page and independent vertical scroll containers. Tab changes, filtering, and inline expansion must not change the width or horizontal position of persistent navigation, headers, or metric instruments. Verify short-to-long-to-short content with classic (space-consuming) scrollbars, not only overlay scrollbars.
+
+Compact self-explanatory editors must not render a visible dialog title bar, redundant heading, or header divider. Keep the dialog's localized semantic accessible title visually hidden; use the content's identity or recognizable icon and a corner close action. Preserve essential field labels and meaningful risk/error explanations. Prefer inline editing and anchored menus to modals.
+
+Simple scalar, contact and note changes must edit the original widget in place, with explicit commit and cancel, rather than open a new overlay. Preserve its unit/currency, distinguish unknown from zero, and keep focus on the invoking control after save/cancel. Complex multi-record, risky or externally consequential transitions retain required review.
+
+Read-to-edit transitions must preserve the original content position, typography, line wrapping and surface dimensions when the value is unchanged. Journal notes (including material-specific notes) must use one shared in-place editing treatment, not an inset form or a second copy of the note.

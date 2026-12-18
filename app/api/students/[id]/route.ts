@@ -42,8 +42,11 @@ export async function PUT(
   if (!user) return NextResponse.json({error:"Unauthorized"},{status:401});
   const parsed = parseBody(studentUpdateSchema, await req.json().catch(() => null));
   if (!parsed.ok) return parsed.response;
+  const match=req.headers.get("if-match");
+  const expected=match===null?undefined:z.string().datetime({offset:true}).safeParse(match.startsWith('"')&&match.endsWith('"')?match.slice(1,-1):"");
+  if(expected&&!expected.success)return NextResponse.json({error:"Invalid profile revision",code:"VALIDATION_ERROR"},{status:400});
   try {
-    return NextResponse.json(await teacherStudentPatch(db,user.id,id,parsed.data));
+    return NextResponse.json(await teacherStudentPatch(db,user.id,id,parsed.data,expected?.data));
   } catch(error) {
     return NextResponse.json({
       error:error instanceof StudentProfileError?error.message:"Student update failed",

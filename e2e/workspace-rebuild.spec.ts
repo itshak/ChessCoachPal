@@ -19,8 +19,10 @@ test("production workspaces mount focused views and fit three viewport widths",a
  await expect(page.getByPlaceholder("Student name")).toBeVisible();
  await page.goto("/learning");
  await expect(page.locator("#material-library")).toBeVisible();
+ await expect(page.locator(".ccp-material-workspace .ccp-master")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Library root",exact:true})).toHaveAttribute("aria-pressed","true");
  await expect(page.locator(".ccp-material-workspace .ccp-inspector")).toHaveCount(0);
- await expect(page.locator(".ccp-material-workspace .ccp-inspector-toggle")).toHaveCount(0);
+ await expect(page.locator(".ccp-material-workspace .ccp-material-replay")).toHaveCount(0);
  await expect(page.getByRole("region",{name:"Student chess homework"})).toHaveCount(0);
  await page.goto("/learning#assignments");
  await expect(page.getByRole("region",{name:"Student chess homework"})).toBeVisible();
@@ -137,9 +139,9 @@ test("populated student, upcoming lesson and library evidence uses real delegate
   await row.click();
   await expect(page.locator(".ccp-material-workspace .ccp-inspector")).toBeVisible();
   await expect(page.locator(".ccp-material-workspace .ccp-inspector").getByRole("heading",{name:"Synthetic rook ending resource",exact:true})).toBeVisible();
-  const board=page.locator(".ccp-material-board:visible");
+  const board=page.locator(".ccp-material-replay-board:visible");
   await expect(board).toHaveCount(1);
-  await expect(board.locator("span")).toHaveCount(64);
+  await expect(board.getByRole("gridcell")).toHaveCount(64);
   const rect=await board.boundingBox();expect(rect).not.toBeNull();
   expect(Math.abs(rect!.width-rect!.height)).toBeLessThanOrEqual(1);
   await capture(page,testInfo,"populated-material-detail-"+suffix);
@@ -253,6 +255,7 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  await capture(page,testInfo,"student-archived-directory");
  await archivedRow.click();
  await expect(page.locator("#workspace-main article h1:visible")).toContainText("Synthetic archived learner");
+ await page.locator(".ccp-student-manage").getByRole("button",{name:"Manage student",exact:true}).click();
  await expect(page.getByRole("button",{name:"Restore",exact:true})).toBeVisible();
  await capture(page,testInfo,"student-archived-profile");
  await page.getByRole("button",{name:"Restore",exact:true}).click();
@@ -382,16 +385,17 @@ test("secondary event, invoice, lesson and guest detail screens preserve signed 
  }finally{await guestContext.close();}
 });
 
-test("empty Students action opens an Ark dialog without replacing the directory",async({page,isolatedTeacher})=>{
+test("inline student creation preserves the directory and selects the saved record",async({page,isolatedTeacher})=>{
  await login(page,isolatedTeacher);
  await page.goto("/students");
  const trigger=page.getByTestId("add-student-open");
  await expect(trigger).toHaveCount(1);
- await expect(trigger).toHaveClass(/ccp-empty-create/);
- await expect(page.getByText("No students yet",{exact:true})).toHaveCount(0);
+ await expect(trigger).toBeVisible();
+ await expect(page.getByText("No students yet",{exact:true})).toBeVisible();
  await expect(page.getByText("Select Add Student to create your first student.")).toHaveCount(0);
  await trigger.click();
- const dialog=page.getByRole("dialog",{name:"Add Student"});
+ const dialog=page.getByTestId("inline-student-create");
+ await expect(page.getByRole("dialog",{name:"Add Student"})).toHaveCount(0);
  await expect(dialog).toBeVisible();
  await expect(page).toHaveURL(/\/students$/);
  await expect(dialog.getByLabel("Student name")).toBeFocused();
@@ -404,16 +408,83 @@ test("empty Students action opens an Ark dialog without replacing the directory"
  await expect(dialog).toBeVisible();
  await dialog.getByLabel("Student name").fill("Overlay learner");
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
- await dialog.getByRole("button",{name:"Add Student",exact:true}).click();
+ await dialog.getByLabel("Student name").press("Enter");
  await expect(page).toHaveURL(/\/students\/[^/?]+/);
  await expect(page.getByRole("heading",{name:"Overlay learner",exact:true})).toBeVisible();
+ await page.setViewportSize({width:1440,height:900});
+ await expect(page.locator('a[data-student-directory-id][aria-current="page"]')).toContainText("Overlay learner");
+ await expect(trigger).toBeVisible();
+ await trigger.click();
+ await expect(dialog.getByLabel("Student name")).toBeFocused();
+ await page.keyboard.press("Escape");
  await page.goto("/students");
- await expect(page.getByTestId("add-student-open")).not.toHaveClass(/ccp-empty-create/);
+ await expect(page.getByTestId("add-student-open")).toBeVisible();
  await expect(page.getByRole("link",{name:/^Overlay learner/})).toBeVisible();
  await page.goto("/students?q=not-matching");
- await expect(page.getByTestId("add-student-open")).not.toHaveClass(/ccp-empty-create/);
+ await expect(page.getByTestId("add-student-open")).toBeVisible();
  await page.getByTestId("add-student-open").click();
  await expect(dialog).toBeVisible();
  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
  await expect(page).toHaveURL(/\/students\?q=not-matching$/);
+});
+
+test("Materials directory keeps keyboard focus, board and controls together",async({page,request,isolatedTeacher},info)=>{
+ test.setTimeout(120000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ for(const title of ["King walk","Rook lift"]){
+  const item=await call("ccp_learning_materials_create",{kind:"game",title,description:"",sourceUrl:null,
+   details:{pgn:"1. e4 e5 2. Nf3 Nc6 *",result:"*"},requestId:randomUUID()});
+  expect(item.error).toBeUndefined();
+ }
+ await page.setViewportSize({width:1728,height:989});
+ await page.goto("/learning");
+ const rows=page.locator("[data-material-id] button");
+ await expect(rows).toHaveCount(2);
+ const first=rows.first(),last=rows.last();
+ await first.focus();
+ await page.keyboard.press("Tab");
+ await expect(last).toBeFocused();
+ await page.keyboard.press("ArrowDown");
+ await expect(last).toBeFocused();
+ await page.keyboard.press("Home");
+ await expect(first).toBeFocused();
+ await page.keyboard.press("Enter");
+ const next=page.getByRole("button",{name:"Next move",exact:true});
+ await expect(next).toBeFocused();
+ await expect(page.locator(".ccp-material-replay-moves button")).toHaveText(["1. e4","e5","2. Nf3","Nc6"]);
+ await expect(page.locator('[data-use="students"]')).toHaveText("0");
+ await page.keyboard.press("ArrowRight");
+ await expect(page.locator(".ccp-material-replay")).toHaveAttribute("data-ply","1");
+ await expect(next).toBeInViewport({ratio:1});
+ const board=page.locator(".ccp-material-replay-board");
+ expect((await board.boundingBox())!.width).toBeGreaterThan(500);
+ await page.keyboard.press("Escape");
+ await expect(first).toBeFocused();
+ const search=page.getByRole("searchbox",{name:"Search learning materials"});
+ await search.fill("Rook lift");
+ await expect(rows).toHaveCount(1);
+ await expect(rows).toContainText("Rook lift");
+ await search.clear();
+ await expect(rows).toHaveCount(2);
+ for(const [locale,width,theme] of [["he",1440,"light"],["ru",900,"dark"],["en",320,"light"]] as const){
+  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
+  await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
+  await page.setViewportSize({width,height:900});
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  await expect(page.locator("html")).toHaveAttribute("dir",locale==="he"?"rtl":"ltr");
+  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+  await page.addStyleTag({content:"html{font-size:125%!important}body{overflow-y:scroll}"});
+  await expect(first).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await first.click();
+  await expect(board.getByRole("gridcell")).toHaveCount(64);
+  await expect(board).toHaveAttribute("dir","ltr");
+  const rect=(await board.boundingBox())!;
+  expect(Math.abs(rect.width-rect.height)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await expect(page.locator(".ml-info .ccp-record-section")).toBeVisible();
+  await expect(page.locator(".ml-info .ccp-record-section [role=status]")).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("materials-"+locale+".png"),animations:"disabled"});
+ }
 });

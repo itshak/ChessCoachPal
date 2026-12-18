@@ -41,3 +41,5 @@ Redesign #273 is merged and deployed in v0.2.1, but the owner rejected the actua
 ## Newly source accepted
 
 - [Teacher-owned material library](archive/2026-11-27-organize-teacher-owned-material-library/SOURCE_ACCEPTANCE.md) merged as #275 after complete exact integrated CI, E2E, catalog, restore and independent ADR-0038 review. Canonical [requirements](../specs/material-library-organization/spec.md) are active. Remaining release-hardening tests (additional adversarial RPC/concurrency and Unicode permutations, keyboard/assistive technology, localized visual and real-client acceptance) remain explicit; see the archived test matrix and active redesign/source-status tracker. No live rollout authorized.
+
+- [Approved workspace persistence and integration](2026-12-14-reconcile-approved-workspace-persistence/proposal.md): December 14 visual approval for Students and Lessons; candidate schema crosswalk and no-DDL integration requirements. Coordinate with the active exact-successor review; no new DDL authorized.

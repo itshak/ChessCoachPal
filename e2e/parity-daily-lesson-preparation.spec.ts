@@ -189,6 +189,19 @@ test("PARITY:PARITY-daily-lesson-preparation uses exact frozen roster and record
     await page.goto("/dashboard?date="+date+"&prepareSession=invalid");
     await expect(panel.getByRole("alert")).toContainText("Choose a valid lesson");
     await expect(queue.getByRole("link",{name:"Prepare Group preparation"})).toBeVisible();
+    await page.goto("/dashboard?prepareSession="+classLesson);
+    const shared=panel.locator('[data-material="'+material+'"]');
+    await expect(shared.getByText("2/3",{exact:true})).toBeVisible();
+    await shared.getByRole("button",{name:/^Shared rook ending evidence/}).click();
+    for(const name of ["first","second"]){
+      await expect(shared.locator(".lp-row").filter({hasText:"Private participant "+name})).toContainText("Taught");
+    }
+    await expect(shared.locator(".lp-row").filter({hasText:"Private participant third"})).toContainText("No teaching recorded");
+    await expect(panel.locator('[data-material="'+offsite+'"]').getByText("0/3",{exact:true})).toBeVisible();
+    await expect(panel.getByText("Private participant teaching note")).toHaveCount(0);
+    await page.goto("/dashboard?prepareSession="+otherTenant);
+    await expect(page.locator(".lp-plan")).toHaveCount(0);
+    await expect(page.getByText("Foreign participant",{exact:true})).toHaveCount(0);
     expect(await snapshot()).toEqual(before);
     const damaged=await row("student_training_plans",{teacher_id,student_id:learners[0],
       title:"Synthetic invalid goal record",status:"active",goals:[{status:"unknown"}]});

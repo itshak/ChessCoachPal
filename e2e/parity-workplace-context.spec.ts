@@ -237,6 +237,7 @@ test("PARITY: Manage workplaces is a keyboard target and only the open tab can r
     await page.goto("/dashboard");
     await expect(page.locator("html")).toHaveAttribute("dir","rtl");
     const trigger=page.locator("#global-workplace-switch");
+    await expect(trigger).toBeEnabled();
     await trigger.focus();
     await trigger.press("Enter");
     const manage=page.getByRole("dialog").getByRole("link",{name:"ניהול מקומות עבודה",exact:true});

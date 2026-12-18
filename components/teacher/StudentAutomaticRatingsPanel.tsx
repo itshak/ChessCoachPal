@@ -70,7 +70,6 @@ function ProviderPermission({studentId,provider}:{studentId:string;provider:Prov
   <p className="text-sm" role="status">
    {loading?t("loading"):state?t(state.enabled?"enabled":"disabled"):null}
   </p>
-  {state?.username&&<p className="text-sm">{t("account")}: <bdi>{state.username}</bdi></p>}
   {!loading&&state&&!state.canChange&&<p className="text-sm">{t("unavailable")}</p>}
   {error&&<p className="text-sm text-danger" role="alert">{t(error)}</p>}
   {saved&&!error&&<p className="text-sm" role="status">{t("saved")}</p>}

@@ -1,5 +1,6 @@
-import {teacherMaterialCatalogList} from "@/lib/server/learning-materials";
-import type {MaterialCatalogInitial} from "@/components/teacher/LearningMaterialsCatalog";
+import {teacherMaterialCatalogGet,teacherMaterialCatalogList} from "@/lib/server/learning-materials";
+import {z} from "zod";
+import type {MaterialCatalogInitial,Material} from "@/components/teacher/LearningMaterialsCatalog";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import Link from "next/link";
@@ -9,6 +10,7 @@ import { LearningMaterialsCatalog } from "@/components/teacher/LearningMaterials
 import { TrainingHomeworkPanel } from "@/components/teacher/TrainingHomeworkPanel";
 import { ChessLearningPanel } from "@/components/teacher/ChessLearningPanel";
 import { LichessConnectionPanel } from "@/components/teacher/LichessConnectionPanel";
+import {lichessImportAvailable} from "@/lib/server/lichess-study-import";
 import { LichessStudyExplorer } from "@/components/teacher/LichessStudyExplorer";
 import { LichessPuzzlePublisher } from "@/components/teacher/LichessPuzzlePublisher";
 import { MaterialHistoryPanel } from "@/components/teacher/MaterialHistoryPanel";
@@ -22,13 +24,13 @@ export async function generateMetadata(){
   return {title:t("learning")};
 }
 
-type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[];lichess?:string|string[]};
+type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[];lichess?:string|string[];material?:string|string[]};
 
 export default async function LearningPage({searchParams}:{searchParams:Promise<LearningSearch>}) {
   const t=await getTranslations("nav");
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
-  const {dailyHomework,dueThrough,lichess}=await searchParams;
+  const {dailyHomework,dueThrough,lichess,material}=await searchParams;
   if(dailyHomework!==undefined || dueThrough!==undefined) {
     const home=await getTranslations("dashboard");
     const input=dailyHomeworkFocusInput.safeParse({assignmentId:dailyHomework,dueThrough});
@@ -54,22 +56,25 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   }
   const {selectedWorkplaceId:workplaceId,workplaces}=await teacherRenderWorkplaceContext();
   const scope=workplaceId??"all";
-  const initialMaterials=await teacherMaterialCatalogList(db,user.id,{limit:100,offset:0,includeArchived:false}).then(data=>({...data,loadedAt:Date.now()}) as unknown as MaterialCatalogInitial).catch(()=>null);
+  const initialMaterials=typeof material==="string"?await teacherMaterialCatalogList(db,user.id,{limit:100,offset:0,includeArchived:false}).then(data=>({...data,loadedAt:Date.now()}) as unknown as MaterialCatalogInitial).catch(()=>null):null;
+  const parsed=z.string().uuid().safeParse(material);
+  const linkedMaterial=parsed.success?await teacherMaterialCatalogGet(db,user.id,parsed.data).then(value=>value as unknown as Material).catch(()=>null):null;
   const materials=await getTranslations("materialCatalog");
   const lichessName="Lichess";
-  const lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
+  const materialLibraryView="material-library",lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
   const v=await getTranslations("workspaceViews");
-  return <div className="space-y-6 ccp-learning-page">
-    <h1 className="text-2xl font-bold">{t("learning")}</h1>
-    <WorkspaceViews label={t("learning")} initialView={lichess!==undefined?lichessLibraryView:undefined} views={[
-      {id:"material-library",label:materials("title"),content:<LearningMaterialsCatalog initial={initialMaterials}/>},
-      {id:"lichess-library",label:lichessName,content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
-        {id:"source-search",label:v("sourceSearch"),content:<><LichessStudyExplorer/><StudyPreferencesPanel/></>},
-        {id:"source-evidence",label:v("sourceEvidence"),content:<><StudyChapterEvidencePanel/><PuzzleSeriesPanel/><FenReviewPanel/></>},
-        {id:"source-publish",label:v("publish"),content:<LichessPuzzlePublisher/>},
-        {id:"source-connection",label:v("sourceConnection"),href:"/account#connections",content:lichess!==undefined?<LichessConnectionPanel/>:<Link className="ccp-primary-action" href="/account#connections">{v("sourceConnection")}</Link>}
-      ]}/> ,aliases:["source-search","source-evidence","source-publish","source-connection"]},
-      {id:"learning-evidence",label:materials("teachingEvidence"),content:<WorkspaceViews label={materials("teachingEvidence")} views={[
+  return <div className="ccp-learning-page">
+    <h1 className="sr-only">{t("learning")}</h1>
+    <WorkspaceViews label={t("learning")} initialView={material!==undefined?materialLibraryView:lichess!==undefined?lichessLibraryView:undefined} views={[
+      {id:"material-library",label:materials("libraryTab"),icon:"materials",content:<LearningMaterialsCatalog workplaceId={workplaceId} key={typeof material==="string"?material:materialLibraryView} initial={initialMaterials} importEnabled={lichessImportAvailable()} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
+      {id:"lichess-library",label:lichessName,icon:"lichess",content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
+        {id:"source-search",label:v("sourceSearch"),content:<LichessStudyExplorer importEnabled={lichessImportAvailable()}/>},
+        {id:"study-preferences",label:v("preferences"),secondary:true,content:<StudyPreferencesPanel/>},
+        {id:"source-evidence",label:v("sourceEvidence"),secondary:true,content:<><StudyChapterEvidencePanel/><PuzzleSeriesPanel/><FenReviewPanel/></>},
+        {id:"source-publish",label:v("publish"),secondary:true,content:<LichessPuzzlePublisher/>},
+        {id:"source-connection",label:v("sourceConnection"),secondary:true,href:"/account#connections",content:lichess!==undefined?<LichessConnectionPanel/>:<Link className="ccp-primary-action" href="/account#connections">{v("sourceConnection")}</Link>}
+      ]}/> ,aliases:["source-search","study-preferences","source-evidence","source-publish","source-connection"]},
+      {id:"learning-evidence",label:materials("teachingTab"),icon:"journal",content:<WorkspaceViews label={materials("teachingEvidence")} views={[
         {id:"assignments",label:v("assignments"),content:<TrainingHomeworkPanel key={"homework:"+scope} workplaceId={workplaceId}/>},
         {id:"learning-records",label:v("review"),content:<ChessLearningPanel key={"learning:"+scope} workplaceId={workplaceId}/>},
         {id:"material-history",label:v("history"),content:<MaterialHistoryPanel key={"materials:"+scope} initialWorkplaceId={workplaceId} initialWorkplaces={workplaces}/>}

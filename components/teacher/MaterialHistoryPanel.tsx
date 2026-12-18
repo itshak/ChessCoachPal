@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import {libraryCall,type Page,type LibraryCollection} from "@/lib/material-library-client";
 import {useConfirm,usePrompt} from "@/components/ui/confirm-dialog";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
@@ -18,7 +20,7 @@ type DefaultStudy={
 type DefaultHistory={id:string;default_id:string;action:string;
  before_value:Record<string,unknown>|null;after_value:Record<string,unknown>;created_at:string};
 type MaterialEntry={
- id:string;student_id:string;workplace_id:string|null;stage:"assigned"|"taught"|"completed";
+ id:string;material_id:string;student_id:string;workplace_id:string|null;stage:"assigned"|"taught"|"completed";
  occurred_on:string;note:string;updated_at:string;session_id:string|null;
  learning_materials:MaterialOption|null;students:{name:string}|null;
 };
@@ -39,7 +41,7 @@ async function json(url:string,init?:RequestInit){
 }
 export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,initialWorkplaces}:{fixedStudentId?:string;initialWorkplaceId?:string|null;initialWorkplaces?:Workplace[]}){
  const confirmAction=useConfirm(),promptAction=usePrompt();
- const t=useTranslations("materialHistory"),locale=useLocale();
+ const t=useTranslations("materialHistory"),detail=useTranslations("studentDetail"),library=useTranslations("materialLibrary"),locale=useLocale();
   const toUserError=useLocalizedApiError();
  const stageLabel=(s:"assigned"|"taught"|"completed")=>
    t(s==="assigned"?"statusAssigned":s==="taught"?"statusTaught":"statusCompleted");
@@ -64,6 +66,43 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
  const [occurredOn,setOccurredOn]=useState(new Date().toISOString().slice(0,10));
  const [note,setNote]=useState("");
  const [rows,setRows]=useState<MaterialEntry[]>([]);
+ const [collections,setCollections]=useState<Record<string,LibraryCollection[]|null>>({});
+ const [topic,setTopic]=useState("");
+ const materialIds=Array.from(new Set(rows.map(row=>row.material_id).filter(Boolean))).sort().join(",");
+ useEffect(()=>{
+  if(!fixedStudentId||!materialIds)return;
+  const controller=new AbortController();
+  const ids=materialIds.split(",");
+  // Bounded concurrency; use the same current, owner-scoped library membership
+  // service as the library UI/MCP. Failed membership lookup is not "uncategorized".
+  void (async()=>{
+   const result:Record<string,LibraryCollection[]|null>={};
+   for(let i=0;i<ids.length;i+=5){
+    if(controller.signal.aborted)return;
+    await Promise.all(ids.slice(i,i+5).map(async id=>{
+     try{
+      const list=await libraryCall<Page<LibraryCollection>>("memberships_list",{materialId:id,includeArchived:false,limit:100},controller.signal);
+      result[id]=list.nextCursor?null:list.items;
+     }catch{result[id]=null;}
+    }));
+   }
+   if(!controller.signal.aborted)setCollections(result);
+  })();
+  return()=>controller.abort();
+ },[fixedStudentId,materialIds]);
+ const grouped=(()=>{
+  const map=new Map<string,{name:string;items:MaterialEntry[]}>();
+  function add(key:string,name:string,row:MaterialEntry){const group=map.get(key)??{name,items:[]};group.items.push(row);map.set(key,group);}
+  for(const row of rows){
+   const memberships=collections[row.material_id];
+   if(!fixedStudentId)add("", "",row);
+   else if(memberships===undefined||memberships===null)add("unknown",detail("collectionUnavailable"),row);
+   else if(!memberships.length)add("uncategorized",library("uncategorized"),row);
+   else for(const collection of memberships)add(collection.id,collection.path.join(" / "),row);
+  }
+  return [...map.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,locale));
+ })();
+
  const [nextOffset,setNextOffset]=useState<number|null>(null);
  const [total,setTotal]=useState(0);
  const [aggregate,setAggregate]=useState<MaterialAggregate|null>(null);
@@ -193,7 +232,7 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
  }
  return <section className="rounded-xl border border-border bg-surface p-4 space-y-4" aria-label={t("aria")}>
   <div>
-   <h2 className="text-lg font-semibold">{t("title")}</h2>
+   {!fixedStudentId&&<h2 className="text-lg font-semibold">{t("title")}</h2>}
    <p className="text-sm text-muted">{t("intro")}</p>
   </div>
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
@@ -291,19 +330,22 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
     </li>)}</ul>
    </div>}
    {rows.length===0&&<p className="text-sm text-muted">{t("noEvidence")}</p>}
-   <ul className="space-y-2">
-    {rows.map(row=><li key={row.id} className="border border-border rounded-lg p-3 flex justify-between gap-3">
-     <div className="text-sm">
+   {fixedStudentId&&grouped.length>0&&<div className="ccp-material-filter-row" role="group" aria-label={detail("materialTopics")}><ArkButton type="button" aria-pressed={!topic} onClick={()=>setTopic("")}>{library("all")}</ArkButton>{grouped.map(([key,group])=><ArkButton type="button" key={key} aria-pressed={topic===key} onClick={()=>setTopic(key)}><bdi>{group.name}</bdi></ArkButton>)}</div>}
+   {grouped.filter(([key])=>!topic||key===topic||!grouped.some(([k])=>k===topic)).map(([key,group])=><div key={key} className="ccp-material-topic-group">
+    {fixedStudentId&&<h3><bdi>{group.name}</bdi></h3>}
+    <ul className="space-y-2">{group.items.map(row=><li key={row.id} className="ccp-material-evidence-card">
+     <div className="min-w-0">
       <strong><bdi dir="auto">{row.learning_materials?.title||t("unknownMaterial")}</bdi></strong>
-      <span className="ms-2 text-muted">{stageLabel(row.stage)} · {row.occurred_on}</span>
-      {row.note&&<p className="text-muted whitespace-pre-wrap" dir="auto">{row.note}</p>}
-      {row.learning_materials?.source_url&&<a className="text-primary underline" target="_blank" rel="noopener noreferrer" href={row.learning_materials.source_url}>{t("sourceLink")}</a>}
+      <div className="text-xs text-muted">{stageLabel(row.stage)} · {row.occurred_on}</div>
+      {row.note&&<p className="whitespace-pre-wrap mt-2 break-words" dir="auto">{row.note}</p>}
+      <Link className="text-primary inline-flex min-h-11 items-center me-3" href={"/learning?material="+row.material_id+"#material-library"} aria-label={detail("openMaterial")} title={detail("openMaterial")}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg></Link>{row.learning_materials?.source_url&&<a className="text-primary underline" target="_blank" rel="noopener noreferrer" href={row.learning_materials.source_url}>{t("sourceLink")}</a>}
      </div>
-     <ArkButton type="button" className="text-sm text-primary disabled:opacity-50" disabled={busy} onClick={()=>void retract(row)}>{t("correct")}</ArkButton>
-    </li>)}
-   </ul>
+     <ArkButton type="button" className="text-sm text-primary disabled:opacity-50 shrink-0" disabled={busy} onClick={()=>void retract(row)}>{t("correct")}</ArkButton>
+    </li>)}</ul>
+   </div>)}
    {nextOffset!==null&&<ArkButton type="button" className={button} disabled={busy} onClick={()=>void load(nextOffset).catch(e=>setError(String(e)))}>{t("loadMore")}</ArkButton>}
   </div>
+  <Disclosure label={t("recordTitle")} defaultOpen={!fixedStudentId}>
   <form onSubmit={record} className="space-y-3 border-t border-border pt-3">
    <h3 className="font-medium">{t("recordTitle")}</h3>
    <p className="text-xs text-muted">{t("recordHint")}</p>
@@ -329,6 +371,6 @@ export function MaterialHistoryPanel({fixedStudentId,initialWorkplaceId=null,ini
     </label>
    </div>
    <ArkButton type="submit" className={button} disabled={busy||!studentId||!materialId}>{busy?t("saving"):t("confirmRecord")}</ArkButton>
-  </form>
+  </form></Disclosure>
  </section>;
 }

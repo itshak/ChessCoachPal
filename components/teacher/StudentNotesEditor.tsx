@@ -4,19 +4,19 @@ import { useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { EditAction } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
 
 export function StudentNotesEditor({
   studentId,
-  initialNotes,
+  initialNotes,legacy=false,
 }: {
   studentId: string;
-  initialNotes: string;
+  initialNotes: string;legacy?:boolean;
 }) {
   const router = useRouter();
-  const t=useTranslations("studentNotes");
+  const t=useTranslations("studentNotes"),journal=useTranslations("studentJournal");
   const { showToast } = useToast();
   const [notes, setNotes] = useState(initialNotes);
   const [saving, setSaving] = useState(false);
@@ -47,16 +47,14 @@ export function StudentNotesEditor({
       <div className="flex items-center justify-between mb-2">
         <div>
           <label className="text-xs text-muted font-medium">
-            {t("title")}
+            {legacy?journal("legacyNotes"):t("title")}
           </label>
           <p className="text-[11px] text-muted mt-0.5">
-            {t("hint")}
+            {legacy?journal("legacyHint"):t("hint")}
           </p>
         </div>
         {dirty && (
-          <Button size="sm" variant="primary" onClick={handleSave} disabled={saving}>
-            {saving?t("saving"):t("save")}
-          </Button>
+          <EditAction kind="save" type="button" label={saving?t("saving"):t("save")} onClick={handleSave} disabled={saving}/>
         )}
       </div>
       <RichTextEditor

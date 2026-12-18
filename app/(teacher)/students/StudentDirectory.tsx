@@ -4,8 +4,8 @@ import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {StudentDirectoryScroll} from "./StudentDirectoryScroll";
 import { Card } from "@/components/ui/card";
-import { AddStudentDialog } from "@/components/teacher/AddStudentForm";
-import { ageFromBirthdate } from "@/lib/students";
+import {StudentInitials} from "@/components/teacher/StudentInitials";
+import { InlineStudentCreate } from "@/components/teacher/InlineStudentCreate";
 import {teacherStudentsRoster} from "@/lib/server/student-profile-service";
 import {
   loadAccountEntitlementSummary,
@@ -83,13 +83,10 @@ export async function StudentDirectory({
   ]);
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;
 
-  const canAdd=!selectedId&&!showArchived;
-  const emptyCreate=canAdd&&!query&&!rosterError&&students.length===0;
   return (
     <div>
-      <div className="ccp-page-heading mb-4">
-        {selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold">{t("title")}</h1>}
-        {canAdd&&!emptyCreate&&<AddStudentDialog returnHref={filterHref(false)} initialOpen={params.add==="1"}/>}
+      <InlineStudentCreate heading={selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold">{t("title")}</h1>} returnHref={filterHref(showArchived)} initialOpen={params.add==="1"}>
+        <div className="mb-4">
         <p className="text-xs text-muted mt-2">
           {showArchived ? (
             <Link href={filterHref(false)} className="text-primary font-semibold">
@@ -110,12 +107,13 @@ export async function StudentDirectory({
         {showArchived && <ArkInput type="hidden" name="show" value="archived" />}
         <label className="min-w-0 flex-1 text-sm font-medium">
           {t("search")}
-          <ArkInput name="q" type="search" key={query} defaultValue={query} maxLength={80} dir="auto" className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-base" />
+          <ArkInput name="q" type="search" aria-keyshortcuts="Alt+Shift+F" key={query} defaultValue={query} maxLength={80} dir="auto" className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-base" />
         </label>
         <ArkButton type="submit" className="min-h-11 rounded-lg border border-border px-4 font-semibold text-primary">{common("search")}</ArkButton>
         {query && <Link href={clearHref} className="min-h-11 content-center px-3 text-primary">{common("cancel")}</Link>}
       </form>
 
+      {selectedId&&!rosterError&&!students.some(student=>student.id===selectedId)&&<p role="status" className="mb-3 text-sm text-muted">{t("selectedOutsideRoster")}</p>}
       {!entitlements && <p role="status" className="mb-4 text-sm">{t("capacityUnavailable")}</p>}
       {entitlements && limit !== null && (
         <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">
@@ -124,22 +122,15 @@ export async function StudentDirectory({
       )}
       {rosterError && <p role="alert" className="mb-4 text-sm text-error">{rosterError}</p>}
 
+      </InlineStudentCreate>
       <div className="min-w-0">
         <div className="min-w-0">
           {rosterError ? null : !students.length ? (
-            emptyCreate?<AddStudentDialog empty returnHref={filterHref(false)} initialOpen={params.add==="1"}/>:<Card className="ccp-empty-state text-muted py-5">
-              <p className="text-lg">{query ? common("noResults") : showArchived ? t("noArchived") : t("noStudents")}</p>
-            </Card>
+            <p className="py-5 text-sm text-muted">{query ? common("noResults") : showArchived ? t("noArchived") : t("noStudents")}</p>
           ) : (
             <StudentDirectoryScroll ownerId={user.id} scopeKey={JSON.stringify([workplaceId,showArchived,query])}>
             <div className="flex min-w-0 flex-col divide-y divide-border">
               {students.map((student) => {
-                const age =
-                  student.birthdate != null
-                    ? ageFromBirthdate(student.birthdate)
-                    : null;
-                const subtitle=age!==null?t("age",{age}):null;
-
                 const current=selectedId === student.id ? "page" as const : undefined;
                 const rowClass=current ? "min-w-0 border-primary bg-primary/10" : "min-w-0 hover:border-primary/40 transition-colors cursor-pointer";
                 return (
@@ -155,9 +146,10 @@ export async function StudentDirectory({
                       padding="sm"
                       className={rowClass+" !border-0 !rounded-none !bg-transparent ccp-student-list-row"}
                     >
-                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <StudentInitials name={student.name}/>
                         <div className="min-w-0 flex-1">
-                          <div className="min-w-0 font-semibold text-lg break-words [overflow-wrap:anywhere]">
+                          <div className="min-w-0 font-semibold text-base break-words [overflow-wrap:anywhere]">
                             <bdi dir="auto">{student.name}</bdi>
                             {student.archived_at && (
                               <span className="ms-2 text-xs font-normal text-muted">
@@ -165,15 +157,7 @@ export async function StudentDirectory({
                               </span>
                             )}
                           </div>
-                          {Boolean(student.name_aliases?.length) && <p className="text-sm text-muted break-words"><bdi dir="auto">{student.name_aliases?.join(" · ")}</bdi></p>}
-                          {subtitle && (
-                            <div className="min-w-0 text-sm text-muted break-words [overflow-wrap:anywhere]">
-                              <bdi dir="auto">{subtitle}</bdi>
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 max-w-full text-end text-sm text-muted break-words [overflow-wrap:anywhere]">
-                          <bdi dir="auto">{student.level ? student.level : t("learner")}</bdi>
+
                         </div>
                       </div>
                     </Card>

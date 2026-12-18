@@ -1,4 +1,15 @@
+import {StudentCustomRatings} from "@/components/teacher/StudentCustomRatings";
+import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+import {teacherStudentStrengthSummaries} from "@/lib/server/student-profile-service";
+import {skillAssessmentMax,studentSkillAssessmentsComplete} from "@/lib/server/teacher-skills-service";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
+import {StudentKeyboardScope} from "@/components/teacher/StudentKeyboardScope";
+import {StudentRecentCoaching} from "@/components/teacher/StudentRecentCoaching";
+import {TrainingHomeworkPanel} from "@/components/teacher/TrainingHomeworkPanel";
+import {StudentInitials} from "@/components/teacher/StudentInitials";
+import {StudentStrength,StudentRating} from "@/components/teacher/StudentOverviewInstruments";
+import {Disclosure} from "@/components/ui/disclosure";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import type { Metadata } from "next";
 import {getTranslations} from "next-intl/server";
@@ -50,37 +61,56 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const t=await getTranslations("studentDetail");
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
+  const owner=user.id;
+  // Edits change updated_at independently of the lesson date. Walk an immutable
+  // ID cursor before projecting in each lesson's own timezone.
+  async function lessonHistory(){
+    const batch=(after?:string)=>{
+      const query=supabase.from("session_notes").select(
+        "id,session_id,body,private_body,shared_with_contacts,emailed_at,updated_at,teaching_sessions!session_notes_session_teacher_fkey(starts_at,local_timezone,title)"
+      ).eq("teacher_id",owner).eq("student_id",id).order("id").limit(250);
+      return after?query.gt("id",after):query;
+    };
+    const first=await batch();
+    if(!first.data)return {data:null,partial:true};
+    const rows=[...first.data];
+    while(rows.length%250===0&&rows.length>0){
+      const page=await batch(rows[rows.length-1].id);
+      if(!page.data)return {data:rows,partial:true};
+      if(!page.data.length)break;
+      if(rows.length>=5000)return {data:rows,partial:true};
+      rows.push(...page.data);
+    }
+    return {data:rows,partial:false};
+  }
 
   const [
     { data: student },
     dimensions,
     { data: assessments },
     learnerEvidence,
-    { data: lessonNoteRows },
+    { data: lessonNoteRows, partial:lessonPartial },
     policy,
   ] = await Promise.all([
     supabase.from("students").select("*")
       .eq("id", id).eq("teacher_id", user.id).single(),
     getOrSeedDimensions(supabase, user.id),
-    supabase.from("skill_assessments").select("id, dimension_id, rating, assessed_on, created_at")
-      .eq("student_id", id).order("assessed_on").order("created_at"),
+    studentSkillAssessmentsComplete(supabase,user.id,id).then(data=>({data})).catch(()=>({data:null})),
     learnerEvidenceSchema.safeParse({studentId:id}).success
       ? teacherLearnerEvidence(supabase,user.id,{studentId:id}).catch(()=>null) : Promise.resolve(null),
-    supabase.from("session_notes").select(
-      "id,body,private_body,shared_with_contacts,emailed_at,updated_at,teaching_sessions!session_notes_session_teacher_fkey(starts_at,local_timezone)"
-    ).eq("teacher_id",user.id).eq("student_id",id)
-     .order("updated_at",{ascending:false}).limit(100),
+    lessonHistory(),
     getPolicy(supabase, user.id),
   ]);
   if (!student) notFound();
+  const strengthSummary=workspaceSchemaCandidateEnabled()?await teacherStudentStrengthSummaries(supabase,[id]).then(rows=>rows.get(id)).catch(()=>undefined):undefined;
 
   const lessonNotes=(lessonNoteRows??[]).flatMap(row=>{
     const session=oneToOne(row.teaching_sessions as
-      {starts_at:string;local_timezone:string|null}|
-      {starts_at:string;local_timezone:string|null}[]|null);
+      {starts_at:string;local_timezone:string|null;title:string}|
+      {starts_at:string;local_timezone:string|null;title:string}[]|null);
     if(!session||!(row.body?.trim()||row.private_body?.trim()))return [];
     return [{
-      id:row.id,body:row.body??"",privateBody:row.private_body??"",
+      id:row.id,sessionId:row.session_id,title:session.title,body:row.body??"",privateBody:row.private_body??"",
       sharedWithContacts:row.shared_with_contacts,emailedAt:row.emailed_at,
       lessonDate:toLocalDateString(new Date(session.starts_at),
         session.local_timezone||policy.timezone),
@@ -88,6 +118,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     }];
   });
 
+  const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note??""}));
   const today=toLocalDateString(new Date(),policy.timezone);
   const [sharingWorkplaces,{data:workplaceRows}]=await Promise.all([
     studentCurrentWorkplaces(supabase,user.id,id),
@@ -100,72 +131,79 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   if(directoryParams.q)backQuery.set("q",directoryParams.q);
   const backHref="/students"+(backQuery.size?"?"+backQuery.toString():"")+"#student-row-"+id;
   const st=await getTranslations("students");
-  const common=await getTranslations("common");
+
   const history=await getTranslations("lessonHistory");
 
   const v=await getTranslations("workspaceViews");
+  const journal=await getTranslations("studentJournal");
+  const skills=await getTranslations("skills");
   const nav=await getTranslations("nav");
   return (
-    <div className="ccp-student-workspace">
+    <StudentKeyboardScope selectedId={id} backHref={backHref}><div className="ccp-student-workspace">
       <RouteMasterDetail key={id} masterLabel={st("title")} detailLabel={st("profile")} mobileDetail={true} backHref={backHref} showMobileBack={false}
       master={<StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>}
-      detail={<article className="min-w-0 text-base leading-relaxed">
+      detail={<article data-student-detail className="min-w-0 text-base leading-relaxed">
       <Link href={backHref} className="inline-flex min-h-11 items-center gap-2 mb-3 text-muted hover:text-foreground"><span aria-hidden="true" className="inline-block rtl:rotate-180">←</span>{" "}{t("back")}</Link>
-      <header className="border-b border-border pb-5 mb-5">
-      <div className="ccp-student-identity flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
-        <div className="min-w-0">
-          <EditableStudentName studentId={id} initialName={student.name} />
+      <header className="pb-2 mb-2">
+      <div className="ccp-student-hero">
+        <StudentInitials name={student.name} large/>
+        <div className="min-w-0 flex-1">
+          <EditableStudentName key={id} studentId={id} initialName={student.name} initialAliases={student.name_aliases??[]} updatedAt={student.updated_at}>
+            <StudentInfoCard studentId={id} initialLevel={student.level??null} initialBirthdate={student.birthdate??null} initialPracticeStartDate={student.practice_start_date??null} createdAt={student.created_at}/>
+          </EditableStudentName>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-            <span>{student.archived_at?st("archived"):st("active")}</span>
-            {student.level&&<bdi dir="auto">{student.level}</bdi>}
+            {student.archived_at&&<span>{st("archived")}</span>}
+            {student.level&&<bdi dir="auto" className="min-w-0 break-words [overflow-wrap:anywhere]">{student.level}</bdi>}
             {sharingWorkplaces.map(w=><bdi dir="auto" key={w.id}>{w.name}</bdi>)}
           </div>
-          {Boolean(student.name_aliases?.length)&&<p className="text-sm text-muted mt-1 break-words"><bdi dir="auto">{student.name_aliases?.join(" · ")}</bdi></p>}
-          <a href="#student-contacts" className="text-sm text-primary hover:underline">
-            {t("contacts")}
-          </a>
-          <a href="#learner-evidence" className="ms-4 text-sm text-primary hover:underline">
-            {t("learnerEvidenceLink")}
-          </a>
-        </div>
-        <div className="ccp-student-lifecycle-actions flex flex-wrap gap-2 min-w-0">
-          <ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)} />
-          <RemoveStudentButton studentId={id} studentName={student.name} />
         </div>
       </div>
-
-      <dl className="ccp-metrics">
-        {[
-          {label:st("teacherStrength"),value:student.strength==null?common("unknown"):`${student.strength}/10`,unknown:student.strength==null},
-          {label:st("lichessRating"),value:student.lichess_rating??common("unknown"),unknown:student.lichess_rating==null},
-          {label:st("chesscomRating"),value:student.chesscom_rating??common("unknown"),unknown:student.chesscom_rating==null},
-        ].map(metric=><div key={metric.label} className="min-w-0"><dt className="text-sm text-muted">{metric.label}</dt><dd data-unknown={metric.unknown} className="mt-1 text-2xl font-semibold tabular-nums">{metric.value}</dd></div>)}
-      </dl>
+      <div className="ccp-student-instruments">
+        <StudentStrength key={id} studentId={id} initial={student.strength} updatedAt={student.updated_at} summary={strengthSummary} candidate={workspaceSchemaCandidateEnabled()}/>
+        <StudentRating provider="Lichess" value={student.lichess_rating} ratings={student.chess_ratings}/>
+        <StudentRating provider="Chess.com" value={student.chesscom_rating} ratings={student.chess_ratings}/>
+        <a href="#learner-evidence" className="ccp-student-v3-tile" title={t("completedRecords")} aria-label={t("completedRecords")+": "+(learnerEvidence?.completed.total??"—")}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5 M8 15l3 3 5-5"/></svg>
+          <strong>{learnerEvidence?.completed.total??"—"}</strong>
+        </a>
+      </div>
+      <Disclosure label={<span className="ccp-student-symbol-button" title={t("manageStudent")}><span className="sr-only">{t("manageStudent")}</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg></span>} className="ccp-student-manage" triggerClassName="text-sm">
+        <div className="flex flex-wrap gap-2 pb-3"><ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)}/><RemoveStudentButton studentId={id} studentName={student.name}/></div>
+      </Disclosure>
       </header>
 <WorkspaceViews label={st("profile")} views={[
-{id:"student-overview",label:v("overview"),aliases:["learner-evidence"],content:<>
+{id:"student-overview",label:v("overview"),icon:"overview",aliases:["learner-evidence"],content:<>
+<StudentRecentCoaching db={supabase} teacherId={user.id} studentId={id} evidence={learnerEvidence} archived={Boolean(student.archived_at)}/>
 {!student.archived_at&&<NextStudentLesson db={supabase} teacherId={user.id} studentId={id} timezone={policy.timezone}/>}
       <CoachBriefingPanel key={id} studentId={id} />
       <LearnerEvidencePanel evidence={learnerEvidence} />
-      <StudentInfoCard
-        studentId={id}
-        initialLevel={student.level ?? null}
-        initialBirthdate={student.birthdate ?? null}
-        initialPracticeStartDate={student.practice_start_date ?? null}
-        createdAt={student.created_at}
 
-
-      />
 </>},
-{id:"student-learning",label:history("title"),content:<>
+{id:"student-learning",label:history("title"),icon:"lessons",content:<>
 <UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
-      <MaterialHistoryPanel fixedStudentId={id}/>
-      <StudentTrainingPlansPanel studentId={id} />
-      <StudentLessonNotes key={id} notes={lessonNotes} timezone={policy.timezone} />
-      <StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes ?? ""}/>
 </>},
-{id:"student-ratings",label:st("chessProfile"),aliases:["automatic-ratings"],content:<>
-<StudentChessProfileEditor key={id}
+{id:"student-materials",label:t("materialsShort"),icon:"materials",content:<><MaterialHistoryPanel fixedStudentId={id}/><TrainingHomeworkPanel fixedStudentId={id}/></>},
+{id:"student-ratings",label:st("chessProfile"),icon:"ratings",aliases:["automatic-ratings"],content:<>
+<StudentRatingHistoryPanel key={id} studentId={id} handles={{lichess:student.lichess_username,chesscom:student.chesscom_username}} updatedAt={student.updated_at}/>
+      <StudentAutomaticRatingsPanel key={id+":"+student.lichess_username+":"+student.chesscom_username} studentId={id}/>
+      <StudentFederationsPanel studentId={id} />
+      {workspaceSchemaCandidateEnabled()&&<StudentCustomRatings key={id} studentId={id} today={today}/>}
+</>},
+{id:"student-relationships",label:t("contacts"),icon:"contacts",secondary:true,aliases:["student-contacts"],content:<>
+<StudentContactsPanel studentId={id} />
+      <StudentBillingAssignmentsPanel studentId={id} workplaces={sharingWorkplaces}/>
+      <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
+</>},
+{id:"student-finance",label:t("financeShort"),icon:"finance",secondary:true,content:<>
+{!student.archived_at&&<NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>}
+<NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
+</>},
+{id:"student-progress",label:skills("title"),icon:"progress",aliases:["student-skills"],content:<>
+
+      <div className="mb-8">
+        <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} max={skillAssessmentMax()} unavailable={assessments===null} />
+      </div>
+      <StudentChessProfileEditor key={id}
         studentId={id}
         initialAliases={student.name_aliases ?? []}
         initialStrength={student.strength ?? null}
@@ -176,30 +214,20 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         initialGoals={student.chess_goals ?? ""}
         initialRatings={student.chess_ratings ?? {}}
       />
-      <StudentAutomaticRatingsPanel studentId={id} />
-      <StudentRatingHistoryPanel studentId={id} />
-      <StudentFederationsPanel studentId={id} />
-</>},
-{id:"student-relationships",label:t("contacts"),aliases:["student-contacts"],content:<>
-<StudentContactsPanel studentId={id} />
-      <StudentBillingAssignmentsPanel studentId={id} workplaces={sharingWorkplaces}/>
-      <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
-</>},
-{id:"student-finance",label:v("finance"),content:<>
-{!student.archived_at&&<NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>}
-<NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
-</>},
-{id:"student-progress",label:t("progress"),content:<>
-<h2  className="scroll-mt-4 text-lg font-semibold mb-3">{t("progress")}</h2>
-      <div className="mb-8">
-        <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} />
-      </div>
       <ChessLearningPanel fixedStudentId={id} />
+      <StudentTrainingPlansPanel studentId={id} />
 </>},
-{id:"student-reports",label:nav("reports"),content:<>
+{id:"student-journal",label:journal("journal"),icon:"journal",content:<>
+
+{(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
+{workspaceSchemaCandidateEnabled()?
+ <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>:
+ <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>}
+</>},
+{id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
 </>}
 ]}/>      </article>}/>
-    </div>
+    </div></StudentKeyboardScope>
   );
 }

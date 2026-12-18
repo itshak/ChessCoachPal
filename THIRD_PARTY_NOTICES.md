@@ -34,3 +34,5 @@ Other third-party packages, images, fonts, and dependencies retain their own lic
 ## GigaChess chess rules engine
 
 ChessCoachPal uses the native GigaChess TypeScript engine (`gigachess@0.5.0`), authored by Itshak and contributors, under the MIT License. Source: https://github.com/itshak/gigachess. Preserve its MIT notice in redistributed packages. This does not change ChessCoachPal's proprietary licensing.
+
+The Materials replay uses Gigaboard 1.9.0 (MIT), authored by Yahor Barkouski, forked as Gigaboard by Itshak and contributors (https://github.com/itshak/gigaboard), with its bundled dependency GigaChess 0.7.0 (MIT). The canonical server rules engine remains GigaChess 0.5.0. Preserve their license notices.

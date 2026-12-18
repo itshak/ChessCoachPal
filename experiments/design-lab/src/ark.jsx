@@ -18,9 +18,11 @@ export function Picker({label,items,onPick}) {
 export function Actions({label,items,onPick}) {
   return <Menu.Root onSelect={e=>onPick(e.value)}><Menu.Trigger type="button">{label}</Menu.Trigger><Menu.Positioner className="positioner"><Menu.Content className="popup">{items.map(i=><Menu.Item className="option" key={i.id} value={i.id}>{i.label}</Menu.Item>)}</Menu.Content></Menu.Positioner></Menu.Root>;
 }
-export function Modal({open,onOpenChange,label,children,returnFocus}) {
+export function ActionGlyph({kind}){return <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={kind==="save"?"m5 12 4 4L19 6":"M6 6l12 12M18 6 6 18"}/></svg>}
+export function IconAction({kind,label,className="",...props}){return <button {...props} className={"review-action "+className} data-action={kind} aria-label={label} title={label}><ActionGlyph kind={kind}/></button>}
+export function Modal({open,onOpenChange,label,children,returnFocus,closeLabel="Close"}) {
   const content=useRef(null);
-  return <Dialog.Root open={open} onOpenChange={e=>onOpenChange(e.open)} closeOnEscape initialFocusEl={()=>content.current?.querySelector('[role="combobox"]')||null} finalFocusEl={()=>returnFocus?.current||null} lazyMount unmountOnExit><Portal><Dialog.Backdrop className="backdrop"/><Dialog.Positioner className="ark-dialog-positioner"><Dialog.Content ref={content} className="modal ark-dialog"><Dialog.Title>{label}</Dialog.Title>{children}<Dialog.CloseTrigger type="button">Close</Dialog.CloseTrigger></Dialog.Content></Dialog.Positioner></Portal></Dialog.Root>;
+  return <Dialog.Root open={open} onOpenChange={e=>onOpenChange(e.open)} closeOnEscape initialFocusEl={()=>content.current?.querySelector('input:not([type="hidden"]):not([type="file"]),textarea,select,[role="combobox"]')||null} finalFocusEl={()=>returnFocus?.current||null} lazyMount unmountOnExit><Portal><Dialog.Backdrop className="backdrop"/><Dialog.Positioner className="ark-dialog-positioner"><Dialog.Content ref={content} className="modal ark-dialog"><Dialog.Title className="review-sr-only">{label}</Dialog.Title><Dialog.CloseTrigger type="button" className="review-action review-dialog-close" data-action="cancel" aria-label={closeLabel} title={closeLabel}><ActionGlyph kind="cancel"/></Dialog.CloseTrigger>{children}</Dialog.Content></Dialog.Positioner></Portal></Dialog.Root>;
 }
 export function Objective({label,value,onChange,invalid,error}) {
   return <Field.Root invalid={invalid} required><Field.Label>{label}</Field.Label><Field.Input value={value} onChange={e=>onChange(e.target.value)}/><Field.ErrorText>{error}</Field.ErrorText></Field.Root>;
@@ -28,3 +30,5 @@ export function Objective({label,value,onChange,invalid,error}) {
 export function Check({label,checked,onChange}) {
   return <Checkbox.Root className="check" checked={checked} onCheckedChange={e=>onChange(e.checked===true)}><Checkbox.HiddenInput/><Checkbox.Control><Checkbox.Indicator>✓</Checkbox.Indicator></Checkbox.Control><Checkbox.Label>{label}</Checkbox.Label></Checkbox.Root>;
 }
+
+export function AnchoredActions({triggerRef,label,trigger,items,onPick}){return <Menu.Root positioning={{placement:"bottom-end",gutter:6}} onSelect={e=>onPick(e.value)}><Menu.Trigger ref={triggerRef} type="button" className="review-symbol-button" aria-label={label} title={label}>{trigger}</Menu.Trigger><Portal><Menu.Positioner className="review-more-positioner"><Menu.Content className="review-more-menu">{items.map(i=><Menu.Item key={i.id} value={i.id} className="review-more-item">{i.icon}<span>{i.label}</span></Menu.Item>)}</Menu.Content></Menu.Positioner></Portal></Menu.Root>;}

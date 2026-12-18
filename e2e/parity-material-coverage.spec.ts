@@ -1,3 +1,4 @@
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {reviewedJoin} from "./helpers/native-membership";
 import {randomUUID} from "node:crypto";
 import {expect,test,type Page} from "@playwright/test";
@@ -100,8 +101,9 @@ test("PARITY:PARITY-materials-student-history enumerates explicitly taught stude
  expect(browser.truthBasis).toBe("explicit_teacher_record_only");
 });
 
-test("PARITY:PARITY-materials-workplace deduplicates group lesson studies in full aggregates",async({page,request})=>{
- const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-materials-workplace deduplicates group lesson studies in full aggregates",async({page,request,isolatedTeacher})=>{
+ isolatedTeacherTest.setTimeout(150000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call,10);
  for(const studentId of ctx.studentIds)await claim(call,ctx,studentId,"taught");
  const query={workplaceId:ctx.workplaceId,from:"2041-03-01",to:"2041-03-01"};
@@ -116,7 +118,49 @@ test("PARITY:PARITY-materials-workplace deduplicates group lesson studies in ful
  expect(browser.studentCount).toBe(2);
  expect(browser.sessionCount).toBe(1);
  expect(browser.uniqueSessionMaterialStageCount).toBe(1);
+ const scope={materialId:ctx.materialId,workplaceId:ctx.workplaceId};
+ const usage=await call("ccp_materials_aggregate",{...scope,usage:true,limit:1,offset:0});
+ expect(usage.error).toBeUndefined();
+ expect(usage.data).toEqual(await webMaterials(page,{...scope,aggregate:"true",usage:"true",limit:"1",offset:"0"}));
+ expect(usage.data.usage).toMatchObject({students:2,lessons:1,taught:2,completed:0,nextOffset:1});
+ expect(JSON.stringify(usage.data)).not.toContain("Teacher-confirmed");
+ const next=await call("ccp_materials_aggregate",{...scope,usage:true,limit:1,offset:1});
+ expect(next.data.usage.people[0].studentId).not.toBe(usage.data.usage.people[0].studentId);
+ expect(next.data.usage.nextOffset).toBeNull();
+ expect((await page.request.get("/api/coaching/materials?materialId="+ctx.materialId)).status()).toBe(400);
+ expect((await call("ccp_materials_history_list",{materialId:ctx.materialId})).error).toBeDefined();
+ expect((await call("ccp_materials_aggregate",{materialId:ctx.materialId,usage:true,includeVoided:true})).error).toBeDefined();
+ const unavailable=/\/api\/coaching\/materials\?.*usage=true/;
+ await page.route(unavailable,route=>route.fulfill({status:503,json:{}}));
+ await page.goto("/learning");
+ await page.locator('[data-material-id="'+ctx.materialId+'"] button').click();
+ await expect(page.locator('[data-use="students"]')).toHaveCount(0);
+ await expect(page.locator(".ml-retry")).toBeVisible();
+ await page.unroute(unavailable);
+ await page.locator(".ml-retry").click();
+ const activity=page.getByRole("region",{name:"Student activity"});
+ await expect(activity.locator('[data-use="students"]')).toHaveText("2");
+ await expect(activity.locator('[data-use="lessons"]')).toHaveText("1");
+ await activity.getByRole("button",{name:"Student activity"}).click();
+ await expect(activity.getByRole("link")).toHaveCount(2);
+ for(const id of ctx.studentIds)await expect(activity.locator('a[href="/students/'+id+'"]')).toBeVisible();
  expect(browser.stages).toEqual({assigned:0,taught:2,completed:0});
+ const record={...scope,sessionId:ctx.sessionId,studentId:ctx.studentIds[0],stage:"completed",
+  occurredOn:"2041-03-01",note:"Private correction fixture",requestId:randomUUID(),confirmed:true};
+ const saved=await page.request.post("/api/coaching/materials",{data:record});
+ expect(saved.status()).toBe(201);
+ const entry=await saved.json();
+ const replay=await call("ccp_materials_history_record",record);
+ expect(replay.data).toMatchObject({id:entry.id,replayed:true});
+ const updated=await call("ccp_materials_aggregate",{...scope,usage:true});
+ expect(updated.data.usage).toMatchObject({students:2,lessons:1,completed:1});
+ expect(JSON.stringify(updated.data)).not.toContain(record.note);
+ const correction={entryId:entry.id,expectedUpdatedAt:entry.updated_at,reason:"Duplicate completion evidence",confirmed:true};
+ const stale=await call("ccp_materials_history_void",{...correction,expectedUpdatedAt:"2001-01-01T00:00:00Z"});
+ expect(stale.error?.code).toBe("CONFLICT");
+ expect((await call("ccp_materials_history_void",correction)).error).toBeUndefined();
+ const corrected=await webMaterials(page,{...scope,aggregate:"true",usage:"true"});
+ expect(corrected.usage).toMatchObject({students:2,lessons:1,completed:0});
 });
 
 test("PARITY:PARITY-materials-stage-reconciliation never invents learned or completed status",async({page,request})=>{

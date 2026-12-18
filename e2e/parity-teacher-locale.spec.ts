@@ -71,16 +71,18 @@ test("PARITY: teacher language preference persists identically via website and M
     const studentLink=page.locator('a[href^="/students/"]').first();
     await expect(studentLink).toBeVisible();
     await studentLink.click();
-    await page.locator('a[href="#student-ratings"]').click();
+    await page.locator('a[data-view-id="student-ratings"]').click();
     const hebrewOnlineRatings=page.getByRole("region",{name:"היסטוריית דירוגי שחמט מקוונים",exact:true});
     await expect(hebrewOnlineRatings.getByRole("heading",{name:"דירוגים מקוונים לפי מקור וקצב משחק",exact:true})).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();
-    await expect(page.getByRole("heading",{name:"התקדמות"})).toBeVisible();
+    await expect(page.locator(".ccp-skill-panel").getByRole("heading",{name:"מיומנויות שחמט",exact:true})).toBeVisible();
     await expect(page.getByRole("heading",{name:"למידת שחמט"})).toBeVisible();
-    await page.locator('a[href="#student-learning"]').click();
-    await expect(page.getByRole("heading",{name:"חומרים שהוקצו, נלמדו והושלמו"})).toBeVisible();
+    await page.locator('a[href="#student-materials"]').click();
+    await expect(page.getByRole("region",{name:"היסטוריית ראיות ללמידת חומרים",exact:true})).toBeVisible();
     await page.locator('a[href="#student-overview"]').click();
+    await page.getByRole("button",{name:"עריכת פרופיל",exact:true}).click();
     await expect(page.getByText("מתאמן מאז",{exact:true})).toBeVisible();
+    await page.keyboard.press("Escape");
     const mcp = await call("ccp_teacher_profile_update",{
       preferredLocale:"ru", confirmed:true
     });
@@ -108,16 +110,18 @@ test("PARITY: teacher language preference persists identically via website and M
     const russianStudentLink=page.locator('a[href^="/students/"]').first();
     await expect(russianStudentLink).toBeVisible();
     await russianStudentLink.click();
-    await page.locator('a[href="#student-ratings"]').click();
+    await page.locator('a[data-view-id="student-ratings"]').click();
     const russianOnlineRatings=page.getByRole("region",{name:"История шахматных онлайн-рейтингов",exact:true});
     await expect(russianOnlineRatings.getByRole("heading",{name:"Онлайн-рейтинги по источникам и контролю времени",exact:true})).toBeVisible();
     await page.locator('a[href="#student-progress"]').click();
-    await expect(page.getByRole("heading",{name:"Прогресс"})).toBeVisible();
+    await expect(page.locator(".ccp-skill-panel").getByRole("heading",{name:"Шахматные навыки",exact:true})).toBeVisible();
     await expect(page.getByRole("heading",{name:"Изучение шахмат"})).toBeVisible();
-    await page.locator('a[href="#student-learning"]').click();
-    await expect(page.getByRole("heading",{name:"Назначенные, изученные и завершённые материалы"})).toBeVisible();
+    await page.locator('a[href="#student-materials"]').click();
+    await expect(page.getByRole("region",{name:"История доказательств освоения материалов",exact:true})).toBeVisible();
     await page.locator('a[href="#student-overview"]').click();
+    await page.getByRole("button",{name:"Редактировать профиль",exact:true}).click();
     await expect(page.getByText("Занимается с",{exact:true})).toBeVisible();
+    await page.keyboard.press("Escape");
     const invalidWeb = await page.request.put("/api/auth/update-profile", {
       data:{preferredLocale:"unsupported"}
     });
@@ -388,8 +392,9 @@ test("RTL: account theme switch thumb stays within its track in both states",asy
     const toggle=page.getByRole("switch");
     await expect(toggle).toBeVisible();
     const assertInside=async()=>{
-      const track=await toggle.boundingBox();
-      const thumb=await toggle.locator("span").boundingBox();
+      const control=page.locator('.ccp-theme-control [data-part="control"]');
+      const track=await control.boundingBox();
+      const thumb=await control.locator('[data-part="thumb"]').boundingBox();
       expect(track).not.toBeNull();expect(thumb).not.toBeNull();
       expect(thumb!.x, "thumb must not leave the track on the left")
         .toBeGreaterThanOrEqual(track!.x-1);
@@ -398,11 +403,11 @@ test("RTL: account theme switch thumb stays within its track in both states",asy
     };
     const before=await toggle.getAttribute("aria-checked");
     await assertInside();
-    await toggle.click();
+    await page.locator(".ccp-theme-control").click();
     await expect(toggle).toHaveAttribute("aria-checked",before==="true"?"false":"true");
     await page.waitForTimeout(230); // CSS transition must complete before geometry assertion.
     await assertInside();
-    await toggle.click();
+    await page.locator(".ccp-theme-control").click();
     await expect(toggle).toHaveAttribute("aria-checked",before!);
   }finally{
     const restored=await page.request.put("/api/auth/update-profile",{
