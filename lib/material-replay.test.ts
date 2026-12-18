@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {materialReplay} from "./material-replay";
+import {materialReplay,scoreLabel} from "./material-replay";
 describe("material replay",()=>{
  it("replays canonical legal mainline and variations without modifying source",()=>{
   const line=materialReplay(undefined,"1. e4 e5 (1... c5 {Sicilian}) 2. Nf3 *");
@@ -15,4 +15,11 @@ describe("material replay",()=>{
   expect(()=>materialReplay(undefined,"1. e4 e5 (1... Qa5) *")).toThrow();
   expect(()=>materialReplay("8/8/8/8/8/8/8/8 w - - 0 1")).toThrow();
  });
+});
+it("numbers Black only when opening a score or variation",()=>{
+ const game=materialReplay(undefined,"1. e4 e5 (1... c5 2. Nf3 d6) 2. Nf3 Nc6 3. Bb5 Nf6 *");
+ expect(game.map(scoreLabel)).toEqual(["","1. e4","e5","2. Nf3","Nc6","3. Bb5","Nf6"]);
+ expect(game[2].branches[0].map(scoreLabel)).toEqual(["","1... c5","2. Nf3","d6"]);
+ expect(materialReplay(game[1].fen,"1... e5 2. Nf3 Nc6 *").map(scoreLabel)).toEqual(["","1... e5","2. Nf3","Nc6"]);
+ expect(game[2].label).toBe("1... e5");
 });

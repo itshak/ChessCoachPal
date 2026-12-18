@@ -27,3 +27,8 @@ export function materialReplay(fen?:string,pgn?:string):MaterialPosition[]{
  }
  return walk(parsed?.value.moves??[],start);
 }
+
+/** Canonical positions keep standalone labels. Only a continuous score omits Black's prefix. */
+export function scoreLabel(position:MaterialPosition,ply:number){
+ return ply>1?position.label.replace(/^\d+\.\.\.\s+/,""):position.label;
+}

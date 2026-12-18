@@ -2,7 +2,7 @@
 import {LibraryIcon} from "./LibraryIcon";
 import {useEffect,useMemo,useState} from "react";
 import {Chessboard,useChessGame} from "gigaboard";
-import {materialReplay,type MaterialPosition} from "@/lib/material-replay";
+import {materialReplay,scoreLabel,type MaterialPosition} from "@/lib/material-replay";
 import {ArkButton} from "@/components/ui/ark-controls";
 import {useTranslations} from "next-intl";
 
@@ -26,11 +26,11 @@ function Replay({states}:{states:MaterialPosition[]}){
  <div className="ccp-material-replay-board" dir="ltr"><Chessboard game={game} fallbackFen={states[0].fen} positionFen={point.fen} orientation={orientation} theme={theme} sound={false} haptics={false} onMove={()=>setExploring(true)}/></div>
  <div className="ccp-material-replay-controls" dir="ltr" onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();e.stopPropagation();go(index+(e.key==="ArrowRight"?1:-1))}}}>
  {([{label:t("firstMove"),icon:"first",target:0},{label:t("previousMove"),icon:"previous",target:index-1}] as const).map(c=><ArkButton key={c.label} type="button" className="ml-step" aria-label={c.label} title={c.label} disabled={!index} onClick={()=>go(c.target)}><LibraryIcon name={c.icon}/></ArkButton>)}
- <span aria-live="polite">{exploring?t("exploring"):point.label||t("startPosition")}</span>
+ <span aria-live="polite">{exploring?t("exploring"):scoreLabel(point,index)||t("startPosition")}</span>
  {([{label:t("nextMove"),icon:"next",target:index+1},{label:t("lastMove"),icon:"last",target:line.length-1}] as const).map(c=><ArkButton key={c.label} type="button" className="ml-step" aria-label={c.label} title={c.label} disabled={index===line.length-1} onClick={()=>go(c.target)}><LibraryIcon name={c.icon}/></ArkButton>)}
  <ArkButton type="button" className="ml-flip" aria-label={t("flipBoard")} title={t("flipBoard")} onClick={()=>setFlipped(v=>!v)}><LibraryIcon name="flip"/></ArkButton></div>
  {exploring&&<ArkButton type="button" className="ccp-library-button" onClick={()=>go(index)}>{t("returnPosition")}</ArkButton>}
- {line.length>1&&<div className="ccp-material-replay-moves" dir="ltr">{line.slice(1).map((p,i)=><ArkButton key={i} type="button" className="ccp-library-button" aria-current={index===i+1?currentStep:undefined} onClick={()=>go(i+1)}>{p.label}</ArkButton>)}</div>}
+ {line.length>1&&<div className="ccp-material-replay-moves" dir="ltr">{line.slice(1).map((p,i)=><ArkButton key={i} type="button" className="ccp-library-button" aria-current={index===i+1?currentStep:undefined} onClick={()=>go(i+1)}>{scoreLabel(p,i+1)}</ArkButton>)}</div>}
  {point.comments.length>0&&<p dir="auto">{point.comments.join(" ")}</p>}
  {line[index+1]?.branches.map((v,i)=><ArkButton key={i} type="button" className="ccp-library-button" onClick={()=>branch(v)}>{t("variation")} · {v[1]?.label}</ArkButton>)}
  {trail.length>0&&<ArkButton type="button" className="ccp-library-button" onClick={parent}>{t("returnLine")}</ArkButton>}
