@@ -1,4 +1,6 @@
 "use client";
+import {focusElement} from "@/components/ui/workspace-focus";
+import {LibraryIcon} from "./LibraryIcon";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState} from "react";
@@ -16,6 +18,7 @@ type Template={id:"topics"|"levels"|"course";version:number;title:string;nodes:N
 type Candidate={collectionId:string;path:string[];reason:string};
 const field="w-full min-w-0 rounded-lg border border-border bg-surface p-2 text-foreground";
 const btn="ccp-library-button";
+const folderIcon={rename:"pencil",move:"external_link",archive:"archived"} as const;
 const pathLabel=(path:string[])=>path.join(" / ");
 function useLibraryError(){
  const t=useTranslations("materialLibrary");
@@ -56,7 +59,7 @@ function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSe
  return <div className="ccp-library-tree" data-workspace-loading={loading||undefined} role="group" aria-label={t("collections")}>
   {loading&&<p role="status">{common("loading")}</p>}
   {failed&&<><p role="alert">{t("stale")}</p><ArkButton type="button" className={btn} onClick={first}>{t("refresh")}</ArkButton></>}
-  {!loading&&!failed&&page?.items.length===0&&<p className="text-sm text-muted">{t("emptyCollections")}</p>}
+  {(!direct||!!query)&&!loading&&!failed&&page?.items.length===0&&<p className="text-sm text-muted">{t("emptyCollections")}</p>}
   {page?.items.map(c=><div key={c.id} className="min-w-0">
    <div className="ccp-library-branch">
     {!direct&&!query&&depth<11&&(c.childCount>0||includeArchived)&&<ArkButton type="button" className={btn} disabled={disabled} aria-expanded={expanded.has(c.id)}
@@ -265,37 +268,42 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
   });
  }
  const locked=disabled||busy||editor!==null;
- const pick=(c:LibraryCollection)=>onView({view:"collection",collection:c,descendants:false});
- async function goParent(){if(!current?.parentId){onView({view:"root"});return;}await perform(async()=>{const result=await libraryCall<{collection:LibraryCollection}>("collection_get",{id:current.parentId});pick(result.collection);});}
+ const folderBack=useRef<HTMLButtonElement>(null);
+ const rootView=useRef<HTMLButtonElement>(null);
+ const pick=(c:LibraryCollection)=>{
+  onView({view:"collection",collection:c,descendants:false});
+  requestAnimationFrame(()=>focusElement(folderBack.current));
+ };
+ async function goParent(){if(!current?.parentId){onView({view:"root"});requestAnimationFrame(()=>focusElement(rootView.current));return;}await perform(async()=>{const result=await libraryCall<{collection:LibraryCollection}>("collection_get",{id:current.parentId});pick(result.collection);});}
  const folderMode=view.view==="root"||view.view==="collection";
  return <section className="ccp-library-nav" aria-label={t("collections")}>
   <nav className="ccp-library-virtual" aria-label={t("views")}>
-   {(["root","all","uncategorized","archived"] as const).map(v=><ArkButton type="button" key={v} className={btn}
+   {(["root","all","uncategorized","archived"] as const).map(v=><ArkButton type="button" key={v} ref={v==="root"?rootView:undefined} className={btn} title={t(v)} aria-label={t(v)}
     aria-pressed={v==="archived"?view.archive==="archived":view.view===v&&view.archive!=="archived"} disabled={locked}
-    onClick={()=>{setQuery("");onView(v==="archived"?{view:"all",archive:"archived"}:{view:v})}}>{t(v)}</ArkButton>)}
+    onClick={()=>{setQuery("");onView(v==="archived"?{view:"all",archive:"archived"}:{view:v})}}><LibraryIcon name={v}/></ArkButton>)}
   </nav>
-  <nav className="ccp-library-breadcrumb" aria-label={t("path")}>
-   <ArkButton type="button" className="ccp-library-up" aria-label={common("back")} title={common("back")} disabled={locked||view.view==="root"} onClick={()=>void goParent()}><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></ArkButton>
+  {current&&<nav className="ccp-library-breadcrumb" aria-label={t("path")}>
+   <ArkButton type="button" ref={folderBack} className="ccp-library-up" aria-label={common("back")} title={common("back")} disabled={locked||view.view==="root"} onClick={()=>void goParent()}><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></ArkButton>
    <ArkButton type="button" className={btn} disabled={locked||view.view==="root"} onClick={()=>{setQuery("");onView({view:"root"})}}>{t("root")}</ArkButton>
    {current?.path.map((n,i)=><ArkButton type="button" className={btn} key={i} disabled={locked||i===current.path.length-1} onClick={()=>void perform(async()=>{
     const result=await libraryCall<{matches:LibraryCollection[];resolution:string}>("collection_resolve",{ref:{path:current.path.slice(0,i+1)},includeArchived:archived});
     if(result.resolution!=="unique")throw new LibraryClientError("NOT_FOUND");setQuery("");pick(result.matches[0]);
    })}><bdi dir="auto">{n}</bdi></ArkButton>)}
-  </nav>
+  </nav>}
   {folderMode&&<CollectionRows direct parentId={current?.id??null} includeArchived={archived} refresh={refresh} onSelect={c=>{setQuery("");pick(c)}} disabled={locked}/>}
-  <Disclosure className="ccp-disclosure" label={<>{more("collectionTools")}</>}>
+  <ContextActions>
+   <ArkButton type="button" className={btn} disabled={locked} title={t("create")} aria-label={t("create")} onClick={()=>begin("create")}><LibraryIcon name="addFolder"/></ArkButton>
+   {active&&<>{(["rename","move","archive"] as const).map(m=><ArkButton type="button" className={btn} key={m} disabled={locked} title={t(m)} aria-label={t(m)} onClick={()=>begin(m)}><LibraryIcon name={folderIcon[m]}/></ArkButton>)}</>}
+   {current?.archivedAt&&<ArkButton type="button" className={btn} disabled={locked} onClick={()=>begin("restore")}>{t("restore")}</ArkButton>}
+  </ContextActions>
+  <Disclosure className="ml-tools" label={<span title={more("collectionTools")}><LibraryIcon name="more"/><span className="sr-only">{more("collectionTools")}</span></span>}>
    <label className="block text-sm">{t("searchCollections")}<ArkInput className={field} value={query} maxLength={160} disabled={locked} onChange={e=>setQuery(e.target.value)}/></label>
    <label className="flex gap-2 items-center text-sm"><ArkInput type="checkbox" checked={archived} disabled={locked} onChange={e=>setArchived(e.target.checked)}/>{t("showArchivedCollections")}</label>
    {query.trim()&&<CollectionRows direct parentId={null} query={query} includeArchived={archived} refresh={refresh} onSelect={c=>{setQuery("");pick(c)}} disabled={locked}/>}
-  </Disclosure>
-  <ContextActions>
-   <ArkButton type="button" className={btn} disabled={locked} onClick={()=>begin("create")}>{t("create")}</ArkButton>
-   {active&&<>{(["rename","move","archive"] as const).map(m=><ArkButton type="button" className={btn} key={m} disabled={locked} onClick={()=>begin(m)}>{t(m)}</ArkButton>)}</>}
-   {current?.archivedAt&&<ArkButton type="button" className={btn} disabled={locked} onClick={()=>begin("restore")}>{t("restore")}</ArkButton>}
-   <Disclosure className="ccp-disclosure" label={<>{more("collectionTools")}</>}><ContextActions>
+   <ContextActions>
    {(["templates","bulk","import","export"] as const).map(m=><ArkButton type="button" className={btn} key={m} disabled={locked} onClick={()=>begin(m)}>{t(m)}</ArkButton>)}
-   </ContextActions></Disclosure>
-  </ContextActions>
+   </ContextActions>
+  </Disclosure>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {error&&!editor&&<ArkButton type="button" className={btn} onClick={()=>{onChanged();if(current)void libraryCall<{collection:LibraryCollection}>("collection_get",{id:current.id}).then(x=>onView({...view,collection:x.collection})).catch(()=>onView({view:"all"}));setError("");}}>{t("refresh")}</ArkButton>}
   {importRows.length>0&&importDone>0&&<p role="status">{t("importProgress",{done:importDone,total:importRows.length})}</p>}
@@ -387,12 +395,12 @@ export function MaterialLibraryPlacements({materialId,archived,refresh,onChanged
    <ArkButton className={btn} type="button" disabled={busy} onClick={()=>setPending(null)}>{common("cancel")}</ArkButton></ContextActions></div>}
   {page?.nextCursor&&<ArkButton className={btn} type="button" disabled={busy} onClick={()=>setCursor(page.nextCursor)}>{common("next")}</ArkButton>}
   {cursor&&<ArkButton className={btn} type="button" onClick={()=>setCursor(null)}>{t("firstPage")}</ArkButton>}
-  {!archived&&<><MaterialCollectionPicker value={target} onPick={setTarget} refresh={refresh} disabled={locked}/>
+  {!archived&&<Disclosure label={t("addPlacement")}><MaterialCollectionPicker value={target} onPick={setTarget} refresh={refresh} disabled={locked}/>
    <ContextActions><ArkButton type="button" className={btn} disabled={locked||!target} onClick={()=>target&&void mutate(target.id,false)}>{t("addPlacement")}</ArkButton>
     <ArkButton type="button" className={btn} disabled={locked} onClick={()=>{setBusy(true);setError("");void libraryCall<{items:{candidates:Candidate[]}[]}>("classification_suggest",{materialIds:[materialId]})
      .then(x=>setSuggestions(x.items[0].candidates)).catch(e=>setError(errorText(e))).finally(()=>setBusy(false));}}>{t("suggest")}</ArkButton></ContextActions>
    {suggestions&&<div><p>{t("suggestHint")}</p>{suggestions.map(c=><div key={c.collectionId} className="ccp-library-branch"><div><bdi dir="auto">{pathLabel(c.path)}</bdi><p className="text-sm text-muted">{t(c.reason==="Collection name matches the material title."?"titleMatch":"kindMatch")}</p></div>
     <ArkButton type="button" className={btn} disabled={locked} onClick={()=>void mutate(c.collectionId,false)}>{t("addPlacement")}</ArkButton></div>)}
-    {!suggestions.length&&<p>{t("noSuggestions")}</p>}</div>}</>}
+    {!suggestions.length&&<p>{t("noSuggestions")}</p>}</div>}</Disclosure>}
  </RecordSection>;
 }

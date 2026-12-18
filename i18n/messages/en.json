@@ -1664,6 +1664,8 @@
     "retractFailed": "Could not correct history"
   },
   "materialCatalog": {
+    "libraryTab": "Library",
+    "teachingTab": "Teaching",
     "boardUnavailable": "This saved position or move sequence cannot be replayed.",
     "firstMove": "First position",
     "previousMove": "Previous move",
@@ -3045,11 +3047,11 @@
   },
   "lichessExplorer": {
     "replayUnavailable": "Live moves are unavailable for this chapter.",
-    "liveReplay": "Live Lichess content · not yet saved in your library.",
+    "liveReplay": "Lichess preview · Unsaved",
     "advancedSearch": "Advanced search",
     "browseStudies": "Browse studies",
     "manageConnection": "Manage Lichess connection",
-    "metadataOnly": "Authorized chapter metadata. Open the original study for its full moves. Import and refresh of local snapshots are not yet available.",
+    "metadataOnly": "Chapter details only",
     "chapterCount": "{count} chapters",
     "searchFailed": "Lichess study search failed",
     "loadFailed": "Could not load study chapters",

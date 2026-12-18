@@ -137,7 +137,7 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
   await review.getByRole("button",{name:"Confirm and apply",exact:true}).click();
   await expect(archiveEditor).toHaveCount(0);
   expect((await model("ccp_material_library_collection_get",{id:child})).collection.archivedAt).not.toBeNull();
-  await nav.getByText("Collection tools",{exact:true}).first().click();
+  await nav.getByRole("button",{name:"Collection tools",exact:true}).click();
   await nav.getByLabel("Include archived collections",{exact:true}).check();
   await nav.getByLabel("Search collections",{exact:true}).fill("Lucena restored");
   await nav.getByRole("button",{name:/Rook endings \/ Lucena restored/}).click();

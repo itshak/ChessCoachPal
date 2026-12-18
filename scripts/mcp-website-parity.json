@@ -2435,6 +2435,7 @@
     "components/teacher/LessonHandoverPanel.tsx",
     "components/teacher/PreparationHandover.tsx",
     "components/teacher/LessonPlanner.tsx",
+    "components/teacher/LibraryIcon.tsx",
     "components/teacher/LichessConnectionPanel.tsx",
     "components/teacher/LichessPuzzlePublisher.tsx",
     "components/teacher/LichessStudyExplorer.tsx",

@@ -1,4 +1,5 @@
 "use client";
+import {LibraryIcon} from "./LibraryIcon";
 import {useEffect,useState,useRef} from "react";
 import {useTranslations} from "next-intl";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
@@ -17,6 +18,10 @@ export function LichessStudyImportPanel({studyId,studyName,chapter,chapters,onCl
  const [plan,setPlan]=useState<LichessImportPlan|null>(null),[receipt,setReceipt]=useState<LichessImportReceipt|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),lock=useRef(false);
  const panel=useRef<HTMLElement>(null);
+ useEffect(()=>{
+  const frame=requestAnimationFrame(()=>panel.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus());
+  return ()=>cancelAnimationFrame(frame);
+ },[]);
  const focusNext=useRef(false);
  useEffect(()=>{
   if(busy||!focusNext.current)return;
@@ -59,7 +64,7 @@ export function LichessStudyImportPanel({studyId,studyName,chapter,chapters,onCl
    <div className="ccp-import-list">{receipt.chapters.map(c=><a key={c.chapterId} className="text-primary underline block" href={"/learning?material="+c.materialId+"#material-library"}><bdi>{plan?.chapters.find(p=>p.chapterId===c.chapterId)?.chapterName??c.chapterId}</bdi></a>)}</div></>:
    plan?<><p>{t("reviewHint")}</p><ul className="ccp-import-list" data-review-entry tabIndex={0} aria-label={studyName}>{plan.chapters.map(c=><li key={c.chapterId} className="flex flex-wrap justify-between gap-2"><bdi dir="auto">{c.chapterName}</bdi><span data-action={c.action}>{t(c.action)}</span></li>)}</ul>
     {!plan.committable&&<p role="alert">{t("archivedHint")}</p>}
-    <ContextActions><ArkButton type="button" className="ccp-library-button ccp-import-apply" disabled={busy||!plan.committable} onClick={()=>void submit("commit")}>{t("apply")}</ArkButton>
+    <ContextActions><ArkButton type="button" className="ccp-library-button ccp-import-apply" disabled={busy||!plan.committable} onClick={()=>void submit("commit")}><LibraryIcon name="download"/>{t("apply")}</ArkButton>
     <ArkButton type="button" className="ccp-library-button" disabled={busy} onClick={revise}>{common("back")}</ArkButton></ContextActions>
    </>:<>
     {!chapter&&<><label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={whole} disabled={busy} onChange={e=>setWhole(e.target.checked)}/>{t("wholeStudy")}</label>
@@ -68,7 +73,7 @@ export function LichessStudyImportPanel({studyId,studyName,chapter,chapters,onCl
     {createFolder&&<label>{library("name")}<ArkInput className="w-full border border-border rounded-lg p-2" value={folderName} maxLength={80} disabled={busy} onChange={e=>setFolderName(e.target.value)}/></label>}
     <p className="text-sm">{library("destination")}</p><MaterialCollectionPicker value={destination} onPick={setDestination} refresh={0} allowRoot={createFolder} disabled={busy}/>
     <p className="text-sm text-muted">{t("previewHint")}</p>
-    <ArkButton type="button" className="ccp-library-button" data-review-entry disabled={busy||(!whole&&!chosen.length)||(!createFolder&&!destination)||(createFolder&&!folderName.trim())} onClick={()=>void submit("preview")}>{library("preview")}</ArkButton>
+    <ArkButton type="button" className="ccp-library-button ml-import" data-review-entry disabled={busy||(!whole&&!chosen.length)||(!createFolder&&!destination)||(createFolder&&!folderName.trim())} onClick={()=>void submit("preview")}><LibraryIcon name="search"/>{library("preview")}</ArkButton>
    </>}
    {error&&<p role="alert">{error}</p>}{busy&&<p role="status">{common("loading")}</p>}
  </section>;

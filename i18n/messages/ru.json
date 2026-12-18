@@ -1664,6 +1664,8 @@
     "retractFailed": "Не удалось исправить историю"
   },
   "materialCatalog": {
+    "libraryTab": "Библиотека",
+    "teachingTab": "Занятия",
     "boardUnavailable": "Сохранённую позицию или последовательность ходов невозможно воспроизвести.",
     "firstMove": "Первая позиция",
     "previousMove": "Предыдущий ход",
@@ -3045,11 +3047,11 @@
   },
   "lichessExplorer": {
     "replayUnavailable": "Ходы этой главы сейчас недоступны.",
-    "liveReplay": "Данные Lichess · ещё не сохранены в вашей библиотеке.",
+    "liveReplay": "Lichess · Не сохранено",
     "advancedSearch": "Расширенный поиск",
     "browseStudies": "Обзор студий",
     "manageConnection": "Управление подключением Lichess",
-    "metadataOnly": "Авторизованные метаданные главы. Откройте оригинальную студию для просмотра всех ходов. Импорт и обновление локальных копий пока недоступны.",
+    "metadataOnly": "Только данные главы",
     "chapterCount": "Глав: {count}",
     "searchFailed": "Ошибка поиска исследований Lichess",
     "loadFailed": "Не удалось загрузить главы исследования",

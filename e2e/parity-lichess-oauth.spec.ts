@@ -232,7 +232,7 @@ test("PARITY:PARITY-lichess-tenant-security never returns another coach's provid
 });
 
 
-test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PGN metadata in website and MCP",async({page,request})=>{
+test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PGN metadata in website and MCP",async({page,request},info)=>{
   const provider=await startMockLichess();
   try{
     const call=await delegatedTool(page,request);
@@ -286,6 +286,8 @@ test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PG
     await expect(browser.locator(".ccp-inspector").getByRole("heading",{name:"Rook endgame: Lucena position"})).toBeVisible();
     await expect(browser.getByRole("link",{name:"Open original source"})).toHaveAttribute("href","https://lichess.org/study/StUd1234/Ch000032");
     await expect(browser.locator(".ccp-material-replay")).toHaveAttribute("data-ply","0");
+    await expect(browser.locator(".ccp-material-replay-board").getByRole("gridcell")).toHaveCount(64);
+    await page.screenshot({path:info.outputPath("lichess-chapter.png"),animations:"disabled"});
     await browser.getByRole("button",{name:"Next move",exact:true}).click();
     await expect(browser.locator(".ccp-material-replay")).toHaveAttribute("data-ply","1");
     const replay=await page.request.get("/api/lichess/studies?studyId=StUd1234&chapterId=Ch000032");
@@ -296,6 +298,7 @@ test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PG
     const modelReplay=await call("ccp_lichess_chapter_replay_info",{studyId:"StUd1234",chapterId:"Ch000032"});
     expect(modelReplay.error).toBeUndefined();
     const {positions,...replayInfo}=replayBody;
+    expect(positions[1].label).toBe("1. e4");
     expect(modelReplay.data).toEqual(replayInfo);
     expect(modelReplay.data).not.toHaveProperty("positions");
     expect(modelReplay.data).not.toHaveProperty("pgn");

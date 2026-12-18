@@ -10,18 +10,21 @@ type MasterDetailProps={
  master:ReactNode; detail:ReactNode; masterLabel:string; detailLabel:string;
  detailOpen:boolean; onDetailOpenChange:(open:boolean)=>void;
  mobileDetail:boolean; onBack:()=>void; backLabel:string;
- showDetailLabel:string; hideDetailLabel:string; showMobileBack?:boolean;
+ showDetailLabel:string; hideDetailLabel:string; compactToggle?:boolean; showMobileBack?:boolean;
 };
 /** Selection, routing and data belong to callers. On mobile callers must choose
  * an explicit detail state and restore row focus/scroll when returning. */
-export function MasterDetail({master,detail,masterLabel,detailLabel,detailOpen,onDetailOpenChange,mobileDetail,onBack,backLabel,showDetailLabel,hideDetailLabel,showMobileBack=true}:MasterDetailProps){
+export function MasterDetail({master,detail,masterLabel,detailLabel,detailOpen,onDetailOpenChange,mobileDetail,onBack,backLabel,showDetailLabel,hideDetailLabel,compactToggle=false,showMobileBack=true}:MasterDetailProps){
  const id=useId();
  const detailRef=useRef<HTMLElement>(null);
  useEffect(()=>{if(mobileDetail&&window.matchMedia("(max-width:799px)").matches){const frame=requestAnimationFrame(()=>{const pane=detailRef.current;if(!pane)return;pane.focus({preventScroll:true});pane.scrollIntoView({block:"start",inline:"nearest",behavior:"auto"});});return()=>cancelAnimationFrame(frame);}},[mobileDetail]);
  const hasDetail=Boolean(detail);
+ const toggleLabel=detailOpen?hideDetailLabel:showDetailLabel;
  return <div className="ccp-master-detail" data-open={hasDetail&&detailOpen} data-mobile-detail={hasDetail&&mobileDetail}>
   <section className="ccp-master" aria-label={masterLabel}>
-   {hasDetail&&<div className="ccp-inspector-toggle"><ArkButton type="button" className="ccp-quiet-action" aria-controls={id} aria-expanded={detailOpen} onClick={()=>onDetailOpenChange(!detailOpen)}>{detailOpen?hideDetailLabel:showDetailLabel}</ArkButton></div>}
+   {hasDetail&&<div className="ccp-inspector-toggle"><ArkButton type="button" className="ccp-quiet-action" aria-controls={id} aria-expanded={detailOpen} title={toggleLabel} aria-label={toggleLabel} onClick={()=>onDetailOpenChange(!detailOpen)}>
+    {compactToggle?<svg aria-hidden="true" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M11 4v16"/>{detailOpen&&<path d="M11 4h7q3 0 3 3v10q0 3-3 3h-7Z" fill="currentColor" opacity=".35"/>}</svg>:toggleLabel}
+   </ArkButton></div>}
    {master}
   </section>
   {hasDetail&&<aside id={id} ref={detailRef} tabIndex={-1} className="ccp-inspector" aria-label={detailLabel}>

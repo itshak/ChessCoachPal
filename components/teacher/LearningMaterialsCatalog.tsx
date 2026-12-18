@@ -1,5 +1,7 @@
 "use client";
 
+import {available,firstAvailable,focusElement,nestedEscape,rowTarget} from "@/components/ui/workspace-focus";
+import {LibraryIcon} from "./LibraryIcon";
 import {MaterialReplayBoard,StoredLichessChapterReplay} from "@/components/teacher/MaterialReplayBoard";
 import {isFreshHydration} from "@/lib/navigation-performance";
 import {RecordDialog} from "@/components/ui/record-dialog";
@@ -11,7 +13,7 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {useTranslations} from "next-intl";
-import {MasterDetail,RecordRow,RecordTitle,RecordProse,ContextActions} from "@/components/ui/workspace-layout";
+import {MasterDetail,RecordRow,RecordTitle,RecordProse} from "@/components/ui/workspace-layout";
 import {MaterialLibraryNavigation,MaterialLibraryPlacements} from "@/components/teacher/MaterialLibraryNavigation";
 import {libraryCall,materialFilters,type LibraryView,type Page,type LibraryMaterialSummary} from "@/lib/material-library-client";
 
@@ -138,8 +140,23 @@ export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linke
     void load().catch(()=>{if(active){setError(t("loadError"));setLoading(false);setListUnavailable(true);}});
     return()=>{active=false;listRequest.current+=1;};
   },[load,t,initial,scoped]);
+  const workspace=useRef<HTMLElement>(null);
+  const pendingEntry=useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    const from=pendingEntry.current;
+    if(!from||detailLoading)return;
+    pendingEntry.current=null;
+    if(!selected||document.activeElement!==from)return;
+    const pane=workspace.current?.querySelector<HTMLElement>(".ccp-inspector");
+    focusElement(firstAvailable(pane,".ml-step:not(:disabled),.ml-flip")??firstAvailable(pane));
+  },[selected,detailLoading,mobileDetail,detailOpen]);
   function reveal(){origin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setDetailOpen(true);setMobileDetail(true);}
-  function back(){setMobileDetail(false);requestAnimationFrame(()=>{origin.current?.scrollIntoView({block:"nearest"});origin.current?.focus({preventScroll:true});});}
+  function back(){
+    setMobileDetail(false);
+    requestAnimationFrame(()=>{
+      if(!focusElement(origin.current))focusElement(firstAvailable(workspace.current,"[data-material-id] [aria-pressed=true]")??firstAvailable(workspace.current,".ml-search input"));
+    });
+  }
   function choose(material:Material){if(formOpen||busy||relationSource||archivePreview)return;setSelectedId(material.id);selectedRef.current=material.id;setError("");setStatus("");reveal();if(scoped){setScopedDetail(null);setDetailLoading(true);const seq=++detailSequence.current;void fetch("/api/training/materials?id="+encodeURIComponent(material.id),{cache:"no-store"}).then(async res=>{if(!res.ok)throw Error(t("loadError"));const data=await res.json();if(seq===detailSequence.current)setScopedDetail(data);}).catch(()=>{if(seq===detailSequence.current)setError(t("loadError"));}).finally(()=>{if(seq===detailSequence.current)setDetailLoading(false);});}}
   function changeLibraryView(v:LibraryView){detailSequence.current++;setDetailLoading(false);selectedRef.current=null;setSelectedId(null);setScopedDetail(null);setOffset(0);setCursor(null);setLibraryView(v);setSearch("");setMobileDetail(false);}
   function refreshLibrary(){setCursor(null);setLibraryRefresh(n=>n+1);setError("");}
@@ -384,30 +401,33 @@ export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linke
       </div>
       <p className="text-xs text-muted">{t("existingRelations",{count:relations.length})}</p>
     </form>}
-    {!relationSource&&!archivePreview&&selected&&<div className="space-y-4">
+    {!relationSource&&!archivePreview&&selected&&<div className="ml-preview">
       {(()=>{const material=selected;return <>
-        <RecordTitle title={<bdi dir="auto">{material.title}</bdi>} subtitle={labels[material.kind]}/>
-        <ContextActions>
-        <ArkButton className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>beginEdit(material)} aria-label={t("correctAria",{name:material.title})}>{t("correctButton")}</ArkButton>
-        <ArkButton className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>{void selectRelationshipSource(material);}} aria-label={t("linkAria",{name:material.title})}>{t("relationsButton")}</ArkButton>
+        <RecordTitle title={<bdi dir="auto">{material.title}</bdi>} actions={<>
+        <ArkButton className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>beginEdit(material)} aria-label={t("correctAria",{name:material.title})} title={t("correctButton")}><LibraryIcon name="pencil"/></ArkButton>
+        <ArkButton className="rounded border border-border px-3 py-2 min-h-11 text-sm" type="button" disabled={busy} onClick={()=>{void selectRelationshipSource(material);}} aria-label={t("linkAria",{name:material.title})} title={t("relationsButton")}><LibraryIcon name="link"/></ArkButton>
         {material.archived_at
-          ?<ArkButton type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void changeMaterialLifecycle(material.id,material.revision,"restore");}} aria-label={t("restoreAria",{name:material.title})}>{t("restoreButton")}</ArkButton>
-          :<ArkButton type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void previewMaterialArchive(material);}} aria-label={t("archiveButtonAria",{name:material.title})}>{t("archiveButton")}</ArkButton>}
-        </ContextActions>
-        <MaterialLibraryPlacements key={material.id} materialId={material.id} archived={!!material.archived_at} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={busy}/>
+          ?<ArkButton type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void changeMaterialLifecycle(material.id,material.revision,"restore");}} aria-label={t("restoreAria",{name:material.title})} title={t("restoreButton")}><LibraryIcon name="restore"/></ArkButton>
+          :<ArkButton type="button" className="rounded border border-border px-3 py-2 min-h-11 text-sm" disabled={busy} onClick={()=>{void previewMaterialArchive(material);}} aria-label={t("archiveButtonAria",{name:material.title})} title={t("archiveButton")}><LibraryIcon name="archived"/></ArkButton>}
+        </>}/>
+        <div className="ml-stage">
+        {material.chess_puzzles&&<MaterialReplayBoard key={material.id} fen={material.chess_puzzles.fen}/>}
+        {material.chess_games&&<MaterialReplayBoard key={material.id} pgn={material.chess_games.pgn}/>}
+        {importEnabled&&material.chess_study_chapters?.provider==="lichess"&&material.current_content_revision&&<StoredLichessChapterReplay key={material.id+":"+material.current_content_revision} materialId={material.id} contentRevision={material.current_content_revision}/>}
+        <div className="ml-info">
         {material.description&&<RecordProse>{material.description}</RecordProse>}
-        {material.chess_games&&<p className="text-xs text-muted"><bdi dir="auto">{material.chess_games.white_player}</bdi>
+        {material.chess_games&&(material.chess_games.white_player||material.chess_games.black_player)&&<p className="text-xs text-muted"><bdi dir="auto">{material.chess_games.white_player}</bdi>
          {" – "}<bdi dir="auto">{material.chess_games.black_player}</bdi>
          {" ("}<bdi dir="ltr">{material.chess_games.result}</bdi>{")"}</p>}
-        {material.chess_puzzles&&<><MaterialReplayBoard key={material.id} fen={material.chess_puzzles.fen}/><p className="text-sm font-mono break-all" dir="ltr">FEN: {material.chess_puzzles.fen}</p>{material.chess_puzzles.solution&&<Disclosure  label={<>{t("solution")}</>}><RecordProse>{material.chess_puzzles.solution}</RecordProse></Disclosure>}</>}
         {material.chess_drills&&<RecordProse>{material.chess_drills.instructions}</RecordProse>}
-        {material.chess_games&&<MaterialReplayBoard key={material.id} pgn={material.chess_games.pgn}/>}
         {material.chess_games&&<Disclosure  label={<>{t("gamePgn")}</>}><pre dir="ltr" className="whitespace-pre-wrap break-all text-sm">{material.chess_games.pgn}</pre></Disclosure>}
-        {importEnabled&&material.chess_study_chapters?.provider==="lichess"&&material.current_content_revision&&<StoredLichessChapterReplay key={material.id+":"+material.current_content_revision} materialId={material.id} contentRevision={material.current_content_revision}/>}
+        {material.chess_puzzles&&<><Disclosure label={t("puzzleFen")}><p className="text-sm font-mono break-all" dir="ltr">{material.chess_puzzles.fen}</p></Disclosure>{material.chess_puzzles.solution&&<Disclosure  label={<>{t("solution")}</>}><RecordProse>{material.chess_puzzles.solution}</RecordProse></Disclosure>}</>}
+        <MaterialLibraryPlacements key={material.id} materialId={material.id} archived={!!material.archived_at} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={busy}/>
         {material.chess_study_chapters&&<p className="text-xs text-muted">{t("studyChapterSummary",{
         study:material.chess_study_chapters.study_id,
         chapter:material.chess_study_chapters.chapter_id||t("notSpecified")})}</p>}
         {material.source_url&&<a className="text-sm underline" href={material.source_url} target="_blank" rel="noopener noreferrer">{t("originalSource")}</a>}
+        </div></div>
       </>;})()}
     </div>}
     {!relationSource&&!archivePreview&&!selected&&(detailLoading?<p role="status" className="text-muted">{common("loading")}</p>:<p className="text-muted">{t("selectMaterial")}</p>)}
@@ -415,30 +435,53 @@ export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linke
   const hasDetail=Boolean(relationSource||archivePreview||selected||detailLoading||(selectedId&&loading));
   const displayedItems=linkedDetail&&selectedId===linkedDetail.id&&!scoped&&!items.some(item=>item.id===linkedDetail.id)?[linkedDetail,...items]:items;
   const master=<><div className="space-y-3 ccp-library-catalog-list">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-semibold">{t("title")}</h2>{!emptyCreate&&<Button type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>}</div>
-      <div className="flex gap-2 flex-wrap">
-        <ArkInput className={field+" sm:max-w-xs"} aria-label={t("searchAria")} value={search} maxLength={120} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setSearch(e.target.value);}} placeholder={t("searchHint")}/>
+    <div className="ml-toolbar">
+      <div className="ml-search"><LibraryIcon name="search"/>
+        <ArkInput type="search" className={field} aria-label={t("searchAria")} value={search} maxLength={120} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setSearch(e.target.value);}} placeholder={common("search")}/>
+      </div>
+      <Disclosure className="ml-filter" label={<span title={t("filterAria")} data-filtered={!!filter||showArchived}><LibraryIcon name="filter"/><span className="sr-only">{t("filterAria")}</span></span>}>
         <ArkSelect className={field+" sm:max-w-xs"} aria-label={t("filterAria")} value={filter} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setFilter(e.target.value as MaterialKind|"");}}>
           <option value="">{t("allTypes")}</option>{kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}
         </ArkSelect>
-      </div>
-      <MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/>
       <label className="flex items-center gap-2 text-sm">
         <ArkInput type="checkbox" checked={showArchived} disabled={reviewOpen} onChange={e=>{setOffset(0);setCursor(null);setShowArchived(e.target.checked);}}/>{t("includeArchived")}
       </label>
-      <p className="text-sm text-muted">{scoped?libraryLabels("pageCount",{count:items.length}):t("showing",{shown:items.length,total})}</p>
+      </Disclosure>
+      {!emptyCreate&&<ArkButton type="button" className="ml-add" title={t("addMaterial")} aria-label={t("addMaterial")} disabled={reviewOpen} onClick={openEditor}><span aria-hidden="true">+</span></ArkButton>}
+    </div>
+      <MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/>
+      <p className="sr-only">{scoped?libraryLabels("pageCount",{count:items.length}):t("showing",{shown:items.length,total})}</p>
+    <div className="ml-files">
     {loading&&<p role="status">{common("loading")}</p>}
     {!loading&&listUnavailable&&<p role="alert">{t("loadError")}</p>}
     {emptyCreate?<Button variant="secondary" type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>:!loading&&!listUnavailable&&!items.length&&<p>{common("noResults")}</p>}
-    {!loading&&!listUnavailable&&displayedItems.map(material=><div key={material.id} data-material-id={material.id} className="min-w-0"><RecordRow title={<bdi dir="auto">{material.title}</bdi>} description={labels[material.kind]} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
+    {!loading&&!listUnavailable&&displayedItems.map(material=><div key={material.id} data-material-id={material.id} className="min-w-0"><RecordRow title={<span className="ml-file"><span className="ml-glyph" data-kind={material.kind} title={labels[material.kind]}><LibraryIcon name={material.kind}/></span><bdi dir="auto">{material.title}</bdi></span>} description={<span className="sr-only">{labels[material.kind]}</span>} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
+    </div>
     {scoped&&!listUnavailable&&!loading&&(cursor||nextCursor)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!cursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(null);}}>{libraryLabels("firstPage")}</ArkButton><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!nextCursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(nextCursor);}}>{common("next")}</ArkButton></nav>}
     {!scoped&&!listUnavailable&&!loading&&(offset>0||nextOffset!==null)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" disabled={reviewOpen||offset===0} onClick={()=>{setSelectedId(null);setOffset(Math.max(0,offset-100));}} className="ccp-quiet-action disabled:opacity-50">{common("previous")}</ArkButton><ArkButton type="button" disabled={reviewOpen||nextOffset===null||nextOffset>100000} onClick={()=>{if(nextOffset!==null){setSelectedId(null);setOffset(nextOffset);}}} className="ccp-quiet-action disabled:opacity-50">{common("next")}</ArkButton></nav>}
   </div></>;
-  return <section className="space-y-4 ccp-material-workspace" aria-label={t("aria")} data-workspace-loading={loading||undefined}>
+  return <section ref={workspace} onKeyDown={event=>{
+      const target=event.target;
+      if(event.defaultPrevented||event.altKey||event.metaKey||event.ctrlKey||event.shiftKey||!(target instanceof HTMLElement))return;
+      if(target.matches(".ccp-record-row")){
+        const rows=Array.from(event.currentTarget.querySelectorAll<HTMLElement>(".ccp-master .ccp-record-row")).filter(available);
+        const next=rowTarget(target,rows,event.key);
+        if(next){event.preventDefault();focusElement(next);return;}
+        if(event.key==="Enter"&&target.closest("[data-material-id]")){
+          if(target.getAttribute("aria-pressed")==="true"&&detailOpen&&mobileDetail){
+            const pane=event.currentTarget.querySelector<HTMLElement>(".ccp-inspector");
+            if(focusElement(firstAvailable(pane,".ml-step:not(:disabled),.ml-flip")??firstAvailable(pane)))event.preventDefault();
+          }else pendingEntry.current=target;
+        }
+      }
+      if(event.key==="Escape"&&!reviewOpen&&!nestedEscape(target)&&target.closest(".ccp-inspector")){
+        event.preventDefault();event.stopPropagation();back();
+      }
+    }} className="space-y-4 ccp-material-workspace" aria-label={t("aria")} data-workspace-loading={loading||undefined}>
     {linkedUnavailable&&<p role="status" className="text-sm text-muted">{t("loadFailed")}</p>}
     {error&&!formOpen&&<p role="alert" className="text-sm text-error">{error}</p>}
     {status&&<p role="status" className="text-sm text-success">{status}</p>}
     {editor}
-    <MasterDetail master={master} detail={hasDetail?detail:<div className="ccp-material-folder-summary"><RecordTitle title={<bdi>{libraryView.collection?.name??libraryLabels(libraryView.view==="collection"?"root":libraryView.view)}</bdi>}/><p className="text-muted">{t("selectMaterial")}</p></div>} masterLabel={t("title")} detailLabel={t("materialDetails")} detailOpen={detailOpen} onDetailOpenChange={setDetailOpen} mobileDetail={mobileDetail} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
+    <MasterDetail compactToggle master={master} detail={hasDetail?detail:null} masterLabel={t("title")} detailLabel={t("materialDetails")} detailOpen={detailOpen} onDetailOpenChange={setDetailOpen} mobileDetail={mobileDetail} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
   </section>;
 }

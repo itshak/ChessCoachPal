@@ -1664,6 +1664,8 @@
     "retractFailed": "לא ניתן לתקן את ההיסטוריה"
   },
   "materialCatalog": {
+    "libraryTab": "ספרייה",
+    "teachingTab": "הוראה",
     "boardUnavailable": "לא ניתן להציג את העמדה או רצף המסעים השמורים.",
     "firstMove": "עמדה ראשונה",
     "previousMove": "מסע קודם",
@@ -3045,11 +3047,11 @@
   },
   "lichessExplorer": {
     "replayUnavailable": "אין אפשרות להציג את המסעים החיים בפרק זה.",
-    "liveReplay": "תוכן חי מ-Lichess · עדיין לא נשמר בספרייה שלך.",
+    "liveReplay": "תצוגת Lichess · לא נשמר",
     "advancedSearch": "חיפוש מתקדם",
     "browseStudies": "עיון במחקרים",
     "manageConnection": "ניהול חיבור Lichess",
-    "metadataOnly": "מטא-נתונים מאומתים של הפרק. פתחו את המחקר המקורי לצפייה בכל המסעים. ייבוא ורענון עותקים מקומיים עדיין אינם זמינים.",
+    "metadataOnly": "פרטי הפרק בלבד",
     "chapterCount": "{count} פרקים",
     "searchFailed": "החיפוש בלימודי Lichess נכשל",
     "loadFailed": "לא ניתן לטעון את פרקי הלימוד",

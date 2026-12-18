@@ -5,14 +5,14 @@ import {Portal} from "@ark-ui/react/portal";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {useTranslations} from "next-intl";
 import "./workspace-layout.css";
-import {available,focusElement,rowTarget,firstAvailable,enterPane,nestedEscape,modalOpen} from "./workspace-focus";
+import {available,focusElement,rowTarget,enterPane,nestedEscape,modalOpen} from "./workspace-focus";
 
 type View={id:string;label:string;content:ReactNode;aliases?:string[];href?:string;icon?:string;secondary?:boolean};
 function subscribe(callback:()=>void){
  window.addEventListener("hashchange",callback);window.addEventListener("popstate",callback);
  return ()=>{window.removeEventListener("hashchange",callback);window.removeEventListener("popstate",callback);};
 }
-const iconPaths:Record<string,string>={journal:"M4 3h16v18H4z M8 3v18 M11 8h6 M11 12h6 M11 16h4",materials:"M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15",overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",lessons:"M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5",ratings:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l4 3",contacts:"M3 5h18v14H3z M8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M5 16a3 3 0 0 1 6 0 M14 9h4 M14 13h4",finance:"M3 6h18v13H3z M16 11h5v4h-5z M3 6l14-3v3",progress:"M3 20h18 M6 16v-5 M12 16V8 M18 16V4",reports:"M5 3h11l3 3v15H5z M8 10h8 M8 14h8 M8 18h5"};
+const iconPaths:Record<string,string>={lichess:"M4 21h16C20 11 19 6 13 5L10 2v4l-7 7 3 3 6-3c0 4-6 3-8 8ZM10 9h.1",journal:"M4 3h16v18H4z M8 3v18 M11 8h6 M11 12h6 M11 16h4",materials:"M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15",overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",lessons:"M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5",ratings:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l4 3",contacts:"M3 5h18v14H3z M8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M5 16a3 3 0 0 1 6 0 M14 9h4 M14 13h4",finance:"M3 6h18v13H3z M16 11h5v4h-5z M3 6l14-3v3",progress:"M3 20h18 M6 16v-5 M12 16V8 M18 16V4",reports:"M5 3h11l3 3v15H5z M8 10h8 M8 14h8 M8 18h5"};
 const hash=()=>window.location.hash.slice(1);
 const serverHash=()=>"";
 /** A section is a reading destination, not a hidden mounted collection of forms.
@@ -27,11 +27,12 @@ export function WorkspaceViews({label,views,initialView}:{label:string;views:Vie
  const links=()=>Array.from(navRef.current?.querySelectorAll<HTMLAnchorElement>("a[href]")??[]).filter(available);
  const secondaryRef=useRef<HTMLButtonElement>(null);
  const currentLink=()=>links().find(a=>a.getAttribute("aria-current")==="page");
+ const selectedId=selected?.id;
  useLayoutEffect(()=>{
-  if(enterRequest.current!==selected?.id)return;
+  if(enterRequest.current!==selectedId)return;
   enterRequest.current=null;
-  if(selected&&!modalOpen()&&enterPane(panel.current))entered.current=selected.id;
- },[selected?.id]);
+  if(selectedId&&!modalOpen()&&enterPane(panel.current))entered.current=selectedId;
+ },[selectedId]);
  async function select(v:View,enter:boolean){
   if(v.id===selected?.id){if(enter&&enterPane(panel.current))entered.current=v.id;return;}
   if(v.href&&!v.href.startsWith("#")){window.location.assign(v.href);return;}

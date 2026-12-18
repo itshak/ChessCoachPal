@@ -19,7 +19,9 @@ test("production workspaces mount focused views and fit three viewport widths",a
  await expect(page.getByPlaceholder("Student name")).toBeVisible();
  await page.goto("/learning");
  await expect(page.locator("#material-library")).toBeVisible();
- await expect(page.locator(".ccp-material-workspace .ccp-inspector .ccp-material-folder-summary")).toBeVisible();
+ await expect(page.locator(".ccp-material-workspace .ccp-master")).toBeVisible();
+ await expect(page.getByRole("button",{name:"Library root",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(page.locator(".ccp-material-workspace .ccp-inspector")).toHaveCount(0);
  await expect(page.locator(".ccp-material-workspace .ccp-material-replay")).toHaveCount(0);
  await expect(page.getByRole("region",{name:"Student chess homework"})).toHaveCount(0);
  await page.goto("/learning#assignments");
@@ -424,4 +426,63 @@ test("inline student creation preserves the directory and selects the saved reco
  await expect(dialog).toBeVisible();
  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
  await expect(page).toHaveURL(/\/students\?q=not-matching$/);
+});
+
+test("Materials directory keeps keyboard focus, board and controls together",async({page,request,isolatedTeacher},info)=>{
+ test.setTimeout(120000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ for(const title of ["King walk","Rook lift"]){
+  const item=await call("ccp_learning_materials_create",{kind:"game",title,description:"",sourceUrl:null,
+   details:{pgn:"1. e4 e5 2. Nf3 Nc6 *",result:"*"},requestId:randomUUID()});
+  expect(item.error).toBeUndefined();
+ }
+ await page.setViewportSize({width:1728,height:989});
+ await page.goto("/learning");
+ const rows=page.locator("[data-material-id] button");
+ await expect(rows).toHaveCount(2);
+ const first=rows.first(),last=rows.last();
+ await first.focus();
+ await page.keyboard.press("Tab");
+ await expect(last).toBeFocused();
+ await page.keyboard.press("ArrowDown");
+ await expect(last).toBeFocused();
+ await page.keyboard.press("Home");
+ await expect(first).toBeFocused();
+ await page.keyboard.press("Enter");
+ const next=page.getByRole("button",{name:"Next move",exact:true});
+ await expect(next).toBeFocused();
+ await page.keyboard.press("ArrowRight");
+ await expect(page.locator(".ccp-material-replay")).toHaveAttribute("data-ply","1");
+ await expect(next).toBeInViewport({ratio:1});
+ const board=page.locator(".ccp-material-replay-board");
+ expect((await board.boundingBox())!.width).toBeGreaterThan(500);
+ await page.keyboard.press("Escape");
+ await expect(first).toBeFocused();
+ const search=page.getByRole("searchbox",{name:"Search learning materials"});
+ await search.fill("Rook lift");
+ await expect(rows).toHaveCount(1);
+ await expect(rows).toContainText("Rook lift");
+ await search.clear();
+ await expect(rows).toHaveCount(2);
+ for(const [locale,width,theme] of [["he",1440,"light"],["ru",900,"dark"],["en",320,"light"]] as const){
+  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
+  await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
+  await page.setViewportSize({width,height:900});
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  await expect(page.locator("html")).toHaveAttribute("dir",locale==="he"?"rtl":"ltr");
+  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+  await page.addStyleTag({content:"html{font-size:125%!important}body{overflow-y:scroll}"});
+  await expect(first).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await first.click();
+  await expect(board.getByRole("gridcell")).toHaveCount(64);
+  await expect(board).toHaveAttribute("dir","ltr");
+  const rect=(await board.boundingBox())!;
+  expect(Math.abs(rect.width-rect.height)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await expect(page.locator(".ml-info .ccp-record-section")).toBeVisible();
+  await expect(page.locator(".ml-info .ccp-record-section [role=status]")).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("materials-"+locale+".png"),animations:"disabled"});
+ }
 });
