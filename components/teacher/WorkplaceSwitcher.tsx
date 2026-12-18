@@ -15,6 +15,8 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
  selectedWorkplaceId:string|null;selectionWasStale:boolean;workplaces:Workplace[];
 }){
  const confirmAction=useConfirm();
+ const [ready,setReady]=useState(false);
+ useEffect(()=>setReady(true),[]);
  const t=useTranslations("nav"),common=useTranslations("common"),views=useTranslations("workspaceViews"),dashboard=useTranslations("dashboard"),locale=useLocale();
  const router=useRouter(),hasDrafts=useHasLessonDrafts();
  const fallbackId=useId(),errorId=useId(),trigger=useRef<HTMLButtonElement>(null),search=useRef<HTMLInputElement>(null);
@@ -63,7 +65,7 @@ export function WorkplaceSwitcher({selectedWorkplaceId,selectionWasStale,workpla
    <Dialog.Root open={open} onOpenChange={e=>{if(!busy){setOpen(e.open);if(e.open)setQuery("");}}}
     closeOnEscape={!busy} closeOnInteractOutside={!busy} initialFocusEl={()=>search.current} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
     <ArkButton ref={trigger} id="global-workplace-switch" type="button" aria-haspopup="dialog" aria-expanded={open} aria-busy={busy}
-     aria-describedby={described} data-selected-workplace={current??"all"} disabled={busy} onClick={()=>{setQuery("");setOpen(true);}}
+     aria-describedby={described} data-selected-workplace={current??"all"} disabled={!ready||busy} onClick={()=>{setQuery("");setOpen(true);}}
      className="ccp-workplace-select" title={title}>
       <span className="ccp-workplace-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h16v11H4z M9 9V5h6v4 M4 13h16 M10 13v2h4v-2"/></svg></span>
       <span className="ccp-workplace-title"><span className="sr-only">{t("workplaceFilter")}</span><bdi dir="auto" title={title}>{title}</bdi></span>

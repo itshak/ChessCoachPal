@@ -40,6 +40,7 @@ test("PARITY: exact lesson planner persists links and private notes without teac
  const field=root.getByRole("textbox",{name:"Private note",exact:true});
  await field.fill("Coach-only rehearsal");
  await root.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(field).toHaveCount(0);
  await expect(root.getByText("Coach-only rehearsal",{exact:true})).toBeVisible();
  const privateRead=await call("ccp_session_notes_list",{sessionId,includePrivate:true,confirmed:true});
  expect(privateRead.data).toMatchObject([{private_body:"Coach-only rehearsal",shared_with_contacts:false,body:""}]);
@@ -80,6 +81,7 @@ test("PARITY: exact lesson planner persists links and private notes without teac
   await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
   if(locale==="he")await expect(page.locator("html")).toHaveAttribute("dir","rtl");
   await page.addStyleTag({content:"html{font-size:125%!important}"});
+  await expect(page.locator(".lp-plan")).toHaveCount(1);
   await expect(page.locator(".lp-plan")).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await expect(page.locator(".lp time strong")).toHaveCSS("white-space","nowrap");
