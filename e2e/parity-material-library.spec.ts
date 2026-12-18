@@ -158,6 +158,10 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
    expect((await foreignCall("ccp_material_library_collection_get",{id:child})).error?.code).toBe("NOT_FOUND");
    const foreignWeb=await foreignPage.request.get(base+"collection?id="+child);
    expect(foreignWeb.status()).toBe(404);expect((await foreignWeb.json()).error.code).toBe("NOT_FOUND");
+   const foreignUsage=await foreignCall("ccp_materials_aggregate",{materialId,usage:true});
+   expect(foreignUsage.error?.code).toBe("NOT_FOUND");
+   const foreignSummary=await foreignPage.request.get("/api/coaching/materials?aggregate=true&usage=true&materialId="+materialId);
+   expect(foreignSummary.status()).toBe(404);
    const foreignList=await foreignCall("ccp_material_library_collections_list",{});
    expect(foreignList.data.items).toEqual([]);
    expect((await foreignCall("ccp_material_library_membership_add",{requestId:randomUUID(),expectedLibraryRevision:0,materialId,collectionId:child})).error?.code).toBe("NOT_FOUND");

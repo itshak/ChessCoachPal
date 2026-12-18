@@ -649,7 +649,7 @@
         "ccp_materials_history_void",
         "ccp_materials_aggregate"
       ],
-      "explanation": "Whole-filtered material summary and individual teacher-attested evidence ledger use the same website/MCP service. Coaching and Learning prefill the selected workplace and pass it as an explicit filter; Learning homework uses the corresponding current roster for learner discovery without changing the teacher-global material catalogue or learner-owned assignment history. All/fixed-student history remains independent. e2e/parity-workplace-coaching-context.spec.ts; e2e/parity-workplace-learning-context.spec.ts. Full aggregate runs bounded pagination, checks for concurrent drift and deduplicates session/material/stage combinations across group participants. Existing explicit claims only. Provider write/read completeness and 93 strict cases remain separate blockers.",
+      "explanation": "Material preview uses ccp_materials_aggregate with usage=true and an exact owned materialId, optionally workplaceId, for distinct learners and lessons, paged activity and last use. Assignment-only and voided claims do not establish use. See e2e/parity-material-coverage.spec.ts. Whole-filtered material summary and individual teacher-attested evidence ledger use the same website/MCP service. Coaching and Learning prefill the selected workplace and pass it as an explicit filter; Learning homework uses the corresponding current roster for learner discovery without changing the teacher-global material catalogue or learner-owned assignment history. All/fixed-student history remains independent. e2e/parity-workplace-coaching-context.spec.ts; e2e/parity-workplace-learning-context.spec.ts. Full aggregate runs bounded pagination, checks for concurrent drift and deduplicates session/material/stage combinations across group participants. Existing explicit claims only. Provider write/read completeness and 93 strict cases remain separate blockers.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {
@@ -2443,6 +2443,7 @@
     "components/teacher/MaterialHistoryPanel.tsx",
     "components/teacher/MaterialLibraryNavigation.tsx",
     "components/teacher/MaterialReplayBoard.tsx",
+    "components/teacher/MaterialUsage.tsx",
     "components/teacher/NativeDefaultsEditor.tsx",
     "components/teacher/NativeFinanceLedgerPanel.tsx",
     "components/teacher/NativeTermsEditors.tsx",

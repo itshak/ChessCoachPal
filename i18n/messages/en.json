@@ -1664,6 +1664,9 @@
     "retractFailed": "Could not correct history"
   },
   "materialCatalog": {
+    "usage": "Student activity",
+    "usedBy": "Students taught or completed",
+    "lastUse": "Last used",
     "libraryTab": "Library",
     "teachingTab": "Teaching",
     "boardUnavailable": "This saved position or move sequence cannot be replayed.",
@@ -4405,6 +4408,7 @@
     }
   },
   "materialLibrary": {
+    "folders": "Folders",
     "collections": "Collections",
     "emptyCollections": "No collections here yet.",
     "collapse": "Collapse {name}",

@@ -5,7 +5,7 @@ import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
-import {RecordRow,RecordSection,ContextActions} from "@/components/ui/workspace-layout";
+import {RecordRow,ContextActions} from "@/components/ui/workspace-layout";
 import {libraryCall,LibraryClientError,type LibraryView,type LibraryCollection,type Page,type Plan,type Receipt,type LibraryExportRow,type LibraryMaterialSummary} from "@/lib/material-library-client";
 import {libraryPublicPlanSchema} from "@/lib/material-library-preview-contract";
 import {libraryTemplateNodeSchema,libraryExportRowSchema,libraryRestructurePreviewSchema} from "@/lib/material-library-review-contract";
@@ -383,10 +383,10 @@ export function MaterialLibraryPlacements({materialId,archived,refresh,onChanged
   }catch(e){setError(errorText(e));}finally{setBusy(false);}
  }
  const locked=busy||disabled||!page;
- return <RecordSection title={t("placements")}>
+ return <section className="ccp-record-section ml-placements" aria-label={t("placements")}>
   {error&&<><p role="alert">{error}</p><ArkButton type="button" className={btn} onClick={()=>{setCursor(null);onChanged();}}>{t("firstPage")}</ArkButton></>}
   {!page&&!error&&<p role="status">{common("loading")}</p>}
-  {page?.items.length===0&&<p>{t("uncategorized")}</p>}
+  {archived&&page?.items.length===0&&<p>{t("uncategorized")}</p>}
   {page&&page.items.length>0&&page.items.every(c=>!!c.archivedAt)&&<p className="text-sm text-muted">{t("noActivePlacements")}</p>}
   {page?.items.map(c=><div className="ccp-library-branch" key={c.id}><bdi className="min-w-0 break-words" dir="auto">{pathLabel(c.path)}{c.archivedAt?" · "+t("archived"):""}</bdi>
    {!c.archivedAt&&<ArkButton type="button" className={btn} disabled={locked} onClick={()=>setPending(c)}>{t("removePlacement")}</ArkButton>}</div>)}
@@ -395,12 +395,12 @@ export function MaterialLibraryPlacements({materialId,archived,refresh,onChanged
    <ArkButton className={btn} type="button" disabled={busy} onClick={()=>setPending(null)}>{common("cancel")}</ArkButton></ContextActions></div>}
   {page?.nextCursor&&<ArkButton className={btn} type="button" disabled={busy} onClick={()=>setCursor(page.nextCursor)}>{common("next")}</ArkButton>}
   {cursor&&<ArkButton className={btn} type="button" onClick={()=>setCursor(null)}>{t("firstPage")}</ArkButton>}
-  {!archived&&<Disclosure label={t("addPlacement")}><MaterialCollectionPicker value={target} onPick={setTarget} refresh={refresh} disabled={locked}/>
+  {!archived&&<Disclosure inlineRecord className="ml-data" label={<span title={t("addPlacement")}><LibraryIcon name="addFolder"/>{t("folders")}</span>}><MaterialCollectionPicker value={target} onPick={setTarget} refresh={refresh} disabled={locked}/>
    <ContextActions><ArkButton type="button" className={btn} disabled={locked||!target} onClick={()=>target&&void mutate(target.id,false)}>{t("addPlacement")}</ArkButton>
     <ArkButton type="button" className={btn} disabled={locked} onClick={()=>{setBusy(true);setError("");void libraryCall<{items:{candidates:Candidate[]}[]}>("classification_suggest",{materialIds:[materialId]})
      .then(x=>setSuggestions(x.items[0].candidates)).catch(e=>setError(errorText(e))).finally(()=>setBusy(false));}}>{t("suggest")}</ArkButton></ContextActions>
    {suggestions&&<div><p>{t("suggestHint")}</p>{suggestions.map(c=><div key={c.collectionId} className="ccp-library-branch"><div><bdi dir="auto">{pathLabel(c.path)}</bdi><p className="text-sm text-muted">{t(c.reason==="Collection name matches the material title."?"titleMatch":"kindMatch")}</p></div>
     <ArkButton type="button" className={btn} disabled={locked} onClick={()=>void mutate(c.collectionId,false)}>{t("addPlacement")}</ArkButton></div>)}
     {!suggestions.length&&<p>{t("noSuggestions")}</p>}</div>}</Disclosure>}
- </RecordSection>;
+ </section>;
 }

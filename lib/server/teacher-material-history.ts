@@ -1,12 +1,12 @@
 import "server-only";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { summarizeMaterialClaims, type MaterialSummaryRow } from "@/lib/material-aggregate";
+import { summarizeMaterialClaims,summarizeMaterialUse,type MaterialUseRow, type MaterialSummaryRow } from "@/lib/material-aggregate";
 
 type Db=SupabaseClient;
 const uuid=z.string().uuid();
 const date=z.string().date();
-export const materialsHistoryFilter=z.object({
+const historyFields=z.object({
  studentId:uuid.optional(),workplaceId:uuid.optional(),sessionId:uuid.optional(),
  materialId:uuid.optional(),
  stage:z.enum(["assigned","taught","completed"]).optional(),
@@ -14,7 +14,12 @@ export const materialsHistoryFilter=z.object({
  includeVoided:z.boolean().default(false),
  offset:z.number().int().min(0).max(100000).default(0),
  limit:z.number().int().min(1).max(100).default(50),
-}).strict().refine(v=>Boolean(v.studentId||v.workplaceId||v.sessionId),{
+}).strict();
+export const materialsAggregateFilter=historyFields.extend({usage:z.literal(true).optional()})
+ .refine(v=>v.usage?!!v.materialId&&!v.includeVoided&&!v.studentId&&!v.sessionId&&!v.stage&&!v.from&&!v.to:
+  Boolean(v.studentId||v.workplaceId||v.sessionId),{message:"Usage requires one material and optionally a workplace"})
+ .refine(v=>!v.from||!v.to||v.from<=v.to,{message:"End date precedes start date"});
+export const materialsHistoryFilter=historyFields.refine(v=>Boolean(v.studentId||v.workplaceId||v.sessionId),{
  message:"Filter by student, workplace, or session to avoid unbounded student disclosure",
 }).refine(v=>!v.from||!v.to||v.from<=v.to,{message:"End date precedes start date"});
 export const materialsHistoryRecord=z.object({
@@ -57,7 +62,10 @@ async function validateDependencies(db:Db,teacherId:string,input:MaterialRecord)
 }
 const selectFields="id,teacher_id,student_id,workplace_id,session_id,material_id,stage,occurred_on,note,request_id,created_at,updated_at,voided_at,void_reason";
 export async function teacherMaterialHistory(db:Db,teacherId:string,filter:MaterialFilter){
- if(!filter.studentId&&!filter.workplaceId&&!filter.sessionId)
+ return readEvidence(db,teacherId,filter,false);
+}
+async function readEvidence(db:Db,teacherId:string,filter:MaterialFilter,usage:boolean){
+ if(!filter.studentId&&!filter.workplaceId&&!filter.sessionId&&!(usage&&filter.materialId))
    throw failure(400,"VALIDATION_ERROR","Select a student, workplace, or session");
  if(filter.from&&filter.to&&filter.from>filter.to)
    throw failure(400,"VALIDATION_ERROR","Invalid date range");
@@ -79,7 +87,7 @@ export async function teacherMaterialHistory(db:Db,teacherId:string,filter:Mater
  const limit=Math.min(100,Math.max(1,filter.limit??50));
  const offset=Math.min(100000,Math.max(0,filter.offset??0));
  let query=db.from("material_teaching_evidence").select(
-  selectFields+",students(name),learning_materials(title,source_url,kind)",
+  usage?"id,student_id,session_id,material_id,stage,occurred_on,students(name)":selectFields+",students(name),learning_materials(title,source_url,kind)",
   {count:"exact"}
  ).eq("teacher_id",teacherId).order("occurred_on",{ascending:false})
   .order("created_at",{ascending:false}).order("id")
@@ -113,21 +121,25 @@ export async function teacherMaterialHistory(db:Db,teacherId:string,filter:Mater
  * Refuse a truncated result rather than showing incomplete teacher-learning history.
  * Page-wise read consistency is checked by both total and record ID uniqueness.
  */
-export async function teacherMaterialAggregate(db:Db,teacherId:string,filter:MaterialFilter){
-  const first=await teacherMaterialHistory(db,teacherId,{...filter,offset:0,limit:1});
+export async function teacherMaterialAggregate(db:Db,teacherId:string,filter:z.infer<typeof materialsAggregateFilter>){
+  const usage=filter.usage===true;
+  const uses:MaterialUseRow[]=[];
+  const first=await readEvidence(db,teacherId,{...filter,offset:0,limit:100},usage);
   const expected=first.total;
   if(expected>5000)
     throw failure(413,"TOO_MANY_RECORDS","Reduce the material history date range (maximum 5000 claims)");
   const rows:MaterialSummaryRow[]=[];
   const ids=new Set<string>();
   for(let offset=0;offset<expected;offset+=100){
-    const page=await teacherMaterialHistory(db,teacherId,{...filter,offset,limit:100});
+    const page=offset===0?first:await readEvidence(db,teacherId,{...filter,offset,limit:100},usage);
     if(page.total!==expected)
       throw failure(409,"HISTORY_CHANGED","Material history changed while summarizing; retry the request");
     for(const item of page.entries){
       if(ids.has(item.id))
         throw failure(409,"HISTORY_CHANGED","Material history changed while summarizing; retry the request");
       ids.add(item.id);
+      if(usage)uses.push({studentId:item.student_id,sessionId:item.session_id,stage:item.stage as MaterialUseRow["stage"],
+        name:item.students?.name??null,date:item.occurred_on});
       rows.push({id:item.id,studentId:item.student_id,sessionId:item.session_id,
         materialId:item.material_id,stage:item.stage as MaterialSummaryRow["stage"],
         label:item.learning_materials?.title??null});
@@ -135,7 +147,7 @@ export async function teacherMaterialAggregate(db:Db,teacherId:string,filter:Mat
   }
   if(rows.length!==expected)
     throw failure(409,"HISTORY_CHANGED","Material history changed while summarizing; retry the request");
-  return {...summarizeMaterialClaims(rows),summaryScope:"entire_filtered_history",
+  return {...summarizeMaterialClaims(rows),...(usage?{usage:summarizeMaterialUse(uses,filter.offset,filter.limit)}:{}),summaryScope:"entire_filtered_history",
     truthBasis:"explicit_teacher_record_only",maxClaims:5000};
 }
 export async function teacherMaterialRecord(db:Db,teacherId:string,input:MaterialRecord){

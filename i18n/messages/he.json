@@ -1664,6 +1664,9 @@
     "retractFailed": "לא ניתן לתקן את ההיסטוריה"
   },
   "materialCatalog": {
+    "usage": "פעילות תלמידים",
+    "usedBy": "תלמידים שלמדו או השלימו",
+    "lastUse": "שימוש אחרון",
     "libraryTab": "ספרייה",
     "teachingTab": "הוראה",
     "boardUnavailable": "לא ניתן להציג את העמדה או רצף המסעים השמורים.",
@@ -4405,6 +4408,7 @@
     }
   },
   "materialLibrary": {
+    "folders": "תיקיות",
     "collections": "אוספים",
     "emptyCollections": "אין כאן אוספים עדיין.",
     "collapse": "כווץ את {name}",

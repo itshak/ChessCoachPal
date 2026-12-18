@@ -451,6 +451,8 @@ test("Materials directory keeps keyboard focus, board and controls together",asy
  await page.keyboard.press("Enter");
  const next=page.getByRole("button",{name:"Next move",exact:true});
  await expect(next).toBeFocused();
+ await expect(page.locator(".ccp-material-replay-moves button")).toHaveText(["1. e4","e5","2. Nf3","Nc6"]);
+ await expect(page.locator('[data-use="students"]')).toHaveText("0");
  await page.keyboard.press("ArrowRight");
  await expect(page.locator(".ccp-material-replay")).toHaveAttribute("data-ply","1");
  await expect(next).toBeInViewport({ratio:1});

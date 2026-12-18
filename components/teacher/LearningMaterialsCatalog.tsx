@@ -1,6 +1,7 @@
 "use client";
 
 import {available,firstAvailable,focusElement,nestedEscape,rowTarget} from "@/components/ui/workspace-focus";
+import {MaterialUsage} from "./MaterialUsage";
 import {LibraryIcon} from "./LibraryIcon";
 import {MaterialReplayBoard,StoredLichessChapterReplay} from "@/components/teacher/MaterialReplayBoard";
 import {isFreshHydration} from "@/lib/navigation-performance";
@@ -27,9 +28,10 @@ export type Material={
 };
 const field="w-full rounded-lg border border-border bg-surface p-2 text-foreground";
 const button="rounded-lg bg-primary px-4 py-2 text-white font-semibold disabled:opacity-50";
+const notation={game:"PGN",puzzle:"FEN"};
 const kinds:MaterialKind[]=["game","puzzle","drill","study_chapter","external_link"];
 export type MaterialCatalogInitial={materials:Material[];total:number;nextOffset:number|null;loadedAt:number};
-export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linkedUnavailable=false,importEnabled=false}:{importEnabled?:boolean;initial?:MaterialCatalogInitial|null;linkedMaterial?:Material|null;linkedUnavailable?:boolean}){
+export function LearningMaterialsCatalog({workplaceId,initial=null,linkedMaterial=null,linkedUnavailable=false,importEnabled=false}:{workplaceId:string|null;importEnabled?:boolean;initial?:MaterialCatalogInitial|null;linkedMaterial?:Material|null;linkedUnavailable?:boolean}){
   const t=useTranslations("materialCatalog"),nav=useTranslations("nav"),common=useTranslations("common");
   const toUserError=useLocalizedApiError(),confirm=useConfirm(),views=useTranslations("workspaceViews");
   const editorOrigin=useRef<HTMLElement|null>(null);
@@ -414,14 +416,15 @@ export function LearningMaterialsCatalog({initial=null,linkedMaterial=null,linke
         {material.chess_puzzles&&<MaterialReplayBoard key={material.id} fen={material.chess_puzzles.fen}/>}
         {material.chess_games&&<MaterialReplayBoard key={material.id} pgn={material.chess_games.pgn}/>}
         {importEnabled&&material.chess_study_chapters?.provider==="lichess"&&material.current_content_revision&&<StoredLichessChapterReplay key={material.id+":"+material.current_content_revision} materialId={material.id} contentRevision={material.current_content_revision}/>}
-        <div className="ml-info">
+        <div className="ml-info ml-insights">
+        <MaterialUsage key={material.id+":"+workplaceId} materialId={material.id} workplaceId={workplaceId}/>
         {material.description&&<RecordProse>{material.description}</RecordProse>}
         {material.chess_games&&(material.chess_games.white_player||material.chess_games.black_player)&&<p className="text-xs text-muted"><bdi dir="auto">{material.chess_games.white_player}</bdi>
          {" – "}<bdi dir="auto">{material.chess_games.black_player}</bdi>
          {" ("}<bdi dir="ltr">{material.chess_games.result}</bdi>{")"}</p>}
         {material.chess_drills&&<RecordProse>{material.chess_drills.instructions}</RecordProse>}
-        {material.chess_games&&<Disclosure  label={<>{t("gamePgn")}</>}><pre dir="ltr" className="whitespace-pre-wrap break-all text-sm">{material.chess_games.pgn}</pre></Disclosure>}
-        {material.chess_puzzles&&<><Disclosure label={t("puzzleFen")}><p className="text-sm font-mono break-all" dir="ltr">{material.chess_puzzles.fen}</p></Disclosure>{material.chess_puzzles.solution&&<Disclosure  label={<>{t("solution")}</>}><RecordProse>{material.chess_puzzles.solution}</RecordProse></Disclosure>}</>}
+        {material.chess_games&&<Disclosure inlineRecord className="ml-data" label={<span title={t("gamePgn")}><LibraryIcon name="code"/>{notation.game}</span>}><pre dir="ltr" className="whitespace-pre-wrap break-all text-sm">{material.chess_games.pgn}</pre></Disclosure>}
+        {material.chess_puzzles&&<><Disclosure inlineRecord className="ml-data" label={<span title={t("puzzleFen")}><LibraryIcon name="code"/>{notation.puzzle}</span>}><p className="text-sm font-mono break-all" dir="ltr">{material.chess_puzzles.fen}</p></Disclosure>{material.chess_puzzles.solution&&<Disclosure  label={<>{t("solution")}</>}><RecordProse>{material.chess_puzzles.solution}</RecordProse></Disclosure>}</>}
         <MaterialLibraryPlacements key={material.id} materialId={material.id} archived={!!material.archived_at} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={busy}/>
         {material.chess_study_chapters&&<p className="text-xs text-muted">{t("studyChapterSummary",{
         study:material.chess_study_chapters.study_id,

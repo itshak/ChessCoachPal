@@ -66,7 +66,7 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   return <div className="ccp-learning-page">
     <h1 className="sr-only">{t("learning")}</h1>
     <WorkspaceViews label={t("learning")} initialView={material!==undefined?materialLibraryView:lichess!==undefined?lichessLibraryView:undefined} views={[
-      {id:"material-library",label:materials("libraryTab"),icon:"materials",content:<LearningMaterialsCatalog key={typeof material==="string"?material:materialLibraryView} initial={initialMaterials} importEnabled={lichessImportAvailable()} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
+      {id:"material-library",label:materials("libraryTab"),icon:"materials",content:<LearningMaterialsCatalog workplaceId={workplaceId} key={typeof material==="string"?material:materialLibraryView} initial={initialMaterials} importEnabled={lichessImportAvailable()} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
       {id:"lichess-library",label:lichessName,icon:"lichess",content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
         {id:"source-search",label:v("sourceSearch"),content:<LichessStudyExplorer importEnabled={lichessImportAvailable()}/>},
         {id:"study-preferences",label:v("preferences"),secondary:true,content:<StudyPreferencesPanel/>},
