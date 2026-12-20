@@ -3,7 +3,9 @@ import {focusElement} from "@/components/ui/workspace-focus";
 import {LibraryIcon} from "./LibraryIcon";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
-import {useEffect,useRef,useState} from "react";
+import {shouldSpeculate} from "@/lib/navigation-performance";
+import {MaterialReads,directoryKey,folderKey,placements,membershipKey} from "@/lib/material-preview-client";
+import {useContext,useEffect,useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {RecordRow,ContextActions} from "@/components/ui/workspace-layout";
 import {libraryCall,LibraryClientError,type LibraryView,type LibraryCollection,type Page,type Plan,type Receipt,type LibraryExportRow,type LibraryMaterialSummary} from "@/lib/material-library-client";
@@ -25,21 +27,27 @@ function useLibraryError(){
  return (e:unknown)=>e instanceof LibraryClientError&&["STALE_CURSOR","STALE_REVISION","STALE_PREVIEW","PREVIEW_EXPIRED"].includes(e.code)
   ?t("stale"):e instanceof LibraryClientError&&e.code==="NAME_CONFLICT"?t("conflict"):t("failed");
 }
-function useCollectionPage(parentId:string|null,query:string,includeArchived:boolean,refresh:number){
+function useCollectionPage(parentId:string|null,query:string,includeArchived:boolean,refresh:number,direct:boolean){
+ const reads=useContext(MaterialReads);
+ const cache=direct&&!query&&!includeArchived?reads:null;
  const [retry,setRetry]=useState(0);
  const queryKey=JSON.stringify([parentId,query,includeArchived,refresh,retry]);
  const [cursorState,setCursorState]=useState<{queryKey:string;value:string|null}>({queryKey,value:null});
  const cursor=cursorState.queryKey===queryKey?cursorState.value:null;
  const requestKey=JSON.stringify([queryKey,cursor]);
- const [result,setResult]=useState<{key:string;page:Page<LibraryCollection>|null;failed:boolean}|null>(null);
+ const [result,setResult]=useState<{key:string;page:Page<LibraryCollection>|null;failed:boolean}|null>(()=>{
+  const page=cache?.peek<Page<LibraryCollection>>(folderKey(parentId));
+  return page?{key:requestKey,page,failed:false}:null;
+ });
  useEffect(()=>{
   const abort=new AbortController();let active=true;
-  void libraryCall<Page<LibraryCollection>>("collections_list",{limit:30,includeArchived,
-   ...(query.trim()?{query:query.trim()}:{parentId}),...(cursor?{cursor}:{})},abort.signal)
+  const fetchPage=()=>libraryCall<Page<LibraryCollection>>("collections_list",{limit:30,includeArchived,
+   ...(query.trim()?{query:query.trim()}:{parentId}),...(cursor?{cursor}:{})},cache&&!cursor?undefined:abort.signal);
+  void (cache&&!cursor?cache.read(folderKey(parentId),fetchPage):fetchPage())
    .then(page=>{if(active)setResult({key:requestKey,page,failed:false});})
    .catch(()=>{if(active)setResult({key:requestKey,page:null,failed:true});});
   return ()=>{active=false;abort.abort();};
- },[parentId,query,includeArchived,cursor,requestKey]);
+ },[cache,parentId,query,includeArchived,cursor,requestKey]);
  const current=result?.key===requestKey?result:null;
  return {
   page:current?.page??null,
@@ -54,13 +62,28 @@ function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSe
  parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;direct?:boolean;canSelect?:(c:LibraryCollection)=>boolean;
 }){
  const t=useTranslations("materialLibrary"),common=useTranslations("common");
- const {page,loading,failed,next,first,cursor}=useCollectionPage(parentId,query,includeArchived,refresh);
+ const {page,loading,failed,next,first,cursor}=useCollectionPage(parentId,query,includeArchived,refresh,direct);
+ const reads=useContext(MaterialReads);
+ const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ useEffect(()=>()=>clearTimeout(timer.current),[]);
+ function warmFolder(folder:LibraryCollection){
+  clearTimeout(timer.current);
+  if(!reads||disabled||!direct||query||includeArchived||folder.archivedAt||
+     !shouldSpeculate((navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection))return;
+  timer.current=setTimeout(()=>{
+   void reads.read(folderKey(folder.id),()=>libraryCall<Page<LibraryCollection>>("collections_list",
+    {parentId:folder.id,limit:30,includeArchived:false})).catch(()=>{});
+   void reads.read(directoryKey(folder.id),()=>libraryCall<Page<LibraryMaterialSummary>>("materials_list",
+    {view:"collection",collectionId:folder.id,descendants:false,includeArchivedCollection:false,archive:"active",limit:30})).catch(()=>{});
+  },120);
+ }
  const [expanded,setExpanded]=useState<Set<string>>(new Set());
  return <div className="ccp-library-tree" data-workspace-loading={loading||undefined} role="group" aria-label={t("collections")}>
   {loading&&<p role="status">{common("loading")}</p>}
   {failed&&<><p role="alert">{t("stale")}</p><ArkButton type="button" className={btn} onClick={first}>{t("refresh")}</ArkButton></>}
   {(!direct||!!query)&&!loading&&!failed&&page?.items.length===0&&<p className="text-sm text-muted">{t("emptyCollections")}</p>}
-  {page?.items.map(c=><div key={c.id} className="min-w-0">
+  {page?.items.map(c=><div key={c.id} className="min-w-0" onPointerEnter={()=>warmFolder(c)} onPointerLeave={()=>clearTimeout(timer.current)}
+    onFocus={()=>warmFolder(c)} onBlur={()=>clearTimeout(timer.current)}>
    <div className="ccp-library-branch">
     {!direct&&!query&&depth<11&&(c.childCount>0||includeArchived)&&<ArkButton type="button" className={btn} disabled={disabled} aria-expanded={expanded.has(c.id)}
      aria-label={t(expanded.has(c.id)?"collapse":"expand",{name:c.name})} onClick={()=>setExpanded(old=>{const n=new Set(old);if(n.has(c.id))n.delete(c.id);else n.add(c.id);return n;})}>{expanded.has(c.id)?"−":"+"}</ArkButton>}
@@ -360,18 +383,19 @@ export function MaterialLibraryPlacements({materialId,archived,refresh,onChanged
  materialId:string;archived:boolean;refresh:number;onChanged:()=>void;disabled?:boolean;
 }){
  const t=useTranslations("materialLibrary"),errorText=useLibraryError(),common=useTranslations("common");
- const [page,setPage]=useState<Page<LibraryCollection>|null>(null),[target,setTarget]=useState<LibraryCollection|null>(null);
+ const cache=useContext(MaterialReads);
+ const [page,setPage]=useState<Page<LibraryCollection>|null>(()=>cache?.peek<Page<LibraryCollection>>(membershipKey(materialId))??null),[target,setTarget]=useState<LibraryCollection|null>(null);
  const [suggestions,setSuggestions]=useState<Candidate[]|null>(null),[pending,setPending]=useState<LibraryCollection|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[cursor,setCursor]=useState<string|null>(null);
  const previousRefresh=useRef(refresh);
  const request=useRef<{key:string;id:string}|null>(null);
  useEffect(()=>{setTarget(null);setSuggestions(null);setPending(null);setCursor(null);request.current=null;},[materialId]);
- useEffect(()=>{let active=true;const abort=new AbortController();setPage(null);setError("");
+ useEffect(()=>{let active=true;const abort=new AbortController();setPage(!cursor?cache?.peek<Page<LibraryCollection>>(membershipKey(materialId))??null:null);setError("");
   if(previousRefresh.current!==refresh){previousRefresh.current=refresh;if(cursor){setCursor(null);return ()=>abort.abort();}}
-  void libraryCall<Page<LibraryCollection>>("memberships_list",{materialId,includeArchived:true,limit:30,...(cursor?{cursor}:{})},abort.signal)
+  void (cache&&!cursor?placements(cache,materialId):libraryCall<Page<LibraryCollection>>("memberships_list",{materialId,includeArchived:true,limit:30,...(cursor?{cursor}:{})},abort.signal))
    .then(x=>{if(active)setPage(x);}).catch(()=>{if(active)setError(t("stale"));});
   return()=>{active=false;abort.abort();};
- },[materialId,refresh,cursor,t]);
+ },[cache,materialId,refresh,cursor,t]);
  async function mutate(collectionId:string,remove:boolean){
   if(!page)return;setBusy(true);setError("");
   const key=JSON.stringify([materialId,collectionId,remove,page.libraryRevision]);

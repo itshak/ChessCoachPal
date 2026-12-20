@@ -1,7 +1,7 @@
 /** Policy shared by the route warming hook and performance regression. */
 export const NAVIGATION_CACHE_SECONDS=30;
-export const CORE_WORKSPACES=["/dashboard","/schedule","/students"] as const;
-export const WORKSPACE_ROUTES=[...CORE_WORKSPACES,"/coaching","/learning","/contacts","/events","/reports","/billing","/settings","/account","/ai-connections","/help","/coaching?capture=1"] as const;
+export const CORE_WORKSPACES=["/dashboard","/schedule","/students","/learning"] as const;
+export const WORKSPACE_ROUTES=[...CORE_WORKSPACES,"/coaching","/contacts","/events","/reports","/billing","/settings","/account","/ai-connections","/help","/coaching?capture=1"] as const;
 export function canWarmWorkspace(href:string){
  return (WORKSPACE_ROUTES as readonly string[]).includes(href);
 }

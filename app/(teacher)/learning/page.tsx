@@ -1,3 +1,5 @@
+import {readMaterialLibrary} from "@/lib/server/material-library-reads";
+import type {RootDirectory} from "@/lib/material-preview-client";
 import {teacherMaterialCatalogGet,teacherMaterialCatalogList} from "@/lib/server/learning-materials";
 import {z} from "zod";
 import type {MaterialCatalogInitial,Material} from "@/components/teacher/LearningMaterialsCatalog";
@@ -23,6 +25,9 @@ export async function generateMetadata(){
   const t=await getTranslations("nav");
   return {title:t("learning")};
 }
+
+// Stamp the completed read, not the start of the route render.
+function loaded<T extends object>(data:T){return {...data,loadedAt:Date.now()};}
 
 type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[];lichess?:string|string[];material?:string|string[]};
 
@@ -54,11 +59,17 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
       </section>
     </div>;
   }
-  const {selectedWorkplaceId:workplaceId,workplaces}=await teacherRenderWorkplaceContext();
-  const scope=workplaceId??"all";
-  const initialMaterials=typeof material==="string"?await teacherMaterialCatalogList(db,user.id,{limit:100,offset:0,includeArchived:false}).then(data=>({...data,loadedAt:Date.now()}) as unknown as MaterialCatalogInitial).catch(()=>null):null;
   const parsed=z.string().uuid().safeParse(material);
-  const linkedMaterial=parsed.success?await teacherMaterialCatalogGet(db,user.id,parsed.data).then(value=>value as unknown as Material).catch(()=>null):null;
+  const [{selectedWorkplaceId:workplaceId,workplaces},directory,initialMaterials,linkedMaterial]=await Promise.all([
+    teacherRenderWorkplaceContext(),
+    material===undefined&&lichess===undefined?Promise.all([
+      readMaterialLibrary(db,user.id,{operation:"materials_list",input:{view:"uncategorized",archive:"active",limit:30}}),
+      readMaterialLibrary(db,user.id,{operation:"collections_list",input:{parentId:null,includeArchived:false,limit:30}}),
+    ]).then(([materials,folders])=>loaded({materials,folders}) as RootDirectory).catch(()=>null):null,
+    parsed.success?teacherMaterialCatalogList(db,user.id,{limit:100,offset:0,includeArchived:false}).then(data=>loaded(data) as unknown as MaterialCatalogInitial).catch(()=>null):null,
+    parsed.success?teacherMaterialCatalogGet(db,user.id,parsed.data).then(value=>value as unknown as Material).catch(()=>null):null,
+  ]);
+  const scope=workplaceId??"all";
   const materials=await getTranslations("materialCatalog");
   const lichessName="Lichess";
   const materialLibraryView="material-library",lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
@@ -66,7 +77,7 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
   return <div className="ccp-learning-page">
     <h1 className="sr-only">{t("learning")}</h1>
     <WorkspaceViews label={t("learning")} initialView={material!==undefined?materialLibraryView:lichess!==undefined?lichessLibraryView:undefined} views={[
-      {id:"material-library",label:materials("libraryTab"),icon:"materials",content:<LearningMaterialsCatalog workplaceId={workplaceId} key={typeof material==="string"?material:materialLibraryView} initial={initialMaterials} importEnabled={lichessImportAvailable()} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
+      {id:"material-library",label:materials("libraryTab"),icon:"materials",content:<LearningMaterialsCatalog workplaceId={workplaceId} directory={directory} key={[user.id,scope,parsed.success?parsed.data:materialLibraryView].join(":")} initial={initialMaterials} importEnabled={lichessImportAvailable()} linkedMaterial={linkedMaterial} linkedUnavailable={material!==undefined&&!linkedMaterial}/>},
       {id:"lichess-library",label:lichessName,icon:"lichess",content:<WorkspaceViews label={lichessName} initialView={lichess!==undefined?sourceConnectionView:undefined} views={[
         {id:"source-search",label:v("sourceSearch"),content:<LichessStudyExplorer importEnabled={lichessImportAvailable()}/>},
         {id:"study-preferences",label:v("preferences"),secondary:true,content:<StudyPreferencesPanel/>},

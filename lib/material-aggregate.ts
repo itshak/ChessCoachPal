@@ -42,23 +42,25 @@ export function summarizeMaterialClaims(rows:MaterialSummaryRow[]){
   };
 }
 
-export type MaterialUseRow=Pick<MaterialSummaryRow,"studentId"|"sessionId"|"stage">&{name:string|null;date:string};
+type LinkedLesson={id:string;title:string;startsAt:string;timezone:string};
+export type MaterialUseRow=Pick<MaterialSummaryRow,"studentId"|"sessionId"|"stage">&{name:string|null;date:string;lesson?:LinkedLesson};
 export function summarizeMaterialUse(rows:MaterialUseRow[],offset:number,limit:number){
  const people=new Map<string,{studentId:string;name:string|null;lastUse:string|null;assigned:boolean;taught:boolean;completed:boolean}>();
- const lessons=new Set<string>();
+ const lessons=new Map<string,LinkedLesson>();
  let lastUse:string|null=null;
  for(const row of rows){
   const person=people.get(row.studentId)??{studentId:row.studentId,name:row.name,lastUse:null,assigned:false,taught:false,completed:false};
   person[row.stage]=true;
   if(row.stage!=="assigned"){
-   if(row.sessionId)lessons.add(row.sessionId);
+   if(row.sessionId)lessons.set(row.sessionId,row.lesson??{id:row.sessionId,title:"",startsAt:row.date,timezone:"UTC"});
    if(!person.lastUse||person.lastUse<row.date)person.lastUse=row.date;
    if(!lastUse||lastUse<row.date)lastUse=row.date;
   }
   people.set(row.studentId,person);
  }
  const all=[...people.values()].sort((a,b)=>(b.lastUse??"").localeCompare(a.lastUse??"")||a.studentId.localeCompare(b.studentId));
- return {students:all.filter(p=>p.lastUse).length,lessons:lessons.size,lastUse,
+ const sessions=[...lessons.values()].sort((a,b)=>Date.parse(b.startsAt)-Date.parse(a.startsAt)||a.id.localeCompare(b.id));
+ return {sessions:sessions.slice(offset,offset+limit),students:all.filter(p=>p.lastUse).length,lessons:lessons.size,lastUse,
   assigned:all.filter(p=>p.assigned).length,taught:all.filter(p=>p.taught).length,completed:all.filter(p=>p.completed).length,
   people:all.slice(offset,offset+limit),nextOffset:offset+limit<all.length?offset+limit:null};
 }

@@ -87,7 +87,7 @@ async function readEvidence(db:Db,teacherId:string,filter:MaterialFilter,usage:b
  const limit=Math.min(100,Math.max(1,filter.limit??50));
  const offset=Math.min(100000,Math.max(0,filter.offset??0));
  let query=db.from("material_teaching_evidence").select(
-  usage?"id,student_id,session_id,material_id,stage,occurred_on,students(name)":selectFields+",students(name),learning_materials(title,source_url,kind)",
+  usage?"id,student_id,session_id,material_id,stage,occurred_on,students(name),teaching_sessions(title,starts_at,actual_starts_at,local_timezone)":selectFields+",students(name),learning_materials(title,source_url,kind)",
   {count:"exact"}
  ).eq("teacher_id",teacherId).order("occurred_on",{ascending:false})
   .order("created_at",{ascending:false}).order("id")
@@ -107,6 +107,7 @@ async function readEvidence(db:Db,teacherId:string,filter:MaterialFilter,usage:b
   workplace_id:string|null;occurred_on:string;updated_at:string;voided_at:string|null;
   learning_materials:{title:string;source_url:string|null;kind:string}|null;
   students:{name:string}|null;
+  teaching_sessions?:{title:string;starts_at:string;actual_starts_at:string|null;local_timezone:string}|null;
  }>).slice(0,limit);
  return {entries:rows,total:count??0,nextOffset:(data?.length??0)>limit?offset+limit:null,
   pageSummary:{
@@ -139,7 +140,9 @@ export async function teacherMaterialAggregate(db:Db,teacherId:string,filter:z.i
         throw failure(409,"HISTORY_CHANGED","Material history changed while summarizing; retry the request");
       ids.add(item.id);
       if(usage)uses.push({studentId:item.student_id,sessionId:item.session_id,stage:item.stage as MaterialUseRow["stage"],
-        name:item.students?.name??null,date:item.occurred_on});
+        name:item.students?.name??null,date:item.occurred_on,
+        lesson:item.session_id&&item.teaching_sessions?{id:item.session_id,title:item.teaching_sessions.title,
+          startsAt:item.teaching_sessions.actual_starts_at??item.teaching_sessions.starts_at,timezone:item.teaching_sessions.local_timezone}:undefined});
       rows.push({id:item.id,studentId:item.student_id,sessionId:item.session_id,
         materialId:item.material_id,stage:item.stage as MaterialSummaryRow["stage"],
         label:item.learning_materials?.title??null});
