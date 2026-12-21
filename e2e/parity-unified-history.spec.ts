@@ -121,9 +121,13 @@ test("Lessons timeline preserves selection, keyboard focus and directions across
  const later=await lesson(3,"Мат и атака");
  await page.setViewportSize({width:1440,height:900});
  await page.goto("/coaching");
- const row=(id:string)=>page.locator('[data-history-session-id="'+id+'"] [data-lesson-row]');
- const primary=page.locator(".ls-overview .ls-primary");
- await expect(page.locator(".ls-workspace .ccp-secondary-views")).toHaveAccessibleName("More · Lessons");
+ // React's page stream may stage a hidden copy of the workspace outside <main>.
+ // Check the live timeline without allowing duplicate actionable rows within it.
+ const workspace=page.locator("main#workspace-main");
+ const timeline=workspace.locator("#lesson-history");
+ const row=(id:string)=>timeline.locator('[data-history-session-id="'+id+'"] [data-lesson-row]');
+ const primary=timeline.locator(".ls-overview .ls-primary");
+ await expect(workspace.locator(".ls-workspace .ccp-secondary-views")).toHaveAccessibleName("More · Lessons");
  await expect(row(next.id)).toHaveAttribute("aria-pressed","true");
  await expect(primary).toHaveAttribute("href","/dashboard?prepareSession="+next.id+"#lesson-preparation");
  await row(later.id).focus();
@@ -138,16 +142,16 @@ test("Lessons timeline preserves selection, keyboard focus and directions across
  await expect(row(next.id)).toBeFocused();
  await page.keyboard.press("Enter");
  await expect(primary).toBeFocused();
- await expect(page.locator('.ls-overview a[href="/students/'+studentId+'"]')).toBeVisible();
- await page.getByRole("searchbox",{name:"Search loaded lessons"}).fill("Opposition");
- await expect(page.locator("[data-lesson-row]")).toHaveCount(1);
+ await expect(timeline.locator('.ls-overview a[href="/students/'+studentId+'"]')).toBeVisible();
+ await timeline.getByRole("searchbox",{name:"Search loaded lessons"}).fill("Opposition");
+ await expect(timeline.locator("[data-lesson-row]")).toHaveCount(1);
  await expect(primary).toHaveAttribute("href",new RegExp("recordSession="+earlier.id));
- await page.getByRole("searchbox",{name:"Search loaded lessons"}).clear();
- await page.getByLabel("Status",{exact:true}).selectOption("awaiting_recording");
- await expect(page.locator("[data-lesson-row]")).toHaveCount(1);
+ await timeline.getByRole("searchbox",{name:"Search loaded lessons"}).clear();
+ await timeline.getByLabel("Status",{exact:true}).selectOption("awaiting_recording");
+ await expect(timeline.locator("[data-lesson-row]")).toHaveCount(1);
  await expect(row(earlier.id)).toBeVisible();
- await page.locator(".ls-clear").click();
- await expect(page.locator("[data-lesson-row]")).toHaveCount(3);
+ await timeline.locator(".ls-clear").click();
+ await expect(timeline.locator("[data-lesson-row]")).toHaveCount(3);
  for(const [locale,width,theme] of [["he",1440,"light"],["ru",840,"dark"],["en",320,"light"]] as const){
   expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
   await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
@@ -157,19 +161,33 @@ test("Lessons timeline preserves selection, keyboard focus and directions across
   await expect(page.locator("html")).toHaveAttribute("dir",locale==="he"?"rtl":"ltr");
   await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
   await page.addStyleTag({content:"html{font-size:125%!important}body{overflow-y:scroll}"});
+  await expect(row(next.id)).toHaveCount(1);
   await expect(row(next.id)).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  if(width===320){
+   const focusedInspector=timeline.locator(".ccp-inspector:is(:focus,:focus-within)");
+   await row(next.id).focus();
+   await page.keyboard.press("ArrowDown");
+   await expect(row(earlier.id)).toBeFocused();
+   await page.keyboard.press("ArrowUp");
+   await expect(row(next.id)).toBeFocused();
+   await page.keyboard.press("Enter");
+   await expect(focusedInspector).toBeVisible();
+   await expect(timeline.locator(".ccp-master")).toBeHidden();
+   await page.keyboard.press("Escape");
+   await expect(row(next.id)).toBeFocused();
+  }
   await row(next.id).click();
   await expect(primary).toBeVisible();
-  await expect(page.locator(".ls-overview .ls-person").first()).toContainText("Ada Knight");
-  await expect(page.locator(".ls-loading")).toHaveCount(0);
-  await expect(page.locator(".ls-metrics strong").first()).toHaveCSS("white-space","nowrap");
+  await expect(timeline.locator(".ls-overview .ls-person").first()).toContainText("Ada Knight");
+  await expect(timeline.locator(".ls-loading")).toHaveCount(0);
+  await expect(timeline.locator(".ls-metrics strong").first()).toHaveCSS("white-space","nowrap");
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:info.outputPath("timeline-"+locale+".png"),animations:"disabled"});
-  await page.locator(".ls-identity .ls-icon").click();
-  await expect(page.locator(".ls-record h1")).toContainText("Rook endgames");
+  await timeline.locator(".ls-identity .ls-icon").click();
+  await expect(workspace.locator(".ls-record h1")).toContainText("Rook endgames");
   await page.addStyleTag({content:"html{font-size:125%!important}"});
-  await expect(page.locator(".ls-record .ls-loading")).toHaveCount(0);
+  await expect(workspace.locator(".ls-record .ls-loading")).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({path:info.outputPath("record-"+locale+".png"),animations:"disabled"});
  }
