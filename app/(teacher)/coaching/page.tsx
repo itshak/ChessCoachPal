@@ -54,7 +54,7 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   const history=await getTranslations("lessonHistory");
   return <div className="ls-workspace">
     <h1 className="sr-only">{nav("lessons")}</h1>
-    <WorkspaceViews label={nav("lessons")} views={[
+    <WorkspaceViews label={nav("lessons")} moreLabel={nav("more")+" · "+nav("lessons")} views={[
       {id:"lesson-history",label:history("timeline"),icon:"lessons",content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} initial={initialHistory} initialWorkplaces={context.workplaces} includeUpcoming/>},
       {id:"coaching-admin",secondary:true,label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline","admin-workplaces","admin-students","admin-groups","admin-schedule","admin-sessions"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
       {id:"lesson-completion",icon:"progress",label:history("reviewAction"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},

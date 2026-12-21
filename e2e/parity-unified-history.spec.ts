@@ -123,6 +123,7 @@ test("Lessons timeline preserves selection, keyboard focus and directions across
  await page.goto("/coaching");
  const row=(id:string)=>page.locator('[data-history-session-id="'+id+'"] [data-lesson-row]');
  const primary=page.locator(".ls-overview .ls-primary");
+ await expect(page.locator(".ls-workspace .ccp-secondary-views")).toHaveAccessibleName("More · Lessons");
  await expect(row(next.id)).toHaveAttribute("aria-pressed","true");
  await expect(primary).toHaveAttribute("href","/dashboard?prepareSession="+next.id+"#lesson-preparation");
  await row(later.id).focus();
