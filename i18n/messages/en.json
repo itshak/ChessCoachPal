@@ -2580,6 +2580,11 @@
     "changed": "The lesson or handover changed. Cancel this edit and refresh the lesson before reviewing again."
   },
   "lessonHistory": {
+    "timeline": "Timeline",
+    "recordAction": "Record",
+    "reviewAction": "Review",
+    "prepareAction": "Prepare",
+    "openLesson": "Open lesson",
     "awaitingRecording": "Awaiting recording",
     "dateRange": "Date range and workplace",
     "summary": "Teaching totals and evidence",

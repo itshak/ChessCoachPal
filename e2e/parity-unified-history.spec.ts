@@ -1,10 +1,11 @@
-import {reviewedPlannedTeaching} from "./helpers/native-lesson";
+import {createNativeLesson,reviewedPlannedTeaching} from "./helpers/native-lesson";
 import {randomUUID} from "node:crypto";
 import {expect} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 
 test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time only once",async({page,request,isolatedTeacher})=>{
+ test.setTimeout(150000);
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const day="2042-06-12",startsAt=day+"T14:00:00.000Z";
  const workplace=await call("ccp_workplaces_create",{
@@ -29,6 +30,10 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  });
  expect(modern.error).toBeUndefined();
  const sessionId=modern.data.session.id as string;
+ const material=await call("ccp_learning_materials_create",{kind:"drill",title:"Opposition exercise",details:{instructions:"Play both sides",mode:"endgame"},requestId:randomUUID()});
+ expect(material.error).toBeUndefined();
+ const materialId=material.data.material.id;
+ expect((await call("ccp_material_links_create",{sessionId,materialId,requestId:randomUUID(),confirmed:true})).error).toBeUndefined();
  const attended=await page.request.post("/api/agent/v1",{data:{
    action:"sessions.complete",sessionId,expectedUpdatedAt:modern.data.session.updated_at,
    observations:reviewedPlannedTeaching(modern.data.session),
@@ -65,13 +70,107 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  await page.goto("/coaching");
  const register=page.getByRole("region",{name:"Canonical teaching session history"});
  await expect(register).toBeVisible();
- await register.getByText("Date range and workplace",{exact:true}).click();
+ await register.getByRole("button",{name:"Date range and workplace",exact:true}).click();
  await register.getByLabel("From",{exact:true}).fill(day);
  await register.getByLabel("To",{exact:true}).fill(day);
  await register.getByRole("button",{name:"Show history",exact:true}).click();
  const lesson=register.locator(`[data-history-session-id="${sessionId}"]`).getByRole("link");
  await expect(lesson).toContainText("Duplicate lesson evidence");
  await expect(lesson).toHaveAttribute("href","/coaching/lessons/"+sessionId);
+ const roster=await call("ccp_sessions_roster_preview",{sessionId});
+ expect(roster.error).toBeUndefined();
+ const links=await call("ccp_material_links_list",{sessionId,limit:10,offset:0});
+ expect(links.error).toBeUndefined();
+ expect(links.data.links[0].material_id).toBe(materialId);
+ const row=register.locator("[data-lesson-row]");
+ const overview=register.locator(".ls-overview");
+ await expect(overview.locator('a[href="/students/'+id+'"]')).toHaveText(new RegExp(roster.data.participants[0].name));
+ await expect(overview.locator(".ls-plan a")).toHaveAttribute("href","/learning?material="+materialId+"#material-library");
+ await expect(overview.locator(".ls-plan a")).toContainText(links.data.links[0].learning_materials.title);
+ await row.focus();
+ await page.keyboard.press("ArrowDown");
+ await expect(row).toBeFocused();
+ await page.keyboard.press("Enter");
+ await expect(overview.locator(".ls-primary")).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(row).toBeFocused();
+ await page.setViewportSize({width:390,height:844});
+ await row.click();
+ await expect(register.locator(".ccp-master")).toBeHidden();
+ await expect(overview).toBeVisible();
+ await register.getByRole("button",{name:"Back",exact:true}).click();
+ await expect(row).toBeFocused();
+ await page.setViewportSize({width:1440,height:900});
  await lesson.click();
  await expect(page.locator("#workspace-main h1:visible")).toContainText("Duplicate lesson evidence");
+ await expect(page.locator(".ls-plan a")).toContainText("Opposition exercise");
+ await expect(page.getByRole("region",{name:"Session attendance"}).getByText("Present",{exact:true})).toBeVisible();
+});
+
+test("Lessons timeline preserves selection, keyboard focus and directions across screen sizes",async({page,request,isolatedTeacher},info)=>{
+ test.setTimeout(160000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const learner=await call("ccp_students_create",{name:"Ada Knight",idempotencyKey:randomUUID()});
+ expect(learner.error).toBeUndefined();
+ const studentId=learner.data.entityId;
+ async function lesson(days:number,title:string){
+  return createNativeLesson(call,{workplaceId:null,studentId,title,startsAt:new Date(Date.now()+days*86400000).toISOString(),durationMinutes:60});
+ }
+ const earlier=await lesson(-1,"Opposition");
+ const next=await lesson(1,"Rook endgames · סיומי צריח");
+ const later=await lesson(3,"Мат и атака");
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/coaching");
+ const row=(id:string)=>page.locator('[data-history-session-id="'+id+'"] [data-lesson-row]');
+ const primary=page.locator(".ls-overview .ls-primary");
+ await expect(row(next.id)).toHaveAttribute("aria-pressed","true");
+ await expect(primary).toHaveAttribute("href","/dashboard?prepareSession="+next.id+"#lesson-preparation");
+ await row(later.id).focus();
+ await page.keyboard.press("End");
+ await expect(row(earlier.id)).toBeFocused();
+ await page.keyboard.press("Enter");
+ await expect(primary).toBeFocused();
+ await expect(primary).toHaveAttribute("href",new RegExp("recordSession="+earlier.id+"&recordWorkplace=all&guided=1"));
+ await page.keyboard.press("Escape");
+ await expect(row(earlier.id)).toBeFocused();
+ await page.keyboard.press("ArrowUp");
+ await expect(row(next.id)).toBeFocused();
+ await page.keyboard.press("Enter");
+ await expect(primary).toBeFocused();
+ await expect(page.locator('.ls-overview a[href="/students/'+studentId+'"]')).toBeVisible();
+ await page.getByRole("searchbox",{name:"Search loaded lessons"}).fill("Opposition");
+ await expect(page.locator("[data-lesson-row]")).toHaveCount(1);
+ await expect(primary).toHaveAttribute("href",new RegExp("recordSession="+earlier.id));
+ await page.getByRole("searchbox",{name:"Search loaded lessons"}).clear();
+ await page.getByLabel("Status",{exact:true}).selectOption("awaiting_recording");
+ await expect(page.locator("[data-lesson-row]")).toHaveCount(1);
+ await expect(row(earlier.id)).toBeVisible();
+ await page.locator(".ls-clear").click();
+ await expect(page.locator("[data-lesson-row]")).toHaveCount(3);
+ for(const [locale,width,theme] of [["he",1440,"light"],["ru",840,"dark"],["en",320,"light"]] as const){
+  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
+  await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
+  await page.setViewportSize({width,height:900});
+  await page.goto("/coaching");
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  await expect(page.locator("html")).toHaveAttribute("dir",locale==="he"?"rtl":"ltr");
+  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+  await page.addStyleTag({content:"html{font-size:125%!important}body{overflow-y:scroll}"});
+  await expect(row(next.id)).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await row(next.id).click();
+  await expect(primary).toBeVisible();
+  await expect(page.locator(".ls-overview .ls-person").first()).toContainText("Ada Knight");
+  await expect(page.locator(".ls-loading")).toHaveCount(0);
+  await expect(page.locator(".ls-metrics strong").first()).toHaveCSS("white-space","nowrap");
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:info.outputPath("timeline-"+locale+".png"),animations:"disabled"});
+  await page.locator(".ls-identity .ls-icon").click();
+  await expect(page.locator(".ls-record h1")).toContainText("Rook endgames");
+  await page.addStyleTag({content:"html{font-size:125%!important}"});
+  await expect(page.locator(".ls-record .ls-loading")).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:info.outputPath("record-"+locale+".png"),animations:"disabled"});
+ }
+ expect((await call("ccp_sessions_details",{sessionId:earlier.id})).data.status).toBe("scheduled");
 });

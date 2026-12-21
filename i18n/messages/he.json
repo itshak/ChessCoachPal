@@ -2580,6 +2580,11 @@
     "changed": "השיעור או ההערה השתנו. בטלו את העריכה ורעננו את השיעור לפני בדיקה מחדש."
   },
   "lessonHistory": {
+    "timeline": "ציר זמן",
+    "recordAction": "תיעוד",
+    "reviewAction": "סיכום",
+    "prepareAction": "הכנה",
+    "openLesson": "פתיחת שיעור",
     "awaitingRecording": "ממתין לתיעוד",
     "dateRange": "טווח תאריכים ומקום עבודה",
     "summary": "סיכומי הוראה וראיות",

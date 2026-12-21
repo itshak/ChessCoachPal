@@ -13,6 +13,8 @@ import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate"
 import { LessonCompletionPanel } from "@/components/teacher/LessonCompletionPanel";
 import { LessonCapturePreviewPanel } from "@/components/teacher/LessonCapturePreviewPanel";
 
+const historySnapshot=(data:unknown)=>({...data as LessonHistoryInitial,loadedAt:Date.now()});
+
 export async function generateMetadata(){
   const t=await getTranslations("coaching");
   return {title:t("heading"),description:t("metadataDescription")};
@@ -48,17 +50,18 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   }
   const policy=await getPolicy(db,user.id);
   const today=toLocalDateString(new Date(),context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
-  const initialHistory=await teacherUnifiedLessonHistory(db,user.id,{from:addDays(today,-30),to:addDays(today,14),workplaceId:selected,offset:0,limit:50},{teacherTimezone:policy.timezone}).then(data=>data as unknown as LessonHistoryInitial).catch(()=>null);
-  return <div className="space-y-4">
-    <header className="ccp-page-heading"><h1>{nav("lessons")}</h1><Link href="/coaching?capture=1" className="ccp-primary-action">{nav("capture")}</Link></header>
+  const initialHistory=await teacherUnifiedLessonHistory(db,user.id,{from:addDays(today,-30),to:addDays(today,14),workplaceId:selected,offset:0,limit:50},{teacherTimezone:policy.timezone}).then(historySnapshot).catch(()=>null);
+  const history=await getTranslations("lessonHistory");
+  return <div className="ls-workspace">
+    <h1 className="sr-only">{nav("lessons")}</h1>
     <WorkspaceViews label={nav("lessons")} views={[
-      {id:"lesson-history",label:v("history"),content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} initial={initialHistory} initialWorkplaces={context.workplaces} includeUpcoming/>},
-      {id:"coaching-admin",label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline","admin-workplaces","admin-students","admin-groups","admin-schedule","admin-sessions"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
-      {id:"lesson-completion",label:v("completeLesson"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},
-      {id:"lesson-capture",label:v("recordLesson"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},
-      {id:"coaching-reports",label:nav("reports"),href:"/reports",content:<Link href="/reports" className="ccp-primary-action">{nav("reports")}</Link>},
-      {id:"compensation",label:nav("billing"),href:"/settings#compensation",content:<Link href="/settings#compensation" className="ccp-primary-action">{nav("billing")}</Link>},
-      {id:"coaching-learning",label:nav("learning"),href:"/learning#learning-records",content:<div className="flex flex-wrap gap-4"><Link href="/learning#learning-records" className="ccp-primary-action">{nav("learning")}</Link><Link className="text-primary underline" href="/learning#material-history">{v("history")}</Link></div>}
+      {id:"lesson-history",label:history("timeline"),icon:"lessons",content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} initial={initialHistory} initialWorkplaces={context.workplaces} includeUpcoming/>},
+      {id:"coaching-admin",secondary:true,label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline","admin-workplaces","admin-students","admin-groups","admin-schedule","admin-sessions"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
+      {id:"lesson-completion",icon:"progress",label:history("reviewAction"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},
+      {id:"lesson-capture",icon:"journal",label:history("recordAction"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},
+      {id:"coaching-reports",secondary:true,label:nav("reports"),href:"/reports",content:<Link href="/reports" className="ccp-primary-action">{nav("reports")}</Link>},
+      {id:"compensation",secondary:true,label:nav("billing"),href:"/settings#compensation",content:<Link href="/settings#compensation" className="ccp-primary-action">{nav("billing")}</Link>},
+      {id:"coaching-learning",secondary:true,label:nav("learning"),href:"/learning#learning-records",content:<div className="flex flex-wrap gap-4"><Link href="/learning#learning-records" className="ccp-primary-action">{nav("learning")}</Link><Link className="text-primary underline" href="/learning#material-history">{v("history")}</Link></div>}
     ]}/>
   </div>;
 }

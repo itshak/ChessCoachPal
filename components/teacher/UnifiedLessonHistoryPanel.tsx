@@ -4,8 +4,14 @@ import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
-import {useEffect,useState,type FormEvent} from "react";
+import {LessonDate,LessonOverview} from "./LessonOverview";
+import {LibraryIcon} from "./LibraryIcon";
+import {MasterDetail} from "@/components/ui/workspace-layout";
+import {available,focusElement,firstAvailable,rowTarget,nestedEscape} from "@/components/ui/workspace-focus";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
+import {lessonRecordingStatus} from "@/lib/unified-lesson-history";
+import {isFreshHydration} from "@/lib/navigation-performance";
 import {addDays} from "@/lib/schedule";
 
 type Workplace={id:string;name:string};
@@ -15,7 +21,7 @@ type Response={entries:Row[];total:number;nextOffset:number|null;summary:{
  bookedInstructorMinutes:number;evidencedInstructorMinutes:number;evidencedMinutesWithoutStart:number;
  canonicalSessionCount:number;participantAttendanceDecisions:number};
  warnings:string[];filter:{timezone:string;from:string;to:string;workplaceId:string|null}};
-export type LessonHistoryInitial=Response;
+export type LessonHistoryInitial=Response&{loadedAt?:number};
 type HistoryQuery={from:string;to:string;workplaceId:string;offset:number};
 const classes="min-w-0 w-full max-w-full rounded-lg border border-border bg-surface px-3 py-2 min-h-11 text-base text-foreground";
 const warning="Booked minutes do not prove instruction. Evidenced interval minutes require reviewed instructor work, actual start and duration; recorded durations without start are reported separately.";
@@ -24,6 +30,17 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
  fixedStudentId?:string;initialWorkplaceId?:string|null;initialDate:string;includeUpcoming?:boolean;initial?:LessonHistoryInitial|null;initialWorkplaces?:Workplace[];
 }){
  const t=useTranslations("lessonHistory"),locale=useLocale(),common=useTranslations("common");
+ const nav=useTranslations("nav");
+ const [selected,setSelected]=useState<string|null>(null),[mobile,setMobile]=useState(false),[open,setOpen]=useState(true);
+ const root=useRef<HTMLElement>(null),origin=useRef<HTMLButtonElement|null>(null);
+ const [now,setNow]=useState<number|null>(initial?.loadedAt??null);
+ useEffect(()=>{
+  if(fixedStudentId)return;
+  const update=()=>setNow(Date.now());
+  update();
+  const timer=setInterval(update,30000);
+  return ()=>clearInterval(timer);
+ },[fixedStudentId]);
  const toUserError=useLocalizedApiError();
  const statusText=(status:string)=>status==="awaiting_recording"?t("awaitingRecording"):status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
  const [from,setFrom]=useState(()=>addDays(initialDate,-30));
@@ -40,21 +57,25 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
  const statusTone=(status:string)=>status==="awaiting_recording"?"error":status==="completed"?"success":status==="cancelled"?"neutral":"accent";
  const rowDate=(row:Row)=>new Date(row.startsAt).toLocaleString(locale,{timeZone:row.timeZone});
  const needle=query.trim().toLocaleLowerCase(locale);
- const visibleRows=rows.filter(row=>(!statusFilter||row.recordingStatus===statusFilter)&&(!needle||
+ const timeline=now===null?rows:rows.map(row=>({...row,recordingStatus:lessonRecordingStatus(row.status,row.startsAt,row.durationMinutes,now)}));
+ const visibleRows=timeline.filter(row=>(!statusFilter||row.recordingStatus===statusFilter)&&(!needle||
   [row.title,rowLabel(row),rowDate(row),workplaceName(row.workplaceId),statusText(row.recordingStatus)].join(" ").toLocaleLowerCase(locale).includes(needle)));
- function clearHistory(){setResult(null);setRows([]);setError("");}
+ function clearHistory(){setSelected(null);setMobile(false);setResult(null);setRows([]);setError("");}
  useEffect(()=>{
+  if(!fixedStudentId&&initialWorkplaces.length)return;
   const controller=new AbortController();
   void fetch("/api/agent/v1",{method:"POST",headers:{"Content-Type":"application/json"},
    body:JSON.stringify({action:"workplaces.list"}),cache:"no-store",signal:controller.signal,
   }).then(async r=>{const data=await r.json();if(!r.ok||!data.ok)throw data;if(!controller.signal.aborted)setWorkplaces(data.data??[]);})
   .catch(e=>{if(!controller.signal.aborted)setWorkplaceError(toUserError(e,t("workplacesUnavailable")));});
   return ()=>controller.abort();
- },[t,toUserError]);
+ },[fixedStudentId,initialWorkplaces.length,t,toUserError]);
+ const hydration=useRef({initial,requested});
  // A bounded read is the initial state of the register. User changes are
  // submitted explicitly; aborting or leaving a view cannot publish stale rows.
  useEffect(()=>{
   const controller=new AbortController();
+  if(initial===hydration.current.initial&&requested===hydration.current.requested&&isFreshHydration(initial?.loadedAt))return;
   const q=new URLSearchParams({from:requested.from,to:requested.to,offset:String(requested.offset),limit:"50",
    workplaceId:requested.workplaceId||"all"});
   if(fixedStudentId)q.set("studentId",fixedStudentId);
@@ -71,19 +92,21 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
    finally{if(!controller.signal.aborted)setBusy(false);}
   })();
   return ()=>controller.abort();
- },[fixedStudentId,requested,t,toUserError]);
+ },[fixedStudentId,requested,t,toUserError,initial]);
  function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(from>to){setError(t("invalidRange"));return;}
+  if(!from||!to||from>to){setError(t("invalidRange"));return;}
   clearHistory();setBusy(true);setRequested({from,to,workplaceId,offset:0});
  }
  function more(){
   if(!result||result.nextOffset===null||busy)return;
   setBusy(true);setError("");setRequested({...requested,offset:result.nextOffset});
  }
- return <section aria-label={t("aria")} className="min-w-0 space-y-4" data-workspace-loading={busy||undefined}>
-  {!fixedStudentId&&<h2 className="text-lg font-semibold">{t("title")}</h2>}
-  <Disclosure className="ccp-disclosure" label={<>{t("dateRange")}</>}>
+ const shortDate=(day:string)=>day&&Number.isFinite(Date.parse(day))?new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z")):"—";
+ const dates=<><Disclosure className="ccp-disclosure" label={fixedStudentId?t("dateRange"):<span className="ls-range" title={t("dateRange")}>
+   <LibraryIcon name="lesson"/><span className="sr-only">{t("dateRange")}</span>
+   <span aria-hidden="true"><bdi>{shortDate(from)}</bdi> – <bdi>{shortDate(to)}</bdi></span>
+  </span>}>
    <form onSubmit={submit} className="flex flex-wrap gap-3 items-end py-3">
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <ArkInput type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("to")} <ArkInput type="date" value={to} disabled={busy} onChange={e=>{setTo(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
@@ -95,7 +118,83 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     </label>
     <ArkButton type="submit" disabled={busy} className="ccp-primary-action disabled:opacity-50">{t("showHistory")}</ArkButton>
    </form>
-  </Disclosure>
+  </Disclosure></>;
+ const totals=result&&<><Disclosure className="ccp-disclosure" label={<>{t("summary")}</>}>
+    <p className="text-sm text-muted">{t("description")}</p>
+    <dl className="ccp-metrics">
+     <div><dt>{t("bookedMinutes")}</dt><dd>{result.summary.bookedInstructorMinutes}</dd></div>
+     <div><dt>{t("teachingMinutes")}</dt><dd>{result.summary.evidencedInstructorMinutes}</dd></div>
+     <div><dt>{t("minutesWithoutStart")}</dt><dd>{result.summary.evidencedMinutesWithoutStart}</dd></div>
+     <div><dt>{t("attendanceDecisions")}</dt><dd>{result.summary.participantAttendanceDecisions}</dd></div>
+    </dl>
+    <p className="text-sm text-muted">{t("loadedFilter")}</p>
+    {result.warnings.map((item,i)=><p className="text-sm text-muted" key={i}>{item===warning?t("evidenceWarning"):item}</p>)}
+   </Disclosure></>;
+ if(!fixedStudentId){
+  const time=(row:Row)=>new Intl.DateTimeFormat(locale,{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:row.timeZone}).format(new Date(row.startsAt));
+  const upcoming=visibleRows.filter(row=>row.status==="scheduled"&&Date.parse(row.startsAt)>=(now??Infinity)).at(-1);
+  const current=visibleRows.find(row=>row.id===selected)??upcoming??visibleRows.find(row=>row.recordingStatus==="awaiting_recording")??visibleRows[0];
+  function back(){
+   setMobile(false);
+   requestAnimationFrame(()=>{if(!focusElement(origin.current))focusElement(firstAvailable(root.current,'[data-lesson-row][aria-pressed=true]'));});
+  }
+  const master=<div className="ls-directory">
+   <div className="ls-toolbar">
+    <label className="ls-search"><LibraryIcon name="search"/>
+     <ArkInput type="search" aria-label={t("loadedSearch")} placeholder={common("search")} dir="auto" value={query} onChange={e=>setQuery(e.target.value)}/>
+    </label>
+    <label className="ls-icon ls-filter" data-active={!!statusFilter} title={statusFilter?statusText(statusFilter):common("status")}>
+     <LibraryIcon name="filter"/>
+     <ArkSelect aria-label={common("status")} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
+      <option value="">{t("showAll")}</option>
+      {["awaiting_recording","scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
+     </ArkSelect>
+    </label>
+   </div>
+   <div className="ls-dates">{dates}</div>
+   {workplaceError&&<p role="alert">{workplaceError}</p>}
+   {error&&<div role="alert">{error} {error!==t("invalidRange")&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");setBusy(true);setRequested({...requested});}}>{common("retry")}</ArkButton>}</div>}
+   {statusFilter&&<ArkButton type="button" className="ls-clear" onClick={()=>setStatusFilter("")}>{statusText(statusFilter)} <span aria-hidden="true">×</span></ArkButton>}
+   {result&&<p className="sr-only" role="status">{t("records",{count:result.total,timezone:result.filter.timezone})}</p>}
+   <ol className="ls-rows">
+    {visibleRows.map(row=><li key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
+     <ArkButton type="button" data-lesson-row aria-pressed={current?.id===row.id} onClick={e=>{
+       origin.current=e.currentTarget;setSelected(row.id);setMobile(true);setOpen(true);
+       if(e.detail===0)requestAnimationFrame(()=>focusElement(firstAvailable(root.current,".ccp-inspector .ls-actions a")));
+     }}>
+      <LessonDate start={row.startsAt} zone={row.timeZone}/>
+      <span className="ls-row-body"><strong><bdi>{row.title}</bdi></strong>
+       <span className="ls-row-sub"><bdi dir="ltr">{time(row)}</bdi><span>·</span><bdi>{workplaceName(row.workplaceId)}</bdi></span>
+       <span className="ls-state" data-state={row.recordingStatus} title={row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}>{statusText(row.recordingStatus)}</span>
+       <span className="sr-only">{rowLabel(row)} · {t("minutes",{count:row.durationMinutes})} · {row.timeZone} · {row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</span>
+      </span>
+     </ArkButton>
+     <Link prefetch={false} href={"/coaching/lessons/"+row.id} title={t("openLesson")}><span className="sr-only">{t("openLesson")} · <bdi>{row.title}</bdi></span><LibraryIcon name="next"/></Link>
+    </li>)}
+   </ol>
+   {busy&&<p role="status">{common("loading")}</p>}
+   {!busy&&result&&!visibleRows.length&&<p>{common("noResults")}</p>}
+   {result&&result.nextOffset!==null&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={more}>{t("loadMore")}</ArkButton>}
+   {totals}
+  </div>;
+  return <section ref={root} aria-label={t("aria")} className="ls-register" data-workspace-loading={busy||undefined} onKeyDown={e=>{
+   if(e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey||!(e.target instanceof HTMLElement))return;
+   if(e.target.matches("[data-lesson-row]")){
+    const next=rowTarget(e.target,Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-lesson-row]")).filter(available),e.key);
+    if(next){e.preventDefault();focusElement(next);}
+   }
+   if(e.key==="Escape"&&e.target.closest(".ccp-inspector")&&!nestedEscape(e.target)){
+    e.preventDefault();e.stopPropagation();back();
+   }
+  }}>
+   <MasterDetail compactToggle master={master} detail={current?<LessonOverview key={current.id} row={current}
+    workplace={workplaceName(current.workplaceId)} scope={initialWorkplaceId??null} clock={time(current)} now={now??Infinity} status={statusText(current.recordingStatus)}/>:null}
+    masterLabel={t("title")} detailLabel={nav("lessons")} detailOpen={open} onDetailOpenChange={setOpen}
+    mobileDetail={mobile} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
+  </section>;
+ }
+ return <section aria-label={t("aria")} className="min-w-0 space-y-4" data-workspace-loading={busy||undefined}>
+  {dates}
   {workplaceError&&<p role="alert" className="text-sm text-error">{workplaceError}</p>}
   {error&&<div role="alert" className="text-sm text-error">{error} {error!==t("invalidRange")&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");setBusy(true);setRequested({...requested});}}>{common("retry")}</ArkButton>}</div>}
   {busy&&<p role="status" className="text-muted">{common("loading")}</p>}
@@ -127,17 +226,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
    </ol>
    {!visibleRows.length&&<p className="text-muted text-sm">{common("noResults")}</p>}
    {result.nextOffset!==null&&<ArkButton type="button" disabled={busy} className="ccp-quiet-action" onClick={more}>{t("loadMore")}</ArkButton>}
-   <Disclosure className="ccp-disclosure" label={<>{t("summary")}</>}>
-    <p className="text-sm text-muted">{t("description")}</p>
-    <dl className="ccp-metrics">
-     <div><dt>{t("bookedMinutes")}</dt><dd>{result.summary.bookedInstructorMinutes}</dd></div>
-     <div><dt>{t("teachingMinutes")}</dt><dd>{result.summary.evidencedInstructorMinutes}</dd></div>
-     <div><dt>{t("minutesWithoutStart")}</dt><dd>{result.summary.evidencedMinutesWithoutStart}</dd></div>
-     <div><dt>{t("attendanceDecisions")}</dt><dd>{result.summary.participantAttendanceDecisions}</dd></div>
-    </dl>
-    <p className="text-sm text-muted">{t("loadedFilter")}</p>
-    {result.warnings.map((item,i)=><p className="text-sm text-muted" key={i}>{item===warning?t("evidenceWarning"):item}</p>)}
-   </Disclosure>
+   {totals}
   </div>}
  </section>;
 }
