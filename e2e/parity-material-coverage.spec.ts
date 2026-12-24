@@ -81,8 +81,9 @@ test("PARITY:PARITY-chess-game-pgn-rules-validation rejects illegal game on webs
  expect((await read.json()).chess_games.pgn).toBe(base.details.pgn);
 });
 
-test("PARITY:PARITY-materials-student-history enumerates explicitly taught student lessons by date",async({page,request})=>{
- const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-materials-student-history enumerates explicitly taught student lessons by date",async({page,request,isolatedTeacher})=>{
+ isolatedTeacherTest.setTimeout(150000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call,8);
  await claim(call,ctx,ctx.studentIds[0],"assigned");
  const taught=await claim(call,ctx,ctx.studentIds[0],"taught");
@@ -99,6 +100,32 @@ test("PARITY:PARITY-materials-student-history enumerates explicitly taught stude
  expect(browser.entries.map((e:{stage:string})=>e.stage).sort())
    .toEqual(["assigned","taught"]);
  expect(browser.truthBasis).toBe("explicit_teacher_record_only");
+ const summary=await call("ccp_materials_aggregate",{studentId:ctx.studentIds[0]});
+ expect(summary.error).toBeUndefined();
+ expect(summary.data.stages).toEqual({assigned:1,taught:1,completed:0});
+ await page.setViewportSize({width:390,height:844});
+ const requests:string[]=[];
+ page.on("request",request=>requests.push(new URL(request.url()).pathname));
+ await page.goto("/students/"+ctx.studentIds[0]+"#student-materials");
+ const panel=page.locator("#workspace-main #student-materials");
+ await expect(panel.locator(".sm-metrics strong")).toHaveText(["1","1","0"]);
+ await expect(panel.locator(".sm-item")).toHaveCount(2);
+ expect(requests).not.toContain("/api/training/materials");
+ const entry=panel.locator(".sm-item").filter({has:page.locator('[data-stage="taught"]')});
+ const trigger=entry.getByRole("button").first();
+ await trigger.focus();
+ await page.keyboard.press("Enter");
+ await expect(entry.getByText("Teacher-confirmed taught",{exact:true})).toBeVisible();
+ await expect(entry.locator('a[href^="/coaching/lessons/"]')).toHaveAttribute("href","/coaching/lessons/"+ctx.sessionId);
+ await expect(entry.locator('a[href^="/learning?"]')).toHaveAttribute("href","/learning?material="+ctx.materialId+"#material-library");
+ await page.keyboard.press("Escape");
+ await expect(trigger).toBeFocused();
+ await expect(trigger).toHaveAttribute("aria-expanded","false");
+ const assign=panel.getByRole("button",{name:"Assign material",exact:true});
+ await assign.click();
+ await expect(panel.locator('.sm-homework option[value="'+ctx.materialId+'"]')).toHaveCount(1);
+ expect(requests).toContain("/api/training/materials");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 isolatedTeacherTest("PARITY:PARITY-materials-workplace deduplicates group lesson studies in full aggregates",async({page,request,isolatedTeacher})=>{
@@ -180,8 +207,9 @@ isolatedTeacherTest("PARITY:PARITY-materials-workplace deduplicates group lesson
  expect(corrected.usage).toMatchObject({students:2,lessons:1,completed:0});
 });
 
-test("PARITY:PARITY-materials-stage-reconciliation never invents learned or completed status",async({page,request})=>{
- const call=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-materials-stage-reconciliation never invents learned or completed status",async({page,request,isolatedTeacher})=>{
+ isolatedTeacherTest.setTimeout(150000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const ctx=await fixture(call,12);
  const studentId=ctx.studentIds[0];
  await claim(call,ctx,studentId,"assigned");

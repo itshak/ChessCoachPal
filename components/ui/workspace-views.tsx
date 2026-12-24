@@ -29,6 +29,22 @@ export function WorkspaceViews({label,views,initialView,moreLabel}:{label:string
  const currentLink=()=>links().find(a=>a.getAttribute("aria-current")==="page");
  const selectedId=selected?.id;
  useLayoutEffect(()=>{
+  const nav=navRef.current;
+  if(!nav)return;
+  // Reveal the current destination on narrow screens without moving the page.
+  function reveal(){
+   const active=nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+   if(!nav||!active||nav.scrollWidth<=nav.clientWidth)return;
+   const bounds=nav.getBoundingClientRect(),tab=active.getBoundingClientRect();
+   if(tab.right>bounds.right)nav.scrollLeft+=tab.right-bounds.right;
+   else if(tab.left<bounds.left)nav.scrollLeft-=bounds.left-tab.left;
+  }
+  reveal();
+  const observer=new ResizeObserver(reveal);
+  observer.observe(nav);
+  return ()=>observer.disconnect();
+ },[selectedId]);
+ useLayoutEffect(()=>{
   if(enterRequest.current!==selectedId)return;
   enterRequest.current=null;
   if(selectedId&&!modalOpen()&&enterPane(panel.current))entered.current=selectedId;
