@@ -87,7 +87,7 @@ export function InlineStudentCreate({initialOpen=false,returnHref,heading,childr
   finally{inFlight.current=false;setBusy(false);}
  }
  return <div className="min-w-0">
-  <div className="flex min-w-0 items-center justify-between gap-2">{heading}
+  <div className="sd-tools min-w-0 items-center justify-between">{heading}
   <Button ref={trigger} type="button" variant="ghost" data-testid="add-student-open" aria-keyshortcuts="Alt+Shift+N"
    aria-label={t("addButton")} title={t("addButton")} aria-expanded={open}
    className="!p-0 min-h-11 min-w-11 text-primary" disabled={busy} onClick={()=>{if(open){void cancel();}else{setOpen(true);}}}>

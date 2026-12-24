@@ -14,6 +14,14 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
   const node=ref.current;
   if(!node)return;
   node.scrollTop=positions.get(scopeKey)??0;
+  // A grid and a single-column roster have different row offsets.
+  // Keep the selected learner visible without moving the page or taking focus.
+  const current=node.querySelector<HTMLElement>('[aria-current="page"]');
+  if(current&&node.clientHeight){
+   const viewport=node.getBoundingClientRect(),row=current.getBoundingClientRect();
+   if(row.bottom>viewport.bottom)node.scrollTop+=row.bottom-viewport.bottom+6;
+   else if(row.top<viewport.top)node.scrollTop-=viewport.top-row.top+6;
+  }
   const hash=window.location.hash;
   if(hash.startsWith("#student-row-")){
    const target=node.querySelector<HTMLElement>(`#${CSS.escape(hash.slice(1))}`);
@@ -23,7 +31,7 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
    }
   }
  },[ownerId,scopeKey]);
- return <div ref={ref} className="min-w-0 max-h-[65dvh] overflow-y-auto pe-1"
+ return <div ref={ref} className="sd-scroll min-w-0 overflow-y-auto pe-1"
   onScroll={e=>{
    if(owner!==ownerId){positions.clear();owner=ownerId;}
    positions.delete(scopeKey);

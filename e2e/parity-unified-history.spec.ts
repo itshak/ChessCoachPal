@@ -105,6 +105,23 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  await expect(page.locator("#workspace-main h1:visible")).toContainText("Duplicate lesson evidence");
  await expect(page.locator(".ls-plan a")).toContainText("Opposition exercise");
  await expect(page.getByRole("region",{name:"Session attendance"}).getByText("Present",{exact:true})).toBeVisible();
+ await page.goto("/students/"+id+"#student-learning");
+ const history=page.locator("main#workspace-main .sd-history");
+ await history.getByRole("button",{name:"Date range and workplace",exact:true}).click();
+ await history.getByLabel("From",{exact:true}).fill(day);
+ await history.getByLabel("To",{exact:true}).fill(day);
+ await history.getByRole("button",{name:"Show history",exact:true}).click();
+ const item=history.locator('[data-history-session-id="'+sessionId+'"]');
+ await expect(item.getByRole("link")).toHaveAttribute("href","/coaching/lessons/"+sessionId);
+ await expect(item.getByRole("link")).toContainText("Duplicate lesson evidence");
+ const details=item.getByRole("button");
+ await details.focus();
+ await page.keyboard.press("Enter");
+ await expect(details).toHaveAttribute("aria-expanded","true");
+ await expect(item.locator(".ccp-ark-disclosure-content").getByText(/UTC/)).toBeVisible();
+ await page.keyboard.press("Escape");
+ await expect(details).toHaveAttribute("aria-expanded","false");
+ await expect(details).toBeFocused();
 });
 
 test("Lessons timeline preserves selection, keyboard focus and directions across screen sizes",async({page,request,isolatedTeacher},info)=>{

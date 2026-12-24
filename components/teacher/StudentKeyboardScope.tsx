@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useLayoutEffect,useRef,type ReactNode,type KeyboardEvent} from "react";
+import {useCallback,useEffect,useLayoutEffect,useRef,type ReactNode,type KeyboardEvent} from "react";
 import {useRouter,usePathname} from "next/navigation";
 import {available,focusElement,firstAvailable,rowTarget,textEditing,nestedEscape,modalOpen,enterPane} from "@/components/ui/workspace-focus";
 
@@ -8,9 +8,12 @@ const selector="[data-student-directory-id]";
 export function requestStudentFocus(path:string,id:string,target:"row"|"detail",origin:HTMLElement){request={path,id,target,origin,expires:Date.now()+8000};}
 export function StudentKeyboardScope({children,selectedId,backHref}:{children:ReactNode;selectedId?:string;backHref?:string}){
  const root=useRef<HTMLDivElement>(null),router=useRouter(),pathname=usePathname(),last=useRef(selectedId??"");
- const rows=()=>Array.from(root.current?.querySelectorAll<HTMLElement>(selector)??[]).filter(available);
+ const rows=useCallback(()=>Array.from(root.current?.querySelectorAll<HTMLElement>(selector)??[]).filter(available),[]);
  const detail=()=>root.current?.querySelector<HTMLElement>("[data-student-detail]");
- const selected=()=>rows().find(r=>r.dataset.studentDirectoryId===last.current)??rows().find(r=>r.getAttribute("aria-current")==="page")??rows()[0];
+ const selected=useCallback(()=>{
+  const visible=rows();
+  return visible.find(r=>r.dataset.studentDirectoryId===last.current)??visible.find(r=>r.getAttribute("aria-current")==="page")??visible[0];
+ },[rows]);
  const add=()=>firstAvailable(root.current,'[data-testid="add-student-open"]');
  const search=()=>firstAvailable(root.current,'input[type="search"][name="q"]');
  useLayoutEffect(()=>{
@@ -35,7 +38,7 @@ export function StudentKeyboardScope({children,selectedId,backHref}:{children:Re
    if(!focusElement(selected())){if(!enterPane(detail()))focusElement(add());}
   });
   return()=>{cancelAnimationFrame(frame);document.removeEventListener("pointerdown",cancel,true);document.removeEventListener("keydown",cancel,true);};
- },[pathname]);
+ },[pathname,selected]);
  useEffect(()=>{
   const cancelPending=()=>{if(request)request=null;};
   const handle=(e:globalThis.KeyboardEvent)=>{
@@ -51,6 +54,16 @@ export function StudentKeyboardScope({children,selectedId,backHref}:{children:Re
   const target=e.target;if(e.defaultPrevented||!(target instanceof HTMLElement)||!root.current?.contains(target)||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
   const row=target.closest<HTMLAnchorElement>(selector);
   if(row&&row===target){
+   // On the directory grid, left and right move focus without opening a
+   // profile. Up and down retain the roster's existing quick-preview keys.
+   if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+    const forward=(e.key==="ArrowRight")!==row.matches(":dir(rtl)");
+    const neighbor=forward?row.nextElementSibling:row.previousElementSibling;
+    if(neighbor instanceof HTMLAnchorElement&&neighbor.offsetTop===row.offsetTop){
+     e.preventDefault();focusElement(neighbor);
+    }
+    return;
+   }
    const next=rowTarget(row,rows(),e.key);
    if(next){e.preventDefault();if(next===row)return;last.current=next.dataset.studentDirectoryId??"";focusElement(next);
     // A dirty inline create retains its existing navigation confirmation; do not

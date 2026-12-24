@@ -14,6 +14,8 @@ test("Students keyboard journey preserves roster origin and nested Escape",async
  const rows=page.locator("[data-student-directory-id]");
  await expect(rows).toHaveCount(3);
  await expect(rows.first()).toBeFocused();
+ await page.keyboard.press("ArrowRight");await expect(rows.nth(1)).toBeFocused();
+ await page.keyboard.press("ArrowLeft");await expect(rows.first()).toBeFocused();
  await page.keyboard.press("Tab");await expect(rows.nth(1)).toBeFocused();
  await page.keyboard.press("Shift+Tab");await expect(rows.first()).toBeFocused();
  const secondId=await rows.nth(1).getAttribute("data-student-directory-id");

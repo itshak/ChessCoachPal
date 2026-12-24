@@ -1,9 +1,10 @@
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+import "./directory.css";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {StudentDirectoryScroll} from "./StudentDirectoryScroll";
-import { Card } from "@/components/ui/card";
 import {StudentInitials} from "@/components/teacher/StudentInitials";
 import { InlineStudentCreate } from "@/components/teacher/InlineStudentCreate";
 import {teacherStudentsRoster} from "@/lib/server/student-profile-service";
@@ -84,35 +85,23 @@ export async function StudentDirectory({
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;
 
   return (
-    <div>
-      <InlineStudentCreate heading={selectedId ? <h2 className="text-lg font-bold">{t("title")}</h2> : <h1 className="text-2xl font-bold">{t("title")}</h1>} returnHref={filterHref(showArchived)} initialOpen={params.add==="1"}>
-        <div className="mb-4">
-        <p className="text-xs text-muted mt-2">
-          {showArchived ? (
-            <Link href={filterHref(false)} className="text-primary font-semibold">
-              {t("showActive")}
-            </Link>
-          ) : (
-            <Link
-              href={filterHref(true)}
-              className="text-primary font-semibold"
-            >
-              {t("showArchived")}
-            </Link>
-          )}
-        </p>
-      </div>
-
-      <form action="/students" method="get" role="search" className="mb-4 flex flex-wrap items-end gap-2">
-        {showArchived && <ArkInput type="hidden" name="show" value="archived" />}
-        <label className="min-w-0 flex-1 text-sm font-medium">
-          {t("search")}
-          <ArkInput name="q" type="search" aria-keyshortcuts="Alt+Shift+F" key={query} defaultValue={query} maxLength={80} dir="auto" className="mt-1 block min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-base" />
-        </label>
-        <ArkButton type="submit" className="min-h-11 rounded-lg border border-border px-4 font-semibold text-primary">{common("search")}</ArkButton>
-        {query && <Link href={clearHref} className="min-h-11 content-center px-3 text-primary">{common("cancel")}</Link>}
-      </form>
-
+    <div className="sd-directory">
+      <InlineStudentCreate heading={<>
+        {selectedId?<h2 className="sr-only">{t("title")}</h2>:<h1 className="sr-only">{t("title")}</h1>}
+        <form action="/students" method="get" role="search" className="sd-find">
+          {showArchived&&<ArkInput type="hidden" name="show" value="archived"/>}
+          <ArkButton type="submit" title={common("search")} aria-label={common("search")}><LibraryIcon name="search"/></ArkButton>
+          <ArkInput name="q" type="search" aria-label={t("search")} placeholder={t("search")} aria-keyshortcuts="Alt+Shift+F" key={query} defaultValue={query} maxLength={80} dir="auto"/>
+          {query&&<Link href={clearHref} aria-label={common("cancel")} title={common("cancel")}>
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12m0-12L6 18"/></svg>
+          </Link>}
+        </form>
+        <Link href={filterHref(!showArchived)} className="sd-archive" data-archived={showArchived}
+          title={t(showArchived?"showActive":"showArchived")} aria-label={t(showArchived?"showActive":"showArchived")}>
+          {showArchived?<LibraryIcon name="people"/>:<LibraryIcon name="archived"/>}
+        </Link>
+      </>} returnHref={filterHref(showArchived)} initialOpen={params.add==="1"}>
+        {showArchived&&<p className="sd-archive-status"><LibraryIcon name="archived"/>{t("archivedTag")}</p>}
       {selectedId&&!rosterError&&!students.some(student=>student.id===selectedId)&&<p role="status" className="mb-3 text-sm text-muted">{t("selectedOutsideRoster")}</p>}
       {!entitlements && <p role="status" className="mb-4 text-sm">{t("capacityUnavailable")}</p>}
       {entitlements && limit !== null && (
@@ -129,10 +118,9 @@ export async function StudentDirectory({
             <p className="py-5 text-sm text-muted">{query ? common("noResults") : showArchived ? t("noArchived") : t("noStudents")}</p>
           ) : (
             <StudentDirectoryScroll ownerId={user.id} scopeKey={JSON.stringify([workplaceId,showArchived,query])}>
-            <div className="flex min-w-0 flex-col divide-y divide-border">
+            <div className="sd-rows">
               {students.map((student) => {
                 const current=selectedId === student.id ? "page" as const : undefined;
-                const rowClass=current ? "min-w-0 border-primary bg-primary/10" : "min-w-0 hover:border-primary/40 transition-colors cursor-pointer";
                 return (
                   <Link
                     key={student.id}
@@ -140,27 +128,13 @@ export async function StudentDirectory({
                     aria-current={current}
                     id={"student-row-"+student.id}
                     data-student-directory-id={student.id}
-                    className="block min-w-0 rounded-lg ccp-student-link focus-visible:outline-2 focus-visible:outline-primary"
+                    className="ccp-student-link"
                   >
-                    <Card
-                      padding="sm"
-                      className={rowClass+" !border-0 !rounded-none !bg-transparent ccp-student-list-row"}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <StudentInitials name={student.name}/>
-                        <div className="min-w-0 flex-1">
-                          <div className="min-w-0 font-semibold text-base break-words [overflow-wrap:anywhere]">
-                            <bdi dir="auto">{student.name}</bdi>
-                            {student.archived_at && (
-                              <span className="ms-2 text-xs font-normal text-muted">
-                                {t("archivedTag")}
-                              </span>
-                            )}
-                          </div>
-
-                        </div>
-                      </div>
-                    </Card>
+                    <StudentInitials name={student.name}/>
+                    <strong><bdi dir="auto">{student.name}</bdi>
+                      {student.archived_at&&<span className="sr-only"> {t("archivedTag")}</span>}
+                    </strong>
+                    <LibraryIcon name="next"/>
                   </Link>
                 );
               })}

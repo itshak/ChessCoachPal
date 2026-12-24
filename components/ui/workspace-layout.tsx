@@ -35,12 +35,12 @@ export function MasterDetail({master,detail,masterLabel,detailLabel,detailOpen,o
 }
 /** URL selection is authoritative for server-rendered records. Collapsing the
  * desktop inspector is presentation state, and mobile Back keeps the list URL. */
-export function RouteMasterDetail({master,detail,masterLabel,detailLabel,mobileDetail,backHref,showMobileBack=true}:{master:ReactNode;detail:ReactNode;masterLabel:string;detailLabel:string;mobileDetail:boolean;backHref:string;showMobileBack?:boolean}){
+export function RouteMasterDetail({master,detail,masterLabel,detailLabel,mobileDetail,backHref,showMobileBack=true,compactToggle=false}:{compactToggle?:boolean;master:ReactNode;detail:ReactNode;masterLabel:string;detailLabel:string;mobileDetail:boolean;backHref:string;showMobileBack?:boolean}){
  const [detailOpen,setDetailOpen]=useState(true);
  const router=useRouter(),nav=useTranslations("nav"),common=useTranslations("common");
  useEffect(()=>{if(mobileDetail)return;const hash=window.location.hash;if(hash.startsWith("#agenda-record-")){const frame=requestAnimationFrame(()=>document.getElementById(hash.slice(1))?.focus({preventScroll:true}));return()=>cancelAnimationFrame(frame);}},[mobileDetail,backHref]);
  if(!detail)return <div>{master}</div>;
- return <MasterDetail master={master} detail={detail} masterLabel={masterLabel} detailLabel={detailLabel} detailOpen={detailOpen} onDetailOpenChange={setDetailOpen} mobileDetail={mobileDetail} onBack={()=>router.push(backHref)} showMobileBack={showMobileBack} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>;
+ return <MasterDetail compactToggle={compactToggle} master={master} detail={detail} masterLabel={masterLabel} detailLabel={detailLabel} detailOpen={detailOpen} onDetailOpenChange={setDetailOpen} mobileDetail={mobileDetail} onBack={()=>router.push(backHref)} showMobileBack={showMobileBack} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>;
 }
 export function FocusedPage({children,className=""}:{children:ReactNode;className?:string}){
  return <div className={`ccp-focused-page ${className}`}>{children}</div>;

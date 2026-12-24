@@ -103,7 +103,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
   setBusy(true);setError("");setRequested({...requested,offset:result.nextOffset});
  }
  const shortDate=(day:string)=>day&&Number.isFinite(Date.parse(day))?new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z")):"—";
- const dates=<><Disclosure className="ccp-disclosure" label={fixedStudentId?t("dateRange"):<span className="ls-range" title={t("dateRange")}>
+ const dates=<><Disclosure className="ccp-disclosure" label={<span className="ls-range" title={t("dateRange")}>
    <LibraryIcon name="lesson"/><span className="sr-only">{t("dateRange")}</span>
    <span aria-hidden="true"><bdi>{shortDate(from)}</bdi> – <bdi>{shortDate(to)}</bdi></span>
   </span>}>
@@ -130,16 +130,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     <p className="text-sm text-muted">{t("loadedFilter")}</p>
     {result.warnings.map((item,i)=><p className="text-sm text-muted" key={i}>{item===warning?t("evidenceWarning"):item}</p>)}
    </Disclosure></>;
- if(!fixedStudentId){
-  const time=(row:Row)=>new Intl.DateTimeFormat(locale,{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:row.timeZone}).format(new Date(row.startsAt));
-  const upcoming=visibleRows.filter(row=>row.status==="scheduled"&&Date.parse(row.startsAt)>=(now??Infinity)).at(-1);
-  const current=visibleRows.find(row=>row.id===selected)??upcoming??visibleRows.find(row=>row.recordingStatus==="awaiting_recording")??visibleRows[0];
-  function back(){
-   setMobile(false);
-   requestAnimationFrame(()=>{if(!focusElement(origin.current))focusElement(firstAvailable(root.current,'[data-lesson-row][aria-pressed=true]'));});
-  }
-  const master=<div className="ls-directory">
-   <div className="ls-toolbar">
+ const toolbar=<div className="ls-toolbar">
     <label className="ls-search"><LibraryIcon name="search"/>
      <ArkInput type="search" aria-label={t("loadedSearch")} placeholder={common("search")} dir="auto" value={query} onChange={e=>setQuery(e.target.value)}/>
     </label>
@@ -150,7 +141,17 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
       {["awaiting_recording","scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
      </ArkSelect>
     </label>
-   </div>
+   </div>;
+ const time=(row:Row)=>new Intl.DateTimeFormat(locale,{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:row.timeZone}).format(new Date(row.startsAt));
+ if(!fixedStudentId){
+  const upcoming=visibleRows.filter(row=>row.status==="scheduled"&&Date.parse(row.startsAt)>=(now??Infinity)).at(-1);
+  const current=visibleRows.find(row=>row.id===selected)??upcoming??visibleRows.find(row=>row.recordingStatus==="awaiting_recording")??visibleRows[0];
+  function back(){
+   setMobile(false);
+   requestAnimationFrame(()=>{if(!focusElement(origin.current))focusElement(firstAvailable(root.current,'[data-lesson-row][aria-pressed=true]'));});
+  }
+  const master=<div className="ls-directory">
+   {toolbar}
    <div className="ls-dates">{dates}</div>
    {workplaceError&&<p role="alert">{workplaceError}</p>}
    {error&&<div role="alert">{error} {error!==t("invalidRange")&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");setBusy(true);setRequested({...requested});}}>{common("retry")}</ArkButton>}</div>}
@@ -193,35 +194,30 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     mobileDetail={mobile} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
   </section>;
  }
- return <section aria-label={t("aria")} className="min-w-0 space-y-4" data-workspace-loading={busy||undefined}>
-  {dates}
+ return <section aria-label={t("aria")} className="sd-history ls-workspace min-w-0 space-y-4" data-workspace-loading={busy||undefined}>
+  {rows.length>0&&toolbar}
+  <div className="ls-dates">{dates}</div>
+  {statusFilter&&<ArkButton type="button" className="ls-clear" onClick={()=>setStatusFilter("")}>{statusText(statusFilter)} <span aria-hidden="true">×</span></ArkButton>}
   {workplaceError&&<p role="alert" className="text-sm text-error">{workplaceError}</p>}
   {error&&<div role="alert" className="text-sm text-error">{error} {error!==t("invalidRange")&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");setBusy(true);setRequested({...requested});}}>{common("retry")}</ArkButton>}</div>}
   {busy&&<p role="status" className="text-muted">{common("loading")}</p>}
   {result&&<div aria-live="polite" className="space-y-3">
-   <p className="text-sm text-muted"><bdi>{result.filter.from} — {result.filter.to}</bdi>{" · "}{t("records",{count:result.total,timezone:result.filter.timezone})}</p>
-   {rows.length>0&&<div className="grid gap-3 sm:grid-cols-2">
-    <label className="block text-sm min-w-0">{t("loadedSearch")}
-     <ArkInput type="search" dir="auto" className={"block "+classes} value={query} onChange={e=>setQuery(e.target.value)} />
-    </label>
-    <label className="block text-sm min-w-0">{common("status")}
-     <ArkSelect className={"block "+classes} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
-      <option value="">{t("showAll")}</option>
-      {["awaiting_recording","scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
-     </ArkSelect>
-    </label>
-   </div>}
-   <ol className="divide-y divide-border-subtle">
-    {visibleRows.map(row=><li className="ccp-history-row py-3 min-w-0 [overflow-wrap:anywhere]" key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
-     <Link href={"/coaching/lessons/"+row.id} className="ccp-linked-record">
-      <strong><bdi dir="auto">{row.title}</bdi></strong>
-      <span className="ccp-record-meta"><bdi>{rowDate(row)}</bdi>{" · "}<bdi dir="ltr">{row.timeZone}</bdi></span>
+   <p className="sr-only">{t("records",{count:result.total,timezone:result.filter.timezone})}</p>
+   <ol className="sd-sessions">
+    {visibleRows.map(row=><li className="ccp-history-row" key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
+     <Link prefetch={false} href={"/coaching/lessons/"+row.id}>
+      <LessonDate start={row.startsAt} zone={row.timeZone}/>
+      <span className="sd-session-info">
+       <strong><bdi dir="auto">{row.title}</bdi></strong>
+       <span className="ls-row-sub"><bdi dir="ltr" title={row.timeZone}>{time(row)}</bdi> · {t("minutes",{count:row.durationMinutes})} · <bdi>{workplaceName(row.workplaceId)}</bdi></span>
+       <span className="ls-state" data-state={row.recordingStatus} data-tone={statusTone(row.recordingStatus)}>{statusText(row.recordingStatus)}</span>
+       <span className="sr-only">{row.timeZone} · {rowLabel(row)} · {t("students",{count:row.studentIds.length})}</span>
+      </span>
      </Link>
-     <div className="flex flex-wrap justify-between gap-2 text-sm">
-      <span>{rowLabel(row)}{" · "}{t("minutes",{count:row.durationMinutes})}{" · "}{t("students",{count:row.studentIds.length})}</span>
-      <span className="ccp-status" data-tone={statusTone(row.recordingStatus)}>{statusText(row.recordingStatus)}</span>
-     </div>
-     <p className="ccp-record-meta"><bdi dir="auto">{workplaceName(row.workplaceId)}</bdi>{" · "}{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</p>
+     <Disclosure inlineRecord label={<span title={nav("showDetails")}><LibraryIcon name="more"/><span className="sr-only">{nav("showDetails")} · {row.title}</span></span>} triggerClassName="sd-evidence">
+      <p>{rowLabel(row)} · {t("students",{count:row.studentIds.length})} · {row.timeZone}</p>
+      <p>{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</p>
+     </Disclosure>
     </li>)}
    </ol>
    {!visibleRows.length&&<p className="text-muted text-sm">{common("noResults")}</p>}

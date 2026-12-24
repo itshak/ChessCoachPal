@@ -1,3 +1,4 @@
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {StudentCustomRatings} from "@/components/teacher/StudentCustomRatings";
 import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
@@ -132,7 +133,6 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const backHref="/students"+(backQuery.size?"?"+backQuery.toString():"")+"#student-row-"+id;
   const st=await getTranslations("students");
 
-  const history=await getTranslations("lessonHistory");
 
   const v=await getTranslations("workspaceViews");
   const journal=await getTranslations("studentJournal");
@@ -140,12 +140,12 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const nav=await getTranslations("nav");
   return (
     <StudentKeyboardScope selectedId={id} backHref={backHref}><div className="ccp-student-workspace">
-      <RouteMasterDetail key={id} masterLabel={st("title")} detailLabel={st("profile")} mobileDetail={true} backHref={backHref} showMobileBack={false}
+      <RouteMasterDetail compactToggle key={id} masterLabel={st("title")} detailLabel={st("profile")} mobileDetail={true} backHref={backHref} showMobileBack={false}
       master={<StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>}
       detail={<article data-student-detail className="min-w-0 text-base leading-relaxed">
-      <Link href={backHref} className="inline-flex min-h-11 items-center gap-2 mb-3 text-muted hover:text-foreground"><span aria-hidden="true" className="inline-block rtl:rotate-180">←</span>{" "}{t("back")}</Link>
-      <header className="pb-2 mb-2">
+      <header className="sd-head">
       <div className="ccp-student-hero">
+        <Link href={backHref} className="sd-back" title={t("back")} aria-label={t("back")}><LibraryIcon name="previous"/></Link>
         <StudentInitials name={student.name} large/>
         <div className="min-w-0 flex-1">
           <EditableStudentName key={id} studentId={id} initialName={student.name} initialAliases={student.name_aliases??[]} updatedAt={student.updated_at}>
@@ -158,6 +158,9 @@ export default async function StudentDetailPage({ params, searchParams }: { para
           </div>
         </div>
       </div>
+      <Disclosure label={<span className="ccp-student-symbol-button" title={t("manageStudent")}><span className="sr-only">{t("manageStudent")}</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg></span>} className="ccp-student-manage" triggerClassName="text-sm">
+        <div className="flex flex-wrap gap-2 pb-3"><ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)}/><RemoveStudentButton studentId={id} studentName={student.name}/></div>
+      </Disclosure>
       <div className="ccp-student-instruments">
         <StudentStrength key={id} studentId={id} initial={student.strength} updatedAt={student.updated_at} summary={strengthSummary} candidate={workspaceSchemaCandidateEnabled()}/>
         <StudentRating provider="Lichess" value={student.lichess_rating} ratings={student.chess_ratings}/>
@@ -167,9 +170,6 @@ export default async function StudentDetailPage({ params, searchParams }: { para
           <strong>{learnerEvidence?.completed.total??"—"}</strong>
         </a>
       </div>
-      <Disclosure label={<span className="ccp-student-symbol-button" title={t("manageStudent")}><span className="sr-only">{t("manageStudent")}</span><svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg></span>} className="ccp-student-manage" triggerClassName="text-sm">
-        <div className="flex flex-wrap gap-2 pb-3"><ArchiveStudentButton studentId={id} studentName={student.name} archived={Boolean(student.archived_at)}/><RemoveStudentButton studentId={id} studentName={student.name}/></div>
-      </Disclosure>
       </header>
 <WorkspaceViews label={st("profile")} views={[
 {id:"student-overview",label:v("overview"),icon:"overview",aliases:["learner-evidence"],content:<>
@@ -179,7 +179,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <LearnerEvidencePanel evidence={learnerEvidence} />
 
 </>},
-{id:"student-learning",label:history("title"),icon:"lessons",content:<>
+{id:"student-learning",label:nav("lessons"),icon:"lessons",content:<>
 <UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
 </>},
 {id:"student-materials",label:t("materialsShort"),icon:"materials",content:<><MaterialHistoryPanel fixedStudentId={id}/><TrainingHomeworkPanel fixedStudentId={id}/></>},
