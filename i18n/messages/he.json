@@ -1782,6 +1782,15 @@
     "teachingEvidence": "עדויות הוראה ושיעורי בית"
   },
   "lessonCapture": {
+    "lichess": "Lichess",
+    "timeShort": "זמן",
+    "startShort": "התחלה",
+    "minutesShort": "דקות",
+    "studyShort": "שם המחקר",
+    "idShort": "מזהה המחקר",
+    "savedShort": "שימוש במחקר השמור",
+    "explicitShort": "שעה מדויקת",
+    "weeklyShort": "מערכת שבועית",
     "currentCaptureReview": "סקירת קליטת השיעור הנוכחית",
     "captureNotSaved": "התצוגה המקדימה אינה טיוטה שמורה או שיעור שהושלם.",
     "awaiting_confirmation": "קליטת השיעור ממתינה לאישור שלך.",
@@ -2924,6 +2933,9 @@
     }
   },
   "lessonCompletion": {
+    "noteShort": "הערה",
+    "sharedShort": "הערה משותפת לשיעור",
+    "unsavedShort": "לא נשמר · אין לרענן או להתנתק",
     "recordingHelp": "עזרה בתיעוד השיעור",
     "multiHeading": "חומרים שנלמדו",
     "multiAdd": "הוספת חומר",

@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import {LibraryIcon} from "./LibraryIcon";
+import "./lesson-recording.css";
 import {matchesLessonReview} from "@/lib/lesson-review";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
@@ -60,7 +63,7 @@ async function api<T>(action:string,args:Record<string,unknown>={},fallback="Una
  * lesson never implies material mastery or homework completion.
  */
 export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false,durableDrafts=false}:{workplaceId?:string|null;pinned?:Pin;guidedStart?:boolean;durableDrafts?:boolean}={}){
- const t=useTranslations("lessonCompletion"),locale=useLocale();
+ const nav=useTranslations("nav"),t=useTranslations("lessonCompletion"),locale=useLocale();
   const toUserError=useLocalizedApiError();
  const [showHelp,setShowHelp]=useState(false);
  const statusName=(status:string)=>status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
@@ -68,11 +71,17 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
  const [sessionId,setSessionId]=useState(pinned?.sessionId??"");
  const [roster,setRoster]=useState<Roster|null>(null);
  const [guideIndex,setGuideIndex]=useState<number|null>(guidedStart?0:null);
+ const list=useRef<HTMLDivElement>(null);
  const guideHeading=useRef<HTMLHeadingElement>(null),reviewHeading=useRef<HTMLParagraphElement>(null);
  const guiding=guideIndex!==null&&roster!==null&&guideIndex<roster.participants.length;
  function guideTo(index:number|null){
   setGuideIndex(index);if(durableDrafts)setDirty(true);clearApproval();
-  requestAnimationFrame(()=>{if(index!==null&&roster&&index<roster.participants.length)guideHeading.current?.focus({preventScroll:true});else reviewHeading.current?.focus({preventScroll:true});});
+  requestAnimationFrame(()=>{
+   if(index!==null&&roster&&index<roster.participants.length){
+    list.current?.children[index]?.scrollIntoView({block:"nearest",inline:"nearest"});
+    guideHeading.current?.focus();
+   }else reviewHeading.current?.focus();
+  });
  }
  const [decisions,setDecisions]=useState<Record<string,Decision>>({});
  const [lessonNote,setLessonNote]=useState("");
@@ -374,11 +383,22 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
   else await commit(true);
  }
 
- return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-5 text-[15px] leading-relaxed">
-  <header className="flex flex-wrap items-center gap-2">
-   <h2 className="min-w-0 flex-1 text-lg font-semibold [overflow-wrap:anywhere]">
-    {pinned&&roster?<bdi dir="auto">{roster.title}</bdi>:t("title")}
-   </h2>
+ const titleClass=pinned?"lr-title":"sr-only";
+ return <section aria-label={t("aria")} className="lr">
+  <header className="lr-tools">
+   {pinned&&<Link className="lr-back" href="/coaching" aria-label={nav("lessons")} title={nav("lessons")}><LibraryIcon name="previous"/></Link>}
+   <h2 className={titleClass}>{pinned&&roster?<bdi dir="auto">{roster.title}</bdi>:t("title")}</h2>
+  {pinned? showHelp&&roster&&<p>{t("exactMode")} <bdi dir="auto">{roster.title}</bdi></p>: <label className="lr-picker"><span className="sr-only">{t("lesson")}</span>
+   <ArkSelect className={select} aria-label={t("lessonToComplete")} value={sessionId}
+     disabled={busy} onChange={e=>switchLesson(e.target.value)}>
+    {!sessions.length&&<option value="">{t("noSessions")}</option>}
+    {sessions.map(s=><option value={s.id} key={s.id}>
+     {s.title} · {formatLocalizedInstantDate(s.starts_at,locale,s.sessionTimeZone)} · {statusName(s.status)}
+    </option>)}
+   </ArkSelect>
+  </label>}
+   {!pinned&&<ArkButton type="button" disabled={busy} className="ccp-student-symbol-button" aria-label={t("refresh")} title={t("refresh")}
+    onClick={()=>void refreshSessions().catch(e=>setError(String(e)))}><LibraryIcon name="lesson"/></ArkButton>}
    <ArkButton type="button" className="ccp-student-symbol-button" aria-label={t("recordingHelp")}
     title={t("recordingHelp")} aria-expanded={showHelp} onClick={()=>setShowHelp(value=>!value)}>
     <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round">
@@ -397,21 +417,8 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
   {notice&&<p role="status" className="text-success">{notice}</p>}
   {draftNotice&&<p role="status" className="text-muted">{draftNotice}</p>}
   {showHelp&&<p className="text-sm text-muted">{t(durableDrafts?"durableHelp":"draftLocal")}</p>}
-  {!pinned&&<ArkButton type="button" disabled={busy} className="text-sm underline"
-   onClick={()=>void refreshSessions().catch(e=>setError(String(e)))}>
-   {t("refresh")}
-  </ArkButton>}
-  {pinned? showHelp&&roster&&<p>{t("exactMode")} <bdi dir="auto">{roster.title}</bdi></p>: <label className="block">{t("lesson")}
-   <ArkSelect className={select} aria-label={t("lessonToComplete")} value={sessionId}
-     disabled={busy} onChange={e=>switchLesson(e.target.value)}>
-    {!sessions.length&&<option value="">{t("noSessions")}</option>}
-    {sessions.map(s=><option value={s.id} key={s.id}>
-     {s.title} · {formatLocalizedInstantDate(s.starts_at,locale,s.sessionTimeZone)} · {statusName(s.status)}
-    </option>)}
-   </ArkSelect>
-  </label>}
-  {roster&&<form onSubmit={submit} data-session-id={roster.sessionId} className="space-y-3">
-   <p ref={reviewHeading} tabIndex={-1} className="text-sm font-medium">{t("frozenRoster",{count:roster.participants.length,status:statusName(roster.status)})}</p>
+  {roster&&<form onSubmit={submit} data-session-id={roster.sessionId} className="lr-form" data-guided={guiding}>
+   <p ref={reviewHeading} tabIndex={-1} className="lr-summary">{t("frozenRoster",{count:roster.participants.length,status:statusName(roster.status)})}</p>
    {durableDrafts&&<section aria-label={t("durableTitle")} className="space-y-2 border-b border-border pb-3">
     <div className="flex flex-wrap items-center gap-2">
      <ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>void refreshSavedDraft()}>{t("durableRefresh")}</ArkButton>
@@ -430,13 +437,34 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
      </Disclosure>
     </div>}
    </section>}
-   {roster.participants.length>0&&<div className="flex flex-wrap items-center justify-between gap-2">
-    <ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>guideTo(guiding?null:0)}>{t(guiding?"allLearners":"guidedRecording")}</ArkButton>
-    {guiding&&<span className="text-sm tabular-nums" role="status">{t("guidedProgress",{current:guideIndex!+1,total:roster.participants.length})}</span>}
-   </div>}
+   <div className="lr-grid">
+   <div className="lr-roster lr-card">
+    {roster.participants.length>0&&<div className="lr-mode">
+     <LibraryIcon name="people"/>
+     <strong dir="ltr" aria-live="polite" aria-atomic="true">{t("guidedProgress",{current:guiding?guideIndex!+1:roster.participants.filter(p=>decisions[p.studentId]?.status).length,total:roster.participants.length})}</strong>
+     <ArkButton type="button" disabled={busy} onClick={()=>guideTo(guiding?null:0)}>{t(guiding?"allLearners":"guidedRecording")}</ArkButton>
+    </div>}
+    {guiding&&<div className="lr-list" ref={list} onKeyDown={e=>{
+     if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.defaultPrevented)return;
+     const items=Array.from(e.currentTarget.querySelectorAll("button"));
+     const i=items.indexOf(e.target as HTMLButtonElement);
+     if(i<0)return;
+     const rtl=e.currentTarget.matches(":dir(rtl)");
+     const step=e.key==="ArrowLeft"?(rtl?1:-1):e.key==="ArrowRight"?(rtl?-1:1):e.key==="ArrowUp"?-1:e.key==="ArrowDown"?1:0;
+     const next=e.key==="Home"?0:e.key==="End"?items.length-1:step?i+step:null;
+     if(next!==null){e.preventDefault();items[next]?.focus();}
+    }}>{roster.participants.map((p,index)=>{
+     const status=decisions[p.studentId]?.status;
+     return <ArkButton key={p.studentId} type="button" disabled={busy} aria-current={index===guideIndex} onClick={()=>guideTo(index)}>
+      <span className="lr-avatar" aria-hidden="true">{Array.from(p.name.trim())[0]}</span><bdi>{p.name}</bdi>
+      {status&&<span className="lr-mark" data-status={status}>{t(status)}</span>}
+     </ArkButton>;
+    })}</div>}
+    </div>
+    <div className="lr-card lr-active">
    {roster.participants.filter((_,index)=>!guiding||index===guideIndex).map(person=>{
     const decision=decisions[person.studentId];
-    return <div key={person.studentId} data-roster-student-id={person.studentId} className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-2">
+    return <div key={person.studentId} data-roster-student-id={person.studentId} className="lr-learner">
      {guiding?<div className="space-y-3">
       <h3 ref={guideHeading} tabIndex={-1} className="text-xl font-semibold"><bdi dir="auto">{person.name}</bdi></h3>
       <div role="group" aria-label={t("attendanceFor",{name:person.name})} className="ccp-guided-attendance">
@@ -447,7 +475,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
         <span>{t(key)}</span>
        </ArkButton>)}
       </div>
-     </div>:<label><bdi dir="auto">{person.name}</bdi>: {t("attendance")}
+     </div>:<label className="lr-name"><bdi dir="auto">{person.name}</bdi>
       <ArkSelect className={select} aria-label={t("attendanceFor",{name:person.name})} data-student-id={person.studentId}
        disabled={busy} value={decision?.status??""} required onChange={e=>change(person.studentId,{
          status:e.target.value as Decision["status"],
@@ -456,8 +484,8 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
        {statuses.map(key=><option key={key} value={key}>{t(key)}</option>)}
       </ArkSelect>
      </label>}
-     <label>{t("attendanceNote")}
-      <ArkInput className={select} maxLength={5000} disabled={busy} value={decision?.note??""}
+     <label className="lr-note"><span className="sr-only">{t("attendanceNote")}</span>
+      <LibraryIcon name="pencil"/><ArkInput placeholder={t("noteShort")} className={select} maxLength={5000} disabled={busy} value={decision?.note??""}
        onChange={e=>change(person.studentId,{note:e.target.value})}/>
      </label>
     </div>;
@@ -468,15 +496,16 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
     <ArkButton type="button" className="ccp-guided-nav" aria-label={t(guideIndex===roster.participants.length-1?"reviewRecording":"nextLearner")} title={t(guideIndex===roster.participants.length-1?"reviewRecording":"nextLearner")} disabled={busy||!decisions[roster.participants[guideIndex!].studentId]?.status} onClick={()=>guideTo(guideIndex!+1)}>
      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></ArkButton>
    </div>}
-   {!guiding&&<>
-   <label className="block">{t("sharedNote")}
-    <ArkTextarea className={select} maxLength={10000} rows={4} disabled={busy} value={lessonNote}
+   </div>
+   {!guiding&&<div className="lr-details lr-card">
+   <label className="block"><strong><LibraryIcon name="pencil"/>{t("sharedShort")}</strong>
+    <ArkTextarea aria-label={t("sharedNote")} title={t("sharedNote")} className={select} maxLength={10000} rows={3} disabled={busy} value={lessonNote}
      onChange={e=>{setLessonNote(e.target.value);setDirty(true);clearApproval();}}/>
    </label>
    {<fieldset className="rounded-lg border border-border p-3 space-y-2" disabled={busy}>
     <legend className="font-medium">{t("instructorService")}</legend>
-    <p className="text-sm text-muted">{t("instructorServiceHelp")}</p>
-    <label className="block">{t("instructorService")}
+    {showHelp&&<p className="text-sm text-muted">{t("instructorServiceHelp")}</p>}
+    <label className="block">
      <ArkSelect className={select} aria-label={t("instructorService")} value={instructorOutcome} onChange={e=>{setInstructorOutcome(e.target.value as InstructorServiceChoice);setDirty(true);clearApproval();}}>
       {(["keep","unknown","worked","available","not_performed"] as const).map(outcome=><option key={outcome} value={outcome}>{t(`instructor_${outcome}` as const)}</option>)}
      </ArkSelect>
@@ -526,7 +555,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
     </div>}
    </fieldset>}
    {pinned&&!durableDrafts&&<fieldset className="rounded-lg border border-border p-3 space-y-3" disabled={busy}>
-    <legend className="font-medium">{t("combinedHeading")}</legend>
+    <legend className="sr-only">{t("combinedHeading")}</legend>
     <label className="flex gap-2 items-center">
      <ArkInput type="checkbox" checked={withMaterial} onChange={e=>{setDirty(true);setWithMaterial(e.target.checked);clearApproval();}}/>
      {t("combinedUseMaterial")}
@@ -568,6 +597,7 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
      </div>}
     </>}
    </fieldset>}
+   <div className="lr-confirm">
    <label className="flex gap-2 items-center">
     <ArkInput type="checkbox" disabled={busy||!roster.participants.length||roster.participants.some(p=>!decisions[p.studentId]?.status)||(withMaterial&&!hasReview)} checked={confirmed}
      onChange={e=>setConfirmed(e.target.checked)}/>
@@ -584,8 +614,10 @@ export function LessonCompletionPanel({workplaceId=null,pinned,guidedStart=false
     className="rounded-lg border border-border px-4 py-2 font-semibold disabled:opacity-50">
      {t("saveAttendance")}
    </ArkButton>}
-   </>}
+   </div>
+   </div>}
+   </div>
   </form>}
-  {!showHelp&&dirty&&<p className="text-sm text-muted">{t(durableDrafts?"durableHelp":"draftLocal")}</p>}
+  {!showHelp&&dirty&&<p className="text-sm text-muted" title={t(durableDrafts?"durableHelp":"draftLocal")}>{t(durableDrafts?"durableHelp":"unsavedShort")}</p>}
  </section>;
 }

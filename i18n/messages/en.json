@@ -1782,6 +1782,15 @@
     "teachingEvidence": "Teaching evidence & homework"
   },
   "lessonCapture": {
+    "lichess": "Lichess",
+    "timeShort": "Time",
+    "startShort": "Start",
+    "minutesShort": "Minutes",
+    "studyShort": "Study title",
+    "idShort": "Study ID",
+    "savedShort": "Use saved study",
+    "explicitShort": "Exact time",
+    "weeklyShort": "Weekly schedule",
     "currentCaptureReview": "Current capture review",
     "captureNotSaved": "This preview is not a saved draft or a completed lesson.",
     "awaiting_confirmation": "This capture is waiting for your confirmation.",
@@ -2924,6 +2933,9 @@
     }
   },
   "lessonCompletion": {
+    "noteShort": "Note",
+    "sharedShort": "Shared lesson note",
+    "unsavedShort": "Unsaved · stay signed in and avoid reloading",
     "recordingHelp": "Recording help",
     "multiHeading": "Materials taught",
     "multiAdd": "Add material",

@@ -32,7 +32,7 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   const pin=dailyCloseRosterInput.safeParse({sessionId:recordSession,dailyWorkplaceId:recordWorkplace==="all"?null:recordWorkplace});
   if(exact){
     const t=await getTranslations("lessonCompletion");
-    return <div id="lesson-completion" className="max-w-6xl">
+    return <div id="lesson-completion" className="ls-workspace">
       {pin.success&&pin.data.dailyWorkplaceId!==undefined
         ? <LessonCompletionPanel key={pin.data.sessionId+":"+(pin.data.dailyWorkplaceId??"all")}
           pinned={{sessionId:pin.data.sessionId,workplaceId:pin.data.dailyWorkplaceId}} guidedStart={guided==="1"} durableDrafts={workspaceSchemaCandidateEnabled()}/>

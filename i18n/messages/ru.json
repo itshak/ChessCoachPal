@@ -1782,6 +1782,15 @@
     "teachingEvidence": "Данные об обучении и домашние задания"
   },
   "lessonCapture": {
+    "lichess": "Lichess",
+    "timeShort": "Время",
+    "startShort": "Начало",
+    "minutesShort": "Минуты",
+    "studyShort": "Название студии",
+    "idShort": "ID студии",
+    "savedShort": "Сохранённая студия",
+    "explicitShort": "Точное время",
+    "weeklyShort": "По расписанию",
     "currentCaptureReview": "Проверка текущей записи занятия",
     "captureNotSaved": "Этот предварительный просмотр не сохраняет черновик и не завершает занятие.",
     "awaiting_confirmation": "Запись занятия ожидает вашего подтверждения.",
@@ -2924,6 +2933,9 @@
     }
   },
   "lessonCompletion": {
+    "noteShort": "Заметка",
+    "sharedShort": "Общая заметка к уроку",
+    "unsavedShort": "Не сохранено · не обновляйте страницу и не выходите",
     "recordingHelp": "Как записать занятие",
     "multiHeading": "Изученные материалы",
     "multiAdd": "Добавить материал",

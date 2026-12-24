@@ -1,5 +1,9 @@
 "use client";
 
+import {Collapsible} from "@ark-ui/react/collapsible";
+import {LibraryIcon} from "./LibraryIcon";
+
+import "./lesson-recording.css";
 import {RadioGroup} from "@ark-ui/react/radio-group";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -78,6 +82,9 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
   const [localDate,setLocalDate] = useState("");
   const [duration,setDuration] = useState(60);
   const [lessonNote,setLessonNote] = useState("");
+  const [showHelp,setShowHelp]=useState(false);
+  const studyToggle=useRef<HTMLButtonElement>(null);
+  const [studyOpen,setStudyOpen]=useState(false);
   const [useSavedStudy,setUseSavedStudy] = useState(false);
   const [studyId,setStudyId] = useState("");
   const [studyName,setStudyName] = useState("");
@@ -366,19 +373,27 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
     preview?.resolutions.length===exactRecoveryLearners.length&&exactRecoveryLearners.length>0&&
     new Set(exactRecoveryLearners.map(x=>x.id)).size===exactRecoveryLearners.length);
 
-  return <section className="rounded-xl border border-border bg-surface p-5 space-y-4" aria-label={t("aria")}>
-    <div>
-      <h2 className="font-semibold text-lg">{t("title")}</h2>
-      <p className="text-sm text-muted-foreground">
-        {t("intro")}
-      </p>
-    </div>
+  return <section className="lr lr-capture" aria-label={t("aria")}>
+    <h2 className="sr-only">{t("title")}</h2>
     <form onSubmit={check}>
-      <fieldset disabled={busy||recoveryLocked} className="grid grid-cols-1 gap-3 md:grid-cols-2">
+     <fieldset className="lr-cards" disabled={busy||recoveryLocked}>
+      <div className="lr-card">
+       <div className="lr-people">
+        <LibraryIcon name="people"/>
+        <ArkButton type="button" title={t("title")} aria-label={t("title")} aria-expanded={showHelp} onClick={()=>setShowHelp(!showHelp)}>
+         <svg aria-hidden="true" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.25"/>
+         </svg>
+        </ArkButton>
+       </div>
+       {showHelp&&<p>{t("intro")}</p>}
       <label className="block min-w-0 text-sm">{t("names")}
-        <ArkTextarea ref={namesRef} className={field} rows={3} required value={names}
+        <ArkTextarea ref={namesRef} className={field} rows={7} required value={names}
           onChange={e=>{setNames(e.target.value);invalidate();}} />
       </label>
+      </div>
+      <div className="lr-card">
+       <LibraryIcon name="lesson"/>
       <label className="block min-w-0 text-sm">{t("workplace")}
         <ArkSelect className={field} required value={workplaceId}
           onChange={e=>{setWorkplaceId(e.target.value);invalidate();}}>
@@ -390,43 +405,61 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
         <ArkInput className={field} value={title} required maxLength={160}
           onChange={e=>{setTitle(e.target.value);invalidate();}} />
       </label>
-      <label className="block min-w-0 text-sm">{t("timeMode")}
-        <ArkSelect className={field} value={timingMode} onChange={e=>{
+      <label className="block min-w-0 text-sm">{t("timeShort")}
+        <ArkSelect aria-label={t("timeMode")} title={t("timeMode")} className={field} value={timingMode} onChange={e=>{
           setTimingMode(e.target.value as "explicit"|"weekly");invalidate();}}>
-          <option value="explicit">{t("explicit")}</option>
-          <option value="weekly">{t("weekly")}</option>
+          <option value="explicit">{t("explicitShort")}</option>
+          <option value="weekly">{t("weeklyShort")}</option>
         </ArkSelect>
       </label>
       {timingMode==="explicit"?<>
-        <label className="block min-w-0 text-sm">{t("startTime")}
-          <ArkInput className={field} type="datetime-local" required value={localStart}
+        <label className="block min-w-0 text-sm">{t("startShort")}
+          <ArkInput aria-label={t("startTime")} title={t("startTime")} className={field} type="datetime-local" required value={localStart}
             onChange={e=>{setLocalStart(e.target.value);invalidate();}} />
         </label>
-        <label className="block min-w-0 text-sm">{t("duration")}
-          <ArkInput className={field} type="number" min={15} max={480} required value={duration}
+        <label className="block min-w-0 text-sm">{t("minutesShort")}
+          <ArkInput aria-label={t("duration")} title={t("duration")} className={field} type="number" min={15} max={480} required value={duration}
             onChange={e=>{setDuration(Number(e.target.value));invalidate();}} />
         </label>
       </>:<label className="block min-w-0 text-sm">{t("lessonDate")}
         <ArkInput className={field} type="date" required value={localDate}
           onChange={e=>{setLocalDate(e.target.value);invalidate();}} />
       </label>}
+      </div>
+      <div className="lr-card">
+       <LibraryIcon name="pencil"/>
       <label className="block min-w-0 text-sm">{t("sharedNote")}
-        <ArkInput className={field} value={lessonNote} maxLength={10000}
+        <ArkTextarea rows={4} className={field} value={lessonNote} maxLength={10000}
           onChange={e=>{setLessonNote(e.target.value);invalidate();}} />
       </label>
+       <Collapsible.Root open={studyOpen} onOpenChange={({open})=>setStudyOpen(open)} onInvalidCapture={e=>{
+        if(!studyOpen&&e.target instanceof HTMLInputElement){
+         const field=e.target;
+         e.preventDefault();setStudyOpen(true);
+         requestAnimationFrame(()=>{field.focus();field.reportValidity();});
+        }
+       }} onKeyDown={e=>{
+        if(e.key==="Escape"&&studyOpen&&!e.defaultPrevented){e.preventDefault();e.stopPropagation();setStudyOpen(false);studyToggle.current?.focus();}
+       }}>
+        <Collapsible.Trigger ref={studyToggle} type="button" className="lr-study"><LibraryIcon name="game"/>{t("lichess")}
+         {(useSavedStudy||studyId.trim()||studyName.trim())&&<bdi>{studyId||studyName||t("savedShort")}</bdi>}
+         <LibraryIcon name="next"/>
+        </Collapsible.Trigger>
+        <Collapsible.Content className="lr-study-body">
       <label className="flex items-center gap-2 text-sm">
-        <ArkInput type="checkbox" checked={useSavedStudy}
+        <ArkInput aria-label={t("resolveSaved")} type="checkbox" checked={useSavedStudy}
           onChange={e=>{setUseSavedStudy(e.target.checked);setStudyId("");setStudyName("");invalidate();}} />
-        {t("resolveSaved")}
+        {t("savedShort")}
       </label>
-      <label className="block min-w-0 text-sm">{t("studyTitle")}
-        <ArkInput className={field} value={studyName} maxLength={160}
+      {useSavedStudy&&<p className="text-sm text-muted">{t("resolveSaved")}</p>}
+      <label className="block min-w-0 text-sm">{t("studyShort")}
+        <ArkInput aria-label={t("studyTitle")} title={t("studyTitle")} className={field} value={studyName} maxLength={160}
           disabled={useSavedStudy||Boolean(studyId.trim())}
           placeholder={t("studyTitleHint")}
           onChange={e=>{setStudyName(e.target.value);invalidate();}} />
       </label>
-      <label className="block min-w-0 text-sm">{t("studyId")}
-        <ArkInput dir="ltr" className={field} value={studyId} minLength={8} maxLength={8}
+      <label className="block min-w-0 text-sm">{t("idShort")}
+        <ArkInput aria-label={t("studyId")} title={t("studyId")} dir="ltr" className={field} value={studyId} minLength={8} maxLength={8}
           disabled={useSavedStudy||Boolean(studyName.trim())}
           placeholder={t("studyIdHint")} pattern="[A-Za-z0-9]{8}"
           onChange={e=>{setStudyId(e.target.value);invalidate();}} />
@@ -441,8 +474,11 @@ export function LessonCapturePreviewPanel({initialWorkplaceId=null,initialWorkpl
             onChange={e=>{setExpectedPlayers(e.target.value);invalidate();}} />
         </label>
       </>}
-      <div><ArkButton className={button} type="submit" disabled={busy||recoveryLocked}>{t("previewOnly")}</ArkButton></div>
-      </fieldset>
+        </Collapsible.Content>
+       </Collapsible.Root>
+       <ArkButton className={button} type="submit" disabled={busy||recoveryLocked}><LibraryIcon name="search"/>{t("previewOnly")}</ArkButton>
+      </div>
+     </fieldset>
     </form>
     {error&&<p role="alert" className="text-red-500">{error}</p>}
     {receipt&&<p ref={receiptRef} role="status" tabIndex={-1}>{receipt}</p>}

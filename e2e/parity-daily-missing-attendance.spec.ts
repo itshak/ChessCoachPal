@@ -151,6 +151,17 @@ test("PARITY:PARITY-daily-missing-attendance",async({page,request})=>{
     await page.locator('a[href^="/coaching?recordSession='+ended+'&"]').click();
     const guided=page.getByRole("region",{name:"Complete coaching lesson"});
     await expect(guided.locator("[data-roster-student-id]")).toHaveCount(1);
+    const jumps=guided.locator(".lr-list button");
+    await expect(jumps).toHaveCount(students.length);
+    await jumps.first().focus();
+    await page.keyboard.press("End");
+    await expect(jumps.last()).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(jumps.last()).toHaveAttribute("aria-current","true");
+    await expect(guided.getByRole("heading",{level:3})).toBeFocused();
+    await jumps.first().click();
+    await expect(jumps.first()).toHaveAttribute("aria-current","true");
+    expect((await decisions()).data).toEqual(before.data);
     const seenLearners=new Set<string>();
     for(let i=0;i<students.length;i++){
       const learner=guided.locator("[data-roster-student-id]");
