@@ -39,19 +39,20 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
         : <p role="alert">{t("exactUnavailable")}</p>}
     </div>;
   }
+  const history=await getTranslations("lessonHistory");
   if(capture==="1"){
-    return <div className="ccp-focused-page space-y-6" data-capture-workspace>
-      <header className="flex items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{nav("capture")}</h1><Link href="/coaching" className="text-primary underline min-h-11 content-center">{nav("lessons")}</Link></header>
-      <WorkspaceViews label={nav("capture")} views={[
-        {id:"lesson-capture",label:v("recordLesson"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},
-        {id:"lesson-completion",label:v("completeLesson"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>}
+    return <div className="ls-workspace" data-capture-workspace>
+      <h1 className="sr-only">{nav("capture")}</h1>
+      <WorkspaceViews label={nav("capture")} initialView="lesson-capture" views={[
+        {id:"lesson-history",label:history("timeline"),icon:"lessons",href:"/coaching",content:null},
+        {id:"lesson-completion",label:history("reviewAction"),icon:"progress",content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},
+        {id:"lesson-capture",label:history("recordAction"),icon:"journal",content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>}
       ]}/>
     </div>;
   }
   const policy=await getPolicy(db,user.id);
   const today=toLocalDateString(new Date(),context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
   const initialHistory=await teacherUnifiedLessonHistory(db,user.id,{from:addDays(today,-30),to:addDays(today,14),workplaceId:selected,offset:0,limit:50},{teacherTimezone:policy.timezone}).then(historySnapshot).catch(()=>null);
-  const history=await getTranslations("lessonHistory");
   return <div className="ls-workspace">
     <h1 className="sr-only">{nav("lessons")}</h1>
     <WorkspaceViews label={nav("lessons")} moreLabel={nav("more")+" · "+nav("lessons")} views={[
