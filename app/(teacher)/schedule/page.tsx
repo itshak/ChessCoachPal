@@ -1,3 +1,4 @@
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
@@ -37,7 +38,6 @@ export default async function SchedulePage({
  ]);
 
  const selection=context.selectedWorkplaceId;
- const currentStudentIds=selection?await workplaceCurrentStudentIds(db,user.id,selection):null;
  const now=new Date();
  const timezone=context.selectedWorkplace?.timezone??policy.timezone;
  const today=toLocalDateString(now,timezone);
@@ -65,7 +65,7 @@ export default async function SchedulePage({
 
  // GET is read-only. A projection is not a persistent lesson; explicit
  // book/record/prepare actions resolve the exact occurrence first.
- const [calendar,projection,slots,makeup,studentsRes,eventsRes,groupsRes]=
+ const [calendar,projection,slots,makeup,studentsRes,eventsRes,groupsRes,currentStudentIds]=
   await Promise.all([
    canonicalCalendarWindow(db,user.id,weekStart,weekEnd,timezone,undefined,workplaceTimezones)
     .then(rows=>({ok:true as const,rows})).catch(()=>({ok:false as const,rows:[]})),
@@ -80,6 +80,7 @@ export default async function SchedulePage({
     .lt("starts_at",addDays(weekEnd,3)+"T00:00:00Z")
     .order("starts_at"),
    db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",user.id).order("name").limit(1000),
+   selection?workplaceCurrentStudentIds(db,user.id,selection):null,
   ]);
  if(studentsRes.error||eventsRes.error||groupsRes.error)
   throw new Error("Unable to load the canonical teaching schedule");
@@ -99,7 +100,8 @@ export default async function SchedulePage({
 
  return <div className="space-y-6 ccp-calendar-page">
   <header>
-   <div className="ccp-page-heading"><h1 className="font-bold text-2xl">{t("heading")}</h1><Link href="/settings#scheduling-policy" className="ccp-quiet-action">{t("teacherSettingsLink")}</Link></div>
+   <h1 className="sr-only">{t("heading")}</h1>
+   <Link href="/settings#scheduling-policy" className="coach-icon" aria-label={t("teacherSettingsLink")} title={t("teacherSettingsLink")}><LibraryIcon name="adjust"/></Link>
   </header>
   {requestedSession!==undefined&&!noteTarget&&<p role="status">{t("lessonLinkUnavailable")}</p>}
 <WorkspaceViews label={t("heading")} views={[

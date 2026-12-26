@@ -2420,6 +2420,7 @@
     "components/teacher/CompletedArchivedRecoveryPanel.tsx",
     "components/teacher/ContactsManager.tsx",
     "components/teacher/CopyLinkClient.tsx",
+    "components/teacher/DayStamp.tsx",
     "components/teacher/EditableStudentName.tsx",
     "components/teacher/ExactSponsorPanel.tsx",
     "components/teacher/FenReviewPanel.tsx",

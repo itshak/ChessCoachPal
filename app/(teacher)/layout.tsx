@@ -1,3 +1,4 @@
+import "./coach-tools.css";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, themeColorFor, themeModeFromCookie } from "@/lib/pwa";

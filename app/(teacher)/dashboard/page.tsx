@@ -1,3 +1,4 @@
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {PreparationWorkspace} from "./PreparationWorkspace";
 import {PreparationHandover} from "@/components/teacher/PreparationHandover";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
@@ -46,7 +47,7 @@ export default async function DashboardPage({ searchParams }: {
       filters.success && filters.data.ratingFreshness, filters.success ? filters.data.upcomingAfter : undefined).catch(()=>null);
   if(!pageModel)return <div className="space-y-4"><h1 className="text-2xl font-semibold">{words.overview}</h1>
     <p role="alert">{t("dailyUnavailable")}</p><Link className="text-primary underline" href="/schedule">{words.calendar}</Link></div>;
-  const {summary,students,teacher,daily,nextScheduled}=pageModel;
+  const {summary,students,daily,nextScheduled}=pageModel;
   const adaptive=rawDate===undefined&&filters.success;
   const creditInput=professionalCreditExpiryInput.safeParse({workplaceId:creditExpiryWorkplace});
   const [home,creditExpiry]=await Promise.all([
@@ -271,25 +272,15 @@ export default async function DashboardPage({ searchParams }: {
   const quietAttention=attentionItems.filter(item=>!item.expanded);
   return (
     <div className="ccp-home-page" data-mobile-detail={mobileDetail}>
-      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">
-            {words.overview}
-          </h1>
-          <p className="text-sm text-muted mt-1 ccp-home-welcome">
-            {teacher?.display_name?t("welcome",{name:teacher.display_name}):null}
-          </p>
-        </div>
-        {!home&&<Link href="/schedule" className="ccp-quiet-action">{words.calendar}</Link>}
-      </div>
-
+      <h1 className="sr-only">{words.overview}</h1>
+      {!home&&<Link href="/schedule" className="ccp-quiet-action"><LibraryIcon name="calendar"/>{words.calendar}</Link>}
       <div className="ccp-home-workspace">
       <RouteMasterDetail key={workspaceKey} mobileDetail={mobileDetail} backHref={backHref} masterLabel={words.agenda} detailLabel={t("dailyPrepareHeading")}
       master={<section aria-labelledby="daily-coaching" className="mb-6 min-w-0">
         <h2 id="daily-coaching" className={dailyHeadingClass}>{t("dailyHeading")}</h2>
         {home&&<AdaptiveAgenda model={home} locale={locale} selectedId={typeof prepareTarget==="string"?prepareTarget:undefined}/>}
 
-        <Disclosure className="ccp-disclosure" defaultOpen={rawDate!==undefined} label={<>{t("dailyDate")}</>}>
+        <Disclosure className="ccp-disclosure" defaultOpen={rawDate!==undefined} label={<><LibraryIcon name="calendar"/>{t("dailyDate")}</>}>
         <form action="/dashboard" method="get" className="flex flex-wrap items-end gap-3 my-3">
           <label className="grid gap-1">
             {t("dailyDate")}
@@ -372,11 +363,11 @@ export default async function DashboardPage({ searchParams }: {
       <h2 className="text-xl font-semibold mb-3">{words.attention}</h2>
       {activeAttention.length>0?<div className="ccp-home-attention">{activeAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>:
         filters.success&&daily?<p className="text-sm text-muted mb-3">{v("noAttention")}</p>:null}
-      {quietAttention.length>0&&<Disclosure className="ccp-disclosure ccp-quiet-reviews mb-6" defaultOpen={rawDate!==undefined} label={<>{v("review")}</>}>
+      {quietAttention.length>0&&<Disclosure className="ccp-disclosure ccp-quiet-reviews mb-6" defaultOpen={rawDate!==undefined} label={<><LibraryIcon name="completed"/>{v("review")}</>}>
         <div className="ccp-home-attention">{quietAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>
       </Disclosure>}
       {home&&home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
-      <Disclosure className="ccp-disclosure mt-6" label={<>{v("administration")}</>}>
+      <Disclosure className="ccp-disclosure mt-6" label={<><LibraryIcon name="adjust"/>{v("administration")}</>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8 mb-6 min-w-0 border-t border-border pt-4">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="text-sm text-muted">{t("activeStudents")}</div>

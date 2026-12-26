@@ -1,4 +1,9 @@
 "use client";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+import {Popover} from "@ark-ui/react/popover";
+import {Portal} from "@ark-ui/react/portal";
+import {DayStamp} from "@/components/teacher/DayStamp";
+
 
 import {PreparationHandover} from "@/components/teacher/PreparationHandover";
 import {SessionObservationsEditor} from "./SessionObservationsEditor";
@@ -101,6 +106,7 @@ export function CanonicalScheduleBoard({
  const [emailContacts,setEmailContacts]=useState(false);
  const [busy,setBusy]=useState(false);
  const [addOpen,setAddOpen]=useState(false);
+ const [choosingDay,setChoosingDay]=useState(false);
  const [addStudent,setAddStudent]=useState("");
  const [addWorkplace,setAddWorkplace]=useState(selectedWorkplaceId??"");
  const [addDateEdited,setAddDateEdited]=useState(false);
@@ -427,12 +433,30 @@ export function CanonicalScheduleBoard({
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
   finally{writePending.current=false;setBusy(false)}
  }
+ const createIcon=addOpen?"close":"plus";
+ const currentDate="date" as const;
  return <div className="space-y-5 ccp-calendar" data-detail-open={!!open} data-view={view}>
-  <div className="ccp-calendar-controls flex flex-wrap gap-3 items-center justify-between">
+  <div className="coach-toolbar ccp-calendar-controls flex flex-wrap gap-3 items-center justify-between">
    <div className="flex flex-wrap gap-3 items-center">
-    <Link className="text-primary hover:underline" href={calendarHref(range.previous,view)}>{t("previous")}</Link>
-    <span className="font-medium"><bdi>{weekStart} – {rangeEnd}</bdi></span>
-    <Link className="text-primary hover:underline" href={calendarHref(range.next,view)}>{t("next")}</Link>
+    <Link className="coach-icon coach-direction" href={calendarHref(range.previous,view)} aria-label={t("previous")} title={t("previous")}><LibraryIcon name="previous"/></Link>
+    <Popover.Root open={choosingDay} onOpenChange={e=>setChoosingDay(e.open)} lazyMount unmountOnExit portalled
+      positioning={{placement:"bottom",gutter:8}}>
+     <Popover.Trigger className="coach-pick" title={words.date}><LibraryIcon name="calendar"/><bdi>{new Intl.DateTimeFormat(uiLocale,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).formatRange(new Date(weekStart+"T12:00Z"),new Date(rangeEnd+"T12:00Z"))}</bdi></Popover.Trigger>
+     <Portal><Popover.Positioner className="ccp-pop-position">
+      <Popover.Content aria-label={words.date} className="coach-day-picker">
+       <form method="get" action="/schedule" onSubmit={e=>{
+        e.preventDefault();
+        const day=String(new FormData(e.currentTarget).get("week"));
+        setChoosingDay(false);router.push(calendarHref(day,view));
+       }}>
+        {view!=="auto"&&<ArkInput type="hidden" name="view" value={view}/>}
+        <label>{words.date}<ArkInput name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={anchorDate} required/></label>
+        <ArkButton className="coach-icon" type="submit" title={words.date} aria-label={words.date}><LibraryIcon name="check"/></ArkButton>
+       </form>
+      </Popover.Content>
+     </Popover.Positioner></Portal>
+    </Popover.Root>
+    <Link className="coach-icon coach-direction" href={calendarHref(range.next,view)} aria-label={t("next")} title={t("next")}><LibraryIcon name="next"/></Link>
     <Link className="text-primary hover:underline" href={calendarHref(today,view)}>{t("today")}</Link>
    </div>
    <nav aria-label={words.view} className="flex flex-wrap gap-2">
@@ -440,20 +464,13 @@ export function CanonicalScheduleBoard({
       data-view-choice={mode} aria-current={view===mode?currentPage:undefined} className={"rounded px-3 py-2 border "+(view===mode?"border-primary text-primary":"border-border")}
       href={calendarHref(anchorDate,mode)}>{words[mode]}</Link>)}
    </nav>
-   <form method="get" action="/schedule" className="flex flex-wrap gap-2 items-center">
-    {view!=="auto"&&<ArkInput type="hidden" name="view" value={view}/>}
-    <label className="flex flex-wrap gap-2 items-center">{words.date}
-     <ArkInput className="rounded border border-border px-2 py-1" name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={anchorDate} required/>
-    </label>
-    <ArkButton className="text-primary underline" type="submit">{t("date")}</ArkButton>
-   </form>
-   <ArkButton className="rounded-lg border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10"
+   <ArkButton className="coach-create" aria-expanded={addOpen} title={t("privateSessionButton")} aria-label={"+ "+t("privateSessionButton")}
     onClick={()=>{
       if(!addOpen){
        setAddWorkplace(selectedWorkplaceId??"");setAddDate(today);setAddDateEdited(false);
       }
       setAddOpen(!addOpen);
-    }}>+ {t("privateSessionButton")}</ArkButton>
+    }}><LibraryIcon name={createIcon}/><span>{t("privateSessionButton")}</span></ArkButton>
   </div>
   {addOpen&&<div className="ccp-calendar-controls rounded-xl border border-border bg-surface p-4 space-y-3">
    <h3 className="font-medium">{t("individualLesson")}</h3>
@@ -503,8 +520,9 @@ export function CanonicalScheduleBoard({
     "ccp-calendar-day min-w-0 border-b border-border p-2 "+
      (date===today?"border-primary/60 bg-primary/5":"border-border bg-surface")
    }>
-    <Link href={calendarHref(date,"day")} className="block font-semibold mb-2 hover:underline">
-     {new Intl.DateTimeFormat(uiLocale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"))}
+    <Link href={calendarHref(date,"day")} className="coach-day" aria-current={date===today?currentDate:undefined}
+      aria-label={new Intl.DateTimeFormat(uiLocale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"))}>
+     <DayStamp date={date} locale={uiLocale} today={date===today}/>
     </Link>
     <span className="ccp-calendar-mobile-count">{(byDay.get(date)?.length??0)+events.filter(e=>e.localDate===date).length}</span>
     {events.filter(e=>e.localDate===date).map(e=><Link key={e.id} href={"/events/"+e.id}
@@ -512,21 +530,21 @@ export function CanonicalScheduleBoard({
       <b>{t("event")}</b> {e.title}
     </Link>)}
     {(byDay.get(date)??[]).map(session=><div key={session.id}
-      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
+      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} data-status={session.status} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
       <ArkButton className="block text-start font-medium hover:underline w-full [overflow-wrap:anywhere]" disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
-       <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>{" · "}<bdi dir="auto">{session.title}</bdi>
+       <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi><span className="sr-only"> · </span><bdi dir="auto">{session.title}</bdi>
       </ArkButton>
       <div className="text-foreground [overflow-wrap:anywhere]">{session.participants.map(p=>p.name).join(", ")}</div>
       <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
       <div className="ccp-calendar-row-actions flex flex-wrap gap-2 text-sm">
-       {session.projection?<ArkButton disabled={busy} onClick={()=>bookProjection(session)}>{words.book}</ArkButton>:<>
+       {session.projection?<ArkButton disabled={busy} title={words.book} aria-label={words.book} onClick={()=>bookProjection(session)}><LibraryIcon name="plus"/>{words.book}</ArkButton>:<>
        <ArkButton id={"lesson-attendance-"+session.id} disabled={busy} className="text-primary hover:underline"
-        onClick={()=>openSession(session,"attendance")}>{t("attendance")}</ArkButton>
+        onClick={()=>openSession(session,"attendance")} title={t("attendance")} aria-label={t("attendance")}><LibraryIcon name="people"/></ArkButton>
        <ArkButton id={"lesson-notes-"+session.id} disabled={busy} className="text-primary hover:underline"
-        onClick={()=>openSession(session,"notes")}>{t("notes")}</ArkButton>
+        onClick={()=>openSession(session,"notes")} title={t("notes")} aria-label={t("notes")}><LibraryIcon name="report"/></ArkButton>
        {session.status==="scheduled"&&<ArkButton disabled={busy}
         className="text-primary hover:underline"
-        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</ArkButton>}</>}
+        onClick={()=>openSession(session,"schedule")} title={t("moveCancel")} aria-label={t("moveCancel")}><LibraryIcon name="calendar"/></ArkButton>}</>}
       </div>
      </div>)}
    </div>)}
@@ -539,7 +557,7 @@ export function CanonicalScheduleBoard({
      <h2 className="font-semibold [overflow-wrap:anywhere]"><bdi dir="auto">{open.title}</bdi></h2>
      <p className="text-sm text-muted">{new Intl.DateTimeFormat(uiLocale,{timeZone:open.local_timezone||workplaceTimezones[open.workplace_id]||timezone,dateStyle:"full"}).format(new Date(open.starts_at))} · {formatLessonTime(open.starts_at,open.local_timezone||workplaceTimezones[open.workplace_id]||timezone)}</p>
     </div>
-    <ArkButton className="text-primary hover:underline text-sm" disabled={busy} onClick={closeDetail}>{t("close")}</ArkButton>
+    <ArkButton className="text-primary hover:underline text-sm" disabled={busy} onClick={closeDetail} title={t("close")} aria-label={t("close")}><LibraryIcon name="close"/></ArkButton>
    </div>
    <div className="flex flex-wrap gap-3 border-b border-border">
     <ArkButton disabled={busy} aria-pressed={tab==="overview"} className={"pb-2 "+(tab==="overview"?"border-b-2 border-primary text-primary":"text-muted")}

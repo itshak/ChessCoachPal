@@ -94,7 +94,12 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await expect(page.locator('[data-calendar-date="2063-01-10"]').getByText(learnerName,{exact:true})).toBeVisible();
   await page.locator(".ccp-calendar-controls").getByRole("link",{name:"Today",exact:true}).click();
   await expect(page.locator('[data-calendar-date="'+venueToday+'"]')).toHaveClass(/bg-primary/);
-  await expect(page.getByText(startOfWeek(venueToday)+" – "+addDays(startOfWeek(venueToday),6),{exact:true})).toBeVisible();
+  const start=startOfWeek(venueToday),end=addDays(start,6);
+  const localizedWeek=await page.evaluate(({start,end})=>new Intl.DateTimeFormat(document.documentElement.lang,
+    {month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).formatRange(new Date(start+"T12:00Z"),new Date(end+"T12:00Z")),{start,end});
+  await expect(page.locator(".ccp-calendar-controls").getByText(localizedWeek,{exact:true})).toBeVisible();
+  await expect(page.locator('[data-calendar-date="'+start+'"]')).toHaveCount(1);
+  await expect(page.locator('[data-calendar-date="'+end+'"]')).toHaveCount(1);
   await expect(page.getByRole("link",{name:"Teacher settings"})).toBeVisible();
 
   await page.goto("/schedule#recurring-slots");

@@ -1,4 +1,8 @@
 const paths={
+ close:"M5 5l14 14M19 5 5 19",
+ check:"M4 12l5 5L20 6",
+ calendar:"M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M9 14h2v2H9z",
+ adjust:"M3 7h6m4 0h8M3 17h11m4 0h3M13 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m5 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
  wallet:"M3 7h16v13H3zM3 7V5l13-3v5M21 11h-6v5h6z",
  shield:"M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM9 12l2 2 4-5",
  plus:"M5 12h14M12 5v14",

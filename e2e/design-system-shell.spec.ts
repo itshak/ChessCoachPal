@@ -110,3 +110,40 @@ isolatedTeacherTest("authenticated responsive shell, page finder and screenshots
  await page.setViewportSize({width:1440,height:900});
  await page.screenshot({path:testInfo.outputPath("shell-desktop-ru-light.png"),animations:"disabled"});
 });
+
+isolatedTeacherTest("cold navigation retains the active workspace and date picker uses the existing shell",async({page,isolatedTeacher})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/login");
+ await page.locator('form input[type="email"]').fill(isolatedTeacher.email);
+ await page.locator('form input[type="password"]').fill(isolatedTeacher.password);
+ await page.locator('form button[type="submit"]').click();
+ await page.waitForURL("**/dashboard");
+ // Route interception precedes the document load and idle warming.
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ await page.route(url=>url.pathname==="/schedule",async route=>{await gate;await route.continue();});
+ const started=page.waitForRequest(req=>new URL(req.url()).pathname==="/schedule");
+ try{
+  await page.goto("/settings");
+  const field=page.locator(".coach-business input").first();
+  await expect(field).toBeVisible();
+  await page.locator('.ccp-shell-sidebar a[href="/schedule"]').click({noWaitAfter:true});
+  await started;
+  await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  await expect(field).toBeVisible();
+  await expect(page.locator("#workspace-main [data-workspace-loading]:visible")).toHaveCount(0);
+ }finally{release();}
+ await expect(page.locator(".ccp-calendar-list")).toBeVisible();
+ const picker=page.locator(".coach-pick");
+ await picker.focus();
+ await page.keyboard.press("Enter");
+ const date=page.locator('.coach-day-picker input[type="date"]');
+ await expect(date).toBeVisible();
+ await page.keyboard.press("Escape");
+ await expect(picker).toBeFocused();
+ await picker.click();
+ await date.fill("2031-03-17");
+ await page.locator(".coach-day-picker button[type=submit]").click();
+ await expect(page.locator('[data-calendar-date="2031-03-17"]')).toBeVisible();
+ await expect(page).toHaveURL(/week=2031-03-17/);
+});
