@@ -1686,7 +1686,7 @@
         "ccp_private_learner_report_lifecycle_review",
         "ccp_private_learner_report_revoke_or_supersede"
       ],
-      "explanation": "Signed website/MCP review of read-only exact terminal report decisions, stale affected-audience rejection, explicit confirmation and exact replay with zero inherited guest access; prior artifacts stay privately readable.",
+      "explanation": "The browser rechecks the reviewed digest before first submission and retries uncertain writes unchanged. Signed website/MCP review of read-only exact terminal report decisions, stale affected-audience rejection, explicit confirmation and exact replay with zero inherited guest access; prior artifacts stay privately readable.",
       "evidenceTest": "e2e/parity-professional-private-report-lifecycle.spec.ts"
     },
     {
@@ -1703,7 +1703,7 @@
         "ccp_private_learner_reports_list",
         "ccp_private_learner_report_get"
       ],
-      "explanation": "Shared signed teacher-only review, explicit exact immutable save, owned list and reopen. Saved snapshots omit provenance from clients; no audience or notification.",
+      "explanation": "The browser rechecks the reviewed digest before first submission and retries uncertain writes unchanged. Shared signed teacher-only review, explicit exact immutable save, owned list and reopen. Saved snapshots omit provenance from clients; no audience or notification.",
       "evidenceTest": "e2e/parity-professional-private-report-save.spec.ts"
     },
     {

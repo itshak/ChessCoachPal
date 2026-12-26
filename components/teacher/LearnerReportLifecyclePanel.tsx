@@ -65,8 +65,20 @@ export function LearnerReportLifecyclePanel({studentId,publicationId,blocked,onU
  }
  async function commit(request:Pending){
   if(!begin())return;
-  setAttempt(request);onUncertain(true);
+  onUncertain(true);
+  let submitted=!!attempt;
   try{
+   // Approval changes invalidate a fresh decision. A retry may already have
+   // committed, so only the original idempotent request can resolve it.
+   if(!attempt){
+    const latest=await read({mode:"review",...(request.replacementId?{replacementId:request.replacementId}:{})});
+    if(!latest.ok&&latest.status!==409)throw new Error();
+    if(!latest.ok||(await latest.json()).reviewDigest!==request.reviewDigest){
+     setReview(null);setIssue("changed");return;
+    }
+   }
+   submitted=true;
+   setAttempt(request);
    const response=await fetch(endpoint,{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(request),
    });
@@ -78,8 +90,8 @@ export function LearnerReportLifecyclePanel({studentId,publicationId,blocked,onU
    }
    const confirmed:ReportLifecycleReceipt=await response.json();
    setAttempt(null);onUncertain(false);onCommitted(confirmed);
-  }catch{setIssue("uncertain");}
-  finally{end();}
+  }catch{setIssue(submitted?"uncertain":"unavailable");}
+  finally{if(!submitted)onUncertain(false);end();}
  }
  return (
   <section aria-labelledby={id+"-title"} aria-busy={busy} className="mt-4 min-w-0 border-t border-border pt-3">
