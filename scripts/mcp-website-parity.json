@@ -662,7 +662,7 @@
       "existingTools": [
         "ccp_reports_workplace_summary"
       ],
-      "explanation": "Browser and MCP share one recorded-workplace report service: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly override it, and owned UUIDs select original workplace. Mixed saved timezones and aggregate CSV/TXT count each canonical session once. The successor reader separates booked duration from explicitly reviewed instructor work and actual duration; unverified completed teaching time remains unknown. The signed successor suite compares both report readers on a 60-minute booking with 50 observed minutes; exact-head validation remains pending. Scope parity: e2e/parity-workplace-report-scope.spec.ts; existing outputLocale and export proof remains in e2e/parity-reports.spec.ts.",
+      "explanation": "The Reports picker initializes from the same owner-scoped workplacesList service as ccp_workplaces_list, including archived destinations. Browser and MCP share one recorded-workplace report service: omitted filter inherits stored context, HTTP workplaceId=all and MCP null explicitly override it, and owned UUIDs select original workplace. Mixed saved timezones and aggregate CSV/TXT count each canonical session once. The successor reader separates booked duration from explicitly reviewed instructor work and actual duration; unverified completed teaching time remains unknown. The signed successor suite compares both report readers on a 60-minute booking with 50 observed minutes; exact-head validation remains pending. Scope parity: e2e/parity-workplace-report-scope.spec.ts; existing outputLocale and export proof remains in e2e/parity-reports.spec.ts.",
       "evidenceTest": "e2e/agent-mcp.spec.ts"
     },
     {

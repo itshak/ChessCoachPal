@@ -1,3 +1,4 @@
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import Link from "next/link";
 import {getLocale,getTranslations} from "next-intl/server";
@@ -48,7 +49,7 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
   return (
     <div className="min-w-0">
       {items.map((event) => (
-        <Link key={event.id} href={`/events/${event.id}`} className="ccp-event-row">
+        <Link key={event.id} href={`/events/${event.id}`} className="ccp-event-row"><LibraryIcon name="calendar"/>
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
@@ -103,11 +104,11 @@ export default async function EventsPage() {
   const past = rows.filter((r) => !r.isUpcoming);
 
   return (
-    <div>
+    <div className="coach-tools coach-events">
       <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold">{t("title")}</h1>
-          <p className="text-muted text-sm mt-1">
+          <p className="sr-only">
             {t("intro")}
           </p>
         </div>

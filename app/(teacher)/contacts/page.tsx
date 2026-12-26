@@ -11,10 +11,10 @@ export default async function ContactsPage(){
   const [t,{db,user}]=await Promise.all([getTranslations("contacts"),teacherRenderAuth()]);
   if(!user)return null;
   const initial=await contactsWorkspaceInitial(db,user.id).catch(()=>null);
-  return <div className="max-w-6xl">
+  return <div className="coach-tools coach-contacts">
     <header className="mb-6">
       <h1 className="text-2xl font-bold">{t("title")}</h1>
-      <p className="mt-1 text-sm text-muted">{t("intro")}</p>
+      <p className="sr-only">{t("intro")}</p>
     </header>
     <ContactsManager initial={initial}/>
   </div>;

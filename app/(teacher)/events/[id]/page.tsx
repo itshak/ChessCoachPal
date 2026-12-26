@@ -37,7 +37,7 @@ export default async function EventDetailPage({
   const rsvps=event.rsvps;
 
   return (
-    <div className="max-w-4xl">
+    <div className="coach-tools coach-event-editor">
       <Link
         href="/events"
         className="text-sm text-muted hover:text-foreground transition-colors"

@@ -33,8 +33,8 @@ export default async function TeacherSettingsPage() {
   };
 
   return (
-    <div className="max-w-5xl">
-      <div className="mb-6">
+    <div className="coach-tools coach-settings">
+      <div className="sr-only">
         <h1 className="text-2xl font-bold">{t("title")}</h1>
         <p className="text-muted text-sm mt-1">
           {t("description")}

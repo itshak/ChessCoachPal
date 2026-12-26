@@ -1,4 +1,6 @@
 "use client";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+
 
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useMemo,useRef,useState,type FormEvent} from "react";
@@ -119,12 +121,13 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
       if(sequence===reloadSequence.current)setLoading(false);
     }
   },[t]);
+  const cancelReload=useCallback(()=>{reloadSequence.current++;},[]);
   const firstHydration=useRef(true);
   useEffect(()=>{
     const first=firstHydration.current;firstHydration.current=false;
     if(!(first&&isFreshHydration(initial?.loadedAt)))void reload();
-    return()=>{reloadSequence.current++;};
-  },[reload,initial]);
+    return cancelReload;
+  },[reload,initial,cancelReload]);
 
   function resetMessages(){setError("");setNotice("");}
   const contactBaseline:ContactForm=editingContact==="new"?emptyContact:contact?{
@@ -278,12 +281,12 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
   }
   return <div className="space-y-6" data-workspace-loading={loading||undefined}>
     <div className="flex flex-wrap gap-2" role="group" aria-label={t("title")}>
-      <Button variant={mode==="contacts"?activeVariant:inactiveVariant} size="sm"
-        onClick={()=>{setMode("contacts");resetMessages();}}>{t("contacts")}</Button>
-      <Button variant={mode==="billing"?activeVariant:inactiveVariant} size="sm"
-        onClick={()=>{setMode("billing");resetMessages();}}>{t("payers")}</Button>
-      <Button variant="ghost" size="sm" onClick={()=>{setLoading(true);void reload();}}>
-        {t("refresh")}
+      <Button aria-pressed={mode==="contacts"} variant={mode==="contacts"?activeVariant:inactiveVariant} size="sm"
+        onClick={()=>{setMode("contacts");resetMessages();}}><LibraryIcon name="people"/>{t("contacts")}</Button>
+      <Button aria-pressed={mode==="billing"} variant={mode==="billing"?activeVariant:inactiveVariant} size="sm"
+        onClick={()=>{setMode("billing");resetMessages();}}><LibraryIcon name="wallet"/>{t("payers")}</Button>
+      <Button variant="ghost" size="sm" aria-label={t("refresh")} title={t("refresh")} onClick={()=>{setLoading(true);void reload();}}>
+        <LibraryIcon name="restore"/>
       </Button>
     </div>
     {error&&!contactEditing&&!payerEditing&&<p role="alert" className="text-error text-sm">{error}</p>}
@@ -295,8 +298,8 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
           <h2 className="font-semibold">{t("allContacts")}</h2>
           {(loading||contacts.length>0||error&&!contactEditing)&&<Button ref={contactTrigger} size="sm" className="ccp-create-trigger" disabled={busy||loading} onClick={startContact}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("addContact")}</Button>}
         </div>
-        <label className={label}>{t("searchContacts")}
-          <ArkInput className={control} type="search" dir="auto"
+        <label className="coach-find"><LibraryIcon name="search"/><span className="sr-only">{t("searchContacts")}</span>
+          <ArkInput className={control} type="search" dir="auto" placeholder={t("searchContacts")}
             maxLength={CONTACT_QUERY_MAX_LENGTH} value={contactQuery}
             onChange={e=>setContactQuery(e.target.value)}/>
         </label>
@@ -312,7 +315,7 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
               (editingContact===c.id?"border border-primary":"")}
             aria-pressed={editingContact===c.id}
             onClick={()=>{void selectContact(c.id);}}>
-            <div className="font-medium"><bdi dir="auto">{c.displayName}</bdi></div>
+            <span className="coach-monogram" aria-hidden="true">{Array.from(c.displayName.trim())[0]?.toLocaleUpperCase()}</span><div className="font-medium"><bdi dir="auto">{c.displayName}</bdi></div>
             <div className="text-muted">{t(c.kind)} · {t(c.status)}</div>
             {(duplicateNames.get(normalizedDisplayName(c.displayName))??0)>1&&
               <div className="break-all text-xs text-muted">{t("contactReference")}{" "}<bdi dir="ltr">{c.id}</bdi></div>}
@@ -322,7 +325,7 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
       {editingContact!==null&&editingContact!=="new"&&<div className="ccp-contact-detail">
         <ArkButton type="button" className="ccp-contact-back ccp-quiet-action" disabled={busy} onClick={()=>{contactSelection.current++;setEditingContact(null);setContact(null);resetMessages();}}>{common("back")}</ArkButton>
         <Card className="space-y-4">
-          {contact&&<div className="ccp-contact-identity"><div className="ccp-record-title"><div><h2><bdi dir="auto">{contact.displayName}</bdi></h2><p className="ccp-record-meta">{t(contact.kind)} · {t(contact.status)}</p></div><Button ref={contactEditTrigger} size="sm" disabled={busy} onClick={()=>setContactEditing(true)}>{common("edit")}</Button></div><dl><div><dt>{t("email")}</dt><dd dir="ltr">{contact.email||common("unknown")}</dd></div><div><dt>{t("phone")}</dt><dd dir="ltr">{contact.phone||common("unknown")}</dd></div><div><dt>{t("language")}</dt><dd>{contact.preferredLocale? t(contact.preferredLocale==="en"?"englishName":contact.preferredLocale==="he"?"hebrewName":"russianName"):t("defaultLanguage")}</dd></div></dl></div>}
+          {contact&&<div className="ccp-contact-identity"><div className="ccp-record-title"><div><h2><bdi dir="auto">{contact.displayName}</bdi></h2><p className="ccp-record-meta">{t(contact.kind)} · {t(contact.status)}</p></div><Button ref={contactEditTrigger} size="sm" disabled={busy} onClick={()=>setContactEditing(true)} aria-label={common("edit")} title={common("edit")}><LibraryIcon name="pencil"/></Button></div><dl><div><dt>{t("email")}</dt><dd dir="ltr">{contact.email||common("unknown")}</dd></div><div><dt>{t("phone")}</dt><dd dir="ltr">{contact.phone||common("unknown")}</dd></div><div><dt>{t("language")}</dt><dd>{contact.preferredLocale? t(contact.preferredLocale==="en"?"englishName":contact.preferredLocale==="he"?"hebrewName":"russianName"):t("defaultLanguage")}</dd></div></dl></div>}
           {editingContact!=="new"&&(!contact||contact.id!==editingContact)&&<p role="status" className="text-sm text-muted">{!error&&t("loading")}</p>}
         </Card>
         {editingContact!=="new"&&contact?.id===editingContact&&<Card className="space-y-4">
@@ -383,7 +386,7 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
             className={"ccp-record-row "+
               (editingPayer===p.id?"border border-primary":"")}
             aria-pressed={editingPayer===p.id} onClick={()=>{void selectPayer(p.id);}}>
-            <div className="font-medium"><bdi dir="auto">{p.displayName}</bdi></div>
+            <span className="coach-monogram"><LibraryIcon name="wallet"/></span><div className="font-medium"><bdi dir="auto">{p.displayName}</bdi></div>
             <div className="text-muted">{t(p.accountKind)} · {t(p.status)}</div>
           </ArkButton>)}
         </div>
@@ -391,7 +394,7 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
       {editingPayer!==null&&editingPayer!=="new"&&<div className="ccp-contact-detail">
       <ArkButton type="button" className="ccp-contact-back ccp-quiet-action" disabled={busy} onClick={()=>{payerSelection.current++;setEditingPayer(null);setPayer(null);resetMessages();}}>{common("back")}</ArkButton>
       <Card className="space-y-4">
-        {payer&&payer.id===editingPayer&&<div className="ccp-contact-identity"><div className="ccp-record-title"><div><h2><bdi dir="auto">{payer.displayName}</bdi></h2><p className="ccp-record-meta">{t(payer.accountKind)} · {t(payer.status)}</p></div><Button ref={payerEditTrigger} size="sm" disabled={busy} onClick={()=>setPayerEditing(true)}>{common("edit")}</Button></div><dl><div><dt>{t("linkedContact")}</dt><dd><bdi dir="auto">{payer.contactId?(contacts.find(c=>c.id===payer.contactId)?.displayName??common("unknown")):t("noPayerContact")}</bdi></dd></div></dl></div>}
+        {payer&&payer.id===editingPayer&&<div className="ccp-contact-identity"><div className="ccp-record-title"><div><h2><bdi dir="auto">{payer.displayName}</bdi></h2><p className="ccp-record-meta">{t(payer.accountKind)} · {t(payer.status)}</p></div><Button ref={payerEditTrigger} size="sm" disabled={busy} onClick={()=>setPayerEditing(true)} aria-label={common("edit")} title={common("edit")}><LibraryIcon name="pencil"/></Button></div><dl><div><dt>{t("linkedContact")}</dt><dd><bdi dir="auto">{payer.contactId?(contacts.find(c=>c.id===payer.contactId)?.displayName??common("unknown")):t("noPayerContact")}</bdi></dd></div></dl></div>}
         {!payer&&editingPayer!=="new"&&!error&&<p role="status">{t("loading")}</p>}
         <p className="text-sm text-muted">{t("billingNotice")}</p>
       </Card></div>}

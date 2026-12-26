@@ -32,7 +32,7 @@ export default async function NewEventPage({
   ]);
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="coach-tools coach-event-editor">
       <div className="mb-6">
         <Link
           href="/events"

@@ -86,7 +86,7 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
   });
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="coach-tools coach-account">
       <h1 className="text-2xl font-bold mb-6">{t("heading")}</h1>
 
       {limitBanner}
