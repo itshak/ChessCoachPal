@@ -145,15 +145,22 @@ test.describe("mobile layout", () => {
     await expect(help).toBeVisible();
     await expect(signOut).toBeVisible();
 
-    const above = await help.boundingBox();
-    const below = await signOut.boundingBox();
-    if (!above || !below) throw new Error("account menu has no layout box");
+    // Read both rows in one frame so the opening animation cannot move
+    // the menu between the two measurements.
+    const gap=await help.evaluate(row=>{
+      const menu=row.closest('[role="menu"]');
+      const logout=Array.from(menu?.querySelectorAll('[role="menuitem"]')??[])
+        .find(item=>item.textContent?.trim()==="Sign out");
+      if(!logout)throw new Error("Sign out is missing from the account menu");
+      return logout.getBoundingClientRect().top-row.getBoundingClientRect().bottom;
+    });
 
     // The iOS install hint is hidden on every other browser, but its wrapper kept
     // its border and padding anyway, so an empty band sat between Help and Sign
     // out with a divider on each side of it. One divider plus its margin is a few
     // pixels; the blank band measured roughly thirty.
-    expect(below.y - (above.y + above.height)).toBeLessThanOrEqual(12);
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(12);
   });
 
   test("chess learning page has no horizontal overflow on mobile", async ({

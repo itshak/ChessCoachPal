@@ -67,7 +67,7 @@ async function login(page:Page,credentials:{email:string;password:string}){
 }
 async function setPresentation(page:Page,locale:"en"|"he"|"ru",theme:"dark"|"light",width:number,height:number){
  await page.setViewportSize({width,height});
- const updated=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}});
+ const updated=await page.request.put("/api/auth/update-profile",{maxRetries:1,data:{preferredLocale:locale}});
  expect(updated.status()).toBe(200);
  await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
 }
