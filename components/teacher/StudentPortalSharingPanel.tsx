@@ -1,8 +1,11 @@
 "use client";
+import {LibraryIcon} from "./LibraryIcon";
+import {Disclosure} from "@/components/ui/disclosure";
+
 
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
-import {useCallback,useEffect,useState,type FormEvent} from "react";
+import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {useFormatter,useTranslations} from "next-intl";
 import {Card} from "@/components/ui/card";
 import {Button} from "@/components/ui/button";
@@ -48,18 +51,29 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
+  const readVersion=useRef(0);
   const reload=useCallback(async()=>{
+    const version=++readVersion.current;
     try{
       const urls=["/api/contacts","/api/students/"+studentId+"/contacts",
         "/api/billing-accounts","/api/portal-grants?studentId="+studentId];
       const results=await Promise.all(urls.map(url=>fetch(url,{cache:"no-store"})));
       if(results.some(x=>!x.ok))throw Error("LOAD_FAILED");
       const [c,l,p,g]=await Promise.all(results.map(r=>r.json()));
+      if(readVersion.current!==version)return;
       setContacts(c as Contact[]);setLinks(l as Link[]);setPayers(p as Payer[]);
       setGrants(g as Grant[]);setError("");
-    }catch{setError(t("loadFailed"));}finally{setLoading(false);}
+    }catch{if(readVersion.current===version)setError(t("loadFailed"));}finally{if(readVersion.current===version)setLoading(false);}
   },[studentId,t]);
-  useEffect(()=>{void reload();},[reload]);
+  useEffect(()=>{
+    function changed(event:Event){
+      if(!(event instanceof CustomEvent)||event.detail!==studentId)return;
+      setContactId("");setSecretUrl("");setLinks([]);void reload();
+    }
+    window.addEventListener("student-links-changed",changed);
+    void reload();
+    return ()=>window.removeEventListener("student-links-changed",changed);
+  },[reload,studentId]);
   const allowedContacts=contacts.filter(contact=>contact.status==="active"&&
     links.some(l=>l.contactId===contact.id&&!l.activeTo));
   const availablePayers=payers.filter(p=>p.status==="active");
@@ -146,8 +160,8 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
   }
   return <Card className="mt-6 space-y-4">
     <div>
-      <h2 className="text-lg font-semibold">{t("title")}</h2>
-      <p className="text-muted text-sm mt-1">{t("intro")}</p>
+      <h2 className="text-lg font-semibold"><LibraryIcon name="shield"/>{t("title")}</h2>
+
     </div>
     {loading?<p className="text-sm text-muted">{t("loading")}</p>:
       grants.length===0?<p className="text-sm text-muted">{t("none")}</p>:
@@ -192,6 +206,8 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
     </div>}
     {error&&<p role="alert" className="text-sm text-error">{error}</p>}
     {notice&&<p role="status" className="text-sm">{notice}</p>}
+    <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="shield"/>{t("permissions")}</>}>
+ <p className="text-muted text-sm">{t("intro")}</p>
     <form onSubmit={createGrant} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">{t("contact")}
         <ArkSelect className={field} value={contactId} onChange={e=>setContactId(e.target.value)} required>
@@ -233,5 +249,6 @@ export function StudentPortalSharingPanel({studentId,workplaces,timeZone}:{
         {allowedContacts.length===0&&<p className="text-xs text-muted mt-2">{t("linkFirst")}</p>}
       </div>
     </form>
-  </Card>;
+  </Disclosure>
+ </Card>;
 }

@@ -92,6 +92,7 @@ test("PARITY:PARITY-credits-full-lifecycle creates, adjusts, redeems and returns
  const second=await f.run("ccp_coaching_commit_coverage",{...secondCoverage,expectedHash:secondPreview.previewHash,...reviewedKey()});
  await page.goto("/students/"+studentId+"#student-finance");
  await expect(page.getByText("Remaining 1 · funded 1 · originally 2",{exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Lesson financial settlement",exact:true}).click();
  const settlement=page.locator("form").filter({has:page.getByRole("heading",{name:"Lesson financial settlement",exact:true})});
  await settlement.getByLabel("Exact lesson",{exact:true}).selectOption(secondId);
  await settlement.getByLabel("Type",{exact:true}).selectOption("reverse");

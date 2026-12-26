@@ -1,4 +1,6 @@
 "use client";
+import {LibraryIcon} from "./LibraryIcon";
+
 import {Disclosure} from "@/components/ui/disclosure";
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from "react";
 import {useTranslations} from "next-intl";
@@ -262,7 +264,7 @@ export function NativeCreditEditor({studentId,archived=false}:{studentId:string;
   if(action==="refund"){op="package.refund";payload={packageId:selected.packageId,fundingAllocationId:allocation,quantity:amount,amountMinor:refund,expectedBalance:selected.remainingQuantity,effectiveAt:new Date(refundAt).toISOString(),...common};}
   if(await cmd.submit(op,payload,t("confirmAdjustment",{action:action.replaceAll("_"," "),balance:selected.remainingQuantity}),refresh)){setReason("");setSelected(null);}
  }
- return <section className={panel}><h2 className="text-lg font-semibold">{t("packages")}</h2><p className="text-sm text-muted">{t("packageIntro")}</p><Result error={cmd.error} notice={cmd.notice}/><Paging page={page} change={setOffset}/>
+ return <section className={panel}><h2 className="text-lg font-semibold"><LibraryIcon name="wallet"/>{t("packages")}</h2><Result error={cmd.error} notice={cmd.notice}/>{page.total>page.limit&&<Paging page={page} change={setOffset}/>}
  {page.packages.map(p=><article className="border border-border p-3 rounded-lg space-y-2" key={p.packageId}><div className="flex justify-between gap-2"><strong>{p.unitKind.replaceAll("_"," ")} · {p.lessonScope} · {p.currency}</strong><ArkButton className="text-primary underline" disabled={cmd.busy} onClick={()=>{setSelected(p);setAction("manual_grant");setDestination("");setTarget(null);setAllocation("");setReason("");}}>{t("adjust")}</ArkButton></div>
  <p>{t("balance",{remaining:p.remainingQuantity,funded:p.fundedQuantity,original:p.originalQuantity})}</p><p className="text-sm">{t("funding",{allocated:formatMoney(p.allocatedFundingMinor,p.currency),due:formatMoney(p.purchaseDueMinor,p.currency)})} · {p.startsOn} – {p.expiresOn??"∞"}</p></article>)}
  {selected&&<form className="space-y-3 border border-border rounded-lg p-3" onSubmit={adjust}><h3>{t("adjust")} · {selected.packageId}</h3>
@@ -272,7 +274,7 @@ export function NativeCreditEditor({studentId,archived=false}:{studentId:string;
  {action==="refund"&&<><Input label={t("refundAt")} value={refundAt} onChange={setRefundAt} type="datetime-local" required/><p className="text-sm text-muted">{t("refundWarning")}</p><Select required label={t("allocation")} value={allocation} onChange={setAllocation} choices={[nullChoice,...selected.fundingAllocations.filter(a=>a.provenance==="teacher_confirmed"&&a.netMinor>0).map(a=>choice(a.id,a.id+" · "+formatMoney(a.netMinor,selected.currency)))]}/><Input label={t("minorAmount")} value={refund} onChange={v=>setRefund(Number(v))} type="number" min={1} required/></>}
  <label className="block text-sm">{t("reason")}<ArkTextarea className={field} minLength={8} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
  <ArkButton className={primary} disabled={cmd.busy||loading||action==="transfer"&&!target}>{t("review")}</ArkButton> <ArkButton type="button" onClick={()=>setSelected(null)}>{t("cancel")}</ArkButton></form>}
- {!archived&&<form onSubmit={create} className="border-t border-border pt-4 space-y-3"><h3 className="font-semibold">{t("newPackage")}</h3><div className="grid sm:grid-cols-2 gap-3">
+ {!archived&&<Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="plus"/>{t("newPackage")}</>}><p className="text-sm text-muted">{t("packageIntro")}</p><form onSubmit={create} className="space-y-3"><div className="grid sm:grid-cols-2 gap-3">
  <Select label={t("workplace")} required value={workplace} onChange={v=>{setWorkplace(v);setGroup("");}} choices={ids(catalog.workplaces)}/>
  <Select label={t("payer")} value={account} required onChange={setAccount} choices={[nullChoice,...catalog.accounts.map(x=>choice(x.id,x.display_name))]}/>
  <Select label={t("scope")} value={scope} onChange={v=>{setScope(v);setGroup("");if(v!=="group"&&unit==="group_seat")setUnit("lesson_count");}} choices={options(["any","private","group"])}/>
@@ -287,7 +289,9 @@ export function NativeCreditEditor({studentId,archived=false}:{studentId:string;
  {price>0&&<Input label={t("purchase")} value={purchase} onChange={setPurchase} type="date" required/>}
  <Input label={t("from")} value={starts} onChange={setStarts} type="date" required/><Input label={t("to")} value={expires} onChange={setExpires} type="date"/></div>
  <Flags value={flags} change={setFlags}>{unit!=="monetary_minor_unit"&&<Input label={t("cancellationDeduction")} value={cancelDeduction} onChange={v=>setCancelDeduction(Number(v))} type="number" min={1}/>}</Flags>
- <ArkButton className={primary} disabled={cmd.busy||loading||!wp||!account}>{t("review")}</ArkButton></form>}
- <ParticipantSettlement studentId={studentId} catalog={catalog} packages={page.packages} refresh={refresh}/>
+ <ArkButton className={primary} disabled={cmd.busy||loading||!wp||!account}>{t("review")}</ArkButton></form></Disclosure>}
+ <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="lesson"/>{t("settlement")}</>}>
+  <ParticipantSettlement studentId={studentId} catalog={catalog} packages={page.packages} refresh={refresh}/>
+ </Disclosure>
  </section>;
 }

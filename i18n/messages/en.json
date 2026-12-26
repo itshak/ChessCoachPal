@@ -1290,6 +1290,7 @@
     "loading": "Loading..."
   },
   "automaticRatings": {
+    "permissions": "Rating permissions",
     "title": "Automatic online ratings",
     "intro": "Each provider is off by default. This permission covers only ratings from the saved public account. It does not verify ownership, give access to private games, or change teacher-assessed strength.",
     "loading": "Checking permission…",
@@ -3188,6 +3189,9 @@
     "welcomeBody": "Add students, record chess lessons and organize training materials. Optional contacts and business tools are available when needed."
   },
   "studentNotes": {
+    "conflict": "This note changed elsewhere. Your draft is still here.",
+    "reload": "Load saved note",
+    "replace": "Replace this draft with the saved note?",
     "saveFailed": "Failed to save notes. Please try again.",
     "connectionFailed": "Failed to save notes. Check your connection.",
     "title": "Private notes about student",
@@ -3986,6 +3990,7 @@
     "confirmCheckout": "Create Stripe checkout for {amount}? No card is charged by this action."
   },
   "nativeDefaults": {
+    "shortTitle": "Lesson defaults",
     "title": "Lesson context defaults",
     "intro": "Set the planned location and duration independently. Inherit uses the next applicable default; unspecified explicitly stops fallback. Existing lesson records are unchanged.",
     "scope": "Default scope",

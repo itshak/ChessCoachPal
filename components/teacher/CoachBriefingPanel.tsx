@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import {LibraryIcon} from "./LibraryIcon";
 import {ArkButton} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -47,12 +49,12 @@ export function CoachBriefingPanel({studentId}:{studentId:string}){
     }catch(e){setError(toUserError(e, t("unavailable")));}
     finally{setBusy(false);}
   }
-  return <section className="mb-8 rounded-xl border border-border p-4 space-y-4"
+  return <section className="sp-brief mb-8 rounded-xl border border-border p-4 space-y-4"
       aria-label={t("aria")}>
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div>
-        <h2 className="text-lg font-semibold">{t("title")}</h2>
-        <p className="text-sm text-muted">{t("description")}</p>
+        <h2 className="text-lg font-semibold"><LibraryIcon name="study_chapter"/>{t("title")}</h2>
+        {briefing&&<p className="text-sm text-muted">{t("description")}</p>}
       </div>
       <ArkButton type="button" disabled={busy} onClick={()=>{void load();}}
         className="rounded-lg bg-primary px-3 py-2 text-white font-semibold disabled:opacity-50">
@@ -67,9 +69,9 @@ export function CoachBriefingPanel({studentId}:{studentId:string}){
         <h3 className="font-semibold">{t("recentLessons",{count:briefing.lessonHistory.total})}</h3>
         {briefing.lessonHistory.entries.length===0?<p className="text-muted">{t("noLessons")}</p>:
           <ul className="list-disc ps-5 space-y-1">
-            {briefing.lessonHistory.entries.slice(0,10).map(l=><li key={l.id}>
+            {briefing.lessonHistory.entries.slice(0,10).map(l=><li key={l.id}><Link className="sp-lesson-row" href={"/coaching/lessons/"+l.id}>
               {date(l.startsAt,briefing.range.timezone)} · {t("minutes",{count:l.durationMinutes})} ·
-              {" "}{l.delivered?t("teachingEvidenced"):t("notEvidenced",{status:lessonStatus(l.status)})} <span className="text-xs text-muted">({l.id})</span>
+              {" "}{l.delivered?t("teachingEvidenced"):t("notEvidenced",{status:lessonStatus(l.status)})} <LibraryIcon name="next"/></Link>
             </li>)}
           </ul>}
       </div>
@@ -78,7 +80,7 @@ export function CoachBriefingPanel({studentId}:{studentId:string}){
         {briefing.materialCoverage.entries.length===0?<p className="text-muted">{t("noCoverage")}</p>:
           <ul className="list-disc ps-5 space-y-1">
             {briefing.materialCoverage.entries.slice(0,10).map(m=><li key={m.id}>
-              <bdi dir="auto">{m.label||t("resource")}</bdi> · {materialStage(m.stage)} · {date(m.occurredOn)} <span className="text-xs text-muted">({m.id})</span>
+              <bdi dir="auto">{m.label||t("resource")}</bdi> · {materialStage(m.stage)} · {date(m.occurredOn)}
             </li>)}
           </ul>}
       </div>
@@ -116,7 +118,7 @@ export function CoachBriefingPanel({studentId}:{studentId:string}){
         {briefing.verifiedObservations.length===0?<p className="text-muted">{t("noObservations")}</p>:
           <ul className="list-disc ps-5 space-y-1">
             {briefing.verifiedObservations.slice(0,10).map(o=><li key={o.id}>
-              <bdi dir="auto">{o.observation}</bdi> · {date(o.observedAt,briefing.range.timezone)} <span className="text-xs text-muted">({o.id})</span>
+              <bdi dir="auto">{o.observation}</bdi> · {date(o.observedAt,briefing.range.timezone)}
             </li>)}
           </ul>}
       </div>

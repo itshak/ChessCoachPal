@@ -1,3 +1,4 @@
+import "../profile.css";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {StudentCustomRatings} from "@/components/teacher/StudentCustomRatings";
 import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
@@ -138,6 +139,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const journal=await getTranslations("studentJournal");
   const skills=await getTranslations("skills");
   const nav=await getTranslations("nav");
+  const defaults=await getTranslations("nativeDefaults");
   return (
     <StudentKeyboardScope selectedId={id} backHref={backHref}><div className="ccp-student-workspace">
       <RouteMasterDetail compactToggle key={id} masterLabel={st("title")} detailLabel={st("profile")} mobileDetail={true} backHref={backHref} showMobileBack={false}
@@ -195,12 +197,14 @@ export default async function StudentDetailPage({ params, searchParams }: { para
       <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
 </>},
 {id:"student-finance",label:t("financeShort"),icon:"finance",secondary:true,content:<>
-{!student.archived_at&&<NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>}
 <NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
+{!student.archived_at&&<Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="clock"/>{defaults("shortTitle")}</>}>
+ <NativeDefaultsEditor key={"defaults:"+id} studentId={id}/>
+</Disclosure>}
 </>},
 {id:"student-progress",label:skills("title"),icon:"progress",aliases:["student-skills"],content:<>
 
-      <div className="mb-8">
+      <div className="sp-skills">
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} max={skillAssessmentMax()} unavailable={assessments===null} />
       </div>
       <StudentChessProfileEditor key={id}
@@ -219,7 +223,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 </>},
 {id:"student-journal",label:journal("journal"),icon:"journal",content:<>
 
-{(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={id+":"+(student.teacher_notes??"").length} studentId={id} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
+{(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={"notes:"+id} studentId={id} updatedAt={student.updated_at} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
 {workspaceSchemaCandidateEnabled()?
  <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>:
  <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>}

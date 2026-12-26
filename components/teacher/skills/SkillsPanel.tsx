@@ -91,9 +91,10 @@ export function SkillsPanel({
         <div className="flex items-center gap-2">
           <ArkButton
             className="text-xs text-muted hover:text-foreground transition-colors cursor-pointer"
-            onClick={() => setManaging(!managing)}
+            title={managing?t("done"):t("edit")} aria-expanded={managing} onClick={() => setManaging(!managing)}
           >
-            {managing?t("done"):t("edit")}
+            <span className="sr-only">{managing?t("done"):t("edit")}</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none">{managing?<path d="M4 12l5 5L20 6"/>:<path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>}</svg>
           </ArkButton>
           {dimensions.length>0&&!unavailable && (
             <Button size="sm" variant="secondary" onClick={startRating}>
@@ -117,7 +118,7 @@ export function SkillsPanel({
         {a.original!=null&&<small className="text-muted">{t("originalGrade",{rating:a.original})}</small>}
         {a.previous!=null&&a.value!=null&&<small className="ccp-skill-change" data-direction={Math.sign(a.value-a.previous)} aria-label={t("previousAssessment")+": "+a.previous+" → "+a.value} title={t("previousAssessment")+": "+a.previous+" → "+a.value}>{a.value>a.previous?"+":""}{a.value-a.previous}</small>}
       </article>)}</div></div>
-      <SkillHistory max={max} originalLabel={rating=>t("originalGrade",{rating})} series={series} locale={locale} labels={{skill:t("title"),history:t("overTime"),empty:t("emptyPeriod"),period:period("period"),week:period("week"),month:period("month"),year:period("year"),all:period("allTime")}}/>
+      {series.some(item=>item.points.length>0)&&<SkillHistory max={max} originalLabel={rating=>t("originalGrade",{rating})} series={series} locale={locale} labels={{skill:t("title"),history:t("overTime"),empty:t("emptyPeriod"),period:period("period"),week:period("week"),month:period("month"),year:period("year"),all:period("allTime")}}/>}
     </Card>
   );
 }

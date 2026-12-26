@@ -1,5 +1,7 @@
 "use client";
 import {useCallback,useEffect,useLayoutEffect,useRef,type ReactNode,type KeyboardEvent} from "react";
+import {useConfirm} from "@/components/ui/confirm-dialog";
+import {useTranslations} from "next-intl";
 import {useRouter,usePathname} from "next/navigation";
 import {available,focusElement,firstAvailable,rowTarget,textEditing,nestedEscape,modalOpen,enterPane} from "@/components/ui/workspace-focus";
 
@@ -8,6 +10,29 @@ const selector="[data-student-directory-id]";
 export function requestStudentFocus(path:string,id:string,target:"row"|"detail",origin:HTMLElement){request={path,id,target,origin,expires:Date.now()+8000};}
 export function StudentKeyboardScope({children,selectedId,backHref}:{children:ReactNode;selectedId?:string;backHref?:string}){
  const root=useRef<HTMLDivElement>(null),router=useRouter(),pathname=usePathname(),last=useRef(selectedId??"");
+ const confirm=useConfirm(),planner=useTranslations("planner");
+ const draft=()=>root.current?.querySelector("[data-student-draft]");
+ useEffect(()=>{
+  let checking=false;
+  function warn(event:BeforeUnloadEvent){if(draft())event.preventDefault();}
+  function guard(event:MouseEvent){
+   if(!draft()||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   const link=event.target instanceof Element?event.target.closest("a[href]"):null;
+   if(!(link instanceof HTMLAnchorElement)||link.target||link.hasAttribute("download"))return;
+   const url=new URL(link.href);
+   if(url.origin!==location.origin||url.pathname===location.pathname&&url.search===location.search)return;
+   event.preventDefault();event.stopPropagation();
+   if(checking)return;
+   checking=true;
+   void confirm({message:planner("discard")}).then(approved=>{
+    checking=false;
+    if(approved)router.push(url.pathname+url.search+url.hash);
+   });
+  }
+  window.addEventListener("beforeunload",warn);
+  document.addEventListener("click",guard,true);
+  return ()=>{window.removeEventListener("beforeunload",warn);document.removeEventListener("click",guard,true);};
+ },[confirm,planner,router]);
  const rows=useCallback(()=>Array.from(root.current?.querySelectorAll<HTMLElement>(selector)??[]).filter(available),[]);
  const detail=()=>root.current?.querySelector<HTMLElement>("[data-student-detail]");
  const selected=useCallback(()=>{
@@ -68,7 +93,7 @@ export function StudentKeyboardScope({children,selectedId,backHref}:{children:Re
    if(next){e.preventDefault();if(next===row)return;last.current=next.dataset.studentDirectoryId??"";focusElement(next);
     // A dirty inline create retains its existing navigation confirmation; do not
     // replace the route from an arrow while that editor is open.
-    if(root.current.querySelector('[data-testid="inline-student-create"]'))return;
+    if(root.current.querySelector('[data-testid="inline-student-create"],[data-student-draft]'))return;
     const href=(next as HTMLAnchorElement).href;if(href){const path=new URL(href).pathname;requestStudentFocus(path,last.current,"row",next);router.replace(href,{scroll:false});}return;}
    if(e.key==="Enter"||e.key===" "){
     e.preventDefault();last.current=row.dataset.studentDirectoryId??"";
@@ -79,7 +104,7 @@ export function StudentKeyboardScope({children,selectedId,backHref}:{children:Re
   if(e.key==="Escape"&&!nestedEscape(target)){
    if(detail()?.contains(target)){
     e.preventDefault();e.stopPropagation();
-    if(!focusElement(selected())&&backHref){requestStudentFocus("/students",last.current||selectedId||"","row",target);router.push(backHref,{scroll:false});}
+    if(!focusElement(selected())&&backHref){if(draft()){void confirm({message:planner("discard")}).then(ok=>{if(ok)router.push(backHref);});return;}requestStudentFocus("/students",last.current||selectedId||"","row",target);router.push(backHref,{scroll:false});}
     else if(!available(selected()))focusElement(add());
    }else if(root.current.contains(target)){
     if(target===selected()){const nav=firstAvailable(document,'.ccp-nav-link[aria-current="page"]');if(focusElement(nav))e.preventDefault();}

@@ -1,11 +1,11 @@
 "use client";
-
+import {LibraryIcon} from "./LibraryIcon";
 import {RatingTrend,RatingPeriodControl,filterRatingPeriod,type RatingPeriod} from "@/components/ui/student-visuals";
 import {EditAction} from "@/components/ui/button";
 import {Disclosure} from "@/components/ui/disclosure";
 import {useRouter} from "next/navigation";
 import Image from "next/image";
-import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
+import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {onlineRatingContextChanged,notifyOnlineRatingContextChanged} from "@/lib/online-rating-context";
 import type {readOnlineRatingFreshness} from "@/lib/server/online-rating-freshness";
@@ -34,7 +34,6 @@ const controls:Record<Provider,Control[]>={
  lichess:["bullet","blitz","rapid","classical","puzzle"],
  chesscom:["bullet","blitz","rapid","daily","puzzle"],
 };
-const field="w-full rounded-lg border border-border bg-background p-2 text-foreground text-sm";
 const button="rounded-lg bg-primary px-3 py-2 text-white font-medium disabled:opacity-50";
 
 export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{studentId:string;handles:Record<Provider,string|null>;updatedAt:string}){
@@ -59,6 +58,7 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
   }catch(e){setError(toUserError(e,st("saveProfileError")));}finally{setBusy(false);}
  }
 
+ const [loaded,setLoaded]=useState(false);
  const [history,setHistory]=useState<Rating[]>([]);
  const [freshness,setFreshness]=useState<Freshness>([]);
  const [revision,setRevision]=useState(0);
@@ -76,14 +76,14 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
  },[studentId]);
  useEffect(()=>{
   const request=new AbortController();
-  setHistory([]);setNextOffset(null);
+  setLoaded(false);setHistory([]);setNextOffset(null);
   fetch("/api/students/"+encodeURIComponent(studentId)+"/ratings?limit=100&provider="+provider+"&timeControl="+control,{
    cache:"no-store",signal:request.signal,
   }).then(async res=>{
    if(!res.ok)throw new Error(t("loadError"));
    const body=await res.json() as {snapshots:Rating[];providerFreshness?:Freshness;nextOffset:number|null};
    if(!request.signal.aborted){
-    setHistory(body.snapshots);setNextOffset(body.nextOffset);setFreshness(body.providerFreshness??[]);
+    setLoaded(true);setHistory(body.snapshots);setNextOffset(body.nextOffset);setFreshness(body.providerFreshness??[]);
    }
   }).catch(()=>{if(!request.signal.aborted){setFreshness([]);setError(t("loadError"));}});
   return ()=>request.abort();
@@ -133,10 +133,11 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
   }catch(e){setError(toUserError(e, t("importFailed")));}
   finally{setBusy(false);}
  }
+ const points=filterRatingPeriod(history.filter(x=>x.provider===provider&&x.time_control===control&&x.source==="provider_api"&&handles[provider]!==null&&x.source_username===handles[provider]).map(x=>({date:x.observed_at,value:x.rating})),period);
  return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-4 space-y-3">
-  <h2 className="font-semibold text-lg">{t("title")}</h2>
-  <div className="flex gap-2 items-center flex-wrap">
-   {(["lichess","chesscom"] as const).map(p=><ArkButton key={p} type="button" disabled={busy||loadingMore||editing} aria-label={providerLabel[p]} aria-pressed={provider===p} className="ccp-edit-action" onClick={()=>{setProvider(p);setControl("rapid");setPreview(null);setCursor(null);setExternalApproved(false);}}><Image src={"/provider-marks/"+p+".svg"} alt="" width={30} height={32} unoptimized className={"ccp-provider-mark "+p}/></ArkButton>)}
+  <h2 className="sr-only">{t("title")}</h2>
+  <div className="sp-providers flex gap-2 items-center flex-wrap">
+   {(["lichess","chesscom"] as const).map(p=><ArkButton key={p} type="button" disabled={busy||loadingMore||editing} title={providerLabel[p]} aria-label={providerLabel[p]} aria-pressed={provider===p} className="ccp-edit-action" onClick={()=>{setProvider(p);setControl("rapid");setPreview(null);setCursor(null);setExternalApproved(false);}}><Image src={"/provider-marks/"+p+".svg"} alt="" width={30} height={32} unoptimized className={"ccp-provider-mark "+p}/></ArkButton>)}
    <form className="ccp-rating-account-identity" data-editing={editing} onSubmit={saveHandle} onKeyDown={e=>{if(e.key==="Escape"&&editing&&!busy){e.preventDefault();e.stopPropagation();closeEditor();}}}>
     <div className="ccp-rating-account-slot"><bdi aria-hidden={editing||undefined}>{handles[provider]?"@"+handles[provider]:"—"}</bdi>
     {editing&&<label className="ccp-rating-account-field"><span aria-hidden="true">@</span><ArkInput ref={accountInput} aria-label={t("username")} placeholder={t("username")} value={draft} maxLength={30} onChange={e=>setDraft(e.target.value)} dir="ltr" autoComplete="off" disabled={busy}/></label>}</div>
@@ -147,7 +148,7 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
   <div className="flex gap-2 flex-wrap" role="group" aria-label={t("timeControl")}>{controls[provider].map(c=><ArkButton key={c} type="button" disabled={loadingMore} aria-pressed={control===c} className="rounded-xl px-3 py-2 min-h-11 border border-border" onClick={()=>setControl(c)}>{t(c)}</ArkButton>)}</div>
 
   {freshness.length>0&&<div className="space-y-1">
-   <h3 className="font-semibold text-sm">{t("automaticStatusTitle")}</h3>
+   <h3 className="sr-only">{t("automaticStatusTitle")}</h3>
    <ul className="space-y-1 text-sm">
     {freshness.map(item=><li key={item.provider}>
      <bdi>{providerLabel[item.provider]}</bdi>{": "}{t(`automaticStatus.${item.status}`)}
@@ -162,9 +163,10 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
     </li>)}
    </ul>
   </div>}
-  <RatingTrend key={provider+control+period} points={filterRatingPeriod(history.filter(x=>x.provider===provider&&x.time_control===control&&x.source==="provider_api"&&handles[provider]!==null&&x.source_username===handles[provider]).map(x=>({date:x.observed_at,value:x.rating})),period)} locale={locale} label={t("historicalAccount")+" · "+providerLabel[provider]+" · "+t(control)} emptyLabel={t("noPeriod")} color={trendColors[provider]}/>
+  {loaded&&(points.length?<RatingTrend key={provider+control+period} points={points} locale={locale} label={t("historicalAccount")+" · "+providerLabel[provider]+" · "+t(control)} emptyLabel={t("noPeriod")} color={trendColors[provider]}/>:<p className="sp-empty">{t(history.length?"noPeriod":"noSnapshots")}</p>)}
   {nextOffset!==null&&<div className="space-y-1"><p className="text-sm text-muted">{t("partialHistory")}</p><ArkButton type="button" className="text-primary min-h-11" disabled={loadingMore} onClick={()=>void loadMore()}>{t("moreHistory")}</ArkButton></div>}
-  <div className="border-t border-border pt-3 space-y-2">
+  <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="globe"/>{t("previewButton")}</>}>
+ <div className="border-t border-border pt-3 space-y-2">
    <label className="flex gap-2 items-start text-sm">
     <ArkInput type="checkbox" checked={externalApproved}
      onChange={e=>{setExternalApproved(e.target.checked);setPreview(null);setCursor(null);}} />
@@ -187,9 +189,10 @@ export function StudentRatingHistoryPanel({studentId,handles,updatedAt}:{student
    <ArkButton type="button" className={button} disabled={busy||!externalApproved}
     onClick={()=>void acceptProvider()}>{t("importConfirm")}</ArkButton>
   </div>}
-  {error&&<p role="alert" className="text-sm text-error">{error}</p>}
+  </Disclosure>
+ {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {notice&&<p role="status" className="text-sm">{notice}</p>}
-  <Disclosure label={t("recent")} className="space-y-2">
+  <Disclosure inlineRecord label={<><LibraryIcon name="clock"/>{t("recent")}</>} className="sp-tool space-y-2">
    {history.length===0?<p className="text-sm text-muted">{t("noSnapshots")}</p>:
     <div className="overflow-x-auto"><table aria-label={t("recent")} className="w-full text-xs">
      <thead><tr className="text-start"><th scope="col">{t("recorded")}</th><th scope="col">{t("provider")}</th><th scope="col">{t("control")}</th><th scope="col">{t("rating")}</th><th scope="col">{t("source")}</th><th scope="col">{t("status")}</th></tr></thead>

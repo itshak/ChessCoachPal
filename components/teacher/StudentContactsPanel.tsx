@@ -1,5 +1,6 @@
 "use client";
-
+import {Disclosure} from "@/components/ui/disclosure";
+import {LibraryIcon} from "./LibraryIcon";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
@@ -53,6 +54,7 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
       });
       if(!response.ok)throw new Error("SAVE_FAILED");
       setContactId("");setRelationship("");setGuardian(false);setMessages(false);
+      window.dispatchEvent(new CustomEvent("student-links-changed",{detail:studentId}));
       await reload();setNotice(t("linked"));
     }catch{setError(t("saveError"));}
     finally{setBusy(false);}
@@ -66,6 +68,7 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
         body:JSON.stringify({expectedRevision:item.revision,idempotencyKey:crypto.randomUUID()}),
       });
       if(!response.ok)throw new Error("SAVE_FAILED");
+      window.dispatchEvent(new CustomEvent("student-links-changed",{detail:studentId}));
       await reload();setNotice(t("unlinkSuccess"));
     }catch{setError(t("saveError"));}
     finally{setBusy(false);}
@@ -74,8 +77,8 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
     !links.some(l=>l.contactId===c.id&&!l.activeTo));
   return <Card id="student-contacts" className="mt-6 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-lg font-semibold">{t("studentLinks")}</h2>
-      <Link className="text-sm text-primary hover:underline" href="/contacts">{t("openContacts")}</Link>
+      <h2 className="text-lg font-semibold"><LibraryIcon name="people"/>{t("studentLinks")}</h2>
+      <Link className="sp-symbol" href="/contacts" aria-label={t("openContacts")} title={t("openContacts")}><LibraryIcon name="external_link"/></Link>
     </div>
     {loading?<p className="text-sm text-muted">{t("loading")}</p>:
       links.length===0?<p className="text-sm text-muted">{t("noLinks")}</p>:
@@ -95,6 +98,7 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
     <p className="text-xs text-muted">{t("notShared")}</p>
     {error&&<p role="alert" className="text-sm text-error">{error}</p>}
     {notice&&<p role="status" className="text-sm">{notice}</p>}
+    <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="plus"/>{t("linkContact")}</>}>
     <form onSubmit={link} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">{t("contactDetail")}
         <ArkSelect className={inputClass} value={contactId} onChange={e=>setContactId(e.target.value)} required>
@@ -118,5 +122,6 @@ export function StudentContactsPanel({studentId}:{studentId:string}){
         {busy?t("saving"):t("linkContact")}
       </Button></div>
     </form>
+    </Disclosure>
   </Card>;
 }

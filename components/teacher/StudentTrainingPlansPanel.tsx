@@ -1,8 +1,10 @@
 "use client";
 
+import {LibraryIcon} from "./LibraryIcon";
+import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
 
 type Goal={
@@ -22,6 +24,11 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
   const toUserError=useLocalizedApiError();
  const planStatus=(v:Plan["status"])=>t(v);
  const goalStatus=(v:Goal["status"])=>t(v==="in_progress"?"inProgress":v);
+ const [changed,setChanged]=useState(false);
+ const [open,setOpen]=useState(false);
+ const intent=useRef<HTMLButtonElement|null>(null);
+ const first=useRef<HTMLInputElement>(null);
+ const confirm=useConfirm(),planner=useTranslations("planner");
  const [plans,setPlans]=useState<Plan[]>([]);
  const [editing,setEditing]=useState<Plan|null>(null);
  const [title,setTitle]=useState("");
@@ -44,6 +51,15 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
  useEffect(()=>{let live=true;void load().catch(e=>{if(live)setError(toUserError(e, t("unavailable")));});
    return()=>{live=false;};
  },[load,t,toUserError]);
+ function finish(){
+   select(null);setChanged(false);setOpen(false);setNewGoal("");
+   requestAnimationFrame(()=>intent.current?.focus());
+ }
+ async function cancel(){
+   if(busy)return;
+   if(changed&&!await confirm({message:planner("discard")}))return;
+   finish();
+ }
  function select(plan:Plan|null){
    setEditing(plan);setTitle(plan?.title??"");setSummary(plan?.summary??"");
    setStatus(plan?.status??"draft");setGoals(plan?plan.goals.map(g=>({...g})):[]);
@@ -70,7 +86,7 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
      const data=await response.json();
      if(!response.ok)throw new Error(toUserError(data, t("saveError")));
      const message=editing?t("corrected"):t("created");
-     select(null);setNotice(message);await load();
+     finish();setNotice(message);await load();
    }catch(e){setError(toUserError(e, t("saveFailed")));}
    finally{setBusy(false);}
  }
@@ -81,20 +97,20 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
        new URLSearchParams({planId:plan.id}),{cache:"no-store"});
      const data=await response.json();
      if(!response.ok)throw new Error(toUserError(data, t("auditUnavailable")));
+     setOpen(true);requestAnimationFrame(()=>first.current?.focus());
      setEditing(plan);setTitle(plan.title);setSummary(plan.summary);
      setStatus(plan.status);setGoals(plan.goals.map(g=>({...g})));
      setRevisions(data.revisions);
    }catch(e){setError(toUserError(e, t("auditUnavailable")));}
    finally{setBusy(false);}
  }
- return <section className="rounded-xl border border-border p-4 space-y-4"
+ return <section className="sp-plans space-y-4"
    aria-label={t("aria")}>
    <div className="flex items-start justify-between gap-3 flex-wrap">
      <div>
-       <h2 className="text-lg font-semibold">{t("title")}</h2>
-       <p className="text-sm text-muted">{t("intro")}</p>
+       <h2 className="text-lg font-semibold"><LibraryIcon name="drill"/>{t("title")}</h2>
      </div>
-     <ArkButton className={btn} type="button" onClick={()=>select(null)}>{t("newPlan")}</ArkButton>
+     <ArkButton className="sp-symbol" type="button" title={t("newPlan")} aria-label={t("newPlan")} aria-expanded={open&&!editing} disabled={busy||open} onClick={e=>{intent.current=e.currentTarget;select(null);setOpen(true);requestAnimationFrame(()=>first.current?.focus());}}><LibraryIcon name="plus"/></ArkButton>
    </div>
    {error&&<p className="text-sm text-red-500" role="alert">{error}</p>}
    {notice&&<p className="text-sm text-emerald-600" role="status">{notice}</p>}
@@ -111,13 +127,14 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
        {t("goalCount",{count:plan.goals.length})} · {t("revision",{number:plan.revision})}</p>
        <p className="text-xs text-muted" dir="auto">{plan.summary}</p>
      </div>
-     <ArkButton type="button" className={btn} disabled={busy}
-       onClick={()=>{void readAudit(plan);}}>{t("editInspect")}</ArkButton>
+     <ArkButton type="button" className={btn} disabled={busy||open}
+       onClick={e=>{intent.current=e.currentTarget;void readAudit(plan);}}>{t("editInspect")}</ArkButton>
    </li>)}</ul>}
-   <div className="space-y-3 rounded-lg bg-surface p-3">
+   {open&&<div className="sp-draft space-y-3" data-editing="true" data-student-draft={changed||undefined} onChangeCapture={()=>setChanged(true)} onKeyDown={e=>{if(e.key==="Escape"&&!e.defaultPrevented){e.stopPropagation();e.preventDefault();void cancel();}}}>
+     <p className="text-sm text-muted">{t("intro")}</p>
      <h3 className="font-semibold">{editing?t("correctPlan"):t("draftPlan")}</h3>
      <label className="block text-sm">{t("planTitle")}
-       <ArkInput className={field+" mt-1"} maxLength={160} value={title}
+       <ArkInput ref={first} className={field+" mt-1"} maxLength={160} value={title}
          onChange={e=>setTitle(e.target.value)} placeholder={t("titleExample")}/>
      </label>
      <label className="block text-sm">{t("coachNotes")}
@@ -157,7 +174,7 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
                {...v,coachEvidence:e.target.value||null}:v))}/>
          </label>
          <ArkButton className={btn} type="button"
-           onClick={()=>setGoals(prev=>prev.filter((_,j)=>j!==i))}>{t("removeGoal")}</ArkButton>
+           onClick={()=>{setChanged(true);setGoals(prev=>prev.filter((_,j)=>j!==i));}}>{t("removeGoal")}</ArkButton>
        </div>)}
        <div className="flex gap-2 flex-wrap">
          <ArkInput className={field+" flex-1"} maxLength={160} value={newGoal}
@@ -175,8 +192,8 @@ export function StudentTrainingPlansPanel({studentId}:{studentId:string}){
      <div className="flex gap-3">
        <ArkButton className={btn} type="button" disabled={busy||!title.trim()}
          onClick={()=>{void save();}}>{busy?t("saving"):editing?t("saveCorrection"):t("savePlan")}</ArkButton>
-       {editing&&<ArkButton className={btn} type="button" onClick={()=>select(null)}>{t("cancelEditing")}</ArkButton>}
+       <ArkButton className={btn} type="button" disabled={busy} onClick={()=>void cancel()}>{t("cancelEditing")}</ArkButton>
      </div>
-   </div>
+   </div>}
  </section>;
 }
