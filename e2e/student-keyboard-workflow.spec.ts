@@ -44,3 +44,94 @@ test("Students keyboard journey preserves roster origin and nested Escape",async
  await page.keyboard.press("Alt+Shift+F");await expect(page.getByRole("searchbox")).toBeFocused();
  await page.keyboard.press("Escape");await expect(origin).toBeFocused();
 });
+
+test("Student tools keep keyboard focus, private notes and localized widgets in the inspector",async({page,request,isolatedTeacher},info)=>{
+ test.setTimeout(240000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const made=await call("ccp_students_create_full",{name:"Maya Green",teacherNotes:"Original private observation",confirmed:true,idempotencyKey:randomUUID()});
+ expect(made.error).toBeUndefined();
+ const studentId=made.data.id as string;
+ const path="/students/"+studentId;
+ await page.goto(path+"#student-journal");
+ const journal=page.locator("main .sp-private");
+ const reveal=journal.locator("button[data-part=trigger]");
+ const editor=journal.locator("[contenteditable=true]");
+ await expect(reveal).toHaveAttribute("aria-expanded","false");
+ await expect(editor).toHaveCount(0);
+ await reveal.focus();
+ await page.keyboard.press("Enter");
+ await expect(editor).toContainText("Original private observation");
+ await editor.focus();
+ await page.keyboard.press("Escape");
+ await expect(reveal).toBeFocused();
+ await expect(editor).toHaveCount(0);
+ await reveal.click();
+ await editor.fill("Private tactical observation");
+ const save=journal.locator('[data-action="save"]');
+ await page.route("**/api/students/"+studentId,route=>route.request().method()==="PUT"
+   ?route.fulfill({status:503,json:{error:"Unavailable"}}):route.continue(),{times:1});
+ await save.click();
+ await expect(save).toBeEnabled();
+ await expect(editor).toContainText("Private tactical observation");
+ const read=async()=>call("ccp_students_profile",{studentId,includePrivate:true,confirmed:true});
+ expect((await read()).data.teacher_notes).toContain("Original private observation");
+ await save.click();
+ await expect(reveal).toBeFocused();
+ await expect(editor).toHaveCount(0);
+ expect((await read()).data.teacher_notes).toContain("Private tactical observation");
+ expect((await call("ccp_students_profile",{studentId})).data.teacher_notes).toBeUndefined();
+ await reveal.click();
+ await editor.fill("Unsaved competing draft");
+ const before=(await read()).data;
+ const edit=await call("ccp_students_profile_edit",{studentId,expectedUpdatedAt:before.updated_at,
+   changes:{teacherNotes:"New note from MCP"},confirmed:true});
+ expect(edit.error).toBeUndefined();
+ await save.click();
+ await expect(journal.getByRole("alert")).toContainText("Your draft is still here");
+ await expect(editor).toContainText("Unsaved competing draft");
+ expect((await read()).data.teacher_notes).toBe("New note from MCP");
+ await journal.getByRole("button",{name:"Load saved note"}).click();
+ await page.getByRole("alertdialog").getByRole("button",{name:"Confirm",exact:true}).click();
+ await expect(editor).toContainText("New note from MCP");
+ await editor.press("Escape");
+ await expect(reveal).toBeFocused();
+ await page.goto(path+"#student-progress");
+ const create=page.getByRole("button",{name:"New plan",exact:true});
+ await create.click();
+ await expect(page.getByLabel("Plan title",{exact:true})).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(create).toBeFocused();
+ for(const [locale,theme,width] of [["en","dark",1440],["he","light",390],["ru","dark",320]] as const){
+  await page.setViewportSize({width,height:910});
+  const profile=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale},maxRetries:1});
+  expect(profile.ok()).toBe(true);
+  await page.evaluate(theme=>localStorage.setItem("chesscoachpal-teacher-theme",theme),theme);
+  await page.goto(path);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  await expect(page.locator("html")).toHaveAttribute("dir",locale==="he"?"rtl":"ltr");
+  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+  await page.addStyleTag({content:"html{font-size:125%!important}body{overflow-y:scroll}"});
+  for(const view of ["overview","ratings","progress","journal","relationships","finance","reports"]){
+   await page.goto(path+"#student-"+view);
+   const panel=page.locator("main #student-"+view);
+   await expect(panel).toBeVisible();
+   if(view==="ratings")await expect(panel.getByTestId("federation-rating-evidence")).toBeVisible();
+   if(view==="reports")await panel.locator(".sp-report-actions [data-part=trigger]").click();
+   if(view==="relationships")await panel.locator(".sp-tool > button").last().click();
+   if(view==="finance")await panel.locator(".sp-tool > button").first().click();
+   if(view==="journal")await expect(panel.locator(".ccp-student-journal [role=status]")).toHaveCount(0);
+   await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+   const active=page.locator('main .ccp-view-nav [aria-current=page][data-view-id="student-'+view+'"]');
+   await expect.poll(()=>active.evaluate(item=>{
+    const nav=item.parentElement!;
+    const bounds=nav.getBoundingClientRect(),tab=item.getBoundingClientRect();
+    const more=nav.querySelector(".ccp-secondary-views")!.getBoundingClientRect();
+    return tab.left>=bounds.left-1&&tab.right<=bounds.right+1&&(tab.right<=more.left+1||tab.left>=more.right-1);
+   }),{message:locale+" "+view+" tab stays clear of More"}).toBe(true);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth),locale+" "+view).toBeLessThanOrEqual(width);
+   await page.evaluate(()=>window.scrollTo(0,0));
+   await page.screenshot({path:info.outputPath(locale+"-"+view+".png"),fullPage:true,animations:"disabled"});
+  }
+ }
+});
