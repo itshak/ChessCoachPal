@@ -135,3 +135,38 @@ test("Student tools keep keyboard focus, private notes and localized widgets in 
   }
  }
 });
+
+test("Student switches keep the roster and inspector on screen through a cold read and return",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const learners=[];
+ for(const name of ["A Roster","B Roster","C Roster","D Roster"]){
+  const made=await call("ccp_students_create",{name,idempotencyKey:randomUUID()});
+  expect(made.error).toBeUndefined();
+  learners.push({name,id:made.data.entityId as string});
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/students/"+learners[0].id);
+ const title=page.locator("[data-student-detail] h1");
+ await expect(title).toHaveText(learners[0].name);
+ const roster=page.locator(".sd-directory");
+ await expect(roster).toBeVisible();
+ // Hold the final row's server response so the test also exercises a cache
+ // miss on a fast runner. No fixture data or response is substituted.
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ const path="/students/"+learners[3].id;
+ await page.route(url=>url.pathname===path,async route=>{await gate;await route.continue();});
+ const waiting=page.waitForRequest(req=>new URL(req.url()).pathname===path);
+ try{
+  await page.locator("#student-row-"+learners[3].id).click({noWaitAfter:true});
+  await waiting;
+  await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  await expect(page.locator(".ccp-loading-shell:visible")).toHaveCount(0);
+  await expect(roster).toBeVisible();
+  await expect(title).toHaveText(learners[0].name);
+ }finally{release();}
+ await expect(title).toHaveText(learners[3].name);
+ await page.locator("#student-row-"+learners[0].id).click();
+ await expect(title).toHaveText(learners[0].name);
+ await expect(page.locator('[data-student-directory-id][aria-current="page"]')).toHaveAttribute("data-student-directory-id",learners[0].id);
+});

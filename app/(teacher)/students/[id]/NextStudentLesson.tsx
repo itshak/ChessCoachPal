@@ -1,3 +1,4 @@
+import {cache} from "react";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import Link from "next/link";
 import {getLocale,getTranslations} from "next-intl/server";
@@ -5,8 +6,7 @@ import {teacherUnifiedLessonHistory} from "@/lib/server/unified-lesson-service";
 import {teacherDailyLessonPreparation} from "@/lib/server/daily-lesson-preparation";
 import {addDays,toLocalDateString} from "@/lib/schedule";
 
-export async function NextStudentLesson({db,teacherId,studentId,timezone}:{db:SupabaseClient;teacherId:string;studentId:string;timezone:string}){
- const [t,d,locale]=await Promise.all([getTranslations("studentDetail"),getTranslations("dashboard"),getLocale()]);
+export const nextStudentLessonData=cache(async(db:SupabaseClient,teacherId:string,studentId:string,timezone:string)=>{
  const now=new Date(),end=new Date(now.getTime()+30*86400000);
  const from=addDays(toLocalDateString(now,timezone),-2);
  const to=addDays(toLocalDateString(end,timezone),2);
@@ -19,6 +19,12 @@ export async function NextStudentLesson({db,teacherId,studentId,timezone}:{db:Su
  }).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt)||a.id.localeCompare(b.id))[0]:undefined;
  const preparation=candidate?await teacherDailyLessonPreparation(db,teacherId,candidate.id,now).catch(()=>null):null;
  const unavailable=!history||history.nextOffset!==null||Boolean(candidate&&!preparation);
+ return {preparation,unavailable};
+});
+
+export async function NextStudentLesson({db,teacherId,studentId,timezone}:{db:SupabaseClient;teacherId:string;studentId:string;timezone:string}){
+ const [t,d,locale]=await Promise.all([getTranslations("studentDetail"),getTranslations("dashboard"),getLocale()]);
+ const {preparation,unavailable}=await nextStudentLessonData(db,teacherId,studentId,timezone);
  const lesson=preparation?.lesson;
  const prepareHref=lesson?"/dashboard?prepareSession="+encodeURIComponent(lesson.id)+"#lesson-preparation":null;
  const instant=lesson?new Date(lesson.startsAt):null;

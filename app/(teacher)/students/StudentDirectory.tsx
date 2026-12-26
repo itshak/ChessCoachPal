@@ -1,10 +1,11 @@
+import {cache} from "react";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import "./directory.css";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
-import {StudentDirectoryScroll} from "./StudentDirectoryScroll";
+import {RowArrow,StudentDirectoryScroll} from "./StudentDirectoryScroll";
 import {StudentInitials} from "@/components/teacher/StudentInitials";
 import { InlineStudentCreate } from "@/components/teacher/InlineStudentCreate";
 import {teacherStudentsRoster} from "@/lib/server/student-profile-service";
@@ -23,29 +24,12 @@ interface StudentListRow {
   name_aliases?: string[] | null;
 }
 
-export async function StudentDirectory({
-  searchParams, selectedId,
-}: {
-  searchParams: Promise<{ show?: string; q?: string; add?: string }>;
-  selectedId?: string;
-}) {
-  const t=await getTranslations("students");
+// Also started by profile renders while the inspector reads its own data.
+// React scopes this promise to one authenticated server render.
+export const directoryData=cache(async(showArchived:boolean,query:string)=>{
   const {db:supabase,user}=await teacherRenderAuth();
-
-  if (!user) return null;
-
-  const params = await searchParams;
-  const showArchived = params.show === "archived";
-  const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
-  const common = await getTranslations("common");
-  const filterHref = (archived: boolean) => {
-    const q = new URLSearchParams();
-    if (archived) q.set("show", "archived");
-    if (query) q.set("q", query);
-    return "/students" + (q.size ? "?" + q.toString() : "");
-  };
-  const clearHref=showArchived ? "/students?show=archived" : "/students";
-  const detailHref = (id: string) => filterHref(showArchived).replace("/students", `/students/${id}`);
+  if(!user)throw new Error("Student directory requires teacher authentication");
+  const t=await getTranslations("students");
   // The roster opts into selected workplace context; global identity
   // choosers keep their existing unscoped list.
   // Oversized scoped rosters fail visibly instead of truncating.
@@ -82,6 +66,33 @@ export async function StudentDirectory({
     entitlementPromise,
     getTranslations("hosted"),
   ]);
+  return {students,workplaceId,rosterError,entitlements,tHosted};
+});
+
+export async function StudentDirectory({
+  searchParams, selectedId,
+}: {
+  searchParams: Promise<{ show?: string; q?: string; add?: string }>;
+  selectedId?: string;
+}) {
+  const t=await getTranslations("students");
+  const {user}=await teacherRenderAuth();
+
+  if (!user) return null;
+
+  const params = await searchParams;
+  const showArchived = params.show === "archived";
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const common = await getTranslations("common");
+  const filterHref = (archived: boolean) => {
+    const q = new URLSearchParams();
+    if (archived) q.set("show", "archived");
+    if (query) q.set("q", query);
+    return "/students" + (q.size ? "?" + q.toString() : "");
+  };
+  const clearHref=showArchived ? "/students?show=archived" : "/students";
+  const detailHref = (id: string) => filterHref(showArchived).replace("/students", `/students/${id}`);
+  const {students,workplaceId,rosterError,entitlements,tHosted}=await directoryData(showArchived,query);
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;
 
   return (
@@ -124,6 +135,7 @@ export async function StudentDirectory({
                 return (
                   <Link
                     key={student.id}
+                    prefetch={false}
                     href={detailHref(student.id)}
                     aria-current={current}
                     id={"student-row-"+student.id}
@@ -134,7 +146,7 @@ export async function StudentDirectory({
                     <strong><bdi dir="auto">{student.name}</bdi>
                       {student.archived_at&&<span className="sr-only"> {t("archivedTag")}</span>}
                     </strong>
-                    <LibraryIcon name="next"/>
+                    <RowArrow/>
                   </Link>
                 );
               })}

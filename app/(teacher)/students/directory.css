@@ -116,3 +116,10 @@
  .sm-metrics:is(:lang(ru),:lang(he))>span{flex-direction:row;gap:.8rem;justify-content:start;padding:.7rem}
  .sm-metrics:is(:lang(ru),:lang(he))>span>span{flex:1;text-align:start}
 }
+
+.sd-pending{display:block;flex:none;width:20px;height:20px;border:3px solid currentColor;border-inline-end-color:transparent;border-radius:50%}
+.sd-directory .ccp-student-link:has(.sd-pending){background:color-mix(in srgb,var(--color-primary) 12%,var(--color-surface));color:var(--color-primary)}
+@media(prefers-reduced-motion:no-preference){
+ .sd-pending{animation:sd-progress .85s linear infinite}
+ @keyframes sd-progress{to{transform:rotate(360deg)}}
+}

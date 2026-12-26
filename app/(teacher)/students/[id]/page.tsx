@@ -1,3 +1,4 @@
+import {cache} from "react";
 import "../profile.css";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {StudentCustomRatings} from "@/components/teacher/StudentCustomRatings";
@@ -45,16 +46,22 @@ import { getOrSeedDimensions } from "@/lib/server/skills";
 import { getPolicy } from "@/lib/server/scheduling";
 import {studentCurrentWorkplaces} from "@/lib/server/workplace-student-scope";
 import { oneToOne, toLocalDateString } from "@/lib/schedule";
-import {StudentDirectory} from "../StudentDirectory";
+import {StudentDirectory,directoryData} from "../StudentDirectory";
 import {RouteMasterDetail} from "@/components/ui/workspace-layout";
-import {NextStudentLesson} from "./NextStudentLesson";
+import {NextStudentLesson,nextStudentLessonData} from "./NextStudentLesson";
+
+// Shared only within the current authenticated render, including metadata.
+const profileRow=cache(async(id:string)=>{
+  const {db,user}=await teacherRenderAuth();
+  if(!user)return null;
+  const {data}=await db.from("students").select("*").eq("id",id).eq("teacher_id",user.id).maybeSingle();
+  return data;
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const t=await getTranslations("studentDetail");
-  const {db:supabase,user}=await teacherRenderAuth();
-  if (!user) return { title: t("student") };
-  const { data } = await supabase.from("students").select("name").eq("id", id).eq("teacher_id", user.id).maybeSingle();
+  const data=await profileRow(id);
   return { title: data?.name ?? t("student") };
 }
 
@@ -64,6 +71,20 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
   const owner=user.id;
+  const rosterParams=await searchParams;
+  const query=typeof rosterParams.q==="string"?rosterParams.q.slice(0,80):"";
+  const profile=profileRow(id);
+  const policyRead=getPolicy(supabase,owner);
+  // Overlap the roster and upcoming lesson with slower historical reads.
+  // Both reuse the same owner, student and workplace context as the page.
+  const directory=profile.then(student=>{
+    if(!student)return;
+    const archived=(rosterParams.show??(student.archived_at?"archived":""))==="archived";
+    return directoryData(archived,query.trim());
+  });
+  const nextLesson=Promise.all([profile,policyRead]).then(([student,settings])=>
+    student&&!student.archived_at?nextStudentLessonData(supabase,owner,id,settings.timezone):null
+  );
   // Edits change updated_at independently of the lesson date. Walk an immutable
   // ID cursor before projecting in each lesson's own timezone.
   async function lessonHistory(){
@@ -87,24 +108,27 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   }
 
   const [
-    { data: student },
+    student,
     dimensions,
     { data: assessments },
     learnerEvidence,
     { data: lessonNoteRows, partial:lessonPartial },
-    policy,
+    policy,sharingWorkplaces,{data:workplaceRows},strengthSummary,
   ] = await Promise.all([
-    supabase.from("students").select("*")
-      .eq("id", id).eq("teacher_id", user.id).single(),
+    profile,
     getOrSeedDimensions(supabase, user.id),
     studentSkillAssessmentsComplete(supabase,user.id,id).then(data=>({data})).catch(()=>({data:null})),
     learnerEvidenceSchema.safeParse({studentId:id}).success
       ? teacherLearnerEvidence(supabase,user.id,{studentId:id}).catch(()=>null) : Promise.resolve(null),
     lessonHistory(),
-    getPolicy(supabase, user.id),
+    policyRead,
+    studentCurrentWorkplaces(supabase,user.id,id),
+    supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
+    workspaceSchemaCandidateEnabled()?teacherStudentStrengthSummaries(supabase,[id]).then(rows=>rows.get(id)).catch(()=>undefined):undefined,
+    directory,
+    nextLesson,
   ]);
   if (!student) notFound();
-  const strengthSummary=workspaceSchemaCandidateEnabled()?await teacherStudentStrengthSummaries(supabase,[id]).then(rows=>rows.get(id)).catch(()=>undefined):undefined;
 
   const lessonNotes=(lessonNoteRows??[]).flatMap(row=>{
     const session=oneToOne(row.teaching_sessions as
@@ -122,12 +146,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
   const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note??""}));
   const today=toLocalDateString(new Date(),policy.timezone);
-  const [sharingWorkplaces,{data:workplaceRows}]=await Promise.all([
-    studentCurrentWorkplaces(supabase,user.id,id),
-    supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
-  ]);
-  const rosterParams=await searchParams;
-  const directoryParams={show: rosterParams.show ?? (student.archived_at ? "archived" : undefined), q: typeof rosterParams.q==="string" ? rosterParams.q.slice(0,80) : undefined};
+  const directoryParams={show: rosterParams.show ?? (student.archived_at ? "archived" : undefined), q:query};
   const backQuery=new URLSearchParams();
   if(directoryParams.show==="archived")backQuery.set("show","archived");
   if(directoryParams.q)backQuery.set("q",directoryParams.q);
