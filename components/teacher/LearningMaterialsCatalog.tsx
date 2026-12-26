@@ -76,7 +76,7 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
   const [selectedId,setSelectedId]=useState<string|null>(linkedMaterial?.id??null);
   const [formOpen,setFormOpen]=useState(false),[detailOpen,setDetailOpen]=useState(true),[mobileDetail,setMobileDetail]=useState(Boolean(linkedMaterial));
   const [loading,setLoading]=useState(!directory&&(!initial||!linkedMaterial)),[listUnavailable,setListUnavailable]=useState(false);
-  const initialRevalidation=useRef(Boolean(initial));
+  const initialRevalidation=useRef(Boolean(initial||directory));
   const listRequest=useRef(0),origin=useRef<HTMLElement|null>(null);
   const selected=!loading&&!listUnavailable?(scoped?(scopedDetail?.id===selectedId?scopedDetail:null):items.find(item=>item.id===selectedId)??(linkedDetail?.id===selectedId?linkedDetail:null)):null;
   const [editing,setEditing]=useState<{id:string;revision:number}|null>(null);
@@ -119,7 +119,7 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
     const plain=scoped&&!cursor&&!filter&&!showArchived&&!search.trim()&&(libraryView.view==="root"||libraryView.view==="collection")&&!libraryView.descendants&&!libraryView.collection?.archivedAt;
     const listKey=directoryKey(libraryView.collection?.id??null);
     const sequence=++listRequest.current;
-    const background=initialRevalidation.current&&!scoped&&!filter&&!search.trim()&&!showArchived&&offset===0&&libraryRefresh===0;
+    const background=initialRevalidation.current&&!force&&(!scoped||libraryView.view==="root"&&!cursor)&&!filter&&!search.trim()&&!showArchived&&offset===0&&libraryRefresh===0;
     initialRevalidation.current=false;
     if(!background&&!(plain&&cache.peek(listKey)))setLoading(true);
     setListUnavailable(false);
@@ -534,7 +534,7 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
       </Disclosure>
       {!emptyCreate&&<ArkButton type="button" className="ml-add" title={t("addMaterial")} aria-label={t("addMaterial")} disabled={reviewOpen} onClick={openEditor}><span aria-hidden="true">+</span></ArkButton>}
     </div>
-      <MaterialLibraryNavigation view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/>
+      <MaterialLibraryNavigation initialFolders={directory?.folders} view={libraryView} onView={changeLibraryView} refresh={libraryRefresh} onChanged={refreshLibrary} disabled={reviewOpen}/>
       <p className="sr-only">{scoped?libraryLabels("pageCount",{count:items.length}):t("showing",{shown:items.length,total})}</p>
     <div className="ml-files">
     {loading&&<p role="status">{common("loading")}</p>}

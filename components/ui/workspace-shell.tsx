@@ -1,7 +1,7 @@
 "use client";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type ReactNode,type KeyboardEvent as ReactKeyboardEvent} from "react";
-import Link from "next/link";
+import Link,{useLinkStatus} from "next/link";
 import {usePathname,useSearchParams} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
 import {Dialog} from "@ark-ui/react/dialog";
@@ -50,6 +50,11 @@ const capture={href:"/coaching?capture=1",key:"capture",icon:"capture",tour:"coa
 const mobile=[...primary.slice(0,3),capture] as const;
 const destinations=[...primary,...secondary,{href:"/account",key:"account",icon:"settings",tour:"account"},{href:"/help",key:"help",icon:"learning",tour:"help"}] as const;
 type Destination=(typeof destinations)[number]|(typeof mobile)[number];
+function NavigationProgress(){
+ const {pending}=useLinkStatus();
+ const common=useTranslations("common");
+ return pending?<i role="status" className="coach-pending"><span className="sr-only">{common("loading")}</span></i>:null;
+}
 function active(path:string,href:string){const route=href.split("?")[0];return path===route||path.startsWith(route+"/");}
 export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{workspace:ReactNode;utilities:ReactNode;children:ReactNode;ownerId:string;scope:string}){
  const t=useTranslations("nav"),locale=useLocale(),pathname=usePathname()||"",searchParams=useSearchParams();
@@ -96,7 +101,7 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
  const isMobileMore=isMore||(!captureActive&&primary.slice(3).some(x=>active(pathname,x.href)));
  const navLink=(x:Destination)=> {
   const selected=captureActive?x.key==="capture":x.key!=="capture"&&active(pathname,x.href);
-  return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
+  return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span><NavigationProgress/></Link>;};
  const more=(mobileTab=false)=><ArkButton type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></ArkButton>;
  const brand=<Link className="ccp-shell-brand" href="/dashboard" prefetch={false} onPointerEnter={()=>warm("/dashboard")} onFocus={()=>warm("/dashboard")} aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
  const focused=["/settings","/account","/ai-connections"].some(x=>active(pathname,x));

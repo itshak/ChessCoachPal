@@ -12,6 +12,7 @@ import {canWarmWorkspace,CORE_WORKSPACES,NAVIGATION_CACHE_SECONDS,shouldSpeculat
 export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:string){
  const router=useRouter(),hasDrafts=useHasLessonDrafts();
  const [,startTransition]=useTransition();
+ const previous=useRef(pathname);
  const warmed=useRef(new Map<string,number>());
  const epoch=useRef(0);
  const warm=useCallback((href:string)=>{
@@ -31,11 +32,15 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
  // foreground route is ready. All other workspace links warm on intent.
  useEffect(()=>{
   let cancelled=false,timer:ReturnType<typeof setTimeout>|undefined,idle:number|undefined;
-  const queue=CORE_WORKSPACES.filter(href=>href!==pathname);
+  // A cold navigation may have consumed the only copy of its source route.
+  // Prioritize a return journey, without speculating on parameters or tokens.
+  const back=previous.current;
+  previous.current=pathname;
+  const queue=[...new Set([back,...CORE_WORKSPACES])].filter(href=>href!==pathname&&canWarmWorkspace(href));
   let index=0;
   const next=()=>{
    if(cancelled||index>=queue.length)return;
-   warm(queue[index++]);timer=setTimeout(next,1200);
+   warm(queue[index++]);timer=setTimeout(next,850);
   };
   const ready=()=>{
    if(cancelled)return;
@@ -45,7 +50,7 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
    if("requestIdleCallback" in window)idle=window.requestIdleCallback(next,{timeout:1500});
    else timer=setTimeout(next,300);
   };
-  timer=setTimeout(ready,700);
+  timer=setTimeout(ready,350);
   return ()=>{cancelled=true;if(timer!==undefined)clearTimeout(timer);if(idle!==undefined)window.cancelIdleCallback(idle);};
  },[pathname,scope,warm]);
  // Returning from another tab (including an MCP/chat session) must not keep
@@ -56,7 +61,7 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
   const back=()=>{
    if(document.visibilityState!=="visible"||awayAt===null)return;
    const elapsed=Date.now()-awayAt;awayAt=null;
-   if(elapsed<3000||hasDrafts())return;
+   if(elapsed<3000||hasDrafts()||document.querySelector("[data-student-draft]"))return;
    epoch.current++;warmed.current.clear();
    startTransition(()=>router.refresh());
   };

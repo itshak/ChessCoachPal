@@ -27,7 +27,7 @@ function useLibraryError(){
  return (e:unknown)=>e instanceof LibraryClientError&&["STALE_CURSOR","STALE_REVISION","STALE_PREVIEW","PREVIEW_EXPIRED"].includes(e.code)
   ?t("stale"):e instanceof LibraryClientError&&e.code==="NAME_CONFLICT"?t("conflict"):t("failed");
 }
-function useCollectionPage(parentId:string|null,query:string,includeArchived:boolean,refresh:number,direct:boolean){
+function useCollectionPage(parentId:string|null,query:string,includeArchived:boolean,refresh:number,direct:boolean,initialFolders?:Page<LibraryCollection>){
  const reads=useContext(MaterialReads);
  const cache=direct&&!query&&!includeArchived?reads:null;
  const [retry,setRetry]=useState(0);
@@ -36,7 +36,10 @@ function useCollectionPage(parentId:string|null,query:string,includeArchived:boo
  const cursor=cursorState.queryKey===queryKey?cursorState.value:null;
  const requestKey=JSON.stringify([queryKey,cursor]);
  const [result,setResult]=useState<{key:string;page:Page<LibraryCollection>|null;failed:boolean}|null>(()=>{
-  const page=cache?.peek<Page<LibraryCollection>>(folderKey(parentId));
+  // An older prefetched root can paint immediately, but it must never
+  // satisfy a fresh read, a search, a paged request, or another folder.
+  const page=cache?.peek<Page<LibraryCollection>>(folderKey(parentId))??
+    (cache&&!parentId&&!cursor&&!refresh?initialFolders:undefined);
   return page?{key:requestKey,page,failed:false}:null;
  });
  useEffect(()=>{
@@ -58,11 +61,11 @@ function useCollectionPage(parentId:string|null,query:string,includeArchived:boo
   cursor,
  };
 }
-function CollectionRows({parentId,query="",includeArchived,refresh,selected,onSelect,disabled=false,depth=0,canSelect,direct=false}:{
- parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;direct?:boolean;canSelect?:(c:LibraryCollection)=>boolean;
+function CollectionRows({initialFolders,parentId,query="",includeArchived,refresh,selected,onSelect,disabled=false,depth=0,canSelect,direct=false}:{
+ initialFolders?:Page<LibraryCollection>;parentId:string|null;query?:string;includeArchived:boolean;refresh:number;selected?:string;onSelect:(c:LibraryCollection)=>void;disabled?:boolean;depth?:number;direct?:boolean;canSelect?:(c:LibraryCollection)=>boolean;
 }){
  const t=useTranslations("materialLibrary"),common=useTranslations("common");
- const {page,loading,failed,next,first,cursor}=useCollectionPage(parentId,query,includeArchived,refresh,direct);
+ const {page,loading,failed,next,first,cursor}=useCollectionPage(parentId,query,includeArchived,refresh,direct,initialFolders);
  const reads=useContext(MaterialReads);
  const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
@@ -176,7 +179,8 @@ function BulkComposer({refresh,disabled,onAppend}:{refresh:number;disabled:boole
  </fieldset>;
 }
 type Editor="create"|"rename"|"move"|"archive"|"restore"|"templates"|"bulk"|"import"|"export";
-export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disabled=false}:{
+export function MaterialLibraryNavigation({initialFolders,view,onView,refresh,onChanged,disabled=false}:{
+ initialFolders?:Page<LibraryCollection>;
  view:LibraryView;onView:(v:LibraryView)=>void;refresh:number;onChanged:()=>void;disabled?:boolean;
 }){
  const t=useTranslations("materialLibrary"),common=useTranslations("common"),locale=useLocale(),errorText=useLibraryError();
@@ -313,7 +317,7 @@ export function MaterialLibraryNavigation({view,onView,refresh,onChanged,disable
     if(result.resolution!=="unique")throw new LibraryClientError("NOT_FOUND");setQuery("");pick(result.matches[0]);
    })}><bdi dir="auto">{n}</bdi></ArkButton>)}
   </nav>}
-  {folderMode&&<CollectionRows direct parentId={current?.id??null} includeArchived={archived} refresh={refresh} onSelect={c=>{setQuery("");pick(c)}} disabled={locked}/>}
+  {folderMode&&<CollectionRows initialFolders={initialFolders} direct parentId={current?.id??null} includeArchived={archived} refresh={refresh} onSelect={c=>{setQuery("");pick(c)}} disabled={locked}/>}
   <ContextActions>
    <ArkButton type="button" className={btn} disabled={locked} title={t("create")} aria-label={t("create")} onClick={()=>begin("create")}><LibraryIcon name="addFolder"/></ArkButton>
    {active&&<>{(["rename","move","archive"] as const).map(m=><ArkButton type="button" className={btn} key={m} disabled={locked} title={t(m)} aria-label={t(m)} onClick={()=>begin(m)}><LibraryIcon name={folderIcon[m]}/></ArkButton>)}</>}
