@@ -1,0 +1,79 @@
+series,destination,intent_ms,elapsed_ms,placeholder_frames,loading_frames
+before,contacts,0,951,36,36
+before,billing,0,1098,72,72
+before,account,0,1112,72,72
+before,settings,0,1100,36,36
+before,events,0,964,72,72
+before,reports,0,1101,36,36
+before,ai-connections,0,1124,36,36
+before,help,0,1081,36,36
+before,schedule,0,813,86,86
+before,students,0,817,67,67
+before,coaching,0,814,69,69
+before,learning,0,810,51,51
+before,dashboard,0,45,0,0
+before,contacts,1500,44,0,0
+before,billing,1500,42,0,0
+before,account,1500,47,0,0
+before,settings,1500,44,0,0
+before,events,1500,38,0,0
+before,reports,1500,39,0,0
+before,ai-connections,1500,38,0,0
+before,help,1500,31,0,0
+before,schedule,1500,44,0,0
+before,students,1500,43,0,0
+before,coaching,1500,820,36,36
+before,learning,1500,825,0,43
+before,dashboard,1500,45,0,0
+under concurrent test load,contacts,0,843,0,0
+under concurrent test load,billing,0,2521,0,0
+under concurrent test load,account,0,1529,0,0
+under concurrent test load,settings,0,985,0,0
+under concurrent test load,events,0,1695,0,0
+under concurrent test load,reports,0,1680,0,0
+under concurrent test load,ai-connections,0,1031,0,0
+under concurrent test load,help,0,592,0,0
+under concurrent test load,schedule,0,45,0,0
+under concurrent test load,students,0,52,0,0
+under concurrent test load,coaching,0,1700,0,0
+under concurrent test load,learning,0,1362,0,0
+under concurrent test load,dashboard,0,43,0,0
+under concurrent test load,contacts,1500,56,0,0
+under concurrent test load,billing,1500,51,0,0
+under concurrent test load,account,1500,37,0,0
+under concurrent test load,settings,1500,62,0,0
+under concurrent test load,events,1500,39,0,0
+under concurrent test load,reports,1500,31,0,0
+under concurrent test load,ai-connections,1500,40,0,0
+under concurrent test load,help,1500,44,0,0
+under concurrent test load,schedule,1500,1728,0,0
+under concurrent test load,students,1500,469,0,0
+under concurrent test load,coaching,1500,58,0,0
+under concurrent test load,learning,1500,47,0,0
+under concurrent test load,dashboard,1500,50,0,0
+final,contacts,0,2721,0,0
+final,billing,0,1261,0,0
+final,account,0,844,0,0
+final,settings,0,2556,0,0
+final,events,0,1679,0,0
+final,reports,0,822,0,0
+final,ai-connections,0,1351,0,0
+final,help,0,2320,0,0
+final,schedule,0,40,0,0
+final,students,0,41,0,0
+final,coaching,0,735,0,0
+final,learning,0,46,0,0
+final,dashboard,0,39,0,0
+final,contacts,1500,47,0,0
+final,billing,1500,42,0,0
+final,account,1500,40,0,0
+final,settings,1500,34,0,0
+final,events,1500,40,0,0
+final,reports,1500,41,0,0
+final,ai-connections,1500,39,0,0
+final,help,1500,41,0,0
+final,schedule,1500,191,0,0
+final,students,1500,41,0,0
+final,coaching,1500,520,0,0
+final,learning,1500,49,0,0
+final,dashboard,1500,45,0,0
