@@ -1,5 +1,7 @@
 "use client";
-import {useCallback,useEffect,useLayoutEffect,useRef,type ReactNode,type KeyboardEvent} from "react";
+import {RouteMasterDetail} from "@/components/ui/workspace-layout";
+import {InstantStudent,StudentSelection,type RosterIdentity} from "@/app/(teacher)/students/InstantStudent";
+import {startTransition,useOptimistic,useCallback,useEffect,useLayoutEffect,useRef,type ReactNode,type KeyboardEvent} from "react";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {useTranslations} from "next-intl";
 import {useRouter,usePathname} from "next/navigation";
@@ -8,8 +10,19 @@ import {available,focusElement,firstAvailable,rowTarget,textEditing,nestedEscape
 let request:{path:string;id:string;target:"row"|"detail";origin:HTMLElement;expires:number}|null=null;
 const selector="[data-student-directory-id]";
 export function requestStudentFocus(path:string,id:string,target:"row"|"detail",origin:HTMLElement){request={path,id,target,origin,expires:Date.now()+8000};}
-export function StudentKeyboardScope({children,selectedId,backHref}:{children:ReactNode;selectedId?:string;backHref?:string}){
+export function StudentKeyboardScope({children,selectedId,backHref,detail:record}:{children:ReactNode;selectedId?:string;backHref?:string;detail?:ReactNode}){
  const root=useRef<HTMLDivElement>(null),router=useRouter(),pathname=usePathname(),last=useRef(selectedId??"");
+ const st=useTranslations("students");
+ const [opening,select]=useOptimistic<{row:RosterIdentity;href:string;back:string}|null>(null);
+ const replace=useRef(false);
+ function open(row:RosterIdentity,href:string){
+  const back="/students"+new URL(href,location.origin).search+"#student-row-"+row.id;
+  startTransition(()=>{
+   select(row.id===selectedId?null:{row,href,back});
+   if(replace.current)router.replace(href,{scroll:false});
+   else router.push(href,{scroll:false});
+  });
+ }
  const confirm=useConfirm(),planner=useTranslations("planner");
  const draft=()=>root.current?.querySelector("[data-student-draft]");
  useEffect(()=>{
@@ -94,7 +107,7 @@ export function StudentKeyboardScope({children,selectedId,backHref}:{children:Re
     // A dirty inline create retains its existing navigation confirmation; do not
     // replace the route from an arrow while that editor is open.
     if(root.current.querySelector('[data-testid="inline-student-create"],[data-student-draft]'))return;
-    const href=(next as HTMLAnchorElement).href;if(href){const path=new URL(href).pathname;requestStudentFocus(path,last.current,"row",next);router.replace(href,{scroll:false});}return;}
+    const href=(next as HTMLAnchorElement).href;if(href){const path=new URL(href).pathname;requestStudentFocus(path,last.current,"row",next);replace.current=true;try{next.click();}finally{replace.current=false;}}return;}
    if(e.key==="Enter"||e.key===" "){
     e.preventDefault();last.current=row.dataset.studentDirectoryId??"";
     if(last.current===selectedId&&enterPane(detail()))return;
@@ -112,5 +125,13 @@ export function StudentKeyboardScope({children,selectedId,backHref}:{children:Re
    }
   }
  }
- return <div ref={root} data-student-keyboard-scope onKeyDown={keys} onFocusCapture={e=>{if(e.target instanceof HTMLElement&&e.target.matches(selector))last.current=e.target.dataset.studentDirectoryId??"";}}>{children}</div>;
+ return <div ref={root} data-student-keyboard-scope onKeyDown={keys} onFocusCapture={e=>{if(e.target instanceof HTMLElement&&e.target.matches(selector))last.current=e.target.dataset.studentDirectoryId??"";}}>
+  <StudentSelection.Provider value={{selected:opening?.row.id??selectedId,open}}>
+   {opening||record?<div className="ccp-student-workspace">
+    <RouteMasterDetail compactToggle masterLabel={st("title")} detailLabel={st("profile")} mobileDetail
+      backHref={opening?.back??backHref??"/students"} showMobileBack={false}
+      master={children} detail={opening?<InstantStudent {...opening}/>:record}/>
+   </div>:children}
+  </StudentSelection.Provider>
+ </div>;
 }

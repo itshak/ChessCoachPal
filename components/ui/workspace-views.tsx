@@ -1,5 +1,6 @@
 "use client";
 import {useSyncExternalStore,useRef,useLayoutEffect,type ReactNode,type KeyboardEvent} from "react";
+import {useRouter} from "next/navigation";
 import {Menu} from "@ark-ui/react/menu";
 import {Portal} from "@ark-ui/react/portal";
 import {useConfirm} from "@/components/ui/confirm-dialog";
@@ -17,9 +18,11 @@ const hash=()=>window.location.hash.slice(1);
 const serverHash=()=>"";
 /** A section is a reading destination, not a hidden mounted collection of forms.
  * Existing fragment links remain resolvable through explicit aliases. */
-export function WorkspaceViews({label,views,initialView,moreLabel}:{label:string;views:View[];initialView?:string;moreLabel?:string}){
+export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{pendingHref?:string;label:string;views:View[];initialView?:string;moreLabel?:string}){
  const t=useTranslations("workspaceViews"),journal=useTranslations("studentJournal"),confirm=useConfirm();
- const fragment=useSyncExternalStore(subscribe,hash,serverHash);
+ const router=useRouter();
+ const currentFragment=useSyncExternalStore(subscribe,hash,serverHash);
+ const fragment=pendingHref?"":currentFragment;
  const selected=views.find(v=>v.id===fragment||v.aliases?.includes(fragment))??views.find(v=>v.id===initialView)??views[0];
  const dirty=useRef(false);
  const root=useRef<HTMLDivElement>(null),navRef=useRef<HTMLElement>(null),panel=useRef<HTMLDivElement>(null);
@@ -54,6 +57,7 @@ export function WorkspaceViews({label,views,initialView,moreLabel}:{label:string
   if(selectedId&&!modalOpen()&&enterPane(panel.current))entered.current=selectedId;
  },[selectedId]);
  async function select(v:View,enter:boolean){
+  if(pendingHref){router.push(pendingHref+"#"+v.id,{scroll:false});return;}
   if(v.id===selected?.id){if(enter&&enterPane(panel.current))entered.current=v.id;return;}
   if(v.href&&!v.href.startsWith("#")){window.location.assign(v.href);return;}
   if((dirty.current||panel.current?.querySelector("[data-student-draft]"))&&!await confirm({message:t("leaveDraft")}))return;
@@ -81,7 +85,7 @@ export function WorkspaceViews({label,views,initialView,moreLabel}:{label:string
  if(!selected)return null;
  return <div ref={root} className="ccp-workspace-views" onKeyDown={escape}>
   <nav ref={navRef} aria-label={label} className="ccp-view-nav" onKeyDown={navKeys}>
-   {[...views.filter(v=>!v.secondary),...(selected.secondary?[selected]:[])].map(v=><a data-view-id={v.id} key={v.id} href={v.href??("#"+v.id)} aria-current={selected.id===v.id?currentPage:undefined}
+   {[...views.filter(v=>!v.secondary),...(selected.secondary?[selected]:[])].map(v=><a data-view-id={v.id} key={v.id} href={v.href??((pendingHref??"")+"#"+v.id)} aria-current={selected.id===v.id?currentPage:undefined}
      onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||v.href&&!v.href.startsWith("#"))return;e.preventDefault();void select(v,false);}}>{v.icon&&iconPaths[v.icon]&&<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[v.icon]}/></svg>}{v.label}</a>)}
    {views.some(v=>v.secondary)&&<Menu.Root positioning={{placement:"bottom-end"}} onSelect={e=>{const v=views.find(v=>v.id===e.value);if(v)void select(v,false);}}><Menu.Trigger ref={secondaryRef} className="ccp-secondary-views" aria-label={moreLabel??journal("otherSections")} title={moreLabel??journal("otherSections")}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg></Menu.Trigger><Portal><Menu.Positioner style={{zIndex:1000}}><Menu.Content className="ccp-secondary-menu">{views.filter(v=>v.secondary).map(v=><Menu.Item key={v.id} value={v.id}>{v.label}</Menu.Item>)}</Menu.Content></Menu.Positioner></Portal></Menu.Root>}
   </nav>

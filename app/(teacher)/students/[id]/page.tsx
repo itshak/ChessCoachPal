@@ -1,4 +1,4 @@
-import {cache} from "react";
+import {cache,Suspense} from "react";
 import "../profile.css";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {StudentCustomRatings} from "@/components/teacher/StudentCustomRatings";
@@ -47,8 +47,7 @@ import { getPolicy } from "@/lib/server/scheduling";
 import {studentCurrentWorkplaces} from "@/lib/server/workplace-student-scope";
 import { oneToOne, toLocalDateString } from "@/lib/schedule";
 import {StudentDirectory,directoryData} from "../StudentDirectory";
-import {RouteMasterDetail} from "@/components/ui/workspace-layout";
-import {NextStudentLesson,nextStudentLessonData} from "./NextStudentLesson";
+import {NextStudentLesson} from "./NextStudentLesson";
 
 // Shared only within the current authenticated render, including metadata.
 const profileRow=cache(async(id:string)=>{
@@ -75,16 +74,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const query=typeof rosterParams.q==="string"?rosterParams.q.slice(0,80):"";
   const profile=profileRow(id);
   const policyRead=getPolicy(supabase,owner);
-  // Overlap the roster and upcoming lesson with slower historical reads.
-  // Both reuse the same owner, student and workplace context as the page.
-  const directory=profile.then(student=>{
-    if(!student)return;
-    const archived=(rosterParams.show??(student.archived_at?"archived":""))==="archived";
-    return directoryData(archived,query.trim());
-  });
-  const nextLesson=Promise.all([profile,policyRead]).then(([student,settings])=>
-    student&&!student.archived_at?nextStudentLessonData(supabase,owner,id,settings.timezone):null
-  );
+  // The roster/identity must not wait for journal pagination, attendance
+  // reports, workplace histories or next-lesson preparation.
   // Edits change updated_at independently of the lesson date. Walk an immutable
   // ID cursor before projecting in each lesson's own timezone.
   async function lessonHistory(){
@@ -107,29 +98,29 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     return {data:rows,partial:false};
   }
 
-  const [
-    student,
-    dimensions,
-    { data: assessments },
-    learnerEvidence,
-    { data: lessonNoteRows, partial:lessonPartial },
-    policy,sharingWorkplaces,{data:workplaceRows},strengthSummary,
-  ] = await Promise.all([
-    profile,
-    getOrSeedDimensions(supabase, user.id),
-    studentSkillAssessmentsComplete(supabase,user.id,id).then(data=>({data})).catch(()=>({data:null})),
-    learnerEvidenceSchema.safeParse({studentId:id}).success
-      ? teacherLearnerEvidence(supabase,user.id,{studentId:id}).catch(()=>null) : Promise.resolve(null),
-    lessonHistory(),
-    policyRead,
-    studentCurrentWorkplaces(supabase,user.id,id),
-    supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
+  const evidence=learnerEvidenceSchema.safeParse({studentId:id}).success
+    ? teacherLearnerEvidence(supabase,owner,{studentId:id}).catch(()=>null) : Promise.resolve(null);
+  const workplaces=studentCurrentWorkplaces(supabase,owner,id);
+  const skillsRead=Promise.all([
+    getOrSeedDimensions(supabase,owner),
+    studentSkillAssessmentsComplete(supabase,owner,id).catch(()=>null),
+  ]);
+  const notesRead=lessonHistory();
+  const directory=profile.then(student=>{
+    if(!student)return;
+    const archived=(rosterParams.show??(student.archived_at?"archived":""))==="archived";
+    return directoryData(archived,query.trim());
+  });
+  const [student,policy,{data:workplaceRows},strengthSummary] = await Promise.all([
+    profile,policyRead,
+    supabase.from("workplaces").select("id,name").eq("teacher_id",owner).order("name"),
     workspaceSchemaCandidateEnabled()?teacherStudentStrengthSummaries(supabase,[id]).then(rows=>rows.get(id)).catch(()=>undefined):undefined,
     directory,
-    nextLesson,
   ]);
   if (!student) notFound();
-
+  const common=await getTranslations("common");
+  const waiting=<div role="status" className="sd-stream"><span className="sd-pending"/><span className="sr-only">{common("loading")}</span></div>;
+  const journalEntries=Promise.all([notesRead,skillsRead]).then(([{data:lessonNoteRows,partial:lessonPartial},[dimensions,assessments]])=>{
   const lessonNotes=(lessonNoteRows??[]).flatMap(row=>{
     const session=oneToOne(row.teaching_sessions as
       {starts_at:string;local_timezone:string|null;title:string}|
@@ -145,6 +136,10 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   });
 
   const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note??""}));
+  return workspaceSchemaCandidateEnabled()?
+ <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>:
+ <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>;
+  });
   const today=toLocalDateString(new Date(),policy.timezone);
   const directoryParams={show: rosterParams.show ?? (student.archived_at ? "archived" : undefined), q:query};
   const backQuery=new URLSearchParams();
@@ -160,9 +155,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const nav=await getTranslations("nav");
   const defaults=await getTranslations("nativeDefaults");
   return (
-    <StudentKeyboardScope selectedId={id} backHref={backHref}><div className="ccp-student-workspace">
-      <RouteMasterDetail compactToggle key={id} masterLabel={st("title")} detailLabel={st("profile")} mobileDetail={true} backHref={backHref} showMobileBack={false}
-      master={<StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>}
+    <StudentKeyboardScope selectedId={id} backHref={backHref}
       detail={<article data-student-detail className="min-w-0 text-base leading-relaxed">
       <header className="sd-head">
       <div className="ccp-student-hero">
@@ -175,7 +168,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             {student.archived_at&&<span>{st("archived")}</span>}
             {student.level&&<bdi dir="auto" className="min-w-0 break-words [overflow-wrap:anywhere]">{student.level}</bdi>}
-            {sharingWorkplaces.map(w=><bdi dir="auto" key={w.id}>{w.name}</bdi>)}
+            <Suspense fallback={null}>{workplaces.then(rows=>rows.map(w=><bdi dir="auto" key={w.id}>{w.name}</bdi>))}</Suspense>
           </div>
         </div>
       </div>
@@ -186,18 +179,23 @@ export default async function StudentDetailPage({ params, searchParams }: { para
         <StudentStrength key={id} studentId={id} initial={student.strength} updatedAt={student.updated_at} summary={strengthSummary} candidate={workspaceSchemaCandidateEnabled()}/>
         <StudentRating provider="Lichess" value={student.lichess_rating} ratings={student.chess_ratings}/>
         <StudentRating provider="Chess.com" value={student.chesscom_rating} ratings={student.chess_ratings}/>
+        <Suspense fallback={<div className="ccp-student-v3-tile"><LibraryIcon name="lesson"/></div>}>
+         {evidence.then(learnerEvidence=>(
         <a href="#learner-evidence" className="ccp-student-v3-tile" title={t("completedRecords")} aria-label={t("completedRecords")+": "+(learnerEvidence?.completed.total??"—")}>
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M3 6h18v15H3z M3 10h18 M7 3v5 M17 3v5 M8 15l3 3 5-5"/></svg>
           <strong>{learnerEvidence?.completed.total??"—"}</strong>
         </a>
+         ))}
+        </Suspense>
       </div>
       </header>
 <WorkspaceViews label={st("profile")} views={[
 {id:"student-overview",label:v("overview"),icon:"overview",aliases:["learner-evidence"],content:<>
-<StudentRecentCoaching db={supabase} teacherId={user.id} studentId={id} evidence={learnerEvidence} archived={Boolean(student.archived_at)}/>
-{!student.archived_at&&<NextStudentLesson db={supabase} teacherId={user.id} studentId={id} timezone={policy.timezone}/>}
-      <CoachBriefingPanel key={id} studentId={id} />
-      <LearnerEvidencePanel evidence={learnerEvidence} />
+<Suspense fallback={waiting}>
+ {evidence.then(learnerEvidence=><StudentRecentCoaching db={supabase} teacherId={owner} studentId={id} evidence={learnerEvidence} archived={Boolean(student.archived_at)}/>)}
+{!student.archived_at&&<NextStudentLesson db={supabase} teacherId={owner} studentId={id} timezone={policy.timezone}/>}
+<CoachBriefingPanel key={id} studentId={id} />
+{evidence.then(learnerEvidence=><LearnerEvidencePanel evidence={learnerEvidence}/>)}</Suspense>
 
 </>},
 {id:"student-learning",label:nav("lessons"),icon:"lessons",content:<>
@@ -212,8 +210,10 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 </>},
 {id:"student-relationships",label:t("contacts"),icon:"contacts",secondary:true,aliases:["student-contacts"],content:<>
 <StudentContactsPanel studentId={id} />
+      <Suspense fallback={waiting}>{workplaces.then(sharingWorkplaces=><>
       <StudentBillingAssignmentsPanel studentId={id} workplaces={sharingWorkplaces}/>
       <StudentPortalSharingPanel studentId={id} workplaces={sharingWorkplaces} timeZone={policy.timezone}/>
+      </>)}</Suspense>
 </>},
 {id:"student-finance",label:t("financeShort"),icon:"finance",secondary:true,content:<>
 <NativeCreditEditor key={id} studentId={id} archived={!!student.archived_at}/>
@@ -224,7 +224,9 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 {id:"student-progress",label:skills("title"),icon:"progress",aliases:["student-skills"],content:<>
 
       <div className="sp-skills">
+        <Suspense fallback={waiting}>{skillsRead.then(([dimensions,assessments])=>
         <SkillsPanel studentId={id} dimensions={dimensions} assessments={assessments ?? []} max={skillAssessmentMax()} unavailable={assessments===null} />
+        )}</Suspense>
       </div>
       <StudentChessProfileEditor key={id}
         studentId={id}
@@ -243,14 +245,13 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 {id:"student-journal",label:journal("journal"),icon:"journal",content:<>
 
 {(!workspaceSchemaCandidateEnabled()||student.teacher_notes?.trim())&&<StudentNotesEditor key={"notes:"+id} studentId={id} updatedAt={student.updated_at} initialNotes={student.teacher_notes??""} legacy={workspaceSchemaCandidateEnabled()}/>}
-{workspaceSchemaCandidateEnabled()?
- <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>:
- <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>}
+<Suspense fallback={waiting}>{journalEntries}</Suspense>
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
 <LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
 </>}
-]}/>      </article>}/>
-    </div></StudentKeyboardScope>
+]}/>      </article>}>
+      <StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>
+    </StudentKeyboardScope>
   );
 }

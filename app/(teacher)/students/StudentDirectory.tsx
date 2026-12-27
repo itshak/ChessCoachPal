@@ -5,7 +5,9 @@ import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teac
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
-import {RowArrow,StudentDirectoryScroll} from "./StudentDirectoryScroll";
+import {StudentLink} from "./InstantStudent";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
+import {StudentDirectoryScroll} from "./StudentDirectoryScroll";
 import {StudentInitials} from "@/components/teacher/StudentInitials";
 import { InlineStudentCreate } from "@/components/teacher/InlineStudentCreate";
 import {teacherStudentsRoster} from "@/lib/server/student-profile-service";
@@ -22,6 +24,11 @@ interface StudentListRow {
   archived_at: string | null;
   created_at: string;
   name_aliases?: string[] | null;
+  strength:number|null;
+  strengthSummary?:{effectiveStrength:number|null;mode:string};
+  lichess_rating:number|null;
+  chesscom_rating:number|null;
+  chess_ratings:unknown;
 }
 
 // Also started by profile renders while the inspector reads its own data.
@@ -131,23 +138,18 @@ export async function StudentDirectory({
             <StudentDirectoryScroll ownerId={user.id} scopeKey={JSON.stringify([workplaceId,showArchived,query])}>
             <div className="sd-rows">
               {students.map((student) => {
-                const current=selectedId === student.id ? "page" as const : undefined;
+                const automatic=student.strengthSummary?.mode==="auto";
+                const strength=workspaceSchemaCandidateEnabled()?student.strengthSummary?.effectiveStrength??null:student.strength;
                 return (
-                  <Link
-                    key={student.id}
-                    prefetch={false}
-                    href={detailHref(student.id)}
-                    aria-current={current}
-                    id={"student-row-"+student.id}
-                    data-student-directory-id={student.id}
-                    className="ccp-student-link"
-                  >
+                  <StudentLink key={student.id} href={detailHref(student.id)}
+                    row={{id:student.id,name:student.name,level:student.level,archived:!!student.archived_at,
+                      strength,automatic,lichess:student.lichess_rating,chesscom:student.chesscom_rating,ratings:student.chess_ratings}}>
                     <StudentInitials name={student.name}/>
                     <strong><bdi dir="auto">{student.name}</bdi>
                       {student.archived_at&&<span className="sr-only"> {t("archivedTag")}</span>}
                     </strong>
-                    <RowArrow/>
-                  </Link>
+                    <LibraryIcon name="next"/>
+                  </StudentLink>
                 );
               })}
             </div>

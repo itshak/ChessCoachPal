@@ -2,6 +2,7 @@
 import {useState,useRef,useEffect} from "react";
 import {useRouter} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
+import Link from "next/link";
 import Image from "next/image";
 import type {StudentStrengthSummary} from "@/lib/server/student-profile-service";
 import {ArkButton} from "@/components/ui/ark-controls";
@@ -37,7 +38,7 @@ export function StudentStrength({studentId,initial,updatedAt,summary,candidate=f
 }
 
 const controls=["rapid","blitz","bullet","classical","daily","puzzle"] as const;
-export function StudentRating({provider,value,ratings}:{provider:"Lichess"|"Chess.com";value:number|null;ratings:unknown}){
+export function StudentRating({provider,value,ratings,href}:{href?:string;provider:"Lichess"|"Chess.com";value:number|null;ratings:unknown}){
  const t=useTranslations("studentDetail"),st=useTranslations("students"),locale=useLocale();
  const providerKey=provider==="Lichess"?"lichess":"chesscom";
  const all=ratings&&typeof ratings==="object"&&!Array.isArray(ratings)?ratings as Record<string,unknown>:{};
@@ -48,8 +49,10 @@ export function StudentRating({provider,value,ratings}:{provider:"Lichess"|"Ches
  const timeControl=control?st(control):null;
  const number=actual===null?"—":new Intl.NumberFormat(locale,{useGrouping:false}).format(actual);
  const label=provider+" · "+(timeControl??t("unspecifiedControl"))+" · "+number;
- return <a className="ccp-student-v3-tile ccp-student-v3-rating" href="#student-ratings" aria-label={label} title={label}>
+ const content=<>
   <Image unoptimized width={48} height={52} src={"/provider-marks/"+providerKey+".svg"} alt="" className={"ccp-provider-mark "+providerKey}/>
   <span className="ccp-student-v3-value"><strong>{number}</strong>{timeControl&&<small>{timeControl}</small>}</span>
- </a>;
+ </>;
+ const props={className:"ccp-student-v3-tile ccp-student-v3-rating","aria-label":label,title:label};
+ return href?<Link {...props} href={href} prefetch={false}>{content}</Link>:<a {...props} href="#student-ratings">{content}</a>;
 }

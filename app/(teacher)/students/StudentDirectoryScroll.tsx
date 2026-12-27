@@ -1,7 +1,5 @@
 "use client";
 
-import {useLinkStatus} from "next/link";
-import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {useRouter} from "next/navigation";
 import {PrefetchKind} from "next/dist/client/components/router-reducer/router-reducer-types";
 import {shouldSpeculate} from "@/lib/navigation-performance";
@@ -23,9 +21,10 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
   const current=node.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
   // The first profile initializes the owner's skill dimensions. Do not
   // speculate from an untouched directory where that could trigger a write.
-  if(!current)return;
+  const opening=()=>node.closest("[data-student-keyboard-scope]")?.querySelector("[data-opening-student]");
+  if(!current||opening())return;
   const warm=(item:Element|null)=>{
-   if(document.visibilityState!=="visible"||item===current||!(item instanceof HTMLAnchorElement)||!item.matches("[data-student-directory-id]"))return;
+   if(opening()||document.visibilityState!=="visible"||item===current||!(item instanceof HTMLAnchorElement)||!item.matches("[data-student-directory-id]"))return;
    router.prefetch(item.pathname+item.search,{kind:PrefetchKind.FULL});
   };
   let timer:number|undefined;
@@ -80,11 +79,4 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
     if(first!==undefined)positions.delete(first);
    }
   }}>{children}</div>;
-}
-
-// Show progress on the actual destination only. The existing inspector stays
-// paired with its selected learner until the new route is ready.
-export function RowArrow(){
- const {pending}=useLinkStatus();
- return pending?<span className="sd-pending" aria-hidden="true"/>:<LibraryIcon name="next"/>;
 }

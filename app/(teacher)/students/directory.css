@@ -118,8 +118,10 @@
 }
 
 .sd-pending{display:block;flex:none;width:20px;height:20px;border:3px solid currentColor;border-inline-end-color:transparent;border-radius:50%}
-.sd-directory .ccp-student-link:has(.sd-pending){background:color-mix(in srgb,var(--color-primary) 12%,var(--color-surface));color:var(--color-primary)}
 @media(prefers-reduced-motion:no-preference){
  .sd-pending{animation:sd-progress .85s linear infinite}
  @keyframes sd-progress{to{transform:rotate(360deg)}}
 }
+.sd-opening{display:grid;place-items:center;width:48px;height:48px;color:var(--color-primary)}
+@container profile (max-width:28rem){.sd-head .sd-opening{grid-row:1;grid-column:2;align-self:start}}
+.sd-stream{display:grid;place-items:center;min-height:48px;color:var(--color-primary)}

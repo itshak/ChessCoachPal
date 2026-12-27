@@ -116,6 +116,7 @@ test("Student tools keep keyboard focus, private notes and localized widgets in 
    await page.goto(path+"#student-"+view);
    const panel=page.locator("main #student-"+view);
    await expect(panel).toBeVisible();
+   await expect(panel.locator(".sd-stream")).toHaveCount(0);
    if(view==="ratings")await expect(panel.getByTestId("federation-rating-evidence")).toBeVisible();
    if(view==="reports")await panel.locator(".sp-report-actions [data-part=trigger]").click();
    if(view==="relationships")await panel.locator(".sp-tool > button").last().click();
@@ -163,10 +164,55 @@ test("Student switches keep the roster and inspector on screen through a cold re
   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   await expect(page.locator(".ccp-loading-shell:visible")).toHaveCount(0);
   await expect(roster).toBeVisible();
-  await expect(title).toHaveText(learners[0].name);
+  const pending=page.locator('[data-opening-student="'+learners[3].id+'"]');
+  await expect(pending.locator("h1")).toHaveText(learners[3].name);
+  await expect(title).toHaveText(learners[3].name);
+  await expect(pending.locator("button:enabled:not(.ccp-secondary-views), input, textarea, .ccp-student-journal")).toHaveCount(0);
+  await expect(pending.locator('a[href$="#student-journal"]')).toHaveAttribute("href",path+"#student-journal");
+  await expect(page.locator("#student-row-"+learners[3].id)).toHaveAttribute("aria-current","page");
  }finally{release();}
+ await expect(title.getByRole("button")).toHaveText(learners[3].name);
+ await expect(page.locator("[data-opening-student]")).toHaveCount(0);
  await expect(title).toHaveText(learners[3].name);
  await page.locator("#student-row-"+learners[0].id).click();
  await expect(title).toHaveText(learners[0].name);
+ await expect(title.getByRole("button")).toHaveText(learners[0].name);
  await expect(page.locator('[data-student-directory-id][aria-current="page"]')).toHaveAttribute("data-student-directory-id",learners[0].id);
+});
+
+test("A delayed first profile cannot replace a newer selection",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const ids:string[]=[];
+ for(const name of ["A First","B Latest"]){
+  const made=await call("ccp_students_create",{name,idempotencyKey:randomUUID()});
+  expect(made.error).toBeUndefined();
+  ids.push(made.data.entityId);
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/students");
+ const path="/students/"+ids[0];
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ let settled!:()=>void;
+ const delivered=new Promise<void>(resolve=>{settled=resolve;});
+ await page.route(url=>url.pathname===path,async route=>{
+  const response=await route.fetch();
+  await gate;
+  await route.fulfill({response});
+  settled();
+ },{times:1});
+ const waiting=page.waitForRequest(req=>new URL(req.url()).pathname===path);
+ const title=page.locator("[data-student-detail] h1");
+ try{
+  await page.locator("#student-row-"+ids[0]).click({noWaitAfter:true});
+  await waiting;
+  await expect(title).toHaveText("A First");
+  await page.locator("#student-row-"+ids[1]).click({noWaitAfter:true});
+  await expect(title).toHaveText("B Latest");
+  await expect(page.locator("#student-row-"+ids[1])).toHaveAttribute("aria-current","page");
+ }finally{release();}
+ await delivered;
+ await expect(title.getByRole("button")).toHaveText("B Latest");
+ await expect(page).toHaveURL(new RegExp("/students/"+ids[1]+"$"));
+ await expect(page.locator("[data-opening-student]")).toHaveCount(0);
 });
