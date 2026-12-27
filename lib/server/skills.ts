@@ -20,7 +20,7 @@ export interface SkillDimension {
   sort_order: number;
 }
 
-export async function getOrSeedDimensions(
+export async function readDimensions(
   supabase: SupabaseClient,
   teacherId: string
 ): Promise<SkillDimension[]> {
@@ -32,6 +32,14 @@ export async function getOrSeedDimensions(
     .order("name");
 
   if (error) throw new Error(error.message);
+  return existing;
+}
+
+export async function getOrSeedDimensions(
+  supabase: SupabaseClient,
+  teacherId: string
+): Promise<SkillDimension[]> {
+  const existing=await readDimensions(supabase,teacherId);
   if (existing.length > 0) return existing;
 
   const { data: seeded, error: seedError } = await supabase

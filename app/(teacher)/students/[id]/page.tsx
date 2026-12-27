@@ -6,7 +6,7 @@ import {StudentDatedJournal} from "@/components/teacher/StudentDatedJournal";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {teacherStudentStrengthSummaries} from "@/lib/server/student-profile-service";
 import {skillAssessmentMax,studentSkillAssessmentsComplete} from "@/lib/server/teacher-skills-service";
-import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
+import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {StudentKeyboardScope} from "@/components/teacher/StudentKeyboardScope";
 import {StudentRecentCoaching} from "@/components/teacher/StudentRecentCoaching";
 import {TrainingHomeworkPanel} from "@/components/teacher/TrainingHomeworkPanel";
@@ -42,7 +42,7 @@ import { EditableStudentName } from "@/components/teacher/EditableStudentName";
 import { SkillsPanel } from "@/components/teacher/skills/SkillsPanel";
 import {NativeDefaultsEditor} from "@/components/teacher/NativeDefaultsEditor";
 import {NativeCreditEditor} from "@/components/teacher/NativeTermsEditors";
-import { getOrSeedDimensions } from "@/lib/server/skills";
+import { readDimensions } from "@/lib/server/skills";
 import { getPolicy } from "@/lib/server/scheduling";
 import {studentCurrentWorkplaces} from "@/lib/server/workplace-student-scope";
 import { oneToOne, toLocalDateString } from "@/lib/schedule";
@@ -72,6 +72,9 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   const owner=user.id;
   const rosterParams=await searchParams;
   const query=typeof rosterParams.q==="string"?rosterParams.q.slice(0,80):"";
+  // Start the directory context in parallel with identity resolution.
+  // directoryData reuses the request-local result and owns its failure UI.
+  void teacherRenderWorkplaceContext().catch(()=>undefined);
   const profile=profileRow(id);
   const policyRead=getPolicy(supabase,owner);
   // The roster/identity must not wait for journal pagination, attendance
@@ -102,7 +105,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     ? teacherLearnerEvidence(supabase,owner,{studentId:id}).catch(()=>null) : Promise.resolve(null);
   const workplaces=studentCurrentWorkplaces(supabase,owner,id);
   const skillsRead=Promise.all([
-    getOrSeedDimensions(supabase,owner),
+    readDimensions(supabase,owner),
     studentSkillAssessmentsComplete(supabase,owner,id).catch(()=>null),
   ]);
   const notesRead=lessonHistory();

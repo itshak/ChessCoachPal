@@ -26,7 +26,31 @@ export interface Assessment {
   recorded_scale?:5|10;
 }
 
-export function SkillsPanel({
+// The server-rendered profile is safe to prefetch. Initialize a new
+// teacher's defaults only when the Skills view is actually mounted.
+export function SkillsPanel(props:Parameters<typeof SkillEditor>[0]){
+ const [defaults,setDefaults]=useState<Dimension[]|null>(null);
+ const [failed,setFailed]=useState(false);
+ const [retry,setRetry]=useState(0);
+ const common=useTranslations("common"),t=useTranslations("skills");
+ const empty=props.dimensions.length===0;
+ useEffect(()=>{
+  if(!empty)return;
+  const controller=new AbortController();
+  void fetch("/api/skills/dimensions",{cache:"no-store",signal:controller.signal}).then(async response=>{
+   if(!response.ok)throw Error();
+   const data=await response.json();
+   if(!Array.isArray(data))throw Error();
+   if(!controller.signal.aborted)setDefaults(data);
+  }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
+  return ()=>controller.abort();
+ },[empty,retry]);
+ if(empty&&failed)return <div role="alert">{t("historyUnavailable")} <ArkButton type="button" className="ccp-quiet-action" onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>{common("retry")}</ArkButton></div>;
+ if(empty&&!defaults)return <div className="sd-stream" role="status"><span className="sd-pending"/><span className="sr-only">{common("loading")}</span></div>;
+ return <SkillEditor {...props} dimensions={empty?defaults??[]:props.dimensions}/>;
+}
+
+function SkillEditor({
   studentId,
   dimensions,
   assessments,max=5,unavailable=false,

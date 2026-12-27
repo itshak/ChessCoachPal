@@ -19,8 +19,6 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
   const node=ref.current;
   if(!node||!shouldSpeculate((navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection))return;
   const current=node.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
-  // The first profile initializes the owner's skill dimensions. Do not
-  // speculate from an untouched directory where that could trigger a write.
   const opening=()=>node.closest("[data-student-keyboard-scope]")?.querySelector("[data-opening-student]");
   if(!current||opening())return;
   const warm=(item:Element|null)=>{
