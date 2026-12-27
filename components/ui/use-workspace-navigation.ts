@@ -40,7 +40,15 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
   let index=0;
   const next=()=>{
    if(cancelled||index>=queue.length)return;
-   warm(queue[index++]);timer=setTimeout(next,850);
+   // Cached destinations should not cost a full prefetch slot on every click.
+   while(index<queue.length){
+    const href=queue[index++];
+    const prior=warmed.current.get(href);
+    if(prior!==undefined&&Date.now()-prior<NAVIGATION_CACHE_SECONDS*1000)continue;
+    warm(href);
+    timer=setTimeout(next,850);
+    break;
+   }
   };
   const ready=()=>{
    if(cancelled)return;
