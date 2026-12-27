@@ -441,7 +441,12 @@ test("Materials directory keeps keyboard focus, board and controls together",asy
  const rows=page.locator("[data-material-id] button");
  await expect(rows).toHaveCount(2);
  const first=rows.first(),last=rows.last();
+ // Streaming can insert both rows into a hidden document fragment before
+ // the browser can focus them. Verify the real tab origin as well as the target.
+ await expect(first).toBeVisible();
+ await expect(last).toBeVisible();
  await first.focus();
+ await expect(first).toBeFocused();
  await page.keyboard.press("Tab");
  await expect(last).toBeFocused();
  await page.keyboard.press("ArrowDown");
