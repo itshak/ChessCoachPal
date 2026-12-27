@@ -24,14 +24,19 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
  if(!z.string().uuid().safeParse(id).success)notFound();
  const {db,user}=await teacherRenderAuth();
  if(!user)return null;
- const lesson=await sessionsDetails(db,user.id,id);
- if(!lesson)notFound();
- const [attendance,workplaces,context,notes,t,h,c,d,common,nav,locale]=await Promise.all([
-  attendanceList(db,user.id,id),workplacesList(db,user.id),teacherRenderWorkplaceContext(),
+ // Each service independently checks ownership. Preserve the lesson's 404
+ // even if its register also reports missing during the concurrent read.
+ const [lesson,register,workplaces,context,notes,t,h,c,d,common,nav,locale]=await Promise.all([
+  sessionsDetails(db,user.id,id),
+  attendanceList(db,user.id,id).then(rows=>({ok:true as const,rows}),error=>({ok:false as const,error})),
+  workplacesList(db,user.id),teacherRenderWorkplaceContext(),
   sessionNotesList(db,user.id,id).catch(()=>null),
   getTranslations("coaching"),getTranslations("lessonHistory"),getTranslations("calendar"),
   getTranslations("dashboard"),getTranslations("common"),getTranslations("nav"),getLocale(),
  ]);
+ if(!lesson)notFound();
+ if(!register.ok)throw register.error;
+ const attendance=register.rows;
  const workspace=workplaces.find(w=>w.id===lesson.workplace_id);
  const inContext=!context.selectedWorkplaceId||context.selectedWorkplaceId===lesson.workplace_id;
  const starts=Date.parse(lesson.starts_at),now=serverNowMs();
