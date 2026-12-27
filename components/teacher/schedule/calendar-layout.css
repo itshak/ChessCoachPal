@@ -29,10 +29,9 @@
 .coach-day-items:empty{padding:0}
 .ccp-calendar-record{
  min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35rem;
- padding:.5rem;border-radius:13px;background:var(--color-background);border-inline-start:3px solid var(--color-primary);
+ padding:.5rem;border-radius:13px;background:var(--color-background);
 }
-.ccp-calendar-record[data-calendar-projection]{border-inline-start-style:dashed}
-.ccp-calendar-record[data-status=cancelled]{border-color:var(--color-muted)}
+.ccp-calendar-record[data-next-lesson]{background:color-mix(in srgb,var(--color-primary) 18%,var(--color-background));box-shadow:inset 0 0 0 2px var(--color-primary)}
 .ccp-calendar-record[data-status=cancelled] .coach-subject{text-decoration:line-through}
 .ccp-calendar-record:has(>button[aria-pressed=true]){background:var(--coach-tint);box-shadow:inset 0 0 0 2px var(--color-primary)}
 .ccp-calendar-record .coach-session{display:grid;align-content:center;gap:.18rem;width:100%;min-width:0;min-height:44px;text-align:start;line-height:1.3;overflow-wrap:anywhere;border-radius:8px}
@@ -120,3 +119,78 @@
  .ccp-calendar-detail{border:0;padding:0;min-height:calc(100dvh - 9rem)}
  .ccp-calendar-detail button{min-height:2.75rem}
 }
+
+/* The same primary action and touch targets in both lesson surfaces. */
+.ccp-calendar .cal-action{
+ display:flex;align-items:center;justify-content:center;gap:.65rem;min-height:56px;padding:.85rem 1.3rem;border-radius:17px;
+ color:var(--color-on-primary);background:var(--color-primary);font-weight:700;line-height:1.25;text-align:center;
+}
+.ccp-calendar .cal-action svg,.cal-place svg,.cal-learner svg{flex:none}
+.cal-compose{container-type:inline-size;display:grid;gap:1rem;padding:clamp(.75rem,2vw,1.4rem);border-radius:24px;background:var(--color-surface)}
+.cal-compose .cal-action{justify-self:end;min-width:min(100%,15rem)}
+.cal-fields{display:grid;gap:.75rem;grid-template-columns:repeat(3,minmax(0,1fr))}
+.cal-fields label{display:grid;align-content:start;gap:.4rem;min-width:0;font-size:.95rem;font-weight:600}
+.cal-fields label>span{display:flex;align-items:center;gap:.45rem}
+.cal-fields label>span svg{color:var(--color-primary);width:21px;height:21px}
+.cal-fields .cal-location,.cal-location>div{display:contents}
+.cal-fields .cal-location label{align-self:end}
+.ccp-calendar-page .ccp-calendar .cal-fields :is(select,input){
+ width:100%;min-width:0;height:56px;padding:.6rem .8rem;border:1px solid transparent;border-radius:16px;
+ background:var(--color-background);font-weight:550;color:var(--color-foreground);font-size:1.02rem;text-overflow:ellipsis;
+}
+.ccp-calendar .cal-fields label:focus-within{color:var(--color-primary)}
+@container(max-width:49rem){.cal-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:29rem){
+ .cal-fields{grid-template-columns:minmax(0,1fr)}
+ .cal-compose .cal-action{width:100%}
+}
+.ccp-calendar-detail{container-type:inline-size}
+.cal-hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.85rem}
+.cal-hero .coach-stamp{display:grid;background:var(--coach-tint);padding:.7rem .5rem}
+.cal-hero .coach-stamp strong{font-size:1.8rem}
+.cal-hero h2{font-weight:700;letter-spacing:-.03em}
+.cal-state,.cal-place>div,.cal-people h3,.cal-learner{display:flex;align-items:center;gap:.55rem}
+.cal-state{color:var(--color-primary);font-weight:550;margin-top:.25rem;font-size:.94rem}
+.cal-state svg{width:18px;height:18px;flex:none}
+.cal-tabs,.cal-metrics{display:grid;gap:.5rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cal-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:.25rem;background:var(--color-background);border-radius:18px;padding:.25rem}
+.cal-tabs button{display:grid;place-items:center;gap:.25rem;padding:.6rem .2rem;min-height:48px;border-radius:14px;font-size:.85rem;font-weight:550}
+.ccp-calendar-detail .cal-tabs button[aria-pressed=true]{background:var(--coach-tint);color:var(--color-primary)}
+.cal-summary{display:grid;gap:1rem}
+.cal-metrics>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem;background:var(--color-background);border-radius:18px;min-height:88px;padding:.7rem .25rem;font-size:clamp(1rem,5cqi,1.6rem);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.cal-metrics bdi{white-space:nowrap}
+.cal-metrics svg{width:30px;height:30px;color:var(--color-primary)}
+.cal-place{padding:.9rem 1rem;background:var(--color-background);border-radius:18px}
+.cal-place>div{flex-wrap:wrap;font-weight:600}
+.cal-place small{margin-inline-start:auto;color:var(--color-muted);font-weight:500}
+.cal-place dl>div{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.55rem;font-size:.94rem}
+.cal-place dd{color:var(--color-muted)}
+.cal-place svg,.cal-people svg{color:var(--color-primary)}
+.cal-people h3{font-size:1rem;font-weight:650}
+.cal-people h3 span{margin-inline-start:auto}
+.cal-people li{align-items:center}
+.cal-learner{min-height:48px;min-width:0;flex:1 1 10rem;gap:.75rem;font-size:1.1rem;font-weight:600;border-radius:14px}
+.cal-learner svg{margin-inline-start:auto;width:18px}
+.cal-learner:dir(rtl) svg{transform:scaleX(-1)}
+@container(max-width:26rem){.cal-tabs span{display:none}.cal-metrics>div{flex-direction:column}}
+@container(max-width:17rem){
+ .cal-hero{grid-template-columns:minmax(0,1fr) auto}
+ .cal-hero .coach-stamp{display:flex;justify-content:center;gap:.4rem;grid-column:1/-1}
+ .cal-hero .coach-stamp strong{font-size:1.2rem}
+ .cal-metrics{grid-template-columns:minmax(0,1fr)}
+ .cal-metrics>div{flex-direction:row;min-height:60px}
+}
+@media(hover:hover){
+ .cal-learner:hover,.cal-tabs button:hover{background:var(--coach-tint)}
+ .ccp-calendar .cal-action:hover{filter:brightness(1.06)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .cal-compose,.cal-summary{animation:coach-reveal .18s ease-out}
+ .ccp-calendar .cal-action:active{transform:scale(.97)}
+}
+.cal-observations{padding:.4rem .9rem;background:var(--color-background);border-radius:16px}
+.cal-observations .ccp-ark-disclosure-trigger>span:first-child{display:flex;align-items:center;gap:.7rem;min-height:44px;text-align:start}
+.cal-observations .ccp-ark-disclosure-trigger svg{color:var(--color-primary);flex:none}
+.cal-observed>div{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap;font-size:.95rem}
+.cal-observed dd{color:var(--color-muted)}
+.cal-observations form{padding-bottom:.5rem}

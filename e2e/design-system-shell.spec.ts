@@ -158,3 +158,39 @@ isolatedTeacherTest("cold navigation retains the active workspace and date picke
  }finally{releaseAgenda();}
  await expect(page).toHaveURL(/view=agenda/);
 });
+
+isolatedTeacherTest("Calendar primary action contrast and fit at enlarged text",async({page,isolatedTeacher},info)=>{
+ await page.goto("/login");
+ await page.locator('form input[type="email"]').fill(isolatedTeacher.email);
+ await page.locator('form input[type="password"]').fill(isolatedTeacher.password);
+ await page.locator('form button[type="submit"]').click();
+ await page.waitForURL("**/dashboard");
+ for(const [locale,theme,width] of [["en","dark",1440],["he","light",390],["ru","dark",320]] as const){
+  await page.setViewportSize({width,height:900});
+  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
+  await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
+  await page.goto("/schedule");
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+  await page.addStyleTag({content:"html{font-size:125%!important}"});
+  const toggle=page.locator(".ccp-calendar .coach-create");
+  await toggle.focus();await page.keyboard.press("Enter");
+  const action=page.locator(".cal-compose .cal-action");
+  await expect(action).toBeVisible();
+  const ratio=await action.evaluate(el=>{
+   function luminance(css:string){
+    const [r,g,b]=css.match(/[0-9.]+/g)!.slice(0,3).map(Number).map(channel=>channel/255)
+     .map(c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4);
+    return .2126*r+.7152*g+.0722*b;
+   }
+   const style=getComputedStyle(el);
+   const a=luminance(style.color),b=luminance(style.backgroundColor);
+   return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+  expect(await action.evaluate(el=>el.clientHeight)).toBeGreaterThanOrEqual(48);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await info.attach(locale+"-contrast",{body:String(ratio),contentType:"text/plain"});
+  await page.locator(".cal-compose").screenshot({path:info.outputPath(locale+"-add.png"),animations:"disabled"});
+ }
+});

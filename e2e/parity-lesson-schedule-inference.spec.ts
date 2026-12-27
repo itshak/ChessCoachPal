@@ -438,3 +438,35 @@ isolatedTeacherTest("Calendar date rails span stacked lessons in both directions
  }
  expect((await call("ccp_sessions_list",{workplaceId})).data).toEqual([]);
 });
+
+isolatedTeacherTest("Calendar opens the target immediately but waits for its own private notes",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const {workplaceId,students}=await setup(call);
+ const ids:string[]=[];
+ for(const [index,time] of ["09:00","11:00"].entries()){
+  const slot=await createSlot(call,workplaceId,students[index],time,localDate,45);
+  ids.push(await materialize(page,call,{occurrence:{seriesId:slot.id,on:localDate,slotRevision:slot.updated_at}}));
+ }
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/schedule?week="+localDate+"&view=agenda");
+ const panel=page.getByRole("dialog",{name:"Teaching session details"});
+ const notes=(id:string)=>page.locator("#lesson-notes-"+id);
+ const editor=panel.getByLabel(/Teacher-private note/);
+ await notes(ids[0]).click();
+ await editor.fill("Private draft for first learner");
+ let release!:()=>void;
+ const hold=new Promise<void>(resolve=>{release=resolve;});
+ const path="/api/coaching/sessions/"+ids[1]+"/notes";
+ await page.route(url=>url.pathname===path,async route=>{await hold;await route.continue();});
+ const reading=page.waitForRequest(req=>new URL(req.url()).pathname===path);
+ try{
+  await notes(ids[1]).click();
+  await reading;
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("status")).toBeVisible();
+  await expect(panel.locator("textarea")).toHaveCount(0);
+  await expect(panel.getByRole("button",{name:"Notes",exact:true})).toHaveAttribute("aria-pressed","true");
+ }finally{release();}
+ await expect(editor).toHaveValue("");
+ await expect(panel.locator("select").first()).toHaveValue(students[1]);
+});

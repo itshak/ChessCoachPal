@@ -1,4 +1,8 @@
 const paths={
+ pin:"M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+ venue:"M3 21h18M5 21V4h10v17m0-12h4v12M9 8h2m-2 4h2m-2 9v-5h2v5",
+ timer:"M9 2h6m-3 0v3m6 2 2-2M12 9v5l3 1m5-2a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+ repeat:"M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3",
  agenda:"M4 5h.1M4 12h.1M4 19h.1M9 5h11M9 12h11M9 19h11",
  week:"M3 4h18v16H3zM9 4v16M15 4v16",
  month:"M3 4h18v16H3zM9 4v16M15 4v16M3 9h18M3 15h18",

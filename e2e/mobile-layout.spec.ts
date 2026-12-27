@@ -206,7 +206,7 @@ test.describe("mobile layout", () => {
     const card=page.locator("[data-calendar-session]")
       .filter({hasText:name}).first();
     await expect(card).toBeVisible();
-    await card.getByRole("button",{name:"Attendance"}).click();
+    await card.getByRole("button",{name:"Attendance",exact:true}).click();
     const dialog=page.getByRole("dialog",{name:"Teaching session details"});
     await expect(dialog.getByLabel("Decision")).toBeVisible();
     for(const decision of ["Present","Arrived late","Absent / no-show",
