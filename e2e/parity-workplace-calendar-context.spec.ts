@@ -142,8 +142,11 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   expect(after.data?.find(row=>row.id===snapshotId)?.local_timezone).toBe("UTC");
   // Booking a replacement uses the current venue clock, not the missed
   // lesson's immutable UTC snapshot. Retry the exact browser command via MCP.
-  await page.goto("/schedule#makeup");
-  await page.getByRole("button",{name:"Book make-up"}).click();
+  // Use the in-app tab after the post-create refresh. The first visit above
+  // already covers loading a direct fragment from outside this workspace.
+  await page.locator('a[data-view-id="makeup"]').click();
+  await expect(page).toHaveURL(/#makeup$/);
+  await page.locator("#makeup").getByRole("button",{name:"Book make-up"}).click();
   const replacement=page.getByRole("heading",{name:/Make-up lesson for/}).locator("..");
   const replacementDate=addDays(venueToday,2),replacementTime="10:45";
   await replacement.locator('input[type="date"]').fill(replacementDate);
