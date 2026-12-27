@@ -102,10 +102,23 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
  const navLink=(x:Destination)=> {
   const selected=captureActive?x.key==="capture":x.key!=="capture"&&active(pathname,x.href);
   return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span><NavigationProgress/></Link>;};
+ // A menu is intent to leave the primary rail. Stagger only while open.
+ useEffect(()=>{
+  if(dialog!=="more")return;
+  const targets=destinations.filter(x=>!primary.some(p=>p.href===x.href)&&x.href!==pathname);
+  const timers=targets.map((x,index)=>window.setTimeout(()=>warm(x.href),index*450));
+  return ()=>timers.forEach(id=>window.clearTimeout(id));
+ },[dialog,pathname,warm,scope]);
  const more=(mobileTab=false)=><ArkButton type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></ArkButton>;
  const brand=<Link className="ccp-shell-brand" href="/dashboard" prefetch={false} onPointerEnter={()=>warm("/dashboard")} onFocus={()=>warm("/dashboard")} aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
  const focused=["/settings","/account","/ai-connections"].some(x=>active(pathname,x));
  const matches=destinations.filter(x=>t(x.key).toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
+ const bestMatch=dialog==="search"&&query.trim()?matches[0]?.href:undefined;
+ useEffect(()=>{
+  if(!bestMatch||bestMatch===pathname)return;
+  const timer=window.setTimeout(()=>warm(bestMatch),120);
+  return ()=>window.clearTimeout(timer);
+ },[bestMatch,pathname,warm,scope]);
  return <LocaleProvider locale={locale}><div className="ccp-shell" data-compact={compact}>
   <a className="ccp-skip" href="#workspace-main">{t("skipToContent")}</a>
   <div className="ccp-shell-sidebar" id="workspace-sidebar">

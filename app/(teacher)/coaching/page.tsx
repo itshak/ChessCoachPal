@@ -23,8 +23,6 @@ export async function generateMetadata(){
 export default async function CoachingPage({searchParams}:{searchParams:Promise<{recordSession?:string|string[];recordWorkplace?:string|string[];capture?:string|string[];guided?:string|string[]}>}) {
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
-  const context=await teacherRenderWorkplaceContext();
-  const selected=context.selectedWorkplaceId;
   const nav=await getTranslations("nav");
   const v=await getTranslations("workspaceViews");
   const {recordSession,recordWorkplace,capture,guided}=await searchParams;
@@ -39,8 +37,11 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
         : <p role="alert">{t("exactUnavailable")}</p>}
     </div>;
   }
-  const history=await getTranslations("lessonHistory");
-  if(capture==="1"){
+  const [context,policy,history]=await Promise.all([
+    teacherRenderWorkplaceContext(),capture==="1"?null:getPolicy(db,user.id),getTranslations("lessonHistory"),
+  ]);
+  const selected=context.selectedWorkplaceId;
+  if(!policy){
     return <div className="ls-workspace" data-capture-workspace>
       <h1 className="sr-only">{nav("capture")}</h1>
       <WorkspaceViews label={nav("capture")} initialView="lesson-capture" views={[
@@ -50,7 +51,6 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
       ]}/>
     </div>;
   }
-  const policy=await getPolicy(db,user.id);
   const today=toLocalDateString(new Date(),context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
   const initialHistory=await teacherUnifiedLessonHistory(db,user.id,{from:addDays(today,-30),to:addDays(today,14),workplaceId:selected,offset:0,limit:50},{teacherTimezone:policy.timezone}).then(historySnapshot).catch(()=>null);
   return <div className="ls-workspace">

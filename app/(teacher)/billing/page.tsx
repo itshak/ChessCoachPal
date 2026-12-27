@@ -38,11 +38,13 @@ export default async function BillingPage({
 
   if (!user) return null;
 
-  const policy = await getPolicy(supabase, user.id);
+  const [policy,{invoices,nextOffset}]=await Promise.all([
+    getPolicy(supabase,user.id),
+    teacherInvoicesList(supabase,user.id,{offset,limit:50}),
+  ]);
   const today = toLocalDateString(new Date(), policy.timezone);
   const period = defaultInvoicePeriod(today, policy.invoice_cadence);
 
-  const {invoices,nextOffset}=await teacherInvoicesList(supabase,user.id,{offset,limit:50});
   const rows=invoices.map(inv=>({
     id:inv.id,billingAccountName:inv.billingAccountName,periodStart:inv.periodStart,periodEnd:inv.periodEnd,
     status:inv.status,subtotalCents:inv.balance.net_due,paidCents:inv.balance.net_allocated,currency:inv.currency,

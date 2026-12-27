@@ -34,15 +34,17 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
 
   if (!user) return null;
 
-  const { data: teacher } = await supabase
+  const [{data:teacher},policy,summary]=await Promise.all([
+    supabase
     .from("teachers")
     .select(
       "display_name, avatar_url, email, created_at, calendar_token"
     )
     .eq("id", user.id)
-    .single();
-
-  const policy = await getPolicy(supabase, user.id);
+    .single(),
+    getPolicy(supabase,user.id),
+    loadAccountEntitlementSummary(supabase),
+  ]);
   const clientPolicy = {
     ...policy,
     stripe_secret_key: null,
@@ -52,7 +54,6 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
   };
 
   const tHosted=await getTranslations("hosted");
-  const summary=await loadAccountEntitlementSummary(supabase);
   const studentCap=summary.studentCapacity;
   const activeCount=summary.activeStudentCount;
   const planLabel=studentCap.planCode==="pro"?

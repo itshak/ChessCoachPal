@@ -1,4 +1,5 @@
 import "./coach-tools.css";
+import {teacherWorkplaceContextGet} from "@/lib/server/teacher-workplace-context";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import { cookies } from "next/headers";
 import { THEME_COOKIE, themeColorFor, themeModeFromCookie } from "@/lib/pwa";
@@ -37,12 +38,18 @@ export default async function TeacherLayout({
     redirect("/login");
   }
 
+  // Both reads are scoped to this authenticated render. A new teacher may
+  // not exist yet, so never reuse the early context after provisioning.
+  const contextRead=teacherRenderWorkplaceContext().then(
+    context=>({ok:true as const,context}),error=>({ok:false as const,error})
+  );
   let { data: teacher } = await supabase
     .from("teachers")
     .select("display_name, avatar_url, onboarding_tour_completed_at")
     .eq("id", user.id)
     .maybeSingle();
 
+  const existing=!!teacher;
   if (!teacher && user.email && !requiresBetaCode()) {
     const serviceClient = createServiceClient();
     await ensureTeacherForAuthUser(serviceClient, {
@@ -59,7 +66,9 @@ export default async function TeacherLayout({
     teacher = retry.data;
   }
 
-  const context=teacher?await teacherRenderWorkplaceContext():null;
+  const result=await contextRead;
+  if(existing&&!result.ok)throw result.error;
+  const context=!teacher?null:existing&&result.ok?result.context:await teacherWorkplaceContextGet(supabase,user.id);
   const showTour = teacher != null && teacher.onboarding_tour_completed_at == null;
 
   return (

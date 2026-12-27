@@ -82,8 +82,9 @@ export default async function EventsPage() {
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
-  const policy = await getPolicy(supabase, user.id);
-  const { data: events } = await supabase
+  const [policy,{data:events}]=await Promise.all([
+    getPolicy(supabase,user.id),
+    supabase
     .from("events")
     .select(
       `
@@ -93,7 +94,8 @@ export default async function EventsPage() {
     `
     )
     .eq("teacher_id", user.id)
-    .order("starts_at", { ascending: false });
+    .order("starts_at", { ascending: false }),
+  ]);
 
   const rows = buildEventRows(
     (events ?? []) as unknown as EventListRow[],
