@@ -2,7 +2,7 @@ import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
-import {getTranslations} from "next-intl/server";
+import {getLocale,getTranslations} from "next-intl/server";
 import {getPolicy} from "@/lib/server/scheduling";
 import {addDays,isDateString,toLocalDateString} from "@/lib/schedule";
 import {formatEventDateKey} from "@/lib/events";
@@ -62,6 +62,10 @@ export default async function SchedulePage({
  const anchorDate=noteTarget?.date??(typeof week==="string"&&isDateString(week)&&week>="1900-01-01"&&week<="9998-12-31"?week:today);
  const range=calendarRange(anchorDate,view);
  const weekStart=range.start,weekEnd=range.end;
+ // Node and browser ICU releases use different spaces around range separators.
+ // Send one localized label so hydration never discards a calendar interaction.
+ const rangeLabel=new Intl.DateTimeFormat(await getLocale(),{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"})
+  .formatRange(new Date(weekStart+"T12:00Z"),new Date(weekEnd+"T12:00Z"));
 
  // GET is read-only. A projection is not a persistent lesson; explicit
  // book/record/prepare actions resolve the exact occurrence first.
@@ -108,7 +112,7 @@ export default async function SchedulePage({
 {id:"calendar",label:t("heading"),content:<>
 <CanonicalScheduleBoard
    key={[anchorDate,view,selection??"all"].join(":")} calendarStatus={calendarStatus}
-   weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
+   rangeLabel={rangeLabel} weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
    selectedWorkplaceId={selection} workplaceTimezones={workplaceTimezones} workplaceNames={workplaceNames}
    sessions={scopedCalendar} events={events} students={students} handoverEnabled={workspaceSchemaCandidateEnabled()}
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>

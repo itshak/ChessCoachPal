@@ -59,9 +59,9 @@ async function jsonResponse(res:Response){
  * participant, and all writes use the exact website/MCP domain operations.
  */
 export function CanonicalScheduleBoard({
- weekStart,rangeEnd,anchorDate,view,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,
+ rangeLabel,weekStart,rangeEnd,anchorDate,view,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,
 }:{
- weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
+ rangeLabel:string;weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
  workplaceTimezones:Readonly<Record<string,string>>;workplaceNames:Readonly<Record<string,string>>;
  sessions:CanonicalCalendarRow[];events:Event[];
  students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;
@@ -441,7 +441,7 @@ export function CanonicalScheduleBoard({
     <Link className="coach-icon coach-direction" href={calendarHref(range.previous,view)} aria-label={t("previous")} title={t("previous")}><LibraryIcon name="previous"/></Link>
     <Popover.Root open={choosingDay} onOpenChange={e=>setChoosingDay(e.open)} lazyMount unmountOnExit portalled
       positioning={{placement:"bottom",gutter:8}}>
-     <Popover.Trigger className="coach-pick" title={words.date}><LibraryIcon name="calendar"/><bdi>{new Intl.DateTimeFormat(uiLocale,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).formatRange(new Date(weekStart+"T12:00Z"),new Date(rangeEnd+"T12:00Z"))}</bdi></Popover.Trigger>
+     <Popover.Trigger className="coach-pick" title={words.date}><LibraryIcon name="calendar"/><bdi>{rangeLabel}</bdi></Popover.Trigger>
      <Portal><Popover.Positioner className="ccp-pop-position">
       <Popover.Content aria-label={words.date} className="coach-day-picker">
        <form method="get" action="/schedule" onSubmit={e=>{
