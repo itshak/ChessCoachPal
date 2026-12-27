@@ -1,3 +1,4 @@
+import {RecordLink} from "@/components/ui/record-link";
 import {LessonDate,LessonPlanLinks} from "@/components/teacher/LessonOverview";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
@@ -79,7 +80,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
      </div>
     </div>
     <div className="ls-actions">
-     {inContext&&scheduled&&starts>=now&&<Link href={prepareHref} aria-label={d("dailyPrepareOpen",{title:lesson.title})} className="ls-primary"><LibraryIcon name="study_chapter"/>{h("prepareAction")}</Link>}
+     {inContext&&scheduled&&starts>=now&&<RecordLink rank={2} href={prepareHref} aria-label={d("dailyPrepareOpen",{title:lesson.title})} className="ls-primary"><LibraryIcon name="study_chapter"/>{h("prepareAction")}</RecordLink>}
      {inContext&&scheduled&&ended&&<Link href={closeHref} className="ls-primary" aria-label={complete("complete")}><LibraryIcon name="pencil"/>{h("reviewAction")}</Link>}
      <Link href={scheduleHref} title={nav("calendar")} aria-label={nav("calendar")} className="ls-icon"><LibraryIcon name="lesson"/></Link>
     </div>
@@ -103,13 +104,13 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
   <section aria-label={t("sessionAttendance")} className="ls-card ls-attendance">
    <h2><LibraryIcon name="people"/>{t("sessionAttendance")}</h2>
    {!lesson.participants?.length?<p className="text-muted">{t("noParticipants")}</p>:<ul className="space-y-2">
-    {lesson.participants.map(participant=>{
+    {lesson.participants.map((participant,index)=>{
      const record=participant.students as unknown as {name:string}|{name:string}[]|null;
      const name=(Array.isArray(record)?record[0]:record)?.name??common("unknown");
      const decision=decisions.get(participant.student_id);
      return <li key={participant.student_id} className="ls-attendance-line">
       <div className="flex flex-wrap gap-2 justify-between items-center">
-       <Link href={"/students/"+participant.student_id} className="ls-person"><span className="ls-avatar" aria-hidden="true">{Array.from(name)[0]}</span><bdi dir="auto">{name}</bdi></Link>
+       <RecordLink rank={index} href={"/students/"+participant.student_id} className="ls-person"><span className="ls-avatar" aria-hidden="true">{Array.from(name)[0]}</span><bdi dir="auto">{name}</bdi></RecordLink>
        <span className="ls-decision" data-decision={decision?.status??"unmarked"}>{status(decision?.status??"unmarked")}</span>
       </div>
       {decision?.note&&<div className="border-s-2 border-border ps-3">

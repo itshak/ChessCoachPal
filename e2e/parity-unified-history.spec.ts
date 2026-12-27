@@ -147,9 +147,21 @@ test("Lessons timeline preserves selection, keyboard focus and directions across
  await expect(workspace.locator(".ls-workspace .ccp-secondary-views")).toHaveAccessibleName("More · Lessons");
  await expect(row(next.id)).toHaveAttribute("aria-pressed","true");
  await expect(primary).toHaveAttribute("href","/dashboard?prepareSession="+next.id+"#lesson-preparation");
+ // A pointer or keyboard pause warms only the roster and material list.
+ const reads:string[]=[];
+ const rosterPath="/api/coaching/sessions/"+earlier.id+"/roster";
+ page.on("request",req=>{
+  const path=new URL(req.url()).pathname;
+  if(path===rosterPath)reads.push("roster");
+  if(path==="/api/agent/v1"&&req.method()==="POST"){
+   const body=req.postDataJSON();
+   if(body?.action==="materials.links.list"&&body.sessionId===earlier.id)reads.push("materials");
+  }
+ });
  await row(later.id).focus();
  await page.keyboard.press("End");
  await expect(row(earlier.id)).toBeFocused();
+ await expect.poll(()=>[...reads].sort()).toEqual(["materials","roster"]);
  await page.keyboard.press("Enter");
  await expect(primary).toBeFocused();
  await expect(primary).toHaveAttribute("href",new RegExp("recordSession="+earlier.id+"&recordWorkplace=all&guided=1"));
@@ -163,6 +175,8 @@ test("Lessons timeline preserves selection, keyboard focus and directions across
  await timeline.getByRole("searchbox",{name:"Search loaded lessons"}).fill("Opposition");
  await expect(timeline.locator("[data-lesson-row]")).toHaveCount(1);
  await expect(primary).toHaveAttribute("href",new RegExp("recordSession="+earlier.id));
+ await expect(timeline.locator(".ls-overview .ls-person").first()).toContainText("Ada Knight");
+ expect([...reads].sort()).toEqual(["materials","roster"]);
  await timeline.getByRole("searchbox",{name:"Search loaded lessons"}).clear();
  await timeline.getByLabel("Status",{exact:true}).selectOption("awaiting_recording");
  await expect(timeline.locator("[data-lesson-row]")).toHaveCount(1);

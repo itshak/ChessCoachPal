@@ -1,7 +1,7 @@
 "use client";
+import {RecordLink} from "@/components/ui/record-link";
 import {MaterialReads,activity,usageKey,usagePageSize as size} from "@/lib/material-preview-client";
 import {useContext,useEffect,useRef,useState,type ReactNode} from "react";
-import Link from "next/link";
 import {useLocale,useTranslations} from "next-intl";
 import {ArkButton} from "@/components/ui/ark-controls";
 import {Disclosure} from "@/components/ui/disclosure";
@@ -54,17 +54,17 @@ export function MaterialUsage({materialId,workplaceId,children}:{materialId:stri
    <h3>{nav(list)}</h3><strong>{usage[list]}</strong></header>
   {status==="failed"?failure:<>
    {!usage[list]&&<p>{common("noResults")}</p>}
-   {list==="students"?usage.people.filter(p=>p.lastUse).map(p=>
-    <Link key={p.studentId} href={"/students/"+p.studentId} prefetch={false}>
+   {list==="students"?usage.people.filter(p=>p.lastUse).map((p,index)=>
+    <RecordLink rank={index} key={p.studentId} href={"/students/"+p.studentId}>
      <span className="ml-initial" aria-hidden="true">{Array.from(p.name?.trim()||"—")[0]}</span>
      <span><bdi>{p.name||"—"}</bdi><time dateTime={p.lastUse!} title={t("lastUse")}>{date(p.lastUse!)}</time></span>
      <LibraryIcon name="next"/>
-    </Link>):usage.sessions.map(lesson=>
-    <Link key={lesson.id} href={"/coaching/lessons/"+lesson.id} prefetch={false}>
+    </RecordLink>):usage.sessions.map((lesson,index)=>
+    <RecordLink rank={index} key={lesson.id} href={"/coaching/lessons/"+lesson.id}>
      <LibraryIcon name="lesson"/>
      <span><bdi>{lesson.title||nav("lessons")}</bdi><time dateTime={lesson.startsAt}>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:lesson.timezone}).format(new Date(lesson.startsAt))}</time></span>
      <LibraryIcon name="next"/>
-    </Link>)}
+    </RecordLink>)}
   </>}
   {pager(offset+size<usage[list]?offset+size:null)}
  </section>}
@@ -87,10 +87,10 @@ export function MaterialUsage({materialId,workplaceId,children}:{materialId:stri
    <span className="ml-faces" aria-hidden="true">{faces.map(p=><bdi key={p.studentId}>{Array.from(p.name?.trim()||"—")[0]}</bdi>)}{!faces.length&&<><LibraryIcon name="assigned"/>{labels.assigned}</>}</span>
   </>}>
    <div className="ml-stages">{stages.map(stage=><span key={stage} data-stage={stage}><LibraryIcon name={stage}/>{labels[stage]}<strong>{usage[stage]}</strong></span>)}</div>
-   {usage.people.map(p=><Link className="ml-person" key={p.studentId} href={"/students/"+p.studentId}>
+   {usage.people.map((p,index)=><RecordLink rank={index} className="ml-person" key={p.studentId} href={"/students/"+p.studentId}>
     <bdi>{p.name||"—"}</bdi>
     {stages.filter(stage=>p[stage]).map(stage=><span key={stage} data-stage={stage} title={labels[stage]}><LibraryIcon name={stage}/><span className="sr-only">{labels[stage]}</span></span>)}
-   </Link>)}
+   </RecordLink>)}
    {pager(usage.nextOffset)}
   </Disclosure>}
  </section>

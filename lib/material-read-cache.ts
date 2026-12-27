@@ -1,9 +1,9 @@
 import {NAVIGATION_CACHE_SECONDS} from "./navigation-performance";
 
 type Entry={expires:number;promise:Promise<unknown>;value?:unknown};
-/** One mounted teacher/workplace library owns one instance. Only successful reads survive.
+/** One mounted teacher/workplace view owns one instance. Only successful reads survive.
  * Clearing the map also detaches outstanding promises so old reads cannot repopulate it. */
-export class MaterialReadCache {
+export class ScopedReadCache {
  private entries=new Map<string,Entry>();
  constructor(private limit=40,private ttl=NAVIGATION_CACHE_SECONDS*1000){}
  clear(){this.entries.clear();}
@@ -31,3 +31,5 @@ export class MaterialReadCache {
   return entry.promise as Promise<T>;
  }
 }
+
+export {ScopedReadCache as MaterialReadCache};

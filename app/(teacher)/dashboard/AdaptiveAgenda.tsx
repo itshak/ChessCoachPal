@@ -1,3 +1,4 @@
+import {RecordLink} from "@/components/ui/record-link";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {DayStamp} from "@/components/teacher/DayStamp";
 import Link from "next/link";
@@ -23,7 +24,7 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
  const selectedCurrent="true" as const;
  const row=(session:AgendaRow,withDate=false)=><li key={session.id} data-session-id={session.id} data-next-lesson={session.id===model.next?.id}
   data-projection={!!session.projection} className="min-w-0">
-  <Link id={"agenda-record-"+session.id} href={session.projection?"/schedule?week="+session.projection.on+calendarDetailHash(session.id):agendaHref(model.start,session.id)} aria-current={selectedId===session.id?selectedCurrent:undefined} aria-label={session.projection?calendarCopy(locale).projected+": "+session.title:t("dailyPrepareOpen",{title:session.title})} className="ccp-agenda-link" prefetch={false}>
+  <RecordLink rank={session.id===model.next?.id?0:undefined} id={"agenda-record-"+session.id} href={session.projection?"/schedule?week="+session.projection.on+calendarDetailHash(session.id):agendaHref(model.start,session.id)} aria-current={selectedId===session.id?selectedCurrent:undefined} aria-label={session.projection?calendarCopy(locale).projected+": "+session.title:t("dailyPrepareOpen",{title:session.title})} className="ccp-agenda-link">
   <time dateTime={session.starts_at} data-with-date={withDate} className="tabular-nums">
    <bdi>{(withDate?instantFormat:timeFormat).format(new Date(session.starts_at))}</bdi>
   </time>
@@ -37,7 +38,7 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
    </p>}
   </div>
   <span className="coach-direction"><LibraryIcon name="next"/></span>
-  </Link>
+  </RecordLink>
  </li>;
  return <div className="space-y-4 min-w-0" data-home-agenda>
   <header className="coach-agenda-bar">
@@ -69,9 +70,9 @@ export function RecentTeaching({model,locale}:{model:HomeAgendaModel;locale:stri
   <time dateTime={session.starts_at} className="text-muted"><bdi>{new Intl.DateTimeFormat(locale,{
    timeZone:session.sessionTimeZone??model.timeZone,dateStyle:"medium",timeStyle:"short"
   }).format(new Date(session.starts_at))}</bdi></time>
-  <Link className="font-medium text-primary underline min-w-0 [overflow-wrap:anywhere]" href={"/schedule?session="+session.id+"#calendar-detail-"+session.id}>
+  <RecordLink className="font-medium text-primary underline min-w-0 [overflow-wrap:anywhere]" href={"/schedule?session="+session.id+"#calendar-detail-"+session.id}>
    <bdi dir="auto">{session.title}</bdi>
-  </Link>
+  </RecordLink>
   {session.status!=="completed"&&<span className="text-muted">{session.status==="scheduled"?w.scheduled:session.status==="cancelled"?w.cancelled:w.other}</span>}
  </li>;
  return <section className="coach-recent space-y-4" aria-label={w.completed}>

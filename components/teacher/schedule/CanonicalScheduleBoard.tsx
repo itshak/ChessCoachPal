@@ -1,4 +1,5 @@
 "use client";
+import {RecordLink,useStudentIntent} from "@/components/ui/record-link";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {Popover} from "@ark-ui/react/popover";
 import {Portal} from "@ark-ui/react/portal";
@@ -95,6 +96,7 @@ export function CanonicalScheduleBoard({
  const toUserError=useLocalizedApiError();
  const uiLocale=useLocale();
  const words=calendarCopy(uiLocale);
+ const learnerIntent=useStudentIntent();
  const nav=useTranslations("nav");
  const range=calendarRange(anchorDate,view);
  const origin=useRef<{scroll:number;focus:HTMLElement|null}|null>(null);
@@ -159,6 +161,23 @@ export function CanonicalScheduleBoard({
  },[nowIso]);
  const [reading,setReading]=useState<number|null>(null);
  const openId=open?.id;
+ const {prime}=learnerIntent;
+ useEffect(()=>{
+  // A touch user has no hover interval. Start with the next occurrence,
+  // then at most two other distinct learners visible in the calendar.
+  if(openId||addOpen)return;
+  const ids=new Set<string>();
+  const next=nextLesson?.participants[0]?.studentId;
+  if(next)ids.add(next);
+  const cards=document.querySelectorAll<HTMLElement>(".ccp-calendar-list [data-calendar-learner]");
+  for(const card of cards){
+   if(ids.size>=3)break;
+   const bounds=card.getBoundingClientRect();
+   if(bounds.height&&bounds.bottom>0&&bounds.top<window.innerHeight&&card.dataset.calendarLearner)ids.add(card.dataset.calendarLearner);
+  }
+  const timers=Array.from(ids,(id,i)=>window.setTimeout(()=>prime(id),180+350*i));
+  return ()=>timers.forEach(timer=>window.clearTimeout(timer));
+ },[sessions,openId,nextLesson,addOpen,prime,view]);
  useEffect(()=>{
   if(openId){
    if(window.matchMedia("(max-width:799px)").matches)window.scrollTo(0,0);
@@ -224,6 +243,7 @@ export function CanonicalScheduleBoard({
  function selectSession(session:CanonicalCalendarRow){
   rememberOrigin();readSequence.current+=1;
   setNotes([]);setPrivateBody("");setBody("");setRegister([]);
+  learnerIntent.start(session.participants[0]?.studentId,0);
   showDetail(session,"overview");
  }
  const eventsByDay=useMemo(()=>{
@@ -608,7 +628,10 @@ export function CanonicalScheduleBoard({
      const stateClass=session.projection||session.status==="scheduled"?"sr-only":"coach-status";
      return <div key={session.id}
       data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} data-status={session.status} data-next-lesson={session.id===nextLesson?.id||undefined} className="ccp-calendar-record">
-      <ArkButton className="coach-session" title={[title,names,state].filter(Boolean).join(" · ")} disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
+      <ArkButton className="coach-session" data-calendar-learner={session.participants[0]?.studentId}
+       onPointerEnter={()=>learnerIntent.start(session.participants[0]?.studentId)} onPointerLeave={learnerIntent.cancel}
+       onFocus={()=>learnerIntent.start(session.participants[0]?.studentId)} onBlur={learnerIntent.cancel}
+       title={[title,names,state].filter(Boolean).join(" · ")} disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
        <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>
        <bdi className={subjectClass} dir="auto">{title}</bdi>
        {names&&<bdi className={namesClass} dir="auto">{names}</bdi>}
@@ -684,8 +707,8 @@ export function CanonicalScheduleBoard({
     <section className="cal-people">
      <h3><LibraryIcon name="people"/>{open.projection?nav("students"):words.participants} <span className="text-muted">{open.participants.length}</span></h3>
      <ul className="divide-y divide-border">
-      {open.participants.map(p=><li key={p.studentId} className="flex flex-wrap gap-2 justify-between py-3">
-       <Link className="cal-learner" href={"/students/"+p.studentId}><StudentInitials name={p.name}/><bdi dir="auto">{p.name}</bdi><LibraryIcon name="next"/></Link>
+      {open.participants.map((p,index)=><li key={p.studentId} className="flex flex-wrap gap-2 justify-between py-3">
+       <RecordLink rank={index} className="cal-learner" href={"/students/"+p.studentId}><StudentInitials name={p.name}/><bdi dir="auto">{p.name}</bdi><LibraryIcon name="next"/></RecordLink>
        {!open.projection&&<span className="text-muted">{p.attendanceStatus===null||p.attendanceStatus==="unmarked"?t("unmarked"):
         Object.prototype.hasOwnProperty.call(DECISIONS,p.attendanceStatus)?t(p.attendanceStatus as Decision):words.unknownStatus}</span>}
       </li>)}
@@ -693,7 +716,7 @@ export function CanonicalScheduleBoard({
     </section>
     {open.projection&&<ArkButton className="cal-action" disabled={busy} aria-label={words.book} title={words.book} onClick={()=>bookProjection(open)}><LibraryIcon name="calendarPlus"/>{words.bookShort}</ArkButton>}
     {handoverEnabled&&!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<PreparationHandover key={open.id+":"+open.updated_at} sessionId={open.id} updatedAt={open.updated_at} timeZone={open.local_timezone||workplaceTimezones[open.workplace_id]||timezone} participants={open.participants.map(p=>({id:p.studentId,name:p.name}))}/>}
-    {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="cal-action" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}><LibraryIcon name="lesson"/>{words.prepare}</Link>}
+    {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<RecordLink rank={2} className="cal-action" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}><LibraryIcon name="lesson"/>{words.prepare}</RecordLink>}
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}
      <ArkSelect className={field} value={draftStatus??""}

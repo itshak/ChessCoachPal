@@ -470,3 +470,45 @@ isolatedTeacherTest("Calendar opens the target immediately but waits for its own
  await expect(editor).toHaveValue("");
  await expect(panel.locator("select").first()).toHaveValue(students[1]);
 });
+
+isolatedTeacherTest("Calendar warms a read-only learner profile before the roster click",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const {workplaceId,students,names}=await setup(call);
+ const slot=await createSlot(call,workplaceId,students[0],"09:00",localDate,45);
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(new URL(url).hostname);
+ const db=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const auth=await db.auth.signInWithPassword(isolatedTeacher);
+ expect(auth.error).toBeNull();
+ const dimensionCount=async()=>{
+  const result=await db.from("skill_dimensions").select("id",{head:true,count:"exact"}).eq("teacher_id",auth.data.user!.id);
+  expect(result.error).toBeNull();
+  return result.count;
+ };
+ expect(await dimensionCount()).toBe(0);
+ const path="/students/"+students[0];
+ let reads=0;
+ page.on("request",req=>{if(new URL(req.url()).pathname===path)reads++;});
+ const full=page.waitForResponse(response=>new URL(response.url()).pathname===path&&
+  response.request().headers().rsc==="1"&&!response.request().headers()["next-router-segment-prefetch"]&&response.ok());
+ await page.goto("/schedule?week="+localDate+"&view=agenda");
+ await page.locator('[data-calendar-projection="series-'+slot.id+'-'+localDate+'"] .coach-session').click();
+ const learner=page.getByRole("dialog").getByRole("link",{name:names[0],exact:true});
+ await expect(learner).toBeVisible();
+ await full;
+ // Require the actual profile and editing controls with the network path
+ // blocked. A route tree or empty shell alone cannot satisfy this check.
+ await page.route(url=>url.pathname===path,route=>route.abort());
+ expect(await dimensionCount()).toBe(0);
+ const warmed=reads;
+ await learner.click();
+ await expect(page.locator("[data-student-detail] h1 button")).toHaveText(names[0]);
+ expect(reads).toBe(warmed);
+ expect(await dimensionCount()).toBe(0);
+ await page.locator('a[data-view-id="student-progress"]').click();
+ await expect(page.locator("#student-progress .ccp-skills-overview")).toBeVisible();
+ const dimensions=await call("ccp_skill_dimensions_list",{});
+ expect(dimensions.error).toBeUndefined();
+ expect(dimensions.data.length).toBeGreaterThan(0);
+ expect(await dimensionCount()).toBe(dimensions.data.length);
+});

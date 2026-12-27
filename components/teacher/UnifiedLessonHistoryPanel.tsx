@@ -1,10 +1,12 @@
 "use client";
 
+import {RecordLink,useStudentIntent} from "@/components/ui/record-link";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
-import Link from "next/link";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
-import {LessonDate,LessonOverview} from "./LessonOverview";
+import {ScopedReadCache} from "@/lib/material-read-cache";
+import {shouldSpeculate} from "@/lib/navigation-performance";
+import {LessonDate,LessonOverview,warmLesson} from "./LessonOverview";
 import {LibraryIcon} from "./LibraryIcon";
 import {MasterDetail} from "@/components/ui/workspace-layout";
 import {available,focusElement,firstAvailable,rowTarget,nestedEscape} from "@/components/ui/workspace-focus";
@@ -48,6 +50,24 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
  const [workplaces,setWorkplaces]=useState<Workplace[]>(initialWorkplaces);
  const [workplaceId,setWorkplaceId]=useState(initialWorkplaceId??"");
  const [requested,setRequested]=useState<HistoryQuery>(()=>({from,to,workplaceId,offset:0}));
+ // Bound roster/plan reads to the current register. No attendance,
+ // notes or write endpoints are primed by navigating the lesson list.
+ const [cache]=useState(()=>new ScopedReadCache(20));
+ const learnerIntent=useStudentIntent();
+ const intent=useRef<number|undefined>(undefined);
+ function cancelIntent(){window.clearTimeout(intent.current);}
+ useEffect(()=>{
+  const clear=()=>{cancelIntent();cache.clear();};
+  const hide=()=>{if(document.hidden)clear();};
+  document.addEventListener("visibilitychange",hide);
+  return ()=>{document.removeEventListener("visibilitychange",hide);clear();};
+ },[cache,requested,initial]);
+ function warm(id:string){
+  cancelIntent();
+  const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+  if(!shouldSpeculate(connection))return;
+  intent.current=window.setTimeout(()=>{if(!document.hidden)warmLesson(cache,id);},85);
+ }
  const [rows,setRows]=useState<Row[]>(()=>initial?.entries??[]);
  const [result,setResult]=useState<Response|null>(initial);
  const [busy,setBusy]=useState(!initial),[error,setError]=useState(""),[workplaceError,setWorkplaceError]=useState("");
@@ -158,9 +178,9 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
    {statusFilter&&<ArkButton type="button" className="ls-clear" onClick={()=>setStatusFilter("")}>{statusText(statusFilter)} <span aria-hidden="true">×</span></ArkButton>}
    {result&&<p className="sr-only" role="status">{t("records",{count:result.total,timezone:result.filter.timezone})}</p>}
    <ol className="ls-rows">
-    {visibleRows.map(row=><li key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
-     <ArkButton type="button" data-lesson-row aria-pressed={current?.id===row.id} onClick={e=>{
-       origin.current=e.currentTarget;setSelected(row.id);setMobile(true);setOpen(true);
+    {visibleRows.map((row,index)=><li key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
+     <ArkButton type="button" data-lesson-row onFocus={()=>warm(row.id)} onBlur={cancelIntent} onPointerEnter={()=>warm(row.id)} onPointerLeave={cancelIntent} aria-pressed={current?.id===row.id} onClick={e=>{
+       learnerIntent.start(row.studentIds[0],0);origin.current=e.currentTarget;setSelected(row.id);setMobile(true);setOpen(true);
        if(e.detail===0)requestAnimationFrame(()=>focusElement(firstAvailable(root.current,".ccp-inspector .ls-actions a")));
      }}>
       <LessonDate start={row.startsAt} zone={row.timeZone}/>
@@ -170,7 +190,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
        <span className="sr-only">{rowLabel(row)} · {t("minutes",{count:row.durationMinutes})} · {row.timeZone} · {row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</span>
       </span>
      </ArkButton>
-     <Link prefetch={false} href={"/coaching/lessons/"+row.id} title={t("openLesson")}><span className="sr-only">{t("openLesson")} · <bdi>{row.title}</bdi></span><LibraryIcon name="next"/></Link>
+     <RecordLink rank={index+2} href={"/coaching/lessons/"+row.id} title={t("openLesson")}><span className="sr-only">{t("openLesson")} · <bdi>{row.title}</bdi></span><LibraryIcon name="next"/></RecordLink>
     </li>)}
    </ol>
    {busy&&<p role="status">{common("loading")}</p>}
@@ -188,7 +208,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     e.preventDefault();e.stopPropagation();back();
    }
   }}>
-   <MasterDetail compactToggle master={master} detail={current?<LessonOverview key={current.id} row={current}
+   <MasterDetail compactToggle master={master} detail={current?<LessonOverview cache={cache} key={current.id} row={current}
     workplace={workplaceName(current.workplaceId)} scope={initialWorkplaceId??null} clock={time(current)} now={now??Infinity} status={statusText(current.recordingStatus)}/>:null}
     masterLabel={t("title")} detailLabel={nav("lessons")} detailOpen={open} onDetailOpenChange={setOpen}
     mobileDetail={mobile} onBack={back} backLabel={common("back")} showDetailLabel={nav("showDetails")} hideDetailLabel={nav("hideDetails")}/>
@@ -204,8 +224,8 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
   {result&&<div aria-live="polite" className="space-y-3">
    <p className="sr-only">{t("records",{count:result.total,timezone:result.filter.timezone})}</p>
    <ol className="sd-sessions">
-    {visibleRows.map(row=><li className="ccp-history-row" key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
-     <Link prefetch={false} href={"/coaching/lessons/"+row.id}>
+    {visibleRows.map((row,index)=><li className="ccp-history-row" key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
+     <RecordLink rank={index+2} href={"/coaching/lessons/"+row.id}>
       <LessonDate start={row.startsAt} zone={row.timeZone}/>
       <span className="sd-session-info">
        <strong><bdi dir="auto">{row.title}</bdi></strong>
@@ -213,7 +233,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
        <span className="ls-state" data-state={row.recordingStatus} data-tone={statusTone(row.recordingStatus)}>{statusText(row.recordingStatus)}</span>
        <span className="sr-only">{row.timeZone} · {rowLabel(row)} · {t("students",{count:row.studentIds.length})}</span>
       </span>
-     </Link>
+     </RecordLink>
      <Disclosure inlineRecord label={<span title={nav("showDetails")}><LibraryIcon name="more"/><span className="sr-only">{nav("showDetails")} · {row.title}</span></span>} triggerClassName="sd-evidence">
       <p>{rowLabel(row)} · {t("students",{count:row.studentIds.length})} · {row.timeZone}</p>
       <p>{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</p>

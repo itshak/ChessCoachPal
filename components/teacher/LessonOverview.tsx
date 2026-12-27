@@ -1,4 +1,6 @@
 "use client";
+import type {ScopedReadCache} from "@/lib/material-read-cache";
+import {RecordLink,useStudentIntent} from "@/components/ui/record-link";
 import Link from "next/link";
 import {useEffect,useState} from "react";
 import {useLocale,useTranslations} from "next-intl";
@@ -19,49 +21,66 @@ export function LessonDate({start,zone}:{start:string;zone:string}){
   <span>{format({month:"short"})}</span><strong>{format({day:"numeric"})}</strong><small>{format({weekday:"short"})}</small>
  </time>;
 }
-export function LessonPlanLinks({sessionId}:{sessionId:string}){
+async function readRoster(sessionId:string){
+ const response=await fetch("/api/coaching/sessions/"+sessionId+"/roster",{cache:"no-store"});
+ const data=await response.json();
+ if(!response.ok||data.sessionId!==sessionId||!Array.isArray(data.participants))throw Error("roster");
+ return data.participants as Participant[];
+}
+async function readPlan(sessionId:string,offset:number){
+ const response=await fetch("/api/agent/v1",{method:"POST",cache:"no-store",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"materials.links.list",sessionId,limit:10,offset})});
+ const body=await response.json();
+ if(!response.ok||!body.ok||!Array.isArray(body.data?.links))throw Error("links");
+ return body.data as Plan;
+}
+function roster(cache:ScopedReadCache,id:string){
+ return cache.read("roster:"+id,()=>readRoster(id));
+}
+function planPage(cache:ScopedReadCache|undefined,id:string,offset:number){
+ return cache?cache.read("plan:"+id+":"+offset,()=>readPlan(id,offset)):readPlan(id,offset);
+}
+export function warmLesson(cache:ScopedReadCache,id:string){
+ void roster(cache,id).catch(()=>{});
+ void planPage(cache,id,0).catch(()=>{});
+}
+
+export function LessonPlanLinks({sessionId,cache}:{sessionId:string;cache?:ScopedReadCache}){
  const t=useTranslations("planner"),common=useTranslations("common");
- const [plan,setPlan]=useState<Plan|null>(null),[offset,setOffset]=useState(0);
- const [retry,setRetry]=useState(0),[failed,setFailed]=useState(false),[busy,setBusy]=useState(true);
+ const [plan,setPlan]=useState<Plan|null>(()=>cache?.peek<Plan>("plan:"+sessionId+":0")??null),[offset,setOffset]=useState(0);
+ const [retry,setRetry]=useState(0),[failed,setFailed]=useState(false),[busy,setBusy]=useState(!plan);
  useEffect(()=>{
-  const controller=new AbortController();
-  void fetch("/api/agent/v1",{method:"POST",cache:"no-store",signal:controller.signal,
-   headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"materials.links.list",sessionId,limit:10,offset})})
-   .then(async response=>{
-    const body=await response.json();
-    if(!response.ok||!body.ok)throw Error("links");
-    if(controller.signal.aborted)return;
-    const next=body.data as Plan;
-    setPlan(old=>offset&&old?{...next,links:[...old.links,...next.links]}:next);
-   }).catch(()=>{if(!controller.signal.aborted)setFailed(true);})
-   .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
-  return ()=>controller.abort();
- },[sessionId,offset,retry]);
+  let active=true;
+  void planPage(cache,sessionId,offset).then(next=>{
+   if(active)setPlan(old=>offset&&old?{...next,links:[...old.links,...next.links]}:next);
+  }).catch(()=>{if(active)setFailed(true);}).finally(()=>{if(active)setBusy(false);});
+  return ()=>{active=false;};
+ },[cache,sessionId,offset,retry]);
  if(!busy&&!failed&&!plan?.total)return null;
  return <section className="ls-card ls-plan" aria-label={t("plan")}>
   <h2><LibraryIcon name="study_chapter"/>{t("plan")}<small>{plan?.total}</small></h2>
-  {plan?.links.map(link=><Link key={link.id} prefetch={false} className="ls-person" href={"/learning?material="+link.material_id+"#material-library"}>
+  {plan?.links.map((link,index)=><RecordLink rank={index+2} key={link.id} className="ls-person" href={"/learning?material="+link.material_id+"#material-library"}>
    <LibraryIcon name="study_chapter"/><bdi>{link.learning_materials?.title||common("unknown")}</bdi><LibraryIcon name="next"/>
-  </Link>)}
+  </RecordLink>)}
   {busy?<div className="ls-loading" role="status"><span className="sr-only">{common("loading")}</span></div>:
    failed?<ArkButton type="button" className="ccp-quiet-action" onClick={()=>{setBusy(true);setFailed(false);setRetry(n=>n+1);}}>{common("retry")}</ArkButton>:
    plan?.nextOffset!=null&&<ArkButton type="button" className="ccp-quiet-action" onClick={()=>{setBusy(true);setOffset(plan.nextOffset!);}}>{t("more")}</ArkButton>}
  </section>;
 }
 
-export function LessonOverview({row,workplace,scope,status,clock,now}:{row:Row;workplace:string;scope:string|null;status:string;clock:string;now:number}){
+export function LessonOverview({row,workplace,scope,status,clock,now,cache}:{cache:ScopedReadCache;row:Row;workplace:string;scope:string|null;status:string;clock:string;now:number}){
  const t=useTranslations("lessonHistory"),nav=useTranslations("nav"),common=useTranslations("common"),d=useTranslations("dashboard");
- const [people,setPeople]=useState<Participant[]|null>(null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ const {prime}=useStudentIntent();
+ const firstLearner=row.studentIds[0];
  useEffect(()=>{
-  const controller=new AbortController();
-  void fetch("/api/coaching/sessions/"+row.id+"/roster",{signal:controller.signal,cache:"no-store"})
-   .then(async r=>{
-    const data=await r.json();
-    if(!r.ok||data.sessionId!==row.id||!Array.isArray(data.participants))throw Error("roster");
-    if(!controller.signal.aborted)setPeople(data.participants);
-   }).catch(()=>{if(!controller.signal.aborted)setFailed(true);});
-  return ()=>controller.abort();
- },[row.id,retry]);
+  if(firstLearner)prime(firstLearner);
+ },[prime,firstLearner]);
+ const [people,setPeople]=useState<Participant[]|null>(()=>cache.peek<Participant[]>("roster:"+row.id)??null),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ useEffect(()=>{
+  let active=true;
+  void roster(cache,row.id).then(data=>{if(active)setPeople(data);}).catch(()=>{if(active)setFailed(true);});
+  return ()=>{active=false;};
+ },[cache,row.id,retry]);
  const inScope=!scope||row.workplaceId===scope;
  const start=Date.parse(row.startsAt);
  const prepare=inScope&&row.status==="scheduled"&&start>=now;
@@ -70,10 +89,10 @@ export function LessonOverview({row,workplace,scope,status,clock,now}:{row:Row;w
  return <div className="ls-overview">
   <div className="ls-identity">
    <LessonDate start={row.startsAt} zone={row.timeZone}/>
-   <div><h2><Link href={href}><bdi>{row.title}</bdi></Link></h2>
+   <div><h2><RecordLink rank={2} href={href}><bdi>{row.title}</bdi></RecordLink></h2>
     <div className="ls-sub"><bdi>{workplace}</bdi><span className="ls-state" data-state={row.recordingStatus}>{status}</span></div>
    </div>
-   <Link className="ls-icon" href={href} aria-label={t("openLesson")} title={t("openLesson")}><LibraryIcon name="external_link"/></Link>
+   <RecordLink rank={2} className="ls-icon" href={href} aria-label={t("openLesson")} title={t("openLesson")}><LibraryIcon name="external_link"/></RecordLink>
   </div>
   <div className="ls-metrics">
    <div><LibraryIcon name="clock"/><strong dir="ltr">{clock}</strong><bdi>{row.timeZone}</bdi></div>
@@ -81,9 +100,9 @@ export function LessonOverview({row,workplace,scope,status,clock,now}:{row:Row;w
    <div><LibraryIcon name="people"/><strong>{people?.length??row.studentIds.length}</strong><span>{nav("students")}</span></div>
   </div>
   <div className="ls-actions">
-   {prepare&&<Link href={"/dashboard?prepareSession="+row.id+"#lesson-preparation"} className="ls-primary" aria-label={d("dailyPrepareOpen",{title:row.title})}><LibraryIcon name="study_chapter"/>{t("prepareAction")}</Link>}
+   {prepare&&<RecordLink rank={1} href={"/dashboard?prepareSession="+row.id+"#lesson-preparation"} className="ls-primary" aria-label={d("dailyPrepareOpen",{title:row.title})}><LibraryIcon name="study_chapter"/>{t("prepareAction")}</RecordLink>}
    {record&&<Link href={"/coaching?"+new URLSearchParams({recordSession:row.id,recordWorkplace:scope??"all",guided:"1"})} className="ls-primary"><LibraryIcon name="pencil"/>{t("reviewAction")}</Link>}
-   {!prepare&&!record&&<Link href={href} className="ls-primary"><LibraryIcon name="external_link"/>{t("openLesson")}</Link>}
+   {!prepare&&!record&&<RecordLink rank={2} href={href} className="ls-primary"><LibraryIcon name="external_link"/>{t("openLesson")}</RecordLink>}
    <Link href={"/schedule?session="+row.id+"#lesson-notes-"+row.id} title={nav("calendar")} aria-label={nav("calendar")} className="ls-icon"><LibraryIcon name="lesson"/></Link>
   </div>
   <div className="ls-widgets">
@@ -91,11 +110,11 @@ export function LessonOverview({row,workplace,scope,status,clock,now}:{row:Row;w
     <h2><LibraryIcon name="people"/>{nav("students")}</h2>
     {failed?<ArkButton type="button" className="ccp-quiet-action" onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>{common("retry")}</ArkButton>:
      !people?<div role="status" className="ls-loading"><span className="sr-only">{common("loading")}</span></div>:
-     people.length?people.map(person=><Link key={person.studentId} prefetch={false} className="ls-person" href={"/students/"+person.studentId}>
+     people.length?people.map((person,index)=><RecordLink rank={index} key={person.studentId} className="ls-person" href={"/students/"+person.studentId}>
       <span className="ls-avatar" aria-hidden="true">{Array.from(person.name)[0]}</span><bdi>{person.name}</bdi><LibraryIcon name="next"/>
-     </Link>):<p>{common("noResults")}</p>}
+     </RecordLink>):<p>{common("noResults")}</p>}
    </section>
-   <LessonPlanLinks sessionId={row.id}/>
+   <LessonPlanLinks sessionId={row.id} cache={cache}/>
   </div>
  </div>;
 }

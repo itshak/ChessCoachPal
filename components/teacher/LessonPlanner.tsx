@@ -1,5 +1,7 @@
 "use client";
 
+import {shouldSpeculate} from "@/lib/navigation-performance";
+import {RecordLink} from "@/components/ui/record-link";
 import {useEffect,useRef,useState,type ReactNode,type KeyboardEvent} from "react";
 import Link from "next/link";
 import {useLocale,useTranslations} from "next-intl";
@@ -57,24 +59,33 @@ async function action(name:string,payload:object){
 function Learner({person,first}:{person:Person;first:boolean}){
  const t=useTranslations("planner"),[open,setOpen]=useState(false);
  const [profile,setProfile]=useState<{level:string|null;goals:string|null;strength:number|null}|null>(null);
+ const [requested,setRequested]=useState(false);
  const [error,setError]=useState(false),trigger=useRef<HTMLButtonElement>(null);
  useEffect(()=>{
-  if(!open||profile)return;
+  if(!requested||profile)return;
   const abort=new AbortController();
   void read("/api/students/"+person.id,{signal:abort.signal}).then(row=>{
    if(row.id!==person.id)throw Error();
    if(!abort.signal.aborted)setProfile({level:row.level,goals:row.chess_goals,strength:row.strengthSummary?row.strengthSummary.effectiveStrength:row.strength});
-  }).catch(()=>{if(!abort.signal.aborted)setError(true)});
+  }).catch(()=>{if(!abort.signal.aborted){setError(true);setRequested(false);}});
   return ()=>abort.abort();
- },[open,person.id,profile]);
+ },[requested,person.id,profile]);
+ function warm(){
+  if(document.visibilityState==="visible"&&shouldSpeculate((navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection))setRequested(true);
+ }
+ useEffect(()=>{
+  if(!first)return;
+  const timer=window.setTimeout(warm,180);
+  return ()=>window.clearTimeout(timer);
+ },[first]);
  return <div className="lp-person" onKeyDown={e=>{if(open&&e.key==="Escape"){e.stopPropagation();e.preventDefault();setOpen(false);trigger.current?.focus()}}}>
-  <ArkButton type="button" data-prep-row data-focus-entry={first||undefined} aria-expanded={open} ref={trigger} onClick={()=>{setError(false);setOpen(!open)}}>
+  <ArkButton type="button" data-prep-row onPointerEnter={warm} onFocus={warm} data-focus-entry={first||undefined} aria-expanded={open} ref={trigger} onClick={()=>{setError(false);if(!open)setRequested(true);setOpen(!open)}}>
    <StudentInitials name={person.name}/><bdi>{person.name}</bdi><Icon name="down"/>
   </ArkButton>
   {open&&<div className="lp-profile">
    {profile?<><div>{profile.level&&<bdi>{profile.level}</bdi>} {profile.strength!==null&&<strong>{t("strength",{value:profile.strength})}</strong>}</div>
     {profile.goals&&<p dir="auto">{profile.goals}</p>}</>:<p role="status">{t(error?"failed":"loading")}</p>}
-   <Link href={"/students/"+person.id}>{t("profile")}<Icon name="out"/></Link>
+   <RecordLink rank={0} href={"/students/"+person.id}>{t("profile")}<Icon name="out"/></RecordLink>
   </div>}
  </div>;
 }
@@ -237,7 +248,7 @@ function Library({lesson,people,planned,catalog,coverage,partial}:Props){
    {expanded&&<div className="lp-breakdown">
     {people.map(person=><div key={person.id} className="lp-row"><bdi>{person.name}</bdi>
      <span data-stage={evidence[person.id]}>{t(evidence[person.id]??(partial?"unknown":"unrecorded"))}</span></div>)}
-    <Link href={"/learning?material="+m.id+"#material-library"}>{t("open")}<Icon name="out"/></Link>
+    <RecordLink href={"/learning?material="+m.id+"#material-library"}>{t("open")}<Icon name="out"/></RecordLink>
    </div>}
   </li>;
  }
@@ -294,11 +305,11 @@ export function LessonPlanner(props:Props){
      <div onKeyDown={keys}>{people.map((p,i)=><Learner first={!i} key={p.id} person={p}/>)}</div>
     </section>
     {previous&&<section className="lp-card lp-previous">
-     <Link className="lp-row" href={"/coaching/lessons/"+previous.id} title={previous.title}>
+     <RecordLink rank={1} className="lp-row" href={"/coaching/lessons/"+previous.id} title={previous.title}>
       <CalendarTile start={previous.start} zone={previous.zone}/>
       <div className="lp-last-title"><h2>{t("last")}</h2><bdi>{previous.title}</bdi></div>
       <Icon name="out"/>
-     </Link>
+     </RecordLink>
      {previous.notes.map((n,i)=><p key={i} dir="auto">{n}</p>)}
      <PrivateNote id={previous.id} previous/>
     </section>}

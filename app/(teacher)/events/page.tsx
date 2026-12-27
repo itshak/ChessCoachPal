@@ -1,6 +1,6 @@
+import {RecordLink} from "@/components/ui/record-link";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
-import Link from "next/link";
 import {getLocale,getTranslations} from "next-intl/server";
 import {useTranslations} from "next-intl";
 import { getPolicy } from "@/lib/server/scheduling";
@@ -48,8 +48,8 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
   }
   return (
     <div className="min-w-0">
-      {items.map((event) => (
-        <Link key={event.id} href={`/events/${event.id}`} className="ccp-event-row"><LibraryIcon name="calendar"/>
+      {items.map((event,index) => (
+        <RecordLink rank={index+1} key={event.id} href={`/events/${event.id}`} className="ccp-event-row"><LibraryIcon name="calendar"/>
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
@@ -71,7 +71,7 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
               </div>
             </div>
           </div>
-        </Link>
+        </RecordLink>
       ))}
     </div>
   );
@@ -114,11 +114,11 @@ export default async function EventsPage() {
             {t("intro")}
           </p>
         </div>
-        {rows.length>0&&<Link href="/events/new" className="ccp-primary-action ccp-create-trigger"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</Link>}
+        {rows.length>0&&<RecordLink href="/events/new" className="ccp-primary-action ccp-create-trigger"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</RecordLink>}
       </div>
 
       {rows.length === 0 ? (
-        <Link href="/events/new" className="ccp-empty-create ccp-empty-create-link"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</Link>
+        <RecordLink href="/events/new" className="ccp-empty-create ccp-empty-create-link"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</RecordLink>
       ) : (
         <div className="space-y-8">
           <section>

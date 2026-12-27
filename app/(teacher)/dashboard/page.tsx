@@ -1,3 +1,4 @@
+import {RecordLink} from "@/components/ui/record-link";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {PreparationWorkspace} from "./PreparationWorkspace";
 import {PreparationHandover} from "@/components/teacher/PreparationHandover";
@@ -400,7 +401,7 @@ export default async function DashboardPage({ searchParams }: {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 min-w-0">
             {students.map(student => (
               <Card key={student.id} padding="sm" className="min-w-0 [overflow-wrap:anywhere]">
-                <Link href={`/students/${student.id}`} className="font-semibold text-primary hover:underline [overflow-wrap:anywhere]"><bdi dir="auto">{student.name}</bdi></Link>
+                <RecordLink href={`/students/${student.id}`} className="font-semibold text-primary hover:underline [overflow-wrap:anywhere]"><bdi dir="auto">{student.name}</bdi></RecordLink>
                 {student.level && <p className="text-xs text-muted mt-1">{student.level}</p>}
               </Card>
             ))}
