@@ -80,7 +80,7 @@ isolatedTeacherTest("PARITY:PARITY-weekly-slot-unique-time-and-existing-session-
  expect(new Date(booking.startsAt).toISOString()).toBe("2060-01-06T11:00:00.000Z");
  expect((await call("ccp_sessions_list",{workplaceId})).data).toEqual([]);
  // Explicit ad-hoc duplicate is also rejected before committing.
- const {localDate:_day,...explicit}=payload;
+ const explicit={names,workplaceId,title:payload.title,lessonNote:payload.lessonNote};
  const overlap=await previewWebsite(page,{...explicit,startsAt:booking.startsAt,durationMinutes:90});
  expect(overlap.canCommit).toBe(false);
  expect(overlap.issues.map((i:{code:string})=>i.code)).toContain("SCHEDULE_CONFLICT");
@@ -292,6 +292,13 @@ isolatedTeacherTest("PARITY:PARITY-website-reviewer-date-only-form-commits-match
  expect((await call("ccp_sessions_list",{workplaceId})).data).toEqual([]);
  await link.click();
  await expect(page).toHaveURL(new RegExp("calendar-detail-series-"+slot.id+"-"+date+"$"));
+ const card=page.locator('[data-calendar-projection="series-'+slot.id+'-'+date+'"]');
+ const action=card.getByRole("button",{name:"Book / open lesson",exact:true});
+ await expect(action).toBeVisible();
+ await expect(action).toHaveText("");
+ await expect(action.locator("svg")).toBeVisible();
+ await expect(card.locator(".coach-session")).toHaveAccessibleName(/Projected recurrence/);
+ expect((await call("ccp_sessions_list",{workplaceId})).data).toEqual([]);
  const book=page.getByRole("button",{name:"Book / open lesson"}).last();
  await expect(book).toBeVisible();await book.click();
  // Calendar performs a separate confirmation of the exact occurrence.
@@ -392,3 +399,42 @@ isolatedTeacherTest("PARITY: dated lesson preview rejects ended, future and canc
    title:common.title,startsAt,durationMinutes:45,idempotencyKey:randomUUID()});
   expect(confirmed.error).toBeUndefined();
  });
+
+isolatedTeacherTest("Calendar date rails span stacked lessons in both directions without booking",async({page,request,isolatedTeacher},info)=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const {workplaceId,students}=await setup(call);
+ const date="2066-01-06";
+ await createSlot(call,workplaceId,students[0],"09:00",date,45);
+ await createSlot(call,workplaceId,students[1],"10:00",date,45);
+ for(const [locale,theme,width] of [["en","dark",1440],["he","light",390],["ru","dark",320]] as const){
+  await page.setViewportSize({width,height:910});
+  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
+  await page.evaluate(value=>localStorage.setItem("chesscoachpal-teacher-theme",value),theme);
+  await page.goto("/schedule?week="+date+"&view=agenda");
+  await expect(page.locator("html")).toHaveAttribute("dir",locale==="he"?"rtl":"ltr");
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+  await page.addStyleTag({content:"html{font-size:125%!important}"});
+  const day=page.locator('[data-calendar-date="'+date+'"]');
+  await expect(day).toBeVisible();
+  await expect(day.locator("[data-calendar-projection]")).toHaveCount(2);
+  await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
+  expect(await day.evaluate(el=>Math.abs(el.clientHeight-el.querySelector("a")!.clientHeight))).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  const views=page.locator(".coach-toolbar nav");
+  expect(await views.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  for(const time of await day.locator(".coach-session>bdi:first-child").all()){
+   expect(await time.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+   await expect(time).toHaveCSS("white-space","nowrap");
+  }
+  const actions=day.locator(".ccp-calendar-row-actions button");
+  await expect(actions).toHaveCount(2);
+  for(const button of await actions.all()){
+   await expect(button).toHaveAccessibleName(/.+/);
+   await expect(button).toHaveText("");
+   expect(await button.evaluate(el=>Math.min(el.clientHeight,el.clientWidth))).toBeGreaterThanOrEqual(44);
+  }
+  await page.screenshot({path:info.outputPath(locale+"-rail.png"),animations:"disabled",fullPage:true});
+ }
+ expect((await call("ccp_sessions_list",{workplaceId})).data).toEqual([]);
+});

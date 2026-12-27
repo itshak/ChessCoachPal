@@ -146,4 +146,15 @@ isolatedTeacherTest("cold navigation retains the active workspace and date picke
  await page.locator(".coach-day-picker button[type=submit]").click();
  await expect(page.locator('[data-calendar-date="2031-03-17"]')).toBeVisible();
  await expect(page).toHaveURL(/week=2031-03-17/);
+ const day=page.locator('[data-calendar-date="2031-03-17"]');
+ await expect.poll(()=>day.evaluate(el=>Math.abs(el.clientWidth-el.querySelector("a")!.clientWidth))).toBeLessThanOrEqual(1);
+ let releaseAgenda!:()=>void;
+ const hold=new Promise<void>(resolve=>{releaseAgenda=resolve;});
+ await page.route(url=>url.pathname==="/schedule"&&url.searchParams.get("view")==="agenda",async route=>{await hold;await route.continue();});
+ try{
+  await page.locator('[data-view-choice="agenda"]').click({noWaitAfter:true});
+  await expect(page.locator(".ccp-calendar-list")).toHaveAttribute("data-view","agenda");
+  await expect(page.locator(".ccp-loading-shell:visible")).toHaveCount(0);
+ }finally{releaseAgenda();}
+ await expect(page).toHaveURL(/view=agenda/);
 });

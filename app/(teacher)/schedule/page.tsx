@@ -1,3 +1,4 @@
+import {Suspense} from "react";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
@@ -31,10 +32,13 @@ export default async function SchedulePage({
  if(!user)return null;
  const {week,session:requestedSession,view:rawView}=await searchParams;
  const view=calendarView(rawView);
- const [policy,context,workplacesRes]=await Promise.all([
+ const [policy,context,workplacesRes,studentsRes,groupsRes]=await Promise.all([
   getPolicy(db,user.id),teacherRenderWorkplaceContext(),
   db.from("workplaces").select("id,name,timezone,archived_at")
     .eq("teacher_id",user.id).order("created_at").order("id"),
+   db.from("students").select("id,name")
+    .eq("teacher_id",user.id).is("archived_at",null).order("name"),
+   db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",user.id).order("name").limit(1000),
  ]);
 
  const selection=context.selectedWorkplaceId;
@@ -69,21 +73,16 @@ export default async function SchedulePage({
 
  // GET is read-only. A projection is not a persistent lesson; explicit
  // book/record/prepare actions resolve the exact occurrence first.
- const [calendar,projection,slots,makeup,studentsRes,eventsRes,groupsRes,currentStudentIds]=
+ const [calendar,projection,eventsRes,currentStudentIds]=
   await Promise.all([
    canonicalCalendarWindow(db,user.id,weekStart,weekEnd,timezone,undefined,workplaceTimezones)
     .then(rows=>({ok:true as const,rows})).catch(()=>({ok:false as const,rows:[]})),
    teacherCalendarProjection(db,selection,weekStart,weekEnd).catch(()=>null),
-   canonicalSlotsList(db,user.id),
-   canonicalMakeupCreditsList(db,user.id),
-   db.from("students").select("id,name")
-    .eq("teacher_id",user.id).is("archived_at",null).order("name"),
    db.from("events").select("id,title,starts_at,workplace_id")
     .eq("teacher_id",user.id)
     .gte("starts_at",addDays(weekStart,-2)+"T00:00:00Z")
     .lt("starts_at",addDays(weekEnd,3)+"T00:00:00Z")
     .order("starts_at"),
-   db.from("class_groups").select("id,name,workplace_id").eq("teacher_id",user.id).order("name").limit(1000),
    selection?workplaceCurrentStudentIds(db,user.id,selection):null,
   ]);
  if(studentsRes.error||eventsRes.error||groupsRes.error)
@@ -95,8 +94,16 @@ export default async function SchedulePage({
  const actualRows=selection?calendar.rows.filter(session=>session.workplace_id===selection):calendar.rows;
  const scopedCalendar=mergeTeacherCalendar(actualRows,projection?.occurrences??[]);
  const calendarStatus=!calendar.ok&&!projection?"unavailable":!calendar.ok||!projection||projection.blocked.length?"partial":"ready";
- const scopedSlots=selection?slots.filter(slot=>slot.workplace_id===selection):slots;
- const scopedMakeup=selection?makeup.filter(credit=>credit.workplaceId===selection):makeup;
+ // Management tabs stream separately. Neither list determines the visible
+ // calendar or the availability of a projected occurrence.
+ const loading=<div role="status" data-workspace-loading>{(await getTranslations("common"))("loading")}</div>;
+ const slotsPanel=canonicalSlotsList(db,user.id).then(slots=>
+  <CanonicalSlotManager slots={(selection?slots.filter(slot=>slot.workplace_id===selection):slots) as unknown as Slot[]}
+    students={students} groups={groupsRes.data??[]} workplaces={workplaces}
+    today={today} personalToday={teacherToday} selectedWorkplaceId={selection} durationOptions={policy.lesson_duration_options}/>);
+ const makeupPanel=canonicalMakeupCreditsList(db,user.id).then(credits=>
+  <CanonicalMakeupPanel credits={selection?credits.filter(credit=>credit.workplaceId===selection):credits} timezone={policy.timezone}
+     personalToday={teacherToday} workplaces={workplaces}/>);
  const events=(eventsRes.data??[]).filter(event=>!selection||event.workplace_id===selection).map(event=>({
   id:event.id,title:event.title,startsAt:event.starts_at,
   localDate:formatEventDateKey(event.starts_at,(event.workplace_id&&workplaceTimezones[event.workplace_id])||policy.timezone),
@@ -118,13 +125,10 @@ export default async function SchedulePage({
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>
 </>},
 {id:"recurring-slots",label:v("slots"),content:<>
-<CanonicalSlotManager slots={scopedSlots as unknown as Slot[]}
-    students={students} groups={groupsRes.data??[]} workplaces={workplaces}
-    today={today} personalToday={teacherToday} selectedWorkplaceId={selection} durationOptions={policy.lesson_duration_options}/>
+<Suspense fallback={loading}>{slotsPanel}</Suspense>
 </>},
 {id:"makeup",label:v("makeup"),content:<>
-<CanonicalMakeupPanel credits={scopedMakeup} timezone={policy.timezone}
-     personalToday={teacherToday} workplaces={workplaces}/>
+<Suspense fallback={loading}>{makeupPanel}</Suspense>
     <p className="text-muted text-sm">
      {t("policy")}{" "}
      <Link className="text-primary hover:underline" href="/settings">{t("teacherSettingsLink")}</Link>.

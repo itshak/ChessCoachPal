@@ -70,61 +70,12 @@
 .coach-toolbar form label{min-width:0}
 .ccp-calendar-page .ccp-calendar :is(input:not([type=checkbox],[type=radio]),select,textarea),.ccp-home-page input[type=date]{
  min-width:0;max-width:100%;min-height:48px;border:1px solid var(--color-border);border-radius:14px;background:var(--color-surface);padding:.6rem .8rem;font-size:1rem}
-.ccp-calendar-page .ccp-calendar-list{gap:9px;align-items:stretch}
-.ccp-calendar-page .ccp-calendar-day{border:0;border-radius:20px;padding:9px;min-width:0}
-.coach-day{display:flex;justify-content:center;padding-block:.25rem .65rem}
-.ccp-calendar-page .ccp-calendar-record{border:0;border-radius:16px;padding:.8rem;background:var(--color-background);margin:0 0 .5rem}
-.ccp-calendar-page .ccp-calendar-record[data-calendar-projection]{border-inline-start:3px dashed var(--color-primary)}
-.ccp-calendar-page .ccp-calendar-record[data-status=cancelled]>button{text-decoration:line-through}
-.ccp-calendar-page .ccp-calendar-record:has(>button[aria-pressed=true]){background:var(--coach-tint);box-shadow:inset 0 0 0 2px var(--color-primary)}
-.ccp-calendar-record>button:first-child{display:grid;gap:.25rem;line-height:1.25;font-weight:650;font-size:1rem}
-.ccp-calendar-record>button bdi:first-child{color:var(--color-primary);font-size:1.18rem;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ccp-calendar-page .ccp-calendar-row-actions{gap:5px;margin-top:.6rem}
-.ccp-calendar-row-actions button,.ccp-calendar-detail>div:first-child>button{background:var(--coach-tint);color:var(--color-primary);border-radius:14px;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px;flex:1;padding:.4rem}
-.ccp-calendar-detail>div:first-child>button{flex:none;align-self:start}
-.ccp-calendar-row-actions svg{flex:none}
-@container (min-width:980px) and (max-width:1180px){
- .ccp-calendar-page .ccp-calendar-list:is([data-view=week],[data-view=auto]) .ccp-calendar-record .ccp-calendar-row-actions{gap:2px;justify-content:center}
- .ccp-calendar-page .ccp-calendar-list:is([data-view=week],[data-view=auto]) .ccp-calendar-record button bdi:first-child{font-size:1.04rem;white-space:normal}
- .ccp-calendar-page .ccp-calendar-list:is([data-view=week],[data-view=auto]) .ccp-calendar-day .ccp-calendar-record{padding-inline:4px}
-}
-@container (min-width:520px) and (max-width:979px){
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-day{display:grid;grid-template-columns:minmax(6rem,auto) minmax(0,1fr);align-content:start;gap:.6rem}
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-day>:not(.coach-day){grid-column:2}
- .ccp-calendar-list:not([data-view=month]) .coach-day{grid-column:1;grid-row:1/2;align-self:start}
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-day[data-empty=true] .coach-stamp{display:flex;gap:.5rem;align-items:center;background:transparent}
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-day[data-empty=true] .coach-stamp strong{font-size:1rem}
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-day[data-empty=true] .coach-day{padding:0;grid-column:1/-1;justify-content:start}
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-record{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:.65rem}
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-record>:not(.ccp-calendar-row-actions){grid-column:1}
- .ccp-calendar-list:not([data-view=month]) .ccp-calendar-row-actions{grid-column:2;grid-row:1/4;max-width:10rem;margin:0}
-}
+.ccp-calendar-detail>div:first-child>button{background:var(--coach-tint);color:var(--color-primary);border-radius:14px;min-width:44px;min-height:44px;display:grid;place-items:center;flex:none;align-self:start}
 .ccp-calendar-page .ccp-calendar-detail{border:0;padding:var(--coach-pad);border-radius:22px;background:var(--color-surface);scrollbar-gutter:stable}
 .ccp-calendar-detail>div:nth-child(2){gap:6px;border:0}
 .ccp-calendar-detail>div:nth-child(2) button{padding:.65rem;min-height:46px;border:0;border-radius:14px}
 .ccp-calendar-detail button[aria-pressed=true]{background:var(--coach-tint)}
 .ccp-calendar-detail :is(label,fieldset,div){min-width:0}
-@container (max-width:979px){
- .ccp-calendar-page .ccp-calendar-list:is([data-view=week],[data-view=auto]){grid-template-columns:minmax(0,1fr)}
-}
-@container (min-width:980px){
- .ccp-calendar-page .ccp-calendar-list:is([data-view=week],[data-view=auto]){gap:6px}
-
- .ccp-calendar-page .ccp-calendar-list:is([data-view=week],[data-view=auto]) .ccp-calendar-day{padding:6px}
- .ccp-calendar-page .ccp-calendar-list:is([data-view=week],[data-view=auto]) .ccp-calendar-record{padding:8px}
-}
-.ccp-calendar-page .ccp-calendar-list[data-view=month] .coach-stamp{display:flex;flex-wrap:wrap;justify-content:center;gap:.35rem;min-width:0}
-.ccp-calendar-page .ccp-calendar-list[data-view=month] .coach-stamp strong{font-size:1rem}
-@container (max-width:950px){
- .ccp-calendar-page .ccp-calendar-list[data-view=month]{gap:3px}
- .ccp-calendar-page .ccp-calendar-list[data-view=month] .ccp-calendar-day{padding:0;border-radius:12px;text-align:center}
- .ccp-calendar-page .ccp-calendar-list[data-view=month] .coach-stamp{padding:0;background:transparent}
- .ccp-calendar-page .ccp-calendar-list[data-view=month] .coach-stamp :is(span,small){display:none}
- .ccp-calendar-page .ccp-calendar-list[data-view=month] .coach-day{min-height:44px;align-items:center;padding:0}
- .ccp-calendar-page .ccp-calendar-list[data-view=month] .coach-day[aria-current=date]{background:var(--color-primary);border-radius:12px}
- .ccp-calendar-page .ccp-calendar-list[data-view=month] .ccp-calendar-record{display:none}
- .ccp-calendar-page .ccp-calendar-list[data-view=month] .ccp-calendar-mobile-count{display:block}
-}
 @media(min-width:800px){.ccp-calendar[data-view=auto] .coach-toolbar [data-view-choice=week]{background:var(--color-primary);color:var(--color-on-primary);text-decoration:none}}
 @media(max-width:799px){.ccp-calendar[data-view=auto] .coach-toolbar [data-view-choice=agenda]{background:var(--color-primary);color:var(--color-on-primary);text-decoration:none}}
 /* Keep a navigation in progress local to the invoking control. */
@@ -242,9 +193,6 @@
  .coach-toolbar .coach-create span,.coach-pick svg{display:none}
  .ccp-calendar-page .coach-toolbar>div>a:last-child{margin-inline-end:58px}
  .coach-toolbar>div .coach-icon{padding:.4rem;min-width:44px}
- .ccp-calendar-page .ccp-calendar-list:not([data-view=month]) .coach-stamp{display:flex;align-items:center;gap:.6rem;background:transparent;min-height:44px;padding:0}
- .ccp-calendar-page .ccp-calendar-list:not([data-view=month]) .coach-stamp[data-today=true]{background:var(--color-primary);padding:.5rem}
- .ccp-calendar-page .ccp-calendar-list:not([data-view=month]) .coach-stamp strong{font-size:1.2rem}
  .coach-pick{font-size:1rem}
  .coach-toolbar nav{grid-row:2}
 }

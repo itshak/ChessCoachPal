@@ -13,15 +13,32 @@ import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import {useMemo,useState,useRef,useEffect} from "react";
+import {startTransition,useOptimistic,useMemo,useState,useRef,useEffect} from "react";
 import {calendarCopy,calendarDates,calendarHref,calendarRange,calendarDetailHash,calendarDetailId,type CalendarView} from "./calendar-view";
 import "./calendar-layout.css";
 import {useLocale,useTranslations} from "next-intl";
 import Link from "next/link";
+import type {ComponentProps} from "react";
+import {shouldSpeculate} from "@/lib/navigation-performance";
 import {useRouter} from "next/navigation";
 import {useToast} from "@/components/ui/toast";
 import type {CanonicalCalendarRow} from "@/lib/server/canonical-calendar-read";
 import {toLocalDateString,formatLessonTime,zonedTimeToUtc} from "@/lib/schedule";
+
+// Never prefetch a whole month of individual days on mount. Arm only the
+// link that retains pointer or keyboard intent, using the tab's route cache.
+function RangeLink(props:ComponentProps<typeof Link>){
+ const [warm,setWarm]=useState(false);
+ const timer=useRef<number|undefined>(undefined);
+ function cancel(){window.clearTimeout(timer.current);}
+ function intent(){
+  if(warm||document.visibilityState!=="visible"||!shouldSpeculate((navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection))return;
+  cancel();
+  timer.current=window.setTimeout(()=>setWarm(true),95);
+ }
+ useEffect(()=>()=>window.clearTimeout(timer.current),[]);
+ return <Link {...props} prefetch={warm} onPointerEnter={intent} onFocus={intent} onBlur={cancel} onPointerLeave={cancel}/>;
+}
 
 type Student={id:string;name:string};
 type Workplace={id:string;name:string;localToday:string};
@@ -59,7 +76,7 @@ async function jsonResponse(res:Response){
  * participant, and all writes use the exact website/MCP domain operations.
  */
 export function CanonicalScheduleBoard({
- rangeLabel,weekStart,rangeEnd,anchorDate,view,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,
+ rangeLabel,weekStart,rangeEnd,anchorDate,view:serverView,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,
 }:{
  rangeLabel:string;weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
  workplaceTimezones:Readonly<Record<string,string>>;workplaceNames:Readonly<Record<string,string>>;
@@ -67,6 +84,9 @@ export function CanonicalScheduleBoard({
  students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;
 }){
  const confirmAction=useConfirm();
+ // Agenda and week are two presentations of the same authorized interval.
+ // Other views must wait for their own range and projection status.
+ const [view,showView]=useOptimistic(serverView);
  const currentPage="page" as const;
  const router=useRouter(),{showToast}=useToast();
  const t=useTranslations("calendar"),locationText=useTranslations("nativeSeries.locationKind"),durationText=useTranslations("nativeSeries.duration");
@@ -186,6 +206,15 @@ export function CanonicalScheduleBoard({
   setNotes([]);setPrivateBody("");setBody("");setRegister([]);
   showDetail(session,"overview");
  }
+ const eventsByDay=useMemo(()=>{
+  const map=new Map<string,Event[]>();
+  for(const event of events){
+   const list=map.get(event.localDate)??[];
+   list.push(event);
+   map.set(event.localDate,list);
+  }
+  return map;
+ },[events]);
  const byDay=useMemo(()=>{
   const daysMap=new Map<string,CanonicalCalendarRow[]>();
   for(const session of sessions){
@@ -438,7 +467,7 @@ export function CanonicalScheduleBoard({
  return <div className="space-y-5 ccp-calendar" data-detail-open={!!open} data-view={view}>
   <div className="coach-toolbar ccp-calendar-controls flex flex-wrap gap-3 items-center justify-between">
    <div className="flex flex-wrap gap-3 items-center">
-    <Link className="coach-icon coach-direction" href={calendarHref(range.previous,view)} aria-label={t("previous")} title={t("previous")}><LibraryIcon name="previous"/></Link>
+    <RangeLink className="coach-icon coach-direction" href={calendarHref(range.previous,view)} aria-label={t("previous")} title={t("previous")}><LibraryIcon name="previous"/></RangeLink>
     <Popover.Root open={choosingDay} onOpenChange={e=>setChoosingDay(e.open)} lazyMount unmountOnExit portalled
       positioning={{placement:"bottom",gutter:8}}>
      <Popover.Trigger className="coach-pick" title={words.date}><LibraryIcon name="calendar"/><bdi>{rangeLabel}</bdi></Popover.Trigger>
@@ -456,13 +485,17 @@ export function CanonicalScheduleBoard({
       </Popover.Content>
      </Popover.Positioner></Portal>
     </Popover.Root>
-    <Link className="coach-icon coach-direction" href={calendarHref(range.next,view)} aria-label={t("next")} title={t("next")}><LibraryIcon name="next"/></Link>
-    <Link className="text-primary hover:underline" href={calendarHref(today,view)}>{t("today")}</Link>
+    <RangeLink className="coach-icon coach-direction" href={calendarHref(range.next,view)} aria-label={t("next")} title={t("next")}><LibraryIcon name="next"/></RangeLink>
+    <RangeLink className="text-primary hover:underline" href={calendarHref(today,view)}>{t("today")}</RangeLink>
    </div>
    <nav aria-label={words.view} className="flex flex-wrap gap-2">
-    {(["agenda","week","month","day"] as const).map(mode=><Link key={mode}
-      data-view-choice={mode} aria-current={view===mode?currentPage:undefined} className={"rounded px-3 py-2 border "+(view===mode?"border-primary text-primary":"border-border")}
-      href={calendarHref(anchorDate,mode)}>{words[mode]}</Link>)}
+    {(["agenda","week","month","day"] as const).map(mode=><RangeLink key={mode}
+      title={words[mode]} aria-label={words[mode]} data-view-choice={mode} aria-current={view===mode?currentPage:undefined} className={"rounded px-3 py-2 border "+(view===mode?"border-primary text-primary":"border-border")}
+      href={calendarHref(anchorDate,mode)} onNavigate={event=>{
+       if((mode!=="week"&&mode!=="agenda")||serverView==="month"||serverView==="day"||open||addOpen)return;
+       event.preventDefault();
+       startTransition(()=>{showView(mode);router.push(calendarHref(anchorDate,mode),{scroll:false});});
+      }}><LibraryIcon name={mode}/><span>{words[mode]}</span></RangeLink>)}
    </nav>
    <ArkButton className="coach-create" aria-expanded={addOpen} title={t("privateSessionButton")} aria-label={"+ "+t("privateSessionButton")}
     onClick={()=>{
@@ -516,28 +549,41 @@ export function CanonicalScheduleBoard({
   {calendarStatus!=="ready"&&<p role="alert">{calendarStatus==="partial"?words.partial:words.unavailable}</p>}
   <div className="ccp-calendar-workspace">
   <div className="ccp-calendar-list-frame"><div className="ccp-calendar-list" data-view={view}>
-   {days.map(date=><div key={date} data-calendar-date={date} data-empty={!byDay.get(date)?.length&&!events.some(e=>e.localDate===date)} className={
+   {days.map(date=><div key={date} data-calendar-date={date} data-empty={!byDay.get(date)?.length&&!eventsByDay.has(date)} className={
     "ccp-calendar-day min-w-0 border-b border-border p-2 "+
      (date===today?"border-primary/60 bg-primary/5":"border-border bg-surface")
    }>
-    <Link href={calendarHref(date,"day")} className="coach-day" aria-current={date===today?currentDate:undefined}
+    <RangeLink href={calendarHref(date,"day")} className="coach-day" aria-current={date===today?currentDate:undefined}
       aria-label={new Intl.DateTimeFormat(uiLocale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"))}>
      <DayStamp date={date} locale={uiLocale} today={date===today}/>
-    </Link>
-    <span className="ccp-calendar-mobile-count">{(byDay.get(date)?.length??0)+events.filter(e=>e.localDate===date).length}</span>
-    {events.filter(e=>e.localDate===date).map(e=><Link key={e.id} href={"/events/"+e.id}
+    </RangeLink>
+    <span className="ccp-calendar-mobile-count">{((byDay.get(date)?.length??0)+(eventsByDay.get(date)?.length??0))||null}</span>
+    <div className="coach-day-items">
+    {eventsByDay.get(date)?.map(e=><Link key={e.id} href={"/events/"+e.id}
       className="block rounded-lg border border-accent/40 bg-accent/10 p-2 text-xs mb-2">
       <b>{t("event")}</b> {e.title}
     </Link>)}
-    {(byDay.get(date)??[]).map(session=><div key={session.id}
-      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} data-status={session.status} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
-      <ArkButton className="block text-start font-medium hover:underline w-full [overflow-wrap:anywhere]" disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
-       <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi><span className="sr-only"> · </span><bdi dir="auto">{session.title}</bdi>
+    {(byDay.get(date)??[]).map(session=>{
+     const state=session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus;
+     const names=session.participants.map(p=>p.name).join(", ");
+     const title=session.title;
+     // Canonical recurrence titles are generic. Keep custom titles, including
+     // imported studies, and make the roster the headline on default lessons.
+     const generic=names&&(title==="Private lesson"||title==="Group lesson"||title===names);
+     const subjectClass=generic?"sr-only":"coach-subject";
+     const namesClass=generic?"coach-subject":"coach-roster";
+     const stateClass=session.projection||session.status==="scheduled"?"sr-only":"coach-status";
+     return <div key={session.id}
+      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} data-status={session.status} className="ccp-calendar-record">
+      <ArkButton className="coach-session" title={[title,names,state].filter(Boolean).join(" · ")} disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
+       <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>
+       <bdi className={subjectClass} dir="auto">{title}</bdi>
+       {names&&<bdi className={namesClass} dir="auto">{names}</bdi>}
+       <span className="coach-duration">{t("minuteShort",{count:session.duration_minutes})}</span>
+       <span className={stateClass}>{state}</span>
       </ArkButton>
-      <div className="text-foreground [overflow-wrap:anywhere]">{session.participants.map(p=>p.name).join(", ")}</div>
-      <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
-      <div className="ccp-calendar-row-actions flex flex-wrap gap-2 text-sm">
-       {session.projection?<ArkButton disabled={busy} title={words.book} aria-label={words.book} onClick={()=>bookProjection(session)}><LibraryIcon name="plus"/>{words.book}</ArkButton>:<>
+      <div className="ccp-calendar-row-actions">
+       {session.projection?<ArkButton disabled={busy} title={words.book} aria-label={words.book} onClick={()=>bookProjection(session)}><LibraryIcon name="calendarPlus"/></ArkButton>:<>
        <ArkButton id={"lesson-attendance-"+session.id} disabled={busy} className="text-primary hover:underline"
         onClick={()=>openSession(session,"attendance")} title={t("attendance")} aria-label={t("attendance")}><LibraryIcon name="people"/></ArkButton>
        <ArkButton id={"lesson-notes-"+session.id} disabled={busy} className="text-primary hover:underline"
@@ -546,7 +592,9 @@ export function CanonicalScheduleBoard({
         className="text-primary hover:underline"
         onClick={()=>openSession(session,"schedule")} title={t("moveCancel")} aria-label={t("moveCancel")}><LibraryIcon name="calendar"/></ArkButton>}</>}
       </div>
-     </div>)}
+     </div>;
+    })}
+    </div>
    </div>)}
   {calendarStatus==="ready"&&!sessions.length&&!events.length&&<p className="p-3" role="status">{words.empty}</p>}
   </div></div>

@@ -1,4 +1,9 @@
 const paths={
+ agenda:"M4 5h.1M4 12h.1M4 19h.1M9 5h11M9 12h11M9 19h11",
+ week:"M3 4h18v16H3zM9 4v16M15 4v16",
+ month:"M3 4h18v16H3zM9 4v16M15 4v16M3 9h18M3 15h18",
+ day:"M4 4h16v16H4zM4 9h16M8 2v4M16 2v4M10 13l2-1v5",
+ calendarPlus:"M11 21H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4M7 3v4m10-4v4M3 10h18M18 14v8m-4-4h8",
  close:"M5 5l14 14M19 5 5 19",
  check:"M4 12l5 5L20 6",
  calendar:"M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M9 14h2v2H9z",
