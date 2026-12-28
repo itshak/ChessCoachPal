@@ -23,10 +23,6 @@ export async function generateMetadata() {return {title:homeCopy(await getLocale
 export default async function DashboardPage({ searchParams }: {
   searchParams: Promise<{ date?: string | string[]; homeworkAfter?: string | string[]; upcomingAfter?: string | string[]; prepareSession?: string | string[]; closeReview?: string | string[]; ratingFreshness?: string | string[]; creditExpiryWorkplace?: string | string[]; agendaStart?: string | string[] }>;
 }) {
-  const t=await getTranslations("dashboard");
-  const locale=await getLocale();
-  const words=homeCopy(locale);
-  const v=await getTranslations("workspaceViews");
   const now=new Date();
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
@@ -43,9 +39,13 @@ export default async function DashboardPage({ searchParams }: {
   const filters = teacherDashboardSummaryInput.safeParse({ date: rawDate, homeworkAfter, upcomingAfter,
     closeReview: rawCloseReview === undefined ? undefined : rawCloseReview === "1",
     ratingFreshness: rawFreshness === undefined ? undefined : rawFreshness === "1" });
-  const pageModel=await teacherDashboardPageModel(supabase, user.id, filters.success ? filters.data.date : undefined,
+  const [t,locale,v,pageModel]=await Promise.all([
+    getTranslations("dashboard"),getLocale(),getTranslations("workspaceViews"),
+    teacherDashboardPageModel(supabase, user.id, filters.success ? filters.data.date : undefined,
       filters.success ? filters.data.homeworkAfter : undefined, filters.success && filters.data.closeReview,
-      filters.success && filters.data.ratingFreshness, filters.success ? filters.data.upcomingAfter : undefined).catch(()=>null);
+      filters.success && filters.data.ratingFreshness, filters.success ? filters.data.upcomingAfter : undefined).catch(()=>null),
+  ]);
+  const words=homeCopy(locale);
   if(!pageModel)return <div className="space-y-4"><h1 className="text-2xl font-semibold">{words.overview}</h1>
     <p role="alert">{t("dailyUnavailable")}</p><Link className="text-primary underline" href="/schedule">{words.calendar}</Link></div>;
   const {summary,students,daily,nextScheduled}=pageModel;

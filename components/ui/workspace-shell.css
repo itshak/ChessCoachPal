@@ -224,3 +224,16 @@ button.ccp-notice-copy {cursor:pointer}
  .ccp-shell-sidebar .ccp-nav-link {transition:background-color .16s,transform .16s}
  .ccp-shell-sidebar .ccp-nav-link:active {transform:scale(.95)}
 }
+
+/* The destination responds immediately. Keep the last screen stable until
+   the new content is ready, with no loading template on a quick cache hit. */
+.ccp-page-progress{position:absolute;inset-inline:0;bottom:0;height:3px;overflow:hidden;pointer-events:none}
+.ccp-page-progress::after{content:"";display:block;height:100%;background:var(--color-primary);border-radius:3px}
+.ccp-nav-link[data-opening]{box-shadow:inset 0 0 0 2px var(--color-primary)}
+@media(prefers-reduced-motion:no-preference){
+ .ccp-page-progress::after{width:35%;animation:ccp-page-sweep 1s ease-in-out .12s infinite alternate backwards}
+ .ccp-page-progress:dir(rtl){transform:scaleX(-1)}
+ .ccp-nav-link[data-opening] svg{animation:ccp-select .2s ease-out}
+ @keyframes ccp-select{from{transform:scale(.85)}65%{transform:scale(1.1)}}
+ @keyframes ccp-page-sweep{from{transform:translateX(-100%)}to{transform:translateX(285%)}}
+}

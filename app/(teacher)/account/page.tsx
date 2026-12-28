@@ -27,14 +27,11 @@ export async function generateMetadata(){
 export default async function AccountPage({searchParams}:{searchParams:Promise<{lichess?:string}>}) {
   const connectionsView="connections";
   const providerReturn=(await searchParams).lichess!==undefined;
-  const t=await getTranslations("account");
-  const v=await getTranslations("workspaceViews");
-  const nav=await getTranslations("nav");
   const {db:supabase,user}=await teacherRenderAuth();
 
   if (!user) return null;
 
-  const [{data:teacher},policy,summary]=await Promise.all([
+  const [{data:teacher},policy,summary,t,v,nav]=await Promise.all([
     supabase
     .from("teachers")
     .select(
@@ -44,6 +41,7 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
     .single(),
     getPolicy(supabase,user.id),
     loadAccountEntitlementSummary(supabase),
+    getTranslations("account"),getTranslations("workspaceViews"),getTranslations("nav"),
   ]);
   const clientPolicy = {
     ...policy,

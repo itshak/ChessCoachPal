@@ -26,10 +26,6 @@ export default async function BillingPage({
 }: {
   searchParams: Promise<{ paymentSettings?: string; offset?: string; reviewReceipt?:string; reviewRefund?:string }>;
 }) {
-  const t=await getTranslations("billingPage");
-  const v=await getTranslations("workspaceViews");
-  const draft=await getTranslations("nativeInvoice");
-  const billingList=await getTranslations("billingList");
   const params=await searchParams;
   const showPaymentCredentials=params.paymentSettings==="1";
   const refundReview=typeof params.reviewReceipt==="string"&&/^[0-9a-f-]{36}$/i.test(params.reviewReceipt)&&typeof params.reviewRefund==="string"&&/^re_[A-Za-z0-9_]{1,237}$/.test(params.reviewRefund)?{paymentId:params.reviewReceipt,refundId:params.reviewRefund}:null;
@@ -38,9 +34,10 @@ export default async function BillingPage({
 
   if (!user) return null;
 
-  const [policy,{invoices,nextOffset}]=await Promise.all([
+  const [policy,{invoices,nextOffset},t,v,draft,billingList]=await Promise.all([
     getPolicy(supabase,user.id),
     teacherInvoicesList(supabase,user.id,{offset,limit:50}),
+    getTranslations("billingPage"),getTranslations("workspaceViews"),getTranslations("nativeInvoice"),getTranslations("billingList"),
   ]);
   const today = toLocalDateString(new Date(), policy.timezone);
   const period = defaultInvoicePeriod(today, policy.invoice_cadence);

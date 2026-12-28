@@ -78,11 +78,11 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
 }
 
 export default async function EventsPage() {
-  const t=await getTranslations("events"),locale=await getLocale();
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
-  const [policy,{data:events}]=await Promise.all([
+  const [t,locale,policy,{data:events}]=await Promise.all([
+    getTranslations("events"),getLocale(),
     getPolicy(supabase,user.id),
     supabase
     .from("events")

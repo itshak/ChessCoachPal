@@ -36,7 +36,6 @@ interface StudentListRow {
 export const directoryData=cache(async(showArchived:boolean,query:string)=>{
   const {db:supabase,user}=await teacherRenderAuth();
   if(!user)throw new Error("Student directory requires teacher authentication");
-  const t=await getTranslations("students");
   // The roster opts into selected workplace context; global identity
   // choosers keep their existing unscoped list.
   // Oversized scoped rosters fail visibly instead of truncating.
@@ -47,8 +46,11 @@ export const directoryData=cache(async(showArchived:boolean,query:string)=>{
   let rosterError: string | null = null;
   // Keep one effective selection across all pages in this render.
   let workplaceId:string|null=null;
-  try{workplaceId=(await teacherRenderWorkplaceContext()).selectedWorkplaceId;}
-  catch{rosterError=t("rosterLoadFailed");}
+  const [t,context]=await Promise.all([
+    getTranslations("students"),teacherRenderWorkplaceContext().catch(()=>null),
+  ]);
+  if(context)workplaceId=context.selectedWorkplaceId;
+  else rosterError=t("rosterLoadFailed");
   for (let offset = 0; !rosterError&&offset <= maxRows; offset += pageSize) {
     try{
       const page=await teacherStudentsRoster(supabase,user.id,{
@@ -82,7 +84,6 @@ export async function StudentDirectory({
   searchParams: Promise<{ show?: string; q?: string; add?: string }>;
   selectedId?: string;
 }) {
-  const t=await getTranslations("students");
   const {user}=await teacherRenderAuth();
 
   if (!user) return null;
@@ -90,7 +91,6 @@ export async function StudentDirectory({
   const params = await searchParams;
   const showArchived = params.show === "archived";
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
-  const common = await getTranslations("common");
   const filterHref = (archived: boolean) => {
     const q = new URLSearchParams();
     if (archived) q.set("show", "archived");
@@ -99,7 +99,9 @@ export async function StudentDirectory({
   };
   const clearHref=showArchived ? "/students?show=archived" : "/students";
   const detailHref = (id: string) => filterHref(showArchived).replace("/students", `/students/${id}`);
-  const {students,workplaceId,rosterError,entitlements,tHosted}=await directoryData(showArchived,query);
+  const [t,common,{students,workplaceId,rosterError,entitlements,tHosted}]=await Promise.all([
+    getTranslations("students"),getTranslations("common"),directoryData(showArchived,query),
+  ]);
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;
 
   return (

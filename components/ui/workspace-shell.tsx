@@ -1,9 +1,9 @@
 "use client";
 import {useStudentNavigation} from "./student-navigation";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
-import {useEffect,useRef,useState,type ReactNode,type KeyboardEvent as ReactKeyboardEvent} from "react";
-import Link,{useLinkStatus} from "next/link";
-import {usePathname,useSearchParams} from "next/navigation";
+import {startTransition,useOptimistic,useEffect,useRef,useState,type ReactNode,type KeyboardEvent as ReactKeyboardEvent} from "react";
+import Link from "next/link";
+import {usePathname,useRouter,useSearchParams} from "next/navigation";
 import {useLocale,useTranslations} from "next-intl";
 import {Dialog} from "@ark-ui/react/dialog";
 import {LocaleProvider} from "@ark-ui/react/locale";
@@ -51,11 +51,6 @@ const capture={href:"/coaching?capture=1",key:"capture",icon:"capture",tour:"coa
 const mobile=[...primary.slice(0,3),capture] as const;
 const destinations=[...primary,...secondary,{href:"/account",key:"account",icon:"settings",tour:"account"},{href:"/help",key:"help",icon:"learning",tour:"help"}] as const;
 type Destination=(typeof destinations)[number]|(typeof mobile)[number];
-function NavigationProgress(){
- const {pending}=useLinkStatus();
- const common=useTranslations("common");
- return pending?<i role="status" className="coach-pending"><span className="sr-only">{common("loading")}</span></i>:null;
-}
 function active(path:string,href:string){const route=href.split("?")[0];return path===route||path.startsWith(route+"/");}
 export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{workspace:ReactNode;utilities:ReactNode;children:ReactNode;ownerId:string;scope:string}){
  const t=useTranslations("nav"),locale=useLocale(),pathname=usePathname()||"",searchParams=useSearchParams();
@@ -74,7 +69,26 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
    <Portal><Tooltip.Positioner><Tooltip.Content className="ccp-rail-hint">{label}</Tooltip.Content></Tooltip.Positioner></Portal>
   </Tooltip.Root>;
  }
- const warm=useWorkspaceNavigation(ownerId,pathname,scope);
+ const router=useRouter();
+ const [target,choose]=useOptimistic<Destination|null>(null);
+ const {warm,intent,cancel}=useWorkspaceNavigation(ownerId,pathname,scope,!!target);
+ // Let Link handle modified clicks and draft guards before changing selection.
+ // Keep the current page mounted until the real destination can take over.
+ function navigation(destination:Destination){
+  const {href}=destination;
+  return {
+   onPointerEnter:()=>intent(href),onPointerLeave:cancel,onFocus:()=>intent(href),onBlur:cancel,
+   onNavigate:(event:{preventDefault:()=>void})=>{
+    event.preventDefault();
+    cancel();
+    setDialog(null);
+    startTransition(()=>{
+     choose(destination);
+     router.push(href);
+    });
+   },
+  };
+ }
  const [dialog,setDialog]=useState<"search"|"more"|null>(null),[query,setQuery]=useState("");
  const search=useRef<HTMLButtonElement>(null),trigger=useRef<HTMLElement|null>(null),input=useRef<HTMLInputElement>(null);
  function open(kind:"search"|"more",element:HTMLElement|null){trigger.current=element;setQuery("");setDialog(kind);}
@@ -98,22 +112,23 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
   if(focusElement(target)){e.preventDefault();e.stopPropagation();}
  }
  const student=useStudentNavigation(ownerId+":"+scope,children);
- const activePath=student.opening?"/students":pathname;
+ const activePath=target?.href.split("?")[0]??(student.opening?"/students":pathname);
  const isMore=secondary.some(x=>active(activePath,x.href))||active(activePath,"/account")||active(activePath,"/help");
- const captureActive=activePath==="/coaching"&&searchParams?.get("capture")==="1";
+ const captureActive=target?target.href===capture.href:activePath==="/coaching"&&searchParams?.get("capture")==="1";
  const isMobileMore=isMore||(!captureActive&&primary.slice(3).some(x=>active(activePath,x.href)));
  const navLink=(x:Destination)=> {
   const selected=captureActive?x.key==="capture":x.key!=="capture"&&active(activePath,x.href);
-  return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span><NavigationProgress/></Link>;};
+  return <Link key={x.href} href={x.href} prefetch={false} {...navigation(x)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" data-opening={target?.href===x.href||undefined}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
  // A menu is intent to leave the primary rail. Stagger only while open.
  useEffect(()=>{
   if(dialog!=="more")return;
+  if(target)return;
   const targets=destinations.filter(x=>!primary.some(p=>p.href===x.href)&&x.href!==pathname);
   const timers=targets.map((x,index)=>window.setTimeout(()=>warm(x.href),index*450));
   return ()=>timers.forEach(id=>window.clearTimeout(id));
- },[dialog,pathname,warm,scope]);
+ },[dialog,pathname,warm,scope,target]);
  const more=(mobileTab=false)=><ArkButton type="button" className="ccp-nav-link" aria-haspopup="dialog" aria-expanded={dialog==="more"} aria-label={mobileTab?t("toggleNavigation"):t("moreOptions")} data-active={(mobileTab?isMobileMore:isMore)||undefined} onClick={e=>open("more",e.currentTarget)}><Icon name="more"/><span>{t("more")}</span></ArkButton>;
- const brand=<Link className="ccp-shell-brand" href="/dashboard" prefetch={false} onPointerEnter={()=>warm("/dashboard")} onFocus={()=>warm("/dashboard")} aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
+ const brand=<Link className="ccp-shell-brand" href="/dashboard" prefetch={false} {...navigation(primary[0])} aria-label={brandLabel}><BrandMark size={36}/><Wordmark/></Link>;
  const focused=["/settings","/account","/ai-connections"].some(x=>active(pathname,x));
  const matches=destinations.filter(x=>t(x.key).toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)));
  const bestMatch=dialog==="search"&&query.trim()?matches[0]?.href:undefined;
@@ -135,12 +150,13 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
    </nav>
   </div>
   <div className="ccp-shell-topbar">
+   {target&&<span className="ccp-page-progress" role="status"><span className="sr-only">{t(target.key)}</span></span>}
    <ArkButton type="button" className="ccp-top-action ccp-rail-toggle" onClick={toggleSidebar}
     aria-controls="workspace-sidebar" aria-expanded={!compact} aria-label={t(compact?"expandSidebar":"collapseSidebar")}
     title={t(compact?"expandSidebar":"collapseSidebar")}><Icon name="panel"/></ArkButton>
    <div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><ArkButton ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} title={t("searchPages")} aria-keyshortcuts="Control+K Meta+K" onClick={e=>open("search",e.currentTarget)}><Icon name="search"/></ArkButton>{utilities}</div></div>
   <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{navLink(capture)}{more()}</nav>
-  <main id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{student.workspace}</main>
+  <main aria-busy={target?true:undefined} id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{student.workspace}</main>
   <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")} onKeyDown={navigationKeys}>{mobile.map(navLink)}{more(true)}</nav>
   <Dialog.Root open={dialog!==null} onOpenChange={e=>{if(!e.open)setDialog(null);}} closeOnEscape initialFocusEl={()=>dialog==="search"?input.current:null} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
    <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog ccp-navigation-dialog">

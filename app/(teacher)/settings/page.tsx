@@ -12,16 +12,14 @@ import { BillingSettingsForm } from "@/components/teacher/settings/BillingSettin
 export async function generateMetadata(){const t=await getTranslations("teacherSettingsPage");return {title:t("title")};}
 
 export default async function TeacherSettingsPage() {
-  const t=await getTranslations("teacherSettingsPage");
-  const v=await getTranslations("workspaceViews");
-  const nav=await getTranslations("nav");
   const {db:supabase,user}=await teacherRenderAuth();
 
   if (!user) return null;
 
-  const [policy,context,coach,compensation]=await Promise.all([
+  const [policy,context,coach,compensation,t,v,nav]=await Promise.all([
     getPolicy(supabase,user.id),teacherRenderWorkplaceContext(),
-    getTranslations("coaching"),getTranslations("compensation")
+    getTranslations("coaching"),getTranslations("compensation"),
+    getTranslations("teacherSettingsPage"),getTranslations("workspaceViews"),getTranslations("nav")
   ]);
   // Never pass raw secrets into client components
   const clientPolicy = {

@@ -129,11 +129,14 @@ isolatedTeacherTest("cold navigation retains the active workspace and date picke
   await expect(field).toBeVisible();
   await page.locator('.ccp-shell-sidebar a[href="/schedule"]').click({noWaitAfter:true});
   await started;
+  await expect(page.locator('.ccp-shell-sidebar [aria-current="page"]')).toHaveAttribute("href","/schedule");
+  await expect(page.locator("#workspace-main")).toHaveAttribute("aria-busy","true");
   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   await expect(field).toBeVisible();
   await expect(page.locator("#workspace-main [data-workspace-loading]:visible")).toHaveCount(0);
  }finally{release();}
  await expect(page.locator(".ccp-calendar-list")).toBeVisible();
+ await expect(page.locator("#workspace-main")).not.toHaveAttribute("aria-busy","true");
  const picker=page.locator(".coach-pick");
  await picker.focus();
  await page.keyboard.press("Enter");
@@ -193,4 +196,42 @@ isolatedTeacherTest("Calendar primary action contrast and fit at enlarged text",
   await info.attach(locale+"-contrast",{body:String(ratio),contentType:"text/plain"});
   await page.locator(".cal-compose").screenshot({path:info.outputPath(locale+"-add.png"),animations:"disabled"});
  }
+});
+
+
+isolatedTeacherTest("newest sidebar selection wins before either destination is available",async({page,isolatedTeacher})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.emulateMedia({reducedMotion:"reduce"});
+ await page.goto("/login");
+ await page.locator('form input[type="email"]').fill(isolatedTeacher.email);
+ await page.locator('form input[type="password"]').fill(isolatedTeacher.password);
+ await page.locator('form button[type="submit"]').click();
+ await page.waitForURL("**/dashboard");
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ await page.route(url=>["/students","/schedule"].includes(url.pathname),async route=>{
+  await gate;
+  await route.continue();
+ });
+ const rail=page.locator(".ccp-shell-sidebar nav");
+ const selected=rail.locator('[aria-current="page"]');
+ try{
+  await page.goto("/settings");
+  const field=page.locator(".coach-business input").first();
+  await expect(field).toBeVisible();
+  await rail.locator('a[href="/schedule"]').press("Enter");
+  await expect(selected).toHaveAttribute("href","/schedule");
+  await rail.locator('a[href="/students"]').click({noWaitAfter:true});
+  await expect(selected).toHaveAttribute("href","/students");
+  await expect(field).toBeVisible();
+  await expect(page.locator("#workspace-main")).toHaveAttribute("aria-busy","true");
+  await expect(page.locator(".ccp-loading-shell:visible")).toHaveCount(0);
+ }finally{release();}
+ await expect(page).toHaveURL(/\/students$/);
+ await expect(page.locator(".sd-directory")).toBeVisible();
+ await expect(selected).toHaveAttribute("href","/students");
+ await expect(page.locator("#workspace-main")).not.toHaveAttribute("aria-busy","true");
+ await page.goBack();
+ await expect(page).toHaveURL(/\/settings$/);
+ await expect(selected).toHaveAttribute("href","/settings");
 });

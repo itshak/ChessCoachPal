@@ -23,8 +23,6 @@ export async function generateMetadata(){
 export default async function CoachingPage({searchParams}:{searchParams:Promise<{recordSession?:string|string[];recordWorkplace?:string|string[];capture?:string|string[];guided?:string|string[]}>}) {
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
-  const nav=await getTranslations("nav");
-  const v=await getTranslations("workspaceViews");
   const {recordSession,recordWorkplace,capture,guided}=await searchParams;
   const exact=recordSession!==undefined||recordWorkplace!==undefined;
   const pin=dailyCloseRosterInput.safeParse({sessionId:recordSession,dailyWorkplaceId:recordWorkplace==="all"?null:recordWorkplace});
@@ -37,8 +35,9 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
         : <p role="alert">{t("exactUnavailable")}</p>}
     </div>;
   }
-  const [context,policy,history]=await Promise.all([
+  const [context,policy,history,nav,v]=await Promise.all([
     teacherRenderWorkplaceContext(),capture==="1"?null:getPolicy(db,user.id),getTranslations("lessonHistory"),
+    getTranslations("nav"),getTranslations("workspaceViews"),
   ]);
   const selected=context.selectedWorkplaceId;
   if(!policy){

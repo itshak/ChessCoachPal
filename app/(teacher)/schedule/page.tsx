@@ -26,13 +26,12 @@ export async function generateMetadata(){
 export default async function SchedulePage({
  searchParams,
 }:{searchParams:Promise<{week?:string;session?:string;view?:string}>}){
- const t=await getTranslations("calendar");
- const v=await getTranslations("workspaceViews");
  const {db,user}=await teacherRenderAuth();
  if(!user)return null;
  const {week,session:requestedSession,view:rawView}=await searchParams;
  const view=calendarView(rawView);
- const [policy,context,workplacesRes,studentsRes,groupsRes]=await Promise.all([
+ const [t,v,policy,context,workplacesRes,studentsRes,groupsRes]=await Promise.all([
+  getTranslations("calendar"),getTranslations("workspaceViews"),
   getPolicy(db,user.id),teacherRenderWorkplaceContext(),
   db.from("workplaces").select("id,name,timezone,archived_at")
     .eq("teacher_id",user.id).order("created_at").order("id"),

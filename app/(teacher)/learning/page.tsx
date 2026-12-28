@@ -32,7 +32,6 @@ function loaded<T extends object>(data:T){return {...data,loadedAt:Date.now()};}
 type LearningSearch = {dailyHomework?:string|string[];dueThrough?:string|string[];lichess?:string|string[];material?:string|string[]};
 
 export default async function LearningPage({searchParams}:{searchParams:Promise<LearningSearch>}) {
-  const t=await getTranslations("nav");
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
   const {dailyHomework,dueThrough,lichess,material}=await searchParams;
@@ -60,7 +59,7 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
     </div>;
   }
   const parsed=z.string().uuid().safeParse(material);
-  const [{selectedWorkplaceId:workplaceId,workplaces},directory,initialMaterials,linkedMaterial]=await Promise.all([
+  const [{selectedWorkplaceId:workplaceId,workplaces},directory,initialMaterials,linkedMaterial,t,materials,v]=await Promise.all([
     teacherRenderWorkplaceContext(),
     material===undefined&&lichess===undefined?Promise.all([
       readMaterialLibrary(db,user.id,{operation:"materials_list",input:{view:"uncategorized",archive:"active",limit:30}}),
@@ -68,12 +67,11 @@ export default async function LearningPage({searchParams}:{searchParams:Promise<
     ]).then(([materials,folders])=>loaded({materials,folders}) as RootDirectory).catch(()=>null):null,
     parsed.success?teacherMaterialCatalogList(db,user.id,{limit:100,offset:0,includeArchived:false}).then(data=>loaded(data) as unknown as MaterialCatalogInitial).catch(()=>null):null,
     parsed.success?teacherMaterialCatalogGet(db,user.id,parsed.data).then(value=>value as unknown as Material).catch(()=>null):null,
+    getTranslations("nav"),getTranslations("materialCatalog"),getTranslations("workspaceViews"),
   ]);
   const scope=workplaceId??"all";
-  const materials=await getTranslations("materialCatalog");
   const lichessName="Lichess";
   const materialLibraryView="material-library",lichessLibraryView="lichess-library",sourceConnectionView="source-connection";
-  const v=await getTranslations("workspaceViews");
   return <div className="ccp-learning-page">
     <h1 className="sr-only">{t("learning")}</h1>
     <WorkspaceViews label={t("learning")} initialView={material!==undefined?materialLibraryView:lichess!==undefined?lichessLibraryView:undefined} views={[
