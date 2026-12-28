@@ -60,7 +60,7 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
     const prior=warmed.current.get(href);
     if(prior!==undefined&&Date.now()-prior<NAVIGATION_CACHE_SECONDS*1000)continue;
     warm(href);
-    timer=setTimeout(next,450);
+    timer=setTimeout(next,260);
     break;
    }
   };

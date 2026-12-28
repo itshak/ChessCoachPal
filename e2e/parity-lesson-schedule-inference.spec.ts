@@ -582,3 +582,31 @@ isolatedTeacherTest("Calendar opens the chosen profile section on a cold mobile 
   await page.unroute(matches);
  }
 });
+
+isolatedTeacherTest("Home identifies projected learners without booking either occurrence",async({page,request,isolatedTeacher},info)=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const {workplaceId,students,names}=await setup(call);
+ const slot=await createSlot(call,workplaceId,students[0],"10:00",localDate,45);
+ await createSlot(call,workplaceId,students[1],"15:00",localDate,60);
+ const path="/dashboard?agendaStart="+localDate;
+ for(const [locale,width] of [["en",1440],["he",390],["ru",320]] as const){
+  await page.setViewportSize({width,height:900});
+  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
+  await page.goto(path);
+  await expect(page.locator("html")).toHaveAttribute("lang",locale);
+  if(width<500)await page.addStyleTag({content:"html{font-size:125%!important}"});
+  const links=page.locator("[data-home-agenda] [data-projection=true] .ccp-agenda-link");
+  await expect(links).toHaveCount(2);
+  for(const i of [0,1]){
+   await expect(links.nth(i).locator("strong")).toHaveText(names[i]);
+   await expect(links.nth(i).locator(".coach-unbooked")).toBeVisible();
+   await expect(links.nth(i)).toHaveAccessibleName(new RegExp(names[i]));
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({path:info.outputPath(locale+"-agenda.png"),animations:"disabled"});
+ }
+ await page.locator("[data-home-agenda] [data-projection=true] .ccp-agenda-link").first().click();
+ await expect(page.locator('[data-calendar-projection="series-'+slot.id+'-'+localDate+'"] .coach-session')).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByRole("dialog").getByRole("link",{name:names[0],exact:true})).toBeVisible();
+ expect((await call("ccp_sessions_list",{workplaceId})).data).toEqual([]);
+});

@@ -37,6 +37,7 @@ export async function loadHomeAgenda(db:SupabaseClient,teacherId:string,workplac
  const convert=(rows:NonNullable<typeof recurrence>["occurrences"]):AgendaRow[]=>
   mergeTeacherCalendar([],rows).filter(row=>Date.parse(row.starts_at)>=now.getTime()).map(row=>({
    id:row.id,title:row.title,starts_at:row.starts_at,duration_minutes:row.duration_minutes,
+   learnerNames:row.participants.map(person=>person.name),
    workplace_id:row.workplace_id,sessionTimeZone:row.local_timezone,status:"scheduled",projection:row.projection}));
  const future=convert(recurrence?.occurrences??[]);
  const agenda=convert((start>addDays(horizon,-7)?requestedRecurrence:recurrence)?.occurrences??[]);

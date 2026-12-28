@@ -2,7 +2,7 @@ import {addDays,toLocalDateString} from "@/lib/schedule";
 
 export type AgendaRow={
  id:string;title:string;starts_at:string;duration_minutes:number;workplace_id:string;
- sessionTimeZone?:string;status?:string;group_id?:string|null;
+ learnerNames?:string[];sessionTimeZone?:string;status?:string;group_id?:string|null;
  projection?:{seriesId:string;on:string;slotRevision:string};
 };
 export type DiscoveryRow=AgendaRow&{status:string};
