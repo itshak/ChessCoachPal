@@ -124,11 +124,16 @@ test("sidebar first click without hover time",async({page},testInfo)=>{
   await page.evaluate(path=>{
    document.addEventListener("click",()=>{
     const start=performance.now();
-    const metrics:{selectedMs?:number;contentMs?:number}={};
+    const metrics:{selectedMs?:number;actionMs?:number;recordMs?:number;contentMs?:number}={};
     Object.assign(window,{__sidebarSample:metrics});
     function frame(){
      const elapsed=Math.round(performance.now()-start);
      if(document.querySelector('.ccp-shell-sidebar nav a[href="'+path+'"][aria-current="page"]'))metrics.selectedMs??=elapsed;
+     const startView=document.querySelector('[data-workspace-start="'+path+'"]');
+     if(startView?.querySelector("a")?.getClientRects().length)metrics.actionMs??=elapsed;
+     // A tab or sidebar highlight alone is never a learner, lesson or material.
+     const item=startView?.querySelector('.ws-slot,.ccp-student-link,a[href^="/learning?material="]');
+     if(item?.getClientRects().length)metrics.recordMs??=elapsed;
      const heading=document.querySelector("#workspace-main h1");
      const loading=Array.from(document.querySelectorAll("#workspace-main [data-workspace-loading]")).some(el=>el.getClientRects().length);
      if(location.pathname===path&&heading?.getClientRects().length&&!loading)metrics.contentMs=elapsed;
@@ -139,7 +144,7 @@ test("sidebar first click without hover time",async({page},testInfo)=>{
   },"/"+route);
   await link.click();
   await ready(page,route);
-  const sample=await page.evaluate(()=>(window as Window&{__sidebarSample?:{selectedMs?:number;contentMs?:number}}).__sidebarSample);
+  const sample=await page.evaluate(()=>(window as Window&{__sidebarSample?:{selectedMs?:number;actionMs?:number;recordMs?:number;contentMs?:number}}).__sidebarSample);
   expect(sample?.contentMs).toBeDefined();
   results.push({route,...sample});
  }

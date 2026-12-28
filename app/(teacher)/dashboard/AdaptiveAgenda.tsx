@@ -5,7 +5,7 @@ import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {addDays} from "@/lib/schedule";
 import {calendarCopy,calendarDetailHash} from "@/components/teacher/schedule/calendar-view";
-import {homeCopy,type AgendaRow} from "./home-agenda";
+import {agendaTitle,homeCopy,type AgendaRow} from "./home-agenda";
 import type {HomeAgendaModel} from "./home-agenda-data";
 
 const agendaHref=(start:string,session?:string)=>"/dashboard?"+new URLSearchParams({
@@ -33,9 +33,7 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
   return formatter.format(new Date(instant));
  }
  const row=(session:AgendaRow,withDate=false)=>{
-  const names=session.learnerNames??[];
-  const generic=names.length>0&&(session.title==="Private lesson"||session.title==="Group lesson");
-  const label=generic?names.slice(0,2).join(", ")+(names.length>2?" +"+(names.length-2):""):session.title;
+  const label=agendaTitle(session);
   return <li key={session.id} data-session-id={session.id} data-next-lesson={session.id===model.next?.id}
   data-projection={!!session.projection} className="min-w-0">
   <RecordLink rank={session.id===model.next?.id?0:undefined} id={"agenda-record-"+session.id} href={session.projection?"/schedule?week="+session.projection.on+calendarDetailHash(session.id):agendaHref(model.start,session.id)} aria-current={selectedId===session.id?selectedCurrent:undefined} aria-label={session.projection?copy.projected+": "+label:t("dailyPrepareOpen",{title:session.title})} className="ccp-agenda-link">

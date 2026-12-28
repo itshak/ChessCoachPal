@@ -1,0 +1,16 @@
+.ws-start + :is(.ccp-home-page,.ccp-calendar-page,.ls-workspace){display:none}
+.ws-start{min-width:0;outline:none;display:grid;gap:.65rem;align-content:start}
+.ws-grid{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))}
+.ws-actions{display:flex;overflow-x:auto;gap:.6rem;margin-bottom:.65rem;scrollbar-width:thin}
+.ws-start :is(.ws-choice,.ws-slot){display:flex;align-items:center;gap:.9rem;background:var(--color-surface);border-radius:20px;padding:1rem;min-height:84px;font-size:1.12rem;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.ws-start .ws-actions .ws-choice{min-height:52px;padding:.75rem;flex:none;border-radius:16px;font-size:1rem}
+.ws-start .ws-actions .ws-choice:first-child,.ws-start :is(.ws-choice,.ws-slot):hover{background:color-mix(in srgb,var(--color-primary) 14%,var(--color-surface));color:var(--color-primary)}
+.ws-start svg{color:var(--color-primary);flex:none;width:1.65rem;height:1.65rem}
+.ws-slot>span{flex:1;min-width:0}
+.ws-slot small{display:block;color:var(--color-muted);font-weight:500;font-size:1rem;font-variant-numeric:tabular-nums}
+.ws-slot:dir(rtl)>svg{transform:rotate(180deg)}
+.ws-start .sd-tools{justify-content:flex-end}
+@media(prefers-reduced-motion:no-preference){
+ .ws-start a{transition:transform .14s,background-color .14s}
+ .ws-start a:active{transform:scale(.98)}
+}

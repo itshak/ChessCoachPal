@@ -512,3 +512,56 @@ test("Materials directory keeps keyboard focus, board and controls together",asy
   await page.screenshot({path:info.outputPath("materials-"+locale+".png"),animations:"disabled"});
  }
 });
+
+
+test("Home opens real records before the first sidebar responses and honors a direct student click",async({page,request,isolatedTeacher},info)=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const made=await call("ccp_students_create",{name:"Synthetic learner",idempotencyKey:randomUUID()});
+ expect(made.error).toBeUndefined();
+ const studentId=made.data.entityId as string;
+ const scope=await call("ccp_workplace_context_get",{});
+ expect(scope.error).toBeUndefined();
+ const workplaceId=scope.data.workplaces[0].id as string;
+ expect((await call("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+ const lesson=await call("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,studentId,title:"Synthetic rook ending lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
+ expect(lesson.error).toBeUndefined();
+ const material=await call("ccp_learning_materials_create",{kind:"puzzle",title:"Synthetic rook ending resource",description:"Training fixture",sourceUrl:null,details:{fen:"8/5pk1/6p1/8/8/5K2/5R2/8 w - - 0 1",solution:null,themes:["endgame"]},requestId:randomUUID()});
+ expect(material.error).toBeUndefined();
+ const materialId=material.data.material.id as string;
+ await page.setViewportSize({width:1440,height:900});
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ await page.route(url=>["/students","/coaching","/schedule","/learning","/settings"].includes(url.pathname),async route=>{
+  await gate;
+  await route.continue();
+ });
+ const rail=page.locator(".ccp-shell-sidebar nav");
+ const start=page.locator("[data-workspace-start]");
+ const open=async(path:string)=>{
+  await rail.locator('a[href="'+path+'"]').click({noWaitAfter:true});
+  await expect(start).toHaveAttribute("data-workspace-start",path);
+  await expect(page.locator(".ccp-home-page")).toBeHidden();
+  await expect(start.locator("input,textarea")).toHaveCount(0);
+ };
+ try{
+  await page.goto("/dashboard");
+  await open("/schedule");
+  await expect(start.locator(".ws-slot").filter({hasText:"Synthetic rook ending lesson"})).toBeVisible();
+  await open("/coaching");
+  await expect(start.locator(".ws-slot").filter({hasText:"Synthetic rook ending lesson"})).toHaveAttribute("href","/coaching/lessons/"+lesson.data.session.id);
+  await open("/learning");
+  await expect(start.getByRole("link",{name:"Synthetic rook ending resource"})).toHaveAttribute("href","/learning?material="+materialId+"#material-library");
+  await capture(page,info,"instant-materials");
+  await open("/settings");
+  await expect(start.locator('a[href="/settings#scheduling-policy"]')).toBeVisible();
+  await open("/students");
+  const learner=start.getByRole("link",{name:"Synthetic learner"});
+  await expect(learner).toHaveAttribute("href","/students/"+studentId);
+  await capture(page,info,"instant-students");
+  await learner.press("Enter");
+ }finally{release();}
+ await expect(page.locator("[data-student-detail] h1 button")).toHaveText("Synthetic learner");
+ await expect(page).toHaveURL(new RegExp("/students/"+studentId+"$"));
+ await expect(start).toHaveCount(0);
+});

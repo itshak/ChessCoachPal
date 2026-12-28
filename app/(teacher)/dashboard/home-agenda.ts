@@ -5,6 +5,11 @@ export type AgendaRow={
  learnerNames?:string[];sessionTimeZone?:string;status?:string;group_id?:string|null;
  projection?:{seriesId:string;on:string;slotRevision:string};
 };
+export function agendaTitle(row:Pick<AgendaRow,"title"|"learnerNames">){
+ const names=row.learnerNames??[];
+ const generic=names.length>0&&(row.title==="Private lesson"||row.title==="Group lesson");
+ return generic?names.slice(0,2).join(", ")+(names.length>2?" +"+(names.length-2):""):row.title;
+}
 export type DiscoveryRow=AgendaRow&{status:string};
 export type AgendaDay={date:string;rows:AgendaRow[];status:"ready"|"unavailable";nextAfter?:string|null};
 

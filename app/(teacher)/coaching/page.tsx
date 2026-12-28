@@ -1,3 +1,4 @@
+import {WorkspaceStart} from "@/components/ui/workspace-start";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
@@ -50,9 +51,16 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
       ]}/>
     </div>;
   }
-  const today=toLocalDateString(new Date(),context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
+  const now=new Date();
+  const today=toLocalDateString(now,context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
   const initialHistory=await teacherUnifiedLessonHistory(db,user.id,{from:addDays(today,-30),to:addDays(today,14),workplaceId:selected,offset:0,limit:50},{teacherTimezone:policy.timezone}).then(historySnapshot).catch(()=>null);
-  return <div className="ls-workspace">
+  return <>
+  <WorkspaceStart owner={user.id} scope={selected??"all"}
+   upcoming={initialHistory?.entries.filter(row=>row.status==="scheduled"&&Date.parse(row.startsAt)>=now.getTime())
+    .sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt)).slice(0,10).map(row=>({
+     id:row.id,title:row.title,start:row.startsAt,zone:row.timeZone,minutes:row.durationMinutes,projection:false,
+    }))}/>
+  <div className="ls-workspace">
     <h1 className="sr-only">{nav("lessons")}</h1>
     <WorkspaceViews label={nav("lessons")} moreLabel={nav("more")+" · "+nav("lessons")} views={[
       {id:"lesson-history",label:history("timeline"),icon:"lessons",content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} initial={initialHistory} initialWorkplaces={context.workplaces} includeUpcoming/>},
@@ -63,5 +71,5 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
       {id:"compensation",secondary:true,label:nav("billing"),href:"/settings#compensation",content:<Link href="/settings#compensation" className="ccp-primary-action">{nav("billing")}</Link>},
       {id:"coaching-learning",secondary:true,label:nav("learning"),href:"/learning#learning-records",content:<div className="flex flex-wrap gap-4"><Link href="/learning#learning-records" className="ccp-primary-action">{nav("learning")}</Link><Link className="text-primary underline" href="/learning#material-history">{v("history")}</Link></div>}
     ]}/>
-  </div>;
+  </div></>;
 }

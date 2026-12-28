@@ -10,9 +10,13 @@ import Link from "next/link";
 import {RouteMasterDetail} from "@/components/ui/workspace-layout";
 import {getLocale,getTranslations} from "next-intl/server";
 import { Card } from "@/components/ui/card";
+import {WorkspaceStart} from "@/components/ui/workspace-start";
+import type {AgendaRow} from "./home-agenda";
+import {readMaterialLibrary} from "@/lib/server/material-library-reads";
+import {libraryMaterialSummarySchema} from "@/lib/material-library-read-contract";
 import {AdaptiveAgenda,RecentTeaching} from "./AdaptiveAgenda";
 import {loadHomeAgenda} from "./home-agenda-data";
-import {homeCopy} from "./home-agenda";
+import {agendaTitle,homeCopy} from "./home-agenda";
 import {dailyLessonPreparationInput,DailyPreparationError,teacherDailyLessonPreparation} from "@/lib/server/daily-lesson-preparation";
 import { teacherDashboardPageModel, teacherDashboardSummaryInput } from "@/lib/server/teacher-overview-service";
 
@@ -39,6 +43,13 @@ export default async function DashboardPage({ searchParams }: {
   const filters = teacherDashboardSummaryInput.safeParse({ date: rawDate, homeworkAfter, upcomingAfter,
     closeReview: rawCloseReview === undefined ? undefined : rawCloseReview === "1",
     ratingFreshness: rawFreshness === undefined ? undefined : rawFreshness === "1" });
+  // Resolve only a bounded list of library summaries alongside the Home queries.
+  const titles=rawDate===undefined&&filters.success?readMaterialLibrary(supabase,user.id,{
+    operation:"materials_list",input:{view:"all",archive:"active",limit:9},
+  }).then(page=>{
+    if(!("items" in page))return [];
+    return libraryMaterialSummarySchema.array().parse(page.items).map(({id,title,kind})=>({id,title,kind}));
+  }).catch(()=>[]):undefined;
   const [t,locale,v,pageModel]=await Promise.all([
     getTranslations("dashboard"),getLocale(),getTranslations("workspaceViews"),
     teacherDashboardPageModel(supabase, user.id, filters.success ? filters.data.date : undefined,
@@ -272,7 +283,16 @@ export default async function DashboardPage({ searchParams }: {
   ].filter(item=>item!==null);
   const activeAttention=attentionItems.filter(item=>item.expanded);
   const quietAttention=attentionItems.filter(item=>!item.expanded);
-  return (
+  const slot=(row:AgendaRow)=>({
+    id:row.id,start:row.starts_at,zone:row.sessionTimeZone??home?.timeZone??"UTC",
+    title:agendaTitle(row),
+    minutes:row.duration_minutes,projection:!!row.projection,
+  });
+  return (<>
+    {home&&<WorkspaceStart owner={user.id} scope={summary.workplaceId??"all"} peers={peers}
+      upcoming={home.days.flatMap(day=>day.rows).slice(0,10).map(slot)}
+      recent={[...home.days.flatMap(day=>day.rows).filter(row=>!row.projection),...home.completed,...home.otherPast].slice(0,10).map(slot)}
+      materials={titles}/>}
     <div className="ccp-home-page" data-mobile-detail={mobileDetail}>
       <h1 className="sr-only">{words.overview}</h1>
       {!home&&<Link href="/schedule" className="ccp-quiet-action"><LibraryIcon name="calendar"/>{words.calendar}</Link>}
@@ -416,5 +436,5 @@ export default async function DashboardPage({ searchParams }: {
       </div>
       </Disclosure>
     </div>
-  );
+  </>);
 }

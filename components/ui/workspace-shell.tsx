@@ -1,4 +1,5 @@
 "use client";
+import {WorkspaceDestination} from "./workspace-destination";
 import {useStudentNavigation} from "./student-navigation";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {startTransition,useOptimistic,useEffect,useRef,useState,type ReactNode,type KeyboardEvent as ReactKeyboardEvent} from "react";
@@ -156,7 +157,11 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
     title={t(compact?"expandSidebar":"collapseSidebar")}><Icon name="panel"/></ArkButton>
    <div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><ArkButton ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} title={t("searchPages")} aria-keyshortcuts="Control+K Meta+K" onClick={e=>open("search",e.currentTarget)}><Icon name="search"/></ArkButton>{utilities}</div></div>
   <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{navLink(capture)}{more()}</nav>
-  <main aria-busy={target?true:undefined} id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{student.workspace}</main>
+  <main aria-busy={target?true:undefined} id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>
+   <WorkspaceDestination.Provider value={target&&!student.opening?{href:target.href,owner:ownerId,scope}:null}>
+    {student.workspace}
+   </WorkspaceDestination.Provider>
+  </main>
   <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")} onKeyDown={navigationKeys}>{mobile.map(navLink)}{more(true)}</nav>
   <Dialog.Root open={dialog!==null} onOpenChange={e=>{if(!e.open)setDialog(null);}} closeOnEscape initialFocusEl={()=>dialog==="search"?input.current:null} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
    <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog ccp-navigation-dialog">

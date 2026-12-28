@@ -1,3 +1,4 @@
+import {WorkspaceStart} from "@/components/ui/workspace-start";
 import {Suspense} from "react";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
@@ -108,7 +109,14 @@ export default async function SchedulePage({
   localDate:formatEventDateKey(event.starts_at,(event.workplace_id&&workplaceTimezones[event.workplace_id])||policy.timezone),
  })).filter(event=>event.localDate>=weekStart&&event.localDate<=weekEnd);
 
- return <div className="space-y-6 ccp-calendar-page">
+ return <>
+ <WorkspaceStart owner={user.id} scope={selection??"all"}
+  peers={students.slice(0,9).map(({id,name})=>({id,name}))}
+  recent={scopedCalendar.filter(row=>!row.projection).slice(0,10).map(row=>({
+   id:row.id,title:row.title,start:row.starts_at,minutes:row.duration_minutes,projection:false,
+   zone:row.local_timezone||workplaceTimezones[row.workplace_id]||timezone,
+  }))}/>
+ <div className="space-y-6 ccp-calendar-page">
   <header>
    <h1 className="sr-only">{t("heading")}</h1>
    <Link href="/settings#scheduling-policy" className="coach-icon" aria-label={t("teacherSettingsLink")} title={t("teacherSettingsLink")}><LibraryIcon name="adjust"/></Link>
@@ -134,5 +142,5 @@ export default async function SchedulePage({
     </p>
 </>}
 ]}/>
- </div>;
+ </div></>;
 }
