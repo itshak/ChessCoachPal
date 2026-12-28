@@ -610,3 +610,23 @@ isolatedTeacherTest("Home identifies projected learners without booking either o
  await expect(page.getByRole("dialog").getByRole("link",{name:names[0],exact:true})).toBeVisible();
  expect((await call("ccp_sessions_list",{workplaceId})).data).toEqual([]);
 });
+
+isolatedTeacherTest("Calendar selection follows the inspected lesson and its local day across view changes",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const {workplaceId,students}=await setup(call);
+ const other="2060-01-07";
+ const first=await createSlot(call,workplaceId,students[0],"10:00",localDate,45);
+ const second=await createSlot(call,workplaceId,students[1],"10:00",other,45);
+ await page.setViewportSize({width:1440,height:900});
+ await page.goto("/schedule?week="+other+"&view=week#calendar-detail-series-"+first.id+"-"+localDate);
+ const selected=page.locator('.coach-day[aria-current="date"] time');
+ await expect(selected).toHaveAttribute("datetime",localDate);
+ await page.locator('[data-calendar-projection="series-'+second.id+'-'+other+'"] .coach-session').click();
+ await expect(selected).toHaveAttribute("datetime",other);
+ await page.locator('[data-calendar-projection="series-'+first.id+'-'+localDate+'"] .coach-session').click();
+ await expect(selected).toHaveAttribute("datetime",localDate);
+ await page.locator('[data-view-choice="day"]').click();
+ await expect(page).toHaveURL(new RegExp("week="+localDate+"&view=day"));
+ await expect(page.locator("[data-calendar-date]")).toHaveCount(1);
+ await expect(selected).toHaveAttribute("datetime",localDate);
+});

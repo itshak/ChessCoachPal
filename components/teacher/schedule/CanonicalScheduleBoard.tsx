@@ -519,6 +519,16 @@ export function CanonicalScheduleBoard({
  const lessonPeople=useMemo(()=>open?.participants.map(person=>({id:person.studentId,name:person.name}))??[],[open]);
  const createIcon=addOpen?"close":"plus";
  const currentDate="date" as const;
+ // Match the same local day used by the lesson grid, including deep links.
+ const lessonDay=open?toLocalDateString(new Date(open.starts_at),zone):anchorDate;
+ const [selectedDay,selectDay]=useOptimistic(lessonDay);
+ const todayInView=toLocalDateString(new Date(clock),timezone);
+ function goToDay(day:string,mode:CalendarView){
+  startTransition(()=>{
+   selectDay(day);
+   router.push(calendarHref(day,mode));
+  });
+ }
  return <div className="space-y-5 ccp-calendar" data-detail-open={!!open} data-view={view}>
   <div className="coach-toolbar ccp-calendar-controls flex flex-wrap gap-3 items-center justify-between">
    <div className="flex flex-wrap gap-3 items-center" onKeyDownCapture={event=>{
@@ -539,25 +549,25 @@ export function CanonicalScheduleBoard({
        <form method="get" action="/schedule" onSubmit={e=>{
         e.preventDefault();
         const day=String(new FormData(e.currentTarget).get("week"));
-        setChoosingDay(false);router.push(calendarHref(day,view));
+        setChoosingDay(false);goToDay(day,view);
        }}>
         {view!=="auto"&&<ArkInput type="hidden" name="view" value={view}/>}
-        <label>{words.date}<ArkInput name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={anchorDate} required/></label>
+        <label>{words.date}<ArkInput name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={selectedDay} required/></label>
         <ArkButton className="coach-icon" type="submit" title={words.date} aria-label={words.date}><LibraryIcon name="check"/></ArkButton>
        </form>
       </Popover.Content>
      </Popover.Positioner></Portal>
     </Popover.Root>
     <RangeLink className="coach-icon coach-direction" href={calendarHref(range.next,view)} aria-label={t("next")} title={t("next")}><LibraryIcon name="next"/></RangeLink>
-    <RangeLink className="text-primary hover:underline" href={calendarHref(today,view)}>{t("today")}</RangeLink>
+    <RangeLink className="text-primary hover:underline" href={calendarHref(todayInView,view)} onNavigate={event=>{event.preventDefault();if(open){lastDetailId.current=null;ownsDetailEntry.current=false;restoreList();}goToDay(todayInView,view);}}>{t("today")}</RangeLink>
    </div>
    <nav aria-label={words.view} className="flex flex-wrap gap-2">
     {(["agenda","week","month","day"] as const).map(mode=><RangeLink key={mode}
       title={words[mode]} aria-label={words[mode]} data-view-choice={mode} aria-current={view===mode?currentPage:undefined} className={"rounded px-3 py-2 border "+(view===mode?"border-primary text-primary":"border-border")}
-      href={calendarHref(anchorDate,mode)} onNavigate={event=>{
+      href={calendarHref(selectedDay,mode)} onNavigate={event=>{
        if((mode!=="week"&&mode!=="agenda")||serverView==="month"||serverView==="day"||open||addOpen)return;
        event.preventDefault();
-       startTransition(()=>{showView(mode);router.push(calendarHref(anchorDate,mode),{scroll:false});});
+       startTransition(()=>{showView(mode);router.push(calendarHref(selectedDay,mode),{scroll:false});});
       }}><LibraryIcon name={mode}/><span>{words[mode]}</span></RangeLink>)}
    </nav>
    <ArkButton className="coach-create" aria-expanded={addOpen} title={t("privateSessionButton")} aria-label={"+ "+t("privateSessionButton")}
@@ -612,13 +622,11 @@ export function CanonicalScheduleBoard({
   {calendarStatus!=="ready"&&<p role="alert">{calendarStatus==="partial"?words.partial:words.unavailable}</p>}
   <div className="ccp-calendar-workspace">
   <div className="ccp-calendar-list-frame"><div className="ccp-calendar-list" data-view={view}>
-   {days.map(date=><div key={date} data-calendar-date={date} data-empty={!byDay.get(date)?.length&&!eventsByDay.has(date)} className={
-    "ccp-calendar-day min-w-0 border-b border-border p-2 "+
-     (date===today?"border-primary/60 bg-primary/5":"border-border bg-surface")
-   }>
-    <RangeLink href={calendarHref(date,"day")} className="coach-day" aria-current={date===today?currentDate:undefined}
-      aria-label={new Intl.DateTimeFormat(uiLocale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"))}>
-     <DayStamp date={date} locale={uiLocale} today={date===today}/>
+   {days.map(date=><div key={date} data-calendar-date={date} data-empty={!byDay.get(date)?.length&&!eventsByDay.has(date)} className="ccp-calendar-day min-w-0">
+    <RangeLink href={calendarHref(date,"day")} className="coach-day" aria-current={date===selectedDay?currentDate:undefined}
+      onNavigate={event=>{event.preventDefault();goToDay(date,"day");}}
+      aria-label={(date===todayInView?t("today")+", ":"")+new Intl.DateTimeFormat(uiLocale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"))}>
+     <DayStamp date={date} locale={uiLocale} today={date===todayInView}/>
     </RangeLink>
     <span className="ccp-calendar-mobile-count">{((byDay.get(date)?.length??0)+(eventsByDay.get(date)?.length??0))||null}</span>
     <div className="coach-day-items">
