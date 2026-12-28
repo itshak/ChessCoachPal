@@ -109,6 +109,11 @@ jobs:
       - name: Disposable Supabase
         run: |
           set -euo pipefail
+          # Mailpit HTTP could not bind 54324 on two runners.
+          # Scope this to the disposable checkout. Keep SMTP on 54325.
+          sed -i '/^\[local_smtp\]$/,/^\[/ s/^port = 54324$/port = 25324/' supabase/config.toml
+          grep -qx 'port = 25324' supabase/config.toml
+          echo "CCP_MAIL_TEST_ORIGIN=http://127.0.0.1:25324" >> "$GITHUB_ENV"
           bash scripts/start-runtime-test-schema.sh
           eval "$(supabase status -o env)"
           token_key="$(openssl rand -hex 32)"
