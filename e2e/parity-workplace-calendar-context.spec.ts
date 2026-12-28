@@ -65,8 +65,24 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   expect(await creditHTTP.json()).toEqual(credits.data);
 
   await page.goto("/schedule");
-  const calendarToday=page.locator('[data-calendar-date="'+personalToday+'"]');
-  await expect(calendarToday).toHaveClass(/bg-primary/);
+  const expectDateMarkers=async(today:string,selected:string)=>{
+   const current=page.locator('.coach-day[aria-current="date"]');
+   const marker=page.locator('.coach-day time[data-today="true"]');
+   await expect(current.locator("time")).toHaveAttribute("datetime",selected);
+   await expect(marker).toHaveAttribute("datetime",today);
+   await expect(marker.locator("strong")).toBeVisible();
+   expect(await marker.locator("strong").evaluate(el=>{
+    const dot=getComputedStyle(el,"::after");
+    return dot.content!=="none"&&parseFloat(dot.width)>0&&parseFloat(dot.height)>0;
+   })).toBe(true);
+   if(today!==selected){
+    const todayLink=page.locator('.coach-day:has(time[data-today="true"])');
+    await expect(todayLink).not.toHaveAttribute("aria-current","date");
+    const fill=await current.evaluate(el=>getComputedStyle(el).backgroundColor);
+    await expect(todayLink).not.toHaveCSS("background-color",fill);
+   }
+  };
+  await expectDateMarkers(personalToday,personalToday);
   await page.getByRole("button",{name:"Private session"}).click();
   const heading=page.getByRole("heading",{name:"Schedule an individual chess lesson"});
   await expect(heading).toBeVisible();
@@ -93,7 +109,7 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await expect(page.locator('[data-calendar-date="2063-01-11"]').getByRole("link",{name:new RegExp(eventName)})).toBeVisible();
   await expect(page.locator('[data-calendar-date="2063-01-10"]').getByText(learnerName,{exact:true})).toBeVisible();
   await page.locator(".ccp-calendar-controls").getByRole("link",{name:"Today",exact:true}).click();
-  await expect(page.locator('[data-calendar-date="'+venueToday+'"]')).toHaveClass(/bg-primary/);
+  await expectDateMarkers(venueToday,venueToday);
   const start=startOfWeek(venueToday),end=addDays(start,6);
   const localizedWeek=await page.evaluate(({start,end})=>new Intl.DateTimeFormat(document.documentElement.lang,
     {month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).formatRange(new Date(start+"T12:00Z"),new Date(end+"T12:00Z")),{start,end});
@@ -102,6 +118,9 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await expect(page.locator('[data-calendar-date="'+end+'"]')).toHaveCount(1);
   await expect(page.getByRole("link",{name:"Teacher settings"})).toBeVisible();
 
+  const otherDay=venueToday===start?end:start;
+  await page.goto("/schedule?week="+otherDay+"&view=week");
+  await expectDateMarkers(venueToday,otherDay);
   await page.goto("/schedule#recurring-slots");
   await page.getByRole("button",{name:"Add weekly slot"}).click();
   await expect(page.getByLabel("Starts on",{exact:true})).toHaveValue(venueToday);
