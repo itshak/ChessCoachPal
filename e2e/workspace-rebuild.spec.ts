@@ -523,8 +523,9 @@ test("Home opens real records before the first sidebar responses and honors a di
  expect(scope.error).toBeUndefined();
  const workplaceId=scope.data.workplaces[0].id as string;
  expect((await call("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();
+ const startsAt=new Date(Date.now()+86400000).toISOString();
  const lesson=await call("ccp_sessions_create",{
-  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,studentId,title:"Synthetic rook ending lesson",durationMinutes:45,startsAt:new Date(Date.now()+86400000).toISOString(),idempotencyKey:randomUUID()});
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified", workplaceId,studentId,title:"Synthetic rook ending lesson",durationMinutes:45,startsAt,idempotencyKey:randomUUID()});
  expect(lesson.error).toBeUndefined();
  const material=await call("ccp_learning_materials_create",{kind:"puzzle",title:"Synthetic rook ending resource",description:"Training fixture",sourceUrl:null,details:{fen:"8/5pk1/6p1/8/8/5K2/5R2/8 w - - 0 1",solution:null,themes:["endgame"]},requestId:randomUUID()});
  expect(material.error).toBeUndefined();
@@ -532,7 +533,8 @@ test("Home opens real records before the first sidebar responses and honors a di
  await page.setViewportSize({width:1440,height:900});
  let release!:()=>void;
  const gate=new Promise<void>(resolve=>{release=resolve;});
- await page.route(url=>["/students","/coaching","/schedule","/learning","/settings"].includes(url.pathname),async route=>{
+ const primary=(url:URL)=>["/students","/coaching","/schedule","/learning","/settings"].includes(url.pathname);
+ await page.route(primary,async route=>{
   await gate;
   await route.continue();
  });
@@ -564,4 +566,23 @@ test("Home opens real records before the first sidebar responses and honors a di
  await expect(page.locator("[data-student-detail] h1 button")).toHaveText("Synthetic learner");
  await expect(page).toHaveURL(new RegExp("/students/"+studentId+"$"));
  await expect(start).toHaveCount(0);
+ await page.unroute(primary);
+ // A fresh document rules out a warmed destination taking the shortcut.
+ for(const [source,target] of [["/schedule","/students"],["/coaching","/schedule"]]){
+  let resume!:()=>void;
+  const hold=new Promise<void>(resolve=>{resume=resolve;});
+  const matches=(url:URL)=>url.pathname===target;
+  await page.route(matches,async route=>{await hold;await route.continue();});
+  try{
+   const day=startsAt.slice(0,10);
+   await page.goto(source==="/schedule"?source+"?week="+day:source);
+   await rail.locator('a[href="'+target+'"]').click({noWaitAfter:true});
+   await expect(start).toHaveAttribute("data-workspace-start",target);
+   if(target==="/students")await expect(start.getByRole("link",{name:"Synthetic learner"})).toBeVisible();
+   else await expect(start.locator(".ws-slot").filter({hasText:"Synthetic rook ending lesson"})).toHaveAttribute("href",new RegExp("#calendar-detail-"+lesson.data.session.id+"$"));
+  }finally{resume();}
+  await expect(page).toHaveURL(new RegExp(target+"$"));
+  await expect(start).toHaveCount(0);
+  await page.unroute(matches);
+ }
 });
