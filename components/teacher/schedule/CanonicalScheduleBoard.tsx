@@ -132,6 +132,7 @@ export function CanonicalScheduleBoard({
  const [busy,setBusy]=useState(false);
  const [addOpen,setAddOpen]=useState(false);
  const [choosingDay,setChoosingDay]=useState(false);
+ const dayTrigger=useRef<HTMLButtonElement>(null);
  const [addStudent,setAddStudent]=useState("");
  const [addWorkplace,setAddWorkplace]=useState(selectedWorkplaceId??"");
  const [addDateEdited,setAddDateEdited]=useState(false);
@@ -520,11 +521,19 @@ export function CanonicalScheduleBoard({
  const currentDate="date" as const;
  return <div className="space-y-5 ccp-calendar" data-detail-open={!!open} data-view={view}>
   <div className="coach-toolbar ccp-calendar-controls flex flex-wrap gap-3 items-center justify-between">
-   <div className="flex flex-wrap gap-3 items-center">
+   <div className="flex flex-wrap gap-3 items-center" onKeyDownCapture={event=>{
+    // Escape can arrive while Ark is transferring focus into the portal.
+    // Handle it on the shared React ancestor of the trigger and the form.
+    if(!choosingDay||event.key!=="Escape"||event.defaultPrevented)return;
+    event.preventDefault();
+    event.stopPropagation();
+    setChoosingDay(false);
+    dayTrigger.current?.focus({preventScroll:true});
+   }}>
     <RangeLink className="coach-icon coach-direction" href={calendarHref(range.previous,view)} aria-label={t("previous")} title={t("previous")}><LibraryIcon name="previous"/></RangeLink>
     <Popover.Root open={choosingDay} onOpenChange={e=>setChoosingDay(e.open)} lazyMount unmountOnExit portalled
       positioning={{placement:"bottom",gutter:8}}>
-     <Popover.Trigger className="coach-pick" title={words.date}><LibraryIcon name="calendar"/><bdi>{rangeLabel}</bdi></Popover.Trigger>
+     <Popover.Trigger ref={dayTrigger} className="coach-pick" title={words.date}><LibraryIcon name="calendar"/><bdi>{rangeLabel}</bdi></Popover.Trigger>
      <Portal><Popover.Positioner className="ccp-pop-position">
       <Popover.Content aria-label={words.date} className="coach-day-picker">
        <form method="get" action="/schedule" onSubmit={e=>{

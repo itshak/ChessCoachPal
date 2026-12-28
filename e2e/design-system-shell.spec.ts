@@ -144,6 +144,12 @@ isolatedTeacherTest("cold navigation retains the active workspace and date picke
  await expect(date).toBeVisible();
  await page.keyboard.press("Escape");
  await expect(picker).toBeFocused();
+ await expect(date).toBeHidden();
+ await picker.click();
+ await date.focus();
+ await page.keyboard.press("Escape");
+ await expect(date).toBeHidden();
+ await expect(picker).toBeFocused();
  await picker.click();
  await date.fill("2031-03-17");
  await page.locator(".coach-day-picker button[type=submit]").click();
