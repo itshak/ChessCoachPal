@@ -1,5 +1,6 @@
 "use client";
 
+import {useOpenStudent,type StudentSource} from "./student-navigation";
 import Link,{useLinkStatus} from "next/link";
 import {useCallback,useEffect,useRef,useState,type ComponentProps} from "react";
 import {useRouter} from "next/navigation";
@@ -32,7 +33,7 @@ export function useStudentIntent(){
  return {start,cancel,prime};
 }
 
-type Props=Omit<ComponentProps<typeof Link>,"prefetch"|"href">&{href:string;rank?:number};
+type Props=Omit<ComponentProps<typeof Link>,"prefetch"|"href">&{href:string;rank?:number;student?:StudentSource};
 function Progress(){
  const {pending}=useLinkStatus();
  const common=useTranslations("common");
@@ -41,7 +42,8 @@ function Progress(){
 
 // For explicit read-only record links. Next owns deduplication, refresh and
 // eviction. Never retain a second copy of a learner record in client storage.
-export function RecordLink({rank,children,href,...props}:Props){
+export function RecordLink({rank,children,href,student,...props}:Props){
+ const open=useOpenStudent();
  const ref=useRef<HTMLAnchorElement>(null);
  const [ready,setReady]=useState<string|null>(null);
  const arm=useCallback(()=>{
@@ -59,5 +61,10 @@ export function RecordLink({rank,children,href,...props}:Props){
   return ()=>{observer.disconnect();window.clearTimeout(timer);};
  },[arm,href,rank,ready]);
  return <Link {...props} ref={ref} href={href} prefetch={ready===href} data-record-link=""
+  onNavigate={event=>{
+   if(!open||!student||href!=="/students/"+student.row.id)return;
+   event.preventDefault();
+   open(student);
+  }}
   onPointerEnter={arm} onFocus={arm} onPointerDown={arm}>{children}<Progress/></Link>;
 }

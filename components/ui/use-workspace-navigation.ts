@@ -40,6 +40,10 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
   let index=0;
   const next=()=>{
    if(cancelled||index>=queue.length)return;
+   // Give an explicit profile selection priority over unrelated pages.
+   if(document.querySelector("#workspace-main [data-opening-student]")){
+    timer=setTimeout(next,350);return;
+   }
    // Cached destinations should not cost a full prefetch slot on every click.
    while(index<queue.length){
     const href=queue[index++];

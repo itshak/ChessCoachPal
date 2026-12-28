@@ -195,12 +195,18 @@ test("A delayed first profile cannot replace a newer selection",async({page,requ
  const gate=new Promise<void>(resolve=>{release=resolve;});
  let settled!:()=>void;
  const delivered=new Promise<void>(resolve=>{settled=resolve;});
+ // Keep interception installed until both requests finish. Tearing down
+ // interception as A completes can interrupt Chromium while B is streaming.
+ let intercepted=false;
  await page.route(url=>url.pathname===path,async route=>{
+  if(intercepted)return route.continue();
+  intercepted=true;
   const response=await route.fetch();
+  expect(response.ok()).toBe(true);
   await gate;
   await route.fulfill({response});
   settled();
- },{times:1});
+ });
  const waiting=page.waitForRequest(req=>new URL(req.url()).pathname===path);
  const title=page.locator("[data-student-detail] h1");
  try{

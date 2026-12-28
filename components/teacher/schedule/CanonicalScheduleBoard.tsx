@@ -515,6 +515,7 @@ export function CanonicalScheduleBoard({
  const pendingRead=reading!==null&&busy&&(tab==="notes"||tab==="attendance");
  const zone=open?.local_timezone||(open&&workplaceTimezones[open.workplace_id])||timezone;
  const stateIcon=open?.projection?"repeat":open?.status==="completed"?"check":open?.status==="cancelled"?"close":"calendar";
+ const lessonPeople=useMemo(()=>open?.participants.map(person=>({id:person.studentId,name:person.name}))??[],[open]);
  const createIcon=addOpen?"close":"plus";
  const currentDate="date" as const;
  return <div className="space-y-5 ccp-calendar" data-detail-open={!!open} data-view={view}>
@@ -708,7 +709,7 @@ export function CanonicalScheduleBoard({
      <h3><LibraryIcon name="people"/>{open.projection?nav("students"):words.participants} <span className="text-muted">{open.participants.length}</span></h3>
      <ul className="divide-y divide-border">
       {open.participants.map((p,index)=><li key={p.studentId} className="flex flex-wrap gap-2 justify-between py-3">
-       <RecordLink rank={index} className="cal-learner" href={"/students/"+p.studentId}><StudentInitials name={p.name}/><bdi dir="auto">{p.name}</bdi><LibraryIcon name="next"/></RecordLink>
+       <RecordLink rank={index} student={{row:lessonPeople[index],peers:lessonPeople,lesson:{title:open.title,start:open.starts_at,zone,minutes:open.duration_minutes}}} className="cal-learner" href={"/students/"+p.studentId}><StudentInitials name={p.name}/><bdi dir="auto">{p.name}</bdi><LibraryIcon name="next"/></RecordLink>
        {!open.projection&&<span className="text-muted">{p.attendanceStatus===null||p.attendanceStatus==="unmarked"?t("unmarked"):
         Object.prototype.hasOwnProperty.call(DECISIONS,p.attendanceStatus)?t(p.attendanceStatus as Decision):words.unknownStatus}</span>}
       </li>)}

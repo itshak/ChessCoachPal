@@ -110,7 +110,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
      const decision=decisions.get(participant.student_id);
      return <li key={participant.student_id} className="ls-attendance-line">
       <div className="flex flex-wrap gap-2 justify-between items-center">
-       <RecordLink rank={index} href={"/students/"+participant.student_id} className="ls-person"><span className="ls-avatar" aria-hidden="true">{Array.from(name)[0]}</span><bdi dir="auto">{name}</bdi></RecordLink>
+       <RecordLink rank={index} student={{row:participantNames[index],peers:participantNames,lesson:{title:lesson.title,start:lesson.starts_at,zone:lesson.sessionTimeZone,minutes:lesson.duration_minutes}}} href={"/students/"+participant.student_id} className="ls-person"><span className="ls-avatar" aria-hidden="true">{Array.from(name)[0]}</span><bdi dir="auto">{name}</bdi></RecordLink>
        <span className="ls-decision" data-decision={decision?.status??"unmarked"}>{status(decision?.status??"unmarked")}</span>
       </div>
       {decision?.note&&<div className="border-s-2 border-border ps-3">

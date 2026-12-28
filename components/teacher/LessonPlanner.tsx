@@ -56,7 +56,7 @@ async function action(name:string,payload:object){
  return result.data;
 }
 
-function Learner({person,first}:{person:Person;first:boolean}){
+function Learner({person,first,people,lesson}:{person:Person;first:boolean}&Pick<Props,"people"|"lesson">){
  const t=useTranslations("planner"),[open,setOpen]=useState(false);
  const [profile,setProfile]=useState<{level:string|null;goals:string|null;strength:number|null}|null>(null);
  const [requested,setRequested]=useState(false);
@@ -85,7 +85,7 @@ function Learner({person,first}:{person:Person;first:boolean}){
   {open&&<div className="lp-profile">
    {profile?<><div>{profile.level&&<bdi>{profile.level}</bdi>} {profile.strength!==null&&<strong>{t("strength",{value:profile.strength})}</strong>}</div>
     {profile.goals&&<p dir="auto">{profile.goals}</p>}</>:<p role="status">{t(error?"failed":"loading")}</p>}
-   <RecordLink rank={0} href={"/students/"+person.id}>{t("profile")}<Icon name="out"/></RecordLink>
+   <RecordLink rank={0} student={{row:{...person,level:profile?.level},peers:people,lesson:{title:lesson.title,start:lesson.startsAt,zone:lesson.timeZone,minutes:lesson.durationMinutes}}} href={"/students/"+person.id}>{t("profile")}<Icon name="out"/></RecordLink>
   </div>}
  </div>;
 }
@@ -302,7 +302,7 @@ export function LessonPlanner(props:Props){
    <div className="lp-left">
     <section className="lp-card" aria-label={t("students")}>
      <h2><Icon name="roster"/>{t("students")}<span>{people.length}</span></h2>
-     <div onKeyDown={keys}>{people.map((p,i)=><Learner first={!i} key={p.id} person={p}/>)}</div>
+     <div onKeyDown={keys}>{people.map((p,i)=><Learner people={people} lesson={lesson} first={!i} key={p.id} person={p}/>)}</div>
     </section>
     {previous&&<section className="lp-card lp-previous">
      <RecordLink rank={1} className="lp-row" href={"/coaching/lessons/"+previous.id} title={previous.title}>

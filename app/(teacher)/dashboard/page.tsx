@@ -49,6 +49,7 @@ export default async function DashboardPage({ searchParams }: {
   if(!pageModel)return <div className="space-y-4"><h1 className="text-2xl font-semibold">{words.overview}</h1>
     <p role="alert">{t("dailyUnavailable")}</p><Link className="text-primary underline" href="/schedule">{words.calendar}</Link></div>;
   const {summary,students,daily,nextScheduled}=pageModel;
+  const peers=students.map(({id,name,level})=>({id,name,level}));
   const adaptive=rawDate===undefined&&filters.success;
   const creditInput=professionalCreditExpiryInput.safeParse({workplaceId:creditExpiryWorkplace});
   const [home,creditExpiry]=await Promise.all([
@@ -399,9 +400,9 @@ export default async function DashboardPage({ searchParams }: {
           <AddStudentDialog empty returnHref="/students"/>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 min-w-0">
-            {students.map(student => (
+            {peers.map((student,index) => (
               <Card key={student.id} padding="sm" className="min-w-0 [overflow-wrap:anywhere]">
-                <RecordLink href={`/students/${student.id}`} className="font-semibold text-primary hover:underline [overflow-wrap:anywhere]"><bdi dir="auto">{student.name}</bdi></RecordLink>
+                <RecordLink rank={index+2} student={{row:student,peers}} href={`/students/${student.id}`} className="font-semibold text-primary hover:underline [overflow-wrap:anywhere]"><bdi dir="auto">{student.name}</bdi></RecordLink>
                 {student.level && <p className="text-xs text-muted mt-1">{student.level}</p>}
               </Card>
             ))}

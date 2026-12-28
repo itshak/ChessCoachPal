@@ -20,7 +20,7 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
   if(!node||!shouldSpeculate((navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection))return;
   const current=node.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
   const opening=()=>node.closest("[data-student-keyboard-scope]")?.querySelector("[data-opening-student]");
-  if(!current||opening())return;
+  if(opening())return;
   const warm=(item:Element|null)=>{
    if(opening()||document.visibilityState!=="visible"||item===current||!(item instanceof HTMLAnchorElement)||!item.matches("[data-student-directory-id]"))return;
    router.prefetch(item.pathname+item.search,{kind:PrefetchKind.FULL});
@@ -33,8 +33,8 @@ export function StudentDirectoryScroll({ownerId,scopeKey,children}:{ownerId:stri
    stop();
    timer=window.setTimeout(()=>warm(link),75);
   };
-  const next=window.setTimeout(()=>warm(current.nextElementSibling),120);
-  const previous=window.setTimeout(()=>warm(current.previousElementSibling),320);
+  const next=current?window.setTimeout(()=>warm(current.nextElementSibling),120):undefined;
+  const previous=current?window.setTimeout(()=>warm(current.previousElementSibling),320):undefined;
   node.addEventListener("pointerover",intent);
   node.addEventListener("pointerleave",stop);
   node.addEventListener("focusin",intent);

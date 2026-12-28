@@ -38,7 +38,10 @@ export function MaterialUsage({materialId,workplaceId,children}:{materialId:stri
  const date=(value:string)=>new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"UTC"}).format(new Date(value+"T00:00:00Z"));
  const failure=<ArkButton type="button" className="ml-retry" onClick={()=>{setStatus("loading");setRetry(n=>n+1);}}><LibraryIcon name="restore"/>{common("retry")}</ArkButton>;
  if(!usage)return <>{status==="failed"?failure:<div role="status" className="ml-use-loading"><span className="sr-only">{common("loading")}</span></div>}{children}</>;
- const faces=usage.people.filter(p=>p.lastUse).slice(0,4);
+ const used=usage.people.filter(p=>p.lastUse);
+ const faces=used.slice(0,4);
+ const names=(people:typeof used)=>people.flatMap(p=>p.name?[{id:p.studentId,name:p.name}]:[]);
+ const usedPeers=names(used),allPeers=names(usage.people);
  function page(value:number){setStatus("loading");setOffset(value);}
  function pager(next:number|null){
   return (offset>0||next!==null)&&<div className="ml-use-pages">
@@ -54,8 +57,8 @@ export function MaterialUsage({materialId,workplaceId,children}:{materialId:stri
    <h3>{nav(list)}</h3><strong>{usage[list]}</strong></header>
   {status==="failed"?failure:<>
    {!usage[list]&&<p>{common("noResults")}</p>}
-   {list==="students"?usage.people.filter(p=>p.lastUse).map((p,index)=>
-    <RecordLink rank={index} key={p.studentId} href={"/students/"+p.studentId}>
+   {list==="students"?used.map((p,index)=>
+    <RecordLink rank={index} student={p.name?{row:{id:p.studentId,name:p.name},peers:usedPeers}:undefined} key={p.studentId} href={"/students/"+p.studentId}>
      <span className="ml-initial" aria-hidden="true">{Array.from(p.name?.trim()||"—")[0]}</span>
      <span><bdi>{p.name||"—"}</bdi><time dateTime={p.lastUse!} title={t("lastUse")}>{date(p.lastUse!)}</time></span>
      <LibraryIcon name="next"/>
@@ -87,7 +90,7 @@ export function MaterialUsage({materialId,workplaceId,children}:{materialId:stri
    <span className="ml-faces" aria-hidden="true">{faces.map(p=><bdi key={p.studentId}>{Array.from(p.name?.trim()||"—")[0]}</bdi>)}{!faces.length&&<><LibraryIcon name="assigned"/>{labels.assigned}</>}</span>
   </>}>
    <div className="ml-stages">{stages.map(stage=><span key={stage} data-stage={stage}><LibraryIcon name={stage}/>{labels[stage]}<strong>{usage[stage]}</strong></span>)}</div>
-   {usage.people.map((p,index)=><RecordLink rank={index} className="ml-person" key={p.studentId} href={"/students/"+p.studentId}>
+   {usage.people.map((p,index)=><RecordLink rank={index} student={p.name?{row:{id:p.studentId,name:p.name},peers:allPeers}:undefined} className="ml-person" key={p.studentId} href={"/students/"+p.studentId}>
     <bdi>{p.name||"—"}</bdi>
     {stages.filter(stage=>p[stage]).map(stage=><span key={stage} data-stage={stage} title={labels[stage]}><LibraryIcon name={stage}/><span className="sr-only">{labels[stage]}</span></span>)}
    </RecordLink>)}

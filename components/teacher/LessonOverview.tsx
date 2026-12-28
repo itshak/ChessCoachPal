@@ -81,6 +81,7 @@ export function LessonOverview({row,workplace,scope,status,clock,now,cache}:{cac
   void roster(cache,row.id).then(data=>{if(active)setPeople(data);}).catch(()=>{if(active)setFailed(true);});
   return ()=>{active=false;};
  },[cache,row.id,retry]);
+ const peers=people?.map(p=>({id:p.studentId,name:p.name}))??[];
  const inScope=!scope||row.workplaceId===scope;
  const start=Date.parse(row.startsAt);
  const prepare=inScope&&row.status==="scheduled"&&start>=now;
@@ -110,7 +111,7 @@ export function LessonOverview({row,workplace,scope,status,clock,now,cache}:{cac
     <h2><LibraryIcon name="people"/>{nav("students")}</h2>
     {failed?<ArkButton type="button" className="ccp-quiet-action" onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>{common("retry")}</ArkButton>:
      !people?<div role="status" className="ls-loading"><span className="sr-only">{common("loading")}</span></div>:
-     people.length?people.map((person,index)=><RecordLink rank={index} key={person.studentId} className="ls-person" href={"/students/"+person.studentId}>
+     people.length?people.map((person,index)=><RecordLink rank={index} student={{row:peers[index],peers,lesson:{title:row.title,start:row.startsAt,zone:row.timeZone,minutes:row.durationMinutes}}} key={person.studentId} className="ls-person" href={"/students/"+person.studentId}>
       <span className="ls-avatar" aria-hidden="true">{Array.from(person.name)[0]}</span><bdi>{person.name}</bdi><LibraryIcon name="next"/>
      </RecordLink>):<p>{common("noResults")}</p>}
    </section>

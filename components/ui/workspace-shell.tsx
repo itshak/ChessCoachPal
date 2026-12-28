@@ -1,4 +1,5 @@
 "use client";
+import {useStudentNavigation} from "./student-navigation";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type ReactNode,type KeyboardEvent as ReactKeyboardEvent} from "react";
 import Link,{useLinkStatus} from "next/link";
@@ -96,11 +97,13 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
   const target=firstAvailable(document,'.ccp-nav-link[aria-current="page"]')??firstAvailable(document,'.ccp-nav-link[data-active="true"]');
   if(focusElement(target)){e.preventDefault();e.stopPropagation();}
  }
- const isMore=secondary.some(x=>active(pathname,x.href))||active(pathname,"/account")||active(pathname,"/help");
- const captureActive=pathname==="/coaching"&&searchParams?.get("capture")==="1";
- const isMobileMore=isMore||(!captureActive&&primary.slice(3).some(x=>active(pathname,x.href)));
+ const student=useStudentNavigation(ownerId+":"+scope,children);
+ const activePath=student.opening?"/students":pathname;
+ const isMore=secondary.some(x=>active(activePath,x.href))||active(activePath,"/account")||active(activePath,"/help");
+ const captureActive=activePath==="/coaching"&&searchParams?.get("capture")==="1";
+ const isMobileMore=isMore||(!captureActive&&primary.slice(3).some(x=>active(activePath,x.href)));
  const navLink=(x:Destination)=> {
-  const selected=captureActive?x.key==="capture":x.key!=="capture"&&active(pathname,x.href);
+  const selected=captureActive?x.key==="capture":x.key!=="capture"&&active(activePath,x.href);
   return <Link key={x.href} href={x.href} prefetch={false} onPointerEnter={()=>warm(x.href)} onFocus={()=>warm(x.href)} onPointerDown={()=>warm(x.href)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" onClick={()=>setDialog(null)}><Icon name={x.icon}/><span>{t(x.key)}</span><NavigationProgress/></Link>;};
  // A menu is intent to leave the primary rail. Stagger only while open.
  useEffect(()=>{
@@ -137,7 +140,7 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
     title={t(compact?"expandSidebar":"collapseSidebar")}><Icon name="panel"/></ArkButton>
    <div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><ArkButton ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} title={t("searchPages")} aria-keyshortcuts="Control+K Meta+K" onClick={e=>open("search",e.currentTarget)}><Icon name="search"/></ArkButton>{utilities}</div></div>
   <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{navLink(capture)}{more()}</nav>
-  <main id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{children}</main>
+  <main id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>{student.workspace}</main>
   <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")} onKeyDown={navigationKeys}>{mobile.map(navLink)}{more(true)}</nav>
   <Dialog.Root open={dialog!==null} onOpenChange={e=>{if(!e.open)setDialog(null);}} closeOnEscape initialFocusEl={()=>dialog==="search"?input.current:null} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
    <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog ccp-navigation-dialog">

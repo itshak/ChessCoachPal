@@ -1,5 +1,5 @@
 "use client";
-import {useSyncExternalStore,useRef,useLayoutEffect,type ReactNode,type KeyboardEvent} from "react";
+import {startTransition,useOptimistic,useSyncExternalStore,useRef,useLayoutEffect,type ReactNode,type KeyboardEvent} from "react";
 import {useRouter} from "next/navigation";
 import {Menu} from "@ark-ui/react/menu";
 import {Portal} from "@ark-ui/react/portal";
@@ -22,7 +22,8 @@ export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{
  const t=useTranslations("workspaceViews"),journal=useTranslations("studentJournal"),confirm=useConfirm();
  const router=useRouter();
  const currentFragment=useSyncExternalStore(subscribe,hash,serverHash);
- const fragment=pendingHref?"":currentFragment;
+ const [intent,choose]=useOptimistic<{href:string;id:string}|null>(null);
+ const fragment=pendingHref?(intent?.href===pendingHref?intent.id:""):currentFragment;
  const selected=views.find(v=>v.id===fragment||v.aliases?.includes(fragment))??views.find(v=>v.id===initialView)??views[0];
  const dirty=useRef(false);
  const root=useRef<HTMLDivElement>(null),navRef=useRef<HTMLElement>(null),panel=useRef<HTMLDivElement>(null);
@@ -57,7 +58,13 @@ export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{
   if(selectedId&&!modalOpen()&&enterPane(panel.current))entered.current=selectedId;
  },[selectedId]);
  async function select(v:View,enter:boolean){
-  if(pendingHref){router.push(pendingHref+"#"+v.id,{scroll:false});return;}
+  if(pendingHref){
+   startTransition(()=>{
+    choose({href:pendingHref,id:v.id});
+    router.push(pendingHref+"#"+v.id,{scroll:false});
+   });
+   return;
+  }
   if(v.id===selected?.id){if(enter&&enterPane(panel.current))entered.current=v.id;return;}
   if(v.href&&!v.href.startsWith("#")){window.location.assign(v.href);return;}
   if((dirty.current||panel.current?.querySelector("[data-student-draft]"))&&!await confirm({message:t("leaveDraft")}))return;

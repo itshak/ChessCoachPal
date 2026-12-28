@@ -512,3 +512,73 @@ isolatedTeacherTest("Calendar warms a read-only learner profile before the roste
  expect(dimensions.data.length).toBeGreaterThan(0);
  expect(await dimensionCount()).toBe(dimensions.data.length);
 });
+
+isolatedTeacherTest("Calendar opens the roster immediately and honors a second selection while profiles are stalled",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const {workplaceId,students,names}=await setup(call);
+ const groupId=await createGroup(call,workplaceId,students);
+ const slot=await createSlot(call,workplaceId,null,"16:00",localDate,60,localDate,groupId);
+ await page.setViewportSize({width:1440,height:900});
+ let release!:()=>void;
+ const gate=new Promise<void>(resolve=>{release=resolve;});
+ await page.route(url=>students.some(id=>url.pathname==="/students/"+id),async route=>{
+  await gate;
+  await route.continue();
+ });
+ try{
+  await page.goto("/schedule?week="+localDate+"&view=agenda");
+  await page.locator('[data-calendar-projection="series-'+slot.id+'-'+localDate+'"] .coach-session').click();
+  await page.getByRole("dialog").getByRole("link",{name:names[0],exact:true}).press("Enter");
+  const preview=page.locator(".ccp-student-arrival");
+  await expect(preview.locator("h1")).toHaveText(names[0]);
+  await expect(preview.locator(".arrival-lesson")).toBeVisible();
+  await expect(preview.locator("h1 button,input,textarea")).toHaveCount(0);
+  await expect(preview.locator('a[href$="#student-journal"]')).toHaveAttribute("href","/students/"+students[0]+"#student-journal");
+  await preview.locator(".ccp-student-link").filter({hasText:names[1]}).click({noWaitAfter:true});
+  await expect(preview.locator("h1")).toHaveText(names[1]);
+  await expect(preview.locator('a[href$="#student-journal"]')).toHaveAttribute("href","/students/"+students[1]+"#student-journal");
+ }finally{release();}
+ await expect(page.locator("[data-student-detail] h1 button")).toHaveText(names[1]);
+ await expect(page).toHaveURL(new RegExp("/students/"+students[1]+"$"));
+ await expect(page.locator(".ccp-student-arrival")).toHaveCount(0);
+});
+
+isolatedTeacherTest("Calendar opens the chosen profile section on a cold mobile visit",async({page,request,isolatedTeacher},info)=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const {workplaceId,students,names}=await setup(call);
+ const slot=await createSlot(call,workplaceId,students[0],"09:00",localDate,45);
+ const path="/students/"+students[0];
+ await page.emulateMedia({reducedMotion:"reduce"});
+ for(const [locale,theme,width] of [["he","light",390],["ru","dark",320]] as const){
+  await page.setViewportSize({width,height:844});
+  expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:locale}})).ok()).toBe(true);
+  await page.evaluate(theme=>localStorage.setItem("chesscoachpal-teacher-theme",theme),theme);
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const matches=(url:URL)=>url.pathname===path;
+  await page.route(matches,async route=>{await gate;await route.continue();});
+  try{
+   await page.goto("/schedule?week="+localDate+"&view=agenda");
+   await expect(page.locator("html")).toHaveAttribute("lang",locale);
+   await expect(page.locator("html")).toHaveAttribute("dir",locale==="he"?"rtl":"ltr");
+   await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",theme);
+   await page.addStyleTag({content:"html{font-size:125%!important}"});
+   await page.locator('[data-calendar-projection="series-'+slot.id+'-'+localDate+'"] .coach-session').click();
+   await page.getByRole("dialog").getByRole("link",{name:names[0],exact:true}).click({noWaitAfter:true});
+   const preview=page.locator(".ccp-student-arrival");
+   await expect(preview.locator("h1")).toHaveText(names[0]);
+   await expect(preview.locator(".arrival-lesson")).toBeVisible();
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+   await expect(page.locator('.ccp-mobile-nav [aria-current="page"]')).toHaveAttribute("href","/students");
+   expect(await page.locator(".ccp-mobile-nav .ccp-nav-link > span").evaluateAll(labels=>labels.every(el=>el.scrollWidth<=el.clientWidth))).toBe(true);
+   await page.screenshot({path:info.outputPath(locale+"-arrival.png"),animations:"disabled"});
+   const journal=preview.locator('a[data-view-id="student-journal"]');
+   await journal.click({noWaitAfter:true});
+   await expect(journal).toHaveAttribute("aria-current","page");
+  }finally{release();}
+  await expect(page.locator("[data-student-detail] h1 button")).toHaveText(names[0]);
+  await expect(page.locator("#student-journal")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(path+"#student-journal$"));
+  await page.unroute(matches);
+ }
+});

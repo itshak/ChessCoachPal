@@ -125,3 +125,20 @@
 .sd-opening{display:grid;place-items:center;width:48px;height:48px;color:var(--color-primary)}
 @container profile (max-width:28rem){.sd-head .sd-opening{grid-row:1;grid-column:2;align-self:start}}
 .sd-stream{display:grid;place-items:center;min-height:48px;color:var(--color-primary)}
+
+/* A cross-workspace click can beat prefetch. Preserve the underlying page
+   without leaving its controls tabbable or exposing the old learner. */
+#workspace-main:has(>.ccp-student-arrival)>:not(.ccp-student-arrival){display:none!important}
+.ccp-student-arrival{outline:none}
+.arrival-heading,.arrival-lesson,.arrival-lesson>span{display:flex;align-items:center;gap:.65rem}
+.arrival-heading{min-height:52px;font-size:1.08rem;font-weight:600;margin-bottom:1rem}
+.ccp-student-arrival .ccp-student-link{text-align:start;width:100%}
+.ccp-student-arrival .ccp-student-link[aria-current],.ccp-student-arrival .ccp-student-link:hover{background:var(--color-surface)}
+.arrival-lesson{grid-column:1/-1;flex-wrap:wrap;padding:1rem;border-radius:22px;min-height:112px;background:var(--color-surface);gap:1rem;margin-top:.25rem}
+.arrival-lesson strong{flex:1 1 9rem;font-size:1.25rem;line-height:1.25;overflow-wrap:anywhere}
+.arrival-lesson>span{font-size:1.1rem;font-weight:600;font-variant-numeric:tabular-nums}
+.arrival-heading svg,.arrival-lesson svg{color:var(--color-primary)}
+@media(prefers-reduced-motion:no-preference){
+ .arrival-lesson{animation:arrival-in .16s ease-out}
+ @keyframes arrival-in{from{transform:translateY(4px);opacity:.7}}
+}
