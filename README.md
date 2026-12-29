@@ -1,5 +1,7 @@
 # ChessCoachPal
 
+**Review candidate v0.4.0-rc.1** · [Workflow evidence, remaining gates and rollback](docs/review/2026-12-29-convergence/README.md). This branch keeps the frozen database and the existing production deployment.
+
 **Deployment policy:** ChessCoachPal is exclusively a centrally operated SaaS. Coaches use the hosted website and MCP; there is **no customer self-hosting edition**. Docker/Coolify/Supabase deployment and recovery instructions are for ChessCoachPal operators and CI only. See [ADR-0018](docs/adr/0018-operator-only-saas-and-tenant-scaling.md).
 
 **MCP tool naming:** The single HTTPS `/mcp` connector exposes `ccp_<domain>_<action>` tools (no `ccp_v1_*` compatibility aliases before 1.0.0). After a release adds tools, refresh the tool catalogue or start a new client conversation; disconnect/reconnect only if the client still caches an outdated catalogue. See [client instructions](docs/AI_CONNECTORS.md).
