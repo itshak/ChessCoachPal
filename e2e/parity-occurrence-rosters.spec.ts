@@ -69,10 +69,13 @@ test("PARITY: Calendar combines existing appointments into one effective immutab
  const create=async(name:string,args:Record<string,unknown>)=>{const r=await call(name,args);expect(r.error,JSON.stringify(r)).toBeUndefined();return r.data.entityId as string;};
  const workplaceId=await create("ccp_workplaces_create",{name:"Synthetic combination workplace",timezone:"UTC",locale:"en",currency:"USD",policy:{},idempotencyKey:randomUUID()});
  const students:string[]=[];
- for(let i=0;i<2;i++){const studentId=await create("ccp_students_create",{name:"Synthetic combination learner "+i,idempotencyKey:randomUUID()});students.push(studentId);expect((await call("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();}
+ for(let i=0;i<3;i++){const studentId=await create("ccp_students_create",{name:"Synthetic combination learner "+i,idempotencyKey:randomUUID()});students.push(studentId);expect((await call("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();}
  const date="2040-07-10";
- async function lesson(studentId:string,title:string,time:string){const r=await call("ccp_sessions_create",{workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:date+"T"+time+":00Z",title,location:null,durationResolution:"specified",durationMinutes:60,idempotencyKey:randomUUID(),confirmed:true});expect(r.error).toBeUndefined();return r.data.session;}
- const a=await lesson(students[0],"Synthetic first booking","10:00"),b=await lesson(students[1],"Synthetic second booking","12:00");
+ async function lesson(studentIds:string[],title:string,time:string){const r=await call("ccp_sessions_create",{workplaceId,studentId:studentIds.length===1?studentIds[0]:null,groupId:null,adHocStudents:studentIds.length>1?studentIds:null,startsAt:date+"T"+time+":00Z",title,location:null,durationResolution:"specified",durationMinutes:60,idempotencyKey:randomUUID(),confirmed:true});expect(r.error).toBeUndefined();return r.data.session;}
+ const a=await lesson(students.slice(0,2),"Synthetic first booking","10:00"),b=await lesson([students[2]],"Synthetic second booking","12:00");
+ expect(a.roster_mode).toBe("ad_hoc");
+ const inspectInput={source:"session",sessionId:a.id};
+ const before=await call("ccp_occurrence_inspect",inspectInput);expect(before.error).toBeUndefined();expect(before.data.canEdit).toBe(true);
  const title="Synthetic combined booking";
  const args={bookings:[a,b].map(s=>({sessionId:s.id,expectedUpdatedAt:s.updated_at})).sort((x,y)=>x.sessionId.localeCompare(y.sessionId)),anchorSessionId:a.id,title};
  const modelPreview=await call("ccp_occurrence_combination_preview",args);expect(modelPreview.error).toBeUndefined();expect(modelPreview.data.studentIds.sort()).toEqual([...students].sort());
@@ -96,8 +99,14 @@ test("PARITY: Calendar combines existing appointments into one effective immutab
  await expect(page.locator('[data-calendar-session="'+receipt.session.id+'"]').getByRole("button").first()).toBeVisible();
  await expect(page.locator('[data-calendar-session="'+a.id+'"]')).toHaveCount(0);
  await expect(page.locator('[data-calendar-session="'+b.id+'"]')).toHaveCount(0);
+ const after=await call("ccp_occurrence_inspect",inspectInput);expect(after.error).toBeUndefined();expect(after.data.canEdit).toBe(false);expect(after.data.studentIds.sort()).toEqual(students.slice(0,2).sort());
+ const origin=new URL(page.url()).origin;
+ const web=await page.request.post("/api/coaching/occurrence-rosters",{headers:{origin},data:{action:"inspect",input:inspectInput}});expect(web.status(),await web.text()).toBe(200);expect(await web.json()).toEqual(after.data);
+ const rejected=await call("ccp_occurrence_roster_correct",{sessionId:a.id,studentIds:[students[0],students[2]],addedGuestIds:[],expectedUpdatedAt:after.data.expectedUpdatedAt,reason:"Attempt to modify an immutable original",idempotencyKey:randomUUID(),confirmed:true});expect(rejected.error?.code).toBe("STALE_REVISION");
+ const remaining=await call("ccp_occurrence_inspect",inspectInput);expect(remaining.error).toBeUndefined();expect(remaining.data).toEqual(after.data);
  await page.goto("/coaching/lessons/"+a.id);
  await expect(page.getByText("Combined booking",{exact:true}).first()).toBeVisible();
+ await expect(page.getByRole("button",{name:"Edit lesson roster"})).toHaveCount(0);
  await expect(page.getByRole("link",{name:"Open effective lesson"})).toHaveAttribute("href","/coaching/lessons/"+receipt.session.id);
  const history=await call("ccp_lessons_history_unified",{from:date,to:date,workplaceId,limit:50,offset:0});expect(history.error).toBeUndefined();expect(history.data.summary.bookedInstructorMinutes).toBe(60);expect(history.data.summary.canonicalSessionCount).toBe(1);expect(history.data.summary.supersededBookingCount).toBe(2);
 });
