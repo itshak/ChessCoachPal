@@ -1,5 +1,6 @@
 import type {Tables,CompositeTypes} from "@/lib/supabase/successor-database.generated";
 import type {SupabaseClient} from "@supabase/supabase-js";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {toLocalDateString,addDays} from "@/lib/schedule";
 
 type Db=SupabaseClient;
@@ -15,11 +16,11 @@ export type CanonicalCalendarRow=Omit<Session,"planned_location"|"actual_locatio
  projection?:{seriesId:string;on:string;slotRevision:string};
  instructor_outcome?:"unknown"|"worked"|"available"|"not_performed";
  instructor_outcome_note?:string;financial_service_date_basis?:"planned"|"actual"|null;
- participants:{studentId:string;name:string;attendanceStatus:string|null;
+ participants:{studentId:string;name:string;isGroupGuest?:boolean;attendanceStatus:string|null;
   noticeAt:string|null;updatedAt:string|null;note:string;cancelReason:string}[];
 };
 type InstructorEvidence=Pick<CanonicalCalendarRow,"instructor_outcome"|"instructor_outcome_note"|"financial_service_date_basis">;
-type Person={session_id:string;student_id:string};
+type Person={session_id:string;student_id:string;is_group_guest?:boolean};
 type Mark={session_id:string;student_id:string;status:string;notice_at:string|null;updated_at:string;note:string;cancel_reason:string};
 const PAGE=500;
 async function pages<T>(
@@ -61,6 +62,7 @@ export async function canonicalCalendarWindow(
  const earliest=addDays(from,-2)+"T00:00:00Z";
  const latest=addDays(to,3)+"T00:00:00Z";
  const exact=options?{count:"exact" as const}:undefined;
+ const exposeGuestOrigin=workspaceSchemaCandidateEnabled()&&!studentIds&&!options;
  const sessions=await pages<Session & InstructorEvidence>(offset=>{
   let q=db.from("teaching_sessions")
    .select("id,title,starts_at,duration_minutes,updated_at,status,workplace_id,local_timezone,slot_id,source_series_id,slot_occurrence_date,planned_location,actual_starts_at,actual_duration_minutes,actual_location,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,makeup_for_session_id,instructor_outcome,instructor_outcome_note,financial_service_date_basis",exact)
@@ -74,8 +76,7 @@ export async function canonicalCalendarWindow(
  for(let i=0;i<ids.length;i+=60){
   const chunk=ids.slice(i,i+60);
   const [roster,decisions]=await Promise.all([
-   pages<Person>(offset=>db.from("session_participants")
-    .select("session_id,student_id",exact).eq("teacher_id",teacherId)
+   pages<Person>(offset=>(exposeGuestOrigin?db.from("session_participants").select("session_id,student_id,is_group_guest",exact):db.from("session_participants").select("session_id,student_id",exact)).eq("teacher_id",teacherId)
     .in("session_id",chunk).order("session_id").order("student_id")
     .range(offset,offset+PAGE-1),"canonical calendar frozen roster",20000,Boolean(options)),
    pages<Mark>(offset=>db.from("session_attendance")
@@ -104,14 +105,14 @@ export async function canonicalCalendarWindow(
  for(const p of visible){
   const x=marksByKey.get(p.session_id+":"+p.student_id);
   const group=peopleBySession.get(p.session_id)??[];
-  group.push({studentId:p.student_id,name:names.get(p.student_id)??"Student",
+  group.push({studentId:p.student_id,name:names.get(p.student_id)??"Student",...(exposeGuestOrigin?{isGroupGuest:p.is_group_guest===true}:{}),
    attendanceStatus:x?.status??null,noticeAt:x?.notice_at??null,
    updatedAt:x?.updated_at??null,note:x?.note??"",cancelReason:x?.cancel_reason??""});
   peopleBySession.set(p.session_id,group);
  }
  return sessions.filter(s=>{
   const localDate=toLocalDateString(new Date(s.starts_at),s.local_timezone||workplaceTimezones?.[s.workplace_id]||timezone);
-  return from<=localDate&&localDate<=to&&peopleBySession.has(s.id);
+  return from<=localDate&&localDate<=to&&peopleBySession.has(s.id)&&(!(studentIds||options)||s.status!=="superseded");
  }).map(s=>{
   const {planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,instructor_outcome,instructor_outcome_note,financial_service_date_basis,...row}=s;
   // Scoped calendar feeds never receive private location addresses or meeting URLs.

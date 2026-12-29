@@ -78,7 +78,7 @@ export async function lessonIntervalConflicts(db:Db,teacherId:string,
  const ends=starts+timing.durationMinutes*60_000;
  const {data,error}=await db.from("teaching_sessions")
   .select("id,title,starts_at,duration_minutes")
-  .eq("teacher_id",teacherId).neq("status","cancelled")
+  .eq("teacher_id",teacherId).neq("status","cancelled").neq("status","superseded")
   .gte("starts_at",new Date(starts-480*60_000).toISOString())
   .lt("starts_at",new Date(ends).toISOString())
   .order("starts_at").order("id").range(0,249);

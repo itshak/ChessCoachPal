@@ -23,7 +23,7 @@ type Session = {
   id: string; title: string; starts_at: string; duration_minutes: number; updated_at: string;
   workplace_id: string; group_id: string | null; student_id: string | null;
   sessionTimeZone:string;
-  lesson_note: string; studentArchived?:boolean|null; status: "scheduled" | "completed" | "cancelled";
+  lesson_note: string; studentArchived?:boolean|null; status: "scheduled" | "completed" | "cancelled" | "superseded";
 };
 type Roster = { student_id: string; students: { name: string } | { name: string }[] };
 type Attendance = {
@@ -499,7 +499,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
   const activeWorkplace = workplaces.find(w => w.id === workplaceId);
   const sessionWorkplace = workplaces.find(w => w.id === session?.workplace_id);
   const bookedMinutes = localSessions.reduce((sum, item) =>
-    sum + (item.status === "cancelled" ? 0 : item.duration_minutes), 0);
+    sum + (item.status === "cancelled" || item.status === "superseded" ? 0 : item.duration_minutes), 0);
 
   useEffect(() => {
     const w = workplaces.find(item => item.id === workplaceId);
@@ -837,10 +837,10 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
               <li key={item.id}>
                 <ArkButton type="button" className="w-full min-h-11 rounded-lg border border-border p-3 text-start text-[15px]"
                   aria-current={selectedSessionId === item.id ? "true" : undefined}
-                  onClick={() => setSelectedSessionId(item.id)}>
+                  onClick={() => setSelectedSessionId(item.id)} disabled={item.status==="superseded"}>
                   <time dateTime={item.starts_at}>{new Date(item.starts_at).toLocaleString(lang, {
                     timeZone: item.sessionTimeZone,
-                  })}</time> · <bdi dir="auto">{item.title}</bdi> · {t(item.status)} · {t("minuteCount",{count:item.duration_minutes})}
+                  })}</time> · <bdi dir="auto">{item.title}</bdi> · {item.status==="superseded"?historyText("superseded"):t(item.status)} · {t("minuteCount",{count:item.duration_minutes})}
                 </ArkButton>
               </li>
             ))}
@@ -853,7 +853,7 @@ export function ChessCoachWorkspace({initialWorkplaceId}:{initialWorkplaceId?:st
             <ArkSelect className={field} value={selectedSessionId}
               onChange={e => setSelectedSessionId(e.target.value)}>
               <option value="">{t("chooseLesson")}</option>
-              {localSessions.map(s => <option key={s.id} value={s.id}>
+              {localSessions.filter(s=>s.status!=="superseded").map(s => <option key={s.id} value={s.id}>
                 {new Date(s.starts_at).toLocaleString(lang, { timeZone: s.sessionTimeZone })} — {s.title} ({s.status})
               </option>)}
             </ArkSelect>

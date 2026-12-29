@@ -7,6 +7,11 @@ describe("deterministic coaching summaries", () => {
     { id: "private", starts_at: "2027-04-02T14:00:00Z", duration_minutes: 45, status: "cancelled" },
     { id: "outside", starts_at: "2027-04-03T14:00:00Z", duration_minutes: 30, status: "completed" },
   ];
+  it("preserves combined sources in history without counting booked time, cancellation or attendance",()=>{
+    const date="2027-04-01T12:00:00Z";
+    const result=summarizeTeaching([{id:"source1",starts_at:date,duration_minutes:60,status:"superseded"},{id:"source2",starts_at:date,duration_minutes:60,status:"superseded"},{id:"effective",starts_at:date,duration_minutes:60,status:"scheduled"}],[{session_id:"source1",status:"unmarked"},{session_id:"source2",status:"unmarked"},{session_id:"effective",status:"unmarked"}],"2027-04-01","2027-04-01","UTC","en");
+    expect(result).toMatchObject({sessions:1,cancelled:0,bookedMinutes:60,teachingMinutes:0,participants:1});
+  });
   it("counts a four-person group once and attendance per learner", () => {
     const result = summarizeTeaching(sessions, [
       { session_id: "group", status: "present" },

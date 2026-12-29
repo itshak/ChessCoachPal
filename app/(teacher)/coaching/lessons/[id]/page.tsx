@@ -55,7 +55,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
  };
  const recordingStatus=lessonRecordingStatus(lesson.status,lesson.starts_at,lesson.duration_minutes,now);
  const recordingTone=recordingStatus==="awaiting_recording"?"error":undefined;
- const lessonStatus=recordingStatus==="awaiting_recording"?h("awaitingRecording"):lesson.status==="scheduled"?h("scheduled"):lesson.status==="completed"?h("completed"):lesson.status==="cancelled"?h("cancelled"):common("unknown");
+ const lessonStatus=recordingStatus==="awaiting_recording"?h("awaitingRecording"):lesson.status==="scheduled"?h("scheduled"):lesson.status==="completed"?h("completed"):lesson.status==="cancelled"?h("cancelled"):lesson.status==="superseded"?h("superseded"):common("unknown");
  const scheduleHref="/schedule?session="+encodeURIComponent(id)+"#lesson-notes-"+id;
  const prepareHref="/dashboard?prepareSession="+encodeURIComponent(id)+"#lesson-preparation";
  const closeHref="/coaching?"+new URLSearchParams({recordSession:id,recordWorkplace:context.selectedWorkplaceId??"all",guided:"1"});
@@ -100,7 +100,10 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
     </div>
    </div>
   </header>
-  <div className="ls-record-grid">
+  {lesson.status==="superseded"?<section className="ls-card space-y-3" aria-label={h("superseded")}><p>{h("supersededExplanation")}</p>
+   {lesson.superseded_by_session_id&&<Link href={"/coaching/lessons/"+lesson.superseded_by_session_id} className="ls-primary">{h("openCombinedLesson")}</Link>}
+   <ul>{participantNames.map(person=><li key={person.id}><bdi>{person.name}</bdi></li>)}</ul>
+  </section>:<><div className="ls-record-grid">
   <section aria-label={t("sessionAttendance")} className="ls-card ls-attendance">
    <h2><LibraryIcon name="people"/>{t("sessionAttendance")}</h2>
    {!lesson.participants?.length?<p className="text-muted">{t("noParticipants")}</p>:<ul className="space-y-2">
@@ -130,5 +133,5 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
   <LessonNotesReadout scheduleHref={scheduleHref} key={id} sessionId={id} initialNotes={notes} participants={participantNames}/>
   </div></div>
   {workspaceSchemaCandidateEnabled()&&<LessonHandoverPanel key={id} sessionId={id} updatedAt={lesson.updated_at} canWrite={lesson.status!=="cancelled"} wholeScope={lesson.roster_mode==="standard"} participants={participantNames} timezone={lesson.sessionTimeZone}/>}
- </article>;
+ </>}</article>;
 }

@@ -100,6 +100,7 @@ export function LessonOverview({row,workplace,scope,status,clock,now,cache}:{cac
  const prepare=inScope&&row.status==="scheduled"&&start>=now;
  const record=inScope&&row.status==="scheduled"&&row.recordingStatus==="awaiting_recording";
  const href="/coaching/lessons/"+row.id;
+ if(row.status==="superseded")return <div className="ls-overview"><h2><bdi>{row.title}</bdi></h2><p>{t("supersededExplanation")}</p><RecordLink rank={2} href={href}>{t("openLesson")}</RecordLink>{row.supersededBySessionId&&<Link href={"/coaching/lessons/"+row.supersededBySessionId} className="ls-primary">{t("openCombinedLesson")}</Link>}</div>;
  return <div className="ls-overview">
   <div className="ls-identity">
    <LessonDate start={row.startsAt} zone={row.timeZone}/>

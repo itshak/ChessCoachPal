@@ -128,7 +128,7 @@ export default async function SchedulePage({
    key={[anchorDate,view,selection??"all"].join(":")} calendarStatus={calendarStatus}
    rangeLabel={rangeLabel} weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
    selectedWorkplaceId={selection} workplaceTimezones={workplaceTimezones} workplaceNames={workplaceNames}
-   sessions={scopedCalendar} events={events} students={students} handoverEnabled={workspaceSchemaCandidateEnabled()}
+   sessions={scopedCalendar} events={events} students={students} groups={groupsRes.data??[]} handoverEnabled={workspaceSchemaCandidateEnabled()}
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>
 </>},
 {id:"recurring-slots",label:v("slots"),content:<>

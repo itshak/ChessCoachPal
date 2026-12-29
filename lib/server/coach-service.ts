@@ -1,3 +1,4 @@
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,groupMembershipResultSchema,type GroupMemberRow,workplaceMembershipEndSchema,workplaceMembershipEndPreviewSchema,type WorkplaceMembershipEndInput} from "@/lib/group-membership";
 import {z} from "zod";
 import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
@@ -131,7 +132,7 @@ type SessionDiscoveryRow=Pick<Database["public"]["Tables"]["teaching_sessions"][
   "instructor_outcome"|"instructor_outcome_note"|"instructor_outcome_origin"|"instructor_outcome_recorded_at"|"financial_service_date_basis"|
   "planned_location_source"|"planned_location_source_id"|"planned_location_source_revision"|
   "planned_duration_source"|"planned_duration_source_id"|"planned_duration_source_revision"|
-  "source_series_id"|"slot_id"|"slot_occurrence_date"|"rescheduled_from_date"|"roster_mode"|"makeup_for_session_id"|"makeup_for_student_id"> & {venue:{timezone:string}|null};
+  "source_series_id"|"slot_id"|"slot_occurrence_date"|"rescheduled_from_date"|"roster_mode"|"makeup_for_session_id"|"makeup_for_student_id"> & {venue:{timezone:string}|null;superseded_by_session_id?:string|null;superseded_at?:string|null;superseded_reason?:string|null};
 
 const sessionDiscoveryColumns="id,title,starts_at,duration_minutes,lesson_note,status,workplace_id,group_id,student_id,updated_at,"+
  "local_timezone,actual_starts_at,actual_duration_minutes,planned_location,actual_location,"+
@@ -141,11 +142,12 @@ const sessionDiscoveryColumns="id,title,starts_at,duration_minutes,lesson_note,s
  "planned_duration_source,planned_duration_source_id,planned_duration_source_revision,"+
  "source_series_id,slot_id,slot_occurrence_date,rescheduled_from_date,roster_mode,makeup_for_session_id,makeup_for_student_id,"+
  "venue:workplaces!teaching_sessions_workplace_id_teacher_id_fkey(timezone)";
+const discoveryColumns=()=>sessionDiscoveryColumns+(workspaceSchemaCandidateEnabled()?",superseded_by_session_id,superseded_at,superseded_reason":"");
 
 /** Exact owned lesson record, shared by the browser inspector and MCP. */
 export async function sessionsDetails(db:Db,teacherId:string,sessionId:string){
  const {data,error}=await db.from("teaching_sessions")
-  .select(sessionDiscoveryColumns)
+  .select(discoveryColumns())
   .eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle()
   .overrideTypes<(SessionDiscoveryRow & {updated_at:string})|null,{merge:false}>();
  if(error)throw new CoachError("DATABASE_ERROR",500,"Lesson lookup failed");
@@ -162,7 +164,7 @@ export async function sessionsList(db: Db, teacherId: string, workplaceId?:strin
     if(!owned.data)throw notFound();
   }
   let query=db.from("teaching_sessions")
-    .select(sessionDiscoveryColumns)
+    .select(discoveryColumns())
     .eq("teacher_id", teacherId)
     .order("starts_at", { ascending: false })
     .order("id", { ascending: true }).limit(100);
@@ -268,7 +270,7 @@ export function instructorMinutes(
   sessions: Array<{ duration_minutes: number; status?: string }>
 ): number {
   return sessions.reduce((total, item) =>
-    total + (item.status === "cancelled" ? 0 : item.duration_minutes), 0);
+    total + (item.status === "cancelled" || item.status === "superseded" ? 0 : item.duration_minutes), 0);
 }
 
 export async function studentsCreate(db: Db, teacherId: string, name: string, level?: string | null) {

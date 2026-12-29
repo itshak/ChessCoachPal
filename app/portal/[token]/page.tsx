@@ -52,7 +52,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
   const reportLabels=new Map(await Promise.all(reportLocales.map(async language=>[
     language,await getTranslations({locale:language,namespace:"learnerReportPreview"}),
   ] as const)));
-  const upcoming=calendar.filter(s=>s.status!=="cancelled"&&
+  const upcoming=calendar.filter(s=>s.status!=="cancelled"&&s.status!=="superseded"&&
     s.starts_at>=new Date().toISOString()).slice(0,40);
   const dateTime=(time:string)=>new Intl.DateTimeFormat(locale,{
     dateStyle:"medium",timeStyle:"short",timeZone:timezone,

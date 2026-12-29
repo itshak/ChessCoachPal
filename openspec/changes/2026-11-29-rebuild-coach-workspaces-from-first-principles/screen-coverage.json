@@ -940,6 +940,20 @@
             "ccp_sessions_roster_revisions_list"
           ],
           "evidence": "e2e/parity-completed-roster-correction.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/occurrence-rosters/route.ts",
+          "tools": [
+            "ccp_group_roster_preview",
+            "ccp_occurrence_inspect",
+            "ccp_occurrence_guest_compensation_review",
+            "ccp_occurrence_combination_preview",
+            "ccp_occurrence_combination_commit",
+            "ccp_occurrence_create",
+            "ccp_occurrence_materialize",
+            "ccp_occurrence_roster_correct"
+          ],
+          "evidence": "e2e/parity-occurrence-rosters.spec.ts"
         }
       ]
     },

@@ -18,6 +18,10 @@ describe("native calendar feed projection",()=>{
   expect(mergeFeedLessons(projected,[{...actual,status:"cancelled"}])).toEqual([]);
   expect(mergeFeedLessons(projected,[{...actual,participants:[{...actual.participants[0],attendanceStatus:"student_cancelled"}]}])).toEqual([]);
  });
+ it("does not publish superseded originals or restore their projection",()=>{
+  const result=mergeFeedLessons(projected,[{...actual,status:"superseded"},{...actual,id:id(6),source_series_id:null,slot_occurrence_date:null,slot_id:null}]);
+  expect(result).toHaveLength(1);expect(result[0].id).toBe(id(6));
+ });
  it("accepts stored GUIDs without relaxing the private-field boundary",async()=>{
   const stored={...projected,occurrences:[{...projected.occurrences[0],seriesId:"60000000-0000-0000-0000-000000000001",slotId:"60000000-0000-0000-0000-000000000001"}]};
   const rpc=vi.fn().mockResolvedValue({data:stored,error:null});

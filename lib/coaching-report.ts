@@ -67,7 +67,7 @@ export function summarizeTeaching(
     const day=workplaceDay(s.starts_at,s.local_timezone??timezone);
     return day>=from&&day<=to;
   });
-  const active = included.filter(s => s.status !== "cancelled");
+  const active = included.filter(s => s.status !== "cancelled" && s.status !== "superseded");
   const activeIds = new Set(active.map(s => s.id));
   for (const row of rows) {
     if (!activeIds.has(row.session_id)) continue;
@@ -76,7 +76,7 @@ export function summarizeTeaching(
   }
   return {
     from, to, timezone, locale, sessions: active.length,
-    cancelled: included.length - active.length,
+    cancelled: included.filter(s=>s.status==="cancelled").length,
     bookedMinutes: active.reduce((sum, s) => sum + s.duration_minutes, 0),
     teachingMinutes: included.reduce((sum,s)=>sum+(evidencedInstructorDuration(s)??0),0),
     unknownTeachingSessions:included.filter(s=>s.status==="completed"&&(

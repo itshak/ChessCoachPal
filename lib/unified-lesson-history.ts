@@ -10,7 +10,7 @@ export function lessonRecordingStatus(status:string,startsAt:string,durationMinu
  */
 export type LessonTimelineItem={
  id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
- status:string;recordingStatus:string;studentIds:string[];workplaceId:string|null;
+ status:string;recordingStatus:string;supersededBySessionId?:string;studentIds:string[];workplaceId:string|null;
  delivered:boolean;booked:boolean;
  actualStartsAt:string|null;actualDurationMinutes:number|null;
 };
