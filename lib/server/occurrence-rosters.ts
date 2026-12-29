@@ -1,9 +1,9 @@
 import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
-import {occurrenceRosterRequestSchema,groupRosterPreviewResultSchema,type OccurrenceRosterRequest} from "@/lib/occurrence-roster-contract";
+import {occurrenceRosterRequestSchema,groupRosterPreviewResultSchema,occurrenceInspectResultSchema,type OccurrenceRosterRequest} from "@/lib/occurrence-roster-contract";
 import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
-import {zonedTimeToUtc} from "@/lib/schedule";
+import {zonedTimeToUtc,toLocalDateString} from "@/lib/schedule";
 export class OccurrenceRosterError extends Error{constructor(public status:number,public code:string,message:string){super(message);}}
 function fail(status:number,code:string,message:string):never{throw new OccurrenceRosterError(status,code,message);}
 export async function teacherOccurrenceRoster(db:SupabaseClient,teacherId:string,raw:OccurrenceRosterRequest){
@@ -16,6 +16,27 @@ export async function teacherOccurrenceRoster(db:SupabaseClient,teacherId:string
   if(data===null)fail(503,"DATABASE_ERROR","Missing occurrence receipt");return data;
  }
  switch(request.action){
+ case "inspect":{const x=request.input;
+  if(x.source==="series"){
+   const rule=await db.from("lesson_slots").select("group_id,student_id,workplace_id,updated_at").eq("teacher_id",teacherId).eq("series_id",x.seriesId!).eq("active",true).lte("start_date",x.occurrenceDate!).or("end_date.is.null,end_date.gte."+x.occurrenceDate).maybeSingle();
+   if(rule.error||!rule.data||rule.data.updated_at!==x.expectedSlotRevision )fail(409,"STALE_REVISION","Projected group lesson unavailable or changed");
+   if(!rule.data.group_id)return occurrenceInspectResultSchema.parse({workplaceId:rule.data.workplace_id,groupId:null,occurrenceDate:x.occurrenceDate,studentIds:rule.data.student_id?[rule.data.student_id]:[],guestIds:[],memberIds:[],rosterDigest:null,expectedUpdatedAt:rule.data.updated_at,guestCoachPolicy:null,canEdit:false});
+   const roster=groupRosterPreviewResultSchema.parse(await rpc("ccp_coaching_group_roster_preview",{p_workplace:rule.data.workplace_id,p_group:rule.data.group_id,p_on:x.occurrenceDate}));
+   const memberIds=roster.members.map(m=>m.studentId);
+   return occurrenceInspectResultSchema.parse({workplaceId:roster.workplaceId,groupId:roster.groupId,occurrenceDate:roster.occurrenceDate,studentIds:memberIds,guestIds:[],memberIds,rosterDigest:roster.rosterDigest,expectedUpdatedAt:rule.data.updated_at,guestCoachPolicy:null,canEdit:true});
+  }
+  const session=await db.from("teaching_sessions").select("id,group_id,student_id,roster_mode,workplace_id,starts_at,local_timezone,slot_occurrence_date,updated_at,status,guest_coach_per_student_policy").eq("teacher_id",teacherId).eq("id",x.sessionId!).maybeSingle();
+  if(session.error)fail(503,"DATABASE_ERROR","Unable to read occurrence");if(!session.data)fail(404,"NOT_FOUND","Lesson unavailable");
+  const s=session.data;
+  const participants=await db.from("session_participants").select("student_id,is_group_guest",{count:"exact"}).eq("teacher_id",teacherId).eq("session_id",s.id).order("student_id").limit(100);
+  if(participants.error||!participants.data||participants.count!==participants.data.length)fail(503,"DATABASE_ERROR","Unable to read complete frozen roster");
+  const on=s.slot_occurrence_date??toLocalDateString(new Date(s.starts_at),s.local_timezone);
+  const group=s.group_id?groupRosterPreviewResultSchema.parse(await rpc("ccp_coaching_group_roster_preview",{p_workplace:s.workplace_id,p_group:s.group_id,p_on:on})):null;
+  const after=await db.from("teaching_sessions").select("updated_at").eq("teacher_id",teacherId).eq("id",s.id).maybeSingle();
+  if(after.error||after.data?.updated_at!==s.updated_at)fail(409,"STALE_REVISION","Lesson changed while reviewing roster");
+  return occurrenceInspectResultSchema.parse({workplaceId:s.workplace_id,groupId:s.group_id,occurrenceDate:on,studentIds:participants.data.map(p=>p.student_id),guestIds:participants.data.filter(p=>p.is_group_guest).map(p=>p.student_id),memberIds:group?.members.map(m=>m.studentId)??[],rosterDigest:group?.rosterDigest??null,expectedUpdatedAt:s.updated_at,guestCoachPolicy:s.guest_coach_per_student_policy,canEdit:!!s.group_id||s.roster_mode==="ad_hoc"});
+ }
+ case "reviewCompensation":{const x=request.input;return rpc("ccp_coaching_review_guest_compensation",{p_session:x.sessionId,p_expected_revision:x.expectedUpdatedAt,p_policy:x.policy,p_reason:x.reason,p_request:x.idempotencyKey,p_confirmed:x.confirmed});}
  case "preview":{const x=request.input;const response=groupRosterPreviewResultSchema.safeParse(await rpc("ccp_coaching_group_roster_preview",{p_workplace:x.workplaceId,p_group:x.groupId,p_on:x.occurrenceDate}));if(!response.success)fail(503,"DATABASE_ERROR","Invalid group roster response");return response.data;}
  case "create":{const x=request.input;
   let query=db.from("workplaces").select("id,timezone").eq("teacher_id",teacherId).is("archived_at",null);

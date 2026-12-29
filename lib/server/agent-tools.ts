@@ -1,5 +1,5 @@
 import {teacherOccurrenceRoster,OccurrenceRosterError} from "@/lib/server/occurrence-rosters";
-import {groupRosterPreviewSchema,occurrenceCreateSchema,occurrenceMaterializeSchema,occurrenceCorrectSchema} from "@/lib/occurrence-roster-contract";
+import {groupRosterPreviewSchema,occurrenceCreateSchema,occurrenceMaterializeSchema,occurrenceCorrectSchema,occurrenceInspectSchema,guestCompensationReviewSchema} from "@/lib/occurrence-roster-contract";
 import {customRatingReadSchema,customRatingSourceSchema,customRatingRecordSchema} from "@/lib/custom-rating-contract";
 import {teacherCustomRatingRead,teacherCustomRatingCreate,teacherCustomRatingRecord,CustomRatingError} from "@/lib/server/student-custom-ratings";
 import {studentJournalReadSchema,studentJournalWriteSchema} from "@/lib/student-journal-contract";
@@ -1748,6 +1748,12 @@ const catalogue = [
     schema:completedGroupCaptureSchema,scope:"coach:write",readOnly:false,
   },
   {
+    name:"ccp_occurrence_inspect",description:"Read exact owned session roster, guest origins and effective original-date group membership, or a projected recurring group by series and slot revision. No writes.",schema:occurrenceInspectSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_occurrence_guest_compensation_review",description:"Confirm an explicit reviewed inclusion or exclusion of guests in the instructor per-attendee compensation component for this occurrence. Fixed terms are unchanged. Exact session revision and reason required; existing posted evidence blocks changes.",schema:guestCompensationReviewSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_group_roster_preview",description:"Read the exact dated group roster and membership pins before creating or overriding a single occurrence. No writes.",schema:groupRosterPreviewSchema,scope:"coach:read",readOnly:true,
   },
   {
@@ -1997,7 +2003,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_group_roster_preview","ccp_occurrence_create","ccp_occurrence_materialize","ccp_occurrence_roster_correct","ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
+const candidateTools=new Set<string>(["ccp_occurrence_inspect","ccp_occurrence_guest_compensation_review","ccp_group_roster_preview","ccp_occurrence_create","ccp_occurrence_materialize","ccp_occurrence_roster_correct","ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2921,6 +2927,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_student_journal_write": {
         return {data:await teacherStudentJournalWrite(db,studentJournalWriteSchema.parse(args))};
       }
+      case "ccp_occurrence_inspect": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"inspect",input:occurrenceInspectSchema.parse(args)})};
+      case "ccp_occurrence_guest_compensation_review": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"reviewCompensation",input:guestCompensationReviewSchema.parse(args)})};
       case "ccp_group_roster_preview": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"preview",input:groupRosterPreviewSchema.parse(args)})};
       case "ccp_occurrence_create": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"create",input:occurrenceCreateSchema.parse(args)})};
       case "ccp_occurrence_materialize": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"materialize",input:occurrenceMaterializeSchema.parse(args)})};

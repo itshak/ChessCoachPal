@@ -8,6 +8,9 @@ INSERT INTO public.students(id,teacher_id,name) VALUES('00000000-0000-4000-8000-
 INSERT INTO public.workplace_enrollments(teacher_id,workplace_id,student_id,starts_on,source)
  SELECT s.teacher_id,w.id,s.id,'2020-01-01','manual' FROM public.students s JOIN public.workplaces w ON w.teacher_id=s.teacher_id AND w.kind='personal' WHERE s.teacher_id='00000000-0000-4000-8000-000000004001';
 INSERT INTO public.class_groups(id,teacher_id,workplace_id,name) SELECT '00000000-0000-4000-8000-000000004021',w.teacher_id,w.id,'Synthetic regular group' FROM public.workplaces w WHERE w.teacher_id='00000000-0000-4000-8000-000000004001' AND w.kind='personal';
+INSERT INTO public.billing_accounts(id,teacher_id,display_name,account_kind) VALUES
+ ('00000000-0000-4000-8000-000000004031','00000000-0000-4000-8000-000000004001','Synthetic group workplace payer','organization'),
+ ('00000000-0000-4000-8000-000000004032','00000000-0000-4000-8000-000000004001','Synthetic guest independent payer','person');
 SELECT set_config('ccp_test.wp',id::text,true) FROM public.workplaces WHERE teacher_id='00000000-0000-4000-8000-000000004001' AND kind='personal';
 DO $$ BEGIN
  IF has_function_privilege('anon','public.ccp_coaching_group_roster_preview(uuid,uuid,date)','EXECUTE') OR has_table_privilege('authenticated','public.session_participants','INSERT') THEN RAISE EXCEPTION 'Unsafe ACL'; END IF;
@@ -65,6 +68,79 @@ BEGIN
  later:=(public.ccp_coaching_materialize_occurrence(series,'2039-02-08',rev,gen_random_uuid())->'session'->>'id')::uuid;
  IF (SELECT count(*) FROM public.session_participants WHERE session_id=later)<>3 OR EXISTS(SELECT 1 FROM public.session_participants WHERE session_id=later AND is_group_guest) THEN RAISE EXCEPTION 'Guest propagated to future series occurrence'; END IF;
 END $$;
+DO $$ DECLARE w uuid:=current_setting('ccp_test.wp')::uuid; g uuid:='00000000-0000-4000-8000-000000004021';
+ members uuid[]:=ARRAY['00000000-0000-4000-8000-000000004011','00000000-0000-4000-8000-000000004012','00000000-0000-4000-8000-000000004013']::uuid[];
+ guest uuid:='00000000-0000-4000-8000-000000004014'; payer uuid:='00000000-0000-4000-8000-000000004031'; guest_payer uuid:='00000000-0000-4000-8000-000000004032';
+ day_on date:='2024-06-01'; sid uuid; r jsonb; p jsonb; v_guest uuid; v_coach uuid; closed jsonb; stamps timestamptz; approval jsonb; posted jsonb; mode text; mark jsonb;
+BEGIN
+ FOREACH mode IN ARRAY ARRAY['fixed','variable'] LOOP
+  day_on:=case when mode='fixed' then date '2024-06-01' else date '2024-06-02' end;
+  p:=public.ccp_coaching_group_roster_preview(w,g,day_on);
+  r:=public.ccp_coaching_create_group_mixed(w,g,(day_on+time '10:00') AT TIME ZONE 'UTC','Synthetic separately paid guest '||mode,NULL,'specified',60,members||guest,ARRAY[guest],p->>'rosterDigest',gen_random_uuid(),true,'');
+  sid:=(r->'session'->>'id')::uuid;
+  -- Instructor has one workplace counterparty, guest explicitly pays independently.
+  approval:=public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,NULL,NULL,sid,'coach_earning','coach_counterparty',payer,'USD','coach_compensation',day_on,day_on,NULL,NULL,'Synthetic workplace instructor terms',NULL,true,false,false,false,false,false,
+   jsonb_build_array(jsonb_build_object('kind',CASE WHEN mode='fixed' THEN 'per_session' ELSE 'per_student' END,'role','standalone','eligibility','all_qualifying','amountMinor',10000,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true,'{"worked":true,"availability":false}');
+  v_coach:=(approval->'version'->>'id')::uuid;
+  approval:=public.ccp_coaching_save_agreement_version(NULL,0,w,guest,NULL,NULL,sid,'participant_charge','exact',guest_payer,'USD','per_lesson',day_on,day_on,NULL,NULL,'Synthetic individually priced guest',NULL,true,false,false,false,false,false,
+   jsonb_build_array(jsonb_build_object('kind','per_session','role','standalone','eligibility','all_qualifying','amountMinor',3500,'extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+  v_guest:=(approval->'version'->>'id')::uuid;
+  SELECT jsonb_agg(jsonb_build_object('studentId',x,'expectedUpdatedAt',NULL,'status','present','note','')) INTO mark FROM unnest(members||guest) x;
+  closed:=public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,jsonb_build_object('status','completed','actualStart',(day_on+time '10:00') AT TIME ZONE 'UTC','actualStartOrigin','teacher_observed','actualDuration',60,'actualDurationOrigin','teacher_observed','instructorOutcome','worked','instructorOutcomeNote','Synthetic observed group lesson'),mark,gen_random_uuid(),true);
+  IF (SELECT count(*) FROM public.session_attendance WHERE session_id=sid)<>4 THEN RAISE EXCEPTION 'Incorrect closure attendance'; END IF;
+  IF mode='variable' THEN
+   BEGIN PERFORM public.ccp_coaching_preview_occurrence(sid,NULL,'coach_earning','{}'::uuid[]);RAISE EXCEPTION 'Guest count silently assumed'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%GUEST_COACH_PER_STUDENT_POLICY_REVIEW_REQUIRED%' THEN RAISE; END IF; END;
+   SELECT updated_at INTO stamps FROM public.teaching_sessions WHERE id=sid;
+   PERFORM public.ccp_coaching_review_guest_compensation(sid,stamps,'exclude','Guest fee is separately agreed',gen_random_uuid(),true);
+   p:=public.ccp_coaching_preview_occurrence(sid,NULL,'coach_earning','{}'::uuid[]);
+   IF (p->>'amountMinor')::bigint<>30000 OR p->>'guestPerStudentPolicy'<>'exclude' THEN RAISE EXCEPTION 'Excluded guest counted'; END IF;
+   SELECT updated_at INTO stamps FROM public.teaching_sessions WHERE id=sid;
+   PERFORM public.ccp_coaching_review_guest_compensation(sid,stamps,'include','Workplace agreed guest inclusion',gen_random_uuid(),true);
+  END IF;
+  p:=public.ccp_coaching_preview_occurrence(sid,NULL,'coach_earning','{}'::uuid[]);
+  IF (p->>'amountMinor')::bigint<>(CASE WHEN mode='fixed' THEN 10000 ELSE 40000 END) OR p->>'accountId'<>payer::text OR (p->>'actualMinutes')::integer<>60 THEN RAISE EXCEPTION 'Instructor earning mismatch %',p; END IF;
+  posted:=public.ccp_coaching_post_occurrence(sid,NULL,'coach_earning','{}'::uuid[],p->>'previewHash',gen_random_uuid(),true);
+  p:=public.ccp_coaching_preview_occurrence(sid,guest,'participant_charge','{}'::uuid[]);
+  IF (p->>'amountMinor')::bigint<>3500 OR p->>'accountId'<>guest_payer::text OR p->>'versionId'<>v_guest::text THEN RAISE EXCEPTION 'Guest payer incorrect %',p; END IF;
+  posted:=public.ccp_coaching_post_occurrence(sid,guest,'participant_charge','{}'::uuid[],p->>'previewHash',gen_random_uuid(),true);
+  IF (SELECT count(*) FROM public.financial_obligations WHERE session_id=sid)<>2 OR NOT EXISTS(SELECT 1 FROM public.financial_obligations WHERE session_id=sid AND student_id=guest AND billing_account_id=guest_payer AND amount_cents=3500) THEN RAISE EXCEPTION 'Wrong independent liabilities'; END IF;
+  SELECT updated_at INTO stamps FROM public.teaching_sessions WHERE id=sid;
+  BEGIN PERFORM public.ccp_coaching_review_guest_compensation(sid,stamps,'exclude','Attempt after posted evidence',gen_random_uuid(),true); RAISE EXCEPTION 'Posted terms changed'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%GUEST_COMPENSATION_POSTED_EVIDENCE_FENCED%' THEN RAISE; END IF; END;
+ END LOOP;
+END $$;
+-- Exact owner export including guest markers, policy, posted debts and audit.
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $$ DECLARE b jsonb; req uuid:=gen_random_uuid(); BEGIN
+ b:=public.ccp_successor_teacher_backup_export(auth.uid());
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(b->'tables'->'session_participants') x WHERE (x->>'is_group_guest')::boolean) OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(b->'tables'->'teaching_sessions') x WHERE x->>'guest_coach_per_student_policy'='include') THEN RAISE EXCEPTION 'Backup lost guest provenance'; END IF;
+ PERFORM public.ccp_teacher_account_erasure_request(req,true,'DELETE MY ACCOUNT');
+ PERFORM set_config('ccp_test.roster_backup',b::text,true);
+ PERFORM set_config('ccp_test.roster_erase',req::text,true);
+END $$;
 RESET ROLE;
+SELECT set_config('ccp_test.roster_digest',public.ccp_coaching_command_hash(current_setting('ccp_test.roster_backup')::jsonb),true) AS roster_digest \gset
+\if :{?backup_output}
+ SELECT replace(encode(convert_to(current_setting('ccp_test.roster_backup'),'UTF8'),'base64'),chr(10),'') AS encoded \gset
+ \o :backup_output
+ \qecho :encoded
+ \o
+\endif
+SET ROLE service_role;
+SELECT set_config('request.jwt.claim.role','service_role',true);
+DO $$ DECLARE t uuid:='00000000-0000-4000-8000-000000004001'; result jsonb; BEGIN
+ result:=public.ccp_teacher_account_erase(t,current_setting('ccp_test.roster_erase')::uuid);
+ IF result->>'ownerDataErased'<>'true' THEN RAISE EXCEPTION 'Roster erase failed'; END IF;
+ result:=public.ccp_successor_teacher_backup_restore(t,current_setting('ccp_test.roster_backup')::jsonb,current_setting('ccp_test.roster_digest'));
+ IF result->>'exactDomainReadback'<>'true' THEN RAISE EXCEPTION 'Roster exact recovery failed'; END IF;
+END $$;
+RESET ROLE;
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.role','authenticated',true);
+DO $$ DECLARE b jsonb:=current_setting('ccp_test.roster_backup')::jsonb; restored jsonb; BEGIN
+ restored:=public.ccp_successor_teacher_backup_export(auth.uid());
+ IF restored->'tables' IS DISTINCT FROM b->'tables' OR restored->'teacher_profile' IS DISTINCT FROM b->'teacher_profile' THEN RAISE EXCEPTION 'Restored occurrence domain differs'; END IF;
+END $$;
+RESET ROLE;
+\echo OCCURRENCE_ROSTER_RECOVERY_OK
 ROLLBACK;
 \echo OCCURRENCE_ROSTER_SYNTHETIC_OK

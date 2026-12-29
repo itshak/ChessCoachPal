@@ -8,6 +8,7 @@ import {DayStamp} from "@/components/teacher/DayStamp";
 
 
 import {PreparationHandover} from "@/components/teacher/PreparationHandover";
+import {OccurrenceRosterEditor} from "./OccurrenceRosterEditor";
 import {SessionObservationsEditor} from "./SessionObservationsEditor";
 import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
 import type {CoachingLocation} from "@/lib/coaching-location";
@@ -680,7 +681,7 @@ export function CanonicalScheduleBoard({
     </Link>)}
     {(byDay.get(date)??[]).map(session=>{
      const state=session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus;
-     const names=session.participants.map(p=>p.name).join(", ");
+     const names=session.participants.map(p=>p.name+(p.isGroupGuest?" · "+t("lessonGuest"):"")).join(", ");
      const title=session.title;
      // Canonical recurrence titles are generic. Keep custom titles, including
      // imported studies, and make the roster the headline on default lessons.
@@ -770,12 +771,13 @@ export function CanonicalScheduleBoard({
      <h3><LibraryIcon name="people"/>{open.projection?nav("students"):words.participants} <span className="text-muted">{open.participants.length}</span></h3>
      <ul className="divide-y divide-border">
       {open.participants.map((p,index)=><li key={p.studentId} className="flex flex-wrap gap-2 justify-between py-3">
-       <RecordLink rank={index} student={{row:lessonPeople[index],peers:lessonPeople,lesson:{title:open.title,start:open.starts_at,zone,minutes:open.duration_minutes}}} className="cal-learner" href={"/students/"+p.studentId}><StudentInitials name={p.name}/><bdi dir="auto">{p.name}</bdi><LibraryIcon name="next"/></RecordLink>
+       <RecordLink rank={index} student={{row:lessonPeople[index],peers:lessonPeople,lesson:{title:open.title,start:open.starts_at,zone,minutes:open.duration_minutes}}} className="cal-learner" href={"/students/"+p.studentId}><StudentInitials name={p.name}/><bdi dir="auto">{p.name}</bdi>{p.isGroupGuest&&<small>{t("lessonGuest")}</small>}<LibraryIcon name="next"/></RecordLink>
        {!open.projection&&<span className="text-muted">{p.attendanceStatus===null||p.attendanceStatus==="unmarked"?t("unmarked"):
         Object.prototype.hasOwnProperty.call(DECISIONS,p.attendanceStatus)?t(p.attendanceStatus as Decision):words.unknownStatus}</span>}
       </li>)}
      </ul>
     </section>
+    {handoverEnabled&&<OccurrenceRosterEditor key={open.id+":"+open.updated_at} session={open} students={students} onSaved={()=>{closeDetail();router.refresh();showToast(t("rosterSaved"));}}/>}
     {open.projection&&<ArkButton className="cal-action" disabled={busy} aria-label={words.book} title={words.book} onClick={()=>bookProjection(open)}><LibraryIcon name="calendarPlus"/>{words.bookShort}</ArkButton>}
     {handoverEnabled&&!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<PreparationHandover key={open.id+":"+open.updated_at} sessionId={open.id} updatedAt={open.updated_at} timeZone={open.local_timezone||workplaceTimezones[open.workplace_id]||timezone} participants={open.participants.map(p=>({id:p.studentId,name:p.name}))}/>}
     {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<RecordLink rank={2} className="cal-action" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}><LibraryIcon name="lesson"/>{words.prepare}</RecordLink>}

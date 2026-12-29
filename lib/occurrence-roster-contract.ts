@@ -13,7 +13,14 @@ export const occurrenceCreateSchema=z.object({workplaceId:uuid.nullable(),groupI
 });
 export const occurrenceMaterializeSchema=z.object({seriesId:uuid,occurrenceDate:z.iso.date(),expectedSlotRevision:z.iso.datetime({offset:true}),studentIds:ids,guestIds:guests,rosterDigest:digest,...confirmed}).strict().refine(v=>v.guestIds.every(id=>v.studentIds.includes(id)),"Guest IDs must be selected");
 export const occurrenceCorrectSchema=z.object({sessionId:uuid,studentIds:ids,addedGuestIds:guests,expectedUpdatedAt:z.iso.datetime({offset:true}),reason:z.string().trim().min(8).max(1000),...confirmed}).strict().refine(v=>v.addedGuestIds.every(id=>v.studentIds.includes(id)),"Guest IDs must be selected");
+export const occurrenceInspectSchema=z.object({source:z.enum(["session","series"]),sessionId:uuid.optional(),seriesId:uuid.optional(),occurrenceDate:z.iso.date().optional(),expectedSlotRevision:z.iso.datetime({offset:true}).optional()}).strict().superRefine((x,ctx)=>{
+ if(x.source==="session"?(!x.sessionId||!!x.seriesId||!!x.occurrenceDate||!!x.expectedSlotRevision):(!x.seriesId||!x.occurrenceDate||!x.expectedSlotRevision||!!x.sessionId))ctx.addIssue({code:"custom",message:"Use exactly one session or projected series occurrence"});
+});
+export const occurrenceInspectResultSchema=z.object({workplaceId:uuid,groupId:uuid.nullable(),occurrenceDate:z.iso.date(),studentIds:z.array(uuid),guestIds:z.array(uuid),rosterDigest:digest.nullable(),memberIds:z.array(uuid),expectedUpdatedAt:z.iso.datetime({offset:true}),guestCoachPolicy:z.enum(["include","exclude"]).nullable(),canEdit:z.boolean()}).strict();
+export const guestCompensationReviewSchema=z.object({sessionId:uuid,expectedUpdatedAt:z.iso.datetime({offset:true}),policy:z.enum(["include","exclude"]),reason:z.string().trim().min(8).max(1000),...confirmed}).strict();
+export type OccurrenceInspect=z.infer<typeof occurrenceInspectResultSchema>;
 export const occurrenceRosterRequestSchema=z.discriminatedUnion("action",[
+ z.object({action:z.literal("inspect"),input:occurrenceInspectSchema}).strict(),z.object({action:z.literal("reviewCompensation"),input:guestCompensationReviewSchema}).strict(),
  z.object({action:z.literal("preview"),input:groupRosterPreviewSchema}).strict(),z.object({action:z.literal("create"),input:occurrenceCreateSchema}).strict(),z.object({action:z.literal("materialize"),input:occurrenceMaterializeSchema}).strict(),z.object({action:z.literal("correct"),input:occurrenceCorrectSchema}).strict(),
 ]);
 export type OccurrenceRosterRequest=z.input<typeof occurrenceRosterRequestSchema>;

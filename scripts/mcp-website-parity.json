@@ -757,6 +757,25 @@
       "evidenceTest": "e2e/parity-lesson-recording-draft.spec.ts"
     },
     {
+      "path": "app/api/coaching/occurrence-rosters/route.ts",
+      "methods": [
+        "POST"
+      ],
+      "kind": "teacher",
+      "parity": "mcp",
+      "existingTools": [
+        "ccp_group_roster_preview",
+        "ccp_occurrence_inspect",
+        "ccp_occurrence_guest_compensation_review",
+        "ccp_occurrence_create",
+        "ccp_occurrence_materialize",
+        "ccp_occurrence_roster_correct"
+      ],
+      "activation": "disposable-workspace-schema-candidate",
+      "explanation": "Inactive successor: shared authenticated occurrence roster preview, confirmed creation, recurring occurrence materialization and correction use canonical owner-locked commands. Signed candidate Calendar/MCP test covers creation and correction; recursive materialization separately exercised in synthetic SQL.",
+      "evidenceTest": "e2e/parity-occurrence-rosters.spec.ts"
+    },
+    {
       "path": "app/api/coaching/lesson-handover/route.ts",
       "methods": [
         "POST"
@@ -2490,6 +2509,7 @@
     "components/teacher/events/NewEventForm.tsx",
     "components/teacher/schedule/CanonicalMakeupPanel.tsx",
     "components/teacher/schedule/CanonicalScheduleBoard.tsx",
+    "components/teacher/schedule/OccurrenceRosterEditor.tsx",
     "components/teacher/schedule/CanonicalSlotManager.tsx",
     "components/teacher/schedule/OriginalOccurrenceCancellation.tsx",
     "components/teacher/schedule/OriginalOccurrenceMove.tsx",
