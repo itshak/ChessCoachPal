@@ -181,3 +181,11 @@
 .ccp-student-workspace .ccp-student-v3-rating[data-empty]{min-height:48px;gap:6px;font-size:.875rem;flex-wrap:wrap;overflow-wrap:anywhere}
 .ccp-student-v3-rating[data-empty] .ccp-provider-mark{width:24px;height:28px}
 .ccp-student-instruments:has([data-unset]):not(:has(.ccp-student-v3-rating:not([data-empty]))) .ccp-student-v3-tile{min-height:52px}
+
+/* When large text leaves less than twelve em, a two-up provider label can
+   split inside its name. Let the labels use the whole line at that size. */
+@container student (max-width:12rem){
+ .ccp-student-workspace article[data-student-detail] .ccp-student-instruments{grid-template-columns:minmax(0,1fr)}
+ .ccp-student-workspace article[data-student-detail] .ccp-view-nav a{padding-inline:6px;line-height:1.2}
+ .ccp-student-workspace article[data-student-detail] .ccp-view-nav a svg{display:none}
+}

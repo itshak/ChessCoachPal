@@ -222,10 +222,19 @@ for(const engine of ["chromium","webkit"] as const){
   info.setTimeout(240000);
   const browser=await (await import("@playwright/test"))[engine].launch();
   const rows:Evidence[]=[];
-  let errors=0;
+  const issues:string[]=[];
+  let stage="create";
+  function observe(page:Page){
+   page.on("pageerror",error=>{
+    // Never include request content, URLs, identity or credentials in artifacts.
+    const reason=error.message.match(/ResizeObserver loop|Minified React error #\d+|Load failed|AbortError|SyntaxError|ReferenceError|TypeError|InvalidStateError|SecurityError|hydration/i)?.[0]??"uncaught";
+    const frames=Array.from(error.stack?.matchAll(/[a-zA-Z0-9._-]+\.js:\d+:\d+/g)??[],m=>m[0]).slice(0,4);
+    issues.push([stage,reason,...frames].join(" "));
+   });
+  }
   try{
    const page=await browser.newPage({baseURL,reducedMotion:"reduce"});
-   page.on("pageerror",()=>errors++);
+   observe(page);
    await page.goto("/login");
    await page.locator("form input[type=email]").fill(isolatedTeacher.email);
    await page.locator("form input[type=password]").fill(isolatedTeacher.password);
@@ -249,6 +258,8 @@ for(const engine of ["chromium","webkit"] as const){
      viewport:engine==="webkit"?{width:390,height:844}:{width:1440,height:900},reducedMotion:"reduce"});
     try{
      const run=await session.newPage();
+     stage="latency-"+sample;
+     observe(run);
      await run.bringToFront();
      await run.goto("/students",{waitUntil:"networkidle"});
      for(const phase of ["fresh","repeat"]){
@@ -301,7 +312,8 @@ for(const engine of ["chromium","webkit"] as const){
     await page.evaluate(size=>sessionStorage.setItem("review-text-size",size+"%"),scale);
     const key=engine+"-"+profile.name+"-"+scale;
     for(const [view,hash] of [["overview",""],["skills","#student-progress"]] as const){
-     const row=await capture(page,info,key+"-"+view,path+hash,profile);
+     stage=key+"-"+view;
+     const row=await capture(page,info,stage,path+hash,profile);
      rows.push(row);
      expect(row.loading).toBe(false);
      expect(row.ready).toBe(true);
@@ -320,8 +332,8 @@ for(const engine of ["chromium","webkit"] as const){
    }
   }finally{
    await browser.close();
-   await report(info,rows,errors);
+   await report(info,rows,issues.length,{issues});
   }
-  expect(errors).toBe(0);
+  expect(issues).toEqual([]);
  });
 }

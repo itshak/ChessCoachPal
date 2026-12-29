@@ -50,10 +50,16 @@ export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{
    if(tab.right>right)nav.scrollLeft+=tab.right-right;
    else if(tab.left<left)nav.scrollLeft-=left-tab.left;
   }
-  const observer=new ResizeObserver(reveal);
+  // Read final geometry after this resize notification cycle. Updating
+  // the overflow menu synchronously can trigger another layout in WebKit.
+  let frame=0;
+  const observer=new ResizeObserver(()=>{
+   cancelAnimationFrame(frame);
+   frame=requestAnimationFrame(reveal);
+  });
   observer.observe(nav);
   for(const link of nav.querySelectorAll("a"))observer.observe(link);
-  return ()=>observer.disconnect();
+  return ()=>{observer.disconnect();cancelAnimationFrame(frame);};
  },[selectedId]);
  useLayoutEffect(()=>{
   if(enterRequest.current!==selectedId)return;
