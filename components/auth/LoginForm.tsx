@@ -207,6 +207,7 @@ export function LoginForm({
     }
   }
 
+  const passwordAutocomplete = mode === "signup" ? "new-password" : "current-password";
   return (
     <div className="ccp-auth-frame">
       <div className="mb-4"><LanguageSwitcher compact /></div>
@@ -259,7 +260,7 @@ export function LoginForm({
           {mode !== "waitlist" && mode !== "forgot" && (
             <label className="grid gap-1 text-sm">{t("password")}
             <ArkInput
-              type="password" autoComplete={mode==="signup"?"new-password":"current-password"}
+              type="password" autoComplete={passwordAutocomplete}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={inputClass}

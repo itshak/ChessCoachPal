@@ -6,7 +6,9 @@ umask 077
 repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
 candidate="$(cd "$(dirname "$0")" && pwd)"
 pg=/usr/lib/postgresql/17/bin
-root="$(mktemp -d "$(dirname "$repo")/ccp-lichess-sql-test.XXXXXX")"
+if [[ "$(uname -s)" == Darwin ]]; then pg="$(brew --prefix postgresql@17)/bin"; fi
+export CCP_TEST_PG_BIN="$pg"
+root="$(mktemp -d /tmp/ccp-lichess-sql-test.XXXXXX)"
 trap '"$pg/pg_ctl" -D "$root/target" -m immediate stop >/dev/null 2>&1 || true; "$pg/pg_ctl" -D "$root/db" -m immediate stop >/dev/null 2>&1 || true; echo "Disposable SQL verification directory: $root"; du -sh "$root"; df -h /' EXIT
 "$pg/initdb" -D "$root/db" -U postgres --auth=trust --encoding=UTF8 --no-locale >/dev/null
 mkdir "$root/socket"

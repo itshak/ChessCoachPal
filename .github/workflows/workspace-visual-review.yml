@@ -100,5 +100,6 @@ jobs:
             test-results/**/immediate-navigation.json
             test-results/**/student-create-*.png
             test-results/**/student-create-interactions.json
+            test-results/**/learner-latency.json
           if-no-files-found: error
           retention-days: 14

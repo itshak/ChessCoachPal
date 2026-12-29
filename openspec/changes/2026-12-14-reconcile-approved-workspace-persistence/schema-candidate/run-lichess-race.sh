@@ -6,7 +6,7 @@ mode="${1:?local or ci}"
 case "$mode" in
  local)
   [[ "$PGHOST" == */ccp-lichess-sql-test.*/socket && "$PGPORT" == 55437 && "$PGDATABASE" == postgres && "$PGUSER" == postgres && -d "$PGHOST" ]]
-  sql(){ /usr/lib/postgresql/17/bin/psql -XqAt -v ON_ERROR_STOP=1 "$@"; }
+  sql(){ "${CCP_TEST_PG_BIN:-/usr/lib/postgresql/17/bin}/psql" -XqAt -v ON_ERROR_STOP=1 "$@"; }
   ;;
  ci)
   [[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true && "${CCP_WORKSPACE_SCHEMA_CANDIDATE:-}" == true && -z "${SUPABASE_DB_URL:-}" && -z "${DATABASE_URL:-}" ]]

@@ -241,6 +241,54 @@ for(const engine of ["chromium","webkit"] as const){
    await expect(edit).toBeEnabled();
    const path=new URL(page.url()).pathname;
    expect(path).toMatch(/^\/students\/[\da-f-]+$/);
+   // Compare fresh browser caches and a repeat in the same document. Never
+   // serialize storage state, owner identifiers, request URLs or response bodies.
+   const measurements=[];
+   for(let sample=1;sample<=5;sample++){
+    const session=await browser.newContext({baseURL,storageState:await page.context().storageState(),
+     viewport:engine==="webkit"?{width:390,height:844}:{width:1440,height:900},reducedMotion:"reduce"});
+    try{
+     const run=await session.newPage();
+     await run.goto("/students",{waitUntil:"networkidle"});
+     for(const phase of ["fresh","repeat"]){
+      const row=run.locator("[data-student-directory-id]").filter({hasText:name});
+      await expect(row).toBeVisible();
+      const metric=await row.evaluate(async(el,expected)=>{
+       performance.clearResourceTimings();
+       const start=performance.now();
+       (el as HTMLElement).click();
+       let identityMs:number|undefined,actionableMs:number|undefined,editorMs:number|undefined;
+       let evidenceMs:number|undefined;
+       while(performance.now()-start<15000){
+        await new Promise(requestAnimationFrame);
+        const time=performance.now()-start;
+        const detail=document.querySelector("[data-student-detail]");
+        if(detail?.querySelector("h1")?.textContent?.trim()!==expected)continue;
+        identityMs??=time;
+        const edit=detail.querySelector<HTMLButtonElement>(".ccp-name-trigger:enabled");
+        if(edit&&actionableMs===undefined){actionableMs=time;edit.click();}
+        const field=detail.querySelector<HTMLInputElement>(".ccp-inline-identity input");
+        if(field&&field.value===expected&&field===document.activeElement)editorMs??=time;
+        if(detail.querySelector("#learner-evidence h3"))evidenceMs??=time;
+        if(editorMs!==undefined&&evidenceMs!==undefined)break;
+       }
+       const entries=performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+       return {identityMs,actionableMs,editorMs,evidenceMs,requests:entries.length,
+        bytes:entries.reduce((sum,entry)=>sum+entry.transferSize,0)};
+      },name);
+      measurements.push({sample,phase,...metric});
+      expect(metric.editorMs).toBeDefined();
+      expect(metric.evidenceMs).toBeDefined();
+      await run.keyboard.press("Escape");
+      await expect(run.locator(".ccp-name-trigger")).toBeFocused();
+      if(phase==="fresh"){
+       await run.goBack();
+       await expect(run).toHaveURL(/\/students$/);
+      }
+     }
+    }finally{await session.close()}
+   }
+   await writeFile(info.outputPath("learner-latency.json"),JSON.stringify(measurements,null,2));
    await page.addInitScript(()=>{
     document.addEventListener("DOMContentLoaded",()=>{
      document.documentElement.style.fontSize=sessionStorage.getItem("review-text-size")??"100%";
