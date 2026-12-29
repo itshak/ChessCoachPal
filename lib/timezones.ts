@@ -1,4 +1,6 @@
-/** Common IANA zones shown in Account timezone picker. */
+import { IANA_TIMEZONES } from "./timezone-catalog";
+
+/** Common IANA zones retained alongside the complete ICU catalog. */
 export const COMMON_TIMEZONES = [
   "America/New_York",
   "America/Chicago",
@@ -39,9 +41,9 @@ export function detectBrowserTimezone(): string | null {
   }
 }
 
-/** Options for a select: common list plus current value if missing. */
+/** All catalog zones, UTC and the saved value (including legacy aliases). */
 export function timezoneSelectOptions(current: string): string[] {
-  const set = new Set<string>(COMMON_TIMEZONES);
+  const set = new Set<string>([...IANA_TIMEZONES, ...COMMON_TIMEZONES, "UTC", "Asia/Jerusalem", "Asia/Kolkata", "Asia/Kathmandu", "Europe/Kyiv"]);
   if (current) set.add(current);
-  return [...set].sort((a, b) => a.localeCompare(b));
+  return [...set].sort((a, b) => a.localeCompare(b, "en"));
 }

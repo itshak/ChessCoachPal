@@ -202,6 +202,8 @@ export function AccountSettings({
                 <ArkInput
                   id="displayName"
                   type="text"
+                  autoComplete="name"
+                  disabled={nameSaving}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className={inputClass}
@@ -209,11 +211,11 @@ export function AccountSettings({
                 />
               </div>
               {nameMessage && (
-                <p className={`text-sm ${nameMessage.type === "success" ? "text-success" : "text-error"}`}>
+                <p role="status" className={`text-sm ${nameMessage.type === "success" ? "text-success" : "text-error"}`}>
                   {nameMessage.text}
                 </p>
               )}
-              <Button type="submit" size="sm" disabled={nameSaving || name.trim() === initialName}>
+              <Button type="submit" size="sm" disabled={nameSaving || !name.trim() || name.trim() === initialName}>
                 {nameSaving ? t("saving") : t("saveName")}
               </Button>
             </form>

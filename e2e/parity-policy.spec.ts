@@ -268,3 +268,46 @@ test("PARITY:PARITY-studio-policy-ordinary-fields-roundtrip persists every coach
   expect(res.status(),await res.text()).toBe(200);
  }
 });
+
+test("PARITY: account Ark timezone picker scrolls, supports keyboard selection, and persists through MCP",async({page,request})=>{
+ const call=await delegatedTool(page,request);
+ const original=await call("ccp_teacher_settings_get",{});
+ expect(original.error).toBeUndefined();
+ const initial=original.data.timezone as string;
+ const target=initial==="Pacific/Auckland"?"Africa/Johannesburg":"Pacific/Auckland";
+ try{
+   await page.setViewportSize({width:390,height:844});
+   await page.goto("/account");
+   const picker=page.getByRole("combobox",{name:"Default timezone"});
+   await expect(picker).toContainText(initial);
+   await picker.click();
+   const list=page.getByRole("listbox");
+   await expect(list).toBeVisible();
+   expect(await list.getByRole("option").count()).toBeGreaterThan(400);
+   expect(await list.evaluate(el=>el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==="scroll")).toBe(true);
+   await list.hover();
+   await list.evaluate(el=>{el.scrollTop=0;});
+   await page.mouse.wheel(0,600);
+   await expect.poll(()=>list.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+   await page.keyboard.press("Escape");
+   await expect(list).not.toBeVisible();
+   await picker.focus();
+   await page.keyboard.press("ArrowDown");
+   await expect(list).toBeVisible();
+   await page.keyboard.press("End");
+   await page.keyboard.press("Enter");
+   await expect(list).not.toBeVisible();
+   await picker.click();
+   await list.getByRole("option",{name:target,exact:true}).click();
+   await expect(picker).toContainText(target);
+   await page.getByRole("button",{name:"Save timezone"}).click();
+   await expect.poll(async()=>(await call("ccp_teacher_settings_get",{})).data.timezone).toBe(target);
+   await page.reload();
+   await expect(picker).toContainText(target);
+   await expect(page.locator("#displayName")).toHaveClass(/ccp-ark-field/);
+   await expect(page.locator("#account-language")).toHaveClass(/ccp-ark-field/);
+ }finally{
+   const restored=await call("ccp_teacher_settings_update",{changes:{timezone:initial},confirmed:true});
+   expect(restored.error).toBeUndefined();
+ }
+});
