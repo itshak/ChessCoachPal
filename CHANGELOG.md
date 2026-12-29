@@ -6,6 +6,18 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
+## [0.4.0-rc.1] - 2026-12-29
+
+### Coaching workspaces
+- Navigate between the calendar, lesson timeline, student profiles and teaching materials with keyboard and touch controls.
+- Create learners by name, edit their profile in place and review source-specific evidence. New default skills use localized labels. Custom names and unattributed historical labels stay as entered.
+- Replay variations with a shared GigaChess engine and verify study boundaries and ordered headers with PgnVault.
+
+### Reliability and release boundaries
+- Update Next.js and the production lock, preserve invitation verification when setting passwords, and restore focus after inline edits.
+- Keep the current schema. Ten-point skills, automatic strength, private dated entries, durable recording drafts, multiple lesson materials and handover remain restricted to the isolated construction candidate. No provider scheduler is registered by this package.
+- Review [acceptance evidence](docs/review/2026-12-29-convergence/README.md) before considering integration. This prerelease has no deployment authorization.
+
 ## [0.3.1] - 2026-12-13
 
 ### Changed

@@ -20,6 +20,7 @@ LABEL org.opencontainers.image.revision=$SOURCE_COMMIT org.chesscoachpal.compone
 WORKDIR /app
 ENV NODE_ENV=production PORT=3001
 COPY --from=builder --chown=bun:bun /app/build/mcp/handler.mjs ./build/mcp/handler.mjs
+COPY --from=deps --chown=bun:bun /app/node_modules/pgnvault ./node_modules/pgnvault
 COPY --from=builder --chown=bun:bun /app/services/mcp/server.mjs ./services/mcp/server.mjs
 COPY --chown=bun:bun assets/fonts ./assets/fonts
 USER bun

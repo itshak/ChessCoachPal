@@ -107,3 +107,47 @@ test("production navigation performance: authenticated full loads and first/repe
   console.log(route,JSON.stringify(row));
  }
 });
+
+// Keep this separate from the 1.5-second intentional hover series. Start each
+// click in a fresh document so earlier measurements cannot prime the router.
+test("sidebar first click without hover time",async({page},testInfo)=>{
+ test.skip(process.env.CCP_NAVIGATION_BENCHMARK!=="1","Dedicated disposable-stack benchmark");
+ test.setTimeout(180000);
+ const base=new URL(process.env.PLAYWRIGHT_BASE_URL??"http://localhost:3000");
+ expect(["localhost","127.0.0.1","[::1]"]).toContain(base.hostname);
+ await page.setViewportSize({width:1440,height:900});
+ await signInAsTeacher(page);
+ const results=[];
+ for(const route of ["schedule","students","coaching","learning","settings"]){
+  await page.goto("/dashboard",{waitUntil:"domcontentloaded"});
+  const link=await navLink(page,route);
+  await page.evaluate(path=>{
+   document.addEventListener("click",()=>{
+    const start=performance.now();
+    const metrics:{selectedMs?:number;actionMs?:number;recordMs?:number;contentMs?:number}={};
+    Object.assign(window,{__sidebarSample:metrics});
+    function frame(){
+     const elapsed=Math.round(performance.now()-start);
+     if(document.querySelector('.ccp-shell-sidebar nav a[href="'+path+'"][aria-current="page"]'))metrics.selectedMs??=elapsed;
+     const startView=document.querySelector('[data-workspace-start="'+path+'"]');
+     if(startView?.querySelector("a")?.getClientRects().length)metrics.actionMs??=elapsed;
+     // A tab or sidebar highlight alone is never a learner, lesson or material.
+     const item=startView?.querySelector('.ws-slot,.ccp-student-link,a[href^="/learning?material="]');
+     if(item?.getClientRects().length)metrics.recordMs??=elapsed;
+     const heading=document.querySelector("#workspace-main h1");
+     const loading=Array.from(document.querySelectorAll("#workspace-main [data-workspace-loading]")).some(el=>el.getClientRects().length);
+     if(location.pathname===path&&heading?.getClientRects().length&&!loading)metrics.contentMs=elapsed;
+     else requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+   },{capture:true,once:true});
+  },"/"+route);
+  await link.click();
+  await ready(page,route);
+  const sample=await page.evaluate(()=>(window as Window&{__sidebarSample?:{selectedMs?:number;actionMs?:number;recordMs?:number;contentMs?:number}}).__sidebarSample);
+  expect(sample?.contentMs).toBeDefined();
+  results.push({route,...sample});
+ }
+ console.log("Sidebar first click",JSON.stringify(results));
+ await testInfo.attach("sidebar-first-click",{body:JSON.stringify(results),contentType:"application/json"});
+});

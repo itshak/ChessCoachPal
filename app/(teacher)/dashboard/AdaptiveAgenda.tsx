@@ -1,8 +1,11 @@
+import {RecordLink} from "@/components/ui/record-link";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+import {DayStamp} from "@/components/teacher/DayStamp";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import {addDays} from "@/lib/schedule";
 import {calendarCopy,calendarDetailHash} from "@/components/teacher/schedule/calendar-view";
-import {homeCopy,type AgendaRow} from "./home-agenda";
+import {agendaTitle,homeCopy,type AgendaRow} from "./home-agenda";
 import type {HomeAgendaModel} from "./home-agenda-data";
 
 const agendaHref=(start:string,session?:string)=>"/dashboard?"+new URLSearchParams({
@@ -19,44 +22,60 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
  const visibleNext=model.next&&rows.some(row=>row.id===model.next?.id);
  const incomplete=model.days.some(day=>day.status!=="ready"||day.nextAfter);
  const selectedCurrent="true" as const;
- const row=(session:AgendaRow,withDate=false)=><li key={session.id} data-session-id={session.id} data-next-lesson={session.id===model.next?.id}
-  className="border-b border-border min-w-0">
-  <Link id={"agenda-record-"+session.id} href={session.projection?"/schedule?week="+session.projection.on+calendarDetailHash(session.id):agendaHref(model.start,session.id)} aria-current={selectedId===session.id?selectedCurrent:undefined} aria-label={session.projection?calendarCopy(locale).projected+": "+session.title:t("dailyPrepareOpen",{title:session.title})} className="ccp-agenda-link" prefetch={false}>
-  <time dateTime={session.starts_at} className="font-medium tabular-nums shrink-0">
+ const copy=calendarCopy(locale);
+ const localFormats=new Map<string,Intl.DateTimeFormat>();
+ function localTime(zone:string,instant:string){
+  let formatter=localFormats.get(zone);
+  if(!formatter){
+   formatter=new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:zone});
+   localFormats.set(zone,formatter);
+  }
+  return formatter.format(new Date(instant));
+ }
+ const row=(session:AgendaRow,withDate=false)=>{
+  const label=agendaTitle(session);
+  return <li key={session.id} data-session-id={session.id} data-next-lesson={session.id===model.next?.id}
+  data-projection={!!session.projection} className="min-w-0">
+  <RecordLink rank={session.id===model.next?.id?0:undefined} id={"agenda-record-"+session.id} href={session.projection?"/schedule?week="+session.projection.on+calendarDetailHash(session.id):agendaHref(model.start,session.id)} aria-current={selectedId===session.id?selectedCurrent:undefined} aria-label={session.projection?copy.projected+": "+label:t("dailyPrepareOpen",{title:session.title})} className="ccp-agenda-link">
+  <time dateTime={session.starts_at} data-with-date={withDate} className="tabular-nums">
    <bdi>{(withDate?instantFormat:timeFormat).format(new Date(session.starts_at))}</bdi>
   </time>
   <div className="flex-1 min-w-0">
-   {session.id===model.next?.id&&<p className="text-primary font-medium">{w.next}</p>}
-   <p className="font-semibold [overflow-wrap:anywhere]"><bdi dir="auto">{session.title}</bdi></p>
-   {session.projection&&<p className="text-muted">{calendarCopy(locale).projected}</p>}
-   <p className="text-muted"><bdi dir="auto">{model.workplaceNames[session.workplace_id]??w.venueUnavailable}</bdi>{" · "}{t("minutes",{count:session.duration_minutes})}</p>
-   {session.sessionTimeZone&&session.sessionTimeZone!==model.timeZone&&<p className="text-muted">
-    {w.localTime}{": "}<bdi>{new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeStyle:"short",timeZone:session.sessionTimeZone}).format(new Date(session.starts_at))}{" · "}{session.sessionTimeZone}</bdi>
-   </p>}
+   {session.id===model.next?.id&&<p className="coach-next">{w.next}</p>}
+   <div className="coach-agenda-subject">
+    <strong><bdi dir="auto">{label}</bdi></strong>
+    {session.projection&&<span className="coach-unbooked" title={copy.projected}><LibraryIcon name="repeat"/>{copy.notBooked}</span>}
+   </div>
+   <div className="coach-facts">
+    <span><LibraryIcon name="venue"/><bdi dir="auto">{model.workplaceNames[session.workplace_id]??w.venueUnavailable}</bdi></span>
+    <span><LibraryIcon name="timer"/>{t("minutes",{count:session.duration_minutes})}</span>
+    {session.sessionTimeZone&&session.sessionTimeZone!==model.timeZone&&<span title={w.localTime}>
+     <LibraryIcon name="globe"/><span className="sr-only">{w.localTime}</span>
+     <bdi>{localTime(session.sessionTimeZone,session.starts_at)} · {session.sessionTimeZone}</bdi>
+    </span>}
+   </div>
   </div>
-  <span aria-hidden="true" className="text-muted rtl:rotate-180">›</span>
-  </Link>
+  <span className="coach-direction"><LibraryIcon name="next"/></span>
+  </RecordLink>
  </li>;
+ };
  return <div className="space-y-4 min-w-0" data-home-agenda>
-  <div className="flex flex-wrap gap-3 items-center justify-between">
-   <h2 className="text-xl font-semibold">{w.agenda}</h2>
-   <Link className="text-primary underline" href="/schedule">{w.calendar}</Link>
-  </div>
-  <p className="text-muted">{t("dailyZone",{zone:model.timeZone})}</p>
+  <header className="coach-agenda-bar">
+   <div><h2>{w.agenda}</h2><span className="coach-zone" title={t("dailyZone",{zone:model.timeZone})}><LibraryIcon name="globe"/><span className="sr-only">{t("dailyZone",{zone:model.timeZone})}</span><bdi aria-hidden="true">{model.timeZone}</bdi></span></div>
+   <div className="coach-week">
+    {model.start>model.today&&<Link className="coach-icon coach-direction" href={agendaHref(addDays(model.start,-7)<model.today?model.today:addDays(model.start,-7))} aria-label={w.previousWeek} title={w.previousWeek}><LibraryIcon name="previous"/></Link>}
+    <Link href="/dashboard" className="coach-range" aria-label={w.currentWeek} title={w.currentWeek}><bdi>{new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",timeZone:"UTC"}).formatRange(new Date(model.start+"T12:00Z"),new Date(model.end+"T12:00Z"))}</bdi></Link>
+    {model.end<"9998-12-24"&&<Link className="coach-icon coach-direction" href={agendaHref(addDays(model.start,7))} aria-label={w.nextWeek} title={w.nextWeek}><LibraryIcon name="next"/></Link>}
+    <Link href="/schedule" className="coach-icon" aria-label={w.calendar} title={w.calendar}><LibraryIcon name="calendar"/></Link>
+   </div>
+  </header>
   {!visibleNext&&model.next&&<ul aria-label={w.next}>{row(model.next,true)}</ul>}
   {!model.next&&<p role="status">{model.nextVerified?w.noUpcoming:w.nextUnknown}</p>}
-  <div className="flex flex-wrap gap-2 items-center">
-   <span className="font-medium">{dateLabel(model.start)}{" – "}{dateLabel(model.end)}</span>
-   {model.start>model.today&&<Link href={agendaHref(addDays(model.start,-7)<model.today?model.today:addDays(model.start,-7))} className="text-primary underline">{w.previousWeek}</Link>}
-   {model.start>model.today&&<Link href="/dashboard" className="text-primary underline">{w.currentWeek}</Link>}
-   {model.end<"9998-12-24"&&<Link href={agendaHref(addDays(model.start,7))} className="text-primary underline">{w.nextWeek}</Link>}
-  </div>
   {incomplete&&<p role="status">{w.partial}</p>}
   {!rows.length&&!incomplete&&(!model.futureComplete||model.next)&&<p>{w.later}</p>}
   {model.days.filter(day=>day.rows.length||day.status!=="ready"||day.nextAfter).map(day=><section key={day.date} data-agenda-date={day.date}>
-   <h3 className="font-semibold">
-    {day.date===model.today?w.today:day.date===addDays(model.today,1)?w.tomorrow:dateLabel(day.date)}
-    {(day.date===model.today||day.date===addDays(model.today,1))&&<span className="text-muted font-normal">{" · "}{dateLabel(day.date)}</span>}
+   <h3><span className="sr-only">{dateLabel(day.date)}</span><DayStamp date={day.date} locale={locale} today={day.date===model.today}/>
+    {day.date===model.today?w.today:day.date===addDays(model.today,1)?w.tomorrow:null}
    </h3>
    {day.status==="unavailable"?<p role="alert">{w.unavailable}</p>:<ul>{day.rows.map(session=>row(session))}</ul>}
    {day.nextAfter&&<Link className="text-primary underline" href={"/dashboard?"+new URLSearchParams({date:day.date,upcomingAfter:day.nextAfter})+"#daily-coaching"}>{w.moreDay}</Link>}
@@ -70,12 +89,12 @@ export function RecentTeaching({model,locale}:{model:HomeAgendaModel;locale:stri
   <time dateTime={session.starts_at} className="text-muted"><bdi>{new Intl.DateTimeFormat(locale,{
    timeZone:session.sessionTimeZone??model.timeZone,dateStyle:"medium",timeStyle:"short"
   }).format(new Date(session.starts_at))}</bdi></time>
-  <Link className="font-medium text-primary underline min-w-0 [overflow-wrap:anywhere]" href={"/schedule?session="+session.id+"#calendar-detail-"+session.id}>
+  <RecordLink className="font-medium text-primary underline min-w-0 [overflow-wrap:anywhere]" href={"/schedule?session="+session.id+"#calendar-detail-"+session.id}>
    <bdi dir="auto">{session.title}</bdi>
-  </Link>
+  </RecordLink>
   {session.status!=="completed"&&<span className="text-muted">{session.status==="scheduled"?w.scheduled:session.status==="cancelled"?w.cancelled:w.other}</span>}
  </li>;
- return <section className="space-y-4" aria-label={w.completed}>
+ return <section className="coach-recent space-y-4" aria-label={w.completed}>
   {!model.historyAvailable?<p role="alert">{w.historyUnavailable}</p>:<>
    {model.historyPartial&&<p role="status">{w.historyPartial}</p>}
    <div><h2 className="text-lg font-semibold">{w.completed}</h2>

@@ -1,4 +1,6 @@
 "use client";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+
 
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -23,12 +25,13 @@ function saveReport(filename: string, type: string, data: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:string|null}) {
+export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{initialWorkplaceId?:string|null;initialWorkplaces:Workplace[]|null}) {
   const t=useTranslations("reports"), nav=useTranslations("nav");
   const toUserError=useLocalizedApiError();
   const uiLocale=useLocale();
   const [reportOutputLocale,setReportOutputLocale]=useState<""|AppLocale>("");
-  const [workplaces, setWorkplaces] = useState<Workplace[]>([]);
+  const [fallback,setFallback] = useState<Workplace[]>([]);
+  const workplaces=initialWorkplaces??fallback;
   const [workplaceId, setWorkplaceId] = useState(initialWorkplaceId??"all");
   const [from, setFrom] = useState(today.slice(0, 7) + "-01");
   const [to, setTo] = useState(today);
@@ -37,6 +40,7 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
+    if(initialWorkplaces)return;
     let cancelled = false;
     fetch("/api/agent/v1", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "workplaces.list" }), cache: "no-store",
@@ -44,11 +48,11 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
       if (cancelled) return;
       if (!body.ok) throw new Error(t("loadFailed"));
       const options = body.data as Workplace[];
-      setWorkplaces(options);
+      setFallback(options);
 
     }).catch(() => { if (!cancelled) setError(t("loadFailed")); });
     return () => { cancelled = true; };
-  }, [t]);
+  }, [t,initialWorkplaces]);
   useEffect(()=>{setWorkplaceId(initialWorkplaceId??"all");},[initialWorkplaceId]);
   useEffect(()=>{setReport(null);setPresentation(null);},[workplaceId]);
   async function generate(event: FormEvent) {
@@ -69,7 +73,7 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
   return (
     <section aria-label={t("title")} dir={uiLocale==="he"?"rtl":"ltr"}
       className="min-w-0 space-y-5">
-      <h2 className="text-xl font-semibold">{t("title")}</h2>
+      <h2 className="text-xl font-semibold"><LibraryIcon name="taught"/>{t("title")}</h2>
       <p className="text-sm text-muted-foreground">
         {t("description")}
       </p>
@@ -89,10 +93,6 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
           <ArkInput type="date" required value={to} onChange={event => setTo(event.target.value)}
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2" />
         </label>
-        <ArkButton type="submit" disabled={busy || !workplaceId}
-          className="ccp-primary-action disabled:opacity-50">
-          {busy ? t("generating") : t("generate")}
-        </ArkButton>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("outputLocale")}
           <ArkSelect value={reportOutputLocale} onChange={event=>{
               setReportOutputLocale(event.target.value as ""|AppLocale);
@@ -103,6 +103,10 @@ export function CoachingReportPanel({initialWorkplaceId}:{initialWorkplaceId?:st
             {locales.map(locale=><option key={locale} value={locale}>{localeDetails[locale].name}</option>)}
           </ArkSelect>
         </label>
+        <ArkButton type="submit" disabled={busy || !workplaceId}
+          className="ccp-primary-action disabled:opacity-50">
+          <LibraryIcon name="report"/>{busy ? t("generating") : t("generate")}
+        </ArkButton>
       </form>
       {error && <p role="alert" className="text-error">{error}</p>}
       {report && presentation && <div

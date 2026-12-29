@@ -1,5 +1,13 @@
 "use client";
+import {RecordLink,useStudentIntent} from "@/components/ui/record-link";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+import {Popover} from "@ark-ui/react/popover";
+import {Portal} from "@ark-ui/react/portal";
+import {StudentInitials} from "@/components/teacher/StudentInitials";
+import {DayStamp} from "@/components/teacher/DayStamp";
 
+
+import {PreparationHandover} from "@/components/teacher/PreparationHandover";
 import {SessionObservationsEditor} from "./SessionObservationsEditor";
 import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
 import type {CoachingLocation} from "@/lib/coaching-location";
@@ -7,15 +15,32 @@ import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import {useMemo,useState,useRef,useEffect} from "react";
+import {startTransition,useOptimistic,useMemo,useState,useRef,useEffect} from "react";
 import {calendarCopy,calendarDates,calendarHref,calendarRange,calendarDetailHash,calendarDetailId,type CalendarView} from "./calendar-view";
 import "./calendar-layout.css";
 import {useLocale,useTranslations} from "next-intl";
 import Link from "next/link";
+import type {ComponentProps} from "react";
+import {shouldSpeculate} from "@/lib/navigation-performance";
 import {useRouter} from "next/navigation";
 import {useToast} from "@/components/ui/toast";
 import type {CanonicalCalendarRow} from "@/lib/server/canonical-calendar-read";
 import {toLocalDateString,formatLessonTime,zonedTimeToUtc} from "@/lib/schedule";
+
+// Never prefetch a whole month of individual days on mount. Arm only the
+// link that retains pointer or keyboard intent, using the tab's route cache.
+function RangeLink(props:ComponentProps<typeof Link>){
+ const [warm,setWarm]=useState(false);
+ const timer=useRef<number|undefined>(undefined);
+ function cancel(){window.clearTimeout(timer.current);}
+ function intent(){
+  if(warm||document.visibilityState!=="visible"||!shouldSpeculate((navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection))return;
+  cancel();
+  timer.current=window.setTimeout(()=>setWarm(true),95);
+ }
+ useEffect(()=>()=>window.clearTimeout(timer.current),[]);
+ return <Link {...props} prefetch={warm} onPointerEnter={intent} onFocus={intent} onBlur={cancel} onPointerLeave={cancel}/>;
+}
 
 type Student={id:string;name:string};
 type Workplace={id:string;name:string;localToday:string};
@@ -39,6 +64,7 @@ const DECISIONS:Record<Decision,string>={
  teacher_cancelled:"Teacher cancelled",
 };
 const EARLY_OPTIONS=["unknown","yes","no"] as const;
+const tabIcons={attendance:"people",notes:"report",schedule:"calendar"} as const;
 const field="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 async function jsonResponse(res:Response){
  const data=await res.json().catch(()=>null);
@@ -53,20 +79,25 @@ async function jsonResponse(res:Response){
  * participant, and all writes use the exact website/MCP domain operations.
  */
 export function CanonicalScheduleBoard({
- weekStart,rangeEnd,anchorDate,view,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,
+ rangeLabel,weekStart,rangeEnd,anchorDate,view:serverView,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,
 }:{
- weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
+ rangeLabel:string;weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
  workplaceTimezones:Readonly<Record<string,string>>;workplaceNames:Readonly<Record<string,string>>;
  sessions:CanonicalCalendarRow[];events:Event[];
- students:Student[];workplaces:Workplace[];durationOptions:number[];
+ students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;
 }){
  const confirmAction=useConfirm();
+ // Agenda and week are two presentations of the same authorized interval.
+ // Other views must wait for their own range and projection status.
+ const [view,showView]=useOptimistic(serverView);
  const currentPage="page" as const;
  const router=useRouter(),{showToast}=useToast();
  const t=useTranslations("calendar"),locationText=useTranslations("nativeSeries.locationKind"),durationText=useTranslations("nativeSeries.duration");
  const toUserError=useLocalizedApiError();
  const uiLocale=useLocale();
  const words=calendarCopy(uiLocale);
+ const learnerIntent=useStudentIntent();
+ const nav=useTranslations("nav");
  const range=calendarRange(anchorDate,view);
  const origin=useRef<{scroll:number;focus:HTMLElement|null}|null>(null);
  const detailRef=useRef<HTMLDivElement>(null);
@@ -100,6 +131,8 @@ export function CanonicalScheduleBoard({
  const [emailContacts,setEmailContacts]=useState(false);
  const [busy,setBusy]=useState(false);
  const [addOpen,setAddOpen]=useState(false);
+ const [choosingDay,setChoosingDay]=useState(false);
+ const dayTrigger=useRef<HTMLButtonElement>(null);
  const [addStudent,setAddStudent]=useState("");
  const [addWorkplace,setAddWorkplace]=useState(selectedWorkplaceId??"");
  const [addDateEdited,setAddDateEdited]=useState(false);
@@ -111,7 +144,41 @@ export function CanonicalScheduleBoard({
  const [provider,setProvider]=useState("");
  const [privateLocationNote,setPrivateLocationNote]=useState("");
  const days=useMemo(()=>calendarDates(weekStart,rangeEnd),[weekStart,rangeEnd]);
+ const [clock,setClock]=useState(()=>Date.parse(nowIso));
+ const nextLesson=useMemo(()=>{
+  const date=toLocalDateString(new Date(clock),timezone);
+  if(date<weekStart||date>rangeEnd)return null;
+  return sessions.reduce<CanonicalCalendarRow|null>((next,row)=>{
+   const start=Date.parse(row.starts_at);
+   return row.status==="scheduled"&&start>=clock&&(!next||start<Date.parse(next.starts_at))?row:next;
+  },null);
+ },[sessions,clock,timezone,weekStart,rangeEnd]);
+ useEffect(()=>{
+  const tick=()=>setClock(Date.now());
+  tick();
+  const timer=window.setInterval(tick,30000);
+  document.addEventListener("visibilitychange",tick);
+  return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",tick);};
+ },[nowIso]);
+ const [reading,setReading]=useState<number|null>(null);
  const openId=open?.id;
+ const {prime}=learnerIntent;
+ useEffect(()=>{
+  // A touch user has no hover interval. Start with the next occurrence,
+  // then at most two other distinct learners visible in the calendar.
+  if(openId||addOpen)return;
+  const ids=new Set<string>();
+  const next=nextLesson?.participants[0]?.studentId;
+  if(next)ids.add(next);
+  const cards=document.querySelectorAll<HTMLElement>(".ccp-calendar-list [data-calendar-learner]");
+  for(const card of cards){
+   if(ids.size>=3)break;
+   const bounds=card.getBoundingClientRect();
+   if(bounds.height&&bounds.bottom>0&&bounds.top<window.innerHeight&&card.dataset.calendarLearner)ids.add(card.dataset.calendarLearner);
+  }
+  const timers=Array.from(ids,(id,i)=>window.setTimeout(()=>prime(id),180+350*i));
+  return ()=>timers.forEach(timer=>window.clearTimeout(timer));
+ },[sessions,openId,nextLesson,addOpen,prime,view]);
  useEffect(()=>{
   if(openId){
    if(window.matchMedia("(max-width:799px)").matches)window.scrollTo(0,0);
@@ -177,8 +244,18 @@ export function CanonicalScheduleBoard({
  function selectSession(session:CanonicalCalendarRow){
   rememberOrigin();readSequence.current+=1;
   setNotes([]);setPrivateBody("");setBody("");setRegister([]);
+  learnerIntent.start(session.participants[0]?.studentId,0);
   showDetail(session,"overview");
  }
+ const eventsByDay=useMemo(()=>{
+  const map=new Map<string,Event[]>();
+  for(const event of events){
+   const list=map.get(event.localDate)??[];
+   list.push(event);
+   map.set(event.localDate,list);
+  }
+  return map;
+ },[events]);
  const byDay=useMemo(()=>{
   const daysMap=new Map<string,CanonicalCalendarRow[]>();
   for(const session of sessions){
@@ -236,6 +313,12 @@ export function CanonicalScheduleBoard({
   rememberOrigin();
   const sequence=++readSequence.current;
   setBusy(true);
+  if(section!=="schedule"){
+   // Paint the selected lesson immediately. Never mount an editor with
+   // values from the previous participant while the private read is pending.
+   setReading(sequence);setRegister([]);setNotes([]);setPrivateBody("");setBody("");
+   showDetail(session,section);
+  }
   try{
    const path="/api/coaching/sessions/"+session.id;
    // Private notes are fetched only in response to an explicit teacher
@@ -247,8 +330,8 @@ export function CanonicalScheduleBoard({
    if(sequence!==readSequence.current)return;
    if(!Array.isArray(rows))throw new Error(t("invalidRegister"));
    if(section!=="notes"){setNotes([]);setBody("");setPrivateBody("");}
-   showDetail(session,section);
    if(section==="schedule"){
+    showDetail(session,section);
     const zone=session.local_timezone||workplaceTimezones[session.workplace_id]||timezone;
     setMoveDate(toLocalDateString(new Date(session.starts_at),zone));
     setMoveTime(new Intl.DateTimeFormat("en-GB",{timeZone:zone,
@@ -263,8 +346,12 @@ export function CanonicalScheduleBoard({
    }else{
     setRegister(rows as AttendanceRow[]);loadDecision(first,rows as AttendanceRow[]);
    }
-  }catch(e){if(sequence===readSequence.current)showToast(toUserError(e, t("saveError")),"error")}
-  finally{if(sequence===readSequence.current)setBusy(false)}
+  }catch(e){
+   if(sequence===readSequence.current){setTab("overview");showToast(toUserError(e,t("saveError")),"error");}
+  }finally{
+   setReading(current=>current===sequence?null:current);
+   if(sequence===readSequence.current)setBusy(false);
+  }
  }
  async function saveAttendance(){
   if(!open||!selectedStudent||!chosen)return;
@@ -426,44 +513,81 @@ export function CanonicalScheduleBoard({
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
   finally{writePending.current=false;setBusy(false)}
  }
+ const pendingRead=reading!==null&&busy&&(tab==="notes"||tab==="attendance");
+ const zone=open?.local_timezone||(open&&workplaceTimezones[open.workplace_id])||timezone;
+ const stateIcon=open?.projection?"repeat":open?.status==="completed"?"check":open?.status==="cancelled"?"close":"calendar";
+ const lessonPeople=useMemo(()=>open?.participants.map(person=>({id:person.studentId,name:person.name}))??[],[open]);
+ const createIcon=addOpen?"close":"plus";
+ const currentDate="date" as const;
+ // Match the same local day used by the lesson grid, including deep links.
+ const lessonDay=open?toLocalDateString(new Date(open.starts_at),zone):anchorDate;
+ const [selectedDay,selectDay]=useOptimistic(lessonDay);
+ const todayInView=toLocalDateString(new Date(clock),timezone);
+ function goToDay(day:string,mode:CalendarView){
+  startTransition(()=>{
+   selectDay(day);
+   router.push(calendarHref(day,mode));
+  });
+ }
  return <div className="space-y-5 ccp-calendar" data-detail-open={!!open} data-view={view}>
-  <div className="ccp-calendar-controls flex flex-wrap gap-3 items-center justify-between">
-   <div className="flex flex-wrap gap-3 items-center">
-    <Link className="text-primary hover:underline" href={calendarHref(range.previous,view)}>{t("previous")}</Link>
-    <span className="font-medium"><bdi>{weekStart} – {rangeEnd}</bdi></span>
-    <Link className="text-primary hover:underline" href={calendarHref(range.next,view)}>{t("next")}</Link>
-    <Link className="text-primary hover:underline" href={calendarHref(today,view)}>{t("today")}</Link>
+  <div className="coach-toolbar ccp-calendar-controls flex flex-wrap gap-3 items-center justify-between">
+   <div className="flex flex-wrap gap-3 items-center" onKeyDownCapture={event=>{
+    // Escape can arrive while Ark is transferring focus into the portal.
+    // Handle it on the shared React ancestor of the trigger and the form.
+    if(!choosingDay||event.key!=="Escape"||event.defaultPrevented)return;
+    event.preventDefault();
+    event.stopPropagation();
+    setChoosingDay(false);
+    dayTrigger.current?.focus({preventScroll:true});
+   }}>
+    <RangeLink className="coach-icon coach-direction" href={calendarHref(range.previous,view)} aria-label={t("previous")} title={t("previous")}><LibraryIcon name="previous"/></RangeLink>
+    <Popover.Root open={choosingDay} onOpenChange={e=>setChoosingDay(e.open)} lazyMount unmountOnExit portalled
+      positioning={{placement:"bottom",gutter:8}}>
+     <Popover.Trigger ref={dayTrigger} className="coach-pick" title={words.date}><LibraryIcon name="calendar"/><bdi>{rangeLabel}</bdi></Popover.Trigger>
+     <Portal><Popover.Positioner className="ccp-pop-position">
+      <Popover.Content aria-label={words.date} className="coach-day-picker">
+       <form method="get" action="/schedule" onSubmit={e=>{
+        e.preventDefault();
+        const day=String(new FormData(e.currentTarget).get("week"));
+        setChoosingDay(false);goToDay(day,view);
+       }}>
+        {view!=="auto"&&<ArkInput type="hidden" name="view" value={view}/>}
+        <label>{words.date}<ArkInput name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={selectedDay} required/></label>
+        <ArkButton className="coach-icon" type="submit" title={words.date} aria-label={words.date}><LibraryIcon name="check"/></ArkButton>
+       </form>
+      </Popover.Content>
+     </Popover.Positioner></Portal>
+    </Popover.Root>
+    <RangeLink className="coach-icon coach-direction" href={calendarHref(range.next,view)} aria-label={t("next")} title={t("next")}><LibraryIcon name="next"/></RangeLink>
+    <RangeLink className="text-primary hover:underline" href={calendarHref(todayInView,view)} onNavigate={event=>{event.preventDefault();if(open){lastDetailId.current=null;ownsDetailEntry.current=false;restoreList();}goToDay(todayInView,view);}}>{t("today")}</RangeLink>
    </div>
    <nav aria-label={words.view} className="flex flex-wrap gap-2">
-    {(["agenda","week","month","day"] as const).map(mode=><Link key={mode}
-      data-view-choice={mode} aria-current={view===mode?currentPage:undefined} className={"rounded px-3 py-2 border "+(view===mode?"border-primary text-primary":"border-border")}
-      href={calendarHref(anchorDate,mode)}>{words[mode]}</Link>)}
+    {(["agenda","week","month","day"] as const).map(mode=><RangeLink key={mode}
+      title={words[mode]} aria-label={words[mode]} data-view-choice={mode} aria-current={view===mode?currentPage:undefined} className={"rounded px-3 py-2 border "+(view===mode?"border-primary text-primary":"border-border")}
+      href={calendarHref(selectedDay,mode)} onNavigate={event=>{
+       if((mode!=="week"&&mode!=="agenda")||serverView==="month"||serverView==="day"||open||addOpen)return;
+       event.preventDefault();
+       startTransition(()=>{showView(mode);router.push(calendarHref(selectedDay,mode),{scroll:false});});
+      }}><LibraryIcon name={mode}/><span>{words[mode]}</span></RangeLink>)}
    </nav>
-   <form method="get" action="/schedule" className="flex flex-wrap gap-2 items-center">
-    {view!=="auto"&&<ArkInput type="hidden" name="view" value={view}/>}
-    <label className="flex flex-wrap gap-2 items-center">{words.date}
-     <ArkInput className="rounded border border-border px-2 py-1" name="week" type="date" min="1900-01-01" max="9998-12-31" defaultValue={anchorDate} required/>
-    </label>
-    <ArkButton className="text-primary underline" type="submit">{t("date")}</ArkButton>
-   </form>
-   <ArkButton className="rounded-lg border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10"
+   <ArkButton className="coach-create" aria-expanded={addOpen} title={t("privateSessionButton")} aria-label={"+ "+t("privateSessionButton")}
     onClick={()=>{
       if(!addOpen){
        setAddWorkplace(selectedWorkplaceId??"");setAddDate(today);setAddDateEdited(false);
       }
       setAddOpen(!addOpen);
-    }}>+ {t("privateSessionButton")}</ArkButton>
+    }}><LibraryIcon name={createIcon}/><span>{t("privateSessionButton")}</span></ArkButton>
   </div>
-  {addOpen&&<div className="ccp-calendar-controls rounded-xl border border-border bg-surface p-4 space-y-3">
-   <h3 className="font-medium">{t("individualLesson")}</h3>
-   <div className="grid sm:grid-cols-3 gap-3">
-    <label className="text-sm">{t("student")}
+  {addOpen&&<div className="ccp-calendar-controls cal-compose">
+   <h3 className="sr-only">{t("individualLesson")}</h3>
+   <div className="cal-fields">
+    <label><span><LibraryIcon name="people"/>{t("student")}</span>
      <ArkSelect className={field} value={addStudent} onChange={e=>setAddStudent(e.target.value)}>
       <option value="">{t("chooseStudent")}</option>
       {students.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
      </ArkSelect>
     </label>
-    <label className="text-sm">{t("workplace")}
+    <label><span><LibraryIcon name="venue"/>{t("workplace")}</span>
      <ArkSelect className={field} value={addWorkplace} onChange={e=>{
       const id=e.target.value;setAddWorkplace(id);
       if(!addDateEdited)setAddDate(workplaces.find(w=>w.id===id)?.localToday??personalToday);
@@ -472,83 +596,106 @@ export function CanonicalScheduleBoard({
       {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
      </ArkSelect>
     </label>
-    <label className="text-sm">{t("duration")}
+    <label><span><LibraryIcon name="timer"/>{t("duration")}</span>
      <ArkSelect className={field} value={addResolution} onChange={e=>setAddResolution(e.target.value as typeof addResolution)}>
        {(["inherit","specified","unspecified"] as const).map(x=><option key={x} value={x}>{durationText(x)}</option>)}
      </ArkSelect>
     </label>
-    {addResolution==="specified"&&<label className="text-sm">{t("duration")}
+    {addResolution==="specified"&&<label><span><LibraryIcon name="timer"/>{t("duration")}</span>
      <ArkSelect className={field} value={addDuration} onChange={e=>setAddDuration(Number(e.target.value))}>
       {[...new Set([...durationOptions,30,45,60,90].filter(x=>x>=15&&x<=480))]
        .sort((a,b)=>a-b).map(d=><option key={d} value={d}>{t("minutes",{count:d})}</option>)}
      </ArkSelect>
     </label>}
-    <label className="text-sm">{t("date")}
+    <label><span><LibraryIcon name="calendar"/>{t("date")}</span>
      <ArkInput className={field} type="date" value={addDate} onChange={e=>{setAddDate(e.target.value);setAddDateEdited(true)}}/>
     </label>
-    <label className="text-sm">{t("localTime")}
+    <label><span><LibraryIcon name="clock"/>{t("localTime")}</span>
      <ArkInput className={field} type="time" value={addTime} onChange={e=>setAddTime(e.target.value)}/>
     </label>
+   <div className="cal-location"><CoachingLocationFields icon={<LibraryIcon name="pin"/>} value={addLocation} onChange={setAddLocation} nullLabel="inherit"/></div>
    </div>
-   <CoachingLocationFields value={addLocation} onChange={setAddLocation} nullLabel="inherit"/>
-   <ArkButton className="rounded-lg bg-primary px-4 py-2 text-primary-foreground text-sm"
-    disabled={busy} onClick={addPrivateSession}>{t("createSession")}</ArkButton>
+   <ArkButton className="cal-action"
+    disabled={busy} onClick={addPrivateSession}><LibraryIcon name="calendarPlus"/>{t("createSession")}</ArkButton>
   </div>}
   {detailMissing&&<p role="alert">{t("lessonLinkUnavailable")}</p>}
   {calendarStatus!=="ready"&&<p role="alert">{calendarStatus==="partial"?words.partial:words.unavailable}</p>}
   <div className="ccp-calendar-workspace">
   <div className="ccp-calendar-list-frame"><div className="ccp-calendar-list" data-view={view}>
-   {days.map(date=><div key={date} data-calendar-date={date} data-empty={!byDay.get(date)?.length&&!events.some(e=>e.localDate===date)} className={
-    "ccp-calendar-day min-w-0 border-b border-border p-2 "+
-     (date===today?"border-primary/60 bg-primary/5":"border-border bg-surface")
-   }>
-    <Link href={calendarHref(date,"day")} className="block font-semibold mb-2 hover:underline">
-     {new Intl.DateTimeFormat(uiLocale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"))}
-    </Link>
-    <span className="ccp-calendar-mobile-count">{(byDay.get(date)?.length??0)+events.filter(e=>e.localDate===date).length}</span>
-    {events.filter(e=>e.localDate===date).map(e=><Link key={e.id} href={"/events/"+e.id}
+   {days.map(date=><div key={date} data-calendar-date={date} data-empty={!byDay.get(date)?.length&&!eventsByDay.has(date)} className="ccp-calendar-day min-w-0">
+    <RangeLink href={calendarHref(date,"day")} className="coach-day" aria-current={date===selectedDay?currentDate:undefined}
+      onNavigate={event=>{event.preventDefault();goToDay(date,"day");}}
+      aria-label={(date===todayInView?t("today")+", ":"")+new Intl.DateTimeFormat(uiLocale,{weekday:"short",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(date+"T12:00:00Z"))}>
+     <DayStamp date={date} locale={uiLocale} today={date===todayInView}/>
+    </RangeLink>
+    <span className="ccp-calendar-mobile-count">{((byDay.get(date)?.length??0)+(eventsByDay.get(date)?.length??0))||null}</span>
+    <div className="coach-day-items">
+    {eventsByDay.get(date)?.map(e=><Link key={e.id} href={"/events/"+e.id}
       className="block rounded-lg border border-accent/40 bg-accent/10 p-2 text-xs mb-2">
       <b>{t("event")}</b> {e.title}
     </Link>)}
-    {(byDay.get(date)??[]).map(session=><div key={session.id}
-      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} className="ccp-calendar-record border-b border-border p-2 mb-2 space-y-1 min-w-0">
-      <ArkButton className="block text-start font-medium hover:underline w-full [overflow-wrap:anywhere]" disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
-       <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>{" · "}<bdi dir="auto">{session.title}</bdi>
+    {(byDay.get(date)??[]).map(session=>{
+     const state=session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus;
+     const names=session.participants.map(p=>p.name).join(", ");
+     const title=session.title;
+     // Canonical recurrence titles are generic. Keep custom titles, including
+     // imported studies, and make the roster the headline on default lessons.
+     const generic=names&&(title==="Private lesson"||title==="Group lesson"||title===names);
+     const subjectClass=generic?"sr-only":"coach-subject";
+     const namesClass=generic?"coach-subject":"coach-roster";
+     const stateClass=session.projection||session.status==="scheduled"?"sr-only":"coach-status";
+     return <div key={session.id}
+      data-calendar-session={session.projection?undefined:session.id} data-calendar-projection={session.projection?session.id:undefined} data-status={session.status} data-next-lesson={session.id===nextLesson?.id||undefined} className="ccp-calendar-record">
+      <ArkButton className="coach-session" data-calendar-learner={session.participants[0]?.studentId}
+       onPointerEnter={()=>learnerIntent.start(session.participants[0]?.studentId)} onPointerLeave={learnerIntent.cancel}
+       onFocus={()=>learnerIntent.start(session.participants[0]?.studentId)} onBlur={learnerIntent.cancel}
+       title={[title,names,state].filter(Boolean).join(" · ")} disabled={busy} onClick={()=>selectSession(session)} aria-pressed={open?.id===session.id}>
+       <bdi>{formatLessonTime(session.starts_at,session.local_timezone||workplaceTimezones[session.workplace_id]||timezone)}</bdi>
+       <bdi className={subjectClass} dir="auto">{title}</bdi>
+       {names&&<bdi className={namesClass} dir="auto">{names}</bdi>}
+       <span className="coach-duration">{t("minuteShort",{count:session.duration_minutes})}</span>
+       <span className={stateClass}>{state}</span>
+       {session.id===nextLesson?.id&&<span className="sr-only">{words.nextLesson}</span>}
       </ArkButton>
-      <div className="text-foreground [overflow-wrap:anywhere]">{session.participants.map(p=>p.name).join(", ")}</div>
-      <div className="text-muted">{t("minuteShort",{count:session.duration_minutes})} · {session.projection?words.projected:session.status==="cancelled"?t("cancelled"):session.status==="completed"?t("completed"):session.status==="scheduled"?t("scheduled"):words.unknownStatus}</div>
-      <div className="ccp-calendar-row-actions flex flex-wrap gap-2 text-sm">
-       {session.projection?<ArkButton disabled={busy} onClick={()=>bookProjection(session)}>{words.book}</ArkButton>:<>
+      <div className="ccp-calendar-row-actions">
+       {session.projection?<ArkButton disabled={busy} title={words.book} aria-label={words.book} onClick={()=>bookProjection(session)}><LibraryIcon name="calendarPlus"/></ArkButton>:<>
        <ArkButton id={"lesson-attendance-"+session.id} disabled={busy} className="text-primary hover:underline"
-        onClick={()=>openSession(session,"attendance")}>{t("attendance")}</ArkButton>
+        onClick={()=>openSession(session,"attendance")} title={t("attendance")} aria-label={t("attendance")}><LibraryIcon name="people"/></ArkButton>
        <ArkButton id={"lesson-notes-"+session.id} disabled={busy} className="text-primary hover:underline"
-        onClick={()=>openSession(session,"notes")}>{t("notes")}</ArkButton>
+        onClick={()=>openSession(session,"notes")} title={t("notes")} aria-label={t("notes")}><LibraryIcon name="report"/></ArkButton>
        {session.status==="scheduled"&&<ArkButton disabled={busy}
         className="text-primary hover:underline"
-        onClick={()=>openSession(session,"schedule")}>{t("moveCancel")}</ArkButton>}</>}
+        onClick={()=>openSession(session,"schedule")} title={t("moveCancel")} aria-label={t("moveCancel")}><LibraryIcon name="calendar"/></ArkButton>}</>}
       </div>
-     </div>)}
+     </div>;
+    })}
+    </div>
    </div>)}
   {calendarStatus==="ready"&&!sessions.length&&!events.length&&<p className="p-3" role="status">{words.empty}</p>}
   </div></div>
   {open&&<div ref={detailRef} tabIndex={-1} role="dialog" aria-label={t("teachingSessionDetails")}
     className="ccp-calendar-detail min-w-0 border-s border-border ps-5 space-y-4">
-   <div className="flex justify-between gap-2">
+   <div className="cal-hero">
+    <DayStamp date={toLocalDateString(new Date(open.starts_at),zone)} locale={uiLocale}/>
     <div>
-     <h2 className="font-semibold [overflow-wrap:anywhere]"><bdi dir="auto">{open.title}</bdi></h2>
-     <p className="text-sm text-muted">{new Intl.DateTimeFormat(uiLocale,{timeZone:open.local_timezone||workplaceTimezones[open.workplace_id]||timezone,dateStyle:"full"}).format(new Date(open.starts_at))} · {formatLessonTime(open.starts_at,open.local_timezone||workplaceTimezones[open.workplace_id]||timezone)}</p>
+     <h2><bdi dir="auto">{open.title}</bdi></h2>
+     <span className="cal-state" title={open.projection?words.projected:undefined}>
+      <LibraryIcon name={stateIcon}/>
+      {open.projection?words.notBooked:open.status==="scheduled"?t("scheduled"):open.status==="completed"?t("completed"):open.status==="cancelled"?t("cancelled"):words.unknownStatus}
+     </span>
     </div>
-    <ArkButton className="text-primary hover:underline text-sm" disabled={busy} onClick={closeDetail}>{t("close")}</ArkButton>
+    <ArkButton className="text-primary hover:underline text-sm" disabled={busy} onClick={closeDetail} title={t("close")} aria-label={t("close")}><LibraryIcon name="close"/></ArkButton>
    </div>
-   <div className="flex flex-wrap gap-3 border-b border-border">
-    <ArkButton disabled={busy} aria-pressed={tab==="overview"} className={"pb-2 "+(tab==="overview"?"border-b-2 border-primary text-primary":"text-muted")}
-      onClick={()=>selectSession(sessions.find(row=>row.id===open.id)??open)}>{words.overview}</ArkButton>
-    {!open.projection&&(["attendance","notes","schedule"] as const).map(x=><ArkButton key={x} disabled={busy} aria-pressed={tab===x}
-      className={"pb-2 "+(tab===x?"border-b-2 border-primary text-primary":"text-muted")}
-      onClick={()=>openSession(open,x)}>{t(x)}</ArkButton>)}
-   </div>
+   {!open.projection&&<div className="cal-tabs">
+    <ArkButton disabled={busy} aria-pressed={tab==="overview"} title={words.overview} aria-label={words.overview}
+      onClick={()=>selectSession(sessions.find(row=>row.id===open.id)??open)}><LibraryIcon name="all"/><span>{words.overview}</span></ArkButton>
+    {(["attendance","notes","schedule"] as const).map(x=><ArkButton key={x} disabled={busy} aria-pressed={tab===x}
+      title={t(x)} aria-label={t(x)} onClick={()=>openSession(open,x)}>
+      <LibraryIcon name={tabIcons[x]}/><span>{t(x)}</span>
+    </ArkButton>)}
+   </div>}
    {busy&&<p role="status">{words.loading}</p>}
-   {tab!=="schedule"&&tab!=="overview"&&<label className="block text-sm">{t("frozenParticipant")}
+   {!pendingRead&&tab!=="schedule"&&tab!=="overview"&&<label className="block text-sm">{t("frozenParticipant")}
     <ArkSelect className={field} value={selectedStudent} onChange={e=>{
      if(tab==="notes")loadNote(e.target.value,notes);
      else loadDecision(e.target.value,register);
@@ -556,34 +703,38 @@ export function CanonicalScheduleBoard({
      {open.participants.map(p=><option key={p.studentId} value={p.studentId}>{p.name}</option>)}
     </ArkSelect>
    </label>}
-   {tab==="overview"?<div className="space-y-5">
-    <div className="flex flex-wrap gap-x-4 gap-y-1">
-     <p className="font-semibold">{open.projection?words.projected:open.status==="scheduled"?t("scheduled"):open.status==="completed"?t("completed"):open.status==="cancelled"?t("cancelled"):words.unknownStatus}</p>
-     <p>{t("minutes",{count:open.duration_minutes})}</p>
+   {pendingRead?null:tab==="overview"?<div className="cal-summary">
+    <div className="cal-metrics">
+     <div title={t("localTime")}><LibraryIcon name="clock"/><bdi>{formatLessonTime(open.starts_at,zone)}</bdi></div>
+     <div title={t("duration")}><LibraryIcon name="timer"/><bdi>{t("minuteShort",{count:open.duration_minutes})}</bdi></div>
     </div>
-    <div>
-     <p className="font-medium"><bdi dir="auto">{workplaceNames[open.workplace_id]??words.workplaceUnavailable}</bdi></p>
-     <p className="text-muted"><bdi>{open.local_timezone||workplaceTimezones[open.workplace_id]||timezone}</bdi></p>
-     <dl className="mt-2 space-y-1 text-sm">
-      <div><dt className="inline font-medium">{t("plannedContext")} </dt><dd className="inline"><bdi>{open.planned_location?.kind?locationText(open.planned_location.kind):t("unknownObservation")}{open.planned_location?.label?" · "+open.planned_location.label:""}</bdi></dd></div>
+    <div className="cal-place">
+     <div><LibraryIcon name="venue"/><bdi dir="auto">{workplaceNames[open.workplace_id]??words.workplaceUnavailable}</bdi><small><bdi>{zone}</bdi></small></div>
+     <dl>
+      {open.planned_location?.kind&&open.planned_location.kind!=="unspecified"&&<div><dt title={t("plannedContext")}><LibraryIcon name="pin"/><span className="sr-only">{t("plannedContext")}</span></dt><dd><bdi>{locationText(open.planned_location.kind)}{open.planned_location.label?" · "+open.planned_location.label:""}</bdi></dd></div>}
+
+     </dl>
+    </div>
+    {(open.status==="completed"||open.status==="cancelled")&&<SessionObservationsEditor key={open.id+":"+open.updated_at} session={open} onSaved={()=>{closeDetail();router.refresh();showToast(t("observationsSaved"));}}>
+     <dl className="cal-observed">
       {open.status==="completed"&&<><div><dt className="inline font-medium">{t("observedContext")} </dt><dd className="inline"><bdi>{open.actual_location?.kind?locationText(open.actual_location.kind):t("unknownObservation")}{open.actual_location?.label?" · "+open.actual_location.label:""}</bdi>{open.actual_location_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div>
        <div><dt className="inline font-medium">{t("observedDuration")} </dt><dd className="inline">{open.actual_duration_minutes==null?t("unknownObservation"):t("minutes",{count:open.actual_duration_minutes})}{open.actual_duration_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div>
        <div><dt className="inline font-medium">{t("observedStart")} </dt><dd className="inline">{open.actual_starts_at?formatLessonTime(open.actual_starts_at,open.local_timezone):t("unknownObservation")}{open.actual_start_origin==="teacher_confirmed_planned"?" · "+t("confirmedPlanned"):""}</dd></div></>}
      </dl>
-    </div>
-    {(open.status==="completed"||open.status==="cancelled")&&<SessionObservationsEditor key={open.id+":"+open.updated_at} session={open} onSaved={()=>{closeDetail();router.refresh();showToast(t("observationsSaved"));}}/>}
-    <section className="space-y-2">
-     <h3 className="font-semibold">{words.participants} <span className="text-muted">{open.participants.length}</span></h3>
+    </SessionObservationsEditor>}
+    <section className="cal-people">
+     <h3><LibraryIcon name="people"/>{open.projection?nav("students"):words.participants} <span className="text-muted">{open.participants.length}</span></h3>
      <ul className="divide-y divide-border">
-      {open.participants.map(p=><li key={p.studentId} className="flex flex-wrap gap-2 justify-between py-3">
-       <Link className="font-medium text-primary hover:underline" href={"/students/"+p.studentId}><bdi dir="auto">{p.name}</bdi></Link>
-       <span className="text-muted">{p.attendanceStatus===null||p.attendanceStatus==="unmarked"?t("unmarked"):
-        Object.prototype.hasOwnProperty.call(DECISIONS,p.attendanceStatus)?t(p.attendanceStatus as Decision):words.unknownStatus}</span>
+      {open.participants.map((p,index)=><li key={p.studentId} className="flex flex-wrap gap-2 justify-between py-3">
+       <RecordLink rank={index} student={{row:lessonPeople[index],peers:lessonPeople,lesson:{title:open.title,start:open.starts_at,zone,minutes:open.duration_minutes}}} className="cal-learner" href={"/students/"+p.studentId}><StudentInitials name={p.name}/><bdi dir="auto">{p.name}</bdi><LibraryIcon name="next"/></RecordLink>
+       {!open.projection&&<span className="text-muted">{p.attendanceStatus===null||p.attendanceStatus==="unmarked"?t("unmarked"):
+        Object.prototype.hasOwnProperty.call(DECISIONS,p.attendanceStatus)?t(p.attendanceStatus as Decision):words.unknownStatus}</span>}
       </li>)}
      </ul>
     </section>
-    {open.projection&&<ArkButton disabled={busy} onClick={()=>bookProjection(open)}>{words.book}</ArkButton>}
-    {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<Link className="text-primary underline" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}>{words.prepare}</Link>}
+    {open.projection&&<ArkButton className="cal-action" disabled={busy} aria-label={words.book} title={words.book} onClick={()=>bookProjection(open)}><LibraryIcon name="calendarPlus"/>{words.bookShort}</ArkButton>}
+    {handoverEnabled&&!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<PreparationHandover key={open.id+":"+open.updated_at} sessionId={open.id} updatedAt={open.updated_at} timeZone={open.local_timezone||workplaceTimezones[open.workplace_id]||timezone} participants={open.participants.map(p=>({id:p.studentId,name:p.name}))}/>}
+    {!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<RecordLink rank={2} className="cal-action" href={"/dashboard?prepareSession="+open.id+"#lesson-preparation"}><LibraryIcon name="lesson"/>{words.prepare}</RecordLink>}
    </div>:tab==="attendance"?<div className="space-y-3">
     <label className="block text-sm">{t("decision")}
      <ArkSelect className={field} value={draftStatus??""}
@@ -623,7 +774,7 @@ export function CanonicalScheduleBoard({
      <p className="text-xs text-muted">{t("attendanceNoticeHelp")}</p>
     </div>}
     <ArkButton disabled={busy} onClick={saveAttendance}
-     className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
+     className="cal-action">
      {busy?t("saving"):t("saveAttendance")}
     </ArkButton>
     {register.length>1&&<div className="mt-4 border-t border-border pt-3 flex flex-wrap items-end gap-3">
@@ -662,7 +813,7 @@ export function CanonicalScheduleBoard({
      <p id="note-contact-email-hint" className="mt-1 text-xs text-muted">{t("ambiguousContactEmailHint")}</p>
     </div>}
     <ArkButton disabled={busy} onClick={saveNotes}
-     className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm">
+     className="cal-action">
      {busy?t("saving"):t("saveNotes")}
     </ArkButton>
    </div>:<div className="space-y-3">
@@ -683,7 +834,7 @@ export function CanonicalScheduleBoard({
     <label className="block text-sm">{t("rescheduleReason")}<ArkTextarea className={field} minLength={8} maxLength={1000} value={moveReason} onChange={e=>setMoveReason(e.target.value)}/></label>
     <div className="flex flex-wrap gap-3">
      <ArkButton disabled={busy||open.status!=="scheduled"||moveReason.trim().length<8} onClick={saveSchedule}
-      className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
+      className="cal-action">
       {t("saveSessionChanges")}
      </ArkButton>
      <ArkButton disabled={busy||open.status!=="scheduled"} onClick={cancelTeachingSession}

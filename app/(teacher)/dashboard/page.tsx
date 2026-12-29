@@ -1,3 +1,7 @@
+import {RecordLink} from "@/components/ui/record-link";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+import {PreparationWorkspace} from "./PreparationWorkspace";
+import {PreparationHandover} from "@/components/teacher/PreparationHandover";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {AddStudentDialog} from "@/components/teacher/AddStudentForm";
 import {Disclosure} from "@/components/ui/disclosure";
@@ -6,9 +10,13 @@ import Link from "next/link";
 import {RouteMasterDetail} from "@/components/ui/workspace-layout";
 import {getLocale,getTranslations} from "next-intl/server";
 import { Card } from "@/components/ui/card";
+import {WorkspaceStart} from "@/components/ui/workspace-start";
+import type {AgendaRow} from "./home-agenda";
+import {readMaterialLibrary} from "@/lib/server/material-library-reads";
+import {libraryMaterialSummarySchema} from "@/lib/material-library-read-contract";
 import {AdaptiveAgenda,RecentTeaching} from "./AdaptiveAgenda";
 import {loadHomeAgenda} from "./home-agenda-data";
-import {homeCopy} from "./home-agenda";
+import {agendaTitle,homeCopy} from "./home-agenda";
 import {dailyLessonPreparationInput,DailyPreparationError,teacherDailyLessonPreparation} from "@/lib/server/daily-lesson-preparation";
 import { teacherDashboardPageModel, teacherDashboardSummaryInput } from "@/lib/server/teacher-overview-service";
 
@@ -19,24 +27,40 @@ export async function generateMetadata() {return {title:homeCopy(await getLocale
 export default async function DashboardPage({ searchParams }: {
   searchParams: Promise<{ date?: string | string[]; homeworkAfter?: string | string[]; upcomingAfter?: string | string[]; prepareSession?: string | string[]; closeReview?: string | string[]; ratingFreshness?: string | string[]; creditExpiryWorkplace?: string | string[]; agendaStart?: string | string[] }>;
 }) {
-  const t=await getTranslations("dashboard");
-  const locale=await getLocale();
-  const words=homeCopy(locale);
-  const v=await getTranslations("workspaceViews");
   const now=new Date();
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
   const { date: rawDate, homeworkAfter, upcomingAfter, prepareSession, closeReview: rawCloseReview, ratingFreshness: rawFreshness, creditExpiryWorkplace, agendaStart } = await searchParams;
+  const requested=dailyLessonPreparationInput.safeParse({sessionId:prepareSession});
+  if(rawDate===undefined&&requested.success){
+    const target=await teacherDailyLessonPreparation(supabase,user.id,requested.data.sessionId).catch(()=>null);
+    if(target?.history){
+      const back="/dashboard"+(typeof agendaStart==="string"?"?agendaStart="+encodeURIComponent(agendaStart):"")+"#agenda-record-"+target.lesson.id;
+      return <PreparationWorkspace db={supabase} owner={user.id} prep={target} back={back}/>;
+    }
+  }
   const filters = teacherDashboardSummaryInput.safeParse({ date: rawDate, homeworkAfter, upcomingAfter,
     closeReview: rawCloseReview === undefined ? undefined : rawCloseReview === "1",
     ratingFreshness: rawFreshness === undefined ? undefined : rawFreshness === "1" });
-  const pageModel=await teacherDashboardPageModel(supabase, user.id, filters.success ? filters.data.date : undefined,
+  // Resolve only a bounded list of library summaries alongside the Home queries.
+  const titles=rawDate===undefined&&filters.success?readMaterialLibrary(supabase,user.id,{
+    operation:"materials_list",input:{view:"all",archive:"active",limit:9},
+  }).then(page=>{
+    if(!("items" in page))return [];
+    return libraryMaterialSummarySchema.array().parse(page.items).map(({id,title,kind})=>({id,title,kind}));
+  }).catch(()=>[]):undefined;
+  const [t,locale,v,pageModel]=await Promise.all([
+    getTranslations("dashboard"),getLocale(),getTranslations("workspaceViews"),
+    teacherDashboardPageModel(supabase, user.id, filters.success ? filters.data.date : undefined,
       filters.success ? filters.data.homeworkAfter : undefined, filters.success && filters.data.closeReview,
-      filters.success && filters.data.ratingFreshness, filters.success ? filters.data.upcomingAfter : undefined).catch(()=>null);
+      filters.success && filters.data.ratingFreshness, filters.success ? filters.data.upcomingAfter : undefined).catch(()=>null),
+  ]);
+  const words=homeCopy(locale);
   if(!pageModel)return <div className="space-y-4"><h1 className="text-2xl font-semibold">{words.overview}</h1>
     <p role="alert">{t("dailyUnavailable")}</p><Link className="text-primary underline" href="/schedule">{words.calendar}</Link></div>;
-  const {summary,students,teacher,daily,nextScheduled}=pageModel;
+  const {summary,students,daily,nextScheduled}=pageModel;
+  const peers=students.map(({id,name,level})=>({id,name,level}));
   const adaptive=rawDate===undefined&&filters.success;
   const creditInput=professionalCreditExpiryInput.safeParse({workplaceId:creditExpiryWorkplace});
   const [home,creditExpiry]=await Promise.all([
@@ -57,6 +81,14 @@ export default async function DashboardPage({ searchParams }: {
       .then(data=>({kind:"ready" as const,data}))
       .catch((error:unknown)=>({kind:error instanceof DailyPreparationError && error.status===404
         ? "not_found" as const : "unavailable" as const}));
+  // Resolve display names only for the exact already-authorized frozen roster.
+  // Names are a website presentation detail, not part of the count-only MCP projection.
+  const handoverPeople=preparation?.kind==="ready"&&preparation.data.handover
+    ? await supabase.from("session_participants").select("student_id,student:students!session_participants_student_id_teacher_id_fkey(name)")
+      .eq("teacher_id",user.id).eq("session_id",preparation.data.lesson.id).limit(51)
+      .overrideTypes<{student_id:string;student:{name:string}|null}[],{merge:false}>()
+      .then(result=>result.error||!result.data||result.data.length>50?[]:result.data.flatMap(row=>row.student?[{id:row.student_id,name:row.student.name}]:[]))
+    : [];
   const dailyTime = daily && new Intl.DateTimeFormat(locale, {
     timeZone: daily.timeZone, timeStyle: "short",
   });
@@ -251,27 +283,26 @@ export default async function DashboardPage({ searchParams }: {
   ].filter(item=>item!==null);
   const activeAttention=attentionItems.filter(item=>item.expanded);
   const quietAttention=attentionItems.filter(item=>!item.expanded);
-  return (
+  const slot=(row:AgendaRow)=>({
+    id:row.id,start:row.starts_at,zone:row.sessionTimeZone??home?.timeZone??"UTC",
+    title:agendaTitle(row),
+    minutes:row.duration_minutes,projection:!!row.projection,
+  });
+  return (<>
+    {home&&<WorkspaceStart owner={user.id} scope={summary.workplaceId??"all"} peers={peers}
+      upcoming={home.days.flatMap(day=>day.rows).slice(0,10).map(slot)}
+      recent={[...home.days.flatMap(day=>day.rows).filter(row=>!row.projection),...home.completed,...home.otherPast].slice(0,10).map(slot)}
+      materials={titles}/>}
     <div className="ccp-home-page" data-mobile-detail={mobileDetail}>
-      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">
-            {words.overview}
-          </h1>
-          <p className="text-sm text-muted mt-1 ccp-home-welcome">
-            {teacher?.display_name?t("welcome",{name:teacher.display_name}):null}
-          </p>
-        </div>
-        {!home&&<Link href="/schedule" className="ccp-quiet-action">{words.calendar}</Link>}
-      </div>
-
+      <h1 className="sr-only">{words.overview}</h1>
+      {!home&&<Link href="/schedule" className="ccp-quiet-action"><LibraryIcon name="calendar"/>{words.calendar}</Link>}
       <div className="ccp-home-workspace">
       <RouteMasterDetail key={workspaceKey} mobileDetail={mobileDetail} backHref={backHref} masterLabel={words.agenda} detailLabel={t("dailyPrepareHeading")}
       master={<section aria-labelledby="daily-coaching" className="mb-6 min-w-0">
         <h2 id="daily-coaching" className={dailyHeadingClass}>{t("dailyHeading")}</h2>
         {home&&<AdaptiveAgenda model={home} locale={locale} selectedId={typeof prepareTarget==="string"?prepareTarget:undefined}/>}
 
-        <Disclosure className="ccp-disclosure" defaultOpen={rawDate!==undefined} label={<>{t("dailyDate")}</>}>
+        <Disclosure className="ccp-disclosure" defaultOpen={rawDate!==undefined} label={<><LibraryIcon name="calendar"/>{t("dailyDate")}</>}>
         <form action="/dashboard" method="get" className="flex flex-wrap items-end gap-3 my-3">
           <label className="grid gap-1">
             {t("dailyDate")}
@@ -315,13 +346,14 @@ export default async function DashboardPage({ searchParams }: {
         <h2 id="lesson-preparation" className="text-lg font-semibold mb-3">{t("dailyPrepareHeading")}</h2>
         {preparation.kind !== "ready" ? <p role="alert">{t(preparation.kind === "invalid" ? "dailyPrepareInvalid"
           : preparation.kind === "not_found" ? "dailyPrepareNotFound" : "dailyPrepareUnavailable")}</p> : <>
-          <h3 className="text-xl font-semibold leading-snug"><bdi dir="auto">{t("dailyPrepareOpen",{title:preparation.data.lesson.title})}</bdi></h3>
+          <h3 className="text-xl font-semibold leading-snug"><Link className="inline-flex min-h-11 items-center gap-2 text-primary" href={"/dashboard?prepareSession="+preparation.data.lesson.id+"#lesson-preparation"}><bdi dir="auto">{t("dailyPrepareOpen",{title:preparation.data.lesson.title})}</bdi><span aria-hidden="true" className="rtl:rotate-180">→</span></Link></h3>
           <p className="text-muted my-2"><bdi>{new Intl.DateTimeFormat(locale,{dateStyle:"full",timeStyle:"short",timeZone:preparation.data.lesson.timeZone}).format(new Date(preparation.data.lesson.startsAt))}</bdi>{" · "}{t("minutes",{count:preparation.data.lesson.durationMinutes})}</p>
           <p className="text-muted mb-3"><bdi>{preparation.data.lesson.timeZone}</bdi></p>
+          {preparation.data.handover&&preparation.data.handoverSessionUpdatedAt&&<PreparationHandover key={preparation.data.lesson.id+":"+preparation.data.handoverSessionUpdatedAt} sessionId={preparation.data.lesson.id} updatedAt={preparation.data.handoverSessionUpdatedAt} timeZone={preparation.data.lesson.timeZone} initial={preparation.data.handover} participants={handoverPeople}/>}
           {!preparation.data.history ? <p>{t(preparation.data.status === "roster_not_recorded"
             ? "dailyPrepareUnknownRoster" : "dailyPrepareRosterLimit")}</p> :
-            <div className="space-y-3">
-              <p className="font-semibold">{t("dailyPrepareParticipants",{count:preparation.data.participantCount})}</p>
+            <Disclosure className="ccp-disclosure" defaultOpen={rawDate!==undefined} label={t("dailyPrepareParticipants",{count:preparation.data.participantCount})}>
+             <div className="space-y-3">
               <p>{t("dailyPrepareHistory",{from:preparation.data.history.from,to:preparation.data.history.to})}</p>
               <h4 className="font-semibold border-t border-border pt-3">{words.materials}</h4>
               {preparation.data.history.material.status === "not_recorded" && <p>{t("dailyPrepareNoMaterials")}</p>}
@@ -344,7 +376,8 @@ export default async function DashboardPage({ searchParams }: {
                 : t(preparation.data.trainingGoals.status === "limited" ? "dailyPrepareGoalsLimited"
                   : "dailyPrepareGoalsUnavailable")}</p>}
               <p>{t("dailyPrepareNoMastery")}</p>
-            </div>}
+             </div>
+            </Disclosure>}
         </>}
       </section>}/>
       </div>
@@ -352,11 +385,11 @@ export default async function DashboardPage({ searchParams }: {
       <h2 className="text-xl font-semibold mb-3">{words.attention}</h2>
       {activeAttention.length>0?<div className="ccp-home-attention">{activeAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>:
         filters.success&&daily?<p className="text-sm text-muted mb-3">{v("noAttention")}</p>:null}
-      {quietAttention.length>0&&<Disclosure className="ccp-disclosure ccp-quiet-reviews mb-6" defaultOpen={rawDate!==undefined} label={<>{v("review")}</>}>
+      {quietAttention.length>0&&<Disclosure className="ccp-disclosure ccp-quiet-reviews mb-6" defaultOpen={rawDate!==undefined} label={<><LibraryIcon name="completed"/>{v("review")}</>}>
         <div className="ccp-home-attention">{quietAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>
       </Disclosure>}
       {home&&home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
-      <Disclosure className="ccp-disclosure mt-6" label={<>{v("administration")}</>}>
+      <Disclosure className="ccp-disclosure mt-6" label={<><LibraryIcon name="adjust"/>{v("administration")}</>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8 mb-6 min-w-0 border-t border-border pt-4">
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <div className="text-sm text-muted">{t("activeStudents")}</div>
@@ -387,9 +420,9 @@ export default async function DashboardPage({ searchParams }: {
           <AddStudentDialog empty returnHref="/students"/>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 min-w-0">
-            {students.map(student => (
+            {peers.map((student,index) => (
               <Card key={student.id} padding="sm" className="min-w-0 [overflow-wrap:anywhere]">
-                <Link href={`/students/${student.id}`} className="font-semibold text-primary hover:underline [overflow-wrap:anywhere]"><bdi dir="auto">{student.name}</bdi></Link>
+                <RecordLink rank={index+2} student={{row:student,peers}} href={`/students/${student.id}`} className="font-semibold text-primary hover:underline [overflow-wrap:anywhere]"><bdi dir="auto">{student.name}</bdi></RecordLink>
                 {student.level && <p className="text-xs text-muted mt-1">{student.level}</p>}
               </Card>
             ))}
@@ -403,5 +436,5 @@ export default async function DashboardPage({ searchParams }: {
       </div>
       </Disclosure>
     </div>
-  );
+  </>);
 }

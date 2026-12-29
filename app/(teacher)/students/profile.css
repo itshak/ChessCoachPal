@@ -1,0 +1,191 @@
+/* Size by the inspector, which can sit beside a collapsed or wide roster. */
+.ccp-student-workspace article[data-student-detail]{
+ --sp-wash:color-mix(in srgb,var(--color-primary) 14%,var(--color-surface));
+ --sp-gap:clamp(.75rem,1.1vw,1.25rem);
+ container:student / inline-size;
+}
+:is(#student-ratings,#student-progress,#student-relationships,#student-finance,#student-journal,#student-reports,#student-overview){
+ gap:var(--sp-gap);overflow-wrap:anywhere;align-items:start;
+}
+:is(#student-ratings,#student-progress,#student-finance,#student-relationships,#student-reports)>:is(section,div,form):not(.sp-skills),
+#student-progress .ccp-skill-panel,#student-overview>section:not(.ccp-next-lesson-v3),.sp-private{
+ min-width:0;background:var(--color-surface);border:0;box-shadow:none;border-radius:24px;margin:0;
+ padding:clamp(.9rem,2.4cqi,1.6rem);
+}
+:is(#student-ratings,#student-progress,#student-relationships,#student-finance,#student-reports) :where(label,fieldset,form,div,button,li,p){min-width:0;max-width:100%}
+:is(#student-ratings,#student-progress,#student-relationships,#student-finance,#student-reports,#student-overview) :is(h2,h3):not(.sr-only){
+ display:flex;align-items:center;gap:.6rem;font-weight:650;letter-spacing:-.015em;line-height:1.25
+}
+:is(#student-ratings,#student-relationships,#student-finance,#student-progress) h2:not(.sr-only){font-size:1.2rem}
+:is(#student-ratings,#student-relationships,#student-finance,#student-progress) :is(h2,h3)>svg,.sp-tool>.ccp-ark-disclosure-trigger svg,.sp-note-tools svg,.sp-info svg{
+ width:27px;height:27px;flex:none;color:var(--color-primary)
+}
+:is(#student-ratings,#student-relationships,#student-finance,#student-progress,#student-reports) :is(.text-xs, .text-sm){font-size:.95rem;line-height:1.5}
+:is(#student-ratings,#student-relationships,#student-finance,#student-progress,#student-reports) :is(form,fieldset) label{font-weight:550}
+:is(#student-ratings,#student-relationships,#student-finance,#student-progress,#student-reports) :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea):not(.ccp-rating-account-field input,.ccp-goals-writing textarea){
+ min-width:0;max-width:100%;min-height:50px;border-radius:14px;background:var(--color-background);font-size:1rem;
+ padding:.7rem .8rem;border:1px solid var(--color-border-subtle);line-height:1.4;font-weight:450;
+}
+:is(#student-ratings,#student-relationships,#student-finance,#student-progress,#student-reports) input[type=checkbox]{flex:none;width:22px;height:22px}
+:is(#student-ratings,#student-relationships,#student-finance,#student-progress,#student-reports,#student-overview) button:not(.ccp-ark-disclosure-trigger,.ccp-edit-action,.ccp-student-symbol-button,[role=slider]){
+ min-height:46px;min-width:min(46px,100%);border-radius:15px;line-height:1.35;font-weight:600;white-space:normal
+}
+:is(#student-finance,#student-relationships,#student-progress,#student-ratings,#student-reports) button.bg-primary{color:var(--color-on-primary)}
+:is(#student-finance,#student-relationships,#student-ratings,#student-progress,#student-reports) :is(form,fieldset) button[type=submit]:not(.ccp-edit-action){
+ background:var(--color-primary);color:var(--color-on-primary);padding:.75rem 1.2rem;border:0;font-size:1rem;
+}
+.sp-tool>.ccp-ark-disclosure-trigger,.sp-info>.ccp-ark-disclosure-trigger,#student-ratings .sp-tool>.ccp-ark-disclosure-trigger{
+ width:100%;display:flex;justify-content:space-between;align-items:center;gap:.7rem;
+ padding:.8rem 1rem;min-height:58px;border-radius:17px;background:var(--color-background);
+ color:var(--color-foreground);font-size:1.02rem;font-weight:600;text-align:start
+}
+:is(.sp-tool,.sp-info)>.ccp-ark-disclosure-trigger>span:first-child,.sp-note-tools,.sp-note-tools>button:first-child{
+ display:flex;align-items:center;gap:.75rem;text-align:start
+}
+:is(.sp-tool,.sp-info)>.ccp-ark-disclosure-trigger[aria-expanded=true]{background:var(--sp-wash);color:var(--color-primary)}
+:is(.sp-tool,.sp-info)>.ccp-ark-disclosure-content{padding-block:1rem .25rem}
+.sp-tool .ccp-disclosure-indicator,.sp-info .ccp-disclosure-indicator{font-size:1.35rem}
+.sp-symbol,.sp-note-tools button:not(:first-child),#student-progress .ccp-skill-panel>div:first-child button:first-child{
+ display:inline-grid;place-items:center;min-width:48px;min-height:48px;border-radius:16px;color:var(--color-primary);background:var(--sp-wash)
+}
+#student-ratings .sp-providers>button{width:60px;height:60px;background:var(--color-background);border-radius:18px;border:2px solid transparent}
+#student-ratings .sp-providers>button[aria-pressed=true]{border-color:var(--color-primary);background:var(--sp-wash)}
+#student-ratings .sp-providers img{width:34px;height:36px}
+#student-ratings .ccp-rating-periods button,#student-progress .ccp-rating-periods button{font-size:1rem;min-height:46px}
+#student-ratings [role=group] button[aria-pressed=true],#student-journal .ccp-journal-filters button[aria-pressed=true]{color:var(--color-on-primary);background:var(--color-primary)}
+#student-ratings .sp-empty{color:var(--color-muted);text-align:center;margin:1.2rem 0}
+#student-ratings #automatic-ratings section{border:none;border-radius:18px;padding:1rem;background:var(--color-background)}
+#automatic-ratings section h3{font-size:1.13rem}
+#student-ratings #automatic-ratings section .sp-symbol{margin-inline-start:auto;inline-size:48px;flex:none}
+#student-ratings table{font-size:.96rem}
+#student-ratings :is(td,th){padding:.65rem;white-space:nowrap}
+#student-ratings .sp-tool+.sp-tool{margin-top:.6rem}
+#student-ratings [data-testid=federation-rating-evidence]{padding-top:1rem}
+#student-progress .sp-skills{margin:0}
+#student-progress .ccp-skill-panel>div:first-child{flex-wrap:wrap;gap:.7rem}
+#student-progress .ccp-skill-panel>div:first-child button:last-child{background:var(--color-primary);color:var(--color-on-primary);padding-inline:1rem}
+#student-progress .ccp-skill-tile{background:var(--color-background);border:0;border-radius:20px}
+#student-progress .ccp-skill-tile h3{justify-content:center}
+#student-progress .sp-plans li,#student-relationships li,#student-finance article{border:0;background:var(--color-background);padding:1rem;border-radius:18px}
+#student-progress .sp-draft{padding-top:1rem}
+#student-progress .ccp-skill-history{margin-top:1.2rem}
+#student-relationships #student-contacts li bdi:first-child{font-size:1.15rem;font-weight:650}
+#student-relationships [role=alert],#student-finance [role=alert]{grid-column:1/-1}
+#student-finance article>p{font-variant-numeric:tabular-nums}
+#student-finance form{display:grid;gap:1rem}
+#student-finance form>*,#student-finance fieldset>*{margin-top:0}
+#student-finance form>label{display:grid;gap:.35rem}
+#student-finance form>label:has(input[type=checkbox]){display:flex;gap:.5rem}
+#student-finance fieldset{border-radius:18px}
+#student-reports form>fieldset{gap:1.1rem}
+#student-reports form>fieldset>button{width:100%;grid-column:1/-1;min-height:54px}
+#student-journal .sp-private{padding:.75rem 1rem}
+.sp-note-tools>button:first-child{font-size:1.1rem;min-height:52px;flex:1;min-width:0;font-weight:600}
+.sp-note-tools>button:first-child svg:last-child{margin-inline-start:auto}
+.sp-private [data-part=content] p.text-muted{margin-bottom:.75rem}
+.sp-private [data-editing]>div{border:0;border-radius:18px}
+.sp-private [data-editing] button{min-height:44px;min-width:44px;font-size:1rem;border-radius:12px}
+.sp-private .tiptap{font-size:1.05rem;line-height:1.55}
+#student-journal .ccp-journal-filters button{min-height:48px;border-radius:16px;font-size:1rem;padding-inline:1rem}
+#student-journal .ccp-journal-entry-card{background:var(--color-surface);border-radius:20px}
+#student-journal .ccp-journal-entry time{font-size:1rem;color:var(--color-muted)}
+#student-overview .ccp-student-workflow{margin:0}
+#student-overview .ccp-workflow-row{border-radius:18px;min-height:62px;padding:1rem}
+#student-overview .ccp-workflow-row small{font-size:.92rem}
+#student-overview #learner-evidence>div{border:0;padding:0;box-shadow:none}
+@container student (min-width:48rem){
+ #student-relationships{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #student-relationships #student-contacts{grid-column:1/-1}
+ #student-overview .ccp-student-workflow{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ #student-overview .ccp-student-last{grid-column:1/-1}
+}
+@container student (max-width:47.99rem){
+ :is(#student-relationships,#student-finance,#student-progress,#student-ratings,#student-reports) :is(.grid,fieldset):not(.ccp-skill-tiles,.ccp-skills-overview){grid-template-columns:minmax(0,1fr)}
+ :is(#student-relationships,#student-finance,#student-progress,#student-ratings,#student-reports) [class*=col-span]{grid-column:1/-1}
+ #student-ratings .sp-providers form{flex-basis:100%}
+ #student-ratings .ccp-rating-periods,#student-progress .ccp-rating-periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #student-ratings .sp-providers{justify-content:center}
+ #student-progress .ccp-skills-overview{grid-template-columns:minmax(0,1fr)}
+}
+@container student (max-width:22rem){
+ #student-progress .ccp-skills-overview .ccp-skill-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,106px),1fr))}
+ #student-progress .ccp-skill-tile h3{overflow-wrap:anywhere;max-width:100%}
+ .sp-note-tools{flex-wrap:wrap;gap:.4rem}
+ .sp-note-tools>button:first-child{font-size:1rem}
+}
+@media (prefers-reduced-motion:no-preference){
+ :is(.sp-tool,.sp-info,.sp-private) [data-part=content][data-state=open],.sp-draft{animation:sp-open .18s ease-out}
+ @keyframes sp-open{from{opacity:.35;transform:translateY(-4px)}}
+ :is(.sp-symbol,.sp-tool>.ccp-ark-disclosure-trigger,.sp-providers button,.ccp-journal-filters button){transition:transform .14s,background-color .17s}
+ :is(.sp-symbol,.sp-tool>.ccp-ark-disclosure-trigger,.sp-providers button,.ccp-journal-filters button):active{transform:scale(.97)}
+}
+#learner-evidence ul{list-style:none;padding:0}
+#learner-evidence .sp-lesson-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;background:var(--color-background);border-radius:16px;padding:.85rem 1rem;min-height:56px}
+.sp-lesson-row svg{margin-inline-start:auto;color:var(--color-primary)}
+.sp-lesson-row:dir(rtl) svg{transform:scaleX(-1)}
+#student-finance .sp-tool+.sp-tool{margin-top:.75rem}
+#student-finance .sp-tool form>h3{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#student-finance .sp-tool form{border:none;padding:0}
+#student-relationships .sp-tool [data-part=content] p{margin-block-end:.8rem}
+#student-ratings .sp-providers .ccp-rating-account-identity{min-width:0}
+#student-reports .sp-report-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:12px}
+#student-reports .sp-report-actions button{
+ display:flex;align-items:center;justify-content:center;gap:14px;min-height:92px;padding:1rem;
+ font-size:1.12rem;text-align:start;color:var(--color-foreground);border-radius:20px;background:var(--color-background)
+}
+#student-reports .sp-report-actions svg{width:34px;height:34px;flex:none;color:var(--color-primary)}
+#student-reports .sp-report-actions button:is([aria-expanded=true],[aria-pressed=true]){background:var(--sp-wash)}
+#student-reports .sp-report-actions:has([aria-pressed=true]) button[aria-expanded=true]{background:var(--color-background)}
+#student-reports .sp-report-content li{list-style:none}
+#student-reports .sp-report-content ul{padding:0}
+#student-reports .sp-report-content [role=region]>ul button{padding:1rem;text-align:start;border-radius:16px;background:var(--color-background);width:100%}
+#student-reports .sp-report-content section[lang] li{padding:.7rem;border-radius:12px;background:var(--color-background);margin-top:.4rem}
+@media(prefers-reduced-motion:no-preference){
+ .sp-report-content[data-state=open]{animation:sp-open .18s ease-out}
+}
+
+.ccp-student-workspace article[data-student-detail] .ccp-view-nav{
+ scroll-padding-inline-end:58px;scrollbar-gutter:auto;isolation:isolate;
+}
+.ccp-student-workspace article[data-student-detail] .ccp-view-nav .ccp-secondary-views{
+ position:sticky;inset-inline-end:0;z-index:1;margin-inline-start:auto;min-width:50px;
+ background:var(--color-surface);color:var(--color-primary);border-radius:16px;
+ box-shadow:0 0 0 5px var(--color-background);
+}
+.ccp-student-workspace .ccp-view-nav .ccp-secondary-views svg{width:26px;height:26px}
+.ccp-student-workspace article[data-student-detail] .ccp-view-nav a{scroll-margin-inline:4px}
+.ccp-student-workspace article[data-student-detail] .ccp-view-nav :focus-visible{outline-offset:-3px}
+.ccp-student-workspace .ccp-view-content:focus-visible{border-radius:24px}
+#student-overview .sp-brief ul{list-style:none;padding:0}
+.sp-brief .sp-lesson-row{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;padding:.7rem 1rem;border-radius:16px;background:var(--color-background);min-height:52px}
+.sp-conflict{padding:.75rem;border-radius:16px;background:var(--color-background);margin-block:1rem}
+#student-finance .sp-tool section{border:0;padding:0}
+#student-finance .sp-tool section>h2{display:none}
+#student-ratings .sp-id{margin-bottom:.6rem}
+#student-ratings .sp-id bdi{font-variant-numeric:tabular-nums}
+#student-ratings .sp-id form{margin-bottom:0}
+#student-ratings #automatic-ratings .sp-info>.ccp-ark-disclosure-trigger{font-weight:500;font-size:.95rem}
+#student-ratings #automatic-ratings section{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+#student-ratings #automatic-ratings section>div:first-of-type:not(:has(button+button)){grid-column:2;grid-row:1/3}
+#student-ratings #automatic-ratings section>div:has(button+button),#student-ratings #automatic-ratings section>fieldset,#student-ratings #automatic-ratings section>[role=alert]{grid-column:1/-1}
+#student-ratings #automatic-ratings section h3{flex-wrap:wrap}
+@container student (max-width:24rem){
+ .ccp-student-workspace article[data-student-detail] .ccp-view-nav a{max-width:calc(100% - 62px);padding-inline:.5rem;gap:6px;white-space:normal;font-size:.92rem}
+}
+
+#student-progress .ccp-skills-overview:not(:has(.ccp-skill-radar)){grid-template-columns:1fr}
+#student-progress .ccp-skills-overview:not(:has(.ccp-skill-radar)) .ccp-skill-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))}
+#student-progress .ccp-skill-tile:has([data-unset]){min-height:0;padding:8px 4px}
+.ccp-skill-tile .ccp-direct-dial[data-unset],.ccp-student-strength-tile .ccp-direct-dial[data-unset]{width:64px;height:64px}
+.ccp-direct-dial[data-unset] .ccp-dial-number{font-size:26px;color:var(--color-primary)}
+.ccp-student-workspace .ccp-student-v3-rating[data-empty]{min-height:48px;gap:6px;font-size:.875rem;flex-wrap:wrap;overflow-wrap:anywhere}
+.ccp-student-v3-rating[data-empty] .ccp-provider-mark{width:24px;height:28px}
+.ccp-student-instruments:has([data-unset]):not(:has(.ccp-student-v3-rating:not([data-empty]))) .ccp-student-v3-tile{min-height:52px}
+
+/* When large text leaves less than twelve em, a two-up provider label can
+   split inside its name. Let the labels use the whole line at that size. */
+@container student (max-width:12rem){
+ .ccp-student-workspace article[data-student-detail] .ccp-student-instruments{grid-template-columns:minmax(0,1fr)}
+ .ccp-student-workspace article[data-student-detail] .ccp-view-nav a{padding-inline:6px;line-height:1.2}
+ .ccp-student-workspace article[data-student-detail] .ccp-view-nav a svg{display:none}
+}

@@ -1,4 +1,7 @@
 "use client";
+import {LibraryIcon} from "./LibraryIcon";
+import {Disclosure} from "@/components/ui/disclosure";
+
 
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
@@ -80,7 +83,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
   useEffect(()=>{
     let active=true;
     void Promise.all([
-      command<Student[]>("students.search",{query:""}),
+      fixedStudentId?Promise.resolve([]):command<Student[]>("students.search",{query:""}),
       command<Session[]>("sessions.list",{workplaceId}),
       command<Category[]>("chess.categories.list"),
     ]).then(([people,lessons,skills])=>{
@@ -197,16 +200,12 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
     return Array.isArray(value)?value[0]??null:value;
   };
 
-  return (
-    <section aria-label={t("title")} className="space-y-4">
-      <header>
-        <h2 className="text-xl font-semibold">{t("title")}</h2>
+  const tools=<>
         <p className="text-sm text-muted">{t("intro")}</p>
-      </header>
       {error&&<p role="alert" className="text-error">{error}</p>}
       {notice&&<p role="status" className="text-success">{notice}</p>}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <label>{t("learner")}
+        {!fixedStudentId&&<label>{t("learner")}
           <ArkSelect aria-label={t("learner")} className={inputClass} value={studentId}
             disabled={!!fixedStudentId} onChange={e=>{setStudentId(e.target.value);setSessionId("");}}>
             {!studentId&&<option value="">{t("chooseStudent")}</option>}
@@ -214,7 +213,7 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
             {fixedStudentId&&!students.some(s=>s.id===fixedStudentId)&&
               <option value={fixedStudentId}>{t("thisStudent")}</option>}
           </ArkSelect>
-        </label>
+        </label>}
         <label>{t("relatedLesson")}
           <ArkSelect aria-label={t("relatedLessonAria")} className={inputClass} value={sessionId}
             onChange={e=>setSessionId(e.target.value)}>
@@ -339,6 +338,13 @@ export function ChessLearningPanel({fixedStudentId,workplaceId=null}:{fixedStude
             </li>;
           })}</ul>}
       </div>
+    </>;
+  return (
+    <section aria-label={t("title")} className="space-y-4">
+     {fixedStudentId?<><h2 className="sr-only">{t("title")}</h2>
+      <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="study_chapter"/>{t("title")}</>}>
+       <div className="space-y-4">{tools}</div>
+      </Disclosure></>:<><h2 className="text-xl font-semibold">{t("title")}</h2>{tools}</>}
     </section>
   );
 }

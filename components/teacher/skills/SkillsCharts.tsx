@@ -46,16 +46,18 @@ export default function SkillsCharts({
   trendData,
   dimensions,
   hasTrend,
+  showRadar=true,
 }: {
   radarData: { skill: string; rating: number }[];
   trendData: Record<string, number | string>[];
   dimensions: Dimension[];
   hasTrend: boolean;
+  showRadar?:boolean;
 }) {
   const t=useTranslations("skills"),locale=useLocale();
   return (
     <>
-      <div className="h-64">
+      {showRadar&&<div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart data={radarData} outerRadius="75%">
             <PolarGrid stroke="#e5e2dc" />
@@ -72,7 +74,7 @@ export default function SkillsCharts({
             />
           </RadarChart>
         </ResponsiveContainer>
-      </div>
+      </div>}
 
       {hasTrend && (
         <div className="mt-4">

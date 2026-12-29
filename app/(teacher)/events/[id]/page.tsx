@@ -21,23 +21,21 @@ export default async function EventDetailPage({
   if (!user) return null;
   const t=await getTranslations("eventPage");
 
-  let result:Awaited<ReturnType<typeof teacherEventDetail>>;
-  try{result=await teacherEventDetail(supabase,user.id,id);}
-  catch(error){
-    if(error instanceof TeacherEventError&&error.status===404)notFound();
-    throw error;
-  }
-  const event=result.event;
-  const [{data:allStudents},{data:workplaces},policy]=await Promise.all([
+  const [result,{data:allStudents},{data:workplaces},policy]=await Promise.all([
+    teacherEventDetail(supabase,user.id,id).catch(error=>{
+      if(error instanceof TeacherEventError&&error.status===404)notFound();
+      throw error;
+    }),
     supabase.from("students").select("id,name").eq("teacher_id",user.id).order("name"),
     supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
     getPolicy(supabase,user.id),
   ]);
+  const event=result.event;
   const students=event.students;
   const rsvps=event.rsvps;
 
   return (
-    <div className="max-w-4xl">
+    <div className="coach-tools coach-event-editor">
       <Link
         href="/events"
         className="text-sm text-muted hover:text-foreground transition-colors"

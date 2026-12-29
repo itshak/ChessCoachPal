@@ -1,9 +1,12 @@
 "use client";
+import {LibraryIcon} from "./LibraryIcon";
+import {Disclosure} from "@/components/ui/disclosure";
+
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {useTranslations,useLocale} from "next-intl";
 import {Card} from "@/components/ui/card";
-import {Button} from "@/components/ui/button";
+import {Button,EditAction} from "@/components/ui/button";
 import type {FideEvidenceExport} from "@/lib/server/student-federations-service";
 
 type Membership={id:string;studentId:string;federationCode:string;playerId:string;
@@ -65,7 +68,7 @@ function StudentFederationsScope({studentId}:{studentId:string}){
  useEffect(()=>{
   mounted.current=true;
   void load().catch(()=>{if(mounted.current)setReadFailed(true);});
-  return ()=>{mounted.current=false;readGeneration.current++;};
+  return ()=>{mounted.current=false;};
  },[load]);
  async function post(url:string,method:"PUT"|"POST"|"PATCH",body:unknown,expectedIdentity?:{fideId:string|null}){
   const response=await fetch(url,{method,headers:{"Content-Type":"application/json"},
@@ -168,10 +171,12 @@ function StudentFederationsScope({studentId}:{studentId:string}){
  }
  return <Card padding="sm" className="mb-6">
    <div className="mb-4 space-y-1">
-    <h2 className="font-semibold">{t("title")}</h2>
-    <p className="text-sm text-muted">{t("warning")}</p>
+    <h2 className="font-semibold"><LibraryIcon name="globe"/>{t("title")}</h2>
+
    </div>
    {(error||readFailed)&&<p role="alert" className="mb-3 text-sm text-error">{error||t("readError")}</p>}
+   <Disclosure className="sp-tool sp-id" inlineRecord label={<><LibraryIcon name="pencil"/>{t("edit")}{overview?.identity.fideId&&<bdi>{overview.identity.fideId}</bdi>}</>}>
+   <p className="text-sm text-muted">{t("warning")}</p>
    <form onSubmit={updateIdentity} className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2">
     <label className="text-sm">{t("fideId")}
      <ArkInput data-testid="fide-id-input" className={field} value={fideId} inputMode="numeric"
@@ -197,7 +202,9 @@ function StudentFederationsScope({studentId}:{studentId:string}){
     </div>
     <div className="flex items-end"><Button type="submit" disabled={busy}>{t("saveIdentity")}</Button></div>
    </form>
-   <form onSubmit={updateDefault} className="mb-5 flex flex-wrap items-end gap-3 border-t border-border pt-4">
+   </Disclosure>
+   <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="people"/>{t("teacherDefault")}</>}>
+ <form onSubmit={updateDefault} className="mb-5 flex flex-wrap items-end gap-3 border-t border-border pt-4">
     <label className="text-sm">{t("teacherDefault")}
      <ArkInput data-testid="teacher-federation-default" className={field} value={defaultCode}
       maxLength={3} pattern="[A-Z]{3}" placeholder={t("codeExample")}
@@ -208,8 +215,10 @@ function StudentFederationsScope({studentId}:{studentId:string}){
      code:overview?.identity.suggestedFederationCode??t("notConfigured"),
     })}</p>
    </form>
-   <section className="mb-5 border-t border-border pt-4">
-    <h3 className="mb-2 text-sm font-semibold">{t("memberships")}</h3>
+   </Disclosure>
+ <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="game"/>{t("memberships")}</>}>
+ <section className="mb-5 border-t border-border pt-4">
+
     {overview?.memberships.length===0&&<p className="text-xs text-muted">{t("noneRecorded")}</p>}
     <ul className="mb-3 space-y-2">{overview?.memberships.map(member=><li key={member.id}
       className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm">
@@ -219,7 +228,7 @@ function StudentFederationsScope({studentId}:{studentId:string}){
        <ArkInput className={field} maxLength={64} required value={editingPlayerId}
         onChange={e=>setEditingPlayerId(e.target.value)}/>
       </label>
-      <Button type="submit" disabled={busy}>{t("save")}</Button>
+      <EditAction kind="save" type="submit" label={t("save")} disabled={busy}/>
      </form>:<ArkButton type="button" className="text-primary underline" disabled={busy}
        onClick={()=>{setEditingId(member.id);setEditingPlayerId(member.playerId);}}>
        {t("edit")}</ArkButton>}
@@ -236,8 +245,11 @@ function StudentFederationsScope({studentId}:{studentId:string}){
      <Button type="submit" disabled={busy}>{t("addUnverifiedMembership")}</Button>
     </form>
    </section>
-   <section className="border-t border-border pt-4">
-    <h3 className="mb-2 text-sm font-semibold">{t("manualRatings")}</h3>
+   </Disclosure>
+ <section className="border-t border-border pt-4">
+
+    <Disclosure inlineRecord className="sp-tool" label={<><LibraryIcon name="plus"/>{t("manualRatings")}</>}>
+ <p className="text-sm text-muted">{t("warning")}</p>
     <form onSubmit={addRating} className="mb-4 grid grid-cols-1 items-end gap-3 md:grid-cols-3">
      <label className="text-xs">{t("provider")}
       <ArkSelect className={field} value={provider} onChange={e=>{
@@ -271,7 +283,9 @@ function StudentFederationsScope({studentId}:{studentId:string}){
      </label>
      <div className="md:col-span-3"><Button type="submit" disabled={busy}>{t("recordUnverified")}</Button></div>
     </form>
-    {overview&&<div className="space-y-2" data-testid="federation-rating-evidence">
+    </Disclosure>
+ {overview&&<div className="space-y-2" data-testid="federation-rating-evidence">
+     {overview.identity.fideId?<>
      <h3 className="text-sm font-semibold">{t("currentEvidence")}</h3>
      {overview.identity.fideId&&<p>{t("evidencePlayerId",{id:overview.identity.fideId})}</p>}
      <p>{t(overview.retrieval.fide)}</p>
@@ -283,6 +297,7 @@ function StudentFederationsScope({studentId}:{studentId:string}){
         {" · "}{snapshot.provider_list_version}</>:t(status)}
       </li>)}
      </ul>
+     </>:<p className="text-muted">{t("not_linked")}</p>}
     </div>}
     {overview?.identity.fideId&&<div className="space-y-2 rounded-lg border border-border p-3">
      <h3 className="text-sm font-semibold">{t("effectiveReview.heading")}</h3>
@@ -310,7 +325,7 @@ function StudentFederationsScope({studentId}:{studentId:string}){
        <p className="text-sm text-muted">{t("effectiveReview.downloadNote")}</p>
       </div>}
     </div>}
-    <h3 className="text-sm font-semibold">{t("evidenceHistory")}</h3>
+    {!!overview?.snapshots.length&&<h3 className="text-sm font-semibold">{t("evidenceHistory")}</h3>}
     <ul className="space-y-2" aria-label={t("evidenceHistory")}>
      {overview?.snapshots.map(row=><li key={row.id} className="rounded-lg border border-border p-2 text-xs">
       <span className="font-semibold uppercase">{row.provider} · {t(row.time_control as "standard"|"rapid"|"blitz"|"national")}</span>

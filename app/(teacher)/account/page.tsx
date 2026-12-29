@@ -27,22 +27,22 @@ export async function generateMetadata(){
 export default async function AccountPage({searchParams}:{searchParams:Promise<{lichess?:string}>}) {
   const connectionsView="connections";
   const providerReturn=(await searchParams).lichess!==undefined;
-  const t=await getTranslations("account");
-  const v=await getTranslations("workspaceViews");
-  const nav=await getTranslations("nav");
   const {db:supabase,user}=await teacherRenderAuth();
 
   if (!user) return null;
 
-  const { data: teacher } = await supabase
+  const [{data:teacher},policy,summary,t,v,nav]=await Promise.all([
+    supabase
     .from("teachers")
     .select(
       "display_name, avatar_url, email, created_at, calendar_token"
     )
     .eq("id", user.id)
-    .single();
-
-  const policy = await getPolicy(supabase, user.id);
+    .single(),
+    getPolicy(supabase,user.id),
+    loadAccountEntitlementSummary(supabase),
+    getTranslations("account"),getTranslations("workspaceViews"),getTranslations("nav"),
+  ]);
   const clientPolicy = {
     ...policy,
     stripe_secret_key: null,
@@ -52,7 +52,6 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
   };
 
   const tHosted=await getTranslations("hosted");
-  const summary=await loadAccountEntitlementSummary(supabase);
   const studentCap=summary.studentCapacity;
   const activeCount=summary.activeStudentCount;
   const planLabel=studentCap.planCode==="pro"?
@@ -86,7 +85,7 @@ export default async function AccountPage({searchParams}:{searchParams:Promise<{
   });
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="coach-tools coach-account">
       <h1 className="text-2xl font-bold mb-6">{t("heading")}</h1>
 
       {limitBanner}

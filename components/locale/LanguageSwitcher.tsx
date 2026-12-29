@@ -105,15 +105,20 @@ export function LanguageSwitcher({authenticated = false, compact = false}: {
       <label className={compact ? "text-xs text-muted" : "block text-sm font-medium"} htmlFor={compact ? "compact-language" : "account-language"}>
         {t("label")}
       </label>
-      <ArkSelect
-        id={compact ? "compact-language" : "account-language"}
-        aria-label={t("label")} value={current}
-        onChange={event => void select(event.target.value as AppLocale)}
-        disabled={pending}
-        className="rounded-lg border border-border bg-surface text-foreground px-2 py-1.5 text-sm"
-      >
-        {locales.map(locale => <option key={locale} value={locale} lang={locale}>{localeDetails[locale].name}</option>)}
-      </ArkSelect>
+      <span className="relative inline-grid min-w-0 max-w-full">
+        <ArkSelect
+          id={compact ? "compact-language" : "account-language"}
+          aria-label={t("label")} value={current}
+          onChange={event => void select(event.target.value as AppLocale)}
+          disabled={pending}
+          className="min-h-[44px] w-full min-w-0 appearance-none rounded-lg border border-border bg-surface text-foreground ps-2 pe-8 py-1.5 text-sm"
+        >
+          {locales.map(locale => <option key={locale} value={locale} lang={locale}>{localeDetails[locale].name}</option>)}
+        </ArkSelect>
+        <svg aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2" width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+      </span>
       {error && <p role="alert" className="text-xs text-error">{error}</p>}
     </div>
   );

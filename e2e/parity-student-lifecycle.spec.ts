@@ -69,6 +69,7 @@ test("PARITY:PARITY-student-lifecycle archives all dated memberships atomically 
   remainingQuantity:3,fundedQuantity:0,fullyFunded:false,allocatedFundingMinor:0,purchaseDueMinor:7500,
  });
  await page.goto("/students/"+studentId);
+ await page.locator(".ccp-student-manage").getByRole("button",{name:"Manage student",exact:true}).click();
  await page.getByRole("button",{name:"Archive",exact:true}).click();
  const review=page.getByRole("region",{name:"Retained credit packages: 1"});
  await expect(review).toContainText("Remaining 3 · funded 0 · original 3");
@@ -243,7 +244,8 @@ test("PARITY:PARITY-expired-funded-credit-hold is owner-only and preserves finan
   });
   expect((await owned("ccp_students_lifecycle_preview",{studentId})).data).toEqual(before);
   await page.goto("/students/"+studentId);
-  await page.getByRole("button",{name:"Archive",exact:true}).click();
+  await page.locator(".ccp-student-manage").getByRole("button",{name:"Manage student",exact:true}).click();
+ await page.getByRole("button",{name:"Archive",exact:true}).click();
   const review=page.getByRole("region",{name:"Retained credit packages: 1"});
   await expect(review).toContainText("Remaining 3 · funded 3 · original 3");
   await expect(review).toContainText(expiresOn);

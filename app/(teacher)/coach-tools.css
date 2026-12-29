@@ -1,0 +1,215 @@
+/* Shared calendar instruments, sized to their pane. */
+:is(.ccp-calendar-page,.ccp-home-page,.coach-tools){
+ --coach-tint:color-mix(in srgb,var(--color-primary) 13%,var(--color-surface));
+ --coach-pad:clamp(14px,2vw,24px);
+ overflow-wrap:anywhere;
+}
+.coach-icon,.coach-create,.coach-range,.coach-week,.coach-zone,.coach-toolbar nav,.coach-agenda-bar{
+ display:flex;align-items:center;justify-content:center;gap:.6rem;flex-wrap:wrap;
+}
+.coach-icon,.coach-create,.coach-range,.coach-toolbar a{
+ min-height:48px;min-width:48px;border-radius:16px;color:var(--color-primary);background:var(--color-surface);
+ text-decoration:none;font-weight:600;
+}
+.coach-create{padding:.8rem 1.2rem;background:var(--color-primary);color:var(--color-on-primary)}
+.coach-direction:dir(rtl) svg{transform:scaleX(-1)}
+.coach-stamp{display:inline-grid;place-items:center;padding:.55rem;min-width:4.5rem;max-width:100%;gap:.2rem;
+ border-radius:19px;background:var(--color-background);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.coach-stamp span{color:var(--color-primary);text-transform:uppercase;font-size:.8rem}
+.coach-stamp strong{font-size:1.95rem;letter-spacing:-.04em}
+.coach-stamp small{font-size:.85rem;font-weight:500}
+.coach-stamp[data-today=true],.coach-stamp[data-today=true] span{background:var(--color-primary);color:var(--color-on-primary)}
+.coach-agenda-bar{justify-content:space-between;gap:1rem;padding-bottom:.5rem}
+.coach-agenda-bar h2{font-size:1.5rem;line-height:1.3;font-weight:650}
+.coach-zone{color:var(--color-muted);font-size:.94rem;justify-content:start;margin-top:.35rem}
+.coach-zone svg{width:18px;height:18px}
+.coach-range{padding-inline:1.1rem;color:var(--color-foreground)}
+[data-home-agenda]{container:agenda / inline-size}
+[data-agenda-date]{display:grid;grid-template-columns:minmax(4.6rem,auto) minmax(0,1fr);align-items:start;gap:1rem}
+[data-agenda-date]>h3{display:grid;justify-items:center;gap:6px;font-size:.95rem;font-weight:600}
+[data-agenda-date] .coach-stamp{background:var(--color-surface)}
+[data-agenda-date] .coach-stamp[data-today=true]{background:var(--color-primary)}
+[data-agenda-date]>a{grid-column:-2}
+[data-home-agenda] ul,.coach-recent ul{display:grid;gap:8px;min-width:0}
+.ccp-home-page .ccp-agenda-link{align-items:center;padding:var(--coach-pad);gap:1.1rem;border-radius:20px;background:var(--color-surface)}
+.ccp-home-page .ccp-agenda-link time{color:var(--color-primary);font-size:1.32rem;font-weight:650;letter-spacing:-.02em}
+.ccp-agenda-link time[data-with-date=false]{white-space:nowrap;min-width:7.5rem}
+.coach-agenda-subject,.coach-facts{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .85rem;overflow-wrap:anywhere}
+.coach-agenda-subject strong{font-size:1.22rem;line-height:1.3;font-weight:650}
+.coach-unbooked,.coach-facts>span{display:inline-flex;align-items:center;gap:.38rem;min-width:0}
+.coach-unbooked{padding:.25rem .6rem;border-radius:1rem;font-size:.84rem;font-weight:600;color:var(--color-primary);background:var(--color-background)}
+.coach-unbooked svg,.coach-facts svg{width:1.12rem;height:1.12rem;flex:none}
+.coach-facts{margin-top:.38rem;color:var(--color-muted);font-size:.93rem;line-height:1.35}
+.coach-facts bdi{min-width:0}
+.ccp-home-page .ccp-agenda-link[aria-current=true],.ccp-home-page [data-next-lesson=true] .ccp-agenda-link{background:var(--coach-tint)}
+.coach-next{font-size:.9rem;font-weight:600;color:var(--color-primary)}
+.ccp-home-page .ccp-disclosure>.ccp-ark-disclosure-trigger{min-height:56px;border:0;display:flex;justify-content:space-between;align-items:center;width:100%;font-weight:600}
+.ccp-home-page .ccp-disclosure>.ccp-ark-disclosure-trigger>span:first-child{display:flex;gap:.75rem;align-items:center}
+.coach-recent li,.ccp-home-page .ccp-attention-section{border:0;background:var(--color-surface);padding:1rem;border-radius:18px;align-items:center}
+.coach-recent a{text-decoration:none;font-size:1.1rem}
+.ccp-home-page .ccp-home-attention{gap:.75rem;border:0}
+@container agenda (max-width:38rem){
+ [data-agenda-date]{grid-template-columns:minmax(0,1fr);gap:.5rem}
+ [data-agenda-date]>h3,.coach-stamp{display:flex;align-items:center;gap:.5rem}
+ .coach-stamp strong{font-size:1.25rem}
+ .ccp-home-page .ccp-agenda-link{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem}
+ .ccp-agenda-link time{grid-column:1/-1}
+}
+.ccp-calendar-page{position:relative;min-width:0}
+.ccp-calendar-page>header{position:absolute;inset-block-start:0;inset-inline-end:0;z-index:1}
+.ccp-calendar-page>.ccp-workspace-views>.ccp-view-nav{margin-inline-end:58px;min-height:50px}
+.ccp-calendar-page .coach-toolbar{gap:.8rem;align-items:center}
+.coach-toolbar>div,.coach-toolbar nav,.coach-toolbar form{min-width:0}
+.coach-toolbar a{display:inline-flex;align-items:center;justify-content:center;padding:.65rem .95rem}
+.coach-pick{display:flex;align-items:center;justify-content:center;gap:.55rem;min-height:48px;padding:.55rem .8rem;font-size:1.08rem;font-weight:600;line-height:1.25;border-radius:15px;background:var(--color-surface)}
+.coach-pick svg{color:var(--color-primary);flex:none}
+.coach-day-picker{max-width:calc(100vw - 18px);padding:1rem;border:1px solid var(--color-border-subtle);border-radius:20px;background:var(--color-surface);box-shadow:0 10px 36px #0002}
+.coach-day-picker form{display:flex;gap:.6rem;align-items:end;flex-wrap:wrap}
+.coach-day-picker label{display:grid;gap:.5rem;min-width:0}
+.coach-day-picker input{min-height:48px;padding:.45rem .6rem;min-width:0;max-width:100%;border-radius:14px;background:var(--color-background)}
+.coach-day-picker button{background:var(--color-primary);color:var(--color-on-primary)}
+.coach-toolbar nav{padding:5px;border-radius:19px;background:var(--color-surface);gap:.25rem}
+.coach-toolbar nav a{border:none;min-height:44px;border-radius:14px;color:var(--color-muted)}
+.coach-toolbar nav a[aria-current=page]{background:var(--color-primary);color:var(--color-on-primary)}
+.coach-toolbar form label{min-width:0}
+.ccp-calendar-page .ccp-calendar :is(input:not([type=checkbox],[type=radio]),select,textarea),.ccp-home-page input[type=date]{
+ min-width:0;max-width:100%;min-height:48px;border:1px solid var(--color-border);border-radius:14px;background:var(--color-surface);padding:.6rem .8rem;font-size:1rem}
+.ccp-calendar-detail>div:first-child>button{background:var(--coach-tint);color:var(--color-primary);border-radius:14px;min-width:44px;min-height:44px;display:grid;place-items:center;flex:none;align-self:start}
+.ccp-calendar-page .ccp-calendar-detail{border:0;padding:var(--coach-pad);border-radius:22px;background:var(--color-surface);scrollbar-gutter:stable}
+.ccp-calendar-detail button[aria-pressed=true]{background:var(--coach-tint)}
+.ccp-calendar-detail :is(label,fieldset,div){min-width:0}
+@media(min-width:800px){.ccp-calendar[data-view=auto] .coach-toolbar [data-view-choice=week]{background:var(--color-primary);color:var(--color-on-primary);text-decoration:none}}
+@media(max-width:799px){.ccp-calendar[data-view=auto] .coach-toolbar [data-view-choice=agenda]{background:var(--color-primary);color:var(--color-on-primary);text-decoration:none}}
+/* Keep a navigation in progress local to the invoking control. */
+.coach-tools{margin-inline:auto;min-width:0;container:coach / inline-size}
+.coach-tools :is(h1,h2,legend),.coach-help-link,.coach-invoice .ccp-ark-disclosure-trigger>span:first-child{
+ display:flex;align-items:center;gap:.8rem;line-height:1.25;font-weight:650
+}
+.coach-tools :is(h1,h2,legend) svg,.coach-invoice svg,.coach-find svg{color:var(--color-primary);flex:none;width:28px;height:28px}
+.coach-tools :is(header,h1){max-width:100%}
+.coach-tools :where(form,fieldset,label,section,div){min-width:0}
+.coach-tools :is(.bg-surface.rounded-2xl,.ccp-view-content>section,.ccp-record-section,.ccp-event-row),
+.coach-connections>section,.coach-reports>section,.coach-invoice,.coach-event-editor>form{
+ background:var(--color-surface);border:none;border-radius:24px;padding:var(--coach-pad);box-shadow:none
+}
+.coach-tools :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),select,textarea){
+ max-width:100%;min-width:0;min-height:50px;border-radius:15px;padding:.75rem .9rem;background:var(--color-background);
+ font-size:1rem;border:1px solid var(--color-border-subtle);line-height:1.35
+}
+.coach-tools :is(label,form legend,.text-xs.font-semibold){font-size:.98rem}
+.coach-tools :is(button,.ccp-primary-action,.ccp-quiet-action,.ccp-linked-record){
+ min-height:46px;min-width:min(46px,100%);max-width:100%;border-radius:15px;white-space:normal;line-height:1.25;font-size:1rem;
+}
+.coach-tools :is(button.bg-primary,.ccp-primary-action){color:var(--color-on-primary)}
+.coach-tools .ccp-view-nav,.ccp-calendar-page .ccp-view-nav{gap:6px;border:0;margin-top:0}
+:is(.coach-tools,.ccp-calendar-page) .ccp-view-nav a{border:0;padding:.75rem 1rem;border-radius:16px;min-height:50px;font-size:1rem}
+:is(.coach-tools,.ccp-calendar-page) .ccp-view-nav a[aria-current=page]{background:var(--coach-tint)}
+.coach-business form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.coach-business form>:is(div,fieldset,label:nth-of-type(3)){grid-column:1/-1}
+.coach-business form>label>span:last-child:not(:first-child){font-size:.85rem}
+.coach-business fieldset input{width:8rem}
+.coach-business fieldset{border-radius:18px;padding:1rem;background:var(--color-background)}
+.coach-business legend{background:var(--color-surface);padding:.45rem .7rem;border-radius:12px}
+.coach-business [aria-pressed]{padding:.75rem 1.2rem}
+.coach-business [aria-pressed=true]{background:var(--color-primary);color:var(--color-on-primary)}
+.coach-tools.coach-contacts .ccp-contact-master.bg-surface{border-radius:0;background:transparent;padding:0}
+.coach-contacts [role=group]{align-items:center}
+.coach-contacts [role=group]>button{gap:.6rem;padding-inline:1rem}
+.coach-contacts [role=group]>button[aria-pressed=true]{background:var(--coach-tint);color:var(--color-primary)}
+.coach-contacts [role=group]>button:last-child{margin-inline-start:auto;background:var(--color-surface)}
+.coach-find{display:flex;align-items:center;gap:.7rem;padding-inline:1rem;background:var(--color-surface);border-radius:18px}
+.coach-tools .coach-find input[type=search]{background:transparent;border:none;flex:1}
+.coach-contacts .ccp-contact-master>div:has(.ccp-record-row){
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,20rem),1fr));gap:10px;
+ max-height:calc(100dvh - 23rem);min-height:12rem;padding:4px;scrollbar-gutter:stable;align-content:start
+}
+.coach-contacts .ccp-contact-master .ccp-record-row{
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;align-items:center;text-align:start;
+ gap:.3rem .85rem;border:none;background:var(--color-surface);border-radius:19px;padding:1rem;margin:0;min-height:86px
+}
+.coach-contacts .ccp-record-row[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--color-primary)}
+.coach-monogram{grid-row:1/3;display:grid;place-items:center;width:48px;height:48px;font-size:1.25rem;font-weight:650;border-radius:16px;background:var(--coach-tint);color:var(--color-primary)}
+.coach-contacts .ccp-record-row>div{grid-column:2}
+.coach-contacts .ccp-record-row .font-medium{font-size:1.12rem;font-weight:600}
+.coach-contacts .ccp-record-row .text-muted{font-size:.91rem}
+.coach-reports>section>form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:1rem;background:var(--color-background);border-radius:20px}
+.coach-reports>section>form button{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:.75rem;min-height:56px}
+.coach-reports>section>form :is(input,select){background:var(--color-surface)}
+.coach-reports .ccp-report-metrics{gap:.75rem}
+.coach-reports .ccp-report-metrics>span{background:var(--color-background);border:0;border-radius:18px;padding:1rem}
+.coach-invoice>.ccp-ark-disclosure-trigger{display:flex;width:100%;align-items:center;justify-content:space-between;font-weight:600;font-size:1.15rem}
+.coach-invoice>.ccp-ark-disclosure-content>section{padding:0;border:0}
+.coach-invoice>.ccp-ark-disclosure-content>section>h2{display:none}
+.coach-tools .ccp-empty-create-link{display:flex;gap:.75rem;min-height:12rem;align-items:center;justify-content:center;background:var(--color-surface);border-radius:24px;border:none;font-size:1.25rem;font-weight:600}
+.coach-tools .ccp-empty-create-link .ccp-create-plus{display:grid;place-items:center;color:var(--color-on-primary);background:var(--color-primary);width:54px;height:54px;border-radius:18px;font-size:2rem}
+.coach-tools .ccp-event-row{display:flex;align-items:center;gap:1rem;margin-bottom:.75rem}
+.coach-event-editor,.coach-connections{max-width:62rem}
+.coach-events .ccp-event-row>svg{flex:none;color:var(--color-primary)}
+.coach-events .ccp-event-row>div{flex:1}
+.coach-help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:1rem}
+.coach-help-grid>section{position:relative;display:flex;flex-direction:column}
+.coach-help-link{justify-content:space-between;margin-top:auto;color:var(--color-primary);min-height:48px}
+.coach-help-link:after{content:"";position:absolute;inset:0;border-radius:24px}
+.coach-help-grid>section:focus-within{outline:3px solid var(--color-primary)}
+@container coach (min-width:58rem){
+ :is(.coach-account,.coach-settings)>.ccp-workspace-views{display:grid;grid-template-columns:minmax(13rem,22%) minmax(0,1fr);gap:1.5rem}
+ :is(.coach-account,.coach-settings)>.ccp-workspace-views>.ccp-view-nav{flex-direction:column;gap:.5rem;align-self:start;position:sticky;top:6rem}
+ .coach-account #profile>div{display:grid;grid-template-columns:minmax(0,2fr) minmax(14rem,1fr);align-items:start;gap:1.25rem}
+ .coach-account #profile>div>section{padding:1.3rem;border:0;border-radius:24px;background:var(--color-surface)}
+ .coach-account #profile>div>div{margin:0}
+}
+@container coach (max-width:58rem){
+ .coach-reports>section>form{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container coach (max-width:38rem){
+ .coach-reports>section>form,.coach-business form{grid-template-columns:minmax(0,1fr)}
+ .coach-contacts .ccp-contact-master>div:has(.ccp-record-row){max-height:none;scrollbar-gutter:auto}
+ .coach-account #profile .flex.items-start{flex-wrap:wrap}
+ .coach-account #profile form{flex-basis:100%}
+}
+@media(hover:hover){
+ .coach-tools .ccp-contact-master .ccp-record-row:hover,.coach-help-grid>section:hover,.coach-toolbar a:hover,.ccp-home-page .ccp-agenda-link:hover,.coach-icon:hover{background:var(--coach-tint)}
+}
+@media(prefers-reduced-motion:no-preference){
+ :is(.coach-tools,.ccp-home-page,.ccp-calendar-page) :is(button,a,.ccp-record-section){transition:background-color .14s,color .14s,transform .14s}
+ :is(.coach-tools,.ccp-home-page,.ccp-calendar-page) :is(button,a):active{transform:scale(.98)}
+ .ccp-calendar-detail,.coach-invoice [data-part=content][data-state=open]{animation:coach-reveal .18s ease-out}
+ @keyframes coach-reveal{from{transform:translateY(5px)}to{transform:translateY(0)}}
+}
+
+@media(max-width:920px){
+ :is(.coach-tools,.ccp-calendar-page) .ccp-view-nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:.3rem;margin-bottom:1rem}
+ :is(.coach-tools,.ccp-calendar-page) .ccp-view-nav a{flex:none;white-space:nowrap;font-size:.95rem;padding-inline:.7rem}
+ :is(.coach-tools,.ccp-calendar-page) .ccp-view-nav a:focus-visible{outline-offset:-3px}
+ .ccp-calendar-page .coach-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.6rem}
+ .ccp-calendar-page .coach-toolbar>div{grid-row:1;display:grid;grid-template-columns:auto 1fr auto;gap:.4rem}
+ .ccp-calendar-page .coach-toolbar>div>a:last-child{grid-column:1/-1;min-height:44px}
+ .ccp-calendar-page .coach-toolbar>div,.coach-toolbar nav{grid-column:1/-1}
+ .coach-toolbar nav{display:flex;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:thin}
+ .coach-toolbar nav a{padding:.55rem;flex:auto;white-space:nowrap;min-width:max-content}
+ .coach-toolbar .coach-create{grid-row:1;grid-column:2;align-self:end;padding:.6rem;min-height:44px}
+ .coach-toolbar .coach-create span,.coach-pick svg{display:none}
+ .ccp-calendar-page .coach-toolbar>div>a:last-child{margin-inline-end:58px}
+ .coach-toolbar>div .coach-icon{padding:.4rem;min-width:44px}
+ .coach-pick{font-size:1rem}
+ .coach-toolbar nav{grid-row:2}
+}
+@media(max-width:600px){
+ .coach-agenda-bar .coach-week{display:grid;grid-template-columns:minmax(0,1fr) auto auto;width:100%;gap:.4rem}
+ .coach-week .coach-range{padding-inline:.5rem}
+ .coach-week:has(>a:nth-child(4)){grid-template-columns:auto minmax(0,1fr) auto auto}
+ .coach-week .coach-icon{min-width:44px;min-height:44px}
+ .coach-contacts [role=group]{display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .coach-contacts [role=group]>button:last-child{grid-row:1/3;grid-column:2}
+ .coach-tools.coach-contacts .ccp-create-trigger{font-size:0;gap:0}
+ .coach-contacts [role=group]>button svg{flex:none}
+ .coach-tools.coach-contacts .ccp-create-plus{font-size:1.75rem}
+}
+
+/* A cache miss keeps the record in place with immediate, local feedback. */
+[data-record-link]:has(.ccp-record-progress){position:relative;background:var(--coach-tint,color-mix(in srgb,var(--color-primary) 13%,var(--color-surface)));border-radius:12px}
+[data-record-link] .ccp-record-progress{position:absolute;inset-inline:10%;bottom:1px;height:3px;background:var(--color-primary);border-radius:8px;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ [data-record-link] .ccp-record-progress{animation:ccp-record-reading .68s ease-in-out infinite alternate}
+ @keyframes ccp-record-reading{from{transform:scaleX(.22);opacity:.6}to{transform:scaleX(1)}}
+}

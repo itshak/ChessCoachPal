@@ -1,5 +1,6 @@
 "use client";
 
+import {useSearchParams} from "next/navigation";
 import {ArkButton} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
@@ -53,7 +54,7 @@ export function LichessConnectionPanel({returnTo="learning"}:{returnTo?:"learnin
     }catch(e){setError(toUserError(e, t("disconnectFailed")));}
     finally{setBusy(false);}
   }
-  const params=typeof window!=="undefined"?new URLSearchParams(window.location.search):null;
+  const params=useSearchParams();
   const redirectResult=params?.get("lichess");
   return <section aria-label={t("aria")} className="rounded-xl border border-border bg-surface p-4 space-y-3">
     <h2 className="text-xl font-semibold">{t("title")}</h2>

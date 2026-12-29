@@ -1,0 +1,30 @@
+## ADDED Requirements
+
+### Requirement: Approved coaching workflows use canonical durable records
+The system SHALL use a single teacher-owned authority for each student, lesson, material and financial event and SHALL expose equivalent authenticated web and MCP behavior. New durable concepts SHALL be introduced only through approved exact schema change control.
+
+#### Scenario: Student journal reflects source changes
+- **WHEN** a coach appends a private note or replaces training goals or records lesson, material or skill evidence
+- **THEN** the journal SHALL present independently dated private notes and source-referenced observations with exact record links and no duplicate evidence
+- **AND** private notes SHALL not be shared without explicit authorized publication.
+
+#### Scenario: Elapsed lesson is not completed
+- **WHEN** a scheduled lesson's end has passed
+- **THEN** the system SHALL surface awaiting-recording status until explicit completion or cancellation
+- **AND** guided and direct recording SHALL require reviewed attendance for the frozen roster, preserve prior decisions and permit optional notes
+- **AND** stale or failed completion SHALL not create duplicate financial consequences.
+
+#### Scenario: Preparation follows the relationship
+- **WHEN** a coach records a next-lesson note
+- **THEN** the note SHALL appear for the next eligible matching group or individual relationship and remain pending through cancellation or rescheduling
+- **AND** acknowledgement SHALL reference the exact source revision without altering historical evidence.
+
+#### Scenario: Organize materials without duplicate records
+- **WHEN** a coach creates a material or places it in several collections
+- **THEN** the system SHALL preserve one material identity, optional classification and searchable uncategorized materials
+- **AND** membership removal SHALL not remove the material or its evidence.
+
+#### Scenario: Missing persistence requires review
+- **WHEN** a required UI behavior cannot be represented safely by existing contracts
+- **THEN** the implementation SHALL document the minimal schema delta and receive explicit exact-successor approval before changing the frozen baseline
+- **AND** no synthetic value SHALL be represented as persisted production evidence.

@@ -1,0 +1,21 @@
+.ccp-lesson-detail { container-type:inline-size; }
+.ccp-lesson-detail h1 { font-size:clamp(1.55rem,6cqi,2.5rem); line-height:1.16; letter-spacing:-.035em; }
+.ccp-session-metrics { display:grid; grid-template-columns:1.2fr 1.25fr .9fr; gap:clamp(.375rem,2cqi,1rem); }
+.ccp-session-metrics > div {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center; align-content:center;
+  gap:.35em; background:var(--color-surface); border-radius:1.15rem;
+  min-block-size:clamp(5rem,15cqi,7rem); padding:.45rem .25rem;
+  font-size:clamp(1.05rem,5cqi,2rem); font-weight:650; letter-spacing:-.035em;
+  font-variant-numeric:tabular-nums; line-height:1.2;
+}
+.ccp-session-metrics time,.ccp-session-metrics span { white-space:nowrap; }
+.ccp-session-metrics svg { inline-size:1.2em; block-size:1.2em; fill:none; stroke:var(--color-primary); stroke-width:1.75; stroke-linecap:round; }
+.ccp-session-note { background:var(--color-surface); padding:.875rem 1rem; border-radius:1.15rem; }
+.ccp-session-note button[aria-expanded=true] { color:var(--color-primary); background:var(--color-surface-dim); }
+.ccp-session-note > p { margin-block-start:.4rem; }
+@container (max-width: 28rem) {
+  .ccp-session-metrics > div { flex-direction:column; }
+}
+@container (max-width: 16rem) {
+  .ccp-session-metrics { grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr)); }
+}

@@ -4,6 +4,7 @@ import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import { useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
+import {EditAction} from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   createdAtToPracticeStartDate,
@@ -173,7 +174,7 @@ function PracticeSinceField({
                 className="px-2 py-0.5 rounded border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm w-44"
               />
             )}
-            <ArkButton
+            <EditAction kind="save" type="button" label={t("save")}
               onClick={() => {
                 if (mode === "year") {
                   const y = Number(year);
@@ -185,10 +186,7 @@ function PracticeSinceField({
                 }
               }}
               disabled={saving}
-              className="text-xs text-primary hover:text-primary-dark font-semibold cursor-pointer"
-            >
-              {saving ? "…" : t("save")}
-            </ArkButton>
+              />
             <ArkButton
               type="button"
               onClick={() => saveValue(null)}
@@ -284,13 +282,10 @@ function InfoField({
             placeholder={placeholder}
             className="px-2 py-0.5 rounded border border-border bg-background focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm w-44"
           />
-          <ArkButton
+          <EditAction kind="save" type="button" label={t("save")}
             onClick={save}
             disabled={saving}
-            className="text-xs text-primary hover:text-primary-dark font-semibold cursor-pointer"
-          >
-            {saving ? "…" : t("save")}
-          </ArkButton>
+            />
         </span>
       ) : (
         <ArkButton

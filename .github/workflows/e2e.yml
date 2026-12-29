@@ -96,6 +96,8 @@ jobs:
         # extra apt font-package fetch (prior CI failed on Ubuntu mirror DNS).
         # Browser launch still fails if any required library is missing.
         run: npx playwright install chromium
+      - name: Verify inactive workspace routes and delegated catalogue before smoke
+        run: npx playwright test e2e/parity-all-teacher-surfaces.spec.ts --workers=1
       - name: Run smoke suite (including production service worker)
         env:
           PWA_E2E: "1"

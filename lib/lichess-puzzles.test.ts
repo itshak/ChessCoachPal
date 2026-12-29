@@ -79,3 +79,10 @@ describe("human-reviewed FEN puzzle preview",()=>{
      .toThrow(/chapter name/i);
  });
 });
+
+it("requires the correct black move number and side",()=>{
+ const fen="r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 17";
+ expect(buildPuzzlePreview({...draft,fen,moves:"17... O-O"}).legalPlyCount).toBe(1);
+ for(const moves of ["17. O-O","16... O-O","17... --","17... Qa5"])
+  expect(()=>buildPuzzlePreview({...draft,fen,moves})).toThrow();
+});

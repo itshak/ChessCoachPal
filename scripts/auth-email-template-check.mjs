@@ -14,7 +14,8 @@ for(const flow of flows){
     assert.ok(html.includes(`lang="${locale}" dir="${dir}"`),`${flow}: missing ${locale} body/direction`);
   assert.match(html,/[\u0590-\u05ff]/u,`${flow}: Hebrew missing`);
   assert.match(html,/[\u0400-\u052f]/u,`${flow}: Russian missing`);
-  assert.ok(html.includes(flow==="reauthentication"?"{{ .Token }}":"{{ .ConfirmationURL }}"),
+  assert.ok(html.includes(flow==="reauthentication"?"{{ .Token }}":
+    flow==="invite"||flow==="confirmation"?"{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}":"{{ .ConfirmationURL }}"),
     `${flow}: cannot perform auth flow`);
   assert.doesNotMatch(html,/AUTH_SMTP_PASS|RESEND_API_KEY|BETA_ACCESS_CODE|SERVICE_ROLE_KEY/,
     `${flow}: secret name leaked`);

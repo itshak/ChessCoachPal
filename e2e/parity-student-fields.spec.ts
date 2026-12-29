@@ -1,5 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {expect,test,type Page} from "@playwright/test";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
 
 type Tool=(name:string,args:Record<string,unknown>)=>Promise<{
@@ -24,8 +25,8 @@ async function profile(page:Page,id:string) {
   };
 }
 
-test("PARITY:PARITY-students-rename preserves identity and historical lesson roster",async({page,request})=>{
-  const callTool=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-students-rename preserves identity and historical lesson roster",async({page,request,isolatedTeacher})=>{
+  const callTool=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   const id=await student(callTool);
   const workplace=(await callTool("ccp_workplaces_create",{
     name:unique("History workplace"),timezone:"UTC",currency:"USD",locale:"en",
@@ -36,7 +37,7 @@ test("PARITY:PARITY-students-rename preserves identity and historical lesson ros
   })).error).toBeUndefined();
   const made=await callTool("ccp_sessions_create",{
     workplaceId:workplace,studentId:id,groupId:null,adHocStudents:null,location:null,durationResolution:"specified",confirmed:true,title:"Student name history",
-    startsAt:new Date(Date.UTC(2045,0,1)+Math.floor(Math.random()*31536000000)).toISOString(),
+    startsAt:"2045-01-01T12:00:00.000Z",
     durationMinutes:45,lessonNote:"Teaching identity must not duplicate",
     idempotencyKey:randomUUID(),
   });

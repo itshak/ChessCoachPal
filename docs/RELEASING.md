@@ -13,7 +13,7 @@ The release-only [predecessor](../openspec/changes/archive/2026-11-08-finalize-v
 
 ## Current status
 
-ChessCoachPal has published pre-1.0 releases; [v0.1.5](https://github.com/itshak/ChessCoachPal/releases/tag/v0.1.5) is the current live release before this v0.1.6 change. The first `v0.1.0` release gate was already completed under the explicitly documented deferred manual tasks below. Later releases must retain strict CI, tenant and browser/MCP parity checks, and run only through signed, immutable GitHub release tags. Publishing a source release does **not** certify manual live ChatGPT/Claude workflows.
+The [v0.4.0-rc.1 candidate ledger](review/2026-12-29-convergence/README.md) tracks qualification against the v0.3.1 source baseline. Confirm deployment identity independently before any operational change. The first `v0.1.0` release gate was already completed under the explicitly documented deferred manual tasks below. Later releases must retain strict CI, tenant and browser/MCP parity checks, and run only through signed, immutable GitHub release tags. Publishing a source release does **not** certify manual live ChatGPT/Claude workflows.
 
 Each published version is a *reviewed commit on the current `main` branch* with:
 

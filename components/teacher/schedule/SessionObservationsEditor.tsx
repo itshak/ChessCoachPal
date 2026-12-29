@@ -1,4 +1,5 @@
 "use client";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {Disclosure} from "@/components/ui/disclosure";
 import {useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
@@ -17,7 +18,7 @@ function localTime(instant:string,zone:string){
  return toLocalDateString(date,zone)+"T"+new Intl.DateTimeFormat("en-GB",{timeZone:zone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(date);
 }
 function locationOf(input:unknown){const p=coachingLocationSchema.safeParse(input);return p.success?p.data:null;}
-export function SessionObservationsEditor({session,onSaved}:{session:CanonicalCalendarRow;onSaved:()=>void}){
+export function SessionObservationsEditor({session,onSaved,children}:{children?:React.ReactNode;session:CanonicalCalendarRow;onSaved:()=>void}){
  const t=useTranslations("calendar"),confirm=useConfirm(),toError=useLocalizedApiError();
  const zone=session.local_timezone||"UTC";
  const locale=useLocale();
@@ -72,7 +73,8 @@ export function SessionObservationsEditor({session,onSaved}:{session:CanonicalCa
    onSaved();
   }catch(e){setError(toError(e,t("saveError")));}finally{lock.current=false;setBusy(false);}
  }
- return <Disclosure className="border border-border rounded-lg p-3" triggerClassName="font-medium" label={t("editObservations")}>
+ return <Disclosure className="cal-observations" triggerClassName="font-medium" label={<><LibraryIcon name="pencil"/>{t("editObservations")}</>}>
+ {children}
  <form className="space-y-3 mt-3" onSubmit={save}>
  <p className="text-xs text-muted">{t("observationsHint")}</p>
  {error&&<p role="alert" className="text-error text-sm">{error}</p>}
@@ -92,6 +94,6 @@ export function SessionObservationsEditor({session,onSaved}:{session:CanonicalCa
  {durationMode==="observed"&&<label className="block text-sm">{t("observedDuration")}<ArkInput className={field} type="number" min={1} max={480} step={1} required value={duration} onChange={e=>setDuration(e.target.value)}/></label>}
  {chooser(t("observedContext"),locationMode,setLocationMode)}
  {locationMode==="observed"&&<CoachingLocationFields value={location} onChange={setLocation} nullLabel="unknown"/>}
- <ArkButton className="rounded-lg bg-primary px-4 py-2 text-primary-foreground" disabled={busy||!changed}>{t("saveSessionChanges")}</ArkButton>
+ <ArkButton className="cal-action" disabled={busy||!changed}>{t("saveSessionChanges")}</ArkButton>
  </fieldset></form></Disclosure>;
 }

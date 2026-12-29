@@ -278,7 +278,7 @@ export async function teacherDashboardPageModel(db: Db, teacherId: string, date?
 export async function teacherNotificationsList(db: Db, teacherId: string) {
   const { data, error } = await db.from("notifications")
     .select("id, type, title, body, href, read_at, created_at")
-    .eq("teacher_id", teacherId).order("created_at", { ascending: false }).limit(30);
+    .eq("teacher_id", teacherId).order("created_at", { ascending: false }).order("id",{ascending:false}).limit(30);
   if (error) throw new TeacherOverviewError(500, "Notifications unavailable");
   const notifications = data ?? [];
   return { notifications, unreadCount: notifications.filter(n => !n.read_at).length };
@@ -291,8 +291,8 @@ export async function teacherNotificationsMarkRead(
     throw new TeacherOverviewError(400, "id or all required");
   const now = new Date().toISOString();
   let query = db.from("notifications").update({ read_at: now }).eq("teacher_id", teacherId);
-  if (options.all === true) query = query.is("read_at", null);
-  else query = query.eq("id", options.id!);
+  query = query.is("read_at", null);
+  if (options.all !== true) query = query.eq("id", options.id!);
   const { error } = await query;
   if (error) throw new TeacherOverviewError(500, "Notifications unavailable");
   return { ok: true };

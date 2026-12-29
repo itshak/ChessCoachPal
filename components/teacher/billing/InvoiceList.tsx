@@ -1,5 +1,6 @@
 "use client";
 
+import {RecordLink} from "@/components/ui/record-link";
 import {bulkInvoiceResultSchema} from "@/lib/billing-bulk-contract";
 import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -7,7 +8,6 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import { useMemo, useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatMoney } from "@/lib/billing";
@@ -150,7 +150,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
         <span>{t("selectAll")}</span>
       </div>
 
-      {invoices.map((inv) => {
+      {invoices.map((inv,index) => {
         const checked = selected.has(inv.id);
         return (
           <div
@@ -165,7 +165,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
               className="cursor-pointer shrink-0"
               onClick={(e) => e.stopPropagation()}
             />
-            <Link
+            <RecordLink rank={index+1}
               href={`/billing/${inv.id}`}
               className="ccp-invoice-row flex-1 min-w-0"
             >
@@ -197,7 +197,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
                     )}
                 </span>
               </div>
-            </Link>
+            </RecordLink>
           </div>
         );
       })}

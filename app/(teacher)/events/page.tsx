@@ -1,5 +1,6 @@
+import {RecordLink} from "@/components/ui/record-link";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
-import Link from "next/link";
 import {getLocale,getTranslations} from "next-intl/server";
 import {useTranslations} from "next-intl";
 import { getPolicy } from "@/lib/server/scheduling";
@@ -47,8 +48,8 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
   }
   return (
     <div className="min-w-0">
-      {items.map((event) => (
-        <Link key={event.id} href={`/events/${event.id}`} className="ccp-event-row">
+      {items.map((event,index) => (
+        <RecordLink rank={index+1} key={event.id} href={`/events/${event.id}`} className="ccp-event-row"><LibraryIcon name="calendar"/>
           <div>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
@@ -70,19 +71,20 @@ function EventList({ items, empty }: { items: EventRow[]; empty: string }) {
               </div>
             </div>
           </div>
-        </Link>
+        </RecordLink>
       ))}
     </div>
   );
 }
 
 export default async function EventsPage() {
-  const t=await getTranslations("events"),locale=await getLocale();
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
-  const policy = await getPolicy(supabase, user.id);
-  const { data: events } = await supabase
+  const [t,locale,policy,{data:events}]=await Promise.all([
+    getTranslations("events"),getLocale(),
+    getPolicy(supabase,user.id),
+    supabase
     .from("events")
     .select(
       `
@@ -92,7 +94,8 @@ export default async function EventsPage() {
     `
     )
     .eq("teacher_id", user.id)
-    .order("starts_at", { ascending: false });
+    .order("starts_at", { ascending: false }),
+  ]);
 
   const rows = buildEventRows(
     (events ?? []) as unknown as EventListRow[],
@@ -103,19 +106,19 @@ export default async function EventsPage() {
   const past = rows.filter((r) => !r.isUpcoming);
 
   return (
-    <div>
+    <div className="coach-tools coach-events">
       <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
         <div>
           <h1 className="text-2xl font-bold">{t("title")}</h1>
-          <p className="text-muted text-sm mt-1">
+          <p className="sr-only">
             {t("intro")}
           </p>
         </div>
-        {rows.length>0&&<Link href="/events/new" className="ccp-primary-action ccp-create-trigger"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</Link>}
+        {rows.length>0&&<RecordLink href="/events/new" className="ccp-primary-action ccp-create-trigger"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</RecordLink>}
       </div>
 
       {rows.length === 0 ? (
-        <Link href="/events/new" className="ccp-empty-create ccp-empty-create-link"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</Link>
+        <RecordLink href="/events/new" className="ccp-empty-create ccp-empty-create-link"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</RecordLink>
       ) : (
         <div className="space-y-8">
           <section>

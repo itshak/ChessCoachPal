@@ -63,7 +63,7 @@ jobs:
           npm run build
           npm run start &
           npx --yes wait-on --timeout 60000 http://localhost:3000
-      - run: npx playwright install chromium
+      - run: npx playwright install --with-deps chromium webkit
       - name: Capture authenticated screens and fast navigation
         run: npx playwright test e2e/workspace-visual-review.spec.ts
       - name: Summarize objective diagnostics
@@ -98,5 +98,8 @@ jobs:
             test-results/**/*-full.png
             test-results/**/review-manifest.json
             test-results/**/immediate-navigation.json
+            test-results/**/student-create-*.png
+            test-results/**/student-create-interactions.json
+            test-results/**/learner-latency.json
           if-no-files-found: error
           retention-days: 14

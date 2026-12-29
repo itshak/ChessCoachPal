@@ -104,7 +104,13 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
   await expect(nav.getByRole("status").filter({hasText:"Library updated."})).toBeVisible();
   const ui=await model("ccp_material_library_collection_resolve",{ref:{name:"UI collection"}});
   expect(ui.resolution).toBe("unique");
-  await nav.getByRole("button",{name:"Expand Rook endings"}).click();
+  await expect(page.locator("[data-material-id='"+materialId+"']")).toHaveCount(0);
+  await nav.getByRole("button",{name:/Rook endings/}).click();
+  await expect(page.locator("[data-material-id='"+materialId+"']")).toHaveCount(0);
+  await expect(nav.getByRole("button",{name:/Lucena restored/})).toBeVisible();
+  await nav.getByRole("button",{name:"Back",exact:true}).click();
+  await expect(nav.getByRole("button",{name:/Lucena restored/})).toHaveCount(0);
+  await nav.getByRole("button",{name:/Rook endings/}).click();
   await nav.getByRole("button",{name:/Lucena restored/}).click();
   const record=page.locator("[data-material-id='"+materialId+"'] button");
   await expect(record).toBeVisible();await record.click();
@@ -131,6 +137,7 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
   await review.getByRole("button",{name:"Confirm and apply",exact:true}).click();
   await expect(archiveEditor).toHaveCount(0);
   expect((await model("ccp_material_library_collection_get",{id:child})).collection.archivedAt).not.toBeNull();
+  await nav.getByRole("button",{name:"Collection tools",exact:true}).click();
   await nav.getByLabel("Include archived collections",{exact:true}).check();
   await nav.getByLabel("Search collections",{exact:true}).fill("Lucena restored");
   await nav.getByRole("button",{name:/Rook endings \/ Lucena restored/}).click();
@@ -151,6 +158,10 @@ test("PARITY:PARITY-material-library exact authenticated web and MCP operations,
    expect((await foreignCall("ccp_material_library_collection_get",{id:child})).error?.code).toBe("NOT_FOUND");
    const foreignWeb=await foreignPage.request.get(base+"collection?id="+child);
    expect(foreignWeb.status()).toBe(404);expect((await foreignWeb.json()).error.code).toBe("NOT_FOUND");
+   const foreignUsage=await foreignCall("ccp_materials_aggregate",{materialId,usage:true});
+   expect(foreignUsage.error?.code).toBe("NOT_FOUND");
+   const foreignSummary=await foreignPage.request.get("/api/coaching/materials?aggregate=true&usage=true&materialId="+materialId);
+   expect(foreignSummary.status()).toBe(404);
    const foreignList=await foreignCall("ccp_material_library_collections_list",{});
    expect(foreignList.data.items).toEqual([]);
    expect((await foreignCall("ccp_material_library_membership_add",{requestId:randomUUID(),expectedLibraryRevision:0,materialId,collectionId:child})).error?.code).toBe("NOT_FOUND");

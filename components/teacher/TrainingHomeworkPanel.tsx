@@ -1,5 +1,6 @@
 "use client";
 
+import {Disclosure} from "@/components/ui/disclosure";
 import {RadioGroup} from "@ark-ui/react/radio-group";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -36,6 +37,7 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
     }
   };
   const [students,setStudents]=useState<Student[]>([]);
+  const [needOptions,setNeedOptions]=useState(!fixedStudentId);
   const [materials,setMaterials]=useState<Material[]>([]);
   const [studentId,setStudentId]=useState(fixedStudentId??"");
   const [materialId,setMaterialId]=useState("");
@@ -60,11 +62,12 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
     setAssignments(data.assignments);setTotal(data.total);
   },[studentId,t]);
   useEffect(()=>{let active=true;
+    if(!needOptions)return;
     // Context scopes learner discovery only; existing assignments and the
     // catalogue belong to the teacher and never acquire a workplace identity.
     const roster=new URLSearchParams({limit:"1000",workplaceId:workplaceId??"all"});
     void Promise.all([
-      fetch("/api/students?"+roster).then(async r=>{
+      fixedStudentId?Promise.resolve([]):fetch("/api/students?"+roster).then(async r=>{
         if(!r.ok)throw Error(t("studentsError"));
         const body=await r.json();return body.students as Student[];
       }),
@@ -79,7 +82,7 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
       if(materialRows.length)setMaterialId(materialRows[0].id);
     }).catch(()=>{if(active)setError(t("optionsError"));});
     return()=>{active=false};
-  },[fixedStudentId,studentId,t,workplaceId]);
+  },[fixedStudentId,studentId,t,workplaceId,needOptions]);
   useEffect(()=>{let active=true;void load().catch(()=>{if(active)setError(t("readError"));});
     return()=>{active=false};},[load,t]);
   async function submit(url:string,method:"POST"|"PATCH",body:unknown,successText:string){
@@ -119,18 +122,8 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
     },t("reviewSaved"));
     if(ok)setFeedback("");
   }
-  return <section className="space-y-4" aria-label={t("aria")}>
-    <div>
-      <h2 className="text-2xl font-semibold">{t("title")}</h2>
-      <p className="text-sm text-muted">{t("intro")}</p>
-    </div>
-    {!fixedStudentId&&<label className="block text-sm max-w-md">{t("student")}
-      <ArkSelect className={input} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelected("");}}>
-        <option value="">{t("chooseStudent")}</option>{students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-      </ArkSelect>
-    </label>}
-    <form onSubmit={assign} className="rounded-xl border border-border p-4 space-y-3">
-      <h3 className="font-semibold">{t("assignMaterial")}</h3>
+  const assignmentForm=<form onSubmit={assign} className="rounded-xl border border-border p-4 space-y-3">
+      {!fixedStudentId&&<h3 className="font-semibold">{t("assignMaterial")}</h3>}
       <label className="block text-sm">{t("learningMaterial")}
         <ArkSelect className={input} value={materialId} onChange={e=>setMaterialId(e.target.value)} required>
           <option value="">{t("selectMaterial")}</option>
@@ -144,7 +137,18 @@ export function TrainingHomeworkPanel({fixedStudentId,workplaceId=null}:{
         <ArkInput className={input} type="date" value={dueOn} onChange={e=>setDueOn(e.target.value)}/>
       </label>
       <ArkButton type="submit" className={button} disabled={busy||!studentId||!materialId}>{t("createAssignment")}</ArkButton>
-    </form>
+    </form>;
+  return <section className="sm-homework space-y-4" aria-label={t("aria")}>
+    <div>
+      <h2 className="text-2xl font-semibold">{t("title")}</h2>
+      {!fixedStudentId&&<p className="text-sm text-muted">{t("intro")}</p>}
+    </div>
+    {!fixedStudentId&&<label className="block text-sm max-w-md">{t("student")}
+      <ArkSelect className={input} value={studentId} onChange={e=>{setStudentId(e.target.value);setSelected("");}}>
+        <option value="">{t("chooseStudent")}</option>{students.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+      </ArkSelect>
+    </label>}
+    {fixedStudentId?<Disclosure inlineRecord onExpand={()=>setNeedOptions(true)} className="sm-record" label={t("assignMaterial")}>{assignmentForm}</Disclosure>:assignmentForm}
     <div className="space-y-2">
       <h3 className="font-semibold">{t("assignments")} <span className="text-sm text-muted">({total})</span></h3>
       {assignments.length===0&&<p className="text-sm text-muted">{t("noHomework")}</p>}

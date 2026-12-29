@@ -1,7 +1,10 @@
 "use client";
 
 import {ArkButton} from "@/components/ui/ark-controls";
-import { useEffect, useRef, useState } from "react";
+import {useState} from "react";
+import {Popover} from "@ark-ui/react/popover";
+import {Portal} from "@ark-ui/react/portal";
+import {Switch} from "@ark-ui/react/switch";
 import {useTranslations} from "next-intl";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
 import Link from "next/link";
@@ -30,28 +33,10 @@ function AccountMenu({
   const t = useTranslations("nav");
   const { theme, toggleTheme } = useTeacherTheme();
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+
   const isDark = theme === "dark";
   const accountActive = pathname.startsWith("/account");
   const helpActive = pathname.startsWith("/help");
-
-  useEffect(() => {
-    if (!open) return;
-    function onDocClick(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDocClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDocClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
 
   async function handleSignOut() {
     setOpen(false);
@@ -64,24 +49,17 @@ function AccountMenu({
   }
 
   return (
-    <div className="relative" ref={rootRef}>
+    <Popover.Root open={open} onOpenChange={event=>setOpen(event.open)} portalled lazyMount unmountOnExit
+      positioning={{placement:"bottom-end",gutter:12,overflowPadding:10}}>
+      <Popover.Trigger asChild>
       <ArkButton
         type="button"
-        onClick={() => setOpen((v) => !v)}
         aria-label={t("accountMenu")}
         aria-expanded={open}
-        aria-haspopup="menu"
         title={teacherName}
         data-tour="account"
-        className={`flex items-center justify-center h-9 w-9 rounded-full text-xs font-semibold transition-colors cursor-pointer overflow-hidden ${
-          open || accountActive
-            ? avatarUrl
-              ? "ring-2 ring-primary ring-offset-2 ring-offset-surface"
-              : "bg-primary text-white"
-            : avatarUrl
-              ? "ring-1 ring-border hover:ring-primary/50"
-              : "bg-surface-dim text-foreground hover:bg-border"
-        }`}
+        className="ccp-account-trigger"
+        data-active={accountActive||open}
       >
         {avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -95,16 +73,10 @@ function AccountMenu({
         )}
       </ArkButton>
 
-      {open && (
-        <div
-          role="menu"
-          className="absolute end-0 mt-2 w-64 rounded-xl border border-border bg-surface shadow-lg z-50 py-1 overflow-hidden"
-        >
-          <div className="px-3 py-2.5 border-b border-border">
-            <div className="text-sm font-semibold truncate">{teacherName}</div>
-            <div className="text-[11px] text-muted">{t("teacherAccount")}</div>
-          </div>
-
+      </Popover.Trigger>
+      <Portal><Popover.Positioner className="ccp-pop-position"><Popover.Content aria-label={t("accountMenu")} className="ccp-top-panel ccp-account-panel">
+          <Popover.Title className="ccp-pop-title"><bdi>{teacherName}</bdi></Popover.Title>
+          <div role="menu" aria-label={t("accountMenu")}>
           <Link
             href="/account"
             role="menuitem"
@@ -119,29 +91,11 @@ function AccountMenu({
           </Link>
 
           <div className="px-3 py-2.5 border-b border-border"><LanguageSwitcher authenticated /></div>
-          <div className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
-            <span className="text-foreground">{t("darkMode")}</span>
-            <ArkButton
-              type="button"
-              role="switch"
-              aria-checked={isDark}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                toggleTheme();
-              }}
-              className={`relative h-6 w-11 rounded-full transition-colors cursor-pointer shrink-0 ${
-                isDark ? "bg-primary" : "bg-border"
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 start-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                  isDark ? "ltr:translate-x-5 rtl:-translate-x-5" : "translate-x-0"
-                }`}
-              />
-            </ArkButton>
-          </div>
-
+          <Switch.Root className="ccp-theme-control" checked={isDark} onCheckedChange={()=>toggleTheme()}>
+           <Switch.Label>{t("darkMode")}</Switch.Label>
+           <Switch.Control><Switch.Thumb/></Switch.Control>
+           <Switch.HiddenInput role="switch" aria-checked={isDark}/>
+          </Switch.Root>
           <Link
             href="/help"
             role="menuitem"
@@ -168,9 +122,9 @@ function AccountMenu({
               {t("signOut")}
             </ArkButton>
           </div>
-        </div>
-      )}
-    </div>
+          </div>
+      </Popover.Content></Popover.Positioner></Portal>
+    </Popover.Root>
   );
 }
 

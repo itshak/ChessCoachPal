@@ -5,11 +5,11 @@ import type {CoachingLocation} from "@/lib/coaching-location";
 const field="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground";
 const kinds=["physical_venue","student_home","coach_home","online","telephone","other","unspecified"] as const;
 const modes=["in_person","video","telephone","hybrid","other","unspecified"] as const;
-export function CoachingLocationFields({value,onChange,nullLabel="inherit"}:{value:CoachingLocation|null;onChange:(location:CoachingLocation|null)=>void;nullLabel?:"inherit"|"unknown"}){
+export function CoachingLocationFields({value,onChange,nullLabel="inherit",icon}:{icon?:React.ReactNode;value:CoachingLocation|null;onChange:(location:CoachingLocation|null)=>void;nullLabel?:"inherit"|"unknown"}){
  const t=useTranslations("nativeDefaults"),c=useTranslations("calendar");
  const patch=(next:Partial<CoachingLocation>)=>{if(value)onChange({...value,...next});};
  return <div className="grid gap-3 sm:grid-cols-2">
- <label className="block text-sm">{t("location")}<ArkSelect aria-label={t("location")} className={field} value={value?.kind??""} onChange={e=>{
+ <label className="block text-sm"><span>{icon}{t("location")}</span><ArkSelect aria-label={t("location")} className={field} value={value?.kind??""} onChange={e=>{
   const kind=kinds.find(k=>k===e.target.value);
   onChange(kind?{kind,delivery_mode:kind==="online"?"video":kind==="telephone"?"telephone":kind==="unspecified"?"unspecified":"in_person",label:null,address:null,remote_platform:null,meeting_url:null}:null);
  }}>

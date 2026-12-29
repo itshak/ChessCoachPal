@@ -1,0 +1,24 @@
+import {test,expect} from "@playwright/test";
+test("Gigaboard replays legal moves, edits solutions and imports a source-linked chapter locally",async({page})=>{
+ await page.setViewportSize({width:1649,height:900});await page.goto("/?review=1");
+ await page.locator(".desktop-sidebar").getByRole("button",{name:"Materials",exact:true}).click();
+ const dir=page.locator(".review-library-directory"),pane=page.locator(".review-library-inspector:not(.review-library-folder-overview)");
+ await dir.locator("[data-folder=endgames]").click();await dir.locator("[data-record=mates]").click();
+ const board=pane.locator(".review-gigaboard");
+ await expect(board).toHaveAttribute("data-ply","0");await expect(board.getByRole("grid")).toBeVisible();
+ await pane.getByRole("button",{name:"Next move",exact:true}).click();
+ await expect(board).toHaveAttribute("data-ply","1");await expect(board).toHaveAttribute("data-position",/^R6k/);
+ await pane.getByRole("button",{name:"Previous move",exact:true}).click();await expect(board).toHaveAttribute("data-ply","0");
+ await pane.getByRole("button",{name:"Show solution"}).click();await expect(pane.getByText("Ra8# — the king covers g7 and h7.")).toBeVisible();
+ await pane.getByRole("button",{name:"Edit moves"}).click();await pane.getByRole("textbox",{name:"PGN moves"}).fill("1. Qh5 *");await pane.locator(".review-library-fen").getByRole("button",{name:"Save",exact:true}).click();await expect(pane.getByRole("alert")).toBeVisible();await pane.getByRole("button",{name:"Cancel",exact:true}).click();
+ await pane.getByRole("button",{name:"Edit source link"}).click();await pane.getByRole("textbox",{name:"Source link"}).fill("https://example.org/chess");await pane.locator(".review-library-fen").getByRole("button",{name:"Save",exact:true}).click();await expect(pane.getByRole("link",{name:/example.org/})).toHaveAttribute("href","https://example.org/chess");
+ await dir.getByRole("button",{name:"Import Lichess chapter"}).click();
+ const browser=dir.getByRole("region",{name:"Browse studies"});await browser.getByRole("button",{name:"Demo opening repertoire"}).click();await browser.getByRole("button",{name:"Italian game — first moves · Import chapter"}).click();
+ await expect(pane.getByRole("heading",{name:"Italian game — first moves"})).toBeVisible();await expect(pane.getByText("Demo studies · no account connected")).toBeVisible();
+ await dir.getByRole("button",{name:"Import Lichess chapter"}).click();await browser.getByRole("button",{name:"Demo opening repertoire"}).click();await expect(browser.getByRole("button",{name:"Italian game — first moves · Already imported"})).toBeDisabled();await browser.getByRole("button",{name:"Paste chapter URL and PGN"}).click();const form=dir.getByRole("form",{name:"Import Lichess chapter"});
+ await form.getByRole("textbox",{name:"Material name"}).fill("Synthetic chapter");await form.getByRole("textbox",{name:"Source link"}).fill("https://lichess.org/study/DEMO0001/DEMO0002");await form.getByRole("textbox",{name:"PGN moves"}).fill("1. e4 e5 (1... c5) 2. Nf3 *");await form.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(pane.getByRole("heading",{name:"Synthetic chapter"})).toBeVisible();await expect(pane.getByRole("link",{name:/Lichess study/})).toHaveAttribute("href","https://lichess.org/study/DEMO0001/DEMO0002");
+ await pane.getByRole("button",{name:"Next move",exact:true}).click();await pane.getByRole("button",{name:/Variation/}).click();await pane.getByRole("button",{name:"Next move",exact:true}).click();await expect(board).toHaveAttribute("data-position",/pp1ppppp/);
+ await pane.getByRole("button",{name:"Return to previous line"}).click();await expect(board).toHaveAttribute("data-ply","1");
+ await dir.getByRole("button",{name:"Import Lichess chapter"}).click();await browser.getByRole("button",{name:"Paste chapter URL and PGN"}).click();await form.getByRole("textbox",{name:"Material name"}).fill("Duplicate");await form.getByRole("textbox",{name:"Source link"}).fill("https://lichess.org/study/DEMO0001/DEMO0002");await form.getByRole("textbox",{name:"PGN moves"}).fill("1. e4 *");await form.getByRole("button",{name:"Save",exact:true}).click();await expect(form.getByRole("alert")).toContainText("already in your library");
+});

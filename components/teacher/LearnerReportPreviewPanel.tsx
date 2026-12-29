@@ -1,8 +1,9 @@
 "use client";
-
-import {Disclosure} from "@/components/ui/disclosure";
+import {LibraryIcon} from "./LibraryIcon";
+import {Collapsible} from "@ark-ui/react/collapsible";
+import {nestedEscape} from "@/components/ui/workspace-focus";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
-import {useId,useState,useSyncExternalStore,type FormEvent} from "react";
+import {useId,useRef,useState,useSyncExternalStore,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {localeDetails,locales,supportedLocale} from "@/i18n/locales";
 import {messagesFor} from "@/i18n/messages";
@@ -40,6 +41,9 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
   const id=useId();
   // The server-rendered form cannot submit before the client handler attaches.
   const ready=useSyncExternalStore(hydrationSubscribe,clientReady,serverReady);
+  const [open,setOpen]=useState(false);
+  const [showList,setShowList]=useState(false);
+  const origin=useRef<HTMLButtonElement|null>(null);
   const [result,setResult]=useState<LearnerReportPreview|null>(null);
   const [error,setError]=useState<"invalid"|"range"|"unavailable"|"stale"|"upgrade"|"retrySave"|null>(null);
   const [filters,setFilters]=useState<Filters|null>(null);
@@ -60,6 +64,7 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
     setSavedList(current=>current?{...current,reports:current.reports.map(row=>row.publicationId===receipt.publicationId
       ?{...row,status:receipt.status}:row)}:null);
     setLifecycleReceipt(receipt);
+    setShowList(true);
   }
 
   function reset(){
@@ -103,9 +108,20 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
   }
 
   async function saveReviewed(){
-    if(!approval||pending||receipt)return;
+    if(!approval||pending||receipt||!filters)return;
     setError(null);setPending(true);
     try{
+      // Check the reviewed evidence again after time spent reading the preview.
+      // An uncertain POST must replay its original receipt, even if evidence changed.
+      if(!saveUncertain){
+        const latest=await readReport(reportsUrl+"?"+new URLSearchParams({mode:"review",...filters})).catch(()=>null);
+        if(!latest?.ok){setError("unavailable");return;}
+        const current:BoundLearnerReport|null=await latest.json().catch(()=>null);
+        if(!current?.reviewDigest){setError("unavailable");return;}
+        if(current.reviewDigest!==approval.request.reviewDigest){
+          setApproval(null);setError("stale");return;
+        }
+      }
       const response=await fetch(reportsUrl,{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify(approval.request)});
       if(!response.ok){
@@ -128,7 +144,7 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
     try{
       const response=await readReport(reportsUrl+"?"+new URLSearchParams({mode:"get",publicationId}));
       if(!response.ok){setError("unavailable");return;}
-      setSaved(await response.json());setApproval(null);setLifecycleReceipt(null);
+      setSaved(await response.json());setShowList(false);setApproval(null);setLifecycleReceipt(null);
     }catch{setError("unavailable");}
     finally{setPending(false);}
   }
@@ -154,7 +170,29 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
   const action="w-fit max-w-full rounded border border-border px-3 py-2 text-sm";
   const control="min-w-0 w-full rounded border border-border bg-background px-2 py-1 text-foreground";
   return (
-    <Disclosure className="mb-6 rounded-lg border border-border p-4" triggerClassName="cursor-pointer font-semibold" label={<>{t("title")}</>}>
+    <Collapsible.Root className="sp-report" open={open} onOpenChange={event=>{
+      if(saved&&!reportActionPending&&!pending){
+        setSaved(null);setLifecycleReceipt(null);setOpen(true);
+      }else setOpen(event.open||showList);
+      setShowList(false);
+    }} onKeyDown={e=>{
+      if(e.key==="Escape"&&open&&!e.defaultPrevented&&e.target instanceof HTMLElement&&!nestedEscape(e.target)){
+        e.preventDefault();e.stopPropagation();setOpen(false);setShowList(false);origin.current?.focus();
+      }
+    }}>
+      <div className="sp-report-actions">
+        <Collapsible.Trigger type="button" disabled={pending||reportActionPending||saveUncertain} onClick={e=>{origin.current=e.currentTarget;}}>
+          <LibraryIcon name="report"/><span>{t("title")}</span>
+        </Collapsible.Trigger>
+        <ArkButton type="button" aria-pressed={open&&showList} disabled={!ready||pending||saveUncertain||reportActionPending}
+          onClick={e=>{
+            origin.current=e.currentTarget;
+            if(open&&showList){setOpen(false);setShowList(false);return;}
+            setShowList(true);setOpen(true);void loadSaved();
+          }}><LibraryIcon name="archived"/>{t("loadSaved")}</ArkButton>
+      </div>
+      <Collapsible.Content className="sp-report-content">
+      <div hidden={showList||!!saved}>
       <p id={id+"-help"} className="mt-2 text-sm text-muted">{t("noSharing")}</p>
       {workplaces.length===0?<p className="mt-2 text-sm text-muted">{t("noWorkplaces")}</p>:(
         <form className="mt-3" onSubmit={preview} onChange={reset} aria-describedby={id+"-help"} aria-busy={pending}>
@@ -186,7 +224,25 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
           </fieldset>
         </form>
       )}
+      </div>
       {error&&<p className="mt-2 text-sm text-muted" role="alert">{t(error)}</p>}
+      {showList&&savedList&&(
+        <div className="mt-3 text-sm" role="region" aria-label={t("loadSaved")}>
+          {savedList.reports.length===0&&<p>{t("noSaved")}</p>}
+          {savedList.truncated&&<p>{t("recentOnly")}</p>}
+          <ul className="space-y-2">
+            {savedList.reports.map(row=>{
+              const label=t("savedEntry",{
+                workplace:workplaces.find(w=>w.id===row.workplaceId)?.name??t("workplace"),
+                time:saveDate.format(new Date(row.approvedAt)),
+                language:localeDetails[row.outputLocale].name,state:t(`reportStates.${row.status}`),
+              });
+              return <li key={row.publicationId}><ArkButton type="button" className={action}
+                disabled={!ready||pending||saveUncertain||reportActionPending} onClick={()=>openSaved(row.publicationId)}>{label}</ArkButton></li>;
+            })}
+          </ul>
+        </div>
+      )}
       <div aria-live="polite" aria-atomic="false">
         {approval&&<p className="mt-3 text-sm font-semibold">{t("approvalHint")}</p>}
         {receipt&&<p className="mt-3 text-sm font-semibold" role="status">{t("savedNotice")}</p>}
@@ -227,7 +283,7 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
            {t("reopen")}
           </ArkButton>
         )}
-        <ArkButton type="button" className={action} disabled={!ready||pending||saveUncertain||reportActionPending} onClick={loadSaved}>{t("loadSaved")}</ArkButton>
+
       </div>
       {lifecycleReceipt&&<p role="status" className="mt-3 text-sm font-semibold">
         {lifecycleText(lifecycleReceipt.status==="revoked"?"revoked":"superseded")}
@@ -237,23 +293,7 @@ export function LearnerReportPreviewPanel({studentId,workplaces}:{
       {saved?.status==="sealed"&&<LearnerReportLifecyclePanel key={saved.publicationId} studentId={studentId}
         publicationId={saved.publicationId} blocked={audienceUncertain} onUncertain={setLifecycleUncertain}
         onCommitted={applyLifecycle}/>}
-      {savedList&&(
-        <div className="mt-3 text-sm" role="region" aria-label={t("loadSaved")}>
-          {savedList.reports.length===0&&<p>{t("noSaved")}</p>}
-          {savedList.truncated&&<p>{t("recentOnly")}</p>}
-          <ul className="space-y-2">
-            {savedList.reports.map(row=>{
-              const label=t("savedEntry",{
-                workplace:workplaces.find(w=>w.id===row.workplaceId)?.name??t("workplace"),
-                time:saveDate.format(new Date(row.approvedAt)),
-                language:localeDetails[row.outputLocale].name,state:t(`reportStates.${row.status}`),
-              });
-              return <li key={row.publicationId}><ArkButton type="button" className={action}
-                disabled={!ready||pending||saveUncertain||reportActionPending} onClick={()=>openSaved(row.publicationId)}>{label}</ArkButton></li>;
-            })}
-          </ul>
-        </div>
-      )}
-    </Disclosure>
+      </Collapsible.Content>
+    </Collapsible.Root>
   );
 }

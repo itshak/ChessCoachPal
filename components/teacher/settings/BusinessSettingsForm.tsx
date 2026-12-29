@@ -1,4 +1,6 @@
 "use client";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+
 
 import {ArkButton,ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -87,8 +89,8 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
   }
 
   return (
-    <Card padding="sm">
-      <h2 className="font-semibold mb-3">{t("title")}</h2>
+    <Card padding="sm" className="coach-business">
+      <h2 className="font-semibold mb-3"><LibraryIcon name="root"/>{t("title")}</h2>
       <form onSubmit={handleSave} className="flex flex-col gap-4">
         <label className="text-sm">
           <span className="block text-xs font-semibold text-muted mb-1">
@@ -175,14 +177,14 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
 
         <fieldset>
           <legend className="text-xs font-semibold text-muted mb-1">
-            {t("timeBlocks")}
+            <LibraryIcon name="clock"/>{t("timeBlocks")}
           </legend>
           <div className="flex flex-wrap gap-2 mb-2">
             {chipChoices.map((minutes) => {
               const active = blocks.includes(minutes);
               return (
                 <ArkButton
-                  key={minutes}
+                  key={minutes} aria-pressed={active}
                   type="button"
                   onClick={() => toggleBlock(minutes)}
                   className={`px-3 py-1.5 rounded-full text-sm border cursor-pointer transition-colors ${

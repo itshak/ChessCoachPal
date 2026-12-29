@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getOrSeedDimensions } from "@/lib/server/skills";
 import { getPolicy } from "@/lib/server/scheduling";
 import { toLocalDateString } from "@/lib/schedule";
 
+export const skillAssessmentMax=()=>workspaceSchemaCandidateEnabled()?10:5;
 type Db = SupabaseClient;
 export class TeacherSkillsError extends Error {
   constructor(public status: number, public code: string, message: string) {super(message);}
@@ -85,11 +87,23 @@ export async function studentSkillAssessmentsList(
   if(lookup) throw failure(500,"DATABASE_ERROR","Unable to load student skills");
   if(!student) throw failure(404,"NOT_FOUND","Student not found");
   const {data,error}=await db.from("skill_assessments")
-    .select("id,dimension_id,rating,note,assessed_on,created_at")
+    .select(workspaceSchemaCandidateEnabled()?"id,dimension_id,rating,note,assessed_on,created_at,original_rating,recorded_scale":"id,dimension_id,rating,note,assessed_on,created_at")
     .eq("student_id",studentId).order("assessed_on").order("created_at").order("id")
-    .range(offset,offset+limit-1);
+    .range(offset,offset+limit-1).overrideTypes<SkillAssessmentRow[],{merge:false}>();
   if(error) throw failure(500,"DATABASE_ERROR","Unable to load student skills");
   return data??[];
+}
+export type SkillAssessmentRow={id:string;dimension_id:string;rating:number;note:string|null;assessed_on:string;created_at:string;original_rating?:number|null;recorded_scale?:5|10};
+/** Read a bounded complete history for summaries and charts; never mislabel a truncated oldest page as current. */
+export async function studentSkillAssessmentsComplete(db:Db,teacherId:string,studentId:string):Promise<SkillAssessmentRow[]>{
+ const rows:SkillAssessmentRow[]=[];
+ for(let offset=0;offset<=5000;offset+=1000){
+  const page=await studentSkillAssessmentsList(db,teacherId,studentId,{offset,limit:1000});
+  if(offset+page.length>5000)throw failure(413,"HISTORY_LIMIT","Student assessments exceed the safe complete-history limit");
+  rows.push(...page);
+  if(page.length<1000)return rows;
+ }
+ throw failure(413,"HISTORY_LIMIT","Student assessments exceed the safe complete-history limit");
 }
 export type SkillRating = {dimensionId:string;rating:number;note?:string};
 const uuidPattern=/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
@@ -102,11 +116,12 @@ const uuidPattern=/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 export async function studentSkillAssessmentsRecord(
   db:Db,teacherId:string,studentId:string,ratings:SkillRating[],idempotencyKey?:string,requestedAssessedOn?:string
 ) {
+  const max=skillAssessmentMax();
   if(!Array.isArray(ratings)||!ratings.length||ratings.length>20||
     ratings.some(r=>!r||typeof r!=="object"||!uuidPattern.test(r.dimensionId)||
-      !Number.isInteger(r.rating)||r.rating<1||r.rating>5||
+      !Number.isInteger(r.rating)||r.rating<1||r.rating>max||
       (r.note!==undefined&&(typeof r.note!=="string"||r.note.length>2000))))
-    throw failure(400,"VALIDATION_ERROR","Provide 1–20 ratings, each 1–5 with optional short notes");
+    throw failure(400,"VALIDATION_ERROR","Provide 1–20 ratings, each 1–"+max+" with optional short notes");
   if(idempotencyKey!==undefined&&!uuidPattern.test(idempotencyKey))
     throw failure(400,"VALIDATION_ERROR","A retry key must be a UUID");
   const ids=[...new Set(ratings.map(r=>r.dimensionId.toLowerCase()))];
@@ -132,7 +147,7 @@ export async function studentSkillAssessmentsRecord(
     throw failure(400,"VALIDATION_ERROR","Assessment date must be a valid date no later than today in the coach's timezone");
   const assessedOn=requestedAssessedOn??today;
   const normalized=ratings.map(r=>({
-    dimensionId:r.dimensionId.toLowerCase(),rating:r.rating,
+    dimensionId:r.dimensionId.toLowerCase(),rating:r.rating,...(max===10?{scale:10}:{}),
     note:typeof r.note==="string"&&r.note.trim()?r.note.trim():null,
   }));
   const {data,error}=await db.rpc("ccp_skill_assessments_record",{

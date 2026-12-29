@@ -1,4 +1,5 @@
 import {getTranslations} from "next-intl/server";
+import {StudentKeyboardScope} from "@/components/teacher/StudentKeyboardScope";
 import {StudentDirectory} from "./StudentDirectory";
 
 export async function generateMetadata(){
@@ -6,5 +7,5 @@ export async function generateMetadata(){
 }
 
 export default function StudentsPage({searchParams}:{searchParams:Promise<{show?:string;q?:string;add?:string}>}){
-  return <StudentDirectory searchParams={searchParams}/>;
+  return <StudentKeyboardScope><StudentDirectory searchParams={searchParams}/></StudentKeyboardScope>;
 }

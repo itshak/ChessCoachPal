@@ -21,7 +21,7 @@ const profiles=[
  {name:"tablet-en-dark",locale:"en",theme:"dark",width:1024,height:768},
  {name:"desktop-en-light",locale:"en",theme:"light",width:1440,height:900},
 ] as const;
-type Profile=typeof profiles[number];
+type Profile={name:string;locale:"en"|"he"|"ru";width:number;height:number;theme:"light"|"dark"};
 type Evidence={screen:string;path:string;ready:boolean;loading:boolean;words:number;overflowPx:number;pageHeight:number;viewport:string;heading:string;files:string[]};
 function guard(baseURL:string|undefined){
  for(const value of [baseURL,process.env.NEXT_PUBLIC_SUPABASE_URL]){
@@ -176,3 +176,171 @@ test("visual review: immediate Lessons and Settings navigation, without hover le
  await writeFile(info.outputPath("immediate-navigation.json"),JSON.stringify(metrics,null,2));
  expect(metrics.length).toBe(8);
 });
+
+isolatedTeacherTest("visual review: inline name-only creation",async({page,baseURL,isolatedTeacher},info)=>{
+ guard(baseURL);test.setTimeout(120000);
+ await page.goto("/login");
+ await page.locator('form input[type=email]').fill(isolatedTeacher.email);
+ await page.locator('form input[type=password]').fill(isolatedTeacher.password);
+ await page.locator('form button[type=submit]').click();
+ await page.waitForURL("**/dashboard");
+ await configure(page,profiles[0]);
+ await page.goto("/students");
+ const trigger=page.getByTestId("add-student-open");
+ await expect(trigger).toBeVisible();
+ await page.screenshot({path:info.outputPath("student-create-empty.png"),animations:"disabled"});
+ const start=clock.now();
+ await trigger.click();
+ const field=page.getByTestId("inline-student-create").getByLabel("Student name");
+ await expect(field).toBeFocused();
+ await field.fill("Synthetic reference learner");
+ await page.screenshot({path:info.outputPath("student-create-inline.png"),animations:"disabled"});
+ const submit=clock.now();
+ await field.press("Enter");
+ await expect(page).toHaveURL(/\/students\/[^/?]+/);
+ await expect(page.getByRole("heading",{name:"Synthetic reference learner",exact:true})).toBeVisible();
+ await expect(page.locator('a[data-student-directory-id][aria-current="page"]')).toContainText("Synthetic reference learner");
+ const elapsed=clock.now()-submit;
+ await expect(page.locator(loaders)).toHaveCount(0);
+ await page.screenshot({path:info.outputPath("student-create-selected.png"),animations:"disabled"});
+ await writeFile(info.outputPath("student-create-interactions.json"),JSON.stringify({
+  pointerActivations:1,fillActions:1,enterActivations:1,submitToSelectedMs:elapsed,
+  totalMsIncludingScreenshot:clock.now()-start
+ },null,2));
+ await configure(page,profiles[2]);
+ await page.goto("/students");
+ await expect(trigger).toBeVisible();
+ await trigger.click();
+ await expect(page.getByTestId("inline-student-create").locator("input")).toBeFocused();
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+ await page.screenshot({path:info.outputPath("student-create-mobile-he.png"),animations:"disabled"});
+});
+
+for(const engine of ["chromium","webkit"] as const){
+ isolatedTeacherTest("settled learner and keyboard editor on "+engine,async({baseURL,isolatedTeacher},info)=>{
+  guard(baseURL);
+  info.setTimeout(240000);
+  const browser=await (await import("@playwright/test"))[engine].launch();
+  const rows:Evidence[]=[];
+  const issues:string[]=[];
+  let stage="sign-in";
+  function observe(page:Page){
+   page.on("pageerror",error=>{
+    // Never include request content, URLs, identity or credentials in artifacts.
+    const reason=error.message.match(/ResizeObserver loop|Minified React error #\d+|Load failed|AbortError|FetchEvent|cancelled|canceled|request was aborted|unhandled promise rejection|The operation was aborted|The Internet connection appears to be offline|access control checks|SyntaxError|ReferenceError|TypeError|InvalidStateError|SecurityError|hydration/i)?.[0]??"uncaught";
+    const frames=Array.from(error.stack?.matchAll(/[a-zA-Z0-9._-]+\.js:\d+:\d+/g)??[],m=>m[0]).slice(0,4);
+    issues.push([stage,reason,...frames].join(" "));
+   });
+  }
+  try{
+   const page=await browser.newPage({baseURL,reducedMotion:"reduce"});
+   observe(page);
+   await page.goto("/login");
+   const language=page.locator("#compact-language");
+   await expect(language).toBeVisible();
+   const size=await language.boundingBox();
+   expect(size?.width).toBeGreaterThanOrEqual(44);
+   expect(size?.height).toBeGreaterThanOrEqual(44);
+   await page.locator("form input[type=email]").fill(isolatedTeacher.email);
+   await page.locator("form input[type=password]").fill(isolatedTeacher.password);
+   await page.locator("form button[type=submit]").click();
+   await page.waitForURL("**/dashboard");
+   stage="directory";
+   await page.goto("/students");
+   await page.getByTestId("add-student-open").click();
+   const name="Synthetic long learner · Александра · אלכסנדרה";
+   const field=page.getByTestId("inline-student-create").getByRole("textbox").first();
+   stage="create";
+   await field.fill(name);
+   await field.press("Enter");
+   const edit=page.locator(".ccp-name-trigger").filter({hasText:name});
+   await expect(edit).toBeEnabled();
+   const path=new URL(page.url()).pathname;
+   expect(path).toMatch(/^\/students\/[\da-f-]+$/);
+   // Compare fresh browser caches and a repeat in the same document. Never
+   // serialize storage state, owner identifiers, request URLs or response bodies.
+   const measurements=[];
+   for(let sample=1;sample<=5;sample++){
+    const session=await browser.newContext({baseURL,storageState:await page.context().storageState(),
+     viewport:engine==="webkit"?{width:390,height:844}:{width:1440,height:900},reducedMotion:"reduce"});
+    try{
+     const run=await session.newPage();
+     stage="latency-"+sample;
+     observe(run);
+     await run.bringToFront();
+     await run.goto("/students",{waitUntil:"networkidle"});
+     for(const phase of ["fresh","repeat"]){
+      const row=run.locator("[data-student-directory-id]").filter({hasText:name});
+      await expect(row).toBeVisible();
+      const metric=await row.evaluate(async(el,expected)=>{
+       performance.clearResourceTimings();
+       const start=performance.now();
+       (el as HTMLElement).click();
+       let identityMs:number|undefined,actionableMs:number|undefined,editorMs:number|undefined;
+       let evidenceMs:number|undefined;
+       while(performance.now()-start<15000){
+        await new Promise(requestAnimationFrame);
+        const time=performance.now()-start;
+        const detail=document.querySelector("[data-student-detail]");
+        if(detail?.querySelector("h1")?.textContent?.trim()!==expected)continue;
+        identityMs??=time;
+        const edit=detail.querySelector<HTMLButtonElement>(".ccp-name-trigger:enabled");
+        if(edit&&actionableMs===undefined){actionableMs=time;edit.click();}
+        const field=detail.querySelector<HTMLInputElement>(".ccp-inline-identity input");
+        if(field&&field.value===expected&&field===document.activeElement)editorMs??=time;
+        if(detail.querySelector("#learner-evidence h3"))evidenceMs??=time;
+        if(editorMs!==undefined&&evidenceMs!==undefined)break;
+       }
+       const entries=performance.getEntriesByType("resource") as PerformanceResourceTiming[];
+       return {identityMs,actionableMs,editorMs,evidenceMs,requests:entries.length,
+        bytes:entries.reduce((sum,entry)=>sum+entry.transferSize,0)};
+      },name);
+      measurements.push({sample,phase,...metric});
+      expect(metric.editorMs).toBeDefined();
+      expect(metric.evidenceMs).toBeDefined();
+      await expect(run.locator(".ccp-inline-identity input")).toBeFocused();
+      await run.keyboard.press("Escape");
+      await expect(run.locator(".ccp-name-trigger")).toBeFocused();
+      if(phase==="fresh"){
+       await run.goBack();
+       await expect(run).toHaveURL(/\/students$/);
+      }
+     }
+    }finally{await session.close()}
+   }
+   await writeFile(info.outputPath("learner-latency.json"),JSON.stringify(measurements,null,2));
+   await page.addInitScript(()=>{
+    document.addEventListener("DOMContentLoaded",()=>{
+     document.documentElement.style.fontSize=sessionStorage.getItem("review-text-size")??"100%";
+    },{once:true});
+   });
+   for(const [profile,scale] of [[profiles[0],100],[profiles[2],125],[{...profiles[1],name:"mobile-ru-light",width:320,height:800,theme:"light"},200]] as const){
+    await configure(page,profile);
+    await page.evaluate(size=>sessionStorage.setItem("review-text-size",size+"%"),scale);
+    const key=engine+"-"+profile.name+"-"+scale;
+    for(const [view,hash] of [["overview",""],["skills","#student-progress"]] as const){
+     stage=key+"-"+view;
+     const row=await capture(page,info,stage,path+hash,profile);
+     rows.push(row);
+     expect(row.loading).toBe(false);
+     expect(row.ready).toBe(true);
+     await expect(page.locator("html")).toHaveAttribute("dir",profile.locale==="he"?"rtl":"ltr");
+     await expect(edit).toBeEnabled();
+     expect.soft(row.overflowPx,key+" "+view).toBeLessThanOrEqual(1);
+     if(view==="skills")await expect(page.locator(".ccp-skill-tiles [role=slider]").first()).toBeVisible();
+     await edit.focus();
+     await page.keyboard.press("Enter");
+     const input=page.locator(".ccp-inline-identity input");
+     await expect(input).toBeFocused();
+     await expect(input).toHaveValue(name);
+     await page.keyboard.press("Escape");
+     await expect(edit).toBeFocused();
+    }
+   }
+  }finally{
+   await browser.close();
+   await report(info,rows,issues.length,{issues});
+  }
+  expect(issues).toEqual([]);
+ });
+}

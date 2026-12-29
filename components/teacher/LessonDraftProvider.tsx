@@ -3,7 +3,10 @@ import {createContext,useContext,useEffect,useState,useCallback,type ReactNode} 
 
 export type LessonDecision={studentId:string;status:""|"present"|"absent"|"late"|"excused";note:string;expectedUpdatedAt:string|null};
 export type InstructorServiceChoice="keep"|"unknown"|"worked"|"available"|"not_performed";
+export type RecordingMaterial={materialId:string;title:string;learners:{studentId:string;note:string}[]};
 export type LessonDraft={revision:string;decisions:Record<string,LessonDecision>;lessonNote:string;
+ multiMaterials?:RecordingMaterial[];
+ guideIndex?:number|null;
  instructor?:{outcome:InstructorServiceChoice;note:string};
  material?:{enabled:boolean;query:string;choices:{materials:{id:string;title:string}[];total:number}|null;id:string;taught:string[]}};
 type Drafts=Map<string,LessonDraft>;

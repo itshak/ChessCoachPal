@@ -13,12 +13,12 @@ test("reviewed en/he/ru learning, teaching-evidence, and lesson-capture controls
   const previous=original.data.preferredLocale as "en"|"he"|"ru";
   try{
     const cases=[
-      {locale:"he",dir:"rtl",catalog:"ספריית חומרי למידה",
+      {locale:"he",dir:"rtl",tab:"ספרייה",catalog:"ספריית חומרי למידה",
        observation:"למידת שחמט",materials:"חומרים שהוקצו, נלמדו והושלמו",
        capture:"תיעוד שיעור לפי שמות תלמידים",preview:"תצוגה מקדימה בלבד",
        search:"חיפוש חומרי למידה",addSkill:"הוספת מיומנות",saveMaterial:"שמירת חומר",addMaterial:"הוספת חומר שחמט",
        homework:"שיעורי בית ומעקב אחר האימון",plans:"תוכניות אימון ויעדים"},
-      {locale:"ru",dir:"ltr",catalog:"Библиотека учебных материалов",
+      {locale:"ru",dir:"ltr",tab:"Библиотека",catalog:"Библиотека учебных материалов",
        observation:"Изучение шахмат",materials:"Назначенные, изученные и завершённые материалы",
        capture:"Записать занятие по именам учеников",preview:"Только предварительный просмотр",
        search:"Поиск учебных материалов",addSkill:"Добавить навык",saveMaterial:"Сохранить материал",addMaterial:"Добавить шахматный материал",
@@ -32,7 +32,10 @@ test("reviewed en/he/ru learning, teaching-evidence, and lesson-capture controls
       await page.goto("/learning");
       await expect(page.locator("html")).toHaveAttribute("lang",lang.locale);
       await expect(page.locator("html")).toHaveAttribute("dir",lang.dir);
-      await expect(page.getByRole("heading",{name:lang.catalog})).toBeVisible();
+      const activeTab=page.getByRole("link",{name:lang.tab,exact:true});
+      await expect(activeTab).toBeVisible();
+      await expect(activeTab).toHaveAttribute("aria-current","page");
+      await expect(page.getByRole("region",{name:lang.catalog,exact:true})).toBeVisible();
       await page.goto("/learning#learning-records");
       await expect(page.getByRole("heading",{name:lang.observation})).toBeVisible();
       await page.goto("/learning#material-history");
@@ -49,7 +52,7 @@ test("reviewed en/he/ru learning, teaching-evidence, and lesson-capture controls
       const studentLink=page.locator('a[href^="/students/"]').first();
       await expect(studentLink).toBeVisible();
       await studentLink.click();
-      await page.locator('a[href="#student-learning"]').click();
+      await page.locator('a[data-view-id="student-progress"]').click();
       await expect(page.getByRole("heading",{name:lang.plans})).toBeVisible();
       await page.goto("/coaching#lesson-capture");
       await expect(page.getByRole("heading",{name:lang.capture})).toBeVisible();

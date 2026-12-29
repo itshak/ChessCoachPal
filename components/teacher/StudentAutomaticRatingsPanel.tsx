@@ -1,4 +1,7 @@
 "use client";
+import {LibraryIcon} from "./LibraryIcon";
+import {Disclosure} from "@/components/ui/disclosure";
+
 
 import {ArkButton} from "@/components/ui/ark-controls";
 import {notifyOnlineRatingContextChanged} from "@/lib/online-rating-context";
@@ -66,12 +69,11 @@ function ProviderPermission({studentId,provider}:{studentId:string;provider:Prov
   }finally{setSaving(false);}
  }
  return <section className="rounded-lg border border-border p-3 space-y-2" aria-label={providerName}>
-  <h3 className="font-medium">{providerName}</h3>
+  <h3 className="font-medium"><LibraryIcon name="globe"/>{providerName}</h3>
   <p className="text-sm" role="status">
    {loading?t("loading"):state?t(state.enabled?"enabled":"disabled"):null}
   </p>
-  {state?.username&&<p className="text-sm">{t("account")}: <bdi>{state.username}</bdi></p>}
-  {!loading&&state&&!state.canChange&&<p className="text-sm">{t("unavailable")}</p>}
+  {!loading&&state&&!state.canChange&&<p className="sr-only">{t("unavailable")}</p>}
   {error&&<p className="text-sm text-danger" role="alert">{t(error)}</p>}
   {saved&&!error&&<p className="text-sm" role="status">{t("saved")}</p>}
   <div className="flex gap-2 flex-wrap">
@@ -79,13 +81,14 @@ function ProviderPermission({studentId,provider}:{studentId:string;provider:Prov
     disabled={loading||saving} onClick={()=>{setSaved(false);setError(null);setReview({permission:state,requestId:crypto.randomUUID()});}}>
     {t(state.enabled?"reviewDisable":"reviewEnable")}
    </ArkButton>}
-   {!review&&<ArkButton type="button" className="rounded border border-border px-3 py-2 text-sm"
+   {!review&&<ArkButton type="button" title={t("refresh")} aria-label={t("refresh")} className="sp-symbol"
     disabled={loading||saving} onClick={()=>{setError(null);setSaved(false);refresh();}}>
-    {t("refresh")}
+    <LibraryIcon name="restore"/>
    </ArkButton>}
   </div>
   {review&&<fieldset className="rounded border border-border p-2 space-y-2">
    <legend className="text-sm font-medium">{t("confirmTitle")}</legend>
+   <p className="text-sm">{t("intro")}</p>
    <p className="text-sm">{t(review.permission.enabled?"confirmDisable":"confirmEnable",{
     provider:providerName,username:review.permission.username??"",
    })}</p>
@@ -108,7 +111,7 @@ export function StudentAutomaticRatingsPanel({studentId}:{studentId:string}){
  return <section id="automatic-ratings" aria-labelledby="automatic-ratings-title"
    className="rounded-xl border border-border bg-surface p-4 space-y-3">
   <h2 id="automatic-ratings-title" className="font-semibold text-lg">{t("title")}</h2>
-  <p className="text-sm text-muted">{t("intro")}</p>
+  <Disclosure inlineRecord className="sp-info" label={<><LibraryIcon name="shield"/>{t("permissions")}</>}><p>{t("intro")}</p><p>{t("unavailable")}</p></Disclosure>
   <div className="grid gap-3 sm:grid-cols-2">
    <ProviderPermission key={studentId+":lichess"} studentId={studentId} provider="lichess" />
    <ProviderPermission key={studentId+":chesscom"} studentId={studentId} provider="chesscom" />

@@ -1,3 +1,4 @@
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
@@ -220,4 +221,29 @@ test("PARITY:PARITY-skill-dimension-concurrent-sort serializes teacher order and
  const after=await call("ccp_skill_dimensions_list",{});
  expect(after.error).toBeUndefined();
  expect(after.data.filter((r:{id:string})=>r.id===model.data.id)).toHaveLength(1);
+});
+
+isolatedTeacherTest("PARITY: named skill identity localizes defaults and preserves a custom namesake",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const initial=await call("ccp_skill_dimensions_list",{});
+ expect(initial.error).toBeUndefined();
+ const seeded=initial.data.find((d:{systemKey?:string})=>d.systemKey==="tactics");
+ expect(seeded).toMatchObject({name:"Tactics"});
+ expect(await (await page.request.get("/api/skills/dimensions")).json()).toEqual(initial.data);
+ const learner=await call("ccp_students_create",{name:"Synthetic language learner",idempotencyKey:randomUUID()});
+ expect(learner.error).toBeUndefined();
+ const path="/students/"+learner.data.entityId+"#student-progress";
+ expect((await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"he"}})).ok()).toBe(true);
+ await page.goto(path);
+ await expect(page.getByRole("slider",{name:"טקטיקה",exact:true})).toBeVisible();
+ const renamed=await page.request.put("/api/skills/dimensions/"+seeded.id,{data:{name:"Personal tactic"}});
+ expect(renamed.ok()).toBe(true);
+ const custom=await call("ccp_skill_dimensions_create",{name:"Tactics",confirmed:true});
+ expect(custom.error).toBeUndefined();
+ const rows=await (await page.request.get("/api/skills/dimensions")).json();
+ expect((await call("ccp_skill_dimensions_list",{})).data).toEqual(rows);
+ for(const id of [seeded.id,custom.data.id])expect(rows.find((r:{id:string})=>r.id===id)).not.toHaveProperty("systemKey");
+ await page.reload();
+ await expect(page.getByRole("slider",{name:"Personal tactic",exact:true})).toBeVisible();
+ await expect(page.getByRole("slider",{name:"Tactics",exact:true})).toBeVisible();
 });

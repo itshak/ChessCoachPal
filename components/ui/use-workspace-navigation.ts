@@ -9,9 +9,10 @@ import {canWarmWorkspace,CORE_WORKSPACES,NAVIGATION_CACHE_SECONDS,shouldSpeculat
 
 /** Only the authenticated tab's Next.js memory cache; no HTML or personal
  * records in localStorage, CacheStorage, service workers or server caches. */
-export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:string){
+export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:string,navigating:boolean){
  const router=useRouter(),hasDrafts=useHasLessonDrafts();
  const [,startTransition]=useTransition();
+ const previous=useRef(pathname);
  const warmed=useRef(new Map<string,number>());
  const epoch=useRef(0);
  const warm=useCallback((href:string)=>{
@@ -27,15 +28,41 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
   epoch.current++;
   warmed.current.clear();
  },[ownerId,scope]);
+ // A tap should issue the navigation itself, never race an extra tree
+ // request. Allow a deliberate hover or keyboard pause to warm the route.
+ const timerRef=useRef<number|undefined>(undefined);
+ const cancel=useCallback(()=>window.clearTimeout(timerRef.current),[]);
+ const intent=useCallback((href:string)=>{
+  cancel();
+  timerRef.current=window.setTimeout(()=>warm(href),80);
+ },[warm,cancel]);
+ useEffect(()=>cancel,[cancel,pathname,ownerId,scope]);
  // Warm likely destinations in small staggered batches AFTER the initial
  // foreground route is ready. All other workspace links warm on intent.
  useEffect(()=>{
+  if(navigating)return;
   let cancelled=false,timer:ReturnType<typeof setTimeout>|undefined,idle:number|undefined;
-  const queue=CORE_WORKSPACES.filter(href=>href!==pathname);
+  // A cold navigation may have consumed the only copy of its source route.
+  // Prioritize a return journey, without speculating on parameters or tokens.
+  const back=previous.current;
+  previous.current=pathname;
+  const queue=[...new Set([back,...CORE_WORKSPACES])].filter(href=>href!==pathname&&canWarmWorkspace(href));
   let index=0;
   const next=()=>{
    if(cancelled||index>=queue.length)return;
-   warm(queue[index++]);timer=setTimeout(next,1200);
+   // Give an explicit profile selection priority over unrelated pages.
+   if(document.querySelector("#workspace-main [data-opening-student]")){
+    timer=setTimeout(next,350);return;
+   }
+   // Cached destinations should not cost a full prefetch slot on every click.
+   while(index<queue.length){
+    const href=queue[index++];
+    const prior=warmed.current.get(href);
+    if(prior!==undefined&&Date.now()-prior<NAVIGATION_CACHE_SECONDS*1000)continue;
+    warm(href);
+    timer=setTimeout(next,260);
+    break;
+   }
   };
   const ready=()=>{
    if(cancelled)return;
@@ -45,9 +72,9 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
    if("requestIdleCallback" in window)idle=window.requestIdleCallback(next,{timeout:1500});
    else timer=setTimeout(next,300);
   };
-  timer=setTimeout(ready,700);
+  timer=setTimeout(ready,100);
   return ()=>{cancelled=true;if(timer!==undefined)clearTimeout(timer);if(idle!==undefined)window.cancelIdleCallback(idle);};
- },[pathname,scope,warm]);
+ },[pathname,scope,warm,navigating]);
  // Returning from another tab (including an MCP/chat session) must not keep
  // an old prefetched snapshot alive. Do not disturb active lesson drafts.
  useEffect(()=>{
@@ -56,7 +83,7 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
   const back=()=>{
    if(document.visibilityState!=="visible"||awayAt===null)return;
    const elapsed=Date.now()-awayAt;awayAt=null;
-   if(elapsed<3000||hasDrafts())return;
+   if(elapsed<3000||hasDrafts()||document.querySelector("[data-student-draft]"))return;
    epoch.current++;warmed.current.clear();
    startTransition(()=>router.refresh());
   };
@@ -74,5 +101,5 @@ export function useWorkspaceNavigation(ownerId:string,pathname:string,scope:stri
   });
   return()=>subscription.unsubscribe();
  },[ownerId]);
- return warm;
+ return {warm,intent,cancel};
 }

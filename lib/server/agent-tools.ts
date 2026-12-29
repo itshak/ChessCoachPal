@@ -1,3 +1,15 @@
+import {customRatingReadSchema,customRatingSourceSchema,customRatingRecordSchema} from "@/lib/custom-rating-contract";
+import {teacherCustomRatingRead,teacherCustomRatingCreate,teacherCustomRatingRecord,CustomRatingError} from "@/lib/server/student-custom-ratings";
+import {studentJournalReadSchema,studentJournalWriteSchema} from "@/lib/student-journal-contract";
+import {teacherStudentJournalRead,teacherStudentJournalWrite,StudentJournalError} from "@/lib/server/student-journal";
+import {multiMaterialPreviewInput,multiMaterialCommitInput} from "@/lib/server/lesson-multiple-materials-contract";
+import {teacherMultiMaterialPreview,teacherMultiMaterialCommit} from "@/lib/server/lesson-multiple-materials";
+import {recordingDraftReadSchema,recordingDraftSaveSchema,recordingDraftDiscardSchema} from "@/lib/lesson-recording-draft-contract";
+import {teacherRecordingDraftRead,teacherRecordingDraftSave,teacherRecordingDraftDiscard,RecordingDraftError} from "@/lib/server/lesson-recording-draft";
+import {lessonHandoverReadSchema,lessonHandoverSaveSchema,lessonHandoverAckSchema} from "@/lib/lesson-handover-contract";
+import {teacherLessonHandoverRead,teacherLessonHandoverSave,teacherLessonHandoverAcknowledge,LessonHandoverError} from "@/lib/server/lesson-handover";
+import {lichessImportPreviewSchema,lichessImportCommitSchema,lichessSnapshotInputSchema} from "@/lib/lichess-import-contract";
+import {lichessImportAvailable,teacherLichessImportPreview,teacherLichessImportCommit,teacherLichessSnapshotReplay} from "@/lib/server/lichess-study-import";
 import {bulkInvoicePreviewSchema,bulkInvoiceCommitSchema} from "@/lib/billing-bulk-contract";
 import {backupImportPreviewSchema,backupImportApplySchema} from "@/lib/data-transfer";
 import {groupMembershipJoinSchema,groupMembershipCloseSchema,groupMembershipReadSchema,workplaceMembershipJoinSchema,workplaceMembershipEndSchema} from "@/lib/group-membership";
@@ -60,7 +72,7 @@ import {teacherCsvExport} from "@/lib/server/teacher-csv-export";
 
 import {eventChanges} from "@/lib/server/teacher-event-schemas";
 import { lichessConnectionStatus,lichessConnectionHandoff,disconnectLichess,LichessConnectionError } from "@/lib/server/lichess-connections";
-import {teacherLichessStudiesSearch} from "@/lib/server/lichess-studies";
+import {teacherLichessStudiesSearch,teacherLichessChapterReplay,lichessChapterReplaySchema} from "@/lib/server/lichess-studies";
 import {puzzleDraftSchema,puzzlePublishSchema} from "@/lib/lichess-puzzles";
 import {teacherLichessPuzzlePreview,teacherLichessPuzzlePublish,LichessPuzzleError} from "@/lib/server/lichess-puzzles";
 import {teacherImageFenPropose,imageFenInputSchema,ImageFenError} from "@/lib/server/teacher-image-fen";
@@ -93,7 +105,7 @@ import {archivedLessonRecoveryPreviewSchema,archivedLessonRecoveryCommitSchema,
  teacherArchivedLessonRecoveryPreview,teacherArchivedLessonRecoveryCommit}
  from "@/lib/server/archived-lesson-recovery";
 import {LessonTimingError,scheduleDayPreviewSchema,teacherScheduleDayPreview} from "@/lib/server/lesson-schedule-inference";
-import {materialsHistoryFilter,materialsHistoryRecord,materialsHistoryVoid,teacherMaterialHistory,teacherMaterialAggregate,teacherMaterialRecord,teacherMaterialVoid,MaterialHistoryError} from "@/lib/server/teacher-material-history";
+import {materialsAggregateFilter,materialsHistoryFilter,materialsHistoryRecord,materialsHistoryVoid,teacherMaterialHistory,teacherMaterialAggregate,teacherMaterialRecord,teacherMaterialVoid,MaterialHistoryError} from "@/lib/server/teacher-material-history";
 import {materialCatalogCreateSchema,materialCatalogUpdateSchema,materialCatalogFilterSchema,materialRelationListSchema,materialRelationSchema,materialArchivePreviewSchema,materialLifecycleSchema,teacherMaterialCatalogCreate,teacherMaterialCatalogUpdate,teacherMaterialCatalogGet,teacherMaterialCatalogList,teacherMaterialRelationsList,teacherMaterialRelationChange,teacherMaterialArchivePreview,teacherMaterialLifecycleChange,MaterialCatalogError} from "@/lib/server/learning-materials";
 import {assignmentListSchema,assignmentCreateSchema,assignmentAttemptSchema,assignmentReviewSchema,teacherAssignmentsList,teacherAssignmentsCreate,teacherAssignmentAttempt,teacherAssignmentReview,AssignmentServiceError} from "@/lib/server/training-assignments";
 import {
@@ -133,14 +145,14 @@ import { studentUpdateSchema,studentCreateSchema } from "@/lib/server/api-schema
 import { createStudentWithOptionalContact } from "@/lib/server/teacher-student-create-service";
 const safeStudentProfile = (row: Record<string,unknown>) => ({
   id:row.id,name:row.name,name_aliases:row.name_aliases,level:row.level,
-  strength:row.strength,lichess_username:row.lichess_username,chesscom_username:row.chesscom_username,
+  strength:row.strength,...(row.strengthSummary?{strengthSummary:row.strengthSummary}:{}),lichess_username:row.lichess_username,chesscom_username:row.chesscom_username,
   lichess_rating:row.lichess_rating,chesscom_rating:row.chesscom_rating,
   chess_goals:row.chess_goals,chess_ratings:row.chess_ratings,
   archived_at:row.archived_at,updated_at:row.updated_at,
 });
 import {
  skillDimensionsList, skillDimensionsCreate, skillDimensionsUpdate, skillDimensionsDeleteImpact, skillDimensionsDelete,
- studentSkillAssessmentsList, studentSkillAssessmentsRecord, TeacherSkillsError,
+ studentSkillAssessmentsList, studentSkillAssessmentsRecord, TeacherSkillsError, skillAssessmentMax,
 } from "@/lib/server/teacher-skills-service";
 import {
  contactCreateSchema,contactUpdateSchema,contactListSchema,studentContactLinkSchema,
@@ -1246,6 +1258,81 @@ const catalogue = [
     scope:"coach:read",readOnly:true,
   },
   {
+    name:"ccp_lichess_chapter_replay_info",
+    description:"Read the exact connected Lichess study chapter's verified current content digest, initial FEN, mainline ply count and source URL. Requires study:read. Private PGN and annotations are not sent to MCP; open the signed-in website for interactive replay.",
+    schema:lichessChapterReplaySchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_lichess_study_import_preview",
+    description:"Review an import of a whole connected Lichess study or exact chapter IDs into an owned collection or a new folder. Requires provider read consent and confirmed external fetch. No library writes until confirmed commit.",
+    schema:lichessImportPreviewSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lichess_study_import_commit",
+    description:"Commit the exact reviewed Lichess import with explicit confirmation. Atomic deduplicated materials, versioned snapshots and placement; repeat the review ID for its receipt.",
+    schema:lichessImportCommitSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lichess_snapshot_replay_info",
+    description:"Read metadata for an exact owned stored material content revision, including the source digest, initial FEN and mainline ply count, without private PGN or annotations.",
+    schema:lichessSnapshotInputSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_student_custom_ratings_read",
+    description:"Read student-specific custom manual rating sources and a paginated dated point history for one exact source. These observations are not verified online ratings or assessed skills.",
+    schema:customRatingReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_student_custom_rating_source_create",
+    description:"Create a distinct student-specific named manual points source with explicit confirmation and UUID identity. Does not link an external account or record a grade.",
+    schema:customRatingSourceSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_student_custom_rating_record",
+    description:"Append an explicitly confirmed dated integer point observation (0–4000) to an exact custom student rating source. Preserve history and reuse the request and observation UUIDs for retries. Never changes assessed strength.",
+    schema:customRatingRecordSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_student_journal_read",
+    description:"With explicit teacher confirmation of private access, read dated independent journal notes for an exact owned student, including archived learners. Omit noteId for latest entries (voided notes marked with null body) ordered by original timestamp; supply noteId for revision history including voids. Use the returned cursor to continue. Never share private notes with contacts or infer mastery.",
+    schema:studentJournalReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_student_journal_write",
+    description:"Append or correct an exact student's private journal note, using a new UUID and expectedRevision=0 for creation, current revision for correction, and explicit confirmation with a request UUID. A null body voids an existing note while retaining its history. Does not change lesson evidence or legacy undated notes.",
+    schema:studentJournalWriteSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lesson_handover_read",
+    description:"With explicit teacher confirmation of private-note access, read next-lesson handover notes written in an exact owned source lesson or assigned to an exact owned target lesson. Never share these notes with learners or family contacts.",
+    schema:lessonHandoverReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_lesson_handover_save",
+    description:"Save a reviewed coach-private next-lesson instruction from an owned lesson, optionally for a frozen participant. Requires the exact source timestamp, latest note revision (0 for new), explicit confirmation and UUID request. Empty body explicitly clears a previous note. No attendance or finance changes.",
+    schema:lessonHandoverSaveSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lesson_handover_acknowledge",
+    description:"Acknowledge the exact latest private handover revision for its current eligible target lesson with explicit confirmation and current target timestamp. Cancellation or a revised note can reopen it. Does not complete a lesson.",
+    schema:lessonHandoverAckSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lesson_recording_draft_read",
+    description:"Read an exact owned lesson's private unfinished recording checkpoint with explicit confirmation of private access. Reports ready, stale or empty; stale content may be reviewed manually but never applied automatically.",
+    schema:recordingDraftReadSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_lesson_recording_draft_save",
+    description:"Save a bounded private unfinished recording checkpoint, including exact session/attendance revisions, unmarked learners, notes and optional material selection. Requires confirmation and request ID. No attendance, completion, instruction or payment is recorded. Never store final approval.",
+    schema:recordingDraftSaveSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_lesson_recording_draft_discard",
+    description:"Explicitly discard the exact current private recording checkpoint using its revision and a UUID request. Does not discard canonical attendance or notes. The draft revision remains monotonic.",
+    schema:recordingDraftDiscardSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_lichess_connect_handoff",
     description:"Return a secure browser URL to authorize Lichess study:read or study:write with OAuth PKCE. Optionally return to Account Settings or Training & Materials. No credentials enter MCP.",
     schema:z.object({
@@ -1261,14 +1348,14 @@ const catalogue = [
   },
   {
     name:"ccp_student_skill_assessments_list",
-    description:"Page through complete timestamped 1–5 skill history for an owned student, including archived learners.",
+    description:"Page through complete timestamped skill history for an owned student, including archived learners. The active schema determines the assessment scale (1–5 baseline or 1–10 candidate); converted grades retain original rating and recorded scale.",
     schema:z.object({studentId:uuid,limit:z.number().int().min(1).max(1000).default(1000),offset:z.number().int().min(0).max(1000000).default(0)}).strict(),scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_student_skill_assessments_record",
-    description:"Append teacher-approved 1–5 skill assessments atomically, optionally backdated to an explicit coach-local assessedOn date (YYYY-MM-DD; not future). Supply the same idempotencyKey UUID on retries; replays retain the original date.",
+    description:"Append teacher-approved skill assessments atomically using the active schema rating range, optionally backdated to an explicit coach-local assessedOn date (YYYY-MM-DD; not future). Supply the same idempotencyKey UUID on retries; replays retain the original date.",
     schema:z.object({studentId:uuid,ratings:z.array(z.object({
-      dimensionId:uuid,rating:z.number().int().min(1).max(5),note:z.string().max(2000).optional(),
+      dimensionId:uuid,rating:z.number().int().min(1).max(skillAssessmentMax()),note:z.string().max(2000).optional(),
     }).strict()).min(1).max(20),assessedOn:z.string().date().optional(),idempotencyKey:uuid.optional(),confirmed:z.literal(true)}).strict(),
     scope:"coach:write",readOnly:false,
   },
@@ -1317,7 +1404,7 @@ const catalogue = [
   },
   {
     name: "ccp_students_profile_edit",
-    description: "Edit one student's chess handles, aliases, strength (1-10), teacher-entered ratings, private notes and birthdate. Set changes.fideId to a validated ID or null to unlink; unlinking keeps immutable observations. Archiving/reactivation requires the separate reviewed ccp_students_lifecycle_preview and ccp_students_lifecycle_commit; this general profile tool cannot change lifecycle state. Reload after conflicts; never blindly retry.",
+    description: "Edit one student's chess handles, aliases, strength (1-10), teacher-entered ratings, private notes and birthdate. The candidate strengthMode manual/auto selects the effective grade without replacing the retained manual strength. Set changes.fideId to a validated ID or null to unlink; unlinking keeps immutable observations. Archiving/reactivation requires the separate reviewed ccp_students_lifecycle_preview and ccp_students_lifecycle_commit; this general profile tool cannot change lifecycle state. Reload after conflicts; never blindly retry.",
     schema:z.object({studentId:uuid,expectedUpdatedAt:instant,changes:studentUpdateSchema,
       confirmed:z.literal(true)}).strict().refine(v=>Object.keys(v.changes).length>0,"Changes required"),
     scope:"coach:write",readOnly:false,
@@ -1464,8 +1551,8 @@ const catalogue = [
   },
   {
     name:"ccp_materials_aggregate",
-    description:"Summarize the entire filtered student/workplace/session material evidence ledger (not merely the current page). Counts assigned/taught/completed separately and deduplicates group sessions. Explicit teacher evidence only, not inferred mastery; up to 5000 claims.",
-    schema:materialsHistoryFilter,scope:"coach:read",readOnly:true,
+    description:"For material preview set usage=true with materialId and optionally workplaceId. Usage counts distinct students taught or completed, groups lessons by session and pages learners by offset and limit. Otherwise summarize the entire filtered student/workplace/session material evidence ledger (not merely the current page). Counts assigned/taught/completed separately and deduplicates group sessions. Explicit teacher evidence only, not inferred mastery; up to 5000 claims.",
+    schema:materialsAggregateFilter,scope:"coach:read",readOnly:true,
   },
   {
     name:"ccp_material_defaults_list",
@@ -1620,7 +1707,7 @@ const catalogue = [
   },
   {
     name:"ccp_students_resolve",
-    description:"Resolve up to 100 exact teacher-owned active student full names and registered Unicode aliases to stable IDs. Return ambiguity candidates or missing-name issues without guessing, fuzzy search, archived students or private contacts. Optional outputLocale (en/he/ru) adds human-facing displayMessage without changing canonical codes, diagnostics or IDs. Read-only.",
+    description:"Resolve up to 100 exact teacher-owned student full names and registered Unicode aliases to stable IDs. Active-only by default; includeArchived=true explicitly checks archived identities for clarification, without reactivation. Return ambiguity candidates or missing-name issues without guessing, fuzzy search or private contacts. Optional outputLocale (en/he/ru) adds human-facing displayMessage without changing canonical codes, diagnostics or IDs. Read-only.",
     schema:studentNamesResolveSchema,scope:"coach:read",readOnly:true,
   },
   {
@@ -1796,6 +1883,16 @@ const catalogue = [
     schema:dailyHomeworkFocusInput,scope:"coach:read",readOnly:true,
   },
   {
+    name:"ccp_daily_lesson_complete_with_materials_preview",
+    description:"Review closing one exact ended lesson with every frozen learner's attendance and up to ten distinct owned materials. Each material has explicitly taught present/late learners and an optional individual note. Pins current content revisions. No writes.",
+    schema:multiMaterialPreviewInput,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_daily_lesson_complete_with_materials_commit",
+    description:"After explicit coach confirmation, submit the exact multiple-material preview payload unchanged with confirmed=true and requestId. One atomic completion records attendance, instructor evidence, pinned material links and per-learner teaching observations; no inferred mastery. Retry identical request ID safely.",
+    schema:multiMaterialCommitInput,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_daily_lesson_complete_with_material_preview",
     description:"Review closing the exact ended scheduled Daily lesson with the complete frozen roster, separately entered participant and optional shared notes, and independent optional instructor service evidence and one existing owned catalog material whose exact content revision was taught only to explicitly selected present or late learners. First read the exact Daily roster with ccp_sessions_roster_preview and keep its workplace, session and individual revisions unchanged while supplying the proposed decisions. This read changes nothing.",
     schema:dailyCombinedPreviewInput,scope:"coach:read",readOnly:true,
@@ -1807,7 +1904,7 @@ const catalogue = [
   },
   {
     name:"ccp_lesson_preparation_get",
-    description:"Read one upcoming exact canonical lesson from the active workplace or All. Uses only its frozen roster for bounded recorded material coverage, verified observations at that venue, teacher-wide assignment counts, and current planned/in-progress goal counts on active teacher-wide plans. Goals are not venue evidence. Shows unavailable, unrecorded and truncated evidence separately. No goal text, participant notes, inferred proficiency, or writes.",
+    description:"Read one upcoming exact canonical lesson from the active workplace or All. Uses only its frozen roster for bounded recorded material coverage, verified observations at that venue, teacher-wide assignment counts, and current planned/in-progress goal counts on active teacher-wide plans. Goals are not venue evidence. Shows unavailable, unrecorded and truncated evidence separately. When the workspace candidate is enabled, returns pending and acknowledged handover counts only; use ccp_lesson_handover_read with explicit private confirmation to read the original note. No goal text, participant notes, inferred proficiency, or writes.",
     schema:dailyLessonPreparationInput,scope:"coach:read",readOnly:true,
   },
   {
@@ -1886,7 +1983,9 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-export const toolScopeByName = new Map<string,string>(catalogue.map(t => [t.name,t.scope]));
+const candidateTools=new Set<string>(["ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
+const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
+export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
 const destructiveTool = (name:string,readOnly:boolean) => !readOnly &&
   (/(?:^|_)(?:delete|void|revoke|rotate|cancel|unlink|reverse|clear|refund|split|correct)(?:_|$)/.test(name) ||
@@ -1894,13 +1993,13 @@ const destructiveTool = (name:string,readOnly:boolean) => !readOnly &&
     "ccp_billing_invoices_bulk"].includes(name));
 const externalTool = (name:string) => [
   "ccp_student_ratings_refresh_preview","ccp_lichess_image_fen_propose",
-  "ccp_lichess_puzzle_publish","ccp_events_email_invites",
+  "ccp_lichess_puzzle_publish","ccp_lichess_chapter_replay_info","ccp_lichess_study_import_preview","ccp_events_email_invites",
   "ccp_billing_invoice_checkout","ccp_billing_invoice_checkout_cancel","ccp_billing_invoice_send",
   "ccp_billing_invoices_bulk","ccp_materials_chapters_sync",
   "ccp_import_spreadsheet_suggest",
 ].includes(name);
 
-export const exposedTools = catalogue.map(t => ({
+export const exposedTools = availableCatalogue.map(t => ({
   name: t.name, title: t.name,
   description: t.description,
   inputSchema: z.toJSONSchema(t.schema),
@@ -1913,7 +2012,7 @@ export const exposedTools = catalogue.map(t => ({
 }));
 
 export function validateCall(name: string, input: unknown) {
-  const tool = catalogue.find(t => t.name === name);
+  const tool = availableCatalogue.find(t => t.name === name);
   if (!tool) return { error: { code: "NOT_FOUND", message: "Unknown tool" } };
   const parsed = tool.schema.safeParse(input);
   if (!parsed.success) return { error: {
@@ -2009,6 +2108,10 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         return {data:await teacherTrainingPlanCommit(db,teacherId,args as Parameters<typeof teacherTrainingPlanCommit>[2])};
       case "ccp_daily_homework_focus_get":
         return {data:await teacherDailyHomeworkFocus(db,teacherId,args as z.infer<typeof dailyHomeworkFocusInput>)};
+      case "ccp_daily_lesson_complete_with_materials_preview":
+        return {data:await teacherMultiMaterialPreview(db,teacherId,args as z.input<typeof multiMaterialPreviewInput>)};
+      case "ccp_daily_lesson_complete_with_materials_commit":
+        return {data:await teacherMultiMaterialCommit(db,args as z.input<typeof multiMaterialCommitInput>)};
       case "ccp_daily_lesson_complete_with_material_preview":
         return {data:await teacherDailyCombinedPreview(db,teacherId,args as z.infer<typeof dailyCombinedPreviewInput>)};
       case "ccp_daily_lesson_complete_with_material_commit":
@@ -2780,6 +2883,48 @@ export async function runTool(db: SupabaseClient, teacherId: string,
         const a=args as {studyId?:string;query?:string;chapterNumber?:number;limit:number};
         return {data:await teacherLichessStudiesSearch(teacherId,a)};
       }
+      case "ccp_lichess_chapter_replay_info": {
+        return {data:await teacherLichessChapterReplay(teacherId,lichessChapterReplaySchema.parse(args),"model")};
+      }
+      case "ccp_lichess_study_import_preview": {
+        return {data:await teacherLichessImportPreview(teacherId,lichessImportPreviewSchema.parse(args))};
+      }
+      case "ccp_lichess_study_import_commit": {
+        return {data:await teacherLichessImportCommit(db,lichessImportCommitSchema.parse(args))};
+      }
+      case "ccp_lichess_snapshot_replay_info": {
+        return {data:await teacherLichessSnapshotReplay(teacherId,lichessSnapshotInputSchema.parse(args),"model")};
+      }
+      case "ccp_student_custom_ratings_read":
+        return {data:await teacherCustomRatingRead(db,teacherId,customRatingReadSchema.parse(args))};
+      case "ccp_student_custom_rating_source_create":
+        return {data:await teacherCustomRatingCreate(db,customRatingSourceSchema.parse(args))};
+      case "ccp_student_custom_rating_record":
+        return {data:await teacherCustomRatingRecord(db,teacherId,customRatingRecordSchema.parse(args))};
+      case "ccp_student_journal_read": {
+        return {data:await teacherStudentJournalRead(db,studentJournalReadSchema.parse(args))};
+      }
+      case "ccp_student_journal_write": {
+        return {data:await teacherStudentJournalWrite(db,studentJournalWriteSchema.parse(args))};
+      }
+      case "ccp_lesson_handover_read": {
+        return {data:await teacherLessonHandoverRead(db,lessonHandoverReadSchema.parse(args))};
+      }
+      case "ccp_lesson_handover_save": {
+        return {data:await teacherLessonHandoverSave(db,lessonHandoverSaveSchema.parse(args))};
+      }
+      case "ccp_lesson_handover_acknowledge": {
+        return {data:await teacherLessonHandoverAcknowledge(db,lessonHandoverAckSchema.parse(args))};
+      }
+      case "ccp_lesson_recording_draft_read": {
+        return {data:await teacherRecordingDraftRead(db,recordingDraftReadSchema.parse(args))};
+      }
+      case "ccp_lesson_recording_draft_save": {
+        return {data:await teacherRecordingDraftSave(db,recordingDraftSaveSchema.parse(args))};
+      }
+      case "ccp_lesson_recording_draft_discard": {
+        return {data:await teacherRecordingDraftDiscard(db,recordingDraftDiscardSchema.parse(args))};
+      }
       case "ccp_lichess_connect_handoff": {
         const a=args as {mode:"read"|"write";returnTo:"learning"|"account"};
         return {data:lichessConnectionHandoff(a.mode,a.returnTo)};
@@ -2975,7 +3120,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
           args as Parameters<typeof teacherScheduleDayPreview>[2])};
       case "ccp_students_resolve": {
         const input=args as z.infer<typeof studentNamesResolveSchema>;
-        return {data:await teacherStudentNamesResolve(db,teacherId,input.names,{outputLocale:input.outputLocale})};
+        return {data:await teacherStudentNamesResolve(db,teacherId,input.names,{outputLocale:input.outputLocale,includeArchived:input.includeArchived})};
       }
       case "ccp_lessons_capture_commit_with_chapter":
         return {data:await teacherAtomicLessonChapterCommit(db,teacherId,
@@ -3114,7 +3259,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       return {error:{code:error.code,message:error.message}};
     if (error instanceof PrivateLearnerReportError || error instanceof LearnerReportPreviewError || error instanceof LearnerEvidenceError || error instanceof CoachBriefingError || error instanceof DailyPreparationError || error instanceof DailyCloseError)
       return {error:{code:error.code,message:error.message}};
-    if (error instanceof UnifiedHistoryError)
+    if (error instanceof CustomRatingError || error instanceof StudentJournalError || error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof MaterialDefaultError)
       return {error:{code:error.code,message:error.message}};

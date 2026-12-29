@@ -23,7 +23,7 @@ export function validGamePgn(pgn:string):boolean{
  let board:Board;
  try{
   if(initialFen){fenBoard(initialFen);board=Board.fromFen(initialFen);}
-  else board=new Board();
+  else board=Board.fromFen();
  }catch{return false;}
  let totalPlies=0;
  const visit=(moves:typeof parsed.value.moves,state:Board,depth:number):boolean=>{
@@ -37,7 +37,7 @@ export function validGamePgn(pgn:string):boolean{
    if(entry.san==="--"||entry.san==="Z0")return false;
    const move=state.parseSan(entry.san);
    if(move===null)return false;
-   state.makeMove(move);
+   if(!state.play(move))return false;
    totalPlies++;
    if(totalPlies>8192)return false;
   }

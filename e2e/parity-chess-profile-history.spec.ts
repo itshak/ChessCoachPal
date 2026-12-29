@@ -55,8 +55,19 @@ test("PARITY:PARITY-students-strength-goals-history tracks teacher goals and 1-1
    x.field_name==="strength"&&x.previous_value===6&&x.next_value===8))
    .toBe(true);
  expect((await call("ccp_students_chess_history",{studentId:id})).data).toEqual(later);
- await page.goto("/students/"+id+"#student-ratings");
- await expect(page.getByLabel("Teaching goals")).toHaveValue(
+ await page.goto("/students/"+id+"#student-journal");
+ const journal=page.getByRole("region",{name:"Journal",exact:true});
+ const oldGoal=journal.locator("[data-student-goal-history]");
+ await expect(oldGoal).toHaveCount(1);
+ await expect(oldGoal).toContainText("Learn tactical motifs and elementary rook endings");
+ await expect(journal.getByText("Plan: calculate knight forks before rook endings",{exact:true})).toHaveCount(0);
+ await journal.getByRole("button",{name:"Lessons",exact:true}).click();
+ await expect(oldGoal).toHaveCount(0);
+ await journal.getByRole("button",{name:"Skills",exact:true}).click();
+ await expect(oldGoal).toHaveCount(1);
+ await page.goto("/students/"+id+"#student-progress");
+ await page.getByRole("button",{name:"Edit Training goals"}).click();
+ await expect(page.getByRole("textbox",{name:"Training goals"})).toHaveValue(
    "Plan: calculate knight forks before rook endings");
  const impact=await page.request.get("/api/students/"+id+"?deletePreview=true");
  expect(impact.status()).toBe(200);
@@ -112,8 +123,10 @@ test("PARITY:PARITY-students-multicontrol-ratings-history supports named chess p
  expect(mcpHistory.error).toBeUndefined();
  expect(mcpHistory.data.entries).toEqual(entries);
  await page.goto("/students/"+id+"#student-ratings");
- await expect(page.getByLabel("lichess rapid rating")).toHaveValue("1810");
- await expect(page.getByLabel("chesscom blitz rating")).toHaveValue("1740");
+ // The approved overview displays the prioritized rapid rating. The API/history
+ // assertions above still verify each distinct time control, including blitz.
+ await expect(page.locator(".ccp-student-v3-rating").filter({hasText:"1810"})).toHaveAccessibleName(/Lichess.*1810/);
+ await expect(page.locator(".ccp-student-v3-rating").filter({hasText:"1840"})).toHaveAccessibleName(/Chess.com.*1840/);
  const missingId="00000000-0000-4000-8000-000000000001";
  const siteMissing=await page.request.get(
    "/api/students/"+missingId+"?chessHistory=true");

@@ -1,0 +1,19 @@
+series,switch,intent_ms,rsc_requests,elapsed_ms,placeholder_frames,missing_directory_frames
+before,0,0,7,1297,60,60
+before,1,0,1,1292,116,116
+before,2,1000,1,1317,108,108
+before,3,1000,1,1300,124,124
+before,4,0,1,1300,110,110
+before,5,0,1,1308,130,130
+under concurrent test load,0,0,3,2799,0,0
+under concurrent test load,1,0,2,3308,0,0
+under concurrent test load,2,1000,0,37,0,0
+under concurrent test load,3,1000,0,33,0,0
+under concurrent test load,4,0,0,33,0,0
+under concurrent test load,5,0,0,33,0,0
+final,0,0,3,2808,0,0
+final,1,0,2,5825,0,0
+final,2,1000,0,50,0,0
+final,3,1000,0,42,0,0
+final,4,0,0,33,0,0
+final,5,0,0,33,0,0

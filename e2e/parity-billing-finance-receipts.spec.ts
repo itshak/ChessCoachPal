@@ -118,6 +118,7 @@ test("PARITY: rendered generation reviews exact period slices and saves a privat
  const versionId=terms.data.version.id as string;
  const reviewReason="Synthetic reviewed partial contract amount";
  await page.goto("/billing");
+ await page.getByRole("button",{name:"New invoice draft",exact:true}).click();
  const form=page.getByRole("region",{name:"New invoice draft",exact:true});
  await expect(form).toBeVisible();
  await expect(form.getByRole("combobox",{name:"Billing account",exact:true})).toBeVisible();

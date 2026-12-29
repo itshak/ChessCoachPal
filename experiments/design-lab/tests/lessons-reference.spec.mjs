@@ -1,0 +1,44 @@
+import {test,expect} from "@playwright/test";
+test("Lessons uses roster focus, in-place editing and student-specific evidence",async({page},info)=>{
+ await page.setViewportSize({width:1649,height:900});await page.goto("/?review=1");
+ await page.locator(".desktop-sidebar").getByRole("button",{name:"Lessons",exact:true}).click();
+ const rows=page.locator(".review-lesson-directory [data-record]"),pane=page.locator(".review-lesson-workspace");
+ await expect(rows.first()).toBeFocused();
+ await expect(pane.getByRole("form",{name:"Private lesson note"})).toBeVisible();
+ const duration=pane.locator(".review-duration-value"),number=await duration.locator("strong").boundingBox(),unit=await duration.locator("small").boundingBox();
+ expect(unit.x).toBeGreaterThan(number.x+number.width-1);expect(unit.y).toBeLessThan(number.y+number.height);
+ await expect(pane.getByRole("form",{name:"Feedback draft"})).toBeVisible();
+ await rows.first().focus();
+
+ await page.screenshot({path:info.outputPath("lessons-desktop.png")});
+ await page.keyboard.press("ArrowDown");await expect(rows.nth(1)).toBeFocused();
+ await page.keyboard.press("Home");await expect(rows.first()).toBeFocused();
+ await page.keyboard.press("Enter");await expect(pane.getByRole("button",{name:"Edit Lesson title"})).toBeFocused();
+ await page.keyboard.press("Escape");await expect(rows.first()).toBeFocused();
+ await pane.getByRole("button",{name:"Edit Lesson title"}).click();
+ await pane.getByRole("textbox",{name:"Lesson title"}).fill("Rook endings practice");await pane.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(rows.first()).toContainText("Rook endings practice");
+ const participant=pane.locator('[data-inline-record="participant"][data-record-id="s1"]');
+ await participant.locator(".review-inline-trigger").click();
+ await expect(participant.locator(".review-attendance-controls button svg")).toHaveCount(4);
+ await participant.getByRole("button",{name:"Present",exact:true}).click();
+ await expect(participant.getByRole("button",{name:"Present",exact:true})).toHaveAttribute("aria-pressed","true");
+ await participant.getByRole("button",{name:"Edit Student notes"}).click();await participant.getByRole("textbox").fill("Review the bridge again.");await participant.getByRole("button",{name:"Save",exact:true}).click();
+ await page.screenshot({path:info.outputPath("lessons-expanded.png")});
+ await participant.getByRole("button",{name:"Open student · Daniel Example"}).click();
+ await expect(page.locator('.review-lesson-record[data-record-id="past1"]')).toContainText("Review the bridge again.");
+ await page.getByRole("button",{name:"Back — Lessons"}).click();
+ await expect(pane.getByRole("heading",{name:"Rook endings practice"})).toBeVisible();
+ await page.locator(".review-lesson-search input").fill("no such lesson");
+ await expect(rows).toHaveCount(0);await expect(pane).toHaveCount(0);
+});
+test("Lessons mobile opens inspector and returns to list",async({page})=>{
+ await page.setViewportSize({width:390,height:844});await page.goto("/?review=1");
+ await page.locator(".mobile-tabs").getByRole("button",{name:"More"}).click();
+ await page.locator(".more-menu").getByRole("button",{name:"Lessons"}).click();
+ await page.locator(".review-lesson-directory [data-record]").first().click();
+ await expect(page.locator(".review-lesson-workspace")).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ await page.locator(".detail-tools").getByRole("button",{name:"Back",exact:true}).click();
+ await expect(page.locator(".review-lesson-directory")).toBeVisible();
+});

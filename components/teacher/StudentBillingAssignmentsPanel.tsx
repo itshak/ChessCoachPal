@@ -1,4 +1,7 @@
 "use client";
+import {LibraryIcon} from "./LibraryIcon";
+import {Disclosure} from "@/components/ui/disclosure";
+
 import {useConfirm,usePrompt} from "@/components/ui/confirm-dialog";
 import {ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useCallback,useEffect,useState,type FormEvent} from "react";
@@ -31,7 +34,7 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
   const data=await b.json() as {assignments:Assignment[]};
   setAssignments(data.assignments);
  },[endpoint,t]);
- useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:t("loadFailed")));},[load]);
+ useEffect(()=>{void load().catch(e=>setError(e instanceof Error?e.message:t("loadFailed")));},[load,t]);
  async function act(url:string,method:"POST"|"PATCH",body:unknown){
   setBusy(true);setError("");setNotice("");
   try{
@@ -64,8 +67,8 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
  }
  const name=(id:string)=>accounts.find(a=>a.id===id)?.displayName??t("unknownAccount");
  return <Card padding="sm" className="mb-6 space-y-3">
-  <h2 className="font-semibold">{t("title")}</h2>
-  <p className="text-xs text-muted">{t("disclaimer")}</p>
+  <h2 className="font-semibold"><LibraryIcon name="wallet"/>{t("title")}</h2>
+
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {notice&&<p role="status" className="text-sm">{notice}</p>}
   <ul className="space-y-2" aria-label={t("history")}>{assignments.map(a=><li key={a.id}
@@ -77,7 +80,7 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
     onClick={()=>void close(a)}>{t("close")}</Button>}
   </li>)}</ul>
   {!assignments.length&&<p className="text-sm text-muted">{t("noPayer")}</p>}
-  <form onSubmit={create} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
+  <form onSubmit={create} className="grid grid-cols-1 items-end gap-3">
    <label className="text-xs">{t("workplace")}
     <ArkSelect data-testid="payer-workplace" className={field} required value={workplaceId}
      onChange={e=>setWorkplaceId(e.target.value)}>
@@ -85,6 +88,9 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
      {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
     </ArkSelect>
    </label>
+   <Disclosure inlineRecord className="sp-tool " label={<><LibraryIcon name="plus"/>{t("billingAccount")}</>}>
+   <p className="text-sm text-muted">{t("disclaimer")}</p>
+   <div className="grid gap-3">
    <label className="text-xs">{t("billingAccount")}
     <ArkSelect data-testid="payer-account" className={field} required value={accountId}
      onChange={e=>setAccountId(e.target.value)}>
@@ -98,8 +104,9 @@ export function StudentBillingAssignmentsPanel({studentId,workplaces}:{studentId
    <label className="text-xs">{t("until")}
     <ArkInput className={field} type="date" min={from} value={until} onChange={e=>setUntil(e.target.value)}/>
    </label>
-   <div className="sm:col-span-2 lg:col-span-4"><Button type="submit" disabled={busy||!workplaceId||!accountId}>
+   <div ><Button type="submit" disabled={busy||!workplaceId||!accountId}>
     {busy?t("saving"):t("assign")}</Button></div>
+   </div></Disclosure>
   </form>
  </Card>;
 }

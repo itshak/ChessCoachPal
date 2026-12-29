@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
- materialsHistoryFilter,materialsHistoryRecord,materialsHistoryVoid,
+ materialsAggregateFilter,materialsHistoryFilter,materialsHistoryRecord,materialsHistoryVoid,
  teacherMaterialHistory,teacherMaterialAggregate,teacherMaterialRecord,teacherMaterialVoid,MaterialHistoryError,
 } from "@/lib/server/teacher-material-history";
 
@@ -40,7 +40,9 @@ export async function GET(req:NextRequest){
     }),{headers:{"Cache-Control":"no-store"}});}
   catch(error){return fail(error);}
  }
- const parsed=materialsHistoryFilter.safeParse({
+ const aggregate=q.get("aggregate")==="true";
+ const parsed=(aggregate?materialsAggregateFilter:materialsHistoryFilter).safeParse({
+   ...(q.has("usage")?{usage:q.get("usage")==="true"}:{}),
    studentId:q.get("studentId")||undefined,workplaceId:q.get("workplaceId")||undefined,
    sessionId:q.get("sessionId")||undefined,materialId:q.get("materialId")||undefined,
    stage:q.get("stage")||undefined,from:q.get("from")||undefined,to:q.get("to")||undefined,
@@ -48,7 +50,7 @@ export async function GET(req:NextRequest){
    offset:Number(q.get("offset")??0),limit:Number(q.get("limit")??50),
  });
  if(!parsed.success)return NextResponse.json({error:"Invalid material history filter"},{status:400});
- try{return NextResponse.json(q.get("aggregate")==="true"
+ try{return NextResponse.json(aggregate
   ? await teacherMaterialAggregate(teacher.db,teacher.teacherId,parsed.data)
   : await teacherMaterialHistory(teacher.db,teacher.teacherId,parsed.data),{
   headers:{"Cache-Control":"no-store"},

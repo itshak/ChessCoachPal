@@ -652,7 +652,17 @@
         {
           "path": "app/api/lichess/studies/route.ts",
           "tools": [
-            "ccp_lichess_studies_search"
+            "ccp_lichess_studies_search",
+            "ccp_lichess_chapter_replay_info"
+          ],
+          "evidence": "e2e/parity-lichess-oauth.spec.ts"
+        },
+        {
+          "path": "app/api/lichess/import/route.ts",
+          "tools": [
+            "ccp_lichess_study_import_preview",
+            "ccp_lichess_study_import_commit",
+            "ccp_lichess_snapshot_replay_info"
           ],
           "evidence": "e2e/parity-lichess-oauth.spec.ts"
         },
@@ -778,6 +788,24 @@
             "ccp_lessons_history_unified"
           ],
           "evidence": "e2e/agent-mcp.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-recording-draft/route.ts",
+          "tools": [
+            "ccp_lesson_recording_draft_read",
+            "ccp_lesson_recording_draft_save",
+            "ccp_lesson_recording_draft_discard"
+          ],
+          "evidence": "e2e/parity-lesson-recording-draft.spec.ts"
+        },
+        {
+          "path": "app/api/coaching/lesson-handover/route.ts",
+          "tools": [
+            "ccp_lesson_handover_read",
+            "ccp_lesson_handover_save",
+            "ccp_lesson_handover_acknowledge"
+          ],
+          "evidence": "e2e/parity-lesson-handover.spec.ts"
         }
       ]
     },
@@ -839,6 +867,14 @@
     {
       "destination": "/coaching#lesson-completion",
       "apiRoutes": [
+        {
+          "path": "app/api/coaching/lesson-completion/materials/route.ts",
+          "tools": [
+            "ccp_daily_lesson_complete_with_materials_preview",
+            "ccp_daily_lesson_complete_with_materials_commit"
+          ],
+          "evidence": "e2e/parity-lesson-multiple-materials.spec.ts"
+        },
         {
           "path": "app/api/coaching/lesson-completion/route.ts",
           "tools": [
@@ -1402,6 +1438,14 @@
           "evidence": "e2e/parity-daily-learner-evidence.spec.ts"
         },
         {
+          "path": "app/api/students/journal/route.ts",
+          "tools": [
+            "ccp_student_journal_read",
+            "ccp_student_journal_write"
+          ],
+          "evidence": "e2e/parity-student-journal.spec.ts"
+        },
+        {
           "path": "app/api/students/[id]/route.ts",
           "tools": [
             "ccp_students_profile",
@@ -1420,6 +1464,15 @@
             "ccp_students_workplaces"
           ],
           "evidence": "e2e/parity-student-workplace-import-history.spec.ts"
+        },
+        {
+          "path": "app/api/students/custom-ratings/route.ts",
+          "tools": [
+            "ccp_student_custom_ratings_read",
+            "ccp_student_custom_rating_source_create",
+            "ccp_student_custom_rating_record"
+          ],
+          "evidence": "e2e/parity-custom-ratings-candidate.spec.ts"
         }
       ]
     },

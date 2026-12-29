@@ -98,6 +98,7 @@ async function ownedStudents(db: SupabaseClient, teacherId: string, includeArchi
 
 export const studentNamesResolveSchema=z.object({
  names:z.array(z.string().trim().min(1).max(120)).min(1).max(100),
+ includeArchived:z.boolean().optional(),
  outputLocale:z.enum(locales).optional(),
 }).strict();
 

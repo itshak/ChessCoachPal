@@ -293,10 +293,12 @@ test("PARITY:PARITY-contact-student-profile renders localized secondary contact 
   await page.goto("/students/"+studentId+"#student-relationships");
   const section=page.getByRole("heading",{name:"Student relationships"}).locator("..");
   await expect(section).toBeVisible();
+  await page.locator("#student-contacts").getByRole("button",{name:"Link to student"}).click();
   await page.getByRole("combobox",{name:"Contact details"}).selectOption(contact.data.id);
   await page.getByRole("textbox",{name:"Relationship"}).fill("Grandmother");
-  await page.getByRole("button",{name:"Link to student"}).click();
-  await expect(page.getByText(contactName,{exact:true})).toBeVisible();
+  await page.locator("#student-contacts form").getByRole("button",{name:"Link to student"}).click();
+  await expect(page.locator("#student-contacts li").getByText(contactName,{exact:true})).toBeVisible();
+  await expect(page.locator('#student-relationships option[value="'+contact.data.id+'"]')).toHaveText(contactName);
   const read=await call("ccp_student_contacts_list",{studentId});
   expect(read.error).toBeUndefined();
   expect(read.data.some((row:{contactId:string;relationshipLabel:string})=>
@@ -438,9 +440,10 @@ test("PARITY:PARITY-contact-links keep zero or two contacts, siblings and venue 
   expect(school.error).toBeUndefined();
   const schoolContactId=school.data.id as string;
   await page.goto("/students/"+pupilId+"#student-relationships");
+  await page.locator("#student-contacts").getByRole("button",{name:"Link to student"}).click();
   await page.getByRole("combobox",{name:"Contact details"}).selectOption(motherId);
   await page.getByRole("textbox",{name:"Relationship"}).fill("Mother");
-  await page.getByRole("button",{name:"Link to student"}).click();
+  await page.locator("#student-contacts form").getByRole("button",{name:"Link to student"}).click();
   await expect(page.locator("#student-contacts bdi").filter({hasText:motherName})).toBeVisible();
   for(const [studentId,contactId,relationshipLabel] of [
     [pupilId,schoolContactId,"School liaison"],[siblingId,motherId,"Mother"],

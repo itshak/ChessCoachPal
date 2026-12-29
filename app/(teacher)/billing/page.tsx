@@ -1,3 +1,5 @@
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
+import {Disclosure} from "@/components/ui/disclosure";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import {getTranslations} from "next-intl/server";
@@ -24,9 +26,6 @@ export default async function BillingPage({
 }: {
   searchParams: Promise<{ paymentSettings?: string; offset?: string; reviewReceipt?:string; reviewRefund?:string }>;
 }) {
-  const t=await getTranslations("billingPage");
-  const v=await getTranslations("workspaceViews");
-  const billingList=await getTranslations("billingList");
   const params=await searchParams;
   const showPaymentCredentials=params.paymentSettings==="1";
   const refundReview=typeof params.reviewReceipt==="string"&&/^[0-9a-f-]{36}$/i.test(params.reviewReceipt)&&typeof params.reviewRefund==="string"&&/^re_[A-Za-z0-9_]{1,237}$/.test(params.reviewRefund)?{paymentId:params.reviewReceipt,refundId:params.reviewRefund}:null;
@@ -35,11 +34,14 @@ export default async function BillingPage({
 
   if (!user) return null;
 
-  const policy = await getPolicy(supabase, user.id);
+  const [policy,{invoices,nextOffset},t,v,draft,billingList]=await Promise.all([
+    getPolicy(supabase,user.id),
+    teacherInvoicesList(supabase,user.id,{offset,limit:50}),
+    getTranslations("billingPage"),getTranslations("workspaceViews"),getTranslations("nativeInvoice"),getTranslations("billingList"),
+  ]);
   const today = toLocalDateString(new Date(), policy.timezone);
   const period = defaultInvoicePeriod(today, policy.invoice_cadence);
 
-  const {invoices,nextOffset}=await teacherInvoicesList(supabase,user.id,{offset,limit:50});
   const rows=invoices.map(inv=>({
     id:inv.id,billingAccountName:inv.billingAccountName,periodStart:inv.periodStart,periodEnd:inv.periodEnd,
     status:inv.status,subtotalCents:inv.balance.net_due,paidCents:inv.balance.net_allocated,currency:inv.currency,
@@ -55,11 +57,11 @@ export default async function BillingPage({
   };
 
   return (
-    <div>
+    <div className="coach-tools coach-billing">
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold">{t("title")}</h1>
-          <p className="text-muted text-sm mt-1 max-w-2xl">
+          <p className="sr-only">
             {t("description")}
           </p>
         </div>
@@ -70,13 +72,15 @@ export default async function BillingPage({
             teacherId={user.id}
             stripeStatus={stripeStatusFromPolicy(policy)}
           />
-          <a href="/api/billing/export" className="ccp-primary-action">{billingList("exportCsv")}</a>
+          <a href="/api/billing/export" className="coach-create"><LibraryIcon name="download"/>{billingList("exportCsv")}</a>
         </div>
       </div>
 
 <WorkspaceViews label={t("title")} initialView={refundReview?LEDGER_VIEW:undefined} views={[
 {id:"invoices",label:v("invoice"),content:<>
+<Disclosure inlineRecord className="coach-invoice" label={<><LibraryIcon name="plus"/>{draft("newDraft")}</>}>
 <NativeInvoiceDraftEditor defaultStart={period.start} defaultEnd={period.end} defaultCurrency={policy.currency}/>
+</Disclosure>
 <Card padding="sm">
         {!rows.length ? (
           <p className="text-sm text-muted py-4 text-center">

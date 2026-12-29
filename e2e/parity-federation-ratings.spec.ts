@@ -250,6 +250,7 @@ test("PARITY:PARITY-federation-evidence retains old IDs and refuses to guess cor
  // leave the old bound result rendered as current for the just-saved ID.
  const failedReload=async(route:import("@playwright/test").Route)=>route.fulfill({status:503});
  await page.route("**"+endpoint,failedReload);
+ await page.locator(".sp-id > button").click();
  await page.getByTestId("fide-id-input").fill(oldId);
  await page.getByRole("button",{name:"Save player identity"}).click();
  await expect(panel).toHaveCount(0);
@@ -265,6 +266,7 @@ test("PARITY:PARITY-federation-evidence retains old IDs and refuses to guess cor
  // A successful but mismatched GET is equally unusable after the identity write.
  const staleReload=async(route:import("@playwright/test").Route)=>route.fulfill({json:before});
  await page.route("**"+endpoint,staleReload);
+ await page.locator(".sp-id > button").click();
  await page.getByTestId("fide-id-input").fill(newId);
  await page.getByRole("button",{name:"Save player identity"}).click();
  await expect(panel).toHaveCount(0);
@@ -343,6 +345,7 @@ test("PARITY: unlinking a FIDE ID removes the coach export and retains evidence"
  await page.getByRole("button",{name:"Review effective date",exact:true}).click();
  const download=page.getByRole("button",{name:"Download private evidence (JSON)",exact:true});
  await expect(download).toBeVisible();
+ await page.locator(".sp-id > button").click();
  await field.fill("");
  await page.getByRole("button",{name:"Save player identity"}).click();
  await expect(download).toHaveCount(0);

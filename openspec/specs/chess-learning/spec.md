@@ -2,6 +2,10 @@
 
 **Source:** [archived add-chess-learning-basics](../../changes/archive/2026-11-07-add-chess-learning-basics/specs/chess-learning/spec.md). **Accepted GitHub evidence:** [feature PR #7](https://github.com/itshak/ChessCoachPal/pull/7) merged into main commit [822a33f](https://github.com/itshak/ChessCoachPal/commit/822a33f0881821c1de479629bf15d39264d2dcc1). On its merged source revision, [CI 42415536708](https://github.com/itshak/ChessCoachPal/actions/runs/42415536708) passed typecheck, 441 unit tests, Docker and Compose; [E2E 42415536816](https://github.com/itshak/ChessCoachPal/actions/runs/42415536816) passed fresh synthetic Supabase reset, production build, OAuth/MCP/browser/RLS checks (**28 passed, 5 skipped, 0 failed**). No live ChatGPT, Claude or Lichess account was required; final local provider acceptance remains exclusively Milestone 5.
 
+## Purpose
+
+Keep chess observations and learning materials attributable to the correct learner.
+
 ## Requirements
 
 ### Requirement: Configurable chess skill observations

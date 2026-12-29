@@ -6,6 +6,7 @@ const result=await Bun.build({
   outdir:"build/mcp",
   naming:"handler.mjs",
   target:"node",
+  external:["pgnvault"],
   format:"esm",
   sourcemap:"none",
   plugins:[{

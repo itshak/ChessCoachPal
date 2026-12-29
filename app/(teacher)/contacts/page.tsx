@@ -8,13 +8,13 @@ export async function generateMetadata(){
   return {title:t("title")};
 }
 export default async function ContactsPage(){
-  const [t,{db,user}]=await Promise.all([getTranslations("contacts"),teacherRenderAuth()]);
+  const {db,user}=await teacherRenderAuth();
   if(!user)return null;
-  const initial=await contactsWorkspaceInitial(db,user.id).catch(()=>null);
-  return <div className="max-w-6xl">
+  const [t,initial]=await Promise.all([getTranslations("contacts"),contactsWorkspaceInitial(db,user.id).catch(()=>null)]);
+  return <div className="coach-tools coach-contacts">
     <header className="mb-6">
       <h1 className="text-2xl font-bold">{t("title")}</h1>
-      <p className="mt-1 text-sm text-muted">{t("intro")}</p>
+      <p className="sr-only">{t("intro")}</p>
     </header>
     <ContactsManager initial={initial}/>
   </div>;
