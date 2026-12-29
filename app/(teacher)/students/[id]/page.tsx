@@ -198,7 +198,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 <WorkspaceViews label={st("profile")} views={[
 {id:"student-overview",label:v("overview"),icon:"overview",aliases:["learner-evidence"],content:<>
 <Suspense fallback={waiting}>
- {evidence.then(learnerEvidence=><StudentRecentCoaching db={supabase} teacherId={owner} studentId={id} evidence={learnerEvidence} archived={Boolean(student.archived_at)}/>)}
+ <StudentRecentCoaching db={supabase} teacherId={owner} studentId={id} evidence={evidence} archived={Boolean(student.archived_at)}/>
 {!student.archived_at&&<NextStudentLesson db={supabase} teacherId={owner} studentId={id} timezone={policy.timezone}/>}
 <CoachBriefingPanel key={id} studentId={id} />
 {evidence.then(learnerEvidence=><LearnerEvidencePanel evidence={learnerEvidence}/>)}</Suspense>

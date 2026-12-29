@@ -15,13 +15,17 @@ function state(a:Assignment){
  const review=(a.assignment_reviews??[]).slice().sort((x,y)=>y.reviewed_at.localeCompare(x.reviewed_at)||y.id.localeCompare(x.id)).find(x=>x.attempt_id===newest?.id||x.attempt_id===null&&(!newest||x.reviewed_at>=newest.recorded_at));
  return review?.verdict==="reviewed"?null:review?.verdict==="needs_work"?"needsWork":newest?"reviewDue":"active";
 }
-export async function StudentRecentCoaching({db,teacherId,studentId,evidence,archived}:{db:SupabaseClient;teacherId:string;studentId:string;evidence:Evidence|null;archived:boolean}){
- const [t,m,h,ev,locale]=await Promise.all([getTranslations("studentDetail"),getTranslations("materialHistory"),getTranslations("homework"),getTranslations("learnerEvidence"),getLocale()]);
- const last=evidence?.completed.records[0];
+export async function StudentRecentCoaching({db,teacherId,studentId,evidence,archived}:{db:SupabaseClient;teacherId:string;studentId:string;evidence:Promise<Evidence|null>;archived:boolean}){
  const filter={studentId,includeVoided:false,offset:0,limit:10};
- const [history,assignments,lastSession,lastNotes,lastMaterials,attendance]=await Promise.all([
+ // Assignment and material history are independent of the last lesson.
+ // Only the four lesson-specific reads depend on the evidence projection.
+ const general=Promise.all([
   teacherMaterialHistory(db,teacherId,filter).catch(()=>null),
   archived?Promise.resolve(null):teacherAssignmentsList(db,teacherId,{studentId,limit:30,offset:0}).catch(()=>null),
+ ]);
+ const last=(await evidence)?.completed.records[0];
+ const [[history,assignments],t,m,h,ev,locale,lastSession,lastNotes,lastMaterials,attendance]=await Promise.all([
+  general,getTranslations("studentDetail"),getTranslations("materialHistory"),getTranslations("homework"),getTranslations("learnerEvidence"),getLocale(),
   last?db.from("teaching_sessions").select("id,title,lesson_note").eq("teacher_id",teacherId).eq("id",last.sessionId).maybeSingle():Promise.resolve(null),
   last?db.from("session_notes").select("body,private_body").eq("teacher_id",teacherId).eq("student_id",studentId).eq("session_id",last.sessionId):Promise.resolve(null),
   last?teacherMaterialHistory(db,teacherId,{...filter,sessionId:last.sessionId}).catch(()=>null):Promise.resolve(null),
@@ -41,7 +45,7 @@ export async function StudentRecentCoaching({db,teacherId,studentId,evidence,arc
    {(lastNotes?.error||attendance?.error||!lastMaterials)&&<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>}
    {lastMaterials?.entries.map(row=><div className="ccp-workflow-row" key={row.id}><Mark kind="book"/><div className="min-w-0"><strong><bdi>{row.learning_materials?.title??m("unknownMaterial")}</bdi></strong>{materialNote(row)&&<p className="whitespace-pre-wrap text-base" dir="auto">{materialNote(row)}</p>}<Link className="text-primary inline-flex min-h-11 items-center" href={"/learning?material="+row.material_id+"#material-library"} aria-label={t("openMaterial")} title={t("openMaterial")}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg></Link></div></div>)}
    <Link href={"/coaching/lessons/"+last.sessionId} className="inline-flex min-h-11 items-center text-primary font-medium">{t("openLesson")} ›</Link>
-  </div></Disclosure>:last||!evidence?<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>:null}
+  </div></Disclosure>:last?<p role="status" className="text-sm text-muted">{ev("unavailable")}</p>:null}
  {!archived&&<section><div className="ccp-workflow-heading"><h2><Mark kind="note"/>{t("assignmentsShort")}</h2><Link href="#student-materials" className="text-primary min-h-11 inline-flex items-center">{t("seeAll")} ›</Link></div>
  {!assignments?<p role="status" className="text-muted text-sm">{ev("unavailable")}</p>:pending.length?pending.slice(0,3).map(({a,status})=><Disclosure inlineRecord className="ccp-workflow-row ccp-workflow-expand" key={a.id} label={<><Mark kind="note"/><span className="min-w-0 flex-1"><strong><bdi>{a.learning_materials?.title??h("materialUnavailable")}</bdi></strong>{a.due_on&&<small>{date(a.due_on)}</small>}</span><span className="text-sm text-muted">{status==="needsWork"?h("needsWork"):status==="reviewDue"?t("reviewDue"):t("activeAssignment")}</span></> }><p className="whitespace-pre-wrap pt-2" dir="auto">{a.instructions}</p></Disclosure>):<p className="text-muted text-sm">{assignments.nextOffset!==null?t("partialRecords"):t("noActiveAssignments")}</p>}
  {assignments?.nextOffset!==null&&assignments?.nextOffset!==undefined&&<p className="text-xs text-muted">{t("partialRecords")}</p>}</section>}
