@@ -3,7 +3,7 @@
 BEGIN;
 ALTER TABLE public.teaching_sessions ADD COLUMN guest_coach_per_student_policy text,
  ADD COLUMN guest_coach_per_student_reason text,
- ADD CONSTRAINT coaching_guest_compensation_policy_shape CHECK((guest_coach_per_student_policy IS NULL AND guest_coach_per_student_reason IS NULL) OR (group_id IS NOT NULL AND guest_coach_per_student_policy IN ('include','exclude') AND guest_coach_per_student_reason IS NOT NULL AND length(btrim(guest_coach_per_student_reason)) BETWEEN 8 AND 1000));
+ ADD CONSTRAINT coaching_guest_compensation_policy_shape CHECK((guest_coach_per_student_policy IS NULL AND guest_coach_per_student_reason IS NULL) OR (group_id IS NOT NULL AND guest_coach_per_student_policy IS NOT NULL AND guest_coach_per_student_policy IN ('include','exclude') AND guest_coach_per_student_reason IS NOT NULL AND length(btrim(guest_coach_per_student_reason)) BETWEEN 8 AND 1000));
 ALTER TABLE public.session_participants ADD COLUMN is_group_guest boolean NOT NULL DEFAULT false,
  ADD CONSTRAINT coaching_explicit_guest_no_group_pin CHECK(NOT is_group_guest OR (group_membership_id IS NULL AND group_membership_revision IS NULL));
 CREATE OR REPLACE FUNCTION public.ccp_coaching_participant_group_pin()
@@ -91,6 +91,7 @@ BEGIN
  IF s.status NOT IN ('scheduled','completed','cancelled') THEN
   RAISE EXCEPTION 'ROSTER_CORRECTION_INVALID_SESSION' USING ERRCODE='23514';
  END IF;
+ IF p_added_guest_ids IS NOT NULL AND s.student_id IS NOT NULL THEN RAISE EXCEPTION 'PRIVATE_OCCURRENCE_ROSTER_FIXED' USING ERRCODE='23514'; END IF;
  IF s.student_id IS NOT NULL AND NOT s.student_id=ANY(after_ids) THEN
   RAISE EXCEPTION 'PRIVATE_LESSON_STUDENT_REQUIRED' USING ERRCODE='23514';
  END IF;

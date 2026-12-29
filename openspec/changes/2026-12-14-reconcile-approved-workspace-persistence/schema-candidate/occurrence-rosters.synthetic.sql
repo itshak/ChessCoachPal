@@ -108,6 +108,52 @@ BEGIN
   BEGIN PERFORM public.ccp_coaching_review_guest_compensation(sid,stamps,'exclude','Attempt after posted evidence',gen_random_uuid(),true); RAISE EXCEPTION 'Posted terms changed'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%GUEST_COMPENSATION_POSTED_EVIDENCE_FENCED%' THEN RAISE; END IF; END;
  END LOOP;
 END $$;
+-- Explicitly reject private-roster reinterpretation through the new command;
+-- baseline historical roster correction remains unchanged for old callers.
+DO $$ DECLARE w uuid:=current_setting('ccp_test.wp')::uuid; st uuid:='00000000-0000-4000-8000-000000004011'; other uuid:='00000000-0000-4000-8000-000000004014'; r jsonb; sid uuid; BEGIN
+ r:=public.ccp_coaching_create_session(w,st,NULL,NULL,'2039-01-03 10:00+00','Synthetic fixed private session',NULL,'specified',60,gen_random_uuid(),true);
+ sid:=(r->'session'->>'id')::uuid;
+ BEGIN PERFORM public.ccp_coaching_correct_roster_mixed(sid,ARRAY[st,other],(r->'session'->>'updated_at')::timestamptz,gen_random_uuid(),'Invalid private reinterpretation',true,'{}'::uuid[]); RAISE EXCEPTION 'Private appointment was reinterpreted'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%PRIVATE_OCCURRENCE_ROSTER_FIXED%' THEN RAISE; END IF; END;
+ IF (SELECT count(*) FROM public.session_participants WHERE session_id=sid)<>1 THEN RAISE EXCEPTION 'Private rejected edit mutated roster'; END IF;
+END $$;
+-- Group-only period terms must not attach to a guest; explicit own prepaid
+-- guest terms permit independent any-scope credits but never group-only seats.
+DO $$ DECLARE w uuid:=current_setting('ccp_test.wp')::uuid; g uuid:='00000000-0000-4000-8000-000000004021';
+ members uuid[]:=ARRAY['00000000-0000-4000-8000-000000004011','00000000-0000-4000-8000-000000004012','00000000-0000-4000-8000-000000004013']::uuid[];
+ guest uuid:='00000000-0000-4000-8000-000000004014'; payer uuid:='00000000-0000-4000-8000-000000004031'; guest_payer uuid:='00000000-0000-4000-8000-000000004032'; day_on date:='2024-07-01'; p jsonb; r jsonb; mark jsonb; sid uuid; group_version uuid; group_pkg uuid; own_pkg uuid; period_id uuid;
+BEGIN
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,NULL,g,NULL,NULL,'participant_charge','collective',payer,'USD','monthly',day_on,day_on+30,NULL,NULL,'Synthetic collective group period fee',NULL,true,false,false,false,false,false,
+  jsonb_build_array(jsonb_build_object('kind','fixed_period','role','standalone','eligibility','all_qualifying','amountMinor',12000,'periodCadence','calendar_month','extraAllQualifyingConfirmed',false)),NULL,gen_random_uuid(),true);
+ group_version:=(r->'version'->>'id')::uuid;
+ p:=public.ccp_coaching_group_roster_preview(w,g,day_on);
+ r:=public.ccp_coaching_create_group_mixed(w,g,(day_on+time '10:00') AT TIME ZONE 'UTC','Synthetic guest with no agreement',NULL,'specified',60,members||guest,ARRAY[guest],p->>'rosterDigest',gen_random_uuid(),true,'');
+ sid:=(r->'session'->>'id')::uuid;
+ SELECT jsonb_agg(jsonb_build_object('studentId',x,'expectedUpdatedAt',NULL,'status','present','note','')) INTO mark FROM unnest(members||guest) x;
+ PERFORM public.ccp_coaching_commit_lesson_observations(sid,(r->'session'->>'updated_at')::timestamptz,'{"status":"completed"}',mark,gen_random_uuid(),true);
+ IF NOT EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots WHERE session_id=sid AND student_id=guest AND role='participant_charge' AND version_id IS NULL) OR NOT EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots WHERE session_id=sid AND student_id=members[1] AND role='participant_charge' AND version_id=group_version) THEN RAISE EXCEPTION 'Group terms leaked or lost'; END IF;
+ p:=public.ccp_coaching_preview_period(group_version,NULL,g,day_on,day_on+30);
+ IF (p->>'amountMinor')::bigint<>12000 OR p->>'accountId'<>payer::text THEN RAISE EXCEPTION 'Collective fixed period altered by guest'; END IF;
+ r:=public.ccp_coaching_post_period(group_version,NULL,g,day_on,day_on+30,p->>'previewHash',gen_random_uuid(),true);
+ period_id:=(r->'obligation'->>'id')::uuid;
+ BEGIN PERFORM public.ccp_coaching_preview_coverage(sid,guest,NULL,period_id,'{}'::uuid[],false); RAISE EXCEPTION 'Guest inherited group period'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%FINANCIAL_TERMS_REVIEW_REQUIRED%' THEN RAISE; END IF; END;
+ -- Separate prepaid agreement is explicitly attached to the exact guest occurrence.
+ r:=public.ccp_coaching_save_agreement_version(NULL,0,w,guest,NULL,NULL,sid,'participant_charge','exact',guest_payer,'USD','prepaid',day_on,day_on,NULL,NULL,'Synthetic independent guest prepaid terms','explicit',true,false,false,false,false,false,'[]'::jsonb,NULL,gen_random_uuid(),true);
+ p:=public.ccp_coaching_preview_terms_review(sid,guest,'participant_charge');
+ IF p->>'nextPayer'<>guest_payer::text THEN RAISE EXCEPTION 'Wrong own guest terms'; END IF;
+ PERFORM public.ccp_coaching_commit_terms_review(sid,guest,'participant_charge',p->>'previewHash','Synthetic separate terms review',gen_random_uuid(),true);
+ r:=public.ccp_coaching_create_credit_package(guest,w,guest_payer,g,'group','group_seat',4,1,NULL,NULL,NULL,NULL,'USD',0,NULL,day_on,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);group_pkg:=(r->'package'->>'id')::uuid;
+ r:=public.ccp_coaching_create_credit_package(guest,w,guest_payer,NULL,'any','lesson_count',4,1,NULL,NULL,NULL,NULL,'USD',0,NULL,day_on,NULL,NULL,false,false,false,false,false,gen_random_uuid(),true);own_pkg:=(r->'package'->>'id')::uuid;
+ BEGIN PERFORM public.ccp_coaching_preview_coverage(sid,guest,group_pkg,NULL,'{}'::uuid[],false); RAISE EXCEPTION 'Guest used group seat'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%CREDIT_PACKAGE_NOT_ELIGIBLE%' THEN RAISE; END IF; END;
+ p:=public.ccp_coaching_preview_coverage(sid,guest,own_pkg,NULL,'{}'::uuid[],false);
+ PERFORM public.ccp_coaching_commit_coverage(sid,guest,own_pkg,NULL,'{}'::uuid[],false,p->>'previewHash',gen_random_uuid(),true);
+ IF (public.ccp_coaching_credit_preview(group_pkg)->>'remainingQuantity')::integer<>4 OR (public.ccp_coaching_credit_preview(own_pkg)->>'remainingQuantity')::integer<>3 THEN RAISE EXCEPTION 'Independent guest credit isolation failed'; END IF;
+END $$;
+RESET ROLE;
+DO $$ DECLARE sid uuid; BEGIN
+ SELECT id INTO sid FROM public.teaching_sessions WHERE title='Regular group next time';
+ BEGIN UPDATE public.teaching_sessions SET guest_coach_per_student_reason='Reason without policy' WHERE id=sid; RAISE EXCEPTION 'Invalid null policy was accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SET ROLE authenticated;
 -- Exact owner export including guest markers, policy, posted debts and audit.
 SET CONSTRAINTS ALL IMMEDIATE;
 DO $$ DECLARE b jsonb; req uuid:=gen_random_uuid(); BEGIN

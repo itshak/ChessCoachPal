@@ -35,4 +35,4 @@ Other third-party packages, images, fonts, and dependencies retain their own lic
 
 ChessCoachPal uses the native GigaChess TypeScript engine (`gigachess@0.10.0`), authored by Itshak and contributors, under the MIT License. Source: https://github.com/itshak/gigachess. Preserve its MIT notice in redistributed packages. This does not change ChessCoachPal's proprietary licensing.
 
-The Materials replay uses Gigaboard 1.10.2 (MIT), authored by Yahor Barkouski, forked as Gigaboard by Itshak and contributors (https://github.com/itshak/gigaboard), sharing GigaChess 0.10.0 (MIT) with the server. Study metadata uses [PgnVault 0.4.1](https://github.com/forceply/pgnvault) (MIT). Preserve their license notices.
+The Materials replay uses Gigaboard 1.10.3 (MIT), authored by Yahor Barkouski, forked as Gigaboard by Itshak and contributors (https://github.com/itshak/gigaboard), sharing GigaChess 0.10.1 (MIT) with the server. Study metadata uses [PgnVault 0.4.2](https://github.com/forceply/pgnvault) (MIT). Preserve their license notices.

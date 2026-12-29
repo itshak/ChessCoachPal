@@ -22,9 +22,9 @@ test("PARITY: one regular group lesson with a guest uses Calendar and identical 
  await page.goto("/schedule?week="+date);
  await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
  const composer=page.locator(".cal-compose");
- await composer.getByLabel("Workplace",{exact:true}).selectOption(workplaceId);
- await composer.getByLabel("Date",{exact:true}).fill(date);
- await composer.getByLabel("Group (optional)").selectOption(groupId);
+ await composer.getByRole("combobox",{name:"Workplace",exact:true}).selectOption(workplaceId);
+ await composer.getByRole("textbox",{name:"Date",exact:true}).fill(date);
+ await composer.getByRole("combobox",{name:"Group (optional)",exact:true}).selectOption(groupId);
  const previewResponse=page.waitForResponse(r=>r.url().endsWith("/api/coaching/occurrence-rosters")&&r.request().postDataJSON()?.action==="preview");
  await composer.getByRole("button",{name:"Review group roster"}).click();
  const checked=await previewResponse;expect(checked.status(),await checked.text()).toBe(200);expect(await checked.json()).toEqual(preview.data);
@@ -48,7 +48,7 @@ test("PARITY: one regular group lesson with a guest uses Calendar and identical 
  await details.getByRole("button",{name:"Edit lesson roster"}).click();
  const rosterEditor=details.getByRole("region",{name:"Edit lesson roster"});
  await expect(rosterEditor.getByRole("status").filter({hasText:"Selected learners: 4"})).toBeVisible();
- await rosterEditor.getByLabel("Guest treatment for variable coach pay").selectOption("exclude");
+ await rosterEditor.getByRole("combobox",{name:"Guest treatment for variable coach pay",exact:true}).selectOption("exclude");
  await rosterEditor.getByLabel("Review reason",{exact:true}).last().fill("Guest fee arranged independently");
  const policyResponse=page.waitForResponse(r=>r.url().endsWith("/api/coaching/occurrence-rosters")&&r.request().postDataJSON()?.action==="reviewCompensation");
  await rosterEditor.getByRole("button",{name:"Confirm guest compensation policy"}).click();
