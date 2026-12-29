@@ -223,11 +223,11 @@ for(const engine of ["chromium","webkit"] as const){
   const browser=await (await import("@playwright/test"))[engine].launch();
   const rows:Evidence[]=[];
   const issues:string[]=[];
-  let stage="create";
+  let stage="sign-in";
   function observe(page:Page){
    page.on("pageerror",error=>{
     // Never include request content, URLs, identity or credentials in artifacts.
-    const reason=error.message.match(/ResizeObserver loop|Minified React error #\d+|Load failed|AbortError|SyntaxError|ReferenceError|TypeError|InvalidStateError|SecurityError|hydration/i)?.[0]??"uncaught";
+    const reason=error.message.match(/ResizeObserver loop|Minified React error #\d+|Load failed|AbortError|FetchEvent|cancelled|canceled|request was aborted|unhandled promise rejection|The operation was aborted|The Internet connection appears to be offline|access control checks|SyntaxError|ReferenceError|TypeError|InvalidStateError|SecurityError|hydration/i)?.[0]??"uncaught";
     const frames=Array.from(error.stack?.matchAll(/[a-zA-Z0-9._-]+\.js:\d+:\d+/g)??[],m=>m[0]).slice(0,4);
     issues.push([stage,reason,...frames].join(" "));
    });
@@ -240,10 +240,12 @@ for(const engine of ["chromium","webkit"] as const){
    await page.locator("form input[type=password]").fill(isolatedTeacher.password);
    await page.locator("form button[type=submit]").click();
    await page.waitForURL("**/dashboard");
+   stage="directory";
    await page.goto("/students");
    await page.getByTestId("add-student-open").click();
    const name="Synthetic long learner · Александра · אלכסנדרה";
    const field=page.getByTestId("inline-student-create").getByRole("textbox").first();
+   stage="create";
    await field.fill(name);
    await field.press("Enter");
    const edit=page.locator(".ccp-name-trigger").filter({hasText:name});

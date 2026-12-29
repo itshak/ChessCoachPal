@@ -41,8 +41,7 @@ export function NotificationBell(){
  const unread=items?.filter(row=>!row.read_at).length??0;
  const visible=items?.filter(row=>Boolean(row.read_at)===history)??[];
  const load=useCallback(async()=>{
-  if(writing.current)return;
-  reading.current?.abort();
+  if(writing.current||document.hidden||reading.current&&!reading.current.signal.aborted)return;
   const request=new AbortController();
   reading.current=request;
   try{
@@ -52,14 +51,35 @@ export function NotificationBell(){
    if(!Array.isArray(data.notifications))throw Error();
    if(!request.signal.aborted){setItems(data.notifications);if(!retryMark.current)setFailed(false)}
   }catch{if(!request.signal.aborted)setFailed(true)}
+  finally{if(reading.current===request)reading.current=null;}
  },[]);
  useEffect(()=>{
-  const refresh=()=>{if(!document.hidden)void load()};
-  const start=setTimeout(refresh,0),timer=setInterval(refresh,60000);
-  document.addEventListener("visibilitychange",refresh);
+  // A short-lived document should not start a poll during its first
+  // navigation. Opening the bell still requests the inbox immediately.
+  let timer:number|undefined;
+  const pause=()=>{
+   window.clearTimeout(timer);
+   reading.current?.abort();
+  };
+  const poll=()=>{
+   if(document.hidden)return;
+   void load();
+   timer=window.setTimeout(poll,60000);
+  };
+  const resume=()=>{
+   window.clearTimeout(timer);
+   if(!document.hidden)timer=window.setTimeout(poll,500);
+  };
+  const visibility=()=>{if(document.hidden)pause();else resume();};
+  resume();
+  document.addEventListener("visibilitychange",visibility);
+  window.addEventListener("pagehide",pause);
+  window.addEventListener("pageshow",resume);
   return ()=>{
-   clearTimeout(start);clearInterval(timer);
-   document.removeEventListener("visibilitychange",refresh);reading.current?.abort();
+   pause();
+   document.removeEventListener("visibilitychange",visibility);
+   window.removeEventListener("pagehide",pause);
+   window.removeEventListener("pageshow",resume);
   };
  },[load]);
 
