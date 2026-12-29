@@ -1,0 +1,128 @@
+name: Composed workspace schema decision rehearsal
+on:
+  push:
+    branches: [rehearsal/combined-workspace-schema-lock]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: composed-workspace-schema-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CCP_RUNTIME_SCHEMA: baseline
+      CCP_WORKSPACE_SCHEMA_CANDIDATE: "true"
+      CCP_SUCCESSOR_BROWSER_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.0.0
+      - name: Install exact composed proposed baseline in a fresh disposable Supabase
+        run: |
+          set -euo pipefail
+          [[ "$CI" == true && "$GITHUB_ACTIONS" == true && -z "${SUPABASE_DB_URL:-}" && -z "${DATABASE_URL:-}" && -z "${SUPABASE_ACCESS_TOKEN:-}" ]]
+          [[ "$(docker ps -a --filter 'name=^/supabase_db_chesscoachpal$' --format '{{.Names}}')" == "" ]]
+          out="$RUNNER_TEMP/composed-schema-review"
+          python3 scripts/assemble-workspace-persistence-successor.py --out "$out"
+          scratch=$(mktemp -d "$RUNNER_TEMP/ccp-composed-schema.XXXXXX")
+          mkdir -p "$scratch/public"
+          cp -a supabase "$scratch/"
+          cp -a public/auth-email-templates "$scratch/public/"
+          cp "$out/proposed-baseline.sql" "$scratch/supabase/migrations/20261107000000_chesscoachpal_baseline.sql"
+          (cd "$scratch" && supabase start && supabase db reset --yes)
+      - name: Capture real catalog and exact generated types, verify runtime contracts
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/composed-schema-review"
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/schema-freeze-metadata.sql > "$out/catalog.json"
+          supabase gen types typescript --local --schema public > "$out/proposed-generated-database.ts"
+          node scripts/check-successor-generated-contract.mjs "$out/catalog.json" "$out/proposed-generated-database.ts" | tee "$out/generated-contract-review.json"
+          python3 - "$out" <<'PYCODE'
+          import json,sys,pathlib
+          p=pathlib.Path(sys.argv[1]); c=json.loads((p/'catalog.json').read_text()); m=json.loads((p/'proposed-manifest.json').read_text()); tables=[x for x in c['tables'] if x['kind'] in ('r','p')]; names={x['name'] for x in tables}|{x['identity'].split('(')[0] for x in c['functions']}
+          assert len(tables)==141 and all(x['rls_enabled'] for x in tables)
+          assert not set(m['baselineRequiredObjects'])-names
+          new_routines=('ccp_coaching_commit_combination(', 'ccp_coaching_preview_combination(', 'ccp_coaching_correct_roster_mixed(', 'ccp_coaching_create_group_mixed(', 'ccp_coaching_materialize_group_mixed(', 'ccp_coaching_group_roster_preview(')
+          assert not any(g['object_identity'].startswith(new_routines) and g['grantee'] in ('PUBLIC','anon') and g['privilege']=='EXECUTE' for g in c['grants'])
+          (p/'catalog-inventory.json').write_text(json.dumps({k:len(v) for k,v in c.items() if isinstance(v,list)},indent=2)+'\n')
+          PYCODE
+          sha256sum "$out"/* > "$out/SHA256SUMS"
+          # Runtime source/type compatibility rehearsal only; no Git commit, lock, or permit.
+          cp "$out/proposed-generated-database.ts" lib/supabase/successor-database.generated.ts
+          npm run typecheck
+      - name: Verify synthetic SQL against composed schema (not appended candidate)
+        run: |
+          set -euo pipefail
+          candidate=openspec/changes/2026-12-14-reconcile-approved-workspace-persistence/schema-candidate
+          for input in lichess-study-import lesson-handover lesson-recording-draft lesson-multiple-materials student-journal occurrence-rosters; do
+            docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/$input.synthetic.sql"
+          done
+          bash "$candidate/run-lichess-race.sh" ci
+      - name: Export Supabase keys to environment
+        run: |
+          eval "$(supabase status -o env)"
+          token_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+          echo "::add-mask::$token_key"
+          cron_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+          echo "::add-mask::$cron_key"
+          echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
+            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+            echo "TOKEN_ENCRYPTION_KEY=$token_key"
+            echo "CRON_SECRET=$cron_key"
+            echo "MCP_PUBLIC_ORIGIN=http://localhost:3000"
+            echo "LICHESS_API_ORIGIN=http://127.0.0.1:3999" # CI-only loopback OAuth provider, never production
+            echo "CCP_SYNTHETIC_VISION_ORIGIN=http://127.0.0.1:3998" # fixed loopback AI vision stub
+            echo "CCP_SYNTHETIC_RATINGS_ORIGIN=http://127.0.0.1:3995" # fixed public chess rating mock
+            echo "CCP_SYNTHETIC_STRIPE_ORIGIN=http://127.0.0.1:3997" # fixed loopback Stripe stub
+            echo "CCP_SYNTHETIC_AI_ORIGIN=http://127.0.0.1:3996" # fixed loopback optional AI mapping stub
+            echo "EMAIL_PROVIDER=smtp"
+            echo "SMTP_HOST=127.0.0.1"
+            echo "SMTP_PORT=54325"
+            echo "EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test"
+          } >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: npm run build
+
+      - name: Start app
+        run: |
+          npm run start &
+          npx --yes wait-on --timeout 60000 http://localhost:3000
+
+      - name: Install Playwright browsers
+        # GitHub-hosted runners have Chromium runtime libraries; avoid an
+        # extra apt font-package fetch (prior CI failed on Ubuntu mirror DNS).
+        # Browser launch still fails if any required library is missing.
+        run: npx playwright install chromium
+      - name: Verify browser and delegated MCP parity against synthetic provider
+        run: npx playwright test e2e/parity-lichess-oauth.spec.ts --grep 'chapter-32|candidate study import' --workers=1
+      - name: Verify signed lesson handover browser and MCP parity
+        run: npx playwright test e2e/parity-all-teacher-surfaces.spec.ts e2e/parity-lesson-handover.spec.ts e2e/parity-lesson-recording-draft.spec.ts e2e/parity-lesson-multiple-materials.spec.ts e2e/parity-student-journal.spec.ts e2e/parity-skill-scale-candidate.spec.ts e2e/parity-student-strength-candidate.spec.ts e2e/parity-custom-ratings-candidate.spec.ts e2e/parity-occurrence-rosters.spec.ts --workers=1
+      - name: Check inline identity revisions across authenticated transports
+        run: npx playwright test e2e/parity-students.spec.ts --grep PARITY-students-profile-fields --workers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: composed-schema-review
+          path: ${{ runner.temp }}/composed-schema-review/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: composed-schema-review-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
