@@ -21,17 +21,25 @@ test("BETA: GoTrue admin invitation renders EN, HE and RU transactional emails",
   ] as const){
   const email = "beta-invite-synthetic-" + randomUUID() + "@example.com";
   const password = "SyntheticInvitePassword123!";
-  const result = await admin.auth.admin.inviteUserByEmail(email, {
-    data: { display_name: "Synthetic Chess Coach", preferred_locale: locale },
-    redirectTo: "http://localhost:3000/login?auth_notice=verified",
+  const metadata = { display_name: "Synthetic Chess Coach", preferred_locale: locale };
+  const result = await admin.auth.admin.createUser({
+    email, password, email_confirm: false, user_metadata: metadata,
   });
   expect(result.error, result.error?.message).toBeNull();
   const userId = result.data.user?.id;
   expect(userId).toBeTruthy();
 
   try {
-    const updated = await admin.auth.admin.updateUserById(userId!, { password });
-    expect(updated.error).toBeNull();
+    const invited = await admin.auth.admin.inviteUserByEmail(email, {
+      data: metadata, redirectTo: "http://localhost:3000/auth/confirm?next=/dashboard",
+    });
+    expect(invited.error, invited.error?.message).toBeNull();
+    expect(invited.data.user?.id).toBe(userId);
+    const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const before = await client.auth.signInWithPassword({email, password});
+    expect(before.error?.code).toBe("email_not_confirmed");
     await expect.poll(async () => (await mailpitMessagesTo(request, email)).length, {
       timeout: 10000,
     }).toBe(1);
@@ -44,9 +52,25 @@ test("BETA: GoTrue admin invitation renders EN, HE and RU transactional emails",
     expect(rendered.HTML).toContain(`dir="${locale==="he"?"rtl":"ltr"}"`);
     expect(rendered.HTML).toContain(expectedCopy);
 
+    // Follow the actual token embedded by GoTrue, not a fabricated link.
+    const href = rendered.HTML?.match(/href="([^"]*token_hash=[^"]+)"/)?.[1];
+    expect(href).toBeTruthy();
+    const link = new URL(href!.replaceAll("&amp;", "&"));
+    expect(link.pathname).toBe("/auth/confirm");
+    expect(link.searchParams.get("type")).toBe("invite");
+    const verified = await client.auth.verifyOtp({type:"invite",token_hash:link.searchParams.get("token_hash")!});
+    expect(verified.error, verified.error?.message).toBeNull();
+    expect(verified.data.user?.id).toBe(userId);
+    expect(verified.data.session).toBeTruthy();
+    const login = await client.auth.signInWithPassword({email,password});
+    expect(login.error, login.error?.message).toBeNull();
+    expect(login.data.user?.id).toBe(userId);
+    const replay = await client.auth.verifyOtp({type:"invite",token_hash:link.searchParams.get("token_hash")!});
+    expect(replay.error).toBeTruthy();
     const readback = await admin.auth.admin.getUserById(userId!);
     expect(readback.error).toBeNull();
     expect(readback.data.user?.email).toBe(email);
+    expect(readback.data.user?.email_confirmed_at).toBeTruthy();
   } finally {
     expect((await admin.auth.admin.deleteUser(userId!)).error).toBeNull();
   }

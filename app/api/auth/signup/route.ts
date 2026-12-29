@@ -156,36 +156,47 @@ export async function POST(req: NextRequest) {
         );
       }
       for (const key of inviteKeys) hitRateLimit(key, inviteWindow);
-      // GoTrue's server-side admin invitation is permitted even with public
-      // signup disabled. It sends an email using auth's private SMTP settings.
-      // Do not expose a direct invitation endpoint to unauthenticated users.
-      const { data, error } = await serviceClient.auth.admin.inviteUserByEmail(
-        email,
-        {
-          data: userMetadata,
-          redirectTo: `${requestOrigin(req)}/login?auth_notice=verified`,
-        }
-      );
-      if (error || !data.user?.id) {
+      // Install the password BEFORE issuing an invitation. GoTrue clears all
+      // one-time tokens on password updates, including invitation tokens.
+      // A duplicate request must never replace an existing account's password.
+      const { data: created, error: createError } =
+        await serviceClient.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: false,
+          user_metadata: userMetadata,
+        });
+      if (createError || !created.user?.id) {
         return NextResponse.json(
-          { error: "Unable to send verification email. Check your details and try again." },
+          { error: "Unable to complete registration. If you already registered, request a new verification email from the sign-in screen." },
           { status: 400 }
         );
       }
-      userId = data.user.id;
-      // Admin invitations create an unconfirmed, passwordless user. Set the
-      // chosen password while leaving email confirmation to the email link.
-      const { error: passwordError } =
-        await serviceClient.auth.admin.updateUserById(userId, { password });
-      if (passwordError) {
-        const { error: cleanupError } =
-          await serviceClient.auth.admin.deleteUser(userId);
-        if (cleanupError) console.error("Beta invited-user cleanup failed");
+      userId = created.user.id;
+      // Provision before sending mail so the confirmation cannot race setup.
+      const ensured = await ensureTeacherForAuthUser(serviceClient, {
+        userId,
+        email,
+        displayName: typeof displayName === "string" ? displayName : email.split("@")[0],
+        timezone: typeof timezone === "string" ? timezone : null,
+        ...(preferredLocale ? {preferredLocale} : {}),
+      });
+      if (!ensured.ok) {
+        return NextResponse.json({ error: ensured.error }, { status: 500 });
+      }
+      const { data, error } = await serviceClient.auth.admin.inviteUserByEmail(
+        email,
+        { data: userMetadata, redirectTo: signupEmailRedirectTo(requestOrigin(req)) }
+      );
+      if (error || data.user?.id !== userId) {
+        // Keep the unconfirmed account: a resend can recover SMTP failures
+        // without changing its password or deleting an existing identity.
         return NextResponse.json(
-          { error: "Unable to complete registration. Contact support if this persists." },
+          { error: "Unable to send verification email. Request a new verification email from the sign-in screen." },
           { status: 503 }
         );
       }
+      return NextResponse.json({ ok: true, needsConfirmation: true });
     } else {
       // Existing private-beta behavior remains available until email
       // verification is explicitly activated after real delivery testing.
@@ -241,11 +252,6 @@ export async function POST(req: NextRequest) {
   });
   if (!ensured.ok) {
     return NextResponse.json({ error: ensured.error }, { status: 500 });
-  }
-
-  // Do not issue a session until the verified user accepts the email invite.
-  if (verifiedBetaSignup) {
-    return NextResponse.json({ ok: true, needsConfirmation: true });
   }
 
   // In local dev Supabase auto-confirms; sign in to establish the session.

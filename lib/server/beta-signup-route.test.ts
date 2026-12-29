@@ -170,7 +170,7 @@ describe("private beta verified invitation activation", () => {
     mocks.adminInviteUserByEmail.mockResolvedValue({
       data: { user: { id: "verified-beta-invitee" } }, error: null,
     });
-    mocks.adminUpdateUserById.mockResolvedValue({ error: null });
+    mocks.adminCreateUser.mockResolvedValue({data:{user:{id:"verified-beta-invitee"}},error:null});
     mocks.adminDeleteUser.mockResolvedValue({ error: null });
     mocks.ensureTeacherForAuthUser.mockResolvedValue({ ok: true, created: true });
   });
@@ -195,18 +195,23 @@ describe("private beta verified invitation activation", () => {
     const response = await POST(request("private-test-code"));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, needsConfirmation: true });
-    expect(mocks.adminCreateUser).not.toHaveBeenCalled();
+    expect(mocks.adminCreateUser).toHaveBeenCalledExactlyOnceWith({
+      email: "teacher@example.test",
+      password: "ValidPassword123!",
+      email_confirm: false,
+      user_metadata: { display_name: "Beta Teacher", timezone: "Asia/Jerusalem" },
+    });
+    expect(mocks.adminCreateUser.mock.invocationCallOrder[0]).toBeLessThan(mocks.adminInviteUserByEmail.mock.invocationCallOrder[0]);
+    expect(mocks.ensureTeacherForAuthUser.mock.invocationCallOrder[0]).toBeLessThan(mocks.adminInviteUserByEmail.mock.invocationCallOrder[0]);
     expect(mocks.signUp).not.toHaveBeenCalled();
     expect(mocks.signInWithPassword).not.toHaveBeenCalled();
     expect(mocks.adminInviteUserByEmail).toHaveBeenCalledExactlyOnceWith(
       "teacher@example.test", {
         data: { display_name: "Beta Teacher", timezone: "Asia/Jerusalem" },
-        redirectTo: expect.stringContaining("/login?auth_notice=verified"),
+        redirectTo: expect.stringContaining("/auth/confirm?next=/dashboard"),
       }
     );
-    expect(mocks.adminUpdateUserById).toHaveBeenCalledExactlyOnceWith(
-      "verified-beta-invitee", { password: "ValidPassword123!" }
-    );
+    expect(mocks.adminUpdateUserById).not.toHaveBeenCalled();
     expect(mocks.ensureTeacherForAuthUser).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ userId: "verified-beta-invitee" })
@@ -219,7 +224,7 @@ describe("private beta verified invitation activation", () => {
       mocks.adminInviteUserByEmail.mockResolvedValue({
         data:{user:{id:"verified-beta-invitee"}},error:null,
       });
-      mocks.adminUpdateUserById.mockResolvedValue({error:null});
+      mocks.adminCreateUser.mockResolvedValue({data:{user:{id:"verified-beta-invitee"}},error:null});
       mocks.checkRateLimit.mockReturnValue({ok:true});
       mocks.ensureTeacherForAuthUser.mockResolvedValue({ok:true,created:true});
       const response=await POST(request("private-test-code",locale));
@@ -227,7 +232,7 @@ describe("private beta verified invitation activation", () => {
       expect(mocks.adminInviteUserByEmail).toHaveBeenCalledExactlyOnceWith(
         "teacher@example.test",{
           data:{display_name:"Beta Teacher",timezone:"Asia/Jerusalem",preferred_locale:locale},
-          redirectTo:expect.stringContaining("/login?auth_notice=verified"),
+          redirectTo:expect.stringContaining("/auth/confirm?next=/dashboard"),
         }
       );
       expect(mocks.ensureTeacherForAuthUser).toHaveBeenCalledWith(
@@ -252,10 +257,11 @@ describe("private beta verified invitation activation", () => {
       error: { message: "Email address is already registered" },
     });
     const response = await POST(request("private-test-code"));
-    expect(response.status).toBe(400);
-    expect(JSON.stringify(await response.json())).not.toContain("already registered");
+    expect(response.status).toBe(503);
+    expect(JSON.stringify(await response.json())).not.toContain("Email address is already registered");
     expect(mocks.adminUpdateUserById).not.toHaveBeenCalled();
-    expect(mocks.ensureTeacherForAuthUser).not.toHaveBeenCalled();
+    expect(mocks.adminDeleteUser).not.toHaveBeenCalled();
+    expect(mocks.ensureTeacherForAuthUser).toHaveBeenCalled();
   });
 
   it("rate-limits approved invitations before any SendPulse email is sent", async () => {
@@ -268,13 +274,20 @@ describe("private beta verified invitation activation", () => {
     expect(mocks.adminUpdateUserById).not.toHaveBeenCalled();
   });
 
-  it("rolls back the unconfirmed invitation if the password cannot be installed", async () => {
-    mocks.adminUpdateUserById.mockResolvedValue({
-      error: { message: "Synthetic password update failure" },
+  it("does not change an existing password or send an invitation if account creation fails", async () => {
+    mocks.adminCreateUser.mockResolvedValue({
+      data: {user: null}, error: { message: "Synthetic duplicate or invalid password" },
     });
     const response = await POST(request("private-test-code"));
-    expect(response.status).toBe(503);
-    expect(mocks.adminDeleteUser).toHaveBeenCalledExactlyOnceWith("verified-beta-invitee");
+    expect(response.status).toBe(400);
+    expect(mocks.adminInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mocks.adminUpdateUserById).not.toHaveBeenCalled();
+    expect(mocks.adminDeleteUser).not.toHaveBeenCalled();
     expect(mocks.ensureTeacherForAuthUser).not.toHaveBeenCalled();
+  });
+  it("does not send an invitation when teacher provisioning fails", async () => {
+    mocks.ensureTeacherForAuthUser.mockResolvedValue({ok:false,error:"Synthetic provisioning failure"});
+    expect((await POST(request("private-test-code"))).status).toBe(500);
+    expect(mocks.adminInviteUserByEmail).not.toHaveBeenCalled();
   });
 });
