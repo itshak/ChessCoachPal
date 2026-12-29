@@ -66,11 +66,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function StudentDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{show?:string;q?:string}> }) {
   const { id } = await params;
-  const t=await getTranslations("studentDetail");
-  const {db:supabase,user}=await teacherRenderAuth();
+  const [t,{db:supabase,user},rosterParams]=await Promise.all([
+    getTranslations("studentDetail"),teacherRenderAuth(),searchParams,
+  ]);
   if (!user) return null;
   const owner=user.id;
-  const rosterParams=await searchParams;
+
   const query=typeof rosterParams.q==="string"?rosterParams.q.slice(0,80):"";
   // Start the directory context in parallel with identity resolution.
   // directoryData reuses the request-local result and owns its failure UI.
@@ -114,9 +115,11 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     const archived=(rosterParams.show??(student.archived_at?"archived":""))==="archived";
     return directoryData(archived,query.trim());
   });
-  const [student,policy,{data:workplaceRows},strengthSummary] = await Promise.all([
+  // The report chooser is independent of opening or editing the learner.
+  const reportWorkplaces=supabase.from("workplaces").select("id,name").eq("teacher_id",owner).order("name")
+    .then(({data})=>data??[]);
+  const [student,policy,strengthSummary] = await Promise.all([
     profile,policyRead,
-    supabase.from("workplaces").select("id,name").eq("teacher_id",owner).order("name"),
     workspaceSchemaCandidateEnabled()?teacherStudentStrengthSummaries(supabase,[id]).then(rows=>rows.get(id)).catch(()=>undefined):undefined,
     directory,
   ]);
@@ -251,7 +254,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 <Suspense fallback={waiting}>{journalEntries}</Suspense>
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
-<LearnerReportPreviewPanel studentId={id} workplaces={workplaceRows??[]} />
+<Suspense fallback={waiting}>{reportWorkplaces.then(rows=><LearnerReportPreviewPanel studentId={id} workplaces={rows} />)}</Suspense>
 </>}
 ]}/>      </article>}>
       <StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>

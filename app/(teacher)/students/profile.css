@@ -108,7 +108,8 @@
  #student-progress .ccp-skills-overview{grid-template-columns:minmax(0,1fr)}
 }
 @container student (max-width:22rem){
- #student-progress .ccp-skills-overview .ccp-skill-tiles{grid-template-columns:1fr}
+ #student-progress .ccp-skills-overview .ccp-skill-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,106px),1fr))}
+ #student-progress .ccp-skill-tile h3{overflow-wrap:anywhere;max-width:100%}
  .sp-note-tools{flex-wrap:wrap;gap:.4rem}
  .sp-note-tools>button:first-child{font-size:1rem}
 }
@@ -171,3 +172,12 @@
 @container student (max-width:24rem){
  .ccp-student-workspace article[data-student-detail] .ccp-view-nav a{max-width:calc(100% - 62px);padding-inline:.5rem;gap:6px;white-space:normal;font-size:.92rem}
 }
+
+#student-progress .ccp-skills-overview:not(:has(.ccp-skill-radar)){grid-template-columns:1fr}
+#student-progress .ccp-skills-overview:not(:has(.ccp-skill-radar)) .ccp-skill-tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr))}
+#student-progress .ccp-skill-tile:has([data-unset]){min-height:0;padding:8px 4px}
+.ccp-skill-tile .ccp-direct-dial[data-unset],.ccp-student-strength-tile .ccp-direct-dial[data-unset]{width:64px;height:64px}
+.ccp-direct-dial[data-unset] .ccp-dial-number{font-size:26px;color:var(--color-primary)}
+.ccp-student-workspace .ccp-student-v3-rating[data-empty]{min-height:48px;gap:6px;font-size:.875rem;flex-wrap:wrap;overflow-wrap:anywhere}
+.ccp-student-v3-rating[data-empty] .ccp-provider-mark{width:24px;height:28px}
+.ccp-student-instruments:has([data-unset]):not(:has(.ccp-student-v3-rating:not([data-empty]))) .ccp-student-v3-tile{min-height:52px}

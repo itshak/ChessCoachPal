@@ -87,13 +87,28 @@ function SkillEditor({
   }, [assessments, dimensionById]);
 
   useEffect(()=>{setOverrides({});},[assessments]);
-  const series=dimensions.map(d=>({id:d.id,label:d.name,points:assessments.filter(a=>a.dimension_id===d.id).map(a=>({date:a.assessed_on,value:a.rating,originalRating:a.original_rating}))}));
+  const bySkill=useMemo(()=>{
+    const grouped=new Map<string,Assessment[]>();
+    for(const row of assessments){
+      const history=grouped.get(row.dimension_id);
+      if(history)history.push(row);
+      else grouped.set(row.dimension_id,[row]);
+    }
+    return grouped;
+  },[assessments]);
+  const series=dimensions.map(d=>({id:d.id,label:d.name,points:(bySkill.get(d.id)??[]).map(a=>({date:a.assessed_on,value:a.rating,originalRating:a.original_rating}))}));
   const axes=dimensions.map(d=>{
-    const rows=assessments.filter(a=>a.dimension_id===d.id);
+    const rows=(bySkill.get(d.id)??[]);
     const current=overrides[d.id]??latest.get(d.id)?.rating??null;
     return {id:d.id,label:d.name,value:current,previous:rows.length>1?rows[rows.length-2].rating:null,original:overrides[d.id]===undefined?latest.get(d.id)?.original_rating:null};
   });
-  function startRating(){setActiveSkill(dimensions[0]?.id??null);}
+  const tiles=useRef<HTMLDivElement>(null);
+  function startRating(){
+    const first=axes.findIndex(axis=>axis.value===null);
+    const index=Math.max(0,first);
+    setActiveSkill(axes[index]?.id??null);
+    tiles.current?.querySelectorAll<HTMLElement>('[role="slider"]')[index]?.focus();
+  }
   async function saveOne(dimensionId:string,value:number|null){
     if(value===null||saveLock.current||unavailable)return;
     saveLock.current=true;setSaving(true);setError(null);setActiveSkill(null);
@@ -114,14 +129,14 @@ function SkillEditor({
         <h3 className="font-semibold">{t("title")}</h3>
         <div className="flex items-center gap-2">
           <ArkButton
-            className="text-xs text-muted hover:text-foreground transition-colors cursor-pointer"
+            className="grid min-h-11 min-w-11 place-items-center text-muted hover:text-foreground cursor-pointer"
             title={managing?t("done"):t("edit")} aria-expanded={managing} onClick={() => setManaging(!managing)}
           >
             <span className="sr-only">{managing?t("done"):t("edit")}</span>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none">{managing?<path d="M4 12l5 5L20 6"/>:<path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>}</svg>
           </ArkButton>
           {dimensions.length>0&&!unavailable && (
-            <Button size="sm" variant="secondary" onClick={startRating}>
+            <Button size="sm" className="min-h-11" variant="secondary" onClick={startRating}>
               {t("rate")}
             </Button>
           )}
@@ -135,8 +150,8 @@ function SkillEditor({
       {unavailable&&<p role="alert" className="text-sm text-error">{t("historyUnavailable")}</p>}
       {max===10&&assessments.some(a=>a.recorded_scale===5)&&<p className="text-sm text-muted">{t("convertedHistoryHint")}</p>}
       {error&&<p role="alert" className="text-sm text-error">{error}</p>}
-      <div className="ccp-skills-overview"><SkillRadar max={max} axes={axes} label={t("title")} previousLabel={t("previousAssessment")}/>
-      <div className="ccp-skill-tiles my-4">{axes.map((a,i)=><article className="ccp-skill-tile" key={a.id}>
+      <div className="ccp-skills-overview">{axes.some(a=>a.value!==null)&&<SkillRadar max={max} axes={axes} label={t("title")} previousLabel={t("previousAssessment")}/>}
+      <div ref={tiles} className="ccp-skill-tiles my-4">{axes.map((a,i)=><article className="ccp-skill-tile" key={a.id}>
         <h3><bdi>{axes.length>8?String(i+1)+". ":""}{a.label}</bdi></h3>
         <StrengthDial max={max} value={a.value} label={a.label} unsetLabel={t("unassessed")} allowClear={false} disabled={saving||unavailable} editing={activeSkill===a.id} onEditingChange={v=>setActiveSkill(old=>v?a.id:old===a.id?null:old)} onCommit={v=>void saveOne(a.id,v)}/>
         {a.original!=null&&<small className="text-muted">{t("originalGrade",{rating:a.original})}</small>}

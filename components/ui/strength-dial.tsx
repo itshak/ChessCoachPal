@@ -57,7 +57,7 @@ export function StrengthDial({value,label,unsetLabel,disabled=false,max=10,entry
   switch(e.key){case "ArrowRight":case "ArrowUp":next=Math.min(max,(current??0)+1);break;case "ArrowLeft":case "ArrowDown":next=Math.max(1,(current??2)-1);break;case "Home":next=1;break;case "End":next=max;break;case "Delete":case "Backspace":if(!allowClear)return;next=null;break;default:return;}
   e.preventDefault();setPreview(next);
  }
- return <div ref={root} className="ccp-direct-dial" data-focus-entry={entry||undefined} role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={shown??0} aria-valuetext={shown===null?unsetLabel:format(shown)+" / "+max} aria-disabled={disabled} aria-readonly={readOnly} title={label+" · "+(value===null?unsetLabel:format(value))} data-editing={activeEdit} data-dragging={dragging} style={{"--grade-color":gradeColor(active,max)} as React.CSSProperties}
+ return <div ref={root} className="ccp-direct-dial" data-unset={shown===null||undefined} data-focus-entry={entry||undefined} role="slider" tabIndex={disabled?-1:0} aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={shown??0} aria-valuetext={shown===null?unsetLabel:format(shown)+" / "+max} aria-disabled={disabled} aria-readonly={readOnly} title={label+" · "+(value===null?unsetLabel:format(value))} data-editing={activeEdit} data-dragging={dragging} style={{"--grade-color":gradeColor(active,max)} as React.CSSProperties}
   onPointerDown={begin} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)} onPointerLeave={()=>{if(!drag.current)setPreview(undefined)}} onKeyDown={key}>
   <svg viewBox="0 0 120 120" aria-hidden="true">
    {Array.from({length:max},(_,i)=><path key={i} className="ccp-dial-segment" style={{stroke:gradeColor(i+1,max)}} data-lit={i+1<=active} d={segment(i,max)} fill="none" strokeWidth="8" strokeLinecap="round"/>)}
@@ -65,6 +65,6 @@ export function StrengthDial({value,label,unsetLabel,disabled=false,max=10,entry
    {active>0&&<circle className="ccp-dial-knob" cx={knob[0]} cy={knob[1]} r="5"/>}
    <path className="ccp-dial-glyph" d={readOnly?"M54 87h12 M60 81v12":"M52 91h16 M55 86l5-5 5 5"} fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
-  <span className="ccp-dial-number" data-decimal={decimals>0} aria-hidden="true">{format(shown)}</span>
+  <span className="ccp-dial-number" data-decimal={decimals>0} aria-hidden="true">{shown===null&&!readOnly&&!disabled?"+":format(shown)}</span>
  </div>;
 }

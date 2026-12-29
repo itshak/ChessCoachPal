@@ -48,11 +48,11 @@ export function StudentRating({provider,value,ratings,href}:{href?:string;provid
  const actual=control?byControl[control] as number:value;
  const timeControl=control?st(control):null;
  const number=actual===null?"—":new Intl.NumberFormat(locale,{useGrouping:false}).format(actual);
- const label=provider+" · "+(timeControl??t("unspecifiedControl"))+" · "+number;
+ const label=actual===null?provider+" · "+st("notAssessed"):provider+" · "+(timeControl??t("unspecifiedControl"))+" · "+number;
  const content=<>
   <Image unoptimized width={48} height={52} src={"/provider-marks/"+providerKey+".svg"} alt="" className={"ccp-provider-mark "+providerKey}/>
-  <span className="ccp-student-v3-value"><strong>{number}</strong>{timeControl&&<small>{timeControl}</small>}</span>
+  {actual===null?<span dir="ltr">{provider}</span>:<span className="ccp-student-v3-value"><strong>{number}</strong>{timeControl&&<small>{timeControl}</small>}</span>}
  </>;
- const props={className:"ccp-student-v3-tile ccp-student-v3-rating","aria-label":label,title:label};
+ const props={"data-empty":actual===null||undefined,className:"ccp-student-v3-tile ccp-student-v3-rating","aria-label":label,title:label};
  return href?<Link {...props} href={href} prefetch={false}>{content}</Link>:<a {...props} href="#student-ratings">{content}</a>;
 }
