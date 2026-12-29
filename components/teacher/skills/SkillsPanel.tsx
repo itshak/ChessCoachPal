@@ -11,6 +11,7 @@ import {SkillRadar,SkillHistory} from "@/components/ui/student-visuals";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export interface Dimension {
+  systemKey?: import("@/lib/server/skills").SkillDimension["systemKey"];
   id: string;
   name: string;
   sort_order: number;
@@ -47,7 +48,8 @@ export function SkillsPanel(props:Parameters<typeof SkillEditor>[0]){
  },[empty,retry]);
  if(empty&&failed)return <div role="alert">{t("historyUnavailable")} <ArkButton type="button" className="ccp-quiet-action" onClick={()=>{setFailed(false);setRetry(n=>n+1);}}>{common("retry")}</ArkButton></div>;
  if(empty&&!defaults)return <div className="sd-stream" role="status"><span className="sd-pending"/><span className="sr-only">{common("loading")}</span></div>;
- return <SkillEditor {...props} dimensions={empty?defaults??[]:props.dimensions}/>;
+ const rows=empty?defaults??[]:props.dimensions;
+ return <SkillEditor {...props} dimensions={rows.map(d=>d.systemKey?{...d,name:t(`system.${d.systemKey}` as const)}:d)}/>;
 }
 
 function SkillEditor({

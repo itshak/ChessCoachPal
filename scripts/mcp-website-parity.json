@@ -1543,7 +1543,7 @@
         "ccp_skill_dimensions_list",
         "ccp_skill_dimensions_create"
       ],
-      "explanation": "Browser/MCP list and create share the authenticated teacher-owned skill dimension service and receipt-based SQL. Named E2E tests both-transport create/readback, invalid fields, duplicate names, tenant scope, same-key replays, six concurrent sort allocations and same-key races.",
+      "explanation": "Browser/MCP list and create share the authenticated teacher-owned skill dimension service and receipt-based SQL. List returns systemKey only for known, unrenamed defaults. Stored names remain literal for custom and unattributed history. Named E2E tests both-transport create/readback, invalid fields, duplicate names, tenant scope, same-key replays, six concurrent sort allocations and same-key races.",
       "evidenceTest": "e2e/parity-skill-dimensions-lifecycle.spec.ts"
     },
     {

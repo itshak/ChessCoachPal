@@ -105,6 +105,7 @@
     "hint": "Choose the language used in the app."
   },
   "nav": {
+    "calendarShort": "Calendar",
     "connections": "Connections",
     "home": "Home",
     "capture": "Capture",
@@ -3437,6 +3438,15 @@
     }
   },
   "skills": {
+    "system": {
+      "opening": "Opening principles",
+      "tactics": "Tactics",
+      "calculation": "Calculation",
+      "positional": "Positional understanding",
+      "endgames": "Endgames",
+      "timeManagement": "Time management",
+      "strategy": "Strategy"
+    },
     "historyUnavailable": "Skill history is unavailable.",
     "convertedHistoryHint": "Earlier 1–5 assessments are converted to 1–10; original grades are retained.",
     "originalGrade": "Originally {rating}/5",

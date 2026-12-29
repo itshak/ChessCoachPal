@@ -126,6 +126,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   if (!student) notFound();
   const common=await getTranslations("common");
   const waiting=<div role="status" className="sd-stream"><span className="sd-pending"/><span className="sr-only">{common("loading")}</span></div>;
+  const skills=await getTranslations("skills");
   const journalEntries=Promise.all([notesRead,skillsRead]).then(([{data:lessonNoteRows,partial:lessonPartial},[dimensions,assessments]])=>{
   const lessonNotes=(lessonNoteRows??[]).flatMap(row=>{
     const session=oneToOne(row.teaching_sessions as
@@ -141,7 +142,8 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     }];
   });
 
-  const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:dimensions.find(d=>d.id===a.dimension_id)?.name??"",note:a.note??""}));
+  const skillNames=new Map(dimensions.map(d=>[d.id,d.systemKey?skills(`system.${d.systemKey}` as const):d.name]));
+  const journalProgressNotes=(assessments??[]).filter(a=>a.note?.trim()).map(a=>({id:a.id,date:a.assessed_on,title:skillNames.get(a.dimension_id)??"",note:a.note??""}));
   return workspaceSchemaCandidateEnabled()?
  <StudentDatedJournal key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>:
  <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>;
@@ -157,7 +159,6 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
   const v=await getTranslations("workspaceViews");
   const journal=await getTranslations("studentJournal");
-  const skills=await getTranslations("skills");
   const nav=await getTranslations("nav");
   const defaults=await getTranslations("nativeDefaults");
   return (

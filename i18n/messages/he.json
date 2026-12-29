@@ -105,6 +105,7 @@
     "hint": "בחרו את השפה שבה יוצג היישום."
   },
   "nav": {
+    "calendarShort": "יומן",
     "connections": "חיבורים",
     "home": "בית",
     "capture": "תיעוד",
@@ -3437,6 +3438,15 @@
     }
   },
   "skills": {
+    "system": {
+      "opening": "עקרונות הפתיחה",
+      "tactics": "טקטיקה",
+      "calculation": "חישוב מסעים",
+      "positional": "הבנה עמדתית",
+      "endgames": "סיומים",
+      "timeManagement": "ניהול זמן",
+      "strategy": "אסטרטגיה"
+    },
     "historyUnavailable": "היסטוריית המיומנויות אינה זמינה.",
     "convertedHistoryHint": "הערכות קודמות בסולם 1–5 הומרו לסולם 1–10; הציונים המקוריים נשמרו.",
     "originalGrade": "במקור {rating}/5",
