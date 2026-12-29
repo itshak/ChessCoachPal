@@ -37,7 +37,7 @@ export function mergeFeedLessons(projected:FeedProjection,actual:CanonicalCalend
   const id=occurrenceIdentity(s.source_series_id,s.slot_occurrence_date,s.id);
   byId.delete(id);
   const active=s.participants.filter(p=>p.attendanceStatus!=="teacher_cancelled"&&p.attendanceStatus!=="student_cancelled");
-  if(s.status==="cancelled"||!active.length)continue;
+  if(s.status==="cancelled"||s.status==="superseded"||!active.length)continue;
   byId.set(id,{id,starts_at:s.starts_at,duration_minutes:s.duration_minutes,studentName:active.map(p=>p.name).join(", ")});
  }
  return [...byId.values()].sort((a,b)=>a.starts_at.localeCompare(b.starts_at)||a.id.localeCompare(b.id));

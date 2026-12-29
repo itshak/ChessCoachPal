@@ -46,7 +46,7 @@ export async function portalCalendarForContext(db:Db,ctx:PortalContext,from:stri
   if(!ctx.grant.permissions.has("calendar"))return [] as CanonicalCalendarRow[];
   const lessons=await canonicalCalendarWindow(db,ctx.grant.teacherId,
     from,to,ctx.workplace.timezone,[ctx.grant.studentId]);
-  return lessons.filter(session=>session.workplace_id===ctx.grant.workplaceId&&
+  return lessons.filter(session=>session.status!=="superseded"&&session.workplace_id===ctx.grant.workplaceId&&
     portalGrantAllows(ctx.grant,"calendar",{
       teacherId:ctx.grant.teacherId,studentId:ctx.grant.studentId,
       workplaceId:session.workplace_id})).map(session=>({

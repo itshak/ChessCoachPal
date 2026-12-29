@@ -1,3 +1,4 @@
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import {successorCommands,coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import type {z} from "zod";
 import type {SupabaseClient} from "@supabase/supabase-js";
@@ -15,8 +16,8 @@ const failure=(status:number,code:string,message:string)=>
 
 export async function teacherSessionRosterPreview(db:Db,teacherId:string,sessionId:string){
  const {data:session,error}=await db.from("teaching_sessions")
-   .select("id,teacher_id,title,status,group_id,student_id,workplace_id,updated_at")
-   .eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
+   .select("id,teacher_id,title,status,group_id,student_id,workplace_id,updated_at"+(workspaceSchemaCandidateEnabled()?",superseded_by_session_id":""))
+   .eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle().overrideTypes<{id:string;teacher_id:string;title:string;status:string;group_id:string|null;student_id:string|null;workplace_id:string;updated_at:string;superseded_by_session_id?:string|null}|null,{merge:false}>();
  if(error)throw failure(500,"DATABASE_ERROR","Unable to load the session");
  if(!session)throw failure(404,"NOT_FOUND","Session not found");
  const {data:participants,error:membersError,count}=await db.from("session_participants")
@@ -41,8 +42,9 @@ export async function teacherSessionRosterPreview(db:Db,teacherId:string,session
      return {studentId:row.student_id,
        name:(Array.isArray(joined)?joined[0]:joined)?.name??"Student"};
    }),
-   requiresConfirmation:true,
-   correctionScope:"session_snapshot_only",
+   requiresConfirmation:session.status!=="superseded",
+   correctionScope:session.status==="superseded"?"immutable_superseded":"session_snapshot_only",
+   ...(session.superseded_by_session_id?{supersededBySessionId:session.superseded_by_session_id}:{}),
  };
 }
 

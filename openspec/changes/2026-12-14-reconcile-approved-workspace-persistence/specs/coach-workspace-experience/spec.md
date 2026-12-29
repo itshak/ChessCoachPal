@@ -53,3 +53,9 @@ The system SHALL schedule and record one teaching occurrence with a unique froze
 #### Scenario: Edit or restore an occurrence
 - **WHEN** the coach edits one occurrence or corrects historical evidence
 - **THEN** preserve existing revision, attendance, evidence and financial posting safeguards, accurately preserve provenance during independent restore, and leave other occurrences and memberships unchanged.
+
+#### Scenario: Combine existing compatible unstarted appointments
+- **WHEN** a teacher reviews two or more owned compatible scheduled bookings, an anchor time and the resulting unique roster
+- **THEN** atomically retain the named group anchor or create one independent shared occurrence, preserving other bookings as immutable superseded source records with an exact target link
+- **AND** do not invent cancellations, attendance, notification, finance or transfer existing exact agreements; explicit existing domain evidence or incompatible contractual scope SHALL block consolidation for separate reconciliation
+- **AND** effective schedule, feeds, portal, and report totals SHALL count one resulting lesson; authenticated history distinguishes superseded source bookings and links to the effective lesson.

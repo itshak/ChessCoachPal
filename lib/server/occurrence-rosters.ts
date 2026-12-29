@@ -1,7 +1,7 @@
 import "server-only";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
-import {occurrenceRosterRequestSchema,groupRosterPreviewResultSchema,occurrenceInspectResultSchema,type OccurrenceRosterRequest} from "@/lib/occurrence-roster-contract";
+import {occurrenceRosterRequestSchema,groupRosterPreviewResultSchema,occurrenceInspectResultSchema,combinationPreviewResultSchema,type OccurrenceRosterRequest} from "@/lib/occurrence-roster-contract";
 import {coachingSuccessorCall,SuccessorCommandError} from "@/lib/server/coaching-successor-service";
 import {zonedTimeToUtc,toLocalDateString} from "@/lib/schedule";
 export class OccurrenceRosterError extends Error{constructor(public status:number,public code:string,message:string){super(message);}}
@@ -12,10 +12,12 @@ export async function teacherOccurrenceRoster(db:SupabaseClient,teacherId:string
  const request=p.data;
  async function rpc(name:string,args:Record<string,unknown>){
   const {data,error}=await db.rpc(name,args);
-  if(error){if(error.code==="42501")fail(404,"NOT_FOUND","Group, learner or workplace unavailable");if(error.code==="22023")fail(400,"VALIDATION_ERROR","Invalid reviewed occurrence roster");if(["23505","23514","40001"].includes(error.code??""))fail(409,"STALE_REVISION","Roster, eligibility or schedule changed. Review again.");fail(503,"DATABASE_ERROR","Occurrence roster unavailable");}
+  if(error){if(error.code==="42501")fail(404,"NOT_FOUND","Group, learner or workplace unavailable");if(error.code==="22023")fail(400,"VALIDATION_ERROR","Invalid reviewed occurrence roster");if(error.message?.includes("COMBINATION_EXISTING_EVIDENCE_OR_TERMS_REQUIRES_RECONCILIATION"))fail(409,"COMBINATION_RECONCILIATION_REQUIRED","An appointment has existing notes, evidence or financial terms. Reconcile those explicitly before combining.");if(error.message?.includes("COMBINATION_INCOMPATIBLE_BOOKINGS"))fail(409,"COMBINATION_INCOMPATIBLE","Choose compatible same-workplace, same-day, equal-duration and equal-location bookings; a named group must be the anchor.");if(["23505","23514","40001"].includes(error.code??""))fail(409,"STALE_REVISION","Roster, eligibility or schedule changed. Review again.");fail(503,"DATABASE_ERROR","Occurrence roster unavailable");}
   if(data===null)fail(503,"DATABASE_ERROR","Missing occurrence receipt");return data;
  }
  switch(request.action){
+ case "combinePreview":{const x=request.input;const result=combinationPreviewResultSchema.safeParse(await rpc("ccp_coaching_preview_combination",{p_sessions:x.bookings,p_anchor:x.anchorSessionId,p_title:x.title}));if(!result.success)fail(503,"DATABASE_ERROR","Invalid combination preview response");return result.data;}
+ case "combineCommit":{const x=request.input;return rpc("ccp_coaching_commit_combination",{p_sessions:x.bookings,p_anchor:x.anchorSessionId,p_title:x.title,p_expected_hash:x.expectedHash,p_reason:x.reason,p_request:x.idempotencyKey,p_confirmed:x.confirmed});}
  case "inspect":{const x=request.input;
   if(x.source==="series"){
    const rule=await db.from("lesson_slots").select("group_id,student_id,workplace_id,updated_at").eq("teacher_id",teacherId).eq("series_id",x.seriesId!).eq("active",true).lte("start_date",x.occurrenceDate!).or("end_date.is.null,end_date.gte."+x.occurrenceDate).maybeSingle();

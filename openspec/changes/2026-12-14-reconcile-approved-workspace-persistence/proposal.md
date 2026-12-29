@@ -16,3 +16,5 @@ Visual approval is not implementation acceptance, schema permission, live deploy
 
 ## Occurrence-specific lesson rosters
 A regular group lesson may include occasional guests without creating or changing their group memberships. Independent learners may already form an ad hoc lesson; expose both through one accessible calendar planning flow. Retain one occurrence, individual participant history and attendance, explicit financial treatment, and a dated group-roster review. Compose this with the existing persistence successor rather than introducing a parallel schema owner.
+
+Existing compatible unstarted appointments may also be explicitly consolidated into one effective lesson. Preserve immutable original source bookings with a distinct superseded state and target link; never model consolidation as cancellation, attendance or a financial event. Do not transfer posted or pre-existing exact terms, notes or other domain evidence without separate reconciliation.

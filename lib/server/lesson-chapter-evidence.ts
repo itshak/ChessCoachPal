@@ -41,7 +41,7 @@ export async function teacherLessonChapterPreview(db:Db,teacherId:string,
  const issues:string[]=[];
  if(!ids.length)issues.push("EMPTY_ROSTER");
  if(chapter.stale)issues.push("SOURCE_STALE");
- if(session.status==="cancelled")issues.push("CANCELLED_SESSION");
+ if(session.status==="cancelled"||session.status==="superseded")issues.push("CANCELLED_SESSION");
  if(a.stage==="taught"&&session.status!=="completed")issues.push("LESSON_NOT_COMPLETED");
  const canCommit=issues.length===0;
  return {

@@ -112,7 +112,7 @@ export async function canonicalCalendarWindow(
  }
  return sessions.filter(s=>{
   const localDate=toLocalDateString(new Date(s.starts_at),s.local_timezone||workplaceTimezones?.[s.workplace_id]||timezone);
-  return from<=localDate&&localDate<=to&&peopleBySession.has(s.id);
+  return from<=localDate&&localDate<=to&&peopleBySession.has(s.id)&&(!(studentIds||options)||s.status!=="superseded");
  }).map(s=>{
   const {planned_location,actual_location,actual_starts_at,actual_duration_minutes,actual_start_origin,actual_duration_origin,actual_location_origin,planned_location_source,planned_duration_source,instructor_outcome,instructor_outcome_note,financial_service_date_basis,...row}=s;
   // Scoped calendar feeds never receive private location addresses or meeting URLs.

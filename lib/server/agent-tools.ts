@@ -1,5 +1,5 @@
 import {teacherOccurrenceRoster,OccurrenceRosterError} from "@/lib/server/occurrence-rosters";
-import {groupRosterPreviewSchema,occurrenceCreateSchema,occurrenceMaterializeSchema,occurrenceCorrectSchema,occurrenceInspectSchema,guestCompensationReviewSchema} from "@/lib/occurrence-roster-contract";
+import {groupRosterPreviewSchema,occurrenceCreateSchema,occurrenceMaterializeSchema,occurrenceCorrectSchema,occurrenceInspectSchema,guestCompensationReviewSchema,combinationPreviewSchema,combinationCommitSchema} from "@/lib/occurrence-roster-contract";
 import {customRatingReadSchema,customRatingSourceSchema,customRatingRecordSchema} from "@/lib/custom-rating-contract";
 import {teacherCustomRatingRead,teacherCustomRatingCreate,teacherCustomRatingRecord,CustomRatingError} from "@/lib/server/student-custom-ratings";
 import {studentJournalReadSchema,studentJournalWriteSchema} from "@/lib/student-journal-contract";
@@ -1748,6 +1748,12 @@ const catalogue = [
     schema:completedGroupCaptureSchema,scope:"coach:write",readOnly:false,
   },
   {
+    name:"ccp_occurrence_combination_preview",description:"Review two to ten exact scheduled, unstarted compatible bookings with revisions, chosen anchor and title. Same teacher, workplace, civil date, duration and location; only one group host (if any), no notes, attendance, linked evidence, financial terms or outbox. Shows effective roster, guests, source dispositions and no posting. No writes.",schema:combinationPreviewSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_occurrence_combination_commit",description:"Confirm a reviewed booking combination with exact preview hash, original booking revisions, anchor, title, reason and request UUID. One active lesson, other originals become immutable superseded bookings (not cancellations); no attendance, notifications, charges or automatic transfer of terms.",schema:combinationCommitSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_occurrence_inspect",description:"Read exact owned session roster, guest origins and effective original-date group membership, or a projected recurring group by series and slot revision. No writes.",schema:occurrenceInspectSchema,scope:"coach:read",readOnly:true,
   },
   {
@@ -2003,7 +2009,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_occurrence_inspect","ccp_occurrence_guest_compensation_review","ccp_group_roster_preview","ccp_occurrence_create","ccp_occurrence_materialize","ccp_occurrence_roster_correct","ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
+const candidateTools=new Set<string>(["ccp_occurrence_combination_preview","ccp_occurrence_combination_commit","ccp_occurrence_inspect","ccp_occurrence_guest_compensation_review","ccp_group_roster_preview","ccp_occurrence_create","ccp_occurrence_materialize","ccp_occurrence_roster_correct","ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2927,6 +2933,8 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_student_journal_write": {
         return {data:await teacherStudentJournalWrite(db,studentJournalWriteSchema.parse(args))};
       }
+      case "ccp_occurrence_combination_preview": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"combinePreview",input:combinationPreviewSchema.parse(args)})};
+      case "ccp_occurrence_combination_commit": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"combineCommit",input:combinationCommitSchema.parse(args)})};
       case "ccp_occurrence_inspect": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"inspect",input:occurrenceInspectSchema.parse(args)})};
       case "ccp_occurrence_guest_compensation_review": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"reviewCompensation",input:guestCompensationReviewSchema.parse(args)})};
       case "ccp_group_roster_preview": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"preview",input:groupRosterPreviewSchema.parse(args)})};

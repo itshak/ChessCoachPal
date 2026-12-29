@@ -18,7 +18,7 @@ import {addDays} from "@/lib/schedule";
 
 type Workplace={id:string;name:string};
 type Row={id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
- status:string;recordingStatus:string;studentIds:string[];workplaceId:string|null;booked:boolean;delivered:boolean};
+ status:string;recordingStatus:string;supersededBySessionId?:string;studentIds:string[];workplaceId:string|null;booked:boolean;delivered:boolean};
 type Response={entries:Row[];total:number;nextOffset:number|null;summary:{
  bookedInstructorMinutes:number;evidencedInstructorMinutes:number;evidencedMinutesWithoutStart:number;
  canonicalSessionCount:number;participantAttendanceDecisions:number};
@@ -44,7 +44,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
   return ()=>clearInterval(timer);
  },[fixedStudentId]);
  const toUserError=useLocalizedApiError();
- const statusText=(status:string)=>status==="awaiting_recording"?t("awaitingRecording"):status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status;
+ const statusText=(status:string)=>status==="awaiting_recording"?t("awaitingRecording"):status==="scheduled"?t("scheduled"):status==="completed"?t("completed"):status==="cancelled"?t("cancelled"):status==="superseded"?t("superseded"):status;
  const [from,setFrom]=useState(()=>addDays(initialDate,-30));
  const [to,setTo]=useState(()=>addDays(initialDate,includeUpcoming?14:0));
  const [workplaces,setWorkplaces]=useState<Workplace[]>(initialWorkplaces);
@@ -74,7 +74,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
  const [statusFilter,setStatusFilter]=useState(""),[query,setQuery]=useState("");
  const workplaceName=(id:string|null)=>workplaces.find(w=>w.id===id)?.name??common("unknown");
  const rowLabel=(row:Row)=>row.studentIds.length>1?t("groupLesson"):row.studentIds.length===1?t("privateLesson"):common("unknown");
- const statusTone=(status:string)=>status==="awaiting_recording"?"error":status==="completed"?"success":status==="cancelled"?"neutral":"accent";
+ const statusTone=(status:string)=>status==="awaiting_recording"?"error":status==="completed"?"success":status==="cancelled"||status==="superseded"?"neutral":"accent";
  const rowDate=(row:Row)=>new Date(row.startsAt).toLocaleString(locale,{timeZone:row.timeZone});
  const needle=query.trim().toLocaleLowerCase(locale);
  const timeline=now===null?rows:rows.map(row=>({...row,recordingStatus:lessonRecordingStatus(row.status,row.startsAt,row.durationMinutes,now)}));
@@ -158,7 +158,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
      <LibraryIcon name="filter"/>
      <ArkSelect aria-label={common("status")} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>
       <option value="">{t("showAll")}</option>
-      {["awaiting_recording","scheduled","completed","cancelled"].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
+      {["awaiting_recording","scheduled","completed","cancelled",...(result?.entries.some(row=>row.status==="superseded")?["superseded"]:[])].map(status=><option key={status} value={status}>{statusText(status)}</option>)}
      </ArkSelect>
     </label>
    </div>;
@@ -187,8 +187,8 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
       <LessonDate start={row.startsAt} zone={row.timeZone}/>
       <span className="ls-row-body"><strong><bdi>{row.title}</bdi></strong>
        <span className="ls-row-sub"><bdi dir="ltr">{time(row)}</bdi><span>·</span><bdi>{workplaceName(row.workplaceId)}</bdi></span>
-       <span className="ls-state" data-state={row.recordingStatus} title={row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}>{statusText(row.recordingStatus)}</span>
-       <span className="sr-only">{rowLabel(row)} · {t("minutes",{count:row.durationMinutes})} · {row.timeZone} · {row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</span>
+       <span className="ls-state" data-state={row.recordingStatus} title={row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):row.status==="superseded"?t("superseded"):t("cancelled")}>{statusText(row.recordingStatus)}</span>
+       <span className="sr-only">{rowLabel(row)} · {t("minutes",{count:row.durationMinutes})} · {row.timeZone} · {row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):row.status==="superseded"?t("superseded"):t("cancelled")}</span>
       </span>
      </ArkButton>
      <RecordLink rank={index+2} href={"/coaching/lessons/"+row.id} title={t("openLesson")}><span className="sr-only">{t("openLesson")} · <bdi>{row.title}</bdi></span><LibraryIcon name="next"/></RecordLink>
@@ -237,7 +237,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
      </RecordLink>
      <Disclosure inlineRecord label={<span title={nav("showDetails")}><LibraryIcon name="more"/><span className="sr-only">{nav("showDetails")} · {row.title}</span></span>} triggerClassName="sd-evidence">
       <p>{rowLabel(row)} · {t("students",{count:row.studentIds.length})} · {row.timeZone}</p>
-      <p>{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):t("cancelled")}</p>
+      <p>{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):row.status==="superseded"?t("superseded"):t("cancelled")}</p>
      </Disclosure>
     </li>)}
    </ol>

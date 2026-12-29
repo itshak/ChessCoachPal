@@ -8,6 +8,7 @@ import {DayStamp} from "@/components/teacher/DayStamp";
 
 
 import {PreparationHandover} from "@/components/teacher/PreparationHandover";
+import {OccurrenceCombinationEditor} from "./OccurrenceCombinationEditor";
 import {OccurrenceRosterEditor} from "./OccurrenceRosterEditor";
 import {SessionObservationsEditor} from "./SessionObservationsEditor";
 import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
@@ -777,6 +778,7 @@ export function CanonicalScheduleBoard({
       </li>)}
      </ul>
     </section>
+    {handoverEnabled&&<OccurrenceCombinationEditor key={"combine:"+open.id+":"+open.updated_at} anchor={open} sessions={sessions} nowIso={nowIso} onSaved={id=>{const day=toLocalDateString(new Date(open.starts_at),zone);setOpen(null);router.push(calendarHref(day,view)+"&session="+encodeURIComponent(id)+calendarDetailHash(id));router.refresh();showToast(t("combinationSaved"));}}/>}
     {handoverEnabled&&<OccurrenceRosterEditor key={open.id+":"+open.updated_at} session={open} students={students} onSaved={()=>{closeDetail();router.refresh();showToast(t("rosterSaved"));}}/>}
     {open.projection&&<ArkButton className="cal-action" disabled={busy} aria-label={words.book} title={words.book} onClick={()=>bookProjection(open)}><LibraryIcon name="calendarPlus"/>{words.bookShort}</ArkButton>}
     {handoverEnabled&&!open.projection&&open.status==="scheduled"&&Date.parse(open.starts_at)>=Date.parse(nowIso)&&<PreparationHandover key={open.id+":"+open.updated_at} sessionId={open.id} updatedAt={open.updated_at} timeZone={open.local_timezone||workplaceTimezones[open.workplace_id]||timezone} participants={open.participants.map(p=>({id:p.studentId,name:p.name}))}/>}

@@ -767,6 +767,8 @@
         "ccp_group_roster_preview",
         "ccp_occurrence_inspect",
         "ccp_occurrence_guest_compensation_review",
+        "ccp_occurrence_combination_preview",
+        "ccp_occurrence_combination_commit",
         "ccp_occurrence_create",
         "ccp_occurrence_materialize",
         "ccp_occurrence_roster_correct"
@@ -2510,6 +2512,7 @@
     "components/teacher/schedule/CanonicalMakeupPanel.tsx",
     "components/teacher/schedule/CanonicalScheduleBoard.tsx",
     "components/teacher/schedule/OccurrenceRosterEditor.tsx",
+    "components/teacher/schedule/OccurrenceCombinationEditor.tsx",
     "components/teacher/schedule/CanonicalSlotManager.tsx",
     "components/teacher/schedule/OriginalOccurrenceCancellation.tsx",
     "components/teacher/schedule/OriginalOccurrenceMove.tsx",

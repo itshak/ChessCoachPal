@@ -50,6 +50,7 @@ jobs:
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/lesson-multiple-materials.synthetic.sql"
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/student-journal.synthetic.sql"
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/occurrence-rosters.sql"
+          docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/occurrence-combination.sql"
           docker exec -i supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -v ON_ERROR_STOP=1 < "$candidate/occurrence-rosters.synthetic.sql"
           docker exec supabase_db_chesscoachpal psql -XqAt -U postgres -d postgres -c "NOTIFY pgrst, 'reload schema'"
       - name: Export Supabase keys to environment

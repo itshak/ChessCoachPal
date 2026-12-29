@@ -39,10 +39,11 @@ export function validateCanonicalAttendance(input:CanonicalAttendanceSetInput){
 }
 export async function canonicalAttendanceList(db:Db,teacherId:string,sessionId:string){
  if(!uuid.safeParse(sessionId).success)fail("VALIDATION_ERROR",400,"Invalid session ID");
- const own=async()=>db.from("teaching_sessions").select("id,updated_at").eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
+ const own=async()=>db.from("teaching_sessions").select("id,updated_at,status").eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
  const before=await own();
  if(before.error)fail("DATABASE_ERROR",500,"Unable to verify session ownership");
  if(!before.data)fail("NOT_FOUND",404,"Session not found");
+ if(before.data.status==="superseded")return []; // original planned roster is audit-only, never unmarked attendance
  const [roster,marked]=await Promise.all([
   db.from("session_participants").select("student_id",{count:"exact"}).eq("teacher_id",teacherId).eq("session_id",sessionId).order("student_id").limit(1000),
   db.from("session_attendance").select("student_id,status,status_origin,note,notice_at,cancelled_by,cancel_reason,marked_at,marked_by,updated_at,actual_delivery_mode,actual_attended_minutes,delivery_provider,private_location_note,left_early,delivery_origin,duration_origin",{count:"exact"})

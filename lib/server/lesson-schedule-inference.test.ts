@@ -38,6 +38,11 @@ describe("canonical capture booking review",()=>{
   const {db}=database([projected],[saved]);
   expect(await inferOwnedWeeklyLessonTime(db,teacher,workplace,on,roster)).toMatchObject({timing:{existingBooking:{id:id(7),occurrence:null,status:"cancelled"}},issues:[{code:"SCHEDULE_CONFLICT"}]});
  });
+ it("does not rediscover an original combined booking as a live lesson",async()=>{
+  const row=mergeTeacherCalendar([],[projected])[0];
+  const old={...row,id:id(7),projection:undefined,status:"superseded" as const};
+  expect(mergeTeacherCalendar([old],[projected])).toEqual([]);
+ });
  it("blocks explicit creation in a projected instructor interval but not adjacent times",async()=>{
   const {db}=database([projected]);
   const timing={startsAt:at,durationMinutes:30,timeSource:"explicit" as const,slotIds:[]};

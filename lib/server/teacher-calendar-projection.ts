@@ -23,7 +23,7 @@ export async function teacherCalendarProjection(db:SupabaseClient,workplaceId:st
 }
 export function mergeTeacherCalendar(actual:CanonicalCalendarRow[],projected:TeacherProjectedOccurrence[]):CanonicalCalendarRow[]{
  const seen=new Set(actual.map(s=>occurrenceIdentity(s.source_series_id,s.slot_occurrence_date,s.id)));
- const rows=[...actual];
+ const rows=actual.filter(s=>s.status!=="superseded");
  for(const p of projected){
   const key=occurrenceIdentity(p.seriesId,p.on,p.slotId);
   // An actual row (even a cancellation) supersedes projection. The two

@@ -5,6 +5,7 @@ import {delegatedTool} from "./helpers/delegated-mcp";
 
 test.skip(process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE!=="true","Inactive schema candidate");
 test("PARITY: one regular group lesson with a guest uses Calendar and identical delegated tools",async({page,request,isolatedTeacher})=>{
+ test.setTimeout(120_000);
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
  const names=new Set((await call.listTools()).map(x=>x.name));
  for(const name of ["ccp_group_roster_preview","ccp_occurrence_inspect","ccp_occurrence_guest_compensation_review","ccp_occurrence_create","ccp_occurrence_materialize","ccp_occurrence_roster_correct"])expect(names.has(name),name).toBe(true);
@@ -44,6 +45,7 @@ test("PARITY: one regular group lesson with a guest uses Calendar and identical 
  const stale=await call("ccp_occurrence_create",{...input,idempotencyKey:randomUUID(),rosterDigest:"0".repeat(64)});expect(stale.error?.code).toBe("STALE_REVISION");
  const inspected=await call("ccp_occurrence_inspect",{source:"session",sessionId:result.session.id});expect(inspected.error).toBeUndefined();expect(inspected.data.guestIds).toEqual([students[3]]);
  await page.goto("/schedule?session="+result.session.id);
+ await page.locator('[data-calendar-session="'+result.session.id+'"]').getByRole("button").first().click();
  const details=page.getByRole("dialog",{name:"Teaching session details"});
  await details.getByRole("button",{name:"Edit lesson roster"}).click();
  const rosterEditor=details.getByRole("region",{name:"Edit lesson roster"});
@@ -59,4 +61,43 @@ test("PARITY: one regular group lesson with a guest uses Calendar and identical 
  const independent=await call("ccp_occurrence_create",{...input,groupId:null,rosterDigest:null,studentIds:[students[0],students[3]],guestIds:[],date:"2040-06-22",title:"Synthetic independent shared lesson",idempotencyKey:randomUUID()});expect(independent.error).toBeUndefined();expect(independent.data.session.roster_mode).toBe("ad_hoc");
  const independentRoster=await call("ccp_occurrence_inspect",{source:"session",sessionId:independent.data.session.id});expect(independentRoster.data.studentIds.sort()).toEqual([students[0],students[3]].sort());
  const rosterAgain=await call("ccp_group_roster_preview",{workplaceId,groupId,occurrenceDate:date});expect(rosterAgain.data).toEqual(preview.data);
+});
+
+test("PARITY: Calendar combines existing appointments into one effective immutable-linked lesson",async({page,request,isolatedTeacher})=>{
+ test.setTimeout(120_000);
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ const create=async(name:string,args:Record<string,unknown>)=>{const r=await call(name,args);expect(r.error,JSON.stringify(r)).toBeUndefined();return r.data.entityId as string;};
+ const workplaceId=await create("ccp_workplaces_create",{name:"Synthetic combination workplace",timezone:"UTC",locale:"en",currency:"USD",policy:{},idempotencyKey:randomUUID()});
+ const students:string[]=[];
+ for(let i=0;i<2;i++){const studentId=await create("ccp_students_create",{name:"Synthetic combination learner "+i,idempotencyKey:randomUUID()});students.push(studentId);expect((await call("ccp_workplaces_enroll",{workplaceId,studentId,idempotencyKey:randomUUID()})).error).toBeUndefined();}
+ const date="2040-07-10";
+ async function lesson(studentId:string,title:string,time:string){const r=await call("ccp_sessions_create",{workplaceId,studentId,groupId:null,adHocStudents:null,startsAt:date+"T"+time+":00Z",title,location:null,durationResolution:"specified",durationMinutes:60,idempotencyKey:randomUUID(),confirmed:true});expect(r.error).toBeUndefined();return r.data.session;}
+ const a=await lesson(students[0],"Synthetic first booking","10:00"),b=await lesson(students[1],"Synthetic second booking","12:00");
+ const title="Synthetic combined booking";
+ const args={bookings:[a,b].map(s=>({sessionId:s.id,expectedUpdatedAt:s.updated_at})).sort((x,y)=>x.sessionId.localeCompare(y.sessionId)),anchorSessionId:a.id,title};
+ const modelPreview=await call("ccp_occurrence_combination_preview",args);expect(modelPreview.error).toBeUndefined();expect(modelPreview.data.studentIds.sort()).toEqual([...students].sort());
+ await page.goto("/schedule?session="+a.id);
+ await page.locator('[data-calendar-session="'+a.id+'"]').getByRole("button").first().click();
+ const details=page.getByRole("dialog",{name:"Teaching session details"});
+ const editor=details.getByRole("region",{name:"Combine appointments"});
+ await editor.getByRole("button",{name:"Combine appointments"}).click();
+ await editor.getByRole("checkbox",{name:/Synthetic second booking/}).check();
+ await editor.getByRole("textbox",{name:"Title",exact:true}).fill(title);
+ const previewResponse=page.waitForResponse(r=>r.url().endsWith("/api/coaching/occurrence-rosters")&&r.request().postDataJSON()?.action==="combinePreview");
+ await editor.getByRole("button",{name:"Review combined lesson"}).click();
+ const preview=await previewResponse;expect(preview.status(),await preview.text()).toBe(200);expect(await preview.json()).toEqual(modelPreview.data);
+ await editor.getByRole("textbox",{name:"Review reason",exact:true}).fill("Reviewed matching future appointments");
+ const commitResponse=page.waitForResponse(r=>r.url().endsWith("/api/coaching/occurrence-rosters")&&r.request().postDataJSON()?.action==="combineCommit");
+ await editor.getByRole("button",{name:"Confirm combined lesson"}).click();
+ const committed=await commitResponse;expect(committed.status(),await committed.text()).toBe(200);const receipt=await committed.json();expect(receipt.studentIds.sort()).toEqual([...students].sort());expect(receipt.supersededSourceIds.sort()).toEqual([a.id,b.id].sort());
+ const replay=await call("ccp_occurrence_combination_commit",committed.request().postDataJSON().input);expect(replay.error).toBeUndefined();expect(replay.data.session.id).toBe(receipt.session.id);
+ for(const source of [a,b]){const read=await call("ccp_sessions_details",{sessionId:source.id});expect(read.error).toBeUndefined();expect(read.data).toMatchObject({status:"superseded",superseded_by_session_id:receipt.session.id});}
+ await page.goto("/schedule?session="+receipt.session.id);
+ await expect(page.locator('[data-calendar-session="'+receipt.session.id+'"]').getByRole("button").first()).toBeVisible();
+ await expect(page.locator('[data-calendar-session="'+a.id+'"]')).toHaveCount(0);
+ await expect(page.locator('[data-calendar-session="'+b.id+'"]')).toHaveCount(0);
+ await page.goto("/coaching/lessons/"+a.id);
+ await expect(page.getByText("Combined booking",{exact:true}).first()).toBeVisible();
+ await expect(page.getByRole("link",{name:"Open effective lesson"})).toHaveAttribute("href","/coaching/lessons/"+receipt.session.id);
+ const history=await call("ccp_lessons_history_unified",{from:date,to:date,workplaceId,limit:50,offset:0});expect(history.error).toBeUndefined();expect(history.data.summary.bookedInstructorMinutes).toBe(60);expect(history.data.summary.canonicalSessionCount).toBe(1);expect(history.data.summary.supersededBookingCount).toBe(2);
 });

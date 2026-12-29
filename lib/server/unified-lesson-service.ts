@@ -1,4 +1,5 @@
 import "server-only";
+import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {getPolicy} from "@/lib/server/scheduling";
@@ -22,7 +23,7 @@ type Filter=z.infer<typeof unifiedLessonFilter>;
 type Session=InstructorEvidence & {
  id:string;starts_at:string;duration_minutes:number;status:string;
  student_id:string|null;workplace_id:string;group_id:string|null;
- title:string;local_timezone:string|null;
+ title:string;local_timezone:string|null;superseded_by_session_id?:string|null;
 };
 type Participant={session_id:string;student_id:string};
 type Decision={session_id:string;student_id:string;status:string};
@@ -72,11 +73,11 @@ export async function teacherUnifiedLessonHistory(
  const end=new Date(Date.parse(filter.to+"T00:00:00Z")+3*86400000).toISOString();
  const sessions=await collectPages<Session>(offset=>{
   let q=db.from("teaching_sessions").select(
-   "id,starts_at,duration_minutes,status,student_id,workplace_id,group_id,title,local_timezone,instructor_outcome,instructor_outcome_origin,actual_duration_minutes,actual_duration_origin,actual_starts_at,actual_start_origin"
+   "id,starts_at,duration_minutes,status,student_id,workplace_id,group_id,title,local_timezone,instructor_outcome,instructor_outcome_origin,actual_duration_minutes,actual_duration_origin,actual_starts_at,actual_start_origin"+(workspaceSchemaCandidateEnabled()?",superseded_by_session_id":"")
   ).eq("teacher_id",teacherId).gte("starts_at",start).lt("starts_at",end)
    .order("starts_at").order("id").range(offset,offset+PAGE-1);
   if(workplaceId)q=q.eq("workplace_id",workplaceId);
-  return q;
+  return q.overrideTypes<Session[],{merge:false}>();
  });
  let recordedZones:Map<string,string>;
  try {
@@ -118,7 +119,8 @@ export async function teacherUnifiedLessonHistory(
    id:session.id,kind:"coaching",title:session.title,timeZone:effectiveZone,startsAt:session.starts_at,
    durationMinutes:session.duration_minutes,studentIds:students,
    status:session.status,recordingStatus:lessonRecordingStatus(session.status,session.starts_at,session.duration_minutes,nowMs),workplaceId:session.workplace_id,
-   booked:session.status!=="cancelled",
+   booked:session.status!=="cancelled"&&session.status!=="superseded",
+   ...(session.superseded_by_session_id?{supersededBySessionId:session.superseded_by_session_id}:{}),
    delivered:reviewedInstructorWork(session),
    actualStartsAt:evidencedInstructorStart(session),actualDurationMinutes:evidencedInstructorDuration(session),
   });
@@ -133,7 +135,8 @@ export async function teacherUnifiedLessonHistory(
    bookedInstructorMinutes:unionMinutes(records,"booked"),
    evidencedInstructorMinutes:unionMinutes(records,"delivered"),
    evidencedMinutesWithoutStart:records.reduce((sum,row)=>sum+(row.delivered&&row.actualStartsAt===null?(row.actualDurationMinutes??0):0),0),
-   canonicalSessionCount:records.length,
+   canonicalSessionCount:records.filter(row=>row.status!=="superseded").length,
+   ...(records.some(row=>row.status==="superseded")?{supersededBookingCount:records.filter(row=>row.status==="superseded").length}:{}),
    participantAttendanceDecisions:register.filter(row=>includedIds.has(row.session_id)&&(!filter.studentId||row.student_id===filter.studentId)).length,
   },
   filter:{...filter,workplaceId,timezone:zone,timezoneSource:workplace?"workplace":"studio_policy",

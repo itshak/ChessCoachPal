@@ -23,6 +23,7 @@ for input in lichess-study-import lesson-handover lesson-recording-draft lesson-
  tail -2 "$root/$input-test.log"
 done
 bash "$candidate/run-lichess-race.sh" local
+bash "$candidate/run-occurrence-combination-race.sh"
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -v backup_output="$root/roster-backup.b64" -f "$candidate/occurrence-rosters.synthetic.sql" >"$root/test.log" 2>&1 || { tail -40 "$root/test.log"; exit 1; }
 tail -3 "$root/test.log"
 

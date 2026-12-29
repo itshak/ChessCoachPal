@@ -731,6 +731,16 @@
     }
   },
   "calendar": {
+    "combineAppointments": "Combine appointments",
+    "combineInstructions": "Select other unstarted same-day appointments at the same workplace, duration and location. If combining with a group, open the group as the anchor. Existing notes, payment terms or attendance must be reconciled separately.",
+    "combineAnchor": "Keep this time",
+    "reviewCombination": "Review combined lesson",
+    "combinedLessonPreview": "Combined lesson preview",
+    "combineGroupRetained": "The regular group appointment is retained. Other source appointments are preserved as combined records, not cancellations.",
+    "combineNewBooking": "One shared lesson replaces the selected planned appointments. The originals are preserved as combined records, not cancellations.",
+    "combineNoFinancialEffects": "This does not record attendance, charge a learner, send a notification or transfer existing financial terms. Review the effective lesson’s terms separately.",
+    "confirmCombination": "Confirm combined lesson",
+    "combinationSaved": "Combined lesson scheduled",
     "editOccurrenceRoster": "Edit lesson roster",
     "reviewingRoster": "Reviewing roster…",
     "privateRosterFixed": "This private booking has a fixed individual learner. Schedule a new shared lesson to invite multiple learners.",
@@ -2624,6 +2634,9 @@
     "changed": "The lesson or handover changed. Cancel this edit and refresh the lesson before reviewing again."
   },
   "lessonHistory": {
+    "superseded": "Combined booking",
+    "supersededExplanation": "This original booking was combined into another lesson. Its planned roster is preserved for history; it was not cancelled or taught separately.",
+    "openCombinedLesson": "Open effective lesson",
     "timeline": "Timeline",
     "recordAction": "Record",
     "reviewAction": "Review",
