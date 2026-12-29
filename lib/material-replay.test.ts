@@ -1,3 +1,4 @@
+import {validGamePgn} from "./chess-pgn-review";
 import {describe,expect,it} from "vitest";
 import {materialReplay,scoreLabel} from "./material-replay";
 describe("material replay",()=>{
@@ -33,4 +34,30 @@ it.each([
  expect(line).toHaveLength(2);
  expect(line[1].fen).toBe(expected);
  expect(line[1].label).toBe(moves.slice(0,-2));
+});
+
+describe("native admission limits from the 0.5.0 comparison corpus",()=>{
+ it("keeps the entire variation depth and rejects a thirteenth branch",()=>{
+  const game=(depth:number)=>"1. e4 "+"(1. d4 ".repeat(depth)+")".repeat(depth)+" *";
+  expect(validGamePgn(game(12))).toBe(true);
+  expect(validGamePgn(game(13))).toBe(false);
+  expect(()=>materialReplay(undefined,game(13))).toThrow();
+ });
+ it("rejects oversized source and the first ply above budget",()=>{
+  const moves=Array.from({length:2048},(_,i)=>
+   (2*i+1)+". Nf3 Nf6 "+(2*i+2)+". Ng1 Ng8 ").join("");
+  expect(validGamePgn(moves+"*")).toBe(true);
+  expect(validGamePgn(moves+"4097. Nf3 *")).toBe(false);
+  expect(validGamePgn("1. e4 *".padEnd(150000))).toBe(true);
+  expect(validGamePgn("1. e4 *".padEnd(150001))).toBe(false);
+ });
+ it.each(["1. -- *","1. Z0 *","1. e4 e5 (1... Qa5) *",'[SetUp "1"]\n\n1. e4 *','[Variant "Atomic"]\n\n1. e4 *'])("rejects %s",pgn=>{
+  expect(validGamePgn(pgn)).toBe(false);
+ });
+ it("derives the display suffix from the played position",()=>{
+  // Neither engine treats an incorrect check suffix as proof of check.
+  for(const pgn of ["1. e4+ *","1. e4# *"]){
+   expect(materialReplay(undefined,pgn)[1].label).toBe("1. e4");
+  }
+ });
 });

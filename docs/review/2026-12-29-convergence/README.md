@@ -65,3 +65,17 @@ f7446a50aae8fd09621cbd7963e52de14204a6d5c3e59beaa7f2c94b4618d1cc  student-streng
 | Prepare v0.4.0-rc.1 | Ship an immediate v0.3 patch | The integrated workspace, authentication and engine changes need qualification together. Version preparation writes only source metadata. Main triggers the release workflow and stays protected. |
 
 Run `npm ci`, `npm run release:validate -- 0.4.0-rc.1`, `npm run release:check`, `npm run pre1:final-cutover:audit` and all required PR workflows on the same revision. Follow [the release guide](../../RELEASING.md) only after qualification. Do not reuse an unpublished tag or promote a branch preview.
+
+## Native dependency evidence
+
+The source comparison used 57dd41b4 and the checked Board96 path introduced in f23ffa09. The API in the current GigaChess declarations exports Board96 as Board. Parsing produces a packed move word, and checked play is required before accepting it. The preview now imports the same replay module. The PgnVault binding and its WASM are present in both rehearsal packages.
+
+| npm archive | SHA-256 from the downloaded registry tarball |
+|---|---|
+| gigachess 0.10.0 | 87786237a9375c7a58ed2db523228b35c0a9231b1ee01ae771b145fcf168a5b0 |
+| gigaboard 1.10.2 | 91dab995531ce9e0b18e035a3c1feaf26c53fa18ce2642d6aab681da24f22066 |
+| pgnvault 0.4.1 | aec788267b39414a10e6d9485ad3920287eb2e9cfc9032cd497d9a1ae568c0e3 |
+
+Each tarball matched its npm integrity and the lockfile. The production tree resolved one GigaChess identity. The old and new helpers produced identical admission decisions, score digests, ending positions and ply counts across 19 game cases and five black-start continuations. The admission boundary accepts 150,000 characters, 8,192 plies and 12 nested branches and rejects one beyond each. Both releases tolerate an inaccurate check suffix on a legal move. Replay derives SAN from the position. The [regressions](../../../lib/material-replay.test.ts) cover canonical display, special moves, numbering, alternative lines, nulls and the limits. Study output digests matched at 1, 16 and 64 chapters.
+
+The synthetic lesson and material tests on [the candidate schema](https://github.com/itshak/ChessCoachPal/actions/runs/52526873899) and [independent Web and MCP](https://github.com/itshak/ChessCoachPal/actions/runs/52526873997) passed at da8bf954. These scoped receipts do not certify all workflows at that revision. The notification poll now pauses on page exit after a WebKit error traced to the initial background read. The native language selector retains its keyboard behavior and uses explicit sizing because WebKit's default widget rendered as little as 22 px high.

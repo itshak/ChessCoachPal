@@ -1,10 +1,13 @@
 ## 1. Admission and baseline
-- [ ] Refresh origin/main in the existing owner Mac PR #303 worktree and coordinate with active feature owners; read AGENTS, schema and privacy ADRs. Reconfirm direct call sites and lock baseline.
-- [ ] Capture current synthetic valid/invalid behavior, expected FEN and counts; verify actual npm archive checksum and public types.
+
+See [registry and differential evidence](../../../docs/review/2026-12-29-convergence/README.md#native-dependency-evidence).
+
+- [x] Refresh origin/main in the existing owner Mac PR #303 worktree and coordinate with active feature owners; read AGENTS, schema and privacy ADRs. Reconfirm direct call sites and lock baseline.
+- [x] Capture current synthetic valid/invalid behavior, expected FEN and counts; verify actual npm archive checksum and public types.
 
 ## 2. Migration
-- [ ] Pin exact registry 0.10.0 manifest and lock; verify single resolved engine, migrate native Board and checked moves, named side constant, and PGN tree traversal. Use GigaBoard 1.10.2 and PgnVault 0.4.1. No engine shim.
-- [ ] Retain strict learning/puzzle admission and resource ceilings. Implement deterministic old/new differential regressions for white/black start, numbering, suffix, castling, en-passant, promotions, illegal/null, RAV, malformed inputs and gate boundaries. Exercise learning/material service and MCP parity.
+- [x] Pin exact registry 0.10.0 manifest and lock; verify single resolved engine, migrate native Board and checked moves, named side constant, and PGN tree traversal. Use GigaBoard 1.10.2 and PgnVault 0.4.1. No engine shim.
+- [x] Retain strict learning/puzzle admission and resource ceilings. Implement deterministic old/new differential regressions for white/black start, numbering, suffix, castling, en-passant, promotions, illegal/null, RAV, malformed inputs and gate boundaries. Exercise learning/material service and MCP parity.
 - [ ] If blocked by shared library semantics, report upstream issue with minimal synthetic reproducer; resolve through a qualified registry upgrade rather than downstream workaround.
 
 ## 3. Source qualification
