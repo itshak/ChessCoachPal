@@ -117,9 +117,9 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
  const isMore=secondary.some(x=>active(activePath,x.href))||active(activePath,"/account")||active(activePath,"/help");
  const captureActive=target?target.href===capture.href:activePath==="/coaching"&&searchParams?.get("capture")==="1";
  const isMobileMore=isMore||(!captureActive&&primary.slice(3).some(x=>active(activePath,x.href)));
- const navLink=(x:Destination)=> {
+ const navLink=(x:Destination,compact=false)=> {
   const selected=captureActive?x.key==="capture":x.key!=="capture"&&active(activePath,x.href);
-  return <Link key={x.href} href={x.href} prefetch={false} {...navigation(x)} data-tour={x.tour} data-section={x.key} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" data-opening={target?.href===x.href||undefined}><Icon name={x.icon}/><span>{t(x.key)}</span></Link>;};
+  return <Link key={x.href} href={x.href} prefetch={false} {...navigation(x)} data-tour={x.tour} data-section={x.key} aria-label={compact?t(x.key):undefined} aria-current={selected?("page" as const):undefined} className="ccp-nav-link" data-opening={target?.href===x.href||undefined}><Icon name={x.icon}/><span>{compact&&x.key==="calendar"?t("calendarShort"):t(x.key)}</span></Link>;};
  // A menu is intent to leave the primary rail. Stagger only while open.
  useEffect(()=>{
   if(dialog!=="more")return;
@@ -156,18 +156,18 @@ export function WorkspaceShell({workspace,utilities,children,ownerId,scope}:{wor
     aria-controls="workspace-sidebar" aria-expanded={!compact} aria-label={t(compact?"expandSidebar":"collapseSidebar")}
     title={t(compact?"expandSidebar":"collapseSidebar")}><Icon name="panel"/></ArkButton>
    <div className="ccp-top-brand">{brand}</div><div className="ccp-workspace-context">{workspace}</div><div className="ccp-top-utilities"><ArkButton ref={search} className="ccp-search-trigger" type="button" aria-haspopup="dialog" aria-label={t("searchPages")} title={t("searchPages")} aria-keyshortcuts="Control+K Meta+K" onClick={e=>open("search",e.currentTarget)}><Icon name="search"/></ArkButton>{utilities}</div></div>
-  <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(navLink)}{navLink(capture)}{more()}</nav>
+  <nav className="ccp-tablet-nav" aria-label={t("navigation")} onKeyDown={navigationKeys}>{primary.map(x=>navLink(x))}{navLink(capture)}{more()}</nav>
   <main aria-busy={target?true:undefined} id="workspace-main" onKeyDown={mainKeys} className="ccp-shell-main" data-focused={focused||undefined} data-settings={active(pathname,"/settings")||undefined} tabIndex={-1}>
    <WorkspaceDestination.Provider value={target&&!student.opening?{href:target.href,owner:ownerId,scope}:null}>
     {student.workspace}
    </WorkspaceDestination.Provider>
   </main>
-  <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")} onKeyDown={navigationKeys}>{mobile.map(navLink)}{more(true)}</nav>
+  <nav className="ccp-mobile-nav" aria-label={t("mobileNavigation")} onKeyDown={navigationKeys}>{mobile.map(x=>navLink(x,true))}{more(true)}</nav>
   <Dialog.Root open={dialog!==null} onOpenChange={e=>{if(!e.open)setDialog(null);}} closeOnEscape initialFocusEl={()=>dialog==="search"?input.current:null} finalFocusEl={()=>trigger.current} lazyMount unmountOnExit>
    <Portal><Dialog.Backdrop className="ccp-dialog-backdrop"/><Dialog.Positioner className="ccp-dialog-positioner"><Dialog.Content className="ccp-dialog ccp-navigation-dialog">
     <div className="ccp-dialog-header"><Dialog.Title>{dialog==="search"?t("searchPages"):t("more")}</Dialog.Title><Dialog.CloseTrigger type="button" className="ccp-icon-button" aria-label={t("closeSearch")}><Icon name="close"/></Dialog.CloseTrigger></div>
     {dialog==="search"&&<ArkInput ref={input} placeholder={t("searchPages")} aria-label={t("searchPages")} className="ccp-page-search" value={query} onChange={e=>setQuery(e.target.value)} type="search" autoComplete="off"/>}
-    <div className="ccp-dialog-links">{(dialog==="search"?matches:destinations).map(navLink)}{dialog==="search"&&!matches.length&&<p role="status">{t("searchNoResults")}</p>}</div>
+    <div className="ccp-dialog-links">{(dialog==="search"?matches:destinations).map(x=>navLink(x))}{dialog==="search"&&!matches.length&&<p role="status">{t("searchNoResults")}</p>}</div>
    </Dialog.Content></Dialog.Positioner></Portal>
   </Dialog.Root>
  </div></LocaleProvider>;

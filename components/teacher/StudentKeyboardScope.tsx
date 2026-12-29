@@ -63,6 +63,7 @@ export function StudentKeyboardScope({children,selectedId,backHref,detail:record
   const frame=requestAnimationFrame(()=>{
    if(stopped||modalOpen())return;
    const active=document.activeElement as HTMLElement|null;
+   if(active&&textEditing(active)){cancel();return;}
    if(intent&&intent.path===pathname&&Date.now()<intent.expires){
     if(active&&active!==document.body&&active!==intent.origin&&available(active)&&!active.matches('main,h1,[data-student-detail],.ccp-inspector')&&!active.closest("[data-student-detail]")){request=null;return;}
     last.current=intent.id;

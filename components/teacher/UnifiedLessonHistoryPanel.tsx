@@ -6,7 +6,7 @@ import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {ScopedReadCache} from "@/lib/material-read-cache";
 import {shouldSpeculate} from "@/lib/navigation-performance";
-import {LessonDate,LessonOverview,warmLesson} from "./LessonOverview";
+import {LessonDate,LessonOverview,lessonFormat,warmLesson} from "./LessonOverview";
 import {LibraryIcon} from "./LibraryIcon";
 import {MasterDetail} from "@/components/ui/workspace-layout";
 import {available,focusElement,firstAvailable,rowTarget,nestedEscape} from "@/components/ui/workspace-focus";
@@ -162,7 +162,8 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
      </ArkSelect>
     </label>
    </div>;
- const time=(row:Row)=>new Intl.DateTimeFormat(locale,{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:row.timeZone}).format(new Date(row.startsAt));
+ const localDays=visibleRows.map(row=>row.timeZone+" "+lessonFormat(locale,row.timeZone,{dateStyle:"full"}).format(new Date(row.startsAt)));
+ const time=(row:Row)=>lessonFormat(locale,row.timeZone,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(row.startsAt));
  if(!fixedStudentId){
   const upcoming=visibleRows.filter(row=>row.status==="scheduled"&&Date.parse(row.startsAt)>=(now??Infinity)).at(-1);
   const current=visibleRows.find(row=>row.id===selected)??upcoming??visibleRows.find(row=>row.recordingStatus==="awaiting_recording")??visibleRows[0];
@@ -178,7 +179,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
    {statusFilter&&<ArkButton type="button" className="ls-clear" onClick={()=>setStatusFilter("")}>{statusText(statusFilter)} <span aria-hidden="true">×</span></ArkButton>}
    {result&&<p className="sr-only" role="status">{t("records",{count:result.total,timezone:result.filter.timezone})}</p>}
    <ol className="ls-rows">
-    {visibleRows.map((row,index)=><li key={row.id} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
+    {visibleRows.map((row,index)=><li key={row.id} data-same-day={index>0&&localDays[index]===localDays[index-1]||undefined} data-history-session-id={row.id} data-recording-status={row.recordingStatus}>
      <ArkButton type="button" data-lesson-row onFocus={()=>warm(row.id)} onBlur={cancelIntent} onPointerEnter={()=>warm(row.id)} onPointerLeave={cancelIntent} aria-pressed={current?.id===row.id} onClick={e=>{
        learnerIntent.start(row.studentIds[0],0);origin.current=e.currentTarget;setSelected(row.id);setMobile(true);setOpen(true);
        if(e.detail===0)requestAnimationFrame(()=>focusElement(firstAvailable(root.current,".ccp-inspector .ls-actions a")));

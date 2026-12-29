@@ -142,3 +142,13 @@
  .arrival-lesson{animation:arrival-in .16s ease-out}
  @keyframes arrival-in{from{transform:translateY(4px);opacity:.7}}
 }
+
+/* At enlarged text put the initials between Back and More. Reserve the
+   entire second row for the real name, including inline rename and cancel. */
+@container profile (max-width:22rem){
+ .sd-head .ccp-student-hero{grid-template-columns:52px minmax(0,1fr) 52px}
+ .sd-head .ccp-student-hero>.ccp-student-initials{grid-row:1;grid-column:2;justify-self:center;width:48px;height:48px;font-size:20px}
+ .sd-head .ccp-student-hero>div.min-w-0{grid-row:2;grid-column:1/-1}
+ .sd-head .ccp-student-hero h1{font-size:clamp(1.15rem,7cqi,1.5rem)}
+ .sd-head .ccp-student-v3-rating[data-empty]{font-size:.8rem}
+}

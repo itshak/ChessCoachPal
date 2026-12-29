@@ -19,7 +19,7 @@ export function EditableStudentName({studentId,initialName,initialAliases,update
  function rename(){
   revision.current=updatedAt;
   setName(initialName);setError("");setInline(true);
-  requestAnimationFrame(()=>{input.current?.focus();input.current?.select()});
+
  }
  const restoring=useRef(false);
  function finish(){
@@ -27,7 +27,12 @@ export function EditableStudentName({studentId,initialName,initialAliases,update
   setInline(false);
  }
  useLayoutEffect(()=>{
-  if(inline||!restoring.current)return;
+  if(inline){
+   input.current?.focus({preventScroll:true});
+   input.current?.select();
+   return;
+  }
+  if(!restoring.current)return;
   restoring.current=false;
   if(document.activeElement===document.body)nameButton.current?.focus({preventScroll:true});
  },[inline]);

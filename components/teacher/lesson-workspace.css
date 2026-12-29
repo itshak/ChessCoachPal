@@ -165,3 +165,11 @@
  .ls-attendance-line .ls-person {flex-basis:100%}
  .ls-attendance-line .ls-decision {padding-inline-start:52px}
 }
+
+/* Consecutive rows share a date only within the same lesson time zone.
+   The full date stays in each button's accessible name and inspector. */
+.ls-rows>li[data-same-day]{margin-block-start:-6px}
+.ls-rows>li[data-same-day] .ls-date{opacity:0;min-height:0}
+.ls-rows>li[data-same-day]:is(:focus-within,:hover,:has([aria-pressed=true])) .ls-date{opacity:1}
+.ls-rows>li[data-same-day]>button{padding-block:8px}
+.ls-row-body strong{overflow-wrap:anywhere}

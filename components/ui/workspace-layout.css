@@ -306,3 +306,4 @@
   .ccp-inline-identity input { grid-column: 1/-1; }
   .ccp-inline-identity button { justify-self: end; }
 }
+.ccp-secondary-menu{max-height:min(70dvh,32rem);max-width:calc(100vw - 24px);overflow-y:auto;overflow-wrap:anywhere}

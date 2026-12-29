@@ -4,6 +4,7 @@ import {useId,useState,useEffect,useRef,type ReactNode} from "react";
 import {useRouter} from "next/navigation";
 import {useTranslations} from "next-intl";
 import Link from "next/link";
+import {modalOpen} from "./workspace-focus";
 import "./workspace-layout.css";
 
 type MasterDetailProps={
@@ -17,7 +18,23 @@ type MasterDetailProps={
 export function MasterDetail({master,detail,masterLabel,detailLabel,detailOpen,onDetailOpenChange,mobileDetail,onBack,backLabel,showDetailLabel,hideDetailLabel,compactToggle=false,showMobileBack=true}:MasterDetailProps){
  const id=useId();
  const detailRef=useRef<HTMLElement>(null);
- useEffect(()=>{if(mobileDetail&&window.matchMedia("(max-width:799px)").matches){const frame=requestAnimationFrame(()=>{const pane=detailRef.current;if(!pane)return;pane.focus({preventScroll:true});pane.scrollIntoView({block:"start",inline:"nearest",behavior:"auto"});});return()=>cancelAnimationFrame(frame);}},[mobileDetail]);
+ useEffect(()=>{
+  if(!mobileDetail||!window.matchMedia("(max-width:799px)").matches)return;
+  const frame=requestAnimationFrame(()=>{
+   const pane=detailRef.current;
+   if(!pane||modalOpen()||pane.contains(document.activeElement))return;
+   pane.focus({preventScroll:true});
+   pane.scrollIntoView({block:"start",inline:"nearest",behavior:"auto"});
+  });
+  const cancel=()=>cancelAnimationFrame(frame);
+  document.addEventListener("pointerdown",cancel,{capture:true,once:true});
+  document.addEventListener("keydown",cancel,{capture:true,once:true});
+  return ()=>{
+   cancel();
+   document.removeEventListener("pointerdown",cancel,true);
+   document.removeEventListener("keydown",cancel,true);
+  };
+ },[mobileDetail]);
  const hasDetail=Boolean(detail);
  const toggleLabel=detailOpen?hideDetailLabel:showDetailLabel;
  return <div className="ccp-master-detail" data-open={hasDetail&&detailOpen} data-mobile-detail={hasDetail&&mobileDetail}>

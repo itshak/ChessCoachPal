@@ -249,6 +249,7 @@ for(const engine of ["chromium","webkit"] as const){
      viewport:engine==="webkit"?{width:390,height:844}:{width:1440,height:900},reducedMotion:"reduce"});
     try{
      const run=await session.newPage();
+     await run.bringToFront();
      await run.goto("/students",{waitUntil:"networkidle"});
      for(const phase of ["fresh","repeat"]){
       const row=run.locator("[data-student-directory-id]").filter({hasText:name});
@@ -279,6 +280,7 @@ for(const engine of ["chromium","webkit"] as const){
       measurements.push({sample,phase,...metric});
       expect(metric.editorMs).toBeDefined();
       expect(metric.evidenceMs).toBeDefined();
+      await expect(run.locator(".ccp-inline-identity input")).toBeFocused();
       await run.keyboard.press("Escape");
       await expect(run.locator(".ccp-name-trigger")).toBeFocused();
       if(phase==="fresh"){

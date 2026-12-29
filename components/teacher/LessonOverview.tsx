@@ -13,9 +13,22 @@ type Row=LessonHistoryInitial["entries"][number];
 type Participant={name:string;studentId:string};
 type Plan={links:{id:string;material_id:string;learning_materials:{title:string}|null}[];nextOffset:number|null;total:number};
 
+// One small cache of locale formatters, never of lessons or owner data.
+const dateFormats=new Map<string,Intl.DateTimeFormat>();
+export function lessonFormat(locale:string,timeZone:string,options:Intl.DateTimeFormatOptions){
+ const key=JSON.stringify([locale,timeZone,options]);
+ let formatter=dateFormats.get(key);
+ if(!formatter){
+  if(dateFormats.size>=64)dateFormats.clear();
+  formatter=new Intl.DateTimeFormat(locale,{timeZone,...options});
+  dateFormats.set(key,formatter);
+ }
+ return formatter;
+}
+
 export function LessonDate({start,zone}:{start:string;zone:string}){
  const locale=useLocale(),date=new Date(start);
- const format=(options:Intl.DateTimeFormatOptions)=>new Intl.DateTimeFormat(locale,{timeZone:zone,...options}).format(date);
+ const format=(options:Intl.DateTimeFormatOptions)=>lessonFormat(locale,zone,options).format(date);
  const full=format({dateStyle:"full"});
  return <time className="ls-date" dateTime={start} title={full} aria-label={full}>
   <span>{format({month:"short"})}</span><strong>{format({day:"numeric"})}</strong><small>{format({weekday:"short"})}</small>
@@ -90,7 +103,7 @@ export function LessonOverview({row,workplace,scope,status,clock,now,cache}:{cac
  return <div className="ls-overview">
   <div className="ls-identity">
    <LessonDate start={row.startsAt} zone={row.timeZone}/>
-   <div><h2><RecordLink rank={2} href={href}><bdi>{row.title}</bdi></RecordLink></h2>
+   <div><h2><bdi>{row.title}</bdi></h2>
     <div className="ls-sub"><bdi>{workplace}</bdi><span className="ls-state" data-state={row.recordingStatus}>{status}</span></div>
    </div>
    <RecordLink rank={2} className="ls-icon" href={href} aria-label={t("openLesson")} title={t("openLesson")}><LibraryIcon name="external_link"/></RecordLink>
