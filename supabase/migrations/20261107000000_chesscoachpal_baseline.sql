@@ -23975,3 +23975,2371 @@ BEGIN
   END IF;
 END;
 $privileges$;
+
+-- Composed canonical successor input: lichess-study-import
+RESET ALL;
+-- INACTIVE CANDIDATE. Assemble into the next single baseline only after ADR-0020 review.
+-- Do not execute against a populated or live service. Existing chapter duplicate identities
+-- must be reconciled with historical reference provenance before successor activation.
+CREATE UNIQUE INDEX lichess_exact_chapter_identity
+ ON public.chess_study_chapters(teacher_id,study_id,chapter_id)
+ WHERE provider='lichess' AND study_id ~ '^[A-Za-z0-9]{8}$' AND chapter_id ~ '^[A-Za-z0-9]{8}$';
+
+CREATE TABLE public.lichess_chapter_snapshots (
+ teacher_id uuid NOT NULL,
+ material_id uuid NOT NULL,
+ content_revision bigint NOT NULL,
+ study_id text NOT NULL CHECK(study_id ~ '^[A-Za-z0-9]{8}$'),
+ chapter_id text NOT NULL CHECK(chapter_id ~ '^[A-Za-z0-9]{8}$'),
+ digest text NOT NULL CHECK(digest ~ '^[a-f0-9]{64}$'),
+ private_pgn text NOT NULL CHECK(octet_length(private_pgn) BETWEEN 1 AND 150000),
+ fetched_at timestamptz NOT NULL,
+ PRIMARY KEY(teacher_id,material_id,digest),
+ FOREIGN KEY(teacher_id,material_id,content_revision)
+ REFERENCES public.material_content_revisions(teacher_id,material_id,revision) ON DELETE CASCADE,
+ CHECK(digest=encode(extensions.digest(convert_to(private_pgn,'UTF8'),'sha256'),'hex'))
+);
+
+CREATE TABLE public.lichess_study_collections (
+ teacher_id uuid NOT NULL,
+ study_id text NOT NULL CHECK(study_id ~ '^[A-Za-z0-9]{8}$'),
+ collection_id uuid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(teacher_id,study_id,collection_id),
+ FOREIGN KEY(teacher_id,collection_id) REFERENCES public.material_library_collections(teacher_id,id) ON DELETE CASCADE
+);
+
+-- A review is an immutable, short-lived, trusted-server snapshot. The opaque
+-- UUID is single use, doubles as the receipt key, and is owner-scoped.
+-- After commit discard PGN from review; the immutable snapshots retain content.
+CREATE TABLE public.lichess_import_reviews (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ teacher_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+ study_id text NOT NULL CHECK(study_id ~ '^[A-Za-z0-9]{8}$'),
+ expected_library_revision bigint NOT NULL CHECK(expected_library_revision>=0),
+ connection_digest text NOT NULL CHECK(connection_digest ~ '^[a-f0-9]{64}$'),
+ destination_id uuid,
+ new_folder_name text,
+ payload jsonb,
+ receipt jsonb,
+ fetched_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ expires_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '15 minutes',
+ CHECK((payload IS NULL)<>(receipt IS NULL)),
+ CHECK(payload IS NULL OR (jsonb_typeof(payload)='array' AND jsonb_array_length(payload) BETWEEN 1 AND 64
+ AND octet_length(payload::text)<=2500000)),
+ CHECK(receipt IS NULL OR (jsonb_typeof(receipt)='object' AND octet_length(receipt::text)<=100000)),
+ CHECK(new_folder_name IS NULL OR char_length(new_folder_name) BETWEEN 1 AND 80)
+);
+CREATE INDEX lichess_import_reviews_owner ON public.lichess_import_reviews(teacher_id,expires_at);
+ALTER TABLE public.lichess_chapter_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lichess_study_collections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lichess_import_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.lichess_chapter_snapshots,public.lichess_study_collections,public.lichess_import_reviews FROM PUBLIC,anon,authenticated,service_role;
+-- PGN itself never appears in direct REST table reads or delegated MCP.
+CREATE POLICY lichess_study_collections_owner ON public.lichess_study_collections
+ FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+GRANT SELECT ON public.lichess_study_collections TO authenticated;
+
+-- Only the backend's existing authorized provider adapter may stage content.
+-- Browser and MCP supply identities/destination, not trusted PGN or a digest.
+CREATE FUNCTION public.ccp_lichess_import_stage(p_teacher uuid,p_study text,p_connection_digest text,
+ p_destination uuid,p_new_folder text,p_chapters jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $stage$
+DECLARE x jsonb; material public.learning_materials%ROWTYPE; existing_id uuid; existing_revision bigint;
+ plan jsonb:='[]'; review_rows jsonb:='[]'; seen text[]:=ARRAY[]::text[];
+ chapter text; v_digest text; title text; rev bigint; rid uuid; expires timestamptz; action text;
+ folder_name text:=CASE WHEN p_new_folder IS NULL THEN NULL ELSE normalize(btrim(p_new_folder),NFC) END;
+BEGIN
+ IF p_teacher IS NULL OR p_study IS NULL OR p_study !~ '^[A-Za-z0-9]{8}$'
+ OR p_connection_digest IS NULL OR p_connection_digest !~ '^[a-f0-9]{64}$'
+ OR p_chapters IS NULL OR jsonb_typeof(p_chapters)<>'array'
+ OR (p_destination IS NULL AND folder_name IS NULL)
+ OR (folder_name IS NOT NULL AND (char_length(folder_name) NOT BETWEEN 1 AND 80 OR ccp_library_internal.name_key(folder_name)=''
+ OR folder_name ~ U&'[\0001-\001F\007F-\009F\061C\200E\200F\202A-\202E\2066-\2069]'))
+ THEN RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE='22023'; END IF;
+ IF jsonb_array_length(p_chapters) NOT BETWEEN 1 AND 64 OR octet_length(p_chapters::text)>2400000
+ THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ -- Serialize staging with this teacher's library writer/commit, including quota.
+ IF NOT EXISTS(SELECT 1 FROM public.teachers WHERE id=p_teacher)
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.material_library_state(teacher_id) VALUES(p_teacher) ON CONFLICT DO NOTHING;
+ SELECT revision INTO STRICT rev FROM public.material_library_state WHERE teacher_id=p_teacher FOR UPDATE;
+ IF NOT EXISTS(SELECT 1 FROM public.teacher_lichess_connections WHERE teacher_id=p_teacher
+  AND token_sha256=p_connection_digest AND 'study:read'=ANY(scopes))
+ THEN RAISE EXCEPTION 'RECONNECT_REQUIRED' USING ERRCODE='42501'; END IF;
+ IF p_destination IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.material_library_collections
+ WHERE teacher_id=p_teacher AND id=p_destination AND archived_at IS NULL)
+ THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF folder_name IS NOT NULL AND EXISTS(SELECT 1 FROM public.material_library_collections WHERE teacher_id=p_teacher
+ AND parent_id IS NOT DISTINCT FROM p_destination AND archived_at IS NULL AND name_key=ccp_library_internal.name_key(folder_name))
+ THEN RAISE EXCEPTION 'NAME_CONFLICT' USING ERRCODE='23505'; END IF;
+ DELETE FROM public.lichess_import_reviews WHERE teacher_id=p_teacher AND receipt IS NULL AND expires_at<clock_timestamp();
+ IF (SELECT count(*) FROM public.lichess_import_reviews WHERE teacher_id=p_teacher AND receipt IS NULL)>=10
+ THEN RAISE EXCEPTION 'LIMIT_EXCEEDED' USING ERRCODE='22023'; END IF;
+ FOR x IN SELECT value FROM jsonb_array_elements(p_chapters) LOOP
+  chapter:=x->>'chapterId';v_digest:=x->>'digest';title:=btrim(x->>'chapterName');
+  IF jsonb_typeof(x)<>'object' OR x-ARRAY['chapterId','chapterName','digest','pgn']<>'{}'::jsonb
+   OR chapter IS NULL OR chapter !~ '^[A-Za-z0-9]{8}$' OR chapter=ANY(seen)
+   OR title IS NULL OR char_length(title) NOT BETWEEN 1 AND 160
+   OR x->>'pgn' IS NULL OR octet_length(x->>'pgn') NOT BETWEEN 1 AND 150000
+   OR v_digest IS NULL OR v_digest<>encode(extensions.digest(convert_to(x->>'pgn','UTF8'),'sha256'),'hex')
+  THEN RAISE EXCEPTION 'INVALID_CHAPTER' USING ERRCODE='22023'; END IF;
+  seen:=array_append(seen,chapter);
+  SELECT m.* INTO material FROM public.chess_study_chapters c JOIN public.learning_materials m
+   ON (m.teacher_id,m.id)=(c.teacher_id,c.material_id)
+   WHERE c.teacher_id=p_teacher AND c.provider='lichess' AND c.study_id=p_study AND c.chapter_id=chapter;
+  existing_id:=material.id;existing_revision:=material.revision;
+  IF existing_id IS NULL THEN action:='create';
+  ELSIF material.archived_at IS NOT NULL THEN action:='archived_conflict';
+  ELSIF material.external_content_digest IS DISTINCT FROM v_digest OR NOT EXISTS(
+   SELECT 1 FROM public.lichess_chapter_snapshots s WHERE s.teacher_id=p_teacher AND s.material_id=existing_id AND s.digest=v_digest)
+  THEN action:='refresh';
+  ELSE action:='reuse'; END IF;
+  plan:=plan||jsonb_build_array(x||jsonb_build_object('materialId',existing_id,'expectedRevision',existing_revision,'action',action));
+  review_rows:=review_rows||jsonb_build_array(jsonb_build_object('chapterId',chapter,'chapterName',title,'digest',v_digest,
+   'materialId',existing_id,'expectedRevision',existing_revision,'action',action));
+ END LOOP;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(review_rows) WHERE value->>'action'='archived_conflict') THEN
+  RETURN jsonb_build_object('committable',false,'reviewId',null,'expiresAt',null,'libraryRevision',rev,'chapters',review_rows);
+ END IF;
+ INSERT INTO public.lichess_import_reviews(teacher_id,study_id,expected_library_revision,connection_digest,destination_id,new_folder_name,payload)
+ VALUES(p_teacher,p_study,rev,p_connection_digest,p_destination,folder_name,plan) RETURNING id,expires_at INTO rid,expires;
+ RETURN jsonb_build_object('committable',true,'reviewId',rid,'expiresAt',expires,'libraryRevision',rev,'chapters',review_rows);
+END
+$stage$;
+REVOKE ALL ON FUNCTION public.ccp_lichess_import_stage(uuid,text,text,uuid,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_lichess_import_stage(uuid,text,text,uuid,text,jsonb) TO service_role;
+
+-- Commit from the authenticated owner role, never service-role impersonation.
+-- All nested catalog, collection and membership commands use the existing
+-- canonical SQL transaction boundaries and receipts. The enclosing transaction
+-- rolls them all back if any chapter, revision or placement fails.
+CREATE FUNCTION public.ccp_lichess_import_commit(p_review_id uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='5s' AS $commit$
+DECLARE owner_id uuid:=auth.uid(); stage public.lichess_import_reviews%ROWTYPE;
+ material public.learning_materials%ROWTYPE; target uuid; rev bigint; x jsonb;
+ mid uuid; chapter text; v_digest text; details jsonb; result jsonb; final_receipt jsonb;
+ content_rev bigint; rows jsonb:='[]'; made integer:=0; refreshed integer:=0; reused integer:=0;
+BEGIN
+ IF owner_id IS NULL OR p_review_id IS NULL OR p_confirmed IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ -- First use same canonical library state lock; lock order matches stage.
+ INSERT INTO public.material_library_state(teacher_id) VALUES(owner_id) ON CONFLICT DO NOTHING;
+ SELECT revision INTO STRICT rev FROM public.material_library_state WHERE teacher_id=owner_id FOR UPDATE;
+ SELECT * INTO stage FROM public.lichess_import_reviews WHERE teacher_id=owner_id AND id=p_review_id FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF stage.receipt IS NOT NULL THEN RETURN stage.receipt||jsonb_build_object('replayed',true); END IF;
+ IF stage.expires_at<clock_timestamp() THEN RAISE EXCEPTION 'PREVIEW_EXPIRED' USING ERRCODE='22023'; END IF;
+ IF stage.expected_library_revision<>rev THEN RAISE EXCEPTION 'STALE_REVISION' USING ERRCODE='40001'; END IF;
+ PERFORM 1 FROM public.teacher_lichess_connections WHERE teacher_id=owner_id AND token_sha256=stage.connection_digest
+ AND 'study:read'=ANY(scopes) FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'RECONNECT_REQUIRED' USING ERRCODE='42501'; END IF;
+ target:=stage.destination_id;
+ IF stage.new_folder_name IS NOT NULL THEN
+  result:=public.ccp_material_library_collection_create(gen_random_uuid(),rev,target,stage.new_folder_name,'',NULL);
+  rev:=(result->>'libraryRevision')::bigint;target:=(result->'collectionIds'->>0)::uuid;
+ END IF;
+ FOR x IN SELECT value FROM jsonb_array_elements(stage.payload) LOOP
+  chapter:=x->>'chapterId';v_digest:=x->>'digest';
+  SELECT m.* INTO material FROM public.chess_study_chapters c JOIN public.learning_materials m
+   ON (m.teacher_id,m.id)=(c.teacher_id,c.material_id)
+   WHERE c.teacher_id=owner_id AND c.provider='lichess' AND c.study_id=stage.study_id AND c.chapter_id=chapter FOR UPDATE OF m;
+  IF material.id IS DISTINCT FROM (x->>'materialId')::uuid OR material.revision IS DISTINCT FROM (x->>'expectedRevision')::bigint
+   OR material.archived_at IS NOT NULL THEN RAISE EXCEPTION 'STALE_REVISION' USING ERRCODE='40001'; END IF;
+  details:=jsonb_build_object('provider','lichess','studyId',stage.study_id,'chapterId',chapter,'sourceDigest',v_digest);
+  IF material.id IS NULL THEN
+   result:=public.ccp_material_catalog_create('study_chapter',x->>'chapterName','',
+    'https://lichess.org/study/'||stage.study_id||'/'||chapter,details,gen_random_uuid());
+   mid:=(result->>'id')::uuid;content_rev:=(result->>'contentRevision')::bigint;made:=made+1;
+  ELSIF material.external_content_digest IS DISTINCT FROM v_digest OR x->>'action'='refresh' THEN
+   -- Retain local name, description, identity, existing placements and all evidence.
+   result:=public.ccp_material_catalog_update(material.id,material.revision,'study_chapter',material.title,material.description,
+    'https://lichess.org/study/'||stage.study_id||'/'||chapter,details,gen_random_uuid());
+   mid:=material.id;content_rev:=(result->>'contentRevision')::bigint;refreshed:=refreshed+1;
+  ELSE
+   mid:=material.id;content_rev:=material.current_content_revision;reused:=reused+1;
+  END IF;
+  INSERT INTO public.lichess_chapter_snapshots(teacher_id,material_id,content_revision,study_id,chapter_id,digest,private_pgn,fetched_at)
+   VALUES(owner_id,mid,content_rev,stage.study_id,chapter,v_digest,x->>'pgn',stage.fetched_at) ON CONFLICT DO NOTHING;
+  result:=public.ccp_material_library_membership_add(gen_random_uuid(),rev,mid,target);
+  rev:=(result->>'libraryRevision')::bigint;
+  rows:=rows||jsonb_build_array(jsonb_build_object('chapterId',chapter,'materialId',mid,'contentRevision',content_rev,'digest',v_digest));
+ END LOOP;
+ INSERT INTO public.lichess_study_collections(teacher_id,study_id,collection_id) VALUES(owner_id,stage.study_id,target) ON CONFLICT DO NOTHING;
+ final_receipt:=jsonb_build_object('reviewId',stage.id,'collectionId',target,'libraryRevision',rev,'created',made,'refreshed',refreshed,'reused',reused,'chapters',rows,'replayed',false);
+ UPDATE public.lichess_import_reviews SET receipt=final_receipt,payload=NULL WHERE id=stage.id AND teacher_id=owner_id;
+ RETURN final_receipt;
+END
+$commit$;
+REVOKE ALL ON FUNCTION public.ccp_lichess_import_commit(uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_lichess_import_commit(uuid,boolean) TO authenticated;
+
+-- Retain the actual imported bytes across local title/description changes.
+-- A different chapter identity needs an explicit new record, not reassignment
+-- of an identity already referenced by teaching evidence.
+CREATE FUNCTION public.ccp_lichess_preserve_snapshot_identity()
+RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $identity$
+BEGIN
+ IF EXISTS(SELECT 1 FROM public.lichess_chapter_snapshots WHERE teacher_id=OLD.teacher_id AND material_id=OLD.material_id)
+  AND (NEW.provider,NEW.study_id,NEW.chapter_id) IS DISTINCT FROM (OLD.provider,OLD.study_id,OLD.chapter_id)
+ THEN RAISE EXCEPTION 'IMPORTED_CHAPTER_IDENTITY_IMMUTABLE' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END
+$identity$;
+-- Trigger executes in canonical security-definer catalog writers.
+REVOKE ALL ON FUNCTION public.ccp_lichess_preserve_snapshot_identity() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER lichess_preserve_snapshot_identity BEFORE UPDATE ON public.chess_study_chapters
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_lichess_preserve_snapshot_identity();
+CREATE FUNCTION public.ccp_lichess_preserve_snapshot_digest()
+RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $preserve$
+BEGIN
+ IF OLD.kind='study_chapter' AND OLD.external_content_digest IS NOT NULL AND NEW.external_content_digest IS NULL AND
+ EXISTS(SELECT 1 FROM public.lichess_chapter_snapshots s WHERE s.teacher_id=OLD.teacher_id AND s.material_id=OLD.id AND s.digest=OLD.external_content_digest)
+ THEN NEW.external_content_digest:=OLD.external_content_digest;NEW.external_content_version:=OLD.external_content_version; END IF;
+ RETURN NEW;
+END
+$preserve$;
+REVOKE ALL ON FUNCTION public.ccp_lichess_preserve_snapshot_digest() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER lichess_preserve_snapshot_digest BEFORE UPDATE ON public.learning_materials
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_lichess_preserve_snapshot_digest();
+
+-- Server-only owner-bound snapshot transport; read by material's exact pinned
+-- revision, NOT by latest provider title or unverified external digest alone.
+CREATE FUNCTION public.ccp_lichess_snapshot_read(p_teacher uuid,p_material uuid,p_content_revision bigint)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $read$
+ SELECT jsonb_build_object('studyId',s.study_id,'chapterId',s.chapter_id,'digest',s.digest,'pgn',s.private_pgn,'fetchedAt',s.fetched_at)
+ FROM public.material_content_revisions r JOIN public.lichess_chapter_snapshots s
+ ON (s.teacher_id,s.material_id,s.digest)=(r.teacher_id,r.material_id,r.source_digest)
+ WHERE r.teacher_id=p_teacher AND r.material_id=p_material AND r.revision=p_content_revision
+$read$;
+REVOKE ALL ON FUNCTION public.ccp_lichess_snapshot_read(uuid,uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_lichess_snapshot_read(uuid,uuid,bigint) TO service_role;
+
+-- Recovery inventories replace the exact locked source functions in the
+-- future consolidated successor. Do not export pending review payloads or
+-- provider connection bindings. Only exact browser backup contains PGN.
+CREATE OR REPLACE FUNCTION public.ccp_successor_backup_tables()
+RETURNS text[] LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $backup_tables$
+ SELECT ARRAY[
+  'teacher_settings','contacts','students','student_contacts','billing_accounts',
+  'workplaces','ccp_historical_attendance_evidence','class_groups',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
+  'teacher_study_preferences','chess_skill_categories','skill_dimensions',
+  'chess_observations','skill_assessments','student_federation_memberships',
+  'events','event_students','portal_access_grants','portal_event_invitations',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
+  'chess_study_chapters','lichess_chapter_snapshots','lichess_study_collections','learning_material_relations',
+  'material_library_collections','material_library_memberships','material_links',
+  'material_teaching_evidence','training_assignments','assignment_attempts',
+  'assignment_reviews','student_training_plans','student_training_plan_revisions',
+  'lesson_slots','teaching_sessions','session_participants','session_attendance',
+  'session_notes','compensation_agreements','compensation_agreement_versions',
+  'compensation_version_closures','compensation_agreement_components',
+  'session_financial_terms_snapshots','invoices','credit_packages',
+  'period_liability_assessments','financial_obligations','received_payments','payment_allocations',
+  'financial_reversals','compensation_revenue_evidence','invoice_items',
+  'participant_financial_decisions','participant_financial_decision_reversals',
+  'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
+  'credit_entitlement_lots','credit_entitlement_lot_debits',
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+ 'ccp_session_attendance_audit','ccp_session_note_audit','chess_material_defaults','chess_material_default_history',
+ 'material_library_state','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','slot_occurrence_exceptions','student_chess_profile_history',
+ 'student_rating_snapshots','rating_snapshot_request_claims','teacher_study_chapter_index'
+ ]::text[]
+$backup_tables$;
+CREATE OR REPLACE FUNCTION public.ccp_successor_erasure_tables()
+RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
+AS $erase_tables$
+ SELECT ARRAY(SELECT DISTINCT t FROM unnest(public.ccp_successor_backup_tables()||ARRAY[
+ 'agent_tool_receipts','ccp_event_request_receipts','ccp_session_attendance_audit',
+ 'ccp_session_note_audit','ccp_student_create_receipts','chess_material_defaults',
+ 'chess_material_default_history','learning_material_edit_receipts','learning_material_lifecycle_receipts',
+ 'learning_material_relation_receipts','material_library_receipts','material_library_state',
+ 'rating_snapshot_request_claims','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','skill_assessment_write_receipts',
+ 'skill_dimension_create_receipts','slot_occurrence_exceptions','student_chess_profile_history',
+ 'student_rating_snapshots','student_training_plan_receipts','teacher_study_chapter_index',
+ 'account_usage_events','account_usage_periods','agent_oauth_codes','agent_oauth_grants',
+ 'ccp_credit_redemption_return_receipts','ccp_delivery_outbox','ccp_historical_import_stages',
+ 'entitlement_audit_events','lichess_puzzle_publications','lichess_puzzle_series','notifications',
+ 'platform_billing_customers','platform_subscriptions','push_subscriptions',
+ 'student_rating_refresh_jobs','student_rating_refresh_receipts','student_rating_sync_consents',
+ 'teacher_backup_import_receipts','teacher_entitlement_grants','teacher_lichess_connection_events',
+ 'teacher_lichess_connections','teacher_spreadsheet_import_receipts','lichess_import_reviews']::text[]) t ORDER BY t)
+$erase_tables$;
+REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables(),public.ccp_successor_erasure_tables() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Bind imported bytes to the source identity and digest of their immutable
+-- canonical revision, including trusted backup restore. A local rename can
+-- reuse the same digest; a change of provider identity cannot.
+CREATE FUNCTION public.ccp_lichess_snapshot_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $guard$
+BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'LICHESS_SNAPSHOT_IMMUTABLE' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.material_content_revisions r
+  WHERE (r.teacher_id,r.material_id,r.revision)=(NEW.teacher_id,NEW.material_id,NEW.content_revision)
+  AND r.kind='study_chapter' AND r.source_digest=NEW.digest
+  AND r.payload->'details'->>'provider'='lichess'
+  AND r.payload->'details'->>'studyId'=NEW.study_id
+  AND r.payload->'details'->>'chapterId'=NEW.chapter_id)
+ THEN RAISE EXCEPTION 'LICHESS_SNAPSHOT_PROVENANCE_MISMATCH' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END
+$guard$;
+REVOKE ALL ON FUNCTION public.ccp_lichess_snapshot_guard() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER lichess_snapshot_guard BEFORE INSERT OR UPDATE OR DELETE ON public.lichess_chapter_snapshots
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_lichess_snapshot_guard();
+
+-- Composed canonical successor input: lesson-handover
+RESET ALL;
+-- Inactive construction candidate. Compose AFTER lichess-study-import.sql.
+-- Not a migration. All notes are coach-private and never shared with contacts.
+CREATE TABLE public.lesson_handover_revisions (
+ teacher_id uuid NOT NULL,
+ source_session_id uuid NOT NULL,
+ scope_key text NOT NULL,
+ revision integer NOT NULL CHECK(revision>0),
+ workplace_id uuid NOT NULL,
+ scope_kind text NOT NULL CHECK(scope_kind IN ('group','private','learner')),
+ group_id uuid,
+ learner_id uuid,
+ private_body text NOT NULL CHECK(length(private_body)<=5000 AND private_body=btrim(private_body)),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(teacher_id,source_session_id,scope_key,revision),
+ FOREIGN KEY(source_session_id,teacher_id) REFERENCES public.teaching_sessions(id,teacher_id),
+ FOREIGN KEY(workplace_id,teacher_id) REFERENCES public.workplaces(id,teacher_id),
+ FOREIGN KEY(group_id,teacher_id,workplace_id) REFERENCES public.class_groups(id,teacher_id,workplace_id),
+ FOREIGN KEY(learner_id,teacher_id) REFERENCES public.students(id,teacher_id),
+ CHECK((scope_kind='group' AND scope_key='lesson' AND group_id IS NOT NULL AND learner_id IS NULL)
+ OR (scope_kind='private' AND scope_key='lesson' AND group_id IS NULL AND learner_id IS NOT NULL)
+ OR (scope_kind='learner' AND scope_key=learner_id::text AND group_id IS NULL AND learner_id IS NOT NULL))
+);
+CREATE INDEX lesson_handover_scope_idx ON public.lesson_handover_revisions(teacher_id,workplace_id,source_session_id,scope_key,revision DESC);
+CREATE TABLE public.lesson_handover_acknowledgments (
+ teacher_id uuid NOT NULL,
+ source_session_id uuid NOT NULL,
+ scope_key text NOT NULL,
+ revision integer NOT NULL,
+ target_session_id uuid NOT NULL,
+ acknowledged_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(teacher_id,source_session_id,scope_key,revision,target_session_id),
+ FOREIGN KEY(teacher_id,source_session_id,scope_key,revision)
+  REFERENCES public.lesson_handover_revisions(teacher_id,source_session_id,scope_key,revision),
+ FOREIGN KEY(target_session_id,teacher_id) REFERENCES public.teaching_sessions(id,teacher_id),
+ CHECK(source_session_id<>target_session_id)
+);
+ALTER TABLE public.lesson_handover_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lesson_handover_acknowledgments ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.lesson_handover_revisions,public.lesson_handover_acknowledgments FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION public.ccp_lesson_handover_immutable() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'HANDOVER_IMMUTABLE' USING ERRCODE='23514';
+END $$;
+CREATE TRIGGER lesson_handover_revision_immutable BEFORE UPDATE OR DELETE ON public.lesson_handover_revisions
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_lesson_handover_immutable();
+CREATE TRIGGER lesson_handover_ack_immutable BEFORE UPDATE OR DELETE ON public.lesson_handover_acknowledgments
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_lesson_handover_immutable();
+
+-- The relationship is frozen at note creation, and a later correction to
+-- the source/target may suspend the note rather than transfer it silently.
+CREATE FUNCTION public.ccp_lesson_handover_matches(h public.lesson_handover_revisions,s public.teaching_sessions)
+RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $$
+ SELECT coalesce(s.teacher_id=h.teacher_id AND s.workplace_id=h.workplace_id AND
+ CASE h.scope_kind
+ WHEN 'group' THEN s.group_id=h.group_id AND s.roster_mode='standard'
+ WHEN 'private' THEN s.student_id=h.learner_id AND s.roster_mode='standard' AND s.group_id IS NULL
+ WHEN 'learner' THEN EXISTS(SELECT 1 FROM public.session_participants p WHERE p.teacher_id=h.teacher_id AND p.session_id=s.id AND p.student_id=h.learner_id)
+ ELSE false END,false)
+$$;
+
+-- Returns the exact currently relevant target and its acknowledgment state.
+-- A valid earlier acknowledgment remains historical even after completion;
+-- cancellation or a relationship correction reopens the same source revision.
+CREATE FUNCTION public.ccp_lesson_handover_target(h public.lesson_handover_revisions)
+RETURNS TABLE(target_id uuid,acknowledged boolean)
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE source public.teaching_sessions%ROWTYPE; cutoff timestamptz;
+BEGIN
+ IF h.private_body='' THEN RETURN; END IF;
+ SELECT * INTO source FROM public.teaching_sessions s
+ WHERE s.teacher_id=h.teacher_id AND s.id=h.source_session_id;
+ IF NOT FOUND OR source.status<>'completed' OR NOT public.ccp_lesson_handover_matches(h,source) THEN RETURN; END IF;
+ cutoff:=source.starts_at+make_interval(mins=>source.duration_minutes);
+ RETURN QUERY SELECT s.id,true FROM public.lesson_handover_acknowledgments a
+ JOIN public.teaching_sessions s ON (s.id,s.teacher_id)=(a.target_session_id,a.teacher_id)
+ WHERE (a.teacher_id,a.source_session_id,a.scope_key,a.revision)=(h.teacher_id,h.source_session_id,h.scope_key,h.revision)
+ AND s.status<>'cancelled' AND s.starts_at>=cutoff AND public.ccp_lesson_handover_matches(h,s)
+ ORDER BY a.acknowledged_at,a.target_session_id LIMIT 1;
+ IF FOUND THEN RETURN; END IF;
+ RETURN QUERY SELECT s.id,false FROM public.teaching_sessions s
+ WHERE s.teacher_id=h.teacher_id AND s.workplace_id=h.workplace_id AND s.status='scheduled'
+ AND s.id<>h.source_session_id AND s.starts_at>=cutoff AND public.ccp_lesson_handover_matches(h,s)
+ ORDER BY s.starts_at,s.id LIMIT 1;
+END $$;
+
+CREATE FUNCTION public.ccp_lesson_handover_save(p_source uuid,p_student uuid,p_expected_revision integer,p_source_updated_at timestamptz,p_body text,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET TimeZone='UTC' AS $$
+DECLARE owner uuid:=auth.uid(); source public.teaching_sessions%ROWTYPE; h public.lesson_handover_revisions%ROWTYPE;
+ scope text:=coalesce(p_student::text,'lesson'); kind text; learner uuid; group_value uuid;
+ latest integer; digest text; prior jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_source IS NULL OR p_expected_revision IS NULL OR p_expected_revision<0
+ OR p_source_updated_at IS NULL OR p_body IS NULL OR length(p_body)>5000 THEN
+  RAISE EXCEPTION 'INVALID_HANDOVER' USING ERRCODE='22023';
+ END IF;
+ digest:=public.ccp_coaching_command_hash(jsonb_build_object('source',p_source,'student',p_student,'expectedRevision',p_expected_revision,'sourceUpdatedAt',p_source_updated_at,'body',btrim(p_body)));
+ prior:=public.ccp_coaching_begin_command('coaching.handover.save',p_request,digest);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO source FROM public.teaching_sessions WHERE teacher_id=owner AND id=p_source FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'HANDOVER_SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF source.status='cancelled' OR source.updated_at IS DISTINCT FROM p_source_updated_at THEN
+  RAISE EXCEPTION 'STALE_HANDOVER_SOURCE' USING ERRCODE='40001';
+ END IF;
+ IF p_student IS NOT NULL THEN
+  IF NOT EXISTS(SELECT 1 FROM public.session_participants WHERE teacher_id=owner AND session_id=p_source AND student_id=p_student) THEN
+   RAISE EXCEPTION 'HANDOVER_PARTICIPANT_NOT_OWNED' USING ERRCODE='42501';
+  END IF;
+  kind:='learner';learner:=p_student;
+ ELSIF source.roster_mode='standard' AND source.group_id IS NOT NULL THEN
+  kind:='group';group_value:=source.group_id;
+ ELSIF source.roster_mode='standard' AND source.student_id IS NOT NULL THEN
+  kind:='private';learner:=source.student_id;
+ ELSE RAISE EXCEPTION 'HANDOVER_REQUIRES_LEARNER_SCOPE' USING ERRCODE='22023';
+ END IF;
+ SELECT * INTO h FROM public.lesson_handover_revisions
+ WHERE teacher_id=owner AND source_session_id=p_source AND scope_key=scope ORDER BY revision DESC LIMIT 1;
+ latest:=coalesce(h.revision,0);
+ IF latest<>p_expected_revision THEN RAISE EXCEPTION 'STALE_HANDOVER_REVISION' USING ERRCODE='40001'; END IF;
+ IF latest=0 AND btrim(p_body)='' THEN RAISE EXCEPTION 'EMPTY_HANDOVER' USING ERRCODE='22023'; END IF;
+ -- Same content and same relationship is a no-op, preserving acknowledgment.
+ IF latest=0 OR (h.private_body,h.workplace_id,h.scope_kind,h.group_id,h.learner_id)
+ IS DISTINCT FROM (btrim(p_body),source.workplace_id,kind,group_value,learner) THEN
+  INSERT INTO public.lesson_handover_revisions(teacher_id,source_session_id,scope_key,revision,workplace_id,scope_kind,group_id,learner_id,private_body)
+  VALUES(owner,p_source,scope,latest+1,source.workplace_id,kind,group_value,learner,btrim(p_body)) RETURNING * INTO h;
+ END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.handover.save',p_request,digest,
+ jsonb_build_object('sourceSessionId',h.source_session_id,'scopeKey',h.scope_key,'revision',h.revision,'cleared',h.private_body=''));
+END $$;
+
+-- Private read is explicit, matching existing teacher-private notes consent.
+-- No foreign source IDs, raw receipts, or contact sharing.
+CREATE FUNCTION public.ccp_lesson_handover_read(p_session uuid,p_direction text,p_confirmed_private boolean)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE owner uuid:=auth.uid(); session_row public.teaching_sessions%ROWTYPE; result jsonb;
+BEGIN
+ IF owner IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_confirmed_private IS DISTINCT FROM true OR p_direction IS NULL OR p_direction NOT IN ('source','target') THEN
+  RAISE EXCEPTION 'HANDOVER_PRIVATE_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ SELECT * INTO session_row FROM public.teaching_sessions WHERE teacher_id=owner AND id=p_session;
+ IF NOT FOUND THEN RAISE EXCEPTION 'HANDOVER_SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT coalesce(jsonb_agg(q.item ORDER BY q.source_start,q.source_id,q.scope_key),'[]'::jsonb) INTO result
+ FROM (
+  SELECT s.starts_at source_start,s.id source_id,h.scope_key,
+   jsonb_build_object('sourceSessionId',s.id,'sourceTitle',s.title,'sourceStartsAt',s.starts_at,
+    'scopeKey',h.scope_key,'scopeKind',h.scope_kind,'learnerId',h.learner_id,'revision',h.revision,
+    'privateBody',h.private_body,'targetSessionId',t.target_id,'acknowledged',coalesce(t.acknowledged,false)) item
+  FROM (SELECT DISTINCT ON (source_session_id,scope_key) * FROM public.lesson_handover_revisions
+   WHERE teacher_id=owner AND (p_direction='target' OR source_session_id=p_session)
+   ORDER BY source_session_id,scope_key,revision DESC) h
+  JOIN public.teaching_sessions s ON (s.id,s.teacher_id)=(h.source_session_id,h.teacher_id)
+  LEFT JOIN LATERAL public.ccp_lesson_handover_target(h) t ON true
+  WHERE p_direction='source' OR (h.workplace_id=session_row.workplace_id AND t.target_id=p_session)
+  ORDER BY s.starts_at,s.id,h.scope_key LIMIT 101
+ ) q;
+ IF jsonb_array_length(result)>100 THEN RAISE EXCEPTION 'HANDOVER_RESULT_LIMIT' USING ERRCODE='54000'; END IF;
+ RETURN result;
+END $$;
+
+CREATE FUNCTION public.ccp_lesson_handover_ack(p_source uuid,p_scope text,p_revision integer,p_target uuid,p_target_updated_at timestamptz,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET TimeZone='UTC' AS $$
+DECLARE owner uuid:=auth.uid(); h public.lesson_handover_revisions%ROWTYPE; target public.teaching_sessions%ROWTYPE;
+ destination uuid; already boolean; digest text; prior jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_source IS NULL OR p_scope IS NULL OR p_revision IS NULL OR p_revision<1 OR p_target IS NULL OR p_target_updated_at IS NULL
+ THEN RAISE EXCEPTION 'INVALID_HANDOVER_ACK' USING ERRCODE='22023'; END IF;
+ digest:=public.ccp_coaching_command_hash(jsonb_build_object('source',p_source,'scope',p_scope,'revision',p_revision,'target',p_target,'targetUpdatedAt',p_target_updated_at));
+ prior:=public.ccp_coaching_begin_command('coaching.handover.ack',p_request,digest);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO target FROM public.teaching_sessions WHERE teacher_id=owner AND id=p_target FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'HANDOVER_SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO h FROM public.lesson_handover_revisions WHERE teacher_id=owner AND source_session_id=p_source AND scope_key=p_scope ORDER BY revision DESC LIMIT 1;
+ IF NOT FOUND THEN RAISE EXCEPTION 'HANDOVER_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF h.revision<>p_revision OR target.updated_at IS DISTINCT FROM p_target_updated_at THEN RAISE EXCEPTION 'STALE_HANDOVER_REVISION' USING ERRCODE='40001'; END IF;
+ SELECT target_id,acknowledged INTO destination,already FROM public.ccp_lesson_handover_target(h);
+ IF destination IS DISTINCT FROM p_target THEN RAISE EXCEPTION 'STALE_HANDOVER_TARGET' USING ERRCODE='40001'; END IF;
+ IF NOT already THEN
+  INSERT INTO public.lesson_handover_acknowledgments(teacher_id,source_session_id,scope_key,revision,target_session_id)
+  VALUES(owner,p_source,p_scope,p_revision,p_target);
+ END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.handover.ack',p_request,digest,
+ jsonb_build_object('sourceSessionId',p_source,'scopeKey',p_scope,'revision',p_revision,'targetSessionId',p_target,'acknowledged',true));
+END $$;
+
+REVOKE ALL ON FUNCTION public.ccp_lesson_handover_immutable(),public.ccp_lesson_handover_matches(public.lesson_handover_revisions,public.teaching_sessions),public.ccp_lesson_handover_target(public.lesson_handover_revisions),public.ccp_lesson_handover_save(uuid,uuid,integer,timestamptz,text,uuid,boolean),public.ccp_lesson_handover_read(uuid,text,boolean),public.ccp_lesson_handover_ack(uuid,text,integer,uuid,timestamptz,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_lesson_handover_save(uuid,uuid,integer,timestamptz,text,uuid,boolean),public.ccp_lesson_handover_read(uuid,text,boolean),public.ccp_lesson_handover_ack(uuid,text,integer,uuid,timestamptz,uuid,boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.ccp_successor_backup_tables()
+RETURNS text[] LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $backup_tables$
+ SELECT ARRAY[
+  'teacher_settings','contacts','students','student_contacts','billing_accounts',
+  'workplaces','ccp_historical_attendance_evidence','class_groups',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
+  'teacher_study_preferences','chess_skill_categories','skill_dimensions',
+  'chess_observations','skill_assessments','student_federation_memberships',
+  'events','event_students','portal_access_grants','portal_event_invitations',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
+  'chess_study_chapters','lichess_chapter_snapshots','lichess_study_collections','learning_material_relations',
+  'material_library_collections','material_library_memberships','material_links',
+  'material_teaching_evidence','training_assignments','assignment_attempts',
+  'assignment_reviews','student_training_plans','student_training_plan_revisions',
+  'lesson_slots','teaching_sessions','session_participants','session_attendance',
+  'session_notes','lesson_handover_revisions','lesson_handover_acknowledgments','compensation_agreements','compensation_agreement_versions',
+  'compensation_version_closures','compensation_agreement_components',
+  'session_financial_terms_snapshots','invoices','credit_packages',
+  'period_liability_assessments','financial_obligations','received_payments','payment_allocations',
+  'financial_reversals','compensation_revenue_evidence','invoice_items',
+  'participant_financial_decisions','participant_financial_decision_reversals',
+  'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
+  'credit_entitlement_lots','credit_entitlement_lot_debits',
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+ 'ccp_session_attendance_audit','ccp_session_note_audit','chess_material_defaults','chess_material_default_history',
+ 'material_library_state','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','slot_occurrence_exceptions','student_chess_profile_history',
+ 'student_rating_snapshots','rating_snapshot_request_claims','teacher_study_chapter_index'
+ ]::text[]
+$backup_tables$;
+REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Preparation metadata never returns private note text. Resolve through the
+-- same canonical target function, with the same bounded result contract.
+CREATE FUNCTION public.ccp_lesson_handover_summary(p_session uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE owner uuid:=auth.uid(); target public.teaching_sessions%ROWTYPE; pending integer; done integer;
+BEGIN
+ IF owner IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO target FROM public.teaching_sessions WHERE teacher_id=owner AND id=p_session;
+ IF NOT FOUND THEN RAISE EXCEPTION 'HANDOVER_SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT count(*) FILTER(WHERE NOT q.acknowledged),count(*) FILTER(WHERE q.acknowledged)
+ INTO pending,done
+ FROM (
+  SELECT t.acknowledged
+  FROM (SELECT DISTINCT ON(source_session_id,scope_key) *
+   FROM public.lesson_handover_revisions WHERE teacher_id=owner
+   ORDER BY source_session_id,scope_key,revision DESC) h
+  CROSS JOIN LATERAL public.ccp_lesson_handover_target(h) t
+  WHERE h.workplace_id=target.workplace_id AND t.target_id=p_session LIMIT 101
+ ) q;
+ IF pending+done>100 THEN RAISE EXCEPTION 'HANDOVER_RESULT_LIMIT' USING ERRCODE='54000'; END IF;
+ RETURN jsonb_build_object('pending',pending,'acknowledged',done);
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_lesson_handover_summary(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_lesson_handover_summary(uuid) TO authenticated;
+
+-- Composed canonical successor input: lesson-recording-draft
+RESET ALL;
+-- Inactive construction input: compose after lesson-handover.sql.
+-- Explicit draft checkpoints, never a recording approval or canonical observation.
+CREATE TABLE public.lesson_recording_drafts (
+ teacher_id uuid NOT NULL,
+ session_id uuid NOT NULL,
+ revision integer NOT NULL CHECK(revision>0),
+ source_updated_at timestamptz NOT NULL,
+ private_payload jsonb CHECK(private_payload IS NULL OR (jsonb_typeof(private_payload)='object' AND octet_length(private_payload::text)<=150000)),
+ updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(teacher_id,session_id),
+ FOREIGN KEY(session_id,teacher_id) REFERENCES public.teaching_sessions(id,teacher_id)
+);
+ALTER TABLE public.lesson_recording_drafts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.lesson_recording_drafts FROM PUBLIC,anon,authenticated,service_role;
+
+-- Validate the bounded private checkpoint independently of API validation.
+CREATE FUNCTION public.ccp_lesson_draft_shape(p jsonb) RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE SET search_path='' AS $$
+DECLARE a jsonb; m jsonb; ids uuid[]:='{}'; learner uuid; taught uuid[]; x jsonb; mid uuid; mids uuid[]:='{}';
+BEGIN
+ IF jsonb_typeof(p) IS DISTINCT FROM 'object' OR NOT p ?& ARRAY['attendance','lessonNote','instructor','materials','guideIndex']
+ OR (p-ARRAY['attendance','lessonNote','instructor','materials','guideIndex'])<>'{}'::jsonb
+ OR octet_length(p::text)>150000 OR jsonb_typeof(p->'attendance') IS DISTINCT FROM 'array'
+ OR jsonb_typeof(p->'lessonNote') IS DISTINCT FROM 'string' OR length(p->>'lessonNote')>10000
+ OR jsonb_typeof(p->'instructor') IS DISTINCT FROM 'object'
+ OR jsonb_typeof(p->'guideIndex') NOT IN ('null','number') THEN RETURN false; END IF;
+ IF jsonb_array_length(p->'attendance') NOT BETWEEN 1 AND 50 THEN RETURN false; END IF;
+ IF p->'guideIndex'<>'null'::jsonb AND ((p->>'guideIndex') !~ '^(0|[1-9][0-9]?)$'
+ OR (p->>'guideIndex')::integer>jsonb_array_length(p->'attendance')) THEN RETURN false; END IF;
+ a:=p->'instructor';
+ IF NOT a ?& ARRAY['outcome','note'] OR (a-ARRAY['outcome','note'])<>'{}'::jsonb
+ OR jsonb_typeof(a->'outcome') IS DISTINCT FROM 'string' OR a->>'outcome' NOT IN ('keep','unknown','worked','available','not_performed')
+ OR jsonb_typeof(a->'note') IS DISTINCT FROM 'string' OR length(a->>'note')>1000 THEN RETURN false; END IF;
+ FOR a IN SELECT value FROM jsonb_array_elements(p->'attendance') LOOP
+  IF jsonb_typeof(a) IS DISTINCT FROM 'object' OR NOT a ?& ARRAY['studentId','status','note','expectedUpdatedAt']
+  OR (a-ARRAY['studentId','status','note','expectedUpdatedAt'])<>'{}'::jsonb
+  OR jsonb_typeof(a->'studentId') IS DISTINCT FROM 'string'
+  OR jsonb_typeof(a->'status') IS DISTINCT FROM 'string' OR a->>'status' NOT IN ('','present','late','absent','excused')
+  OR jsonb_typeof(a->'note') IS DISTINCT FROM 'string' OR length(a->>'note')>5000
+  OR jsonb_typeof(a->'expectedUpdatedAt') NOT IN ('null','string') THEN RETURN false; END IF;
+  learner:=(a->>'studentId')::uuid;
+  IF learner=ANY(ids) OR (a->>'expectedUpdatedAt' IS NOT NULL AND NOT isfinite((a->>'expectedUpdatedAt')::timestamptz)) THEN RETURN false; END IF;
+  ids:=array_append(ids,learner);
+ END LOOP;
+ IF jsonb_typeof(p->'materials') IS DISTINCT FROM 'array' OR jsonb_array_length(p->'materials')>10 THEN RETURN false; END IF;
+ FOR m IN SELECT value FROM jsonb_array_elements(p->'materials') LOOP
+  IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR NOT m ?& ARRAY['materialId','learners']
+   OR (m-ARRAY['materialId','learners'])<>'{}'::jsonb OR jsonb_typeof(m->'materialId') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(m->'learners') IS DISTINCT FROM 'array' OR jsonb_array_length(m->'learners')>50 THEN RETURN false; END IF;
+  mid:=(m->>'materialId')::uuid;
+  IF mid=ANY(mids) THEN RETURN false; END IF;
+  mids:=array_append(mids,mid); taught:='{}';
+  FOR x IN SELECT value FROM jsonb_array_elements(m->'learners') LOOP
+   IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR NOT x ?& ARRAY['studentId','note'] OR (x-ARRAY['studentId','note'])<>'{}'::jsonb
+    OR jsonb_typeof(x->'studentId') IS DISTINCT FROM 'string' OR jsonb_typeof(x->'note') IS DISTINCT FROM 'string' OR length(x->>'note')>2000 THEN RETURN false; END IF;
+   learner:=(x->>'studentId')::uuid;
+   IF learner=ANY(taught) OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(p->'attendance') j WHERE (j->>'studentId')::uuid=learner AND j->>'status' IN ('present','late')) THEN RETURN false; END IF;
+   taught:=array_append(taught,learner);
+  END LOOP;
+ END LOOP;
+ RETURN true;
+EXCEPTION WHEN invalid_text_representation OR invalid_datetime_format OR datetime_field_overflow OR numeric_value_out_of_range THEN RETURN false;
+END $$;
+ALTER TABLE public.lesson_recording_drafts ADD CHECK(private_payload IS NULL OR public.ccp_lesson_draft_shape(private_payload));
+
+CREATE FUNCTION public.ccp_lesson_draft_matches(t uuid,s uuid,expected timestamptz,p jsonb)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path='' AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.teaching_sessions x WHERE x.teacher_id=t AND x.id=s AND x.status='scheduled' AND x.updated_at=expected)
+ OR public.ccp_lesson_draft_shape(p) IS DISTINCT FROM true THEN RETURN false; END IF;
+ IF (SELECT count(*) FROM public.session_participants r WHERE r.teacher_id=t AND r.session_id=s)<>jsonb_array_length(p->'attendance')
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(p->'attendance') j
+  LEFT JOIN public.session_participants r ON r.teacher_id=t AND r.session_id=s AND r.student_id=(j->>'studentId')::uuid
+  LEFT JOIN public.session_attendance a ON a.teacher_id=t AND a.session_id=s AND a.student_id=r.student_id
+  WHERE r.student_id IS NULL OR a.updated_at IS DISTINCT FROM (j->>'expectedUpdatedAt')::timestamptz)
+ THEN RETURN false; END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(p->'materials') j WHERE NOT EXISTS(
+  SELECT 1 FROM public.learning_materials m WHERE m.teacher_id=t AND m.id=(j->>'materialId')::uuid AND m.archived_at IS NULL
+ )) THEN RETURN false; END IF;
+ RETURN true;
+END $$;
+
+CREATE FUNCTION public.ccp_lesson_draft_read(p_session uuid,p_confirmed_private boolean)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE t uuid:=auth.uid(); s public.teaching_sessions%ROWTYPE; d public.lesson_recording_drafts%ROWTYPE; state text; material_titles jsonb:='[]'::jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_confirmed_private IS DISTINCT FROM true THEN RAISE EXCEPTION 'DRAFT_PRIVATE_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=p_session;
+ IF NOT FOUND THEN RAISE EXCEPTION 'DRAFT_SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO d FROM public.lesson_recording_drafts WHERE teacher_id=t AND session_id=p_session;
+ state:=CASE WHEN d.private_payload IS NULL THEN 'empty'
+ WHEN public.ccp_lesson_draft_matches(t,p_session,d.source_updated_at,d.private_payload) THEN 'ready' ELSE 'stale' END;
+ IF state='ready' THEN
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'title',m.title) ORDER BY j.ordinality),'[]'::jsonb) INTO material_titles
+  FROM jsonb_array_elements(d.private_payload->'materials') WITH ORDINALITY j(value,ordinality)
+  JOIN public.learning_materials m ON m.teacher_id=t AND m.id=(j.value->>'materialId')::uuid;
+ END IF;
+ RETURN jsonb_build_object('sessionId',p_session,'revision',coalesce(d.revision,0),'state',state,
+ 'sourceUpdatedAt',d.source_updated_at,'currentSessionUpdatedAt',s.updated_at,'privatePayload',d.private_payload,'materialTitles',material_titles);
+END $$;
+
+-- Save or explicitly discard a private checkpoint. Receipt contains no text,
+-- review approval, or attendance/finance side effects. Clearing retains the
+-- monotonic revision, preventing old clients from recreating a stale draft.
+CREATE FUNCTION public.ccp_lesson_draft_write(p_session uuid,p_expected_revision integer,p_source_updated_at timestamptz,p_payload jsonb,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET TimeZone='UTC' AS $$
+DECLARE t uuid:=auth.uid(); s public.teaching_sessions%ROWTYPE; d public.lesson_recording_drafts%ROWTYPE; h text; prior jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL OR p_expected_revision<0
+ OR (p_payload IS NOT NULL AND (p_source_updated_at IS NULL OR public.ccp_lesson_draft_shape(p_payload) IS DISTINCT FROM true))
+ OR (p_payload IS NULL AND p_source_updated_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'INVALID_DRAFT' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'revision',p_expected_revision,'source',p_source_updated_at,'payload',p_payload));
+ prior:=public.ccp_coaching_begin_command('coaching.draft.write',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=p_session FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'DRAFT_SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO d FROM public.lesson_recording_drafts WHERE teacher_id=t AND session_id=p_session FOR UPDATE;
+ IF coalesce(d.revision,0)<>p_expected_revision THEN RAISE EXCEPTION 'STALE_DRAFT_REVISION' USING ERRCODE='40001'; END IF;
+ IF p_payload IS NOT NULL AND NOT public.ccp_lesson_draft_matches(t,p_session,p_source_updated_at,p_payload)
+ THEN RAISE EXCEPTION 'STALE_DRAFT_SOURCE' USING ERRCODE='40001'; END IF;
+ IF p_payload IS NULL AND d.private_payload IS NULL THEN
+  RETURN public.ccp_coaching_finish_command('coaching.draft.write',p_request,h,jsonb_build_object('sessionId',p_session,'revision',coalesce(d.revision,0),'cleared',true));
+ END IF;
+ INSERT INTO public.lesson_recording_drafts(teacher_id,session_id,revision,source_updated_at,private_payload)
+ VALUES(t,p_session,p_expected_revision+1,coalesce(p_source_updated_at,s.updated_at),p_payload)
+ ON CONFLICT(teacher_id,session_id) DO UPDATE SET revision=EXCLUDED.revision,source_updated_at=EXCLUDED.source_updated_at,
+ private_payload=EXCLUDED.private_payload,updated_at=clock_timestamp() RETURNING * INTO d;
+ RETURN public.ccp_coaching_finish_command('coaching.draft.write',p_request,h,jsonb_build_object('sessionId',p_session,'revision',d.revision,'cleared',d.private_payload IS NULL));
+END $$;
+
+-- Canonical completion consumes the checkpoint within the same transaction;
+-- cancellation preserves its private contents as stale for explicit review.
+CREATE FUNCTION public.ccp_lesson_draft_completed() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF NEW.status='completed' AND OLD.status IS DISTINCT FROM NEW.status THEN
+  UPDATE public.lesson_recording_drafts SET private_payload=NULL,revision=revision+1,
+   updated_at=clock_timestamp(),source_updated_at=NEW.updated_at
+  WHERE teacher_id=NEW.teacher_id AND session_id=NEW.id AND private_payload IS NOT NULL;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER lesson_draft_completed AFTER UPDATE OF status ON public.teaching_sessions
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_lesson_draft_completed();
+
+REVOKE ALL ON FUNCTION public.ccp_lesson_draft_shape(jsonb),public.ccp_lesson_draft_matches(uuid,uuid,timestamptz,jsonb),public.ccp_lesson_draft_read(uuid,boolean),public.ccp_lesson_draft_write(uuid,integer,timestamptz,jsonb,uuid,boolean),public.ccp_lesson_draft_completed() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_lesson_draft_read(uuid,boolean),public.ccp_lesson_draft_write(uuid,integer,timestamptz,jsonb,uuid,boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.ccp_successor_backup_tables()
+RETURNS text[] LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $backup_tables$
+ SELECT ARRAY[
+  'teacher_settings','contacts','students','student_contacts','billing_accounts',
+  'workplaces','ccp_historical_attendance_evidence','class_groups',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
+  'teacher_study_preferences','chess_skill_categories','skill_dimensions',
+  'chess_observations','skill_assessments','student_federation_memberships',
+  'events','event_students','portal_access_grants','portal_event_invitations',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
+  'chess_study_chapters','lichess_chapter_snapshots','lichess_study_collections','learning_material_relations',
+  'material_library_collections','material_library_memberships','material_links',
+  'material_teaching_evidence','training_assignments','assignment_attempts',
+  'assignment_reviews','student_training_plans','student_training_plan_revisions',
+  'lesson_slots','teaching_sessions','session_participants','session_attendance',
+  'session_notes','lesson_handover_revisions','lesson_handover_acknowledgments','lesson_recording_drafts','compensation_agreements','compensation_agreement_versions',
+  'compensation_version_closures','compensation_agreement_components',
+  'session_financial_terms_snapshots','invoices','credit_packages',
+  'period_liability_assessments','financial_obligations','received_payments','payment_allocations',
+  'financial_reversals','compensation_revenue_evidence','invoice_items',
+  'participant_financial_decisions','participant_financial_decision_reversals',
+  'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
+  'credit_entitlement_lots','credit_entitlement_lot_debits',
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+ 'ccp_session_attendance_audit','ccp_session_note_audit','chess_material_defaults','chess_material_default_history',
+ 'material_library_state','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','slot_occurrence_exceptions','student_chess_profile_history',
+ 'student_rating_snapshots','rating_snapshot_request_claims','teacher_study_chapter_index'
+ ]::text[]
+$backup_tables$;
+REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Composed canonical successor input: lesson-multiple-materials
+RESET ALL;
+-- Inactive construction input; reuses existing material links and evidence.
+CREATE FUNCTION public.ccp_coaching_daily_complete_with_materials(
+ p_session uuid,p_workplace uuid,p_context_workplace uuid,p_expected_revision timestamptz,
+ p_lesson_note text,p_attendance jsonb,p_materials jsonb,p_occurred_on date,p_request uuid,p_confirmed boolean,
+ p_instructor_observation jsonb
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path='' SET TimeZone='UTC' AS $daily_material$
+DECLARE
+ t uuid:=auth.uid(); h text; prior jsonb; selected_workplace uuid;
+ s public.teaching_sessions%ROWTYPE; material_revision bigint; content_revision bigint;
+ item jsonb; student uuid; seen uuid[]:=ARRAY[]::uuid[];
+ normalized jsonb:='[]'::jsonb; close_result jsonb; receipt jsonb;
+ link_id uuid; evidence_id uuid; evidence_ids uuid[]; m jsonb; learner jsonb; mid uuid; mids uuid[]:='{}'; learners uuid[]; material_result jsonb:='[]'::jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_session IS NULL OR p_workplace IS NULL
+  OR p_expected_revision IS NULL OR p_request IS NULL OR p_occurred_on IS NULL
+  OR jsonb_typeof(p_materials) IS DISTINCT FROM 'array'
+  OR jsonb_typeof(p_instructor_observation) IS DISTINCT FROM 'object'
+  OR (p_instructor_observation-ARRAY['instructorOutcome','instructorOutcomeNote'])<>'{}'::jsonb
+  OR (p_instructor_observation ? 'instructorOutcome')<>(p_instructor_observation ? 'instructorOutcomeNote')
+  OR p_lesson_note IS NOT NULL AND length(p_lesson_note)>10000
+  OR jsonb_typeof(p_attendance) IS DISTINCT FROM 'array'
+ THEN
+  RAISE EXCEPTION 'INVALID_DAILY_MATERIAL_CLOSE' USING ERRCODE='22023';
+ END IF;
+ IF jsonb_array_length(p_attendance) NOT BETWEEN 1 AND 50 OR jsonb_array_length(p_materials) NOT BETWEEN 1 AND 10 OR octet_length(p_materials::text)>250000 THEN
+  RAISE EXCEPTION 'INVALID_DAILY_ATTENDANCE_ROSTER' USING ERRCODE='22023';
+ END IF;
+ FOR item IN SELECT value FROM jsonb_array_elements(p_attendance) LOOP
+  IF jsonb_typeof(item) IS DISTINCT FROM 'object'
+   OR jsonb_typeof(item->'studentId') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(item->'status') IS DISTINCT FROM 'string'
+   OR item->>'status' NOT IN ('present','late','absent','excused')
+   OR (item ? 'note' AND jsonb_typeof(item->'note') IS DISTINCT FROM 'string')
+   OR (item ? 'expectedUpdatedAt' AND jsonb_typeof(item->'expectedUpdatedAt') NOT IN ('null','string')) THEN
+   RAISE EXCEPTION 'INVALID_DAILY_ATTENDANCE_ROW' USING ERRCODE='22023';
+  END IF;
+  student:=(item->>'studentId')::uuid;
+  IF student=ANY(seen) THEN RAISE EXCEPTION 'DUPLICATE_DAILY_ATTENDANCE' USING ERRCODE='22023'; END IF;
+  seen:=array_append(seen,student);
+  IF NOT (item ? 'expectedUpdatedAt') THEN
+   RAISE EXCEPTION 'DAILY_CLOSE_REQUIRES_ATTENDANCE_REVISION' USING ERRCODE='23514';
+  END IF;
+  -- The shared lesson writer checks each exact reviewed revision, including
+  -- null for a genuinely unmarked participant. Do not erase prior observations.
+  normalized:=normalized||jsonb_build_array(item||jsonb_build_object(
+   'note',coalesce(item->>'note','')));
+ END LOOP;
+ -- Each material has a unique reviewed identity and content revision and a
+ -- separate note per explicitly taught, present/late frozen learner.
+ FOR m IN SELECT value FROM jsonb_array_elements(p_materials) LOOP
+  IF jsonb_typeof(m) IS DISTINCT FROM 'object' OR NOT m ?& ARRAY['materialId','materialRevision','contentRevision','learners']
+   OR (m-ARRAY['materialId','materialRevision','contentRevision','learners'])<>'{}'::jsonb
+   OR jsonb_typeof(m->'materialId') IS DISTINCT FROM 'string'
+   OR jsonb_typeof(m->'materialRevision') IS DISTINCT FROM 'string' OR (m->>'materialRevision') !~ '^[1-9][0-9]{0,18}$'
+   OR jsonb_typeof(m->'contentRevision') IS DISTINCT FROM 'string' OR (m->>'contentRevision') !~ '^[1-9][0-9]{0,18}$'
+   OR jsonb_typeof(m->'learners') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'INVALID_MATERIAL_SELECTION' USING ERRCODE='22023'; END IF;
+  mid:=(m->>'materialId')::uuid;
+  IF mid=ANY(mids) OR jsonb_array_length(m->'learners') NOT BETWEEN 1 AND 50 THEN RAISE EXCEPTION 'DUPLICATE_OR_EMPTY_MATERIAL' USING ERRCODE='22023'; END IF;
+  mids:=array_append(mids,mid);
+  learners:='{}';
+  FOR learner IN SELECT value FROM jsonb_array_elements(m->'learners') LOOP
+   IF jsonb_typeof(learner) IS DISTINCT FROM 'object' OR NOT learner ?& ARRAY['studentId','note']
+    OR (learner-ARRAY['studentId','note'])<>'{}'::jsonb OR jsonb_typeof(learner->'studentId') IS DISTINCT FROM 'string'
+    OR jsonb_typeof(learner->'note') IS DISTINCT FROM 'string' OR length(learner->>'note')>2000
+    THEN RAISE EXCEPTION 'INVALID_MATERIAL_LEARNER' USING ERRCODE='22023'; END IF;
+   student:=(learner->>'studentId')::uuid;
+   IF student=ANY(learners) OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(normalized) a WHERE (a->>'studentId')::uuid=student AND a->>'status' IN ('present','late'))
+    THEN RAISE EXCEPTION 'MATERIAL_EVIDENCE_REQUIRES_ATTENDEE' USING ERRCODE='23514'; END IF;
+   learners:=array_append(learners,student);
+  END LOOP;
+ END LOOP;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'workplace',p_workplace,
+  'contextWorkplace',p_context_workplace,'revision',p_expected_revision,'lessonNote',p_lesson_note,
+  'attendance',normalized,'materials',p_materials,'occurredOn',p_occurred_on,'instructorObservation',p_instructor_observation));
+ prior:=public.ccp_coaching_begin_command('coaching.daily.completeWithMaterials',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT selected_workplace_id INTO selected_workplace FROM public.teachers
+  WHERE id=t FOR UPDATE;
+ IF NOT FOUND OR selected_workplace IS DISTINCT FROM p_context_workplace THEN
+  RAISE EXCEPTION 'STALE_WORKPLACE_CONTEXT' USING ERRCODE='23505';
+ END IF;
+ IF selected_workplace IS NOT NULL AND (selected_workplace<>p_workplace OR NOT EXISTS(
+  SELECT 1 FROM public.workplaces WHERE teacher_id=t AND id=selected_workplace AND archived_at IS NULL)) THEN
+  RAISE EXCEPTION 'STALE_WORKPLACE_CONTEXT' USING ERRCODE='23505';
+ END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=p_session
+  AND workplace_id=p_workplace FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.status<>'scheduled' OR s.starts_at+s.duration_minutes*interval '1 minute'>clock_timestamp()
+  OR s.updated_at IS DISTINCT FROM p_expected_revision THEN
+  RAISE EXCEPTION 'DAILY_LESSON_NOT_ACTIONABLE' USING ERRCODE='23514';
+ END IF;
+ IF EXISTS(SELECT 1 FROM public.session_attendance WHERE teacher_id=t AND session_id=p_session
+  AND status IN ('student_cancelled','teacher_cancelled')) THEN
+  RAISE EXCEPTION 'LESSON_CANCELLATION_REVIEW_REQUIRED' USING ERRCODE='23514';
+ END IF;
+ IF (s.starts_at AT TIME ZONE s.local_timezone)::date IS DISTINCT FROM p_occurred_on THEN
+  RAISE EXCEPTION 'MATERIAL_DATE_MISMATCH' USING ERRCODE='22023'; END IF;
+ -- Lock and validate all reviewed content before changing any lesson record.
+ FOR m IN SELECT value FROM jsonb_array_elements(p_materials) ORDER BY value->>'materialId' LOOP
+  mid:=(m->>'materialId')::uuid;
+  BEGIN
+   SELECT revision,current_content_revision INTO material_revision,content_revision FROM public.learning_materials
+    WHERE teacher_id=t AND id=mid AND archived_at IS NULL FOR SHARE NOWAIT;
+  EXCEPTION WHEN lock_not_available THEN RAISE EXCEPTION 'DAILY_MATERIAL_REVIEW_BUSY' USING ERRCODE='55P03'; END;
+  IF NOT FOUND THEN RAISE EXCEPTION 'MATERIAL_NOT_OWNED' USING ERRCODE='42501'; END IF;
+  IF material_revision IS DISTINCT FROM (m->>'materialRevision')::bigint OR content_revision IS DISTINCT FROM (m->>'contentRevision')::bigint
+   THEN RAISE EXCEPTION 'STALE_DAILY_MATERIAL_REVISION' USING ERRCODE='40001'; END IF;
+  IF EXISTS(SELECT 1 FROM public.material_links WHERE teacher_id=t AND session_id=p_session AND material_id=mid AND student_id IS NULL)
+   OR EXISTS(SELECT 1 FROM public.material_teaching_evidence e WHERE e.teacher_id=t AND e.session_id=p_session AND e.material_id=mid AND e.stage='taught' AND e.voided_at IS NULL
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(m->'learners') j WHERE (j->>'studentId')::uuid=e.student_id))
+   THEN RAISE EXCEPTION 'MATERIAL_ALREADY_RECORDED' USING ERRCODE='23505'; END IF;
+ END LOOP;
+ close_result:=public.ccp_coaching_commit_lesson_observations(
+  p_session,p_expected_revision,
+  (CASE WHEN p_lesson_note IS NULL THEN jsonb_build_object('status','completed')
+       ELSE jsonb_build_object('status','completed','lessonNote',p_lesson_note) END)||p_instructor_observation,
+  normalized,gen_random_uuid(),true);
+ -- One canonical lesson closure, then all pinned links/evidence in the same
+ -- transaction. Any insert failure rolls back closure, finance and draft consumption.
+ FOR m IN SELECT value FROM jsonb_array_elements(p_materials) LOOP
+  mid:=(m->>'materialId')::uuid;
+  content_revision:=(m->>'contentRevision')::bigint;
+  evidence_ids:='{}';
+  INSERT INTO public.material_links(teacher_id,material_id,session_id,request_id,material_content_revision,content_revision_origin)
+  VALUES(t,mid,p_session,md5(p_request::text||':material-link:'||mid::text)::uuid,content_revision,'pinned') RETURNING id INTO link_id;
+  FOR learner IN SELECT value FROM jsonb_array_elements(m->'learners') ORDER BY value->>'studentId' LOOP
+   student:=(learner->>'studentId')::uuid;
+   INSERT INTO public.material_teaching_evidence(teacher_id,student_id,workplace_id,session_id,material_id,stage,occurred_on,note,request_id,material_content_revision,content_revision_origin)
+   VALUES(t,student,p_workplace,p_session,mid,'taught',p_occurred_on,learner->>'note',
+    md5(p_request::text||':material-evidence:'||mid::text||':'||student::text)::uuid,content_revision,'pinned') RETURNING id INTO evidence_id;
+   evidence_ids:=array_append(evidence_ids,evidence_id);
+  END LOOP;
+  material_result:=material_result||jsonb_build_array(jsonb_build_object('materialId',mid,'materialRevision',m->>'materialRevision','contentRevision',m->>'contentRevision','linkId',link_id,'evidenceIds',to_jsonb(evidence_ids)));
+ END LOOP;
+ receipt:=jsonb_build_object('sessionId',p_session,'workplaceId',p_workplace,'status','completed','attendanceCount',jsonb_array_length(normalized),
+  'materials',material_result,'oneTransaction',true,'inferredMastery',false,
+  'instructorOutcome',close_result->'session'->>'instructor_outcome','instructorOutcomeNote',close_result->'session'->>'instructor_outcome_note');
+ RETURN public.ccp_coaching_finish_command('coaching.daily.completeWithMaterials',p_request,h,receipt);
+END;
+$daily_material$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_daily_complete_with_materials(uuid,uuid,uuid,timestamptz,text,jsonb,jsonb,date,uuid,boolean,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_daily_complete_with_materials(uuid,uuid,uuid,timestamptz,text,jsonb,jsonb,date,uuid,boolean,jsonb) TO authenticated;
+
+-- Composed canonical successor input: student-journal
+RESET ALL;
+-- Inactive composed successor input. Independent coach-private dated notes.
+CREATE TABLE public.student_journal_revisions (
+ teacher_id uuid NOT NULL,
+ student_id uuid NOT NULL,
+ note_id uuid NOT NULL,
+ revision integer NOT NULL CHECK(revision>0),
+ recorded_at timestamptz NOT NULL,
+ revised_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ private_body text CHECK(private_body IS NULL OR (length(private_body) BETWEEN 1 AND 5000 AND private_body=btrim(private_body))),
+ PRIMARY KEY(teacher_id,student_id,note_id,revision),
+ FOREIGN KEY(student_id,teacher_id) REFERENCES public.students(id,teacher_id),
+ CHECK(revised_at>=recorded_at)
+);
+CREATE INDEX student_journal_date_idx ON public.student_journal_revisions(teacher_id,student_id,recorded_at DESC,note_id DESC,revision DESC);
+ALTER TABLE public.student_journal_revisions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.student_journal_revisions FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION public.ccp_student_journal_immutable() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF TG_OP='DELETE' AND public.ccp_successor_recovery_active(OLD.teacher_id,'erase') THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'JOURNAL_IMMUTABLE' USING ERRCODE='23514';
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_student_journal_immutable() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER student_journal_immutable BEFORE UPDATE OR DELETE ON public.student_journal_revisions
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_student_journal_immutable();
+
+CREATE FUNCTION public.ccp_student_journal_read(p_student uuid,p_note uuid,p_before_note uuid,p_before_revision integer,p_limit integer,p_confirmed_private boolean)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE t uuid:=auth.uid(); boundary timestamptz; rows jsonb; n integer; tail jsonb;
+BEGIN
+ IF t IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED' USING ERRCODE='42501'; END IF;
+ IF p_confirmed_private IS DISTINCT FROM true OR p_student IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 50
+ OR (p_note IS NULL AND p_before_revision IS NOT NULL) OR (p_note IS NOT NULL AND p_before_note IS NOT NULL)
+ OR (p_before_revision IS NOT NULL AND p_before_revision<1)
+ THEN RAISE EXCEPTION 'INVALID_JOURNAL_READ' USING ERRCODE='22023'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student)
+ THEN RAISE EXCEPTION 'JOURNAL_STUDENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_before_note IS NOT NULL THEN
+  SELECT recorded_at INTO boundary FROM public.student_journal_revisions WHERE teacher_id=t AND student_id=p_student AND note_id=p_before_note AND revision=1;
+  IF NOT FOUND THEN RAISE EXCEPTION 'JOURNAL_CURSOR_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ END IF;
+ IF p_note IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.student_journal_revisions WHERE teacher_id=t AND student_id=p_student AND note_id=p_note)
+ THEN RAISE EXCEPTION 'JOURNAL_NOTE_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF p_note IS NULL THEN
+  SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q."recordedAt" DESC,q."noteId" DESC),'[]'::jsonb) INTO rows
+  FROM (SELECT h.note_id "noteId",h.revision,h.recorded_at "recordedAt",h.revised_at "revisedAt",h.private_body "privateBody"
+   FROM (SELECT DISTINCT ON(note_id) * FROM public.student_journal_revisions WHERE teacher_id=t AND student_id=p_student
+    ORDER BY note_id,revision DESC) h
+   WHERE (p_before_note IS NULL OR (h.recorded_at,h.note_id)<(boundary,p_before_note))
+   ORDER BY h.recorded_at DESC,h.note_id DESC LIMIT p_limit+1) q;
+ ELSE
+  SELECT coalesce(jsonb_agg(to_jsonb(q) ORDER BY q.revision DESC),'[]'::jsonb) INTO rows
+  FROM (SELECT note_id "noteId",revision,recorded_at "recordedAt",revised_at "revisedAt",private_body "privateBody"
+   FROM public.student_journal_revisions WHERE teacher_id=t AND student_id=p_student AND note_id=p_note AND (p_before_revision IS NULL OR revision<p_before_revision)
+   ORDER BY revision DESC LIMIT p_limit+1) q;
+ END IF;
+ n:=jsonb_array_length(rows);
+ IF n>p_limit THEN rows:=rows-(n-1);tail:=rows->(p_limit-1); END IF;
+ RETURN jsonb_build_object('studentId',p_student,'entries',rows,'nextNoteId',CASE WHEN p_note IS NULL THEN tail->>'noteId' END,
+  'nextRevision',CASE WHEN p_note IS NOT NULL THEN (tail->>'revision')::integer END);
+END $$;
+
+CREATE FUNCTION public.ccp_student_journal_write(p_student uuid,p_note uuid,p_expected_revision integer,p_private_body text,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET TimeZone='UTC' AS $$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb; old public.student_journal_revisions%ROWTYPE; saved public.student_journal_revisions%ROWTYPE; stamp timestamptz; body text:=btrim(p_private_body);
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_student IS NULL OR p_note IS NULL OR p_expected_revision IS NULL OR p_expected_revision NOT BETWEEN 0 AND 2147483646
+ OR (p_private_body IS NOT NULL AND (length(body) NOT BETWEEN 1 AND 5000 OR length(p_private_body)>5000))
+ OR (p_expected_revision=0 AND p_private_body IS NULL)
+ THEN RAISE EXCEPTION 'INVALID_JOURNAL_WRITE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('student',p_student,'note',p_note,'revision',p_expected_revision,'privateBody',body));
+ prior:=public.ccp_coaching_begin_command('student.journal.write',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ PERFORM 1 FROM public.students WHERE teacher_id=t AND id=p_student FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'JOURNAL_STUDENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO old FROM public.student_journal_revisions WHERE teacher_id=t AND student_id=p_student AND note_id=p_note ORDER BY revision DESC LIMIT 1;
+ IF coalesce(old.revision,0)<>p_expected_revision THEN RAISE EXCEPTION 'STALE_JOURNAL_REVISION' USING ERRCODE='40001'; END IF;
+ IF old.revision IS NOT NULL AND old.private_body IS NULL THEN RAISE EXCEPTION 'JOURNAL_NOTE_VOIDED' USING ERRCODE='40001'; END IF;
+ IF old.revision IS NOT NULL AND old.private_body IS NOT DISTINCT FROM body THEN saved:=old;
+ ELSE
+  stamp:=clock_timestamp();
+  INSERT INTO public.student_journal_revisions(teacher_id,student_id,note_id,revision,recorded_at,revised_at,private_body)
+  VALUES(t,p_student,p_note,p_expected_revision+1,coalesce(old.recorded_at,stamp),greatest(stamp,old.revised_at),body) RETURNING * INTO saved;
+ END IF;
+ RETURN public.ccp_coaching_finish_command('student.journal.write',p_request,h,jsonb_build_object('studentId',p_student,'noteId',p_note,'revision',saved.revision,'voided',saved.private_body IS NULL));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_student_journal_read(uuid,uuid,uuid,integer,integer,boolean),public.ccp_student_journal_write(uuid,uuid,integer,text,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_student_journal_read(uuid,uuid,uuid,integer,integer,boolean),public.ccp_student_journal_write(uuid,uuid,integer,text,uuid,boolean) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.ccp_successor_backup_tables()
+RETURNS text[] LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $backup_tables$
+ SELECT ARRAY[
+  'teacher_settings','contacts','students','student_contacts','billing_accounts',
+  'workplaces','ccp_historical_attendance_evidence','class_groups',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
+  'teacher_study_preferences','chess_skill_categories','skill_dimensions',
+  'chess_observations','skill_assessments','student_federation_memberships',
+  'events','event_students','portal_access_grants','portal_event_invitations',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
+  'chess_study_chapters','lichess_chapter_snapshots','lichess_study_collections','learning_material_relations',
+  'material_library_collections','material_library_memberships','material_links',
+  'material_teaching_evidence','training_assignments','assignment_attempts',
+  'assignment_reviews','student_training_plans','student_training_plan_revisions',
+  'lesson_slots','teaching_sessions','session_participants','session_attendance',
+  'session_notes','lesson_handover_revisions','lesson_handover_acknowledgments','lesson_recording_drafts','compensation_agreements','compensation_agreement_versions',
+  'compensation_version_closures','compensation_agreement_components',
+  'session_financial_terms_snapshots','invoices','credit_packages',
+  'period_liability_assessments','financial_obligations','received_payments','payment_allocations',
+  'financial_reversals','compensation_revenue_evidence','invoice_items',
+  'participant_financial_decisions','participant_financial_decision_reversals',
+  'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
+  'credit_entitlement_lots','credit_entitlement_lot_debits',
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+ 'ccp_session_attendance_audit','ccp_session_note_audit','chess_material_defaults','chess_material_default_history',
+ 'material_library_state','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','slot_occurrence_exceptions','student_chess_profile_history','student_journal_revisions',
+ 'student_rating_snapshots','rating_snapshot_request_claims','teacher_study_chapter_index'
+ ]::text[]
+$backup_tables$;
+REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Count-only deletion-impact projection; no private text or IDs.
+CREATE FUNCTION public.ccp_student_journal_revision_count(p_student uuid)
+RETURNS bigint LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+DECLARE t uuid:=auth.uid();
+BEGIN
+ IF t IS NULL OR NOT EXISTS(SELECT 1 FROM public.students WHERE teacher_id=t AND id=p_student) THEN RAISE EXCEPTION 'JOURNAL_STUDENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ RETURN (SELECT count(*) FROM public.student_journal_revisions WHERE teacher_id=t AND student_id=p_student);
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_student_journal_revision_count(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_student_journal_revision_count(uuid) TO authenticated;
+
+-- Composed canonical successor input: skill-scale
+RESET ALL;
+-- INACTIVE construction input; apply only after student-journal.sql on a disposable candidate.
+-- Legacy receipt payloads/results are preserved verbatim. Scale-tagged new requests
+-- cannot replay a legacy receipt (same UUID is a conflict, never another write).
+ALTER TABLE public.skill_assessments ADD COLUMN original_rating integer;
+ALTER TABLE public.skill_assessments ADD COLUMN recorded_scale smallint NOT NULL DEFAULT 10;
+ALTER TABLE public.skill_assessments DROP CONSTRAINT skill_assessments_rating_check;
+UPDATE public.skill_assessments
+ SET original_rating=rating,recorded_scale=5,rating=round(1+(rating-1)*9::numeric/4)::integer;
+ALTER TABLE public.skill_assessments ADD CONSTRAINT skill_assessments_rating_check CHECK (rating BETWEEN 1 AND 10);
+ALTER TABLE public.skill_assessments ADD CONSTRAINT skill_assessments_scale_provenance_check CHECK (
+ (recorded_scale=10 AND original_rating IS NULL) OR
+ (recorded_scale=5 AND original_rating IS NOT NULL AND original_rating BETWEEN 1 AND 5
+  AND rating=round(1+(original_rating-1)*9::numeric/4)::integer)
+);
+-- The canonical authenticated RPC is the sole ordinary append path.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.skill_assessments FROM authenticated;
+DROP POLICY skill_assessments_teacher ON public.skill_assessments;
+CREATE POLICY skill_assessments_teacher ON public.skill_assessments FOR SELECT TO authenticated
+ USING (EXISTS(SELECT 1 FROM public.students s WHERE s.id=student_id AND s.teacher_id=(SELECT auth.uid()))
+ AND EXISTS(SELECT 1 FROM public.skill_dimensions d WHERE d.id=dimension_id AND d.teacher_id=(SELECT auth.uid())));
+CREATE OR REPLACE FUNCTION public.ccp_skill_assessments_record(
+  p_student_id uuid,p_assessed_on date,p_ratings jsonb,p_request_id uuid
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+DECLARE
+  v_teacher uuid:=auth.uid();
+  v_payload jsonb;
+  v_old_payload jsonb;v_old_result jsonb;
+  v_item jsonb;v_dimension uuid;v_rating integer;v_note text;
+  v_dimensions uuid[]:='{}'::uuid[];
+  v_locked_count integer;v_record jsonb;
+  v_result jsonb:='[]'::jsonb;
+BEGIN
+  IF v_teacher IS NULL THEN
+    RAISE EXCEPTION 'UNAUTHENTICATED' USING ERRCODE='42501';
+  END IF;
+  IF p_student_id IS NULL OR p_assessed_on IS NULL OR p_request_id IS NULL OR
+     jsonb_typeof(p_ratings) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'INVALID_ASSESSMENT' USING ERRCODE='22023';
+  END IF;
+  IF jsonb_array_length(p_ratings) NOT BETWEEN 1 AND 20 THEN
+    RAISE EXCEPTION 'INVALID_ASSESSMENT_COUNT' USING ERRCODE='22023';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_ratings) AS item
+             WHERE item->'scale' IS DISTINCT FROM '10'::jsonb) THEN
+    RAISE EXCEPTION 'EXPLICIT_SKILL_SCALE_REQUIRED' USING ERRCODE='22023';
+  END IF;
+
+  -- Do not include today's date in the immutable request payload. An exact
+  -- retry after teacher-local midnight must return the original dated rows.
+  v_payload:=jsonb_build_object('studentId',p_student_id,'ratings',p_ratings);
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    v_teacher::text||':skill-round:'||p_request_id::text,0));
+  SELECT payload,result INTO v_old_payload,v_old_result
+    FROM public.skill_assessment_write_receipts
+    WHERE teacher_id=v_teacher AND idempotency_key=p_request_id;
+  IF FOUND THEN
+    IF v_old_payload IS DISTINCT FROM v_payload THEN
+      RAISE EXCEPTION 'SKILL_REQUEST_CONFLICT' USING ERRCODE='23505';
+    END IF;
+    RETURN v_old_result;
+  END IF;
+
+  PERFORM 1 FROM public.students
+    WHERE id=p_student_id AND teacher_id=v_teacher FOR KEY SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'STUDENT_NOT_FOUND' USING ERRCODE='42501';
+  END IF;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_ratings) LOOP
+    IF jsonb_typeof(v_item) IS DISTINCT FROM 'object' OR
+       jsonb_typeof(v_item->'dimensionId') IS DISTINCT FROM 'string' OR
+       jsonb_typeof(v_item->'rating') IS DISTINCT FROM 'number' OR
+       v_item->'scale' IS DISTINCT FROM '10'::jsonb OR
+       (v_item->>'rating')::numeric <> trunc((v_item->>'rating')::numeric) OR
+       COALESCE(jsonb_typeof(v_item->'note'),'null') NOT IN ('string','null') THEN
+      RAISE EXCEPTION 'INVALID_ASSESSMENT' USING ERRCODE='22023';
+    END IF;
+    v_dimension:=(v_item->>'dimensionId')::uuid;
+    v_rating:=(v_item->>'rating')::integer;
+    v_note:=nullif(btrim(v_item->>'note'),'');
+    IF v_dimension IS NULL OR v_rating NOT BETWEEN 1 AND 10 OR
+       length(v_note)>2000 OR v_dimension=ANY(v_dimensions) THEN
+      RAISE EXCEPTION 'INVALID_ASSESSMENT_VALUE' USING ERRCODE='22023';
+    END IF;
+    v_dimensions:=array_append(v_dimensions,v_dimension);
+  END LOOP;
+
+  -- Lock the referenced dimensions before inserting to prevent concurrent
+  -- deletion between owner check and the historical rating write.
+  SELECT count(*) INTO v_locked_count FROM (
+    SELECT id FROM public.skill_dimensions
+      WHERE teacher_id=v_teacher AND id=ANY(v_dimensions)
+      FOR KEY SHARE
+  ) AS owned;
+  IF v_locked_count<>jsonb_array_length(p_ratings) THEN
+    RAISE EXCEPTION 'SKILL_DIMENSION_NOT_FOUND' USING ERRCODE='42501';
+  END IF;
+
+  FOR v_item IN SELECT value FROM jsonb_array_elements(p_ratings) LOOP
+    v_dimension:=(v_item->>'dimensionId')::uuid;
+    v_rating:=(v_item->>'rating')::integer;
+    v_note:=nullif(btrim(v_item->>'note'),'');
+    INSERT INTO public.skill_assessments(student_id,dimension_id,rating,note,assessed_on)
+      VALUES(p_student_id,v_dimension,v_rating,v_note,p_assessed_on)
+      RETURNING jsonb_build_object(
+        'id',id,'dimension_id',dimension_id,'rating',rating,
+        'note',note,'assessed_on',assessed_on,'created_at',created_at,
+        'original_rating',original_rating,'recorded_scale',recorded_scale
+      ) INTO v_record;
+    v_result:=v_result||jsonb_build_array(v_record);
+  END LOOP;
+
+  INSERT INTO public.skill_assessment_write_receipts(
+    teacher_id,idempotency_key,student_id,payload,result
+  ) VALUES(v_teacher,p_request_id,p_student_id,v_payload,v_result);
+  RETURN v_result;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.ccp_skill_assessments_record(uuid,date,jsonb,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.ccp_skill_assessments_record(uuid,date,jsonb,uuid) TO authenticated;
+
+-- Composed canonical successor input: student-strength
+RESET ALL;
+-- Inactive candidate, compose after skill-scale.sql; no stored derived grade.
+ALTER TABLE public.students ADD COLUMN strength_mode text NOT NULL DEFAULT 'manual' CHECK(strength_mode IN ('manual','auto'));
+ALTER TABLE public.student_chess_profile_history DROP CONSTRAINT student_chess_profile_history_field_name_check;
+ALTER TABLE public.student_chess_profile_history ADD CONSTRAINT student_chess_profile_history_field_name_check
+ CHECK(field_name IN ('strength','strength_mode','chess_goals','lichess_username','chesscom_username','lichess_rating','chesscom_rating','chess_ratings','fide_id','fide_federation_code','national_federation_preference'));
+CREATE OR REPLACE FUNCTION public.ccp_student_chess_history_capture()
+ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+BEGIN
+ IF NEW.teacher_id<>OLD.teacher_id THEN
+   RAISE EXCEPTION 'STUDENT_OWNER_CANNOT_CHANGE' USING ERRCODE='42501';
+ END IF;
+ IF NEW.strength_mode IS DISTINCT FROM OLD.strength_mode THEN
+   INSERT INTO public.student_chess_profile_history(teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'strength_mode',to_jsonb(OLD.strength_mode),to_jsonb(NEW.strength_mode));
+ END IF;
+ IF NEW.strength IS DISTINCT FROM OLD.strength THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'strength',to_jsonb(OLD.strength),to_jsonb(NEW.strength));
+ END IF;
+ IF NEW.chess_goals IS DISTINCT FROM OLD.chess_goals THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'chess_goals',to_jsonb(OLD.chess_goals),to_jsonb(NEW.chess_goals));
+ END IF;
+ IF NEW.lichess_username IS DISTINCT FROM OLD.lichess_username THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'lichess_username',to_jsonb(OLD.lichess_username),to_jsonb(NEW.lichess_username));
+ END IF;
+ IF NEW.chesscom_username IS DISTINCT FROM OLD.chesscom_username THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'chesscom_username',to_jsonb(OLD.chesscom_username),to_jsonb(NEW.chesscom_username));
+ END IF;
+ IF NEW.lichess_rating IS DISTINCT FROM OLD.lichess_rating THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'lichess_rating',to_jsonb(OLD.lichess_rating),to_jsonb(NEW.lichess_rating));
+ END IF;
+ IF NEW.chesscom_rating IS DISTINCT FROM OLD.chesscom_rating THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'chesscom_rating',to_jsonb(OLD.chesscom_rating),to_jsonb(NEW.chesscom_rating));
+ END IF;
+ IF NEW.chess_ratings IS DISTINCT FROM OLD.chess_ratings THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'chess_ratings',OLD.chess_ratings,NEW.chess_ratings);
+ END IF;
+ IF NEW.fide_id IS DISTINCT FROM OLD.fide_id THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'fide_id',to_jsonb(OLD.fide_id),to_jsonb(NEW.fide_id));
+ END IF;
+ IF NEW.fide_federation_code IS DISTINCT FROM OLD.fide_federation_code THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'fide_federation_code',
+     to_jsonb(OLD.fide_federation_code),to_jsonb(NEW.fide_federation_code));
+ END IF;
+ IF NEW.national_federation_preference IS DISTINCT FROM OLD.national_federation_preference THEN
+   INSERT INTO public.student_chess_profile_history
+    (teacher_id,student_id,field_name,previous_value,next_value)
+   VALUES(NEW.teacher_id,NEW.id,'national_federation_preference',
+     to_jsonb(OLD.national_federation_preference),to_jsonb(NEW.national_federation_preference));
+ END IF;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER ccp_student_chess_history ON public.students;
+CREATE TRIGGER ccp_student_chess_history
+ AFTER UPDATE OF strength,strength_mode,chess_goals,chess_ratings,lichess_username,
+  chesscom_username,lichess_rating,chesscom_rating,fide_id,fide_federation_code,national_federation_preference ON public.students
+ FOR EACH ROW EXECUTE FUNCTION public.ccp_student_chess_history_capture();
+-- Invoker rights and explicit owner scope; one statement snapshot of the
+-- configured axes and the latest dated observation of each. Exact sum/count
+-- are returned as the calculation basis, never persisted as a rounded grade.
+CREATE FUNCTION public.ccp_student_strength_summary(p_student_ids uuid[])
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path=public,pg_temp AS $$
+ SELECT coalesce(jsonb_agg(jsonb_build_object(
+ 'studentId',s.id,'mode',s.strength_mode,'manualStrength',s.strength,
+ 'effectiveStrength',CASE WHEN s.strength_mode='manual' THEN s.strength::numeric
+  WHEN b.required>0 AND b.assessed=b.required THEN b.total::numeric/b.required ELSE NULL END,
+ 'assessed',b.assessed,'required',b.required,'sum',b.total,
+ 'basis',b.basis) ORDER BY s.id),'[]'::jsonb)
+ FROM public.students s
+ CROSS JOIN LATERAL (
+ SELECT count(*)::integer AS required,count(a.id)::integer AS assessed,
+ coalesce(sum(a.rating),0)::integer AS total,
+ coalesce(jsonb_agg(jsonb_build_object('dimensionId',d.id,'assessmentId',a.id,'rating',a.rating)
+ ORDER BY d.sort_order,d.id),'[]'::jsonb) AS basis
+ FROM public.skill_dimensions d
+ LEFT JOIN LATERAL (
+ SELECT x.id,x.rating FROM public.skill_assessments x
+ WHERE x.student_id=s.id AND x.dimension_id=d.id
+ ORDER BY x.assessed_on DESC,x.created_at DESC,x.id DESC LIMIT 1
+ ) a ON true
+ WHERE d.teacher_id=s.teacher_id
+ ) b
+ WHERE s.teacher_id=auth.uid() AND s.id=ANY(p_student_ids)
+ AND cardinality(p_student_ids) BETWEEN 1 AND 1000;
+$$;
+REVOKE ALL ON FUNCTION public.ccp_student_strength_summary(uuid[]) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.ccp_student_strength_summary(uuid[]) TO authenticated;
+
+-- Composed canonical successor input: student-custom-ratings
+RESET ALL;
+-- Inactive construction input after student-strength.sql.
+CREATE TABLE public.student_custom_rating_sources (
+ id uuid PRIMARY KEY,
+ teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
+ student_id uuid NOT NULL,
+ name text NOT NULL CHECK(length(btrim(name)) BETWEEN 1 AND 80 AND name=btrim(name)),
+ unit text NOT NULL DEFAULT 'points' CHECK(unit='points'),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(id,teacher_id,student_id),
+ FOREIGN KEY(student_id,teacher_id) REFERENCES public.students(id,teacher_id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX ccp_custom_rating_source_name ON public.student_custom_rating_sources(teacher_id,student_id,lower(name));
+CREATE TABLE public.student_custom_rating_observations (
+ id uuid PRIMARY KEY,
+ teacher_id uuid NOT NULL REFERENCES public.teachers(id) ON DELETE CASCADE,
+ student_id uuid NOT NULL,
+ source_id uuid NOT NULL,
+ rating integer NOT NULL CHECK(rating BETWEEN 0 AND 4000),
+ observed_on date NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ FOREIGN KEY(source_id,teacher_id,student_id) REFERENCES public.student_custom_rating_sources(id,teacher_id,student_id) ON DELETE RESTRICT
+);
+CREATE INDEX ccp_custom_rating_history ON public.student_custom_rating_observations(teacher_id,student_id,source_id,observed_on DESC,created_at DESC,id DESC);
+ALTER TABLE public.student_custom_rating_sources ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_custom_rating_observations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.student_custom_rating_sources,public.student_custom_rating_observations FROM PUBLIC,anon,authenticated;
+GRANT SELECT ON public.student_custom_rating_sources,public.student_custom_rating_observations TO authenticated;
+CREATE POLICY ccp_custom_sources_read ON public.student_custom_rating_sources FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+CREATE POLICY ccp_custom_observations_read ON public.student_custom_rating_observations FOR SELECT TO authenticated USING(teacher_id=(SELECT auth.uid()));
+CREATE FUNCTION public.ccp_custom_rating_source_create(p_student uuid,p_source uuid,p_name text,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE t uuid:=auth.uid(); name_clean text:=btrim(p_name); h text; prior jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_student IS NULL OR p_source IS NULL OR name_clean IS NULL OR length(name_clean) NOT BETWEEN 1 AND 80
+ OR lower(name_clean) IN ('lichess','chess.com','chesscom','fide','icf') THEN RAISE EXCEPTION 'INVALID_CUSTOM_SOURCE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('student',p_student,'source',p_source,'name',name_clean));
+ prior:=public.ccp_coaching_begin_command('student.customRating.source',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ PERFORM 1 FROM public.students WHERE teacher_id=t AND id=p_student FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'STUDENT_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ IF (SELECT count(*) FROM public.student_custom_rating_sources WHERE teacher_id=t AND student_id=p_student)>=50 THEN RAISE EXCEPTION 'CUSTOM_SOURCE_LIMIT' USING ERRCODE='22023'; END IF;
+ INSERT INTO public.student_custom_rating_sources(id,teacher_id,student_id,name) VALUES(p_source,t,p_student,name_clean);
+ RETURN public.ccp_coaching_finish_command('student.customRating.source',p_request,h,jsonb_build_object('studentId',p_student,'sourceId',p_source));
+END $$;
+CREATE FUNCTION public.ccp_custom_rating_record(p_student uuid,p_source uuid,p_observation uuid,p_rating integer,p_observed_on date,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_student IS NULL OR p_source IS NULL OR p_observation IS NULL OR p_rating IS NULL OR p_rating NOT BETWEEN 0 AND 4000 OR p_observed_on IS NULL OR p_observed_on>current_date+1 THEN RAISE EXCEPTION 'INVALID_CUSTOM_RATING' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('student',p_student,'source',p_source,'observation',p_observation,'rating',p_rating,'observedOn',p_observed_on));
+ prior:=public.ccp_coaching_begin_command('student.customRating.record',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ PERFORM 1 FROM public.students WHERE teacher_id=t AND id=p_student FOR UPDATE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM public.student_custom_rating_sources WHERE teacher_id=t AND student_id=p_student AND id=p_source) THEN RAISE EXCEPTION 'CUSTOM_SOURCE_NOT_FOUND' USING ERRCODE='42501'; END IF;
+ INSERT INTO public.student_custom_rating_observations(id,teacher_id,student_id,source_id,rating,observed_on)
+ VALUES(p_observation,t,p_student,p_source,p_rating,p_observed_on);
+ RETURN public.ccp_coaching_finish_command('student.customRating.record',p_request,h,jsonb_build_object('studentId',p_student,'sourceId',p_source,'observationId',p_observation));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_custom_rating_source_create(uuid,uuid,text,uuid,boolean),public.ccp_custom_rating_record(uuid,uuid,uuid,integer,date,uuid,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.ccp_custom_rating_source_create(uuid,uuid,text,uuid,boolean),public.ccp_custom_rating_record(uuid,uuid,uuid,integer,date,uuid,boolean) TO authenticated;
+CREATE OR REPLACE FUNCTION public.ccp_successor_backup_tables()
+RETURNS text[] LANGUAGE sql IMMUTABLE
+SET search_path=pg_catalog AS $backup_tables$
+ SELECT ARRAY[
+  'teacher_settings','contacts','students','student_contacts','billing_accounts',
+  'workplaces','ccp_historical_attendance_evidence','class_groups',
+  'workplace_enrollments','group_enrollments','group_membership_events','student_billing_assignments',
+  'teacher_study_preferences','chess_skill_categories','skill_dimensions',
+  'chess_observations','skill_assessments','student_federation_memberships',
+  'events','event_students','portal_access_grants','portal_event_invitations',
+  'learning_materials','material_content_revisions','chess_games','chess_puzzles','chess_drills',
+  'chess_study_chapters','lichess_chapter_snapshots','lichess_study_collections','learning_material_relations',
+  'material_library_collections','material_library_memberships','material_links',
+  'material_teaching_evidence','training_assignments','assignment_attempts',
+  'assignment_reviews','student_training_plans','student_training_plan_revisions',
+  'lesson_slots','teaching_sessions','session_participants','session_attendance',
+  'session_notes','lesson_handover_revisions','lesson_handover_acknowledgments','lesson_recording_drafts','compensation_agreements','compensation_agreement_versions',
+  'compensation_version_closures','compensation_agreement_components',
+  'session_financial_terms_snapshots','invoices','credit_packages',
+  'period_liability_assessments','financial_obligations','received_payments','payment_allocations',
+  'financial_reversals','compensation_revenue_evidence','invoice_items',
+  'participant_financial_decisions','participant_financial_decision_reversals',
+  'credit_redemptions','credit_redemption_returns','credit_adjustment_events',
+  'credit_entitlement_lots','credit_entitlement_lot_debits',
+  'invoice_delivery_claims','invoice_draft_sources','invoice_document_revisions','invoice_checkout_attempts','event_email_deliveries',
+ 'ccp_session_attendance_audit','ccp_session_note_audit','chess_material_defaults','chess_material_default_history',
+ 'material_library_state','report_publications','report_publication_audiences','report_publication_snapshots',
+ 'session_amendment_events','session_roster_corrections','slot_occurrence_exceptions','student_chess_profile_history','student_journal_revisions',
+ 'student_custom_rating_sources','student_custom_rating_observations','student_rating_snapshots','rating_snapshot_request_claims','teacher_study_chapter_index'
+ ]::text[]
+$backup_tables$;
+REVOKE ALL ON FUNCTION public.ccp_successor_backup_tables() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Composed canonical successor input: occurrence-rosters
+RESET ALL;
+-- INACTIVE construction input; apply only after existing composed persistence inputs.
+-- Exact canonical baseline, lock, and production paths unchanged. ADR-0020 governs activation.
+ALTER TABLE public.teaching_sessions ADD COLUMN guest_coach_per_student_policy text,
+ ADD COLUMN guest_coach_per_student_reason text,
+ ADD CONSTRAINT coaching_guest_compensation_policy_shape CHECK((guest_coach_per_student_policy IS NULL AND guest_coach_per_student_reason IS NULL) OR (group_id IS NOT NULL AND guest_coach_per_student_policy IS NOT NULL AND guest_coach_per_student_policy IN ('include','exclude') AND guest_coach_per_student_reason IS NOT NULL AND length(btrim(guest_coach_per_student_reason)) BETWEEN 8 AND 1000));
+ALTER TABLE public.session_participants ADD COLUMN is_group_guest boolean NOT NULL DEFAULT false,
+ ADD CONSTRAINT coaching_explicit_guest_no_group_pin CHECK(NOT is_group_guest OR (group_membership_id IS NULL AND group_membership_revision IS NULL));
+CREATE OR REPLACE FUNCTION public.ccp_coaching_participant_group_pin()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $participant_group$
+DECLARE s public.teaching_sessions%ROWTYPE; member public.group_enrollments%ROWTYPE; service_on date;
+BEGIN
+ IF TG_OP='UPDATE' THEN
+  IF (NEW.teacher_id,NEW.session_id,NEW.student_id,NEW.group_membership_id,NEW.group_membership_revision,NEW.is_group_guest)
+    IS DISTINCT FROM (OLD.teacher_id,OLD.session_id,OLD.student_id,OLD.group_membership_id,OLD.group_membership_revision,OLD.is_group_guest) THEN
+   RAISE EXCEPTION 'FROZEN_GROUP_MEMBERSHIP_IMMUTABLE' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=NEW.teacher_id AND id=NEW.session_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.group_id IS NULL THEN
+  IF NEW.is_group_guest OR NEW.group_membership_id IS NOT NULL OR NEW.group_membership_revision IS NOT NULL THEN RAISE EXCEPTION 'GROUP_MEMBERSHIP_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ service_on:=coalesce(s.slot_occurrence_date,(s.starts_at AT TIME ZONE s.local_timezone)::date);
+ IF public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+  -- Preserve the frozen historical identity even if a later cancellation
+  -- ended the membership. Validate scope and the immutable event FK.
+  IF NEW.group_membership_id IS NOT NULL AND NOT EXISTS(
+   SELECT 1 FROM public.group_enrollments g WHERE g.teacher_id=NEW.teacher_id
+    AND g.id=NEW.group_membership_id AND g.group_id=s.group_id
+    AND g.workplace_id=s.workplace_id AND g.student_id=NEW.student_id) THEN
+   RAISE EXCEPTION 'RESTORED_GROUP_MEMBERSHIP_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ IF NEW.is_group_guest THEN
+  IF NEW.group_membership_id IS NOT NULL OR NEW.group_membership_revision IS NOT NULL OR
+   NOT EXISTS(SELECT 1 FROM public.students st WHERE st.teacher_id=NEW.teacher_id AND st.id=NEW.student_id AND
+    (st.archived_at IS NULL OR (s.status<>'scheduled' AND (st.archived_at AT TIME ZONE s.local_timezone)::date>service_on))) OR
+   NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=NEW.teacher_id AND e.workplace_id=s.workplace_id AND e.student_id=NEW.student_id
+    AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on<=service_on AND (e.ends_on IS NULL OR e.ends_on>=service_on)) OR
+   EXISTS(SELECT 1 FROM public.group_enrollments g WHERE g.teacher_id=NEW.teacher_id AND g.group_id=s.group_id AND g.workplace_id=s.workplace_id AND g.student_id=NEW.student_id
+    AND g.cancelled_at IS NULL AND (g.starts_on IS NULL OR g.starts_on<=service_on) AND (g.ends_on IS NULL OR g.ends_on>=service_on)) THEN
+   RAISE EXCEPTION 'INVALID_OCCURRENCE_GUEST' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ SELECT * INTO member FROM public.group_enrollments g
+ WHERE g.teacher_id=NEW.teacher_id AND g.group_id=s.group_id AND g.workplace_id=s.workplace_id
+  AND g.student_id=NEW.student_id AND g.cancelled_at IS NULL
+  AND (g.starts_on IS NULL OR g.starts_on<=service_on)
+  AND (g.ends_on IS NULL OR g.ends_on>=service_on);
+ IF NOT FOUND OR (NEW.group_membership_id IS NOT NULL AND NEW.group_membership_id<>member.id) THEN
+  RAISE EXCEPTION 'GROUP_MEMBERSHIP_NOT_ELIGIBLE_ON_ORIGINAL_DATE' USING ERRCODE='23514'; END IF;
+ NEW.group_membership_id:=member.id;
+ NEW.group_membership_revision:=CASE WHEN member.start_date_unknown THEN NULL ELSE member.revision END;
+ RETURN NEW;
+END;
+$participant_group$;
+
+CREATE FUNCTION public.ccp_coaching_correct_roster_mixed(
+ p_session uuid,p_student_ids uuid[],p_expected_revision timestamptz,
+ p_request uuid,p_reason text,p_approved boolean,p_added_guest_ids uuid[]
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $roster_correct$
+DECLARE
+ t uuid:=auth.uid(); h text; prior jsonb; s public.teaching_sessions%ROWTYPE;
+ before_ids uuid[]; after_ids uuid[]; removed_ids uuid[]; added_ids uuid[];
+ local_day date; receipt jsonb; audit_id uuid;
+ removed_marks jsonb; removed_roster jsonb;
+BEGIN
+ IF p_approved IS DISTINCT FROM true OR p_session IS NULL OR p_expected_revision IS NULL
+  OR p_request IS NULL OR p_student_ids IS NULL OR cardinality(p_student_ids) NOT BETWEEN 1 AND 100
+  OR array_position(p_student_ids,NULL) IS NOT NULL
+  OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN
+  RAISE EXCEPTION 'ROSTER_CORRECTION_REQUIRES_APPROVAL' USING ERRCODE='22023';
+ END IF;
+ after_ids:=ARRAY(SELECT u.id FROM unnest(p_student_ids) AS u(id) ORDER BY u.id);
+ IF cardinality(after_ids)<>(SELECT count(DISTINCT u.id) FROM unnest(after_ids) AS u(id)) THEN
+  RAISE EXCEPTION 'DUPLICATE_ROSTER_STUDENT' USING ERRCODE='22023';
+ END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object(
+  'session',p_session,'students',to_jsonb(after_ids),'revision',p_expected_revision,'reason',btrim(p_reason)) || CASE WHEN p_added_guest_ids IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('addedGuests',to_jsonb(p_added_guest_ids)) END);
+ prior:=public.ccp_coaching_begin_command('coaching.roster.correct',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=p_session FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.updated_at IS DISTINCT FROM p_expected_revision THEN
+  RAISE EXCEPTION 'STALE_SESSION_REVISION' USING ERRCODE='23514';
+ END IF;
+ IF s.status NOT IN ('scheduled','completed','cancelled') THEN
+  RAISE EXCEPTION 'ROSTER_CORRECTION_INVALID_SESSION' USING ERRCODE='23514';
+ END IF;
+ IF p_added_guest_ids IS NOT NULL AND s.student_id IS NOT NULL THEN RAISE EXCEPTION 'PRIVATE_OCCURRENCE_ROSTER_FIXED' USING ERRCODE='23514'; END IF;
+ IF s.student_id IS NOT NULL AND NOT s.student_id=ANY(after_ids) THEN
+  RAISE EXCEPTION 'PRIVATE_LESSON_STUDENT_REQUIRED' USING ERRCODE='23514';
+ END IF;
+ local_day:=coalesce(s.slot_occurrence_date,(s.starts_at AT TIME ZONE s.local_timezone)::date);
+ SELECT coalesce(array_agg(student_id ORDER BY student_id),'{}'::uuid[]) INTO before_ids
+ FROM public.session_participants WHERE teacher_id=t AND session_id=s.id;
+ removed_ids:=ARRAY(SELECT u.id FROM unnest(before_ids) AS u(id) WHERE NOT u.id=ANY(after_ids));
+ added_ids:=ARRAY(SELECT u.id FROM unnest(after_ids) AS u(id) WHERE NOT u.id=ANY(before_ids));
+ IF p_added_guest_ids IS NOT NULL AND (array_position(p_added_guest_ids,NULL) IS NOT NULL OR
+  cardinality(p_added_guest_ids)<>(SELECT count(DISTINCT x) FROM unnest(p_added_guest_ids) x) OR
+  NOT p_added_guest_ids<@added_ids OR (s.group_id IS NULL AND cardinality(p_added_guest_ids)>0)) THEN
+  RAISE EXCEPTION 'INVALID_EXPLICIT_GUEST_ROSTER' USING ERRCODE='22023'; END IF;
+ IF cardinality(removed_ids)=0 AND cardinality(added_ids)=0 THEN
+  RAISE EXCEPTION 'ROSTER_UNCHANGED' USING ERRCODE='22023';
+ END IF;
+ IF EXISTS(SELECT 1 FROM unnest(after_ids) u(id) WHERE NOT EXISTS(SELECT 1 FROM public.students st WHERE st.teacher_id=t AND st.id=u.id)) THEN
+  RAISE EXCEPTION 'ROSTER_STUDENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF EXISTS(
+   SELECT 1 FROM unnest(added_ids) AS u(id)
+   WHERE NOT EXISTS(SELECT 1 FROM public.students st
+    WHERE st.teacher_id=t AND st.id=u.id AND (st.archived_at IS NULL OR (s.status<>'scheduled' AND (st.archived_at AT TIME ZONE s.local_timezone)::date>local_day)))
+    OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e
+     WHERE e.teacher_id=t AND e.workplace_id=s.workplace_id AND e.student_id=u.id
+      AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on IS NOT NULL AND e.starts_on<=local_day
+      AND (e.ends_on IS NULL OR e.ends_on>=local_day))
+    OR (s.group_id IS NOT NULL AND NOT coalesce(u.id=ANY(p_added_guest_ids),false) AND NOT EXISTS(SELECT 1 FROM public.group_enrollments ge
+      WHERE ge.teacher_id=t AND ge.workplace_id=s.workplace_id
+       AND ge.group_id=s.group_id AND ge.student_id=u.id
+       AND ge.cancelled_at IS NULL AND NOT ge.start_date_unknown AND ge.starts_on<=local_day
+       AND (ge.ends_on IS NULL OR ge.ends_on>=local_day)))
+ ) THEN
+  RAISE EXCEPTION 'ROSTER_MEMBER_NOT_ELIGIBLE_ON_SESSION_DATE' USING ERRCODE='23514';
+ END IF;
+ -- Any roster change can affect instructor per-student earnings or a
+ -- later threshold calculation. Preserve all posted evidence (even reversed
+ -- history); this command never rewrites or implicitly reopens a settlement.
+ IF public.ccp_coaching_threshold_history_fenced(s)
+   OR EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t AND f.session_id=s.id)
+   OR EXISTS(SELECT 1 FROM public.credit_redemptions c WHERE c.teacher_id=t AND c.session_id=s.id)
+   OR EXISTS(SELECT 1 FROM public.participant_financial_decisions p WHERE p.teacher_id=t AND p.session_id=s.id)
+ THEN RAISE EXCEPTION 'ROSTER_FINANCIAL_CORRECTION_REQUIRED' USING ERRCODE='23514'; END IF;
+ -- Attendance may be removed only with full audited preservation; other
+ -- dependent evidence, exact agreements, and make-ups remain protected.
+ IF cardinality(removed_ids)>0 AND (
+   EXISTS(SELECT 1 FROM public.teaching_sessions m WHERE m.teacher_id=t AND m.makeup_for_session_id=s.id AND m.makeup_for_student_id=ANY(removed_ids))
+   OR EXISTS(SELECT 1 FROM public.compensation_agreements a WHERE a.teacher_id=t AND a.exact_session_id=s.id AND a.student_id=ANY(removed_ids))
+   OR EXISTS(SELECT 1 FROM public.chess_observations o
+    WHERE o.teacher_id=t AND o.session_id=s.id AND o.student_id=ANY(removed_ids))
+   OR EXISTS(SELECT 1 FROM public.material_links m
+    WHERE m.teacher_id=t AND m.session_id=s.id AND m.student_id=ANY(removed_ids))
+   OR EXISTS(SELECT 1 FROM public.material_teaching_evidence e
+    WHERE e.teacher_id=t AND e.session_id=s.id AND e.student_id=ANY(removed_ids))
+   OR EXISTS(SELECT 1 FROM public.session_notes n
+    WHERE n.teacher_id=t AND n.session_id=s.id AND n.student_id=ANY(removed_ids))
+   OR EXISTS(SELECT 1 FROM public.financial_obligations f
+    WHERE f.teacher_id=t AND f.session_id=s.id)
+   OR EXISTS(SELECT 1 FROM public.credit_redemptions c
+    WHERE c.teacher_id=t AND c.session_id=s.id)
+   OR EXISTS(SELECT 1 FROM public.invoice_items i JOIN public.financial_obligations f ON f.teacher_id=i.teacher_id AND f.id=i.obligation_id
+    WHERE i.teacher_id=t AND f.session_id=s.id)
+   OR EXISTS(SELECT 1 FROM public.session_participants sp
+    WHERE sp.teacher_id=t AND sp.session_id=s.id AND sp.student_id=ANY(removed_ids)
+     AND sp.current_financial_decision_id IS NOT NULL)
+ ) THEN
+  RAISE EXCEPTION 'ROSTER_REMOVAL_HAS_DOMAIN_EVIDENCE' USING ERRCODE='23514';
+ END IF;
+ SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.student_id),'[]'::jsonb) INTO removed_marks FROM public.session_attendance a
+  WHERE a.teacher_id=t AND a.session_id=s.id AND a.student_id=ANY(removed_ids);
+ SELECT coalesce(jsonb_agg(to_jsonb(sp) ORDER BY sp.student_id),'[]'::jsonb) INTO removed_roster FROM public.session_participants sp
+  WHERE sp.teacher_id=t AND sp.session_id=s.id AND sp.student_id=ANY(removed_ids);
+ -- Insert audit before removal: both the historic participant and the
+ -- original attendance remain reviewable, even with no current mark.
+ INSERT INTO public.session_roster_corrections(
+  teacher_id,session_id,request_id,previous_students,corrected_students,removed_attendance,removed_participants,reason,created_at)
+ VALUES(t,s.id,p_request,to_jsonb(before_ids),to_jsonb(after_ids),removed_marks,removed_roster,btrim(p_reason),clock_timestamp())
+ RETURNING id INTO audit_id;
+ IF cardinality(removed_ids)>0 THEN
+  DELETE FROM public.session_attendance WHERE teacher_id=t AND session_id=s.id AND student_id=ANY(removed_ids);
+  DELETE FROM public.session_participants
+   WHERE teacher_id=t AND session_id=s.id AND student_id=ANY(removed_ids);
+ END IF;
+ IF cardinality(added_ids)>0 THEN
+  INSERT INTO public.session_participants(teacher_id,session_id,student_id,is_group_guest)
+   SELECT t,s.id,u.id,coalesce(u.id=ANY(p_added_guest_ids),false) FROM unnest(added_ids) AS u(id) ORDER BY u.id;
+ END IF;
+ UPDATE public.teaching_sessions SET updated_at=clock_timestamp(),guest_coach_per_student_policy=NULL,guest_coach_per_student_reason=NULL
+  WHERE teacher_id=t AND id=s.id RETURNING updated_at INTO s.updated_at;
+ -- Newly added historical participants need an explicit review of terms,
+ -- not retroactive pricing. Preserve earlier snapshots if re-added; append
+ -- a new review only via the dedicated terms review operation.
+ -- No new terms snapshot is inferred for an added learner. Native
+ -- posting requires a separate explicit terms review.
+ receipt:=jsonb_build_object('sessionId',s.id,'updatedAt',s.updated_at,'auditId',audit_id,
+  'addedStudentIds',to_jsonb(added_ids),'removedStudentIds',to_jsonb(removed_ids)) || CASE WHEN p_added_guest_ids IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('addedGuestIds',to_jsonb(p_added_guest_ids)) END;
+ RETURN public.ccp_coaching_finish_command('coaching.roster.correct',p_request,h,receipt);
+END;
+$roster_correct$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_correct_roster_mixed(uuid,uuid[],timestamptz,uuid,text,boolean,uuid[]) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_correct_roster_mixed(uuid,uuid[],timestamptz,uuid,text,boolean,uuid[]) TO authenticated;
+-- Maintain the existing contract, receipt identity and no-guest semantics.
+CREATE OR REPLACE FUNCTION public.ccp_coaching_correct_roster(p_session uuid,p_student_ids uuid[],p_expected_revision timestamptz,p_request uuid,p_reason text,p_approved boolean)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+ SELECT public.ccp_coaching_correct_roster_mixed(p_session,p_student_ids,p_expected_revision,p_request,p_reason,p_approved,NULL)
+$$;
+
+CREATE OR REPLACE FUNCTION public.ccp_coaching_effective_occurrence_agreement(
+ p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role
+) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp AS $effective_agreement$
+DECLARE s public.teaching_sessions%ROWTYPE; d date; v_id uuid; v_count bigint;
+BEGIN
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_role='coach_earning' AND p_student IS NOT NULL THEN RAISE EXCEPTION 'COACH_SCOPE_IS_OCCURRENCE' USING ERRCODE='22023'; END IF;
+ IF p_role='participant_charge' AND (p_student IS NULL OR NOT EXISTS(SELECT 1 FROM public.session_participants
+   WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student)) THEN
+  RAISE EXCEPTION 'PARTICIPANT_NOT_IN_FROZEN_ROSTER' USING ERRCODE='42501';
+ END IF;
+ d:=public.ccp_coaching_service_date(s);
+ WITH matching AS (
+  SELECT v.id,CASE WHEN a.exact_session_id IS NOT NULL THEN 500
+    WHEN a.series_id IS NOT NULL THEN 400
+    WHEN a.group_id IS NOT NULL THEN 300
+    WHEN a.student_id IS NOT NULL THEN 200 ELSE 100 END AS priority
+  FROM public.compensation_agreement_versions v JOIN public.compensation_agreements a
+    ON a.teacher_id=v.teacher_id AND a.id=v.agreement_id
+  LEFT JOIN public.compensation_version_closures cl ON cl.teacher_id=v.teacher_id AND cl.version_id=v.id
+  WHERE v.teacher_id=p_teacher AND a.workplace_id=s.workplace_id AND a.agreement_role=p_role
+    AND v.effective_from<=d AND d<=least(coalesce(v.effective_to,'infinity'::date),coalesce(cl.ends_on,'infinity'::date))
+    AND (a.exact_session_id IS NULL OR a.exact_session_id=s.id)
+    AND (a.series_id IS NULL OR a.series_id=s.source_series_id)
+    AND (a.group_id IS NULL OR a.group_id=s.group_id)
+    AND (p_role<>'participant_charge' OR NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND sp.student_id=p_student AND sp.is_group_guest)
+      OR (a.group_id IS NULL AND a.series_id IS NULL AND a.student_id=p_student AND v.payer_mode<>'collective'))
+    AND (a.student_id IS NULL OR a.student_id=CASE WHEN p_role='participant_charge' THEN p_student ELSE s.student_id END)
+ ), ranked AS (SELECT id,dense_rank() OVER(ORDER BY priority DESC) AS rank FROM matching)
+ SELECT count(*),(array_agg(id ORDER BY id))[1] INTO v_count,v_id FROM ranked WHERE rank=1;
+ IF v_count>1 THEN RAISE EXCEPTION 'AMBIGUOUS_EFFECTIVE_AGREEMENT' USING ERRCODE='23514'; END IF;
+ RETURN v_id;
+END;
+$effective_agreement$;
+-- Guest finance retains the canonical independent payer and immutable reviewed terms; guest-only policy protects group credits and variable coach earnings.
+-- Preview binds actual dated member identities and membership revisions for occurrence creation.
+CREATE FUNCTION public.ccp_coaching_group_roster_preview(p_workplace uuid,p_group uuid,p_on date)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE t uuid:=auth.uid(); roster jsonb;
+BEGIN
+ IF t IS NULL OR p_workplace IS NULL OR p_group IS NULL OR p_on IS NULL OR NOT isfinite(p_on) THEN RAISE EXCEPTION 'INVALID_GROUP_PREVIEW' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_validate_schedule_scope(t,p_workplace,NULL,p_group,p_on);
+ SELECT coalesce(jsonb_agg(jsonb_build_object('studentId',g.student_id,'membershipId',g.id,'membershipRevision',g.revision,'startDateUnknown',g.start_date_unknown) ORDER BY g.student_id),'[]') INTO roster
+ FROM public.group_enrollments g JOIN public.students st ON st.teacher_id=g.teacher_id AND st.id=g.student_id AND st.archived_at IS NULL
+ WHERE g.teacher_id=t AND g.workplace_id=p_workplace AND g.group_id=p_group AND g.cancelled_at IS NULL
+ AND (g.starts_on IS NULL OR g.starts_on<=p_on) AND (g.ends_on IS NULL OR g.ends_on>=p_on)
+ AND EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=t AND e.student_id=g.student_id AND e.workplace_id=p_workplace AND e.cancelled_at IS NULL AND (e.starts_on IS NULL OR e.starts_on<=p_on) AND (e.ends_on IS NULL OR e.ends_on>=p_on));
+ RETURN jsonb_build_object('workplaceId',p_workplace,'groupId',p_group,'occurrenceDate',p_on,'members',roster,
+ 'rosterDigest',public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'group',p_group,'date',p_on,'members',roster)));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_group_roster_preview(uuid,uuid,date) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_group_roster_preview(uuid,uuid,date) TO authenticated;
+
+-- Create one occurrence, then apply a reviewed roster difference inside the same transaction.
+CREATE FUNCTION public.ccp_coaching_create_group_mixed(p_workplace uuid,p_group uuid,p_start timestamptz,p_title text,p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_student_ids uuid[],p_guest_ids uuid[],p_roster_digest text,p_request uuid,p_confirmed boolean,p_note text DEFAULT '')
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $$
+DECLARE t uuid:=auth.uid(); w public.workplaces%ROWTYPE; s public.teaching_sessions%ROWTYPE; h text; prior jsonb; preview jsonb; member_ids uuid[]; current_ids uuid[]; actual_guest_ids uuid[]; correction jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_start IS NULL OR NOT isfinite(p_start) OR p_roster_digest IS NULL OR p_student_ids IS NULL OR p_guest_ids IS NULL OR
+    cardinality(p_student_ids) NOT BETWEEN 1 AND 50 OR array_position(p_student_ids,NULL) IS NOT NULL OR array_position(p_guest_ids,NULL) IS NOT NULL OR
+    cardinality(p_student_ids)<>(SELECT count(DISTINCT x) FROM unnest(p_student_ids) x) OR cardinality(p_guest_ids)<>(SELECT count(DISTINCT x) FROM unnest(p_guest_ids) x) THEN
+  RAISE EXCEPTION 'INVALID_CONFIRMED_MIXED_ROSTER' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('workplace',p_workplace,'group',p_group,'start',p_start,'title',p_title,'location',to_jsonb(p_location),'durationResolution',p_duration_resolution,'duration',p_duration,'students',to_jsonb(p_student_ids),'guests',to_jsonb(p_guest_ids),'rosterDigest',p_roster_digest,'note',p_note));
+ prior:=public.ccp_coaching_begin_command('coaching.session.createMixedGroup',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=p_workplace AND archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+ preview:=public.ccp_coaching_group_roster_preview(p_workplace,p_group,(p_start AT TIME ZONE w.timezone)::date);
+ IF preview->>'rosterDigest' IS DISTINCT FROM p_roster_digest THEN RAISE EXCEPTION 'STALE_GROUP_ROSTER_PREVIEW' USING ERRCODE='23514'; END IF;
+ member_ids:=ARRAY(SELECT (x->>'studentId')::uuid FROM jsonb_array_elements(preview->'members') x ORDER BY 1);
+ actual_guest_ids:=ARRAY(SELECT x FROM unnest(p_student_ids) x WHERE NOT x=ANY(member_ids) ORDER BY 1);
+ IF actual_guest_ids IS DISTINCT FROM ARRAY(SELECT x FROM unnest(p_guest_ids) x ORDER BY 1) THEN RAISE EXCEPTION 'EXPLICIT_GUEST_SET_MISMATCH' USING ERRCODE='23514'; END IF;
+ -- Existing canonical creation validates time, location, duration, overlap and group scope.
+ s:=public.ccp_coaching_create_schedule_session(t,p_workplace,NULL,p_group,NULL,NULL,NULL,p_start,p_title,p_location,p_duration_resolution,p_duration,p_request);
+ IF p_note IS NULL OR length(p_note)>10000 THEN RAISE EXCEPTION 'INVALID_LESSON_NOTE' USING ERRCODE='22023'; END IF;
+ IF p_note<>'' THEN UPDATE public.teaching_sessions SET lesson_note=p_note,updated_at=clock_timestamp() WHERE teacher_id=t AND id=s.id RETURNING * INTO s; END IF;
+ current_ids:=ARRAY(SELECT student_id FROM public.session_participants WHERE teacher_id=t AND session_id=s.id ORDER BY student_id);
+ IF current_ids IS DISTINCT FROM member_ids THEN RAISE EXCEPTION 'STALE_GROUP_ROSTER_PREVIEW' USING ERRCODE='23514'; END IF;
+ IF current_ids IS DISTINCT FROM ARRAY(SELECT x FROM unnest(p_student_ids) x ORDER BY 1) THEN
+  correction:=public.ccp_coaching_correct_roster_mixed(s.id,p_student_ids,s.updated_at,gen_random_uuid(),'Initial reviewed occurrence roster',true,p_guest_ids);
+  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=s.id;
+ END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.session.createMixedGroup',p_request,h,jsonb_build_object('session',to_jsonb(s),'guestIds',to_jsonb(p_guest_ids),'rosterCorrection',correction));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_create_group_mixed(uuid,uuid,timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid[],uuid[],text,uuid,boolean,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_create_group_mixed(uuid,uuid,timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid[],uuid[],text,uuid,boolean,text) TO authenticated;
+-- Recurring override is attached to a single original occurrence key; an
+-- already materialized session must be edited using its exact current revision.
+CREATE FUNCTION public.ccp_coaching_materialize_group_mixed(p_series uuid,p_on date,p_slot_revision timestamptz,p_student_ids uuid[],p_guest_ids uuid[],p_roster_digest text,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $$
+DECLARE t uuid:=auth.uid(); r public.lesson_slots%ROWTYPE; s public.teaching_sessions%ROWTYPE; h text; prior jsonb; preview jsonb; member_ids uuid[]; current_ids uuid[]; actual_guest_ids uuid[]; correction jsonb; receipt jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_series IS NULL OR p_on IS NULL OR NOT isfinite(p_on) OR p_slot_revision IS NULL OR p_roster_digest IS NULL OR p_student_ids IS NULL OR p_guest_ids IS NULL OR cardinality(p_student_ids) NOT BETWEEN 1 AND 50 OR array_position(p_student_ids,NULL) IS NOT NULL OR array_position(p_guest_ids,NULL) IS NOT NULL OR cardinality(p_student_ids)<>(SELECT count(DISTINCT x) FROM unnest(p_student_ids) x) OR cardinality(p_guest_ids)<>(SELECT count(DISTINCT x) FROM unnest(p_guest_ids) x) THEN RAISE EXCEPTION 'INVALID_CONFIRMED_MIXED_ROSTER' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('series',p_series,'date',p_on,'slotRevision',p_slot_revision,'students',to_jsonb(p_student_ids),'guests',to_jsonb(p_guest_ids),'rosterDigest',p_roster_digest));
+ prior:=public.ccp_coaching_begin_command('coaching.series.materializeMixedGroup',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ IF EXISTS(SELECT 1 FROM public.teaching_sessions WHERE teacher_id=t AND source_series_id=p_series AND slot_occurrence_date=p_on) THEN RAISE EXCEPTION 'OCCURRENCE_ALREADY_MATERIALIZED_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ SELECT * INTO r FROM public.lesson_slots WHERE teacher_id=t AND series_id=p_series AND active AND start_date<=p_on AND (end_date IS NULL OR end_date>=p_on);
+ IF NOT FOUND OR r.group_id IS NULL OR r.updated_at IS DISTINCT FROM p_slot_revision THEN RAISE EXCEPTION 'STALE_SERIES_REVISION' USING ERRCODE='23514'; END IF;
+ preview:=public.ccp_coaching_group_roster_preview(r.workplace_id,r.group_id,p_on);
+ IF preview->>'rosterDigest' IS DISTINCT FROM p_roster_digest THEN RAISE EXCEPTION 'STALE_GROUP_ROSTER_PREVIEW' USING ERRCODE='23514'; END IF;
+ member_ids:=ARRAY(SELECT (x->>'studentId')::uuid FROM jsonb_array_elements(preview->'members') x ORDER BY 1);
+ actual_guest_ids:=ARRAY(SELECT x FROM unnest(p_student_ids) x WHERE NOT x=ANY(member_ids) ORDER BY 1);
+ IF actual_guest_ids IS DISTINCT FROM ARRAY(SELECT x FROM unnest(p_guest_ids) x ORDER BY 1) THEN RAISE EXCEPTION 'EXPLICIT_GUEST_SET_MISMATCH' USING ERRCODE='23514'; END IF;
+ receipt:=public.ccp_coaching_materialize_occurrence(p_series,p_on,p_slot_revision,gen_random_uuid());
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=(receipt->'session'->>'id')::uuid;
+ IF NOT FOUND OR (receipt->>'existing')::boolean THEN RAISE EXCEPTION 'OCCURRENCE_ALREADY_MATERIALIZED_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ current_ids:=ARRAY(SELECT student_id FROM public.session_participants WHERE teacher_id=t AND session_id=s.id ORDER BY student_id);
+ IF current_ids IS DISTINCT FROM member_ids THEN RAISE EXCEPTION 'STALE_GROUP_ROSTER_PREVIEW' USING ERRCODE='23514'; END IF;
+ IF current_ids IS DISTINCT FROM ARRAY(SELECT x FROM unnest(p_student_ids) x ORDER BY 1) THEN
+  correction:=public.ccp_coaching_correct_roster_mixed(s.id,p_student_ids,s.updated_at,gen_random_uuid(),'Initial reviewed recurring occurrence roster',true,p_guest_ids);
+  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=s.id;
+ END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.series.materializeMixedGroup',p_request,h,jsonb_build_object('session',to_jsonb(s),'guestIds',to_jsonb(p_guest_ids),'rosterCorrection',correction));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_materialize_group_mixed(uuid,date,timestamptz,uuid[],uuid[],text,uuid,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_materialize_group_mixed(uuid,date,timestamptz,uuid[],uuid[],text,uuid,boolean) TO authenticated;
+CREATE OR REPLACE FUNCTION public.ccp_coaching_calculate_occurrence(
+ p_teacher uuid,p_session uuid,p_student uuid,p_role public.coaching_agreement_role,
+ p_selected_extras uuid[]
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $occurrence$
+DECLARE s public.teaching_sessions%ROWTYPE; v public.compensation_agreement_versions%ROWTYPE;
+ snap public.session_financial_terms_snapshots%ROWTYPE; c public.compensation_agreement_components%ROWTYPE;
+ att public.session_attendance%ROWTYPE; earlier record; historical_terms public.compensation_agreement_versions%ROWTYPE; historical_att public.session_attendance%ROWTYPE; eligible boolean; roster_count bigint; marked_count bigint;
+ qualifying bigint; attended bigint; minutes bigint; prior_minutes bigint; prior_sessions bigint;
+ remaining_minutes bigint; period_from date; selected uuid[]:=ARRAY[]::uuid[];
+ payer uuid; amount numeric:=0; component_amount numeric; units bigint;
+ has_guest boolean; guest_student boolean; agreement public.compensation_agreements%ROWTYPE;
+ breakdown jsonb:='[]'::jsonb; evidence jsonb; prior_evidence jsonb; chosen boolean;
+BEGIN
+ IF p_role IS NULL OR p_selected_extras IS NULL OR array_position(p_selected_extras,NULL) IS NOT NULL
+    OR cardinality(p_selected_extras)>12 OR cardinality(p_selected_extras)<>(SELECT count(DISTINCT x) FROM unnest(p_selected_extras) x)
+    OR ((p_role='coach_earning')<>(p_student IS NULL)) THEN
+  RAISE EXCEPTION 'INVALID_OCCURRENCE_CALCULATION' USING ERRCODE='22023';
+ END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF p_student IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND sp.student_id=p_student) THEN RAISE EXCEPTION 'PARTICIPANT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.status NOT IN ('completed','cancelled') THEN RAISE EXCEPTION 'FINAL_SESSION_REQUIRED' USING ERRCODE='23514'; END IF;
+ SELECT * INTO snap FROM public.session_financial_terms_snapshots
+ WHERE teacher_id=p_teacher AND session_id=s.id AND student_id IS NOT DISTINCT FROM p_student AND role=p_role
+ ORDER BY review_revision DESC LIMIT 1;
+ IF NOT FOUND OR snap.version_id IS NULL OR snap.service_on IS DISTINCT FROM public.ccp_coaching_service_date(s)
+ OR (p_student IS NOT NULL AND EXISTS(SELECT 1 FROM public.session_roster_corrections r
+  WHERE r.teacher_id=p_teacher AND r.session_id=p_session AND r.created_at>=snap.created_at
+  AND r.corrected_students ? p_student::text AND NOT r.previous_students ? p_student::text)) THEN
+  RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514';
+ END IF;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=snap.version_id;
+ IF NOT FOUND OR v.agreement_role<>p_role THEN RAISE EXCEPTION 'FINANCIAL_TERMS_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ SELECT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND sp.is_group_guest),
+  EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND sp.student_id=p_student AND sp.is_group_guest)
+ INTO has_guest,guest_student;
+ IF guest_student THEN
+  SELECT * INTO agreement FROM public.compensation_agreements WHERE teacher_id=p_teacher AND id=v.agreement_id;
+  IF NOT FOUND OR agreement.student_id IS DISTINCT FROM p_student OR agreement.group_id IS NOT NULL OR agreement.series_id IS NOT NULL OR v.payer_mode='collective' THEN
+   RAISE EXCEPTION 'EXPLICIT_GUEST_TERMS_REQUIRED' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF p_role='coach_earning' AND has_guest AND s.guest_coach_per_student_policy IS NULL AND EXISTS(SELECT 1 FROM public.compensation_agreement_components cp WHERE cp.teacher_id=p_teacher AND cp.version_id=v.id AND cp.kind='per_student') THEN
+  RAISE EXCEPTION 'GUEST_COACH_PER_STUDENT_POLICY_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF s.group_id IS NOT NULL AND (
+  p_role='participant_charge' OR EXISTS(SELECT 1 FROM public.compensation_agreement_components component
+   WHERE component.teacher_id=p_teacher AND component.version_id=v.id AND component.kind='per_student'))
+  AND EXISTS(SELECT 1 FROM public.session_participants sp
+   LEFT JOIN public.group_enrollments g ON g.id=sp.group_membership_id AND g.teacher_id=sp.teacher_id
+   WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id AND (p_student IS NULL OR sp.student_id=p_student)
+    AND NOT sp.is_group_guest AND (g.id IS NULL OR g.start_date_unknown OR sp.group_membership_revision IS NULL)) THEN
+  RAISE EXCEPTION 'VERIFIED_GROUP_MEMBERSHIP_REQUIRED_FOR_FINANCE' USING ERRCODE='23514'; END IF;
+ IF p_role='coach_earning' THEN
+  IF s.instructor_outcome_origin<>'teacher_observed' THEN
+   RAISE EXCEPTION 'VERIFIED_INSTRUCTOR_OUTCOME_REQUIRED' USING ERRCODE='23514'; END IF;
+  SELECT count(*),count(a.id),count(*) FILTER(WHERE public.ccp_coaching_billable_attendance(v,a,s)),
+   count(*) FILTER(WHERE a.status IN ('present','late') AND public.ccp_coaching_billable_attendance(v,a,s) AND (NOT sp.is_group_guest OR s.guest_coach_per_student_policy='include')),
+   jsonb_agg(jsonb_build_object('studentId',sp.student_id,'attendanceId',a.id,'revision',a.updated_at,'status',a.status,
+    'billable',public.ccp_coaching_billable_attendance(v,a,s)) || CASE WHEN has_guest THEN jsonb_build_object('isGroupGuest',sp.is_group_guest,'includedInPerStudent',NOT sp.is_group_guest OR coalesce(s.guest_coach_per_student_policy='include',false)) ELSE '{}'::jsonb END ORDER BY sp.student_id)
+  INTO roster_count,marked_count,qualifying,attended,evidence
+  FROM public.session_participants sp LEFT JOIN public.session_attendance a
+   ON a.teacher_id=sp.teacher_id AND a.session_id=sp.session_id AND a.student_id=sp.student_id
+  WHERE sp.teacher_id=p_teacher AND sp.session_id=s.id;
+  IF EXISTS(SELECT 1 FROM public.compensation_agreement_components cp WHERE cp.teacher_id=p_teacher AND cp.version_id=v.id AND cp.kind='per_student')
+   AND (roster_count=0 OR marked_count<>roster_count OR EXISTS(
+   SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=p_teacher AND a.session_id=s.id
+    AND a.status_origin<>'teacher_observed')) THEN
+   RAISE EXCEPTION 'VERIFIED_COMPLETE_ROSTER_REQUIRED' USING ERRCODE='23514';
+  END IF;
+  qualifying:=CASE WHEN public.ccp_coaching_instructor_payable(v,s) THEN 1 ELSE 0 END;
+  payer:=snap.billing_account_id;
+ ELSE
+  SELECT * INTO att FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=s.id AND student_id=p_student;
+  IF NOT FOUND OR att.status_origin<>'teacher_observed' THEN
+   RAISE EXCEPTION 'VERIFIED_PARTICIPANT_ATTENDANCE_REQUIRED' USING ERRCODE='23514'; END IF;
+  qualifying:=CASE WHEN public.ccp_coaching_billable_attendance(v,att,s) THEN 1 ELSE 0 END;
+  attended:=CASE WHEN qualifying=1 AND att.status IN ('present','late') THEN 1 ELSE 0 END;
+  evidence:=jsonb_build_array(jsonb_build_object('studentId',p_student,'attendanceId',att.id,'revision',att.updated_at,
+    'status',att.status,'billable',qualifying=1));
+  IF v.model<>'waived' AND qualifying>0 THEN payer:=snap.billing_account_id; END IF;
+ END IF;
+ minutes:=CASE WHEN s.actual_duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN s.actual_duration_minutes END;
+ period_from:=date_trunc('month',snap.service_on::timestamp)::date;
+ FOR c IN SELECT * FROM public.compensation_agreement_components WHERE teacher_id=p_teacher AND version_id=v.id ORDER BY ordinal LOOP
+  -- Period base/revenue components never generate a per-occurrence debt.
+  IF c.kind IN ('fixed_period','fixed_course','revenue_share') THEN CONTINUE; END IF;
+  IF c.eligibility='teacher_selected' THEN
+   IF NOT c.id=ANY(p_selected_extras) THEN CONTINUE; END IF;
+   selected:=array_append(selected,c.id);
+  END IF;
+  IF (c.kind='per_student' AND p_role='coach_earning' AND attended=0) OR (c.kind<>'per_student' AND qualifying=0) OR (p_role='participant_charge' AND qualifying=0) THEN CONTINUE; END IF;
+  remaining_minutes:=CASE c.hourly_basis
+   WHEN 'participant_actual' THEN CASE WHEN att.duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN att.actual_attended_minutes END
+   WHEN 'contracted_duration' THEN s.duration_minutes
+   ELSE minutes END; prior_minutes:=0; prior_sessions:=0; prior_evidence:='[]'::jsonb;
+  IF c.eligibility IN ('after_period_minutes','after_period_sessions') THEN
+   -- Count the same stable component across rate versions using each
+   -- occurrence's pinned terms and reviewed financial date. Unknown
+   -- evidence blocks rather than silently resetting the threshold.
+   FOR earlier IN
+    SELECT es.*,q.id AS terms_snapshot_id,q.version_id AS historical_version,q.service_on AS historical_day
+    FROM public.teaching_sessions es
+    LEFT JOIN LATERAL (SELECT x.id,x.version_id,x.service_on FROM public.session_financial_terms_snapshots x
+      WHERE x.teacher_id=es.teacher_id AND x.session_id=es.id AND x.role=p_role
+        AND x.student_id IS NOT DISTINCT FROM p_student ORDER BY x.review_revision DESC LIMIT 1) q ON true
+    WHERE es.teacher_id=p_teacher AND es.status IN ('completed','cancelled') AND es.id<>s.id
+     AND es.workplace_id=s.workplace_id
+     AND coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date) BETWEEN period_from AND snap.service_on
+     AND (coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date),
+       coalesce(es.actual_starts_at,es.starts_at),es.id)<(snap.service_on,coalesce(s.actual_starts_at,s.starts_at),s.id)
+     AND (p_student IS NULL OR EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=es.id AND sp.student_id=p_student))
+     AND EXISTS(SELECT 1 FROM public.compensation_agreement_components hc WHERE hc.teacher_id=p_teacher
+       AND hc.component_key=c.component_key AND hc.version_id=coalesce(q.version_id,public.ccp_coaching_effective_occurrence_agreement(p_teacher,es.id,p_student,p_role)))
+    ORDER BY coalesce(public.ccp_coaching_service_date(es),(es.starts_at AT TIME ZONE es.local_timezone)::date),coalesce(es.actual_starts_at,es.starts_at),es.id
+   LOOP
+    IF earlier.terms_snapshot_id IS NULL OR earlier.historical_version IS NULL OR
+     earlier.historical_day IS DISTINCT FROM public.ccp_coaching_service_date(jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier))) THEN
+     RAISE EXCEPTION 'THRESHOLD_REQUIRES_REVIEWED_HISTORICAL_TERMS' USING ERRCODE='23514'; END IF;
+    SELECT * INTO historical_terms FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=earlier.historical_version;
+    IF p_role='coach_earning' THEN
+     IF earlier.instructor_outcome_origin<>'teacher_observed' THEN
+      RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_INSTRUCTOR_HISTORY' USING ERRCODE='23514'; END IF;
+     eligible:=public.ccp_coaching_instructor_payable(historical_terms,jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier)));
+    ELSE
+     SELECT * INTO historical_att FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=earlier.id AND student_id=p_student;
+     IF NOT FOUND OR historical_att.status_origin<>'teacher_observed' THEN
+      RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_HISTORY' USING ERRCODE='23514'; END IF;
+     eligible:=public.ccp_coaching_billable_attendance(historical_terms,historical_att,jsonb_populate_record(NULL::public.teaching_sessions,to_jsonb(earlier)));
+    END IF;
+    prior_evidence:=prior_evidence||jsonb_build_array(jsonb_build_object('sessionId',earlier.id,'revision',earlier.updated_at,
+     'termsSnapshotId',earlier.terms_snapshot_id,'versionId',earlier.historical_version,'serviceOn',earlier.historical_day,
+     'eligible',eligible,'actualMinutes',earlier.actual_duration_minutes));
+    IF NOT eligible THEN CONTINUE; END IF;
+    prior_sessions:=prior_sessions+1;
+    IF c.eligibility='after_period_minutes' THEN
+     IF earlier.actual_duration_minutes IS NULL OR earlier.actual_duration_origin NOT IN ('teacher_observed','teacher_confirmed_planned') THEN
+      RAISE EXCEPTION 'THRESHOLD_REQUIRES_VERIFIED_DURATION' USING ERRCODE='23514'; END IF;
+     prior_minutes:=prior_minutes+earlier.actual_duration_minutes;
+    END IF;
+   END LOOP;
+   IF c.eligibility='after_period_sessions' AND prior_sessions<c.threshold_quantity THEN CONTINUE; END IF;
+   IF c.eligibility='after_period_minutes' THEN
+    IF minutes IS NULL THEN RAISE EXCEPTION 'VERIFIED_DURATION_REQUIRED' USING ERRCODE='23514'; END IF;
+    remaining_minutes:=greatest(0,minutes-greatest(0,c.threshold_quantity-prior_minutes));
+    IF remaining_minutes=0 THEN CONTINUE; END IF;
+   END IF;
+  END IF;
+  IF c.kind='hourly' THEN
+   IF remaining_minutes IS NULL THEN RAISE EXCEPTION 'VERIFIED_DURATION_REQUIRED' USING ERRCODE='23514'; END IF;
+   units:=remaining_minutes; component_amount:=c.amount_minor::numeric*units/60;
+  ELSIF c.kind='per_student' THEN
+   units:=attended;component_amount:=c.amount_minor::numeric*units;
+  ELSE
+   units:=1;component_amount:=c.amount_minor;
+  END IF;
+  amount:=amount+component_amount;
+  breakdown:=breakdown||jsonb_build_array(jsonb_build_object('componentId',c.id,'componentKey',c.component_key,'kind',c.kind,'eligibility',c.eligibility,
+   'units',units,'hourlyBasis',c.hourly_basis,'rateMinor',c.amount_minor,'unroundedMinor',component_amount,'priorMinutes',prior_minutes,
+   'priorSessions',prior_sessions,'thresholdPeriodStart',CASE WHEN c.threshold_quantity IS NOT NULL THEN period_from END,'thresholdEvidence',prior_evidence));
+ END LOOP;
+ IF cardinality(selected)<>cardinality(p_selected_extras) THEN RAISE EXCEPTION 'INVALID_EXPLICIT_EXTRA_SELECTION' USING ERRCODE='23514'; END IF;
+ IF round(amount)>1000000000 THEN RAISE EXCEPTION 'AMOUNT_OUT_OF_RANGE' USING ERRCODE='22023'; END IF;
+ RETURN jsonb_build_object('format',1,'sessionId',s.id,'sessionRevision',s.updated_at,'studentId',p_student,
+  'role',p_role,'termsSnapshotId',snap.id,'versionId',v.id,'model',v.model,'workplaceId',s.workplace_id,
+  'accountId',payer,'currency',v.currency,'serviceOn',snap.service_on,'billable',qualifying>0,
+  'actualMinutes',minutes,'instructorOutcome',s.instructor_outcome,'instructorOutcomeOrigin',s.instructor_outcome_origin,
+  'instructorOutcomeRecordedAt',s.instructor_outcome_recorded_at,'financialServiceDateBasis',s.financial_service_date_basis,'attendance',evidence,'components',breakdown,'amountMinor',round(amount)::bigint) || CASE WHEN p_role='coach_earning' AND has_guest THEN jsonb_build_object('guestPerStudentPolicy',s.guest_coach_per_student_policy) ELSE '{}'::jsonb END;
+END;
+$occurrence$;
+
+CREATE OR REPLACE FUNCTION public.ccp_coaching_calculate_coverage(
+ p_teacher uuid,p_session uuid,p_student uuid,p_package uuid,p_period_obligation uuid,
+ p_selected_extras uuid[],p_allow_residual boolean,p_package_portions jsonb DEFAULT NULL,p_requested_quantity bigint DEFAULT NULL
+) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $coverage$
+DECLARE calculation jsonb; s public.teaching_sessions%ROWTYPE; a public.session_attendance%ROWTYPE;
+ v public.compensation_agreement_versions%ROWTYPE; p public.credit_packages%ROWTYPE; f public.financial_obligations%ROWTYPE;
+ b record; day_on date; units bigint; due bigint; minutes integer; total bigint; residual bigint:=0;
+ attended boolean; group_lesson boolean; guest_student boolean; account uuid; required_units bigint;
+BEGIN
+ IF p_package_portions IS NOT NULL AND p_package_portions<>'null'::jsonb THEN
+  IF p_package IS NOT NULL OR p_period_obligation IS NOT NULL OR p_requested_quantity IS NOT NULL THEN
+   RAISE EXCEPTION 'EXPLICIT_COVERAGE_SOURCE_REQUIRED' USING ERRCODE='22023'; END IF;
+  RETURN public.ccp_coaching_calculate_package_portions(p_teacher,p_session,p_student,p_selected_extras,p_allow_residual,p_package_portions);
+ END IF;
+ IF p_requested_quantity IS NOT NULL AND (p_package IS NULL OR p_requested_quantity NOT BETWEEN 1 AND 1000000000) THEN
+  RAISE EXCEPTION 'INVALID_PACKAGE_PORTION_QUANTITY' USING ERRCODE='22023'; END IF;
+ IF p_student IS NULL OR p_allow_residual IS NULL OR num_nonnulls(p_package,p_period_obligation)<>1 THEN
+  RAISE EXCEPTION 'EXPLICIT_COVERAGE_SOURCE_REQUIRED' USING ERRCODE='22023'; END IF;
+ calculation:=public.ccp_coaching_calculate_occurrence(p_teacher,p_session,p_student,'participant_charge',p_selected_extras);
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=p_teacher AND id=p_session;
+ SELECT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=p_teacher AND sp.session_id=p_session AND sp.student_id=p_student AND sp.is_group_guest) INTO guest_student;
+ SELECT * INTO a FROM public.session_attendance WHERE teacher_id=p_teacher AND session_id=p_session AND student_id=p_student;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=p_teacher AND id=(calculation->>'versionId')::uuid;
+ day_on:=(calculation->>'serviceOn')::date; total:=(calculation->>'amountMinor')::bigint;
+ account:=public.ccp_coaching_selected_payer(p_teacher,p_session,p_student,v.id);
+ IF account IS NULL THEN RAISE EXCEPTION 'EXPLICIT_PAYER_REVIEW_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF p_period_obligation IS NOT NULL THEN
+  IF v.model NOT IN ('monthly','term','custom_fixed') OR p_allow_residual THEN
+   RAISE EXCEPTION 'PERIOD_COVERAGE_REQUIRES_NO_ADDITIONAL_CHARGE' USING ERRCODE='23514'; END IF;
+  SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=p_teacher AND id=p_period_obligation;
+  IF NOT FOUND OR f.kind<>'participant_period' OR NOT public.ccp_coaching_period_covers_version(f,v.id,day_on) OR f.billing_account_id IS DISTINCT FROM account
+   OR (guest_student AND f.group_id IS NOT NULL)
+   OR f.currency<>v.currency OR f.workplace_id<>s.workplace_id OR day_on NOT BETWEEN f.period_start AND f.period_end
+   OR NOT ((f.student_id IS NOT NULL AND f.student_id=p_student) OR (f.group_id IS NOT NULL AND f.group_id=s.group_id))
+   OR public.ccp_coaching_net_obligation(p_teacher,f.id)<=0 THEN
+   RAISE EXCEPTION 'PERIOD_COVERAGE_SOURCE_MISMATCH' USING ERRCODE='23514'; END IF;
+  RETURN calculation||jsonb_build_object('coverage',CASE WHEN total>0 THEN 'included_period_addon' ELSE 'included_period' END,'periodObligationId',f.id,
+   'periodSourceHash',f.source_hash,'periodNetDue',public.ccp_coaching_net_obligation(p_teacher,f.id),'accountId',account,'residualMinor',total);
+ END IF;
+ IF v.model<>'prepaid' OR (calculation->>'billable')::boolean IS DISTINCT FROM true THEN
+  RAISE EXCEPTION 'PREPAID_BILLABLE_SERVICE_REQUIRED' USING ERRCODE='23514'; END IF;
+ SELECT * INTO p FROM public.credit_packages WHERE teacher_id=p_teacher AND id=p_package;
+ group_lesson:=s.group_id IS NOT NULL OR s.roster_mode='ad_hoc';
+ IF NOT FOUND OR (p.student_id,p.workplace_id,p.billing_account_id,p.currency) IS DISTINCT FROM (p_student,s.workplace_id,account,v.currency)
+  OR (guest_student AND (p.group_id IS NOT NULL OR p.lesson_scope='group' OR p.unit_kind='group_seat'))
+  OR (p.lesson_scope='private' AND group_lesson) OR (p.lesson_scope='group' AND NOT group_lesson)
+  OR (p.group_id IS NOT NULL AND p.group_id IS DISTINCT FROM s.group_id)
+  OR NOT EXISTS(SELECT 1 FROM public.students st WHERE st.teacher_id=p_teacher AND st.id=p_student AND st.archived_at IS NULL)
+  OR NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=p_teacher AND e.student_id=p_student AND e.workplace_id=s.workplace_id
+    AND e.cancelled_at IS NULL AND NOT e.start_date_unknown AND e.starts_on<=day_on AND (e.ends_on IS NULL OR e.ends_on>=day_on)) THEN
+  RAISE EXCEPTION 'CREDIT_PACKAGE_NOT_ELIGIBLE' USING ERRCODE='23514'; END IF;
+ SELECT * INTO b FROM public.ccp_coaching_credit_balance(p_teacher,p.id);
+ IF day_on<p.starts_on OR (b.effective_expires_on IS NOT NULL AND day_on>b.effective_expires_on) OR
+  (s.makeup_for_session_id IS NOT NULL AND NOT p.consume_makeup) THEN
+  RAISE EXCEPTION 'CREDIT_PACKAGE_NOT_ELIGIBLE' USING ERRCODE='23514'; END IF;
+ attended:=a.status IN ('present','late');
+ IF NOT coalesce(CASE a.status WHEN 'present' THEN true WHEN 'late' THEN true WHEN 'absent' THEN p.consume_no_show
+  WHEN 'student_cancelled' THEN CASE WHEN a.cancellation_was_timely_snapshot THEN p.consume_timely_cancel
+   WHEN a.cancellation_was_timely_snapshot IS FALSE THEN p.consume_late_cancel ELSE false END
+  WHEN 'teacher_cancelled' THEN p.consume_teacher_cancel ELSE false END,false) THEN
+  RAISE EXCEPTION 'CREDIT_DEDUCTION_NOT_APPROVED' USING ERRCODE='23514'; END IF;
+ IF p.duration_basis IS NOT NULL THEN
+  minutes:=CASE WHEN NOT attended OR p.duration_basis='contracted_duration' THEN s.duration_minutes
+   WHEN p.duration_basis='instructor_actual' AND s.actual_duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN s.actual_duration_minutes
+   WHEN p.duration_basis='participant_actual' AND a.duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN a.actual_attended_minutes END;
+  IF minutes IS NULL OR minutes<=0 OR (p.required_duration_minutes IS NOT NULL AND p.required_duration_minutes<>minutes) THEN
+   RAISE EXCEPTION 'CREDIT_DURATION_BASIS_UNAVAILABLE' USING ERRCODE='23514'; END IF;
+ END IF;
+ IF p.unit_kind='monetary_minor_unit' THEN
+  IF total<=0 THEN RAISE EXCEPTION 'MONETARY_CREDIT_REQUIRES_PRICE' USING ERRCODE='23514'; END IF;
+  units:=coalesce(p_requested_quantity,least(total,b.spendable_quantity));
+  IF units>total THEN RAISE EXCEPTION 'PACKAGE_PORTION_EXCEEDS_SERVICE' USING ERRCODE='23514'; END IF;
+  residual:=total-units;
+  IF residual>0 AND NOT p_allow_residual AND p_requested_quantity IS NULL THEN RAISE EXCEPTION 'RESIDUAL_CHARGE_REQUIRES_APPROVAL' USING ERRCODE='23514'; END IF;
+ ELSIF NOT attended THEN units:=p.cancellation_deduction_quantity;
+ ELSIF p.unit_kind='duration_block' THEN
+  IF p.block_rounding='exact' AND mod(minutes,p.block_minutes)<>0 THEN RAISE EXCEPTION 'CREDIT_DURATION_BLOCK_MISMATCH' USING ERRCODE='23514'; END IF;
+  units:=CASE WHEN p.block_rounding='round_up' THEN (minutes+p.block_minutes-1)/p.block_minutes ELSE minutes/p.block_minutes END;
+ ELSE units:=p.deduction_quantity;
+ END IF;
+ required_units:=CASE WHEN p.unit_kind='monetary_minor_unit' THEN total ELSE units END;
+ IF p_requested_quantity IS NOT NULL THEN
+  IF required_units IS NULL OR p_requested_quantity>required_units THEN RAISE EXCEPTION 'PACKAGE_PORTION_EXCEEDS_SERVICE' USING ERRCODE='23514'; END IF;
+  units:=p_requested_quantity;
+ END IF;
+ IF units IS NULL OR units<=0 OR units>b.spendable_quantity THEN RAISE EXCEPTION 'INSUFFICIENT_ELIGIBLE_CREDIT_UNITS' USING ERRCODE='23514'; END IF;
+ RETURN calculation||jsonb_build_object('coverage',CASE WHEN residual>0 THEN 'prepaid_residual' ELSE 'prepaid' END,
+  'packageId',p.id,'unitKind',p.unit_kind,'quantity',units,'balance',b.quantity_remaining,'spendable',b.spendable_quantity,
+  'expiry',b.effective_expires_on,'accountId',account,'durationBasisMinutes',minutes,
+  'requiredQuantity',required_units,'coverageRule',jsonb_build_object('unitKind',p.unit_kind,'deductionQuantity',p.deduction_quantity,
+   'blockMinutes',p.block_minutes,'rounding',p.block_rounding,'durationBasis',p.duration_basis,
+   'requiredDurationMinutes',p.required_duration_minutes,'cancellationQuantity',p.cancellation_deduction_quantity,
+   'attended',attended,'durationBasisMinutes',minutes),
+  'coveredMinor',CASE WHEN p.unit_kind='monetary_minor_unit' THEN units END,'residualMinor',residual);
+END;
+$coverage$;
+
+CREATE OR REPLACE FUNCTION public.ccp_coaching_validate_new_redemption()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $redemption_validate$
+DECLARE p public.credit_packages%ROWTYPE; s public.teaching_sessions%ROWTYPE;
+ a public.session_attendance%ROWTYPE; d public.participant_financial_decisions%ROWTYPE;
+ v public.compensation_agreement_versions%ROWTYPE; v_day date; v_expiry date;
+ v_minutes integer; v_quantity bigint; v_attended boolean; v_group boolean; v_allowed boolean;
+BEGIN
+ IF public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN
+  IF NOT EXISTS(SELECT 1 FROM public.credit_packages restored_package
+   JOIN public.teaching_sessions restored_session ON restored_session.teacher_id=restored_package.teacher_id AND restored_session.workplace_id=restored_package.workplace_id
+   JOIN public.participant_financial_decisions restored_decision ON restored_decision.teacher_id=restored_session.teacher_id AND restored_decision.session_id=restored_session.id AND restored_decision.student_id=restored_package.student_id
+   WHERE restored_package.teacher_id=NEW.teacher_id AND restored_package.id=NEW.package_id AND restored_session.id=NEW.session_id
+    AND restored_package.student_id=NEW.student_id AND restored_decision.id=NEW.decision_id) THEN
+   RAISE EXCEPTION 'RESTORED_REDEMPTION_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+  RETURN NEW;
+ END IF;
+ SELECT * INTO p FROM public.credit_packages WHERE teacher_id=NEW.teacher_id AND id=NEW.package_id;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=NEW.teacher_id AND id=NEW.session_id;
+ SELECT * INTO a FROM public.session_attendance WHERE teacher_id=NEW.teacher_id AND session_id=s.id AND student_id=NEW.student_id;
+ IF NOT FOUND OR a.status_origin<>'teacher_observed' OR a.cancellation_policy_snapshot_origin='restored_unverified' THEN
+  RAISE EXCEPTION 'REDEMPTION_REQUIRES_VERIFIED_ATTENDANCE' USING ERRCODE='23514';
+ END IF;
+ SELECT * INTO d FROM public.participant_financial_decisions WHERE teacher_id=NEW.teacher_id AND id=NEW.decision_id;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=NEW.teacher_id AND id=d.agreement_version_id;
+ v_day:=public.ccp_coaching_service_date(s);
+ v_group:=s.group_id IS NOT NULL OR s.roster_mode='ad_hoc';
+ IF s.status NOT IN ('completed','cancelled') OR v.model<>'prepaid' OR p.workplace_id<>s.workplace_id OR
+    p.student_id<>NEW.student_id OR p.currency<>v.currency OR p.billing_account_id IS DISTINCT FROM
+      public.ccp_coaching_selected_payer(NEW.teacher_id,s.id,NEW.student_id,v.id) OR
+    (p.lesson_scope='private' AND v_group) OR (p.lesson_scope='group' AND NOT v_group) OR
+    (p.group_id IS NOT NULL AND p.group_id IS DISTINCT FROM s.group_id) OR
+    (EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=NEW.teacher_id AND sp.session_id=NEW.session_id AND sp.student_id=NEW.student_id AND sp.is_group_guest) AND (p.group_id IS NOT NULL OR p.lesson_scope='group' OR p.unit_kind='group_seat')) OR
+    NOT EXISTS(SELECT 1 FROM public.students st WHERE st.id=NEW.student_id AND st.teacher_id=NEW.teacher_id AND st.archived_at IS NULL) OR
+    NOT EXISTS(SELECT 1 FROM public.workplace_enrollments e WHERE e.teacher_id=NEW.teacher_id
+      AND e.student_id=NEW.student_id AND e.workplace_id=s.workplace_id AND e.cancelled_at IS NULL
+      AND NOT e.start_date_unknown AND e.starts_on<=v_day AND (e.ends_on IS NULL OR e.ends_on>=v_day)) THEN
+  RAISE EXCEPTION 'CREDIT_PACKAGE_NOT_ELIGIBLE' USING ERRCODE='23514';
+ END IF;
+ SELECT CASE WHEN p.expires_on IS NULL THEN NULL ELSE greatest(p.expires_on,max(e.new_expires_on)) END
+ INTO v_expiry FROM public.credit_adjustment_events e WHERE e.teacher_id=p.teacher_id AND e.package_id=p.id AND e.kind='expiry_extension';
+ IF v_day<p.starts_on OR (v_expiry IS NOT NULL AND v_day>v_expiry) THEN
+  RAISE EXCEPTION 'CREDIT_PACKAGE_DATE_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ IF s.makeup_for_session_id IS NOT NULL AND NOT (p.consume_makeup AND v.bill_makeup) THEN
+  RAISE EXCEPTION 'MAKEUP_CREDIT_DEDUCTION_NOT_APPROVED' USING ERRCODE='23514';
+ END IF;
+ v_attended:=a.status IN ('present','late');
+ v_allowed:=CASE a.status
+  WHEN 'present' THEN v.bill_attended AND s.status='completed'
+  WHEN 'late' THEN v.bill_attended AND s.status='completed'
+  WHEN 'absent' THEN p.consume_no_show AND v.bill_no_show
+  WHEN 'student_cancelled' THEN CASE
+    WHEN a.cancellation_was_timely_snapshot IS TRUE THEN p.consume_timely_cancel AND v.bill_timely_student_cancel
+    WHEN a.cancellation_was_timely_snapshot IS FALSE THEN p.consume_late_cancel AND v.bill_late_student_cancel
+    ELSE false END
+  WHEN 'teacher_cancelled' THEN p.consume_teacher_cancel AND v.bill_teacher_cancel
+  ELSE false END;
+ IF NOT coalesce(v_allowed,false) THEN RAISE EXCEPTION 'CREDIT_DEDUCTION_NOT_APPROVED' USING ERRCODE='23514'; END IF;
+ IF p.duration_basis IS NOT NULL THEN
+  v_minutes:=CASE
+   WHEN NOT v_attended OR p.duration_basis='contracted_duration' THEN s.duration_minutes
+   WHEN p.duration_basis='instructor_actual' AND s.actual_duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN s.actual_duration_minutes
+   WHEN p.duration_basis='participant_actual' AND a.duration_origin IN ('teacher_observed','teacher_confirmed_planned') THEN a.actual_attended_minutes
+   ELSE NULL END;
+  IF v_minutes IS NULL OR v_minutes<=0 OR (p.required_duration_minutes IS NOT NULL AND p.required_duration_minutes<>v_minutes) THEN
+   RAISE EXCEPTION 'CREDIT_DURATION_BASIS_UNAVAILABLE' USING ERRCODE='23514';
+  END IF;
+ END IF;
+ IF p.unit_kind='monetary_minor_unit' THEN
+  IF d.service_amount_minor IS NULL OR NEW.quantity>d.service_amount_minor THEN RAISE EXCEPTION 'MONETARY_CREDIT_AMOUNT_MISMATCH' USING ERRCODE='23514'; END IF;
+  v_quantity:=NEW.covered_amount_minor;
+ ELSIF NOT v_attended THEN v_quantity:=p.cancellation_deduction_quantity;
+ ELSIF p.unit_kind='duration_block' THEN
+  IF p.block_rounding='exact' AND mod(v_minutes,p.block_minutes)<>0 THEN RAISE EXCEPTION 'CREDIT_DURATION_BLOCK_MISMATCH' USING ERRCODE='23514'; END IF;
+  v_quantity:=CASE WHEN p.block_rounding='round_up' THEN (v_minutes+p.block_minutes-1)/p.block_minutes ELSE v_minutes/p.block_minutes END;
+ ELSE v_quantity:=p.deduction_quantity;
+ END IF;
+ IF v_quantity IS NULL OR v_quantity<=0 OR NEW.quantity>v_quantity OR
+  (jsonb_typeof(d.calculation_snapshot->'packagePortions') IS DISTINCT FROM 'array' AND NEW.quantity IS DISTINCT FROM v_quantity) OR
+  (jsonb_typeof(d.calculation_snapshot->'packagePortions')='array' AND p.unit_kind<>'monetary_minor_unit' AND
+   v_quantity IS DISTINCT FROM (d.calculation_snapshot->>'requiredQuantity')::bigint) THEN
+  RAISE EXCEPTION 'CREDIT_DEDUCTION_QUANTITY_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ -- Every consumed paid lot must have fully funded its original purchase.
+ -- An explicit free/manual grant has no purchase obligation. A sent
+ -- invoice, a transfer or an arbitrary receipt never grants funding.
+ IF EXISTS(SELECT 1 FROM public.credit_entitlement_lot_debits b
+   JOIN public.credit_entitlement_lots l ON l.id=b.lot_id AND l.teacher_id=b.teacher_id
+   WHERE b.teacher_id=NEW.teacher_id AND b.redemption_id=NEW.id AND l.origin_purchase_obligation_id IS NOT NULL
+     AND NOT coalesce(public.ccp_coaching_net_obligation(l.teacher_id,l.origin_purchase_obligation_id)>0
+      AND public.ccp_coaching_obligation_allocated(l.teacher_id,l.origin_purchase_obligation_id)>=
+          public.ccp_coaching_net_obligation(l.teacher_id,l.origin_purchase_obligation_id),false)) THEN
+  RAISE EXCEPTION 'CREDIT_ORIGINAL_PURCHASE_NOT_FUNDED' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$redemption_validate$;
+
+CREATE OR REPLACE FUNCTION public.ccp_coaching_record_revenue_evidence(
+ p_component uuid,p_start date,p_end date,p_allocation uuid,p_external_reference text,
+ p_amount_minor bigint,p_note text,p_request uuid,p_confirmed boolean
+) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $revenue_evidence$
+DECLARE t uuid:=auth.uid(); h text; prior jsonb;
+ c public.compensation_agreement_components%ROWTYPE; v public.compensation_agreement_versions%ROWTYPE;
+ a public.compensation_agreements%ROWTYPE; f public.financial_obligations%ROWTYPE;
+ alloc public.payment_allocations%ROWTYPE; cash public.received_payments%ROWTYPE;
+ w public.workplaces%ROWTYPE; evidence public.compensation_revenue_evidence%ROWTYPE;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_component IS NULL OR p_amount_minor IS NULL OR p_amount_minor NOT BETWEEN 0 AND 1000000000
+  OR p_note IS NULL OR length(btrim(p_note)) NOT BETWEEN 3 AND 1000 OR num_nonnulls(p_allocation,p_external_reference)<>1 THEN
+  RAISE EXCEPTION 'INVALID_REVENUE_EVIDENCE' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('component',p_component,'start',p_start,'end',p_end,
+  'allocation',p_allocation,'externalReference',p_external_reference,'amount',p_amount_minor,'note',p_note));
+ prior:=public.ccp_coaching_begin_command('coaching.revenue.recordEvidence',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO c FROM public.compensation_agreement_components WHERE teacher_id=t AND id=p_component;
+ IF NOT FOUND OR c.kind<>'revenue_share' THEN RAISE EXCEPTION 'REVENUE_COMPONENT_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ SELECT * INTO v FROM public.compensation_agreement_versions WHERE teacher_id=t AND id=c.version_id;
+ SELECT * INTO a FROM public.compensation_agreements WHERE teacher_id=t AND id=v.agreement_id;
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=t AND id=v.workplace_id;
+ PERFORM public.ccp_coaching_validate_period(t,v.id,p_start,p_end);
+ IF EXISTS(SELECT 1 FROM public.financial_obligations o WHERE o.teacher_id=t AND o.agreement_version_id=v.id
+  AND o.kind='period_compensation' AND o.period_start=p_start AND o.period_end=p_end AND public.ccp_coaching_net_obligation(t,o.id)>0) THEN
+  RAISE EXCEPTION 'REVENUE_PERIOD_ALREADY_POSTED' USING ERRCODE='23514'; END IF;
+ IF c.revenue_basis='allocated_native_receipts' THEN
+  SELECT * INTO alloc FROM public.payment_allocations WHERE teacher_id=t AND id=p_allocation;
+  IF NOT FOUND THEN RAISE EXCEPTION 'REVENUE_ALLOCATION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+  SELECT * INTO f FROM public.financial_obligations WHERE teacher_id=t AND id=alloc.obligation_id;
+  SELECT * INTO cash FROM public.received_payments WHERE teacher_id=t AND id=alloc.received_payment_id;
+  -- Only independently owed participant receipts, never the coach's own
+  -- compensation or a salary, may be used as native revenue evidence.
+  IF p_external_reference IS NOT NULL OR alloc.currency<>v.currency OR f.workplace_id<>v.workplace_id
+   OR f.kind NOT IN ('participant_charge','participant_period','package_purchase')
+   OR (cash.received_at AT TIME ZONE w.timezone)::date NOT BETWEEN p_start AND p_end
+   OR p_amount_minor IS DISTINCT FROM public.ccp_coaching_net_allocation(t,alloc.id)
+   OR (a.student_id IS NOT NULL AND f.student_id IS DISTINCT FROM a.student_id)
+   OR ((a.group_id IS NOT NULL OR a.series_id IS NOT NULL) AND EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=f.session_id AND sp.student_id=f.student_id AND sp.is_group_guest))
+   OR (a.group_id IS NOT NULL AND NOT (f.group_id IS NOT DISTINCT FROM a.group_id OR EXISTS(
+      SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=t AND s.id=f.session_id AND s.group_id=a.group_id)))
+   OR (a.series_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=t AND s.id=f.session_id AND s.source_series_id=a.series_id)) THEN
+   RAISE EXCEPTION 'REVENUE_ALLOCATION_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+ ELSE
+  IF p_allocation IS NOT NULL OR p_external_reference IS NULL OR length(btrim(p_external_reference)) NOT BETWEEN 1 AND 240 THEN
+   RAISE EXCEPTION 'VERIFIED_EXTERNAL_REVENUE_REQUIRED' USING ERRCODE='23514'; END IF;
+ END IF;
+ INSERT INTO public.compensation_revenue_evidence(teacher_id,component_id,period_start,period_end,currency,basis,
+   allocation_id,external_reference,verified_amount_minor,verification_note,request_id)
+ VALUES(t,c.id,p_start,p_end,v.currency,c.revenue_basis,p_allocation,p_external_reference,p_amount_minor,p_note,p_request)
+ RETURNING * INTO evidence;
+ RETURN public.ccp_coaching_finish_command('coaching.revenue.recordEvidence',p_request,h,jsonb_build_object('evidence',to_jsonb(evidence)));
+END;
+$revenue_evidence$;
+
+-- Explicit review of guest inclusion in variable instructor compensation. A
+-- fixed fee remains per occurrence; no policy is required for fixed terms.
+CREATE FUNCTION public.ccp_coaching_review_guest_compensation(p_session uuid,p_expected_revision timestamptz,p_policy text,p_reason text,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE t uuid:=auth.uid(); s public.teaching_sessions%ROWTYPE; h text; prior jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_policy IS NULL OR p_policy NOT IN ('include','exclude') OR p_expected_revision IS NULL OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN RAISE EXCEPTION 'GUEST_COMPENSATION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('session',p_session,'revision',p_expected_revision,'policy',p_policy,'reason',btrim(p_reason)));
+ prior:=public.ccp_coaching_begin_command('coaching.session.reviewGuestCompensation',p_request,h);
+ IF prior IS NOT NULL THEN RETURN prior; END IF;
+ SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=p_session FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'SESSION_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ IF s.updated_at IS DISTINCT FROM p_expected_revision OR s.group_id IS NULL OR NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=s.id AND sp.is_group_guest) THEN RAISE EXCEPTION 'GUEST_COMPENSATION_REVIEW_STALE' USING ERRCODE='23514'; END IF;
+ IF public.ccp_coaching_threshold_history_fenced(s) OR EXISTS(SELECT 1 FROM public.financial_obligations f WHERE f.teacher_id=t AND f.session_id=s.id) OR EXISTS(SELECT 1 FROM public.participant_financial_decisions d WHERE d.teacher_id=t AND d.session_id=s.id) OR EXISTS(SELECT 1 FROM public.credit_redemptions c WHERE c.teacher_id=t AND c.session_id=s.id) THEN RAISE EXCEPTION 'GUEST_COMPENSATION_POSTED_EVIDENCE_FENCED' USING ERRCODE='23514'; END IF;
+ UPDATE public.teaching_sessions SET guest_coach_per_student_policy=p_policy,guest_coach_per_student_reason=btrim(p_reason),updated_at=clock_timestamp() WHERE teacher_id=t AND id=s.id RETURNING * INTO s;
+ RETURN public.ccp_coaching_finish_command('coaching.session.reviewGuestCompensation',p_request,h,jsonb_build_object('sessionId',s.id,'updatedAt',s.updated_at,'policy',p_policy,'reason',btrim(p_reason)));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_review_guest_compensation(uuid,timestamptz,text,text,uuid,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_review_guest_compensation(uuid,timestamptz,text,text,uuid,boolean) TO authenticated;
+
+
+-- Composed canonical successor input: occurrence-combination
+RESET ALL;
+-- Inactive tenth construction input: compose after occurrence-rosters.sql.
+-- No canonical migration/lock changes. Never use cancelled to represent consolidation.
+ALTER TABLE public.teaching_sessions DROP CONSTRAINT teaching_sessions_status_check;
+ALTER TABLE public.teaching_sessions ADD CONSTRAINT teaching_sessions_status_check CHECK(status IN ('scheduled','completed','cancelled','superseded')),
+ ADD COLUMN superseded_by_session_id uuid, ADD COLUMN superseded_at timestamptz, ADD COLUMN superseded_reason text,
+ ADD CONSTRAINT coaching_superseded_shape CHECK(
+  (status<>'superseded' AND superseded_by_session_id IS NULL AND superseded_at IS NULL AND superseded_reason IS NULL) OR
+  (status='superseded' AND superseded_by_session_id IS NOT NULL AND superseded_by_session_id<>id AND superseded_at IS NOT NULL AND isfinite(superseded_at) AND superseded_reason IS NOT NULL AND length(btrim(superseded_reason)) BETWEEN 8 AND 1000
+   AND instructor_outcome='unknown' AND actual_starts_at IS NULL AND actual_duration_minutes IS NULL AND actual_location IS NOT DISTINCT FROM NULL AND financial_service_date_basis IS NULL)),
+ ADD CONSTRAINT coaching_superseded_same_owner_workplace FOREIGN KEY(superseded_by_session_id,teacher_id,workplace_id) REFERENCES public.teaching_sessions(id,teacher_id,workplace_id) DEFERRABLE INITIALLY DEFERRED;
+CREATE INDEX coaching_superseded_target_idx ON public.teaching_sessions(teacher_id,superseded_by_session_id) WHERE superseded_by_session_id IS NOT NULL;
+
+-- A source remains a frozen immutable booking, not a cancellation/attendance/financial event.
+CREATE FUNCTION public.ccp_coaching_superseded_session_guard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF TG_OP='INSERT' AND NEW.status='superseded' AND NOT public.ccp_successor_recovery_active(NEW.teacher_id,'restore') THEN RAISE EXCEPTION 'CONSOLIDATION_COMMAND_REQUIRED' USING ERRCODE='23514'; END IF;
+ IF TG_OP='UPDATE' THEN
+  IF OLD.status='superseded' THEN RAISE EXCEPTION 'SUPERSEDED_BOOKING_IMMUTABLE' USING ERRCODE='23514'; END IF;
+  IF NEW.status='superseded' AND (OLD.status<>'scheduled' OR current_setting('ccp.reviewed_combination_source',true) IS DISTINCT FROM NEW.id::text) THEN RAISE EXCEPTION 'CONSOLIDATION_COMMAND_REQUIRED' USING ERRCODE='23514'; END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_superseded_session_guard() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER coaching_superseded_session_guard BEFORE INSERT OR UPDATE ON public.teaching_sessions FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_session_guard();
+
+-- Guard all direct domain evidence writers, including future material/notes and outbox.
+CREATE FUNCTION public.ccp_coaching_superseded_evidence_guard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE payload jsonb:=to_jsonb(NEW); key text; t uuid:=(payload->>'teacher_id')::uuid; sid uuid;
+BEGIN
+ IF public.ccp_successor_recovery_active(t,'restore') AND TG_TABLE_NAME='session_participants' THEN RETURN NEW; END IF;
+ PERFORM public.ccp_coaching_lock_owner(t);
+ FOREACH key IN ARRAY TG_ARGV LOOP
+  sid:=(payload->>key)::uuid;
+  IF sid IS NOT NULL AND EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=t AND s.id=sid AND s.status='superseded') THEN RAISE EXCEPTION 'SUPERSEDED_BOOKING_NO_NEW_EVIDENCE' USING ERRCODE='23514'; END IF;
+ END LOOP;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_superseded_evidence_guard() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.session_attendance FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.session_notes FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.session_participants FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.material_links FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.material_teaching_evidence FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.chess_observations FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.ccp_delivery_outbox FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.lesson_handover_revisions FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('source_session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.lesson_handover_acknowledgments FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('source_session_id','target_session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.lesson_recording_drafts FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.compensation_agreements FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('exact_session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.financial_obligations FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.participant_financial_decisions FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.credit_redemptions FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+CREATE TRIGGER coaching_superseded_evidence_guard BEFORE INSERT OR UPDATE ON public.session_financial_terms_snapshots FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_evidence_guard('session_id');
+
+-- Deferred graph check also validates the independent restore, where source
+-- rows may precede their target. A superseded source can never be another target.
+CREATE FUNCTION public.ccp_coaching_superseded_graph_guard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+BEGIN
+ IF NEW.status='superseded' THEN
+  IF NOT EXISTS(SELECT 1 FROM public.teaching_sessions t WHERE t.teacher_id=NEW.teacher_id AND t.workplace_id=NEW.workplace_id AND t.id=NEW.superseded_by_session_id AND t.status<>'superseded') OR EXISTS(SELECT 1 FROM public.teaching_sessions s WHERE s.teacher_id=NEW.teacher_id AND s.superseded_by_session_id=NEW.id) THEN RAISE EXCEPTION 'INVALID_SUPERSEDED_BOOKING_GRAPH' USING ERRCODE='23514'; END IF;
+ END IF;
+ RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_superseded_graph_guard() FROM PUBLIC,anon,authenticated,service_role;
+CREATE CONSTRAINT TRIGGER coaching_superseded_graph_guard AFTER INSERT OR UPDATE ON public.teaching_sessions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ccp_coaching_superseded_graph_guard();
+
+
+CREATE OR REPLACE FUNCTION public.ccp_coaching_service_date(p_session public.teaching_sessions)
+RETURNS date LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public AS $service_date$
+ SELECT CASE
+  WHEN (p_session).status='superseded' THEN NULL
+  WHEN (p_session).financial_service_date_basis='planned' THEN ((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date
+  WHEN (p_session).actual_start_origin IN ('teacher_observed','teacher_confirmed_planned') THEN
+   CASE WHEN (p_session).financial_service_date_basis='actual' OR
+    ((p_session).actual_starts_at AT TIME ZONE (p_session).local_timezone)::date=((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date
+    THEN ((p_session).actual_starts_at AT TIME ZONE (p_session).local_timezone)::date END
+  ELSE ((p_session).starts_at AT TIME ZONE (p_session).local_timezone)::date END
+$service_date$;
+
+CREATE FUNCTION public.ccp_coaching_create_schedule_session_with_id(
+ p_teacher uuid,p_workplace uuid,p_student uuid,p_group uuid,p_ad_hoc uuid[],p_slot uuid,p_on date,
+ p_start timestamptz,p_title text,p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,
+ p_duration integer,p_request uuid,p_session_id uuid
+) RETURNS public.teaching_sessions LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $create_session$
+DECLARE s public.teaching_sessions%ROWTYPE; w public.workplaces%ROWTYPE; rule public.lesson_slots%ROWTYPE; ctx record; d date; learner uuid;
+BEGIN
+ IF p_teacher IS DISTINCT FROM auth.uid() OR p_request IS NULL OR p_session_id IS NULL OR p_start IS NULL OR NOT isfinite(p_start)
+  OR p_title IS NULL OR length(btrim(p_title)) NOT BETWEEN 1 AND 160 THEN
+  RAISE EXCEPTION 'INVALID_SESSION_CREATION' USING ERRCODE='22023'; END IF;
+ PERFORM public.ccp_coaching_lock_owner(p_teacher);
+ SELECT * INTO w FROM public.workplaces WHERE teacher_id=p_teacher AND id=p_workplace AND archived_at IS NULL;
+ IF NOT FOUND THEN RAISE EXCEPTION 'WORKPLACE_NOT_ACTIVE_OR_OWNED' USING ERRCODE='42501'; END IF;
+ d:=(p_start AT TIME ZONE w.timezone)::date;
+ IF p_slot IS NOT NULL THEN
+  SELECT * INTO rule FROM public.lesson_slots WHERE teacher_id=p_teacher AND id=p_slot;
+  IF NOT FOUND OR (rule.workplace_id,rule.student_id,rule.group_id) IS DISTINCT FROM (p_workplace,p_student,p_group)
+    OR p_ad_hoc IS NOT NULL OR p_on IS NULL THEN RAISE EXCEPTION 'SERIES_SCOPE_MISMATCH' USING ERRCODE='23514'; END IF;
+ ELSIF p_on IS NOT NULL THEN RAISE EXCEPTION 'SERIES_REQUIRED' USING ERRCODE='22023'; END IF;
+ IF p_ad_hoc IS NULL THEN
+  PERFORM public.ccp_coaching_validate_schedule_scope(p_teacher,p_workplace,p_student,p_group,d);
+ ELSE
+  IF num_nonnulls(p_student,p_group,p_slot)<>0 OR cardinality(p_ad_hoc) NOT BETWEEN 1 AND 50
+   OR array_position(p_ad_hoc,NULL) IS NOT NULL OR cardinality(p_ad_hoc)<>(SELECT count(DISTINCT x) FROM unnest(p_ad_hoc) x) THEN
+   RAISE EXCEPTION 'INVALID_AD_HOC_ROSTER' USING ERRCODE='22023'; END IF;
+  FOREACH learner IN ARRAY p_ad_hoc LOOP
+   PERFORM public.ccp_coaching_validate_schedule_scope(p_teacher,p_workplace,learner,NULL,d);
+  END LOOP;
+ END IF;
+ SELECT * INTO ctx FROM public.ccp_coaching_resolve_context(p_teacher,p_workplace,p_student,p_group,p_slot,d,p_location,p_duration_resolution,p_duration,30);
+ PERFORM public.ccp_coaching_assert_schedule_clear(p_teacher,NULL,rule.series_id,p_on,p_start,ctx.duration_minutes);
+ INSERT INTO public.teaching_sessions(id,teacher_id,workplace_id,student_id,group_id,roster_mode,title,starts_at,duration_minutes,local_timezone,
+  planned_location,planned_location_source,planned_location_source_id,planned_location_source_revision,
+  planned_duration_source,planned_duration_source_id,planned_duration_source_revision,request_id,slot_id,source_series_id,slot_occurrence_date,rescheduled_from_date)
+ VALUES(p_session_id,p_teacher,p_workplace,p_student,p_group,CASE WHEN p_ad_hoc IS NULL THEN 'standard' ELSE 'ad_hoc' END,btrim(p_title),p_start,ctx.duration_minutes,w.timezone,
+  ctx.location,ctx.location_source,ctx.location_source_id,ctx.location_source_revision,
+  ctx.duration_source,ctx.duration_source_id,ctx.duration_source_revision,p_request,p_slot,rule.series_id,p_on,
+  CASE WHEN p_on IS DISTINCT FROM d OR (p_slot IS NOT NULL AND p_start IS DISTINCT FROM public.ccp_coaching_rule_start(rule,p_on)) THEN p_on END) RETURNING * INTO s;
+ IF p_ad_hoc IS NOT NULL THEN
+  INSERT INTO public.session_participants(teacher_id,session_id,student_id) SELECT p_teacher,s.id,x FROM unnest(p_ad_hoc) x;
+ END IF;
+ RETURN s;
+END;
+$create_session$;
+CREATE OR REPLACE FUNCTION public.ccp_coaching_create_schedule_session(p_teacher uuid,p_workplace uuid,p_student uuid,p_group uuid,p_ad_hoc uuid[],p_slot uuid,p_on date,p_start timestamptz,p_title text,p_location public.coaching_location,p_duration_resolution public.coaching_default_resolution,p_duration integer,p_request uuid)
+RETURNS public.teaching_sessions LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+ SELECT public.ccp_coaching_create_schedule_session_with_id(p_teacher,p_workplace,p_student,p_group,p_ad_hoc,p_slot,p_on,p_start,p_title,p_location,p_duration_resolution,p_duration,p_request,gen_random_uuid());
+$$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_create_schedule_session_with_id(uuid,uuid,uuid,uuid,uuid[],uuid,date,timestamptz,text,public.coaching_location,public.coaching_default_resolution,integer,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+
+-- Preview bounds compatible unstarted bookings; no writes, locks or inferred charges.
+-- p_sessions is the exact set of source/host IDs and reviewed revisions.
+CREATE FUNCTION public.ccp_coaching_preview_combination(p_sessions jsonb,p_anchor uuid,p_title text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $$
+DECLARE t uuid:=auth.uid(); n integer; ids uuid[]; anchor public.teaching_sessions%ROWTYPE; s public.teaching_sessions%ROWTYPE; x jsonb; d date; learner uuid; participants uuid[]; member_ids uuid[]:='{}'; guest_ids uuid[]:='{}'; roster jsonb; records jsonb:='[]'; result jsonb; source_count integer:=0;
+BEGIN
+ IF t IS NULL OR p_anchor IS NULL OR p_title IS NULL OR length(btrim(p_title)) NOT BETWEEN 1 AND 160 OR jsonb_typeof(p_sessions) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'INVALID_COMBINATION_REVIEW' USING ERRCODE='22023'; END IF;
+ n:=jsonb_array_length(p_sessions);
+ IF n NOT BETWEEN 2 AND 10 OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_sessions) j WHERE jsonb_typeof(j)<>'object' OR (j-ARRAY['sessionId','expectedUpdatedAt'])<>'{}'::jsonb OR NOT j ?& ARRAY['sessionId','expectedUpdatedAt'] OR j->>'sessionId' IS NULL OR j->>'expectedUpdatedAt' IS NULL) THEN RAISE EXCEPTION 'INVALID_COMBINATION_REVIEW' USING ERRCODE='22023'; END IF;
+ ids:=ARRAY(SELECT (j->>'sessionId')::uuid FROM jsonb_array_elements(p_sessions) j ORDER BY 1);
+ IF n<>(SELECT count(DISTINCT id) FROM unnest(ids) id) OR NOT p_anchor=ANY(ids) THEN RAISE EXCEPTION 'INVALID_COMBINATION_REVIEW' USING ERRCODE='22023'; END IF;
+ SELECT * INTO anchor FROM public.teaching_sessions WHERE teacher_id=t AND id=p_anchor;
+ IF NOT FOUND THEN RAISE EXCEPTION 'COMBINATION_BOOKING_NOT_OWNED' USING ERRCODE='42501'; END IF;
+ d:=(anchor.starts_at AT TIME ZONE anchor.local_timezone)::date;
+ FOREACH learner IN ARRAY ids LOOP
+  SELECT * INTO s FROM public.teaching_sessions WHERE teacher_id=t AND id=learner;
+  IF NOT FOUND THEN RAISE EXCEPTION 'COMBINATION_BOOKING_NOT_OWNED' USING ERRCODE='42501'; END IF;
+  SELECT j INTO x FROM jsonb_array_elements(p_sessions) j WHERE (j->>'sessionId')::uuid=s.id;
+  IF s.updated_at IS DISTINCT FROM (x->>'expectedUpdatedAt')::timestamptz OR s.status<>'scheduled' OR s.starts_at<=clock_timestamp() THEN RAISE EXCEPTION 'COMBINATION_BOOKING_STALE_OR_STARTED' USING ERRCODE='23514'; END IF;
+  IF (s.workplace_id,s.local_timezone,s.duration_minutes,s.planned_location) IS DISTINCT FROM (anchor.workplace_id,anchor.local_timezone,anchor.duration_minutes,anchor.planned_location) OR (s.starts_at AT TIME ZONE s.local_timezone)::date<>d OR (s.id<>anchor.id AND (s.group_id IS NOT NULL OR s.source_series_id IS NOT NULL)) OR (anchor.group_id IS NULL AND anchor.source_series_id IS NOT NULL) THEN RAISE EXCEPTION 'COMBINATION_INCOMPATIBLE_BOOKINGS' USING ERRCODE='23514'; END IF;
+  IF s.lesson_note<>'' OR s.makeup_for_session_id IS NOT NULL OR s.instructor_outcome<>'unknown' OR s.actual_starts_at IS NOT NULL OR s.actual_duration_minutes IS NOT NULL OR s.actual_location IS DISTINCT FROM NULL OR s.financial_service_date_basis IS NOT NULL OR s.guest_coach_per_student_policy IS NOT NULL OR
+   EXISTS(SELECT 1 FROM public.teaching_sessions q WHERE q.teacher_id=t AND (q.makeup_for_session_id=s.id OR q.superseded_by_session_id=s.id)) OR
+   EXISTS(SELECT 1 FROM public.session_attendance a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.session_notes a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.material_links a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.material_teaching_evidence a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.chess_observations a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.lesson_handover_revisions a WHERE a.teacher_id=t AND a.source_session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.lesson_handover_acknowledgments a WHERE a.teacher_id=t AND a.target_session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.lesson_recording_drafts a WHERE a.teacher_id=t AND a.session_id=s.id AND a.private_payload IS NOT NULL) OR
+   EXISTS(SELECT 1 FROM public.compensation_agreements a WHERE a.teacher_id=t AND a.exact_session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.financial_obligations a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.participant_financial_decisions a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.credit_redemptions a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.ccp_delivery_outbox a WHERE a.teacher_id=t AND a.session_id=s.id) OR
+   EXISTS(SELECT 1 FROM public.session_participants a WHERE a.teacher_id=t AND a.session_id=s.id AND (a.sponsor_billing_review_required OR a.current_financial_decision_id IS NOT NULL)) OR public.ccp_coaching_threshold_history_fenced(s)
+  THEN RAISE EXCEPTION 'COMBINATION_EXISTING_EVIDENCE_OR_TERMS_REQUIRES_RECONCILIATION' USING ERRCODE='23514'; END IF;
+  records:=records||jsonb_build_array(jsonb_build_object('sessionId',s.id,'updatedAt',s.updated_at,'title',s.title,'startsAt',s.starts_at,'durationMinutes',s.duration_minutes,'groupId',s.group_id,'studentIds',coalesce((SELECT jsonb_agg(student_id ORDER BY student_id) FROM public.session_participants WHERE teacher_id=t AND session_id=s.id),'[]')));
+ END LOOP;
+ participants:=ARRAY(SELECT DISTINCT student_id FROM public.session_participants WHERE teacher_id=t AND session_id=ANY(ids) ORDER BY student_id);
+ IF cardinality(participants) NOT BETWEEN 2 AND 50 THEN RAISE EXCEPTION 'COMBINATION_REQUIRES_TWO_TO_FIFTY_LEARNERS' USING ERRCODE='23514'; END IF;
+ FOREACH learner IN ARRAY participants LOOP
+  PERFORM public.ccp_coaching_validate_schedule_scope(t,anchor.workplace_id,learner,NULL,d);
+ END LOOP;
+ IF anchor.group_id IS NOT NULL THEN
+  roster:=public.ccp_coaching_group_roster_preview(anchor.workplace_id,anchor.group_id,coalesce(anchor.slot_occurrence_date,d));
+  member_ids:=ARRAY(SELECT (j->>'studentId')::uuid FROM jsonb_array_elements(roster->'members') j ORDER BY 1);
+  guest_ids:=ARRAY(SELECT id FROM unnest(participants) id WHERE NOT id=ANY(member_ids) ORDER BY 1);
+  -- Preserve any existing frozen guest or member origin on the host. New guests are explicit.
+  guest_ids:=ARRAY(SELECT id FROM unnest(guest_ids) id WHERE NOT EXISTS(SELECT 1 FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=anchor.id AND sp.student_id=id AND NOT sp.is_group_guest) UNION SELECT student_id FROM public.session_participants sp WHERE sp.teacher_id=t AND sp.session_id=anchor.id AND sp.is_group_guest ORDER BY 1);
+ END IF;
+ result:=jsonb_build_object('anchorSessionId',p_anchor,'workplaceId',anchor.workplace_id,'groupId',anchor.group_id,'startsAt',anchor.starts_at,'durationMinutes',anchor.duration_minutes,'location',to_jsonb(anchor.planned_location),'title',btrim(p_title),'bookings',records,'studentIds',to_jsonb(participants),'guestIds',to_jsonb(guest_ids),'groupRosterDigest',roster->>'rosterDigest','retainGroupHost',anchor.group_id IS NOT NULL,'financialDisposition','review_new_occurrence_terms_no_posting');
+ RETURN result||jsonb_build_object('previewHash',public.ccp_coaching_command_hash(result));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_preview_combination(jsonb,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_preview_combination(jsonb,uuid,text) TO authenticated;
+
+CREATE FUNCTION public.ccp_coaching_commit_combination(p_sessions jsonb,p_anchor uuid,p_title text,p_expected_hash text,p_reason text,p_request uuid,p_confirmed boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp SET TimeZone='UTC' AS $$
+DECLARE t uuid:=auth.uid(); anchor public.teaching_sessions%ROWTYPE; s public.teaching_sessions%ROWTYPE; h text; prior jsonb; review jsonb; target uuid; ids uuid[]; source_ids uuid[]; desired uuid[]; new_guests uuid[]; before_ids uuid[]; sid uuid; correction jsonb; r jsonb;
+BEGIN
+ IF p_confirmed IS DISTINCT FROM true OR p_expected_hash IS NULL OR p_expected_hash !~ '^[0-9a-f]{64}$' OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 8 AND 1000 THEN RAISE EXCEPTION 'COMBINATION_CONFIRMATION_REQUIRED' USING ERRCODE='22023'; END IF;
+ h:=public.ccp_coaching_command_hash(jsonb_build_object('bookings',p_sessions,'anchor',p_anchor,'title',p_title,'preview',p_expected_hash,'reason',btrim(p_reason)));
+ prior:=public.ccp_coaching_begin_command('coaching.session.combine',p_request,h);IF prior IS NOT NULL THEN RETURN prior; END IF;
+ review:=public.ccp_coaching_preview_combination(p_sessions,p_anchor,p_title);
+ IF review->>'previewHash' IS DISTINCT FROM p_expected_hash THEN RAISE EXCEPTION 'STALE_COMBINATION_PREVIEW' USING ERRCODE='23514'; END IF;
+ SELECT * INTO anchor FROM public.teaching_sessions WHERE teacher_id=t AND id=p_anchor FOR UPDATE;
+ ids:=ARRAY(SELECT (j->>'sessionId')::uuid FROM jsonb_array_elements(p_sessions) j ORDER BY 1);
+ desired:=ARRAY(SELECT j::uuid FROM jsonb_array_elements_text(review->'studentIds') j ORDER BY 1);
+ target:=CASE WHEN anchor.group_id IS NOT NULL THEN anchor.id ELSE gen_random_uuid() END;
+ source_ids:=ARRAY(SELECT id FROM unnest(ids) id WHERE id<>target ORDER BY 1);
+ FOREACH sid IN ARRAY source_ids LOOP
+  PERFORM set_config('ccp.reviewed_combination_source',sid::text,true);
+  UPDATE public.teaching_sessions SET status='superseded',superseded_by_session_id=target,superseded_at=clock_timestamp(),superseded_reason=btrim(p_reason),updated_at=clock_timestamp() WHERE teacher_id=t AND id=sid;
+ END LOOP;
+ PERFORM set_config('ccp.reviewed_combination_source','',true);
+ IF anchor.group_id IS NULL THEN
+  s:=public.ccp_coaching_create_schedule_session_with_id(t,anchor.workplace_id,NULL,NULL,desired,NULL,NULL,anchor.starts_at,p_title,anchor.planned_location,'specified',anchor.duration_minutes,p_request,target);
+ ELSE
+  before_ids:=ARRAY(SELECT student_id FROM public.session_participants WHERE teacher_id=t AND session_id=target ORDER BY student_id);
+  new_guests:=ARRAY(SELECT j::uuid FROM jsonb_array_elements_text(review->'guestIds') j WHERE NOT j::uuid=ANY(before_ids) ORDER BY 1);
+  IF before_ids IS DISTINCT FROM desired THEN
+   correction:=public.ccp_coaching_correct_roster_mixed(target,desired,anchor.updated_at,gen_random_uuid(),p_reason,true,new_guests);
+  END IF;
+  UPDATE public.teaching_sessions SET title=btrim(p_title),updated_at=clock_timestamp() WHERE teacher_id=t AND id=target RETURNING * INTO s;
+ END IF;
+ RETURN public.ccp_coaching_finish_command('coaching.session.combine',p_request,h,jsonb_build_object('session',to_jsonb(s),'supersededSourceIds',to_jsonb(source_ids),'studentIds',to_jsonb(desired),'guestIds',review->'guestIds','financialDisposition','review_new_occurrence_terms_no_posting','rosterCorrection',correction));
+END $$;
+REVOKE ALL ON FUNCTION public.ccp_coaching_commit_combination(jsonb,uuid,text,text,text,uuid,boolean) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.ccp_coaching_commit_combination(jsonb,uuid,text,text,text,uuid,boolean) TO authenticated;
+CREATE OR REPLACE FUNCTION public.ccp_lesson_handover_target(h public.lesson_handover_revisions)
+RETURNS TABLE(target_id uuid,acknowledged boolean)
+LANGUAGE plpgsql STABLE SET search_path='' AS $$
+DECLARE source public.teaching_sessions%ROWTYPE; cutoff timestamptz;
+BEGIN
+ IF h.private_body='' THEN RETURN; END IF;
+ SELECT * INTO source FROM public.teaching_sessions s
+ WHERE s.teacher_id=h.teacher_id AND s.id=h.source_session_id;
+ IF NOT FOUND OR source.status<>'completed' OR NOT public.ccp_lesson_handover_matches(h,source) THEN RETURN; END IF;
+ cutoff:=source.starts_at+make_interval(mins=>source.duration_minutes);
+ RETURN QUERY SELECT s.id,true FROM public.lesson_handover_acknowledgments a
+ JOIN public.teaching_sessions s ON (s.id,s.teacher_id)=(a.target_session_id,a.teacher_id)
+ WHERE (a.teacher_id,a.source_session_id,a.scope_key,a.revision)=(h.teacher_id,h.source_session_id,h.scope_key,h.revision)
+ AND s.status NOT IN ('cancelled','superseded') AND s.starts_at>=cutoff AND public.ccp_lesson_handover_matches(h,s)
+ ORDER BY a.acknowledged_at,a.target_session_id LIMIT 1;
+ IF FOUND THEN RETURN; END IF;
+ RETURN QUERY SELECT s.id,false FROM public.teaching_sessions s
+ WHERE s.teacher_id=h.teacher_id AND s.workplace_id=h.workplace_id AND s.status='scheduled'
+ AND s.id<>h.source_session_id AND s.starts_at>=cutoff AND public.ccp_lesson_handover_matches(h,s)
+ ORDER BY s.starts_at,s.id LIMIT 1;
+END $$;
