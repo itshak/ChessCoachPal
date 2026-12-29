@@ -154,6 +154,44 @@ DO $$ DECLARE sid uuid; BEGIN
  BEGIN UPDATE public.teaching_sessions SET guest_coach_per_student_reason='Reason without policy' WHERE id=sid; RAISE EXCEPTION 'Invalid null policy was accepted'; EXCEPTION WHEN check_violation THEN NULL; END;
 END $$;
 SET ROLE authenticated;
+-- Existing independent bookings combine without inventing cancellation or attendance.
+DO $$ DECLARE w uuid:=current_setting('ccp_test.wp')::uuid; g uuid:='00000000-0000-4000-8000-000000004021';
+ a uuid:='00000000-0000-4000-8000-000000004011'; guest uuid:='00000000-0000-4000-8000-000000004014'; b uuid:='00000000-0000-4000-8000-000000004015';
+ first jsonb; second jsonb; input jsonb; p jsonb; r jsonb; sid uuid; first_id uuid; second_id uuid; req uuid:=gen_random_uuid(); host jsonb; host_id uuid; foreign_owner uuid:='00000000-0000-4000-8000-000000004002'; rev timestamptz;
+BEGIN
+ first:=public.ccp_coaching_create_session(w,guest,NULL,NULL,'2039-03-01 10:00+00','Separate appointment A',NULL,'specified',60,gen_random_uuid(),true);
+ second:=public.ccp_coaching_create_session(w,b,NULL,NULL,'2039-03-01 12:00+00','Separate appointment B',NULL,'specified',60,gen_random_uuid(),true);
+ first_id:=(first->'session'->>'id')::uuid;second_id:=(second->'session'->>'id')::uuid;
+ input:=jsonb_build_array(jsonb_build_object('sessionId',first_id,'expectedUpdatedAt',first->'session'->>'updated_at'),jsonb_build_object('sessionId',second_id,'expectedUpdatedAt',second->'session'->>'updated_at'));
+ p:=public.ccp_coaching_preview_combination(input,first_id,'Shared independent lesson');
+ IF p->>'financialDisposition'<>'review_new_occurrence_terms_no_posting' OR jsonb_array_length(p->'studentIds')<>2 OR EXISTS(SELECT 1 FROM public.teaching_sessions WHERE id IN(first_id,second_id) AND status<>'scheduled') THEN RAISE EXCEPTION 'Preview changed booking or wrong roster'; END IF;
+ BEGIN PERFORM public.ccp_coaching_commit_combination(input,first_id,'Shared independent lesson',repeat('0',64),'Synthetic reviewed combination',gen_random_uuid(),true); RAISE EXCEPTION 'Stale preview accepted'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%STALE_COMBINATION_PREVIEW%' THEN RAISE; END IF; END;
+ PERFORM set_config('request.jwt.claim.sub',foreign_owner::text,true);
+ BEGIN PERFORM public.ccp_coaching_preview_combination(input,first_id,'Shared independent lesson'); RAISE EXCEPTION 'Foreign booking exposed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000004001',true);
+ r:=public.ccp_coaching_commit_combination(input,first_id,'Shared independent lesson',p->>'previewHash','Synthetic reviewed combination',req,true);
+ sid:=(r->'session'->>'id')::uuid;
+ IF sid IN(first_id,second_id) OR (r->'session'->>'roster_mode')<>'ad_hoc' OR (SELECT count(*) FROM public.teaching_sessions WHERE id IN(first_id,second_id) AND status='superseded' AND superseded_by_session_id=sid)<>2 OR (SELECT count(*) FROM public.session_participants WHERE session_id=sid)<>2 OR (SELECT count(*) FROM public.session_participants WHERE session_id IN(first_id,second_id))<>2 THEN RAISE EXCEPTION 'Lost source identity or wrong effective occurrence'; END IF;
+ IF EXISTS(SELECT 1 FROM public.session_attendance WHERE session_id IN(first_id,second_id,sid)) OR EXISTS(SELECT 1 FROM public.financial_obligations WHERE session_id IN(first_id,second_id,sid)) OR EXISTS(SELECT 1 FROM public.session_financial_terms_snapshots WHERE session_id IN(first_id,second_id,sid)) THEN RAISE EXCEPTION 'Combination fabricated teaching or money'; END IF;
+ IF (public.ccp_coaching_commit_combination(input,first_id,'Shared independent lesson',p->>'previewHash','Synthetic reviewed combination',req,true)->'session'->>'id')<>sid::text THEN RAISE EXCEPTION 'Combination replay duplicated target'; END IF;
+ SELECT updated_at INTO rev FROM public.teaching_sessions WHERE id=first_id;
+ BEGIN PERFORM public.ccp_coaching_commit_lesson_observations(first_id,rev,'{"status":"completed"}',jsonb_build_array(jsonb_build_object('studentId',guest,'expectedUpdatedAt',NULL,'status','present','note','')),gen_random_uuid(),true);RAISE EXCEPTION 'Superseded source reopened'; EXCEPTION WHEN check_violation THEN NULL; END;
+ -- The freed original time can be scheduled normally by another learner.
+ PERFORM public.ccp_coaching_create_session(w,a,NULL,NULL,'2039-03-01 12:00+00','Freed source time',NULL,'specified',60,gen_random_uuid(),true);
+ -- Existing regular group is retained as host, only the independent source is superseded.
+ host:=public.ccp_coaching_create_session(w,NULL,g,NULL,'2039-03-02 10:00+00','Regular group appointment',NULL,'specified',60,gen_random_uuid(),true);host_id:=(host->'session'->>'id')::uuid;
+ first:=public.ccp_coaching_create_session(w,guest,NULL,NULL,'2039-03-02 12:00+00','Independent guest appointment',NULL,'specified',60,gen_random_uuid(),true);first_id:=(first->'session'->>'id')::uuid;
+ input:=jsonb_build_array(jsonb_build_object('sessionId',host_id,'expectedUpdatedAt',host->'session'->>'updated_at'),jsonb_build_object('sessionId',first_id,'expectedUpdatedAt',first->'session'->>'updated_at'));
+ p:=public.ccp_coaching_preview_combination(input,host_id,'Reviewed group with guest');
+ r:=public.ccp_coaching_commit_combination(input,host_id,'Reviewed group with guest',p->>'previewHash','Instructor reviewed group guest combination',gen_random_uuid(),true);
+ IF r->'session'->>'id'<>host_id::text OR NOT EXISTS(SELECT 1 FROM public.session_participants WHERE session_id=host_id AND student_id=guest AND is_group_guest) OR NOT EXISTS(SELECT 1 FROM public.teaching_sessions WHERE id=first_id AND status='superseded' AND superseded_by_session_id=host_id) OR (SELECT count(*) FROM public.group_enrollments WHERE group_id=g)<>3 THEN RAISE EXCEPTION 'Group consolidation changed membership or identity'; END IF;
+ -- Incompatible source bookings and booked evidence must never be silently moved.
+ first:=public.ccp_coaching_create_session(w,guest,NULL,NULL,'2039-03-03 10:00+00','Incompatible duration A',NULL,'specified',60,gen_random_uuid(),true);first_id:=(first->'session'->>'id')::uuid;
+ second:=public.ccp_coaching_create_session(w,b,NULL,NULL,'2039-03-03 12:00+00','Incompatible duration B',NULL,'specified',45,gen_random_uuid(),true);second_id:=(second->'session'->>'id')::uuid;
+ input:=jsonb_build_array(jsonb_build_object('sessionId',first_id,'expectedUpdatedAt',first->'session'->>'updated_at'),jsonb_build_object('sessionId',second_id,'expectedUpdatedAt',second->'session'->>'updated_at'));
+ BEGIN PERFORM public.ccp_coaching_preview_combination(input,first_id,'Incompatible'); RAISE EXCEPTION 'Incompatible duration accepted'; EXCEPTION WHEN check_violation THEN IF SQLERRM NOT LIKE '%COMBINATION_INCOMPATIBLE_BOOKINGS%' THEN RAISE; END IF; END;
+ IF (SELECT count(*) FROM public.teaching_sessions WHERE id IN(first_id,second_id) AND status='scheduled')<>2 THEN RAISE EXCEPTION 'Failed combination mutated inputs'; END IF;
+END $$;
 -- Exact owner export including guest markers, policy, posted debts and audit.
 SET CONSTRAINTS ALL IMMEDIATE;
 DO $$ DECLARE b jsonb; req uuid:=gen_random_uuid(); BEGIN

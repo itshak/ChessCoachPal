@@ -15,7 +15,7 @@ unset PGURL PGSERVICE PGSERVICEFILE PGPASSWORD PGHOSTADDR DATABASE_URL SUPABASE_
 export PGHOST="$root/socket" PGPORT=55437 PGUSER=postgres PGDATABASE=postgres
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/synthetic-platform.sql" >"$root/platform.log" 2>&1
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$repo/supabase/migrations/20261107000000_chesscoachpal_baseline.sql" >"$root/baseline.log" 2>&1 || { tail -35 "$root/baseline.log"; exit 1; }
-for input in lichess-study-import lesson-handover lesson-recording-draft lesson-multiple-materials student-journal skill-scale.legacy.synthetic skill-scale student-strength student-custom-ratings occurrence-rosters; do
+for input in lichess-study-import lesson-handover lesson-recording-draft lesson-multiple-materials student-journal skill-scale.legacy.synthetic skill-scale student-strength student-custom-ratings occurrence-rosters occurrence-combination; do
  "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/$input.sql" >"$root/$input.log" 2>&1 || { tail -35 "$root/$input.log"; exit 1; }
 done
 for input in lichess-study-import lesson-handover lesson-recording-draft lesson-multiple-materials student-journal skill-scale student-strength student-custom-ratings; do
@@ -34,7 +34,7 @@ mkdir "$root/target-socket"
 export PGHOST="$root/target-socket" PGPORT=55441
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/synthetic-platform.sql" >"$root/target-platform.log" 2>&1
 "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$repo/supabase/migrations/20261107000000_chesscoachpal_baseline.sql" >"$root/target-baseline.log" 2>&1
-for input in lichess-study-import lesson-handover lesson-recording-draft lesson-multiple-materials student-journal skill-scale student-strength student-custom-ratings occurrence-rosters; do
+for input in lichess-study-import lesson-handover lesson-recording-draft lesson-multiple-materials student-journal skill-scale student-strength student-custom-ratings occurrence-rosters occurrence-combination; do
  "$pg/psql" -X -v ON_ERROR_STOP=1 -q -f "$candidate/$input.sql" >"$root/target-$input.log" 2>&1 || { tail -35 "$root/target-$input.log"; exit 1; }
 done
 {
