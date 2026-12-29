@@ -11,7 +11,7 @@ const names=[...sql.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:"publ
  .map(m=>m[1]??m[2]).sort();
 const duplicate=names.filter((n,i)=>names.indexOf(n)!==i);
 if(duplicate.length)throw new Error("Duplicate CREATE TABLE: "+duplicate.join(", "));
-// All 132 physical public tables in the ADR-0040 successor baseline are
+// All physical public tables in the exact accepted successor baseline are
 // generated directly into lib/supabase/successor-database.generated.ts.
 const internalSqlOnly=new Set([]);
 const tablesBlock=types.slice(types.indexOf("Tables: {"),types.indexOf("Views: {"));

@@ -1,0 +1,24 @@
+{
+  "status": "owner-approved-source-lock",
+  "sourceRun": 52622456239,
+  "sourceJob": 162840162363,
+  "sourceHead": "a495c82dacea060177f9f7f4dbd9c2dcc7592451",
+  "approvedSourceCommit": "e74e542161c7c5171396b8706730ef8170dda088",
+  "baselineSha256": "a3ef2ad98f45d7873e177fcb3bc180c1ba727ad9530541d54a9b5b7f6d9f96a8",
+  "manifestSha256": "10badd45fb228e82c7458ea1d704527f26a3e3dd88b34a3fa18ffbc25ba35dd7",
+  "lockSha256": "fea15727f342f257a2a284d97b0f97e378f51fde46c2c90db56e7f5ae48529ea",
+  "generatedTypesSha256": "77b04908e188bd434671cb64a33aef9ab826d09e3e08a2f598ff7007c5d0a84e",
+  "catalogCounts": {
+    "types": 23,
+    "grants": 2848,
+    "tables": 141,
+    "columns": 1535,
+    "indexes": 523,
+    "policies": 118,
+    "triggers": 190,
+    "functions": 366,
+    "sequences": 1,
+    "extensions": 6,
+    "constraints": 1304
+  }
+}

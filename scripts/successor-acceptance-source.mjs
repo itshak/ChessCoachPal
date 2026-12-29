@@ -26,7 +26,17 @@ export function readAcceptanceSource(root=new URL("../",import.meta.url)){
  const folder=new URL("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/",root);
  const read=(url,name)=>readFileSync(new URL(name,url),"utf8");
  const proposed=JSON.parse(read(folder,"transition-manifest.proposed.json"));
- const manifest=JSON.parse(read(root,"scripts/schema-transition-manifest.json"));
+ const manifestBytes=read(root,"scripts/schema-transition-manifest.json");
+ const manifest=JSON.parse(manifestBytes);
+ // ADR-0042: exact newly admitted source. No automatic successor acceptance.
+ const composed=JSON.parse(read(root,"openspec/changes/2026-12-14-reconcile-approved-workspace-persistence/schema-candidate/composed-adoption-review.json"));
+ const baseline=read(root,"supabase/migrations/"+manifest.baseline);
+ if(digest(baseline)===composed.baselineSha256){
+  assert.equal(digest(manifestBytes),composed.manifestSha256,"Composed manifest differs from exact review");
+  assert.equal(digest(read(root,"scripts/schema-freeze-lock.json")),composed.lockSha256,"Composed lock differs from exact review");
+  assert.deepEqual(transitionContractErrors({sqlFiles:[manifest.baseline],sql:baseline,manifest}),[]);
+  return "composed";
+ }
  assert.equal(manifest.baseline,proposed.baseline);
  return selectSuccessorAcceptanceSource({
   draft:read(folder,"assembled-draft.sql"),baseline:read(root,"supabase/migrations/"+manifest.baseline),

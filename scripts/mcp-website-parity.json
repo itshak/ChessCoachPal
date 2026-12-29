@@ -588,7 +588,6 @@
         "ccp_daily_lesson_complete_with_materials_preview",
         "ccp_daily_lesson_complete_with_materials_commit"
       ],
-      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Inactive candidate multi-material exact preview and atomic confirmation. Reuses canonical frozen attendance and material teaching evidence with one individual note per material and learner, pins reviewed content revisions and consumes any saved draft in the transaction.",
       "evidenceTest": "e2e/parity-lesson-multiple-materials.spec.ts"
     },
@@ -752,7 +751,6 @@
         "ccp_lesson_recording_draft_save",
         "ccp_lesson_recording_draft_discard"
       ],
-      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Inactive exact successor candidate: bounded private recording checkpoints with exact roster and revision validation, explicit resume and discard, idempotent owner-locked writes, and automatic transactional consumption on canonical completion. The candidate browser/MCP scenario verifies reload, privacy, replay and no attendance mutations.",
       "evidenceTest": "e2e/parity-lesson-recording-draft.spec.ts"
     },
@@ -773,7 +771,6 @@
         "ccp_occurrence_materialize",
         "ccp_occurrence_roster_correct"
       ],
-      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Inactive successor: shared authenticated occurrence roster preview, confirmed creation, recurring occurrence materialization and correction use canonical owner-locked commands. Signed candidate Calendar/MCP test covers creation and correction; recursive materialization separately exercised in synthetic SQL.",
       "evidenceTest": "e2e/parity-occurrence-rosters.spec.ts"
     },
@@ -789,7 +786,6 @@
         "ccp_lesson_handover_save",
         "ccp_lesson_handover_acknowledge"
       ],
-      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Inactive exact successor candidate: confirmed private handover read, revision-checked write and exact target acknowledgment share canonical owner-locked SQL and typed web/MCP inputs. Candidate signed browser/MCP checks verify private scope, persistence, replay, current target and no attendance writes. Baseline hides both interfaces.",
       "evidenceTest": "e2e/parity-lesson-handover.spec.ts"
     },
@@ -1300,7 +1296,6 @@
         "ccp_lichess_study_import_commit",
         "ccp_lichess_snapshot_replay_info"
       ],
-      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Candidate-only authenticated import preview and commit use the same server-verified source, owner-bound SQL transaction and receipt on web and delegated MCP. Snapshot reads use exact content revision with private PGN excluded from model. Candidate CI is required before schema activation; not released.",
       "evidenceTest": "e2e/parity-lichess-oauth.spec.ts"
     },
@@ -1778,7 +1773,6 @@
       "kind": "teacher",
       "parity": "mcp",
       "existingTools": ["ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record"],
-      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Student-specific named manual point sources and paginated observations, with exact shared confirmation and receipt contracts.",
       "evidenceTest": "e2e/parity-custom-ratings-candidate.spec.ts"
     },
@@ -1793,7 +1787,6 @@
         "ccp_student_journal_read",
         "ccp_student_journal_write"
       ],
-      "activation": "disposable-workspace-schema-candidate",
       "explanation": "Candidate dated private notes, revision history and explicit voiding. Owner-scoped typed canonical read/write and idempotent revisions, shared by website and MCP. Legacy undated notes retained separately. Signed candidate parity evidence.",
       "evidenceTest": "e2e/parity-student-journal.spec.ts"
     },

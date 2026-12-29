@@ -6,6 +6,10 @@ import {studentUpdateSchema} from "@/lib/server/api-schemas";
 type Student={id:string;teacher_id:string;name:string;archived_at:string|null;name_search:string};
 function dbWithRows(source:Student[],reads:Array<[number,number]>) {
  return {
+   rpc(name:string,args:{p_student_ids:string[]}){
+     expect(name).toBe("ccp_student_strength_summary");
+     return Promise.resolve({error:null,data:args.p_student_ids.map(studentId=>({studentId,mode:"manual",manualStrength:null,effectiveStrength:null,assessed:0,required:0,sum:0,basis:[]}))});
+   },
    from(table:string){
      expect(table).toBe("students");
      let rows=[...source],includeCount=false;
@@ -61,7 +65,7 @@ function dbWithRows(source:Student[],reads:Array<[number,number]>) {
 describe("complete owner-scoped student paging",()=>{
  const teacher="00000000-0000-0000-0000-000000000001";
  const source=Array.from({length:1205},(_,i)=>({
-   id:"id-"+String(i).padStart(5,"0"),teacher_id:teacher,
+   id:"10000000-0000-0000-0000-"+String(i).padStart(12,"0"),teacher_id:teacher,
    name:"Learner "+String(i).padStart(5,"0"),name_search:"Learner "+i,
    archived_at:i===0?"2020-01-01T00:00:00Z":null,
  }));

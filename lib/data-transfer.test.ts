@@ -16,8 +16,9 @@ function backup():StudioDataExport{
 }
 describe("exact native account backup",()=>{
  it("uses the complete SQL-owned table inventory with no predecessor payments or omitted native financial facts",()=>{
-  const source=readFileSync("openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/schema-candidate/restore-erasure.sql","utf8");
-  const list=source.match(/SELECT ARRAY\[([^]*?)\]::text\[\]/);
+  const source=readFileSync("supabase/migrations/20261107000000_chesscoachpal_baseline.sql","utf8");
+  const finalDefinition=source.slice(source.lastIndexOf("CREATE OR REPLACE FUNCTION public.ccp_successor_backup_tables()"));
+  const list=finalDefinition.match(/SELECT ARRAY\[([^]*?)\]::text\[\]/);
   expect(list).not.toBeNull();
   const sqlNames=[...list![1].matchAll(/'([a-z_][a-z0-9_]*)'/g)].map(x=>x[1]);
   expect([...BACKUP_TABLES].sort()).toEqual(sqlNames.sort());

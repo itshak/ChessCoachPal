@@ -28,12 +28,16 @@ baseline=supabase/migrations/20261107000000_chesscoachpal_baseline.sql
 source_mode="$(node "$root/scripts/successor-acceptance-source.mjs")"
 case "$source_mode" in
   inactive) cp "$candidate/assembled-draft.sql" "$scratch/$baseline" ;;
-  activated) cmp "$root/$baseline" "$scratch/$baseline" ;;
+  activated|composed) cmp "$root/$baseline" "$scratch/$baseline" ;;
   *) exit 2 ;;
 esac
 printf '%s\n' "$source_mode" > "$out/schema-source-mode.txt"
 cp "$candidate/synthetic-acceptance.sql" "$out/synthetic-acceptance.sql"
-cp "$candidate/assembly-review.json" "$out/assembly-review.json"
+if [[ "$source_mode" == composed ]]; then
+  cp "$root/openspec/changes/2026-12-14-reconcile-approved-workspace-persistence/schema-candidate/composed-adoption-review.json" "$out/assembly-review.json"
+else
+  cp "$candidate/assembly-review.json" "$out/assembly-review.json"
+fi
 sha256sum "$scratch/$baseline" | tee "$out/candidate-digest.txt"
 # Assign this disposable stack its own identity and host ports.
 export CCP_CI_PROJECT="ccp_successor_${GITHUB_RUN_ID:?}_${GITHUB_RUN_ATTEMPT:?}"

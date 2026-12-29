@@ -14,7 +14,7 @@ const activated={...input,baseline:active+body,manifest:{...proposed,baselineSha
 test("selects reviewed inactive or activated source",()=>{
  assert.equal(selectSuccessorAcceptanceSource(input),"inactive");
  assert.equal(selectSuccessorAcceptanceSource(activated),"activated");
- assert.ok(["inactive","activated"].includes(readAcceptanceSource()));
+ assert.ok(["inactive","activated","composed"].includes(readAcceptanceSource()));
 });
 test("rejects changed source even when its manifest checksum is updated",()=>{
  const bad=active+body+"CREATE TABLE public.unreviewed(id uuid);\n";

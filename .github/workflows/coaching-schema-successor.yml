@@ -68,8 +68,8 @@ jobs:
             python "$candidate/assemble_successor.py" --draft
             git diff --exit-code -- "$candidate/assembled-draft.sql" "$candidate/assembly-review.json"
           else
-            [[ "$source_mode" == activated ]]
-            echo "Reviewed draft body and activated canonical source match exactly."
+            [[ "$source_mode" == activated || "$source_mode" == composed ]]
+            echo "Reviewed canonical source and lock match exactly."
           fi
       - name: Verify successor shared command contracts
         run: npm exec -- vitest run lib/server/coaching-successor-service.test.ts lib/group-membership.test.ts lib/server/teacher-overview-service.test.ts lib/server/teacher-invoice-actions.test.ts lib/server/teacher-policy-service.test.ts lib/server/student-profile-service.test.ts lib/billing.test.ts lib/data-transfer.test.ts lib/server/teacher-import-csv.test.ts lib/server/compensation-series-bridge.test.ts lib/server/portal-finance-scope.test.ts lib/server/calendar-feed-projection.test.ts lib/server/teacher-calendar-projection.test.ts lib/server/successor-provider-refund.test.ts lib/server/provider-payment-notices.test.ts lib/payments.test.ts lib/server/teacher-billing-operations.test.ts lib/server/invoice-pdf-data.test.ts lib/server/invoice-contact-authorization.test.ts lib/server/canonical-calendar-service.test.ts lib/server/scheduling.test.ts lib/lesson-completion.test.ts

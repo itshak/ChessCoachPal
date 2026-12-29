@@ -3,7 +3,7 @@ import {expect} from "@playwright/test";
 import {isolatedTeacherTest as test} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test.skip(process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE!=="true","Inactive schema candidate");
+
 test("PARITY: one regular group lesson with a guest uses Calendar and identical delegated tools",async({page,request,isolatedTeacher})=>{
  test.setTimeout(120_000);
  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);

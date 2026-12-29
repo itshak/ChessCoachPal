@@ -329,7 +329,7 @@ test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PG
 });
 
 test("PARITY: candidate study import, shared review receipt and exact stored snapshot",async({page,request})=>{
- test.skip(process.env.CCP_WORKSPACE_SCHEMA_CANDIDATE!=="true","Inactive schema candidate");
+
  const provider=await startMockLichess();
  try{
   const call=await delegatedTool(page,request);

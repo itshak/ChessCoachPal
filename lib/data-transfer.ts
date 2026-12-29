@@ -1,6 +1,5 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {z} from "zod";
-import {workspaceSchemaCandidateEnabled} from "@/lib/workspace-schema-candidate";
 
 /** Shared root-object contracts for website review and delegated MCP. */
 export const backupImportPreviewSchema=z.object({payload:z.unknown()}).strict();
@@ -99,9 +98,9 @@ export const BACKUP_TABLES=[
  "student_chess_profile_history",
  "student_rating_snapshots",
  "rating_snapshot_request_claims",
- "teacher_study_chapter_index"
+ "teacher_study_chapter_index",
+ "lichess_chapter_snapshots","lichess_study_collections","lesson_handover_revisions","lesson_handover_acknowledgments","lesson_recording_drafts","student_journal_revisions","student_custom_rating_sources","student_custom_rating_observations"
 ] as const;
-export const CANDIDATE_BACKUP_TABLES=[...BACKUP_TABLES,"lichess_chapter_snapshots","lichess_study_collections","lesson_handover_revisions","lesson_handover_acknowledgments","lesson_recording_drafts","student_journal_revisions","student_custom_rating_sources","student_custom_rating_observations"] as const;
 export type StudioDataExport={
  contract:typeof BACKUP_CONTRACT;
  exported_at:string;
@@ -120,7 +119,7 @@ export function parseExportPayload(raw:unknown):StudioDataExport|null{
  raw.contract!==BACKUP_CONTRACT||!id.safeParse(raw.owner_id).success||
  typeof raw.exported_at!=="string"||!Number.isFinite(Date.parse(raw.exported_at))||
  !record(raw.tables)||!record(raw.teacher_profile)||Object.keys(raw.teacher_profile).sort().join(",")!==profileKeys.join(","))return null;
- const tableNames=workspaceSchemaCandidateEnabled()?CANDIDATE_BACKUP_TABLES:BACKUP_TABLES;
+ const tableNames=BACKUP_TABLES;
  if(Object.keys(raw.tables).sort().join(",")!==[...tableNames].sort().join(","))return null;
  for(const name of tableNames){
   const rows=raw.tables[name];

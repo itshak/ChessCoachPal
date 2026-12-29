@@ -1,26 +1,18 @@
 import {describe,it,expect,vi} from "vitest";
 import {workspaceSchemaCandidateEnabled} from "./workspace-schema-candidate";
-import {BACKUP_TABLES,CANDIDATE_BACKUP_TABLES,parseExportPayload} from "./data-transfer";
+import {BACKUP_TABLES,parseExportPayload} from "./data-transfer";
 import {safeExportValue} from "@/lib/server/teacher-transfer-service";
 import {csvTables,tableCsv} from "@/lib/server/teacher-csv-export";
 const owner="00000000-0000-4000-8000-000000000001";
-describe("inactive workspace schema contract",()=>{
- it("requires explicit CI loopback activation, with no alternate inventory fallback",()=>{
-  const baseline={contract:"chesscoachpal-clean-successor-2026-12-03",owner_id:owner,exported_at:"2026-12-14T00:00:00Z",
+describe("active canonical workspace schema contract",()=>{
+ it("uses the one exact active backup inventory in all runtimes and never accepts the old table set",()=>{
+  const backup={contract:"chesscoachpal-clean-successor-2026-12-03",owner_id:owner,exported_at:"2026-12-14T00:00:00Z",
    teacher_profile:{display_name:"Synthetic coach",preferred_locale:"en",created_at:"2026-12-03T00:00:00Z",selected_workplace_id:null,onboarding_tour_completed_at:null,default_national_federation_code:null},
    tables:Object.fromEntries(BACKUP_TABLES.map(t=>[t,[]]))};
-  const candidate={...baseline,tables:Object.fromEntries(CANDIDATE_BACKUP_TABLES.map(t=>[t,[]]))};
-  try{
-   vi.stubEnv("CCP_WORKSPACE_SCHEMA_CANDIDATE","false");
-   expect(workspaceSchemaCandidateEnabled()).toBe(false);
-   expect(parseExportPayload(baseline)).not.toBeNull();expect(parseExportPayload(candidate)).toBeNull();
-   vi.stubEnv("CCP_WORKSPACE_SCHEMA_CANDIDATE","true");
-   vi.stubEnv("CI","true");
-   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.invalid");
-   expect(workspaceSchemaCandidateEnabled()).toBe(false);
-   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","http://127.0.0.1:54321");
+  const {student_journal_revisions:_,...incomplete}=backup.tables;
+  try{vi.stubEnv("CI","false");vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL","https://example.invalid");
    expect(workspaceSchemaCandidateEnabled()).toBe(true);
-   expect(parseExportPayload(candidate)).not.toBeNull();expect(parseExportPayload(baseline)).toBeNull();
+   expect(parseExportPayload(backup)).not.toBeNull();expect(parseExportPayload({...backup,tables:incomplete})).toBeNull();
   }finally{vi.unstubAllEnvs()}
  });
  it("preserves the private imported PGN in a browser export, not either model export format",()=>{

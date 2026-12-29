@@ -6,7 +6,7 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
-## [0.4.0-rc.1] - 2026-12-29
+## [0.4.0-rc.1] - 2026-12-30
 
 ### Coaching workspaces
 - Navigate between the calendar, lesson timeline, student profiles and teaching materials with keyboard and touch controls.
@@ -15,8 +15,10 @@ _Changes for the next release go here._
 
 ### Reliability and release boundaries
 - Update Next.js and the production lock, preserve invitation verification when setting passwords, and restore focus after inline edits.
-- Keep the current schema. Ten-point skills, automatic strength, private dated entries, durable recording drafts, multiple lesson materials and handover remain restricted to the isolated construction candidate. No provider scheduler is registered by this package.
-- Review [acceptance evidence](docs/review/2026-12-29-convergence/README.md) before considering integration. This prerelease has no deployment authorization.
+- Adopt the exact ADR-0042 canonical persistence schema: ten-point skills with original grade provenance, automatic strength, private dated journal entries, custom ratings, durable recording drafts, multiple lesson materials, handover and selected Lichess study snapshots. No provider scheduler is registered by this package.
+- Plan one occurrence for mixed independent learners or a regular group with guests, with reviewed payer/credit and instructor compensation. Consolidate compatible previously scheduled appointments into one effective lesson and preserve originals as immutable superseded history, never cancellations.
+- Use the published GigaChess 0.10.1, GigaBoard 1.10.3 and PgnVault 0.4.2 packages throughout the application.
+- Schema-changing prerelease: [exact source review](docs/adr/0042-combined-workspace-persistence-source-review.md), isolated composed Supabase rehearsal, signed GUI/MCP, independently restored synthetic records and final release tests are required. Production database conversion is separately operator controlled; the ordinary app-only release hook must refuse a schema mismatch. No automatic migration or wipe.
 
 ## [0.3.1] - 2026-12-13
 

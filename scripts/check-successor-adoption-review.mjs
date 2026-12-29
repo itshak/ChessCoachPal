@@ -17,6 +17,17 @@ const proposed=json("transition-manifest.proposed.json"),inventory=json("adoptio
 const draft=read("assembled-draft.sql");
 const sourceMode=readAcceptanceSource();
 const currentManifest=JSON.parse(readFileSync(new URL("scripts/schema-transition-manifest.json",base),"utf8"));
+if(sourceMode==="composed"){
+ const review=JSON.parse(readFileSync(new URL("openspec/changes/2026-12-14-reconcile-approved-workspace-persistence/schema-candidate/composed-adoption-review.json",base),"utf8"));
+ assert.equal(review.status,"owner-approved-source-lock");
+ assert.equal(review.generatedTypesSha256,digest(readFileSync(typesPath)));
+ const physical=catalog.tables.filter(t=>t.schema==="public"&&["r","p"].includes(t.kind));
+ assert.ok(physical.every(t=>t.rls_enabled));
+ const names=[...new Set([...physical.map(t=>t.name),...catalog.functions.filter(f=>f.schema==="public").map(f=>f.identity.split("(")[0])])].sort();
+ assert.deepEqual(currentManifest.baselineRequiredObjects,names,"Composed required objects differ from actual catalog");
+ assert.deepEqual(review.catalogCounts,Object.fromEntries(Object.entries(catalog).filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length])));
+ console.log(JSON.stringify({sourceMode,physicalTables:physical.length,requiredObjects:names.length,exactReviewedLock:true}));process.exit(0);
+}
 assert.equal(inventory.status,"review-only");
 assert.equal(inventory.draftSha256,digest(draft));
 assert.equal(inventory.proposedManifestSha256,digest(read("transition-manifest.proposed.json")));
