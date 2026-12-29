@@ -116,7 +116,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
     return directoryData(archived,query.trim());
   });
   // The report chooser is independent of opening or editing the learner.
-  const reportWorkplaces=supabase.from("workplaces").select("id,name").eq("teacher_id",owner).order("name")
+  const reportWorkplaces=Promise.resolve(supabase.from("workplaces").select("id,name").eq("teacher_id",owner).order("name"))
     .then(({data})=>data??[]);
   const [student,policy,strengthSummary] = await Promise.all([
     profile,policyRead,
