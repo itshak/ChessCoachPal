@@ -22,6 +22,7 @@ jobs:
     outputs:
       published: ${{ steps.candidate.outputs.publish }}
       tag: v${{ steps.candidate.outputs.version }}
+      schema_cutover: ${{ steps.candidate.outputs.schema_cutover }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -63,6 +64,14 @@ jobs:
           if git show-ref --verify --quiet "refs/tags/${TAG}"; then
             test "$(git rev-parse "refs/tags/${TAG}^{commit}")" = "$(git rev-parse HEAD)" || { echo "::error::Never reuse an existing unpublished tag"; exit 1; }
           fi
+          # A source-lock successor must not enter the app-only deployment hook.
+          # An operator-controlled cutover remains mandatory, independently of publication.
+          previous="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+          schema_cutover=true
+          if [[ -n "$previous" ]] && git cat-file -e "$previous:scripts/schema-freeze-lock.json" 2>/dev/null; then
+            if git show "$previous:scripts/schema-freeze-lock.json" | cmp -s - scripts/schema-freeze-lock.json; then schema_cutover=false; fi
+          fi
+          echo "schema_cutover=$schema_cutover" >> "$GITHUB_OUTPUT"
           echo "publish=true" >> "$GITHUB_OUTPUT"
       - name: Install
         if: steps.candidate.outputs.publish == 'true'
@@ -188,7 +197,7 @@ jobs:
     needs: publish
     # Private beta remains private after a canonical hostname cutover.
     # Reuse the existing Coolify resource without replacing volumes.
-    if: needs.publish.outputs.published == 'true'
+    if: needs.publish.outputs.published == 'true' && needs.publish.outputs.schema_cutover == 'false'
     uses: ./.github/workflows/deploy-coolify-release.yml
     with:
       tag: ${{ needs.publish.outputs.tag }}
