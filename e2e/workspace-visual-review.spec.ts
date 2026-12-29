@@ -21,7 +21,7 @@ const profiles=[
  {name:"tablet-en-dark",locale:"en",theme:"dark",width:1024,height:768},
  {name:"desktop-en-light",locale:"en",theme:"light",width:1440,height:900},
 ] as const;
-type Profile=typeof profiles[number];
+type Profile={name:string;locale:"en"|"he"|"ru";width:number;height:number;theme:"light"|"dark"};
 type Evidence={screen:string;path:string;ready:boolean;loading:boolean;words:number;overflowPx:number;pageHeight:number;viewport:string;heading:string;files:string[]};
 function guard(baseURL:string|undefined){
  for(const value of [baseURL,process.env.NEXT_PUBLIC_SUPABASE_URL]){
@@ -215,3 +215,63 @@ isolatedTeacherTest("visual review: inline name-only creation",async({page,baseU
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
  await page.screenshot({path:info.outputPath("student-create-mobile-he.png"),animations:"disabled"});
 });
+
+for(const engine of ["chromium","webkit"] as const){
+ isolatedTeacherTest("settled learner and keyboard editor on "+engine,async({baseURL,isolatedTeacher},info)=>{
+  guard(baseURL);
+  info.setTimeout(240000);
+  const browser=await (await import("@playwright/test"))[engine].launch();
+  const rows:Evidence[]=[];
+  let errors=0;
+  try{
+   const page=await browser.newPage({baseURL,reducedMotion:"reduce"});
+   page.on("pageerror",()=>errors++);
+   await page.goto("/login");
+   await page.locator("form input[type=email]").fill(isolatedTeacher.email);
+   await page.locator("form input[type=password]").fill(isolatedTeacher.password);
+   await page.locator("form button[type=submit]").click();
+   await page.waitForURL("**/dashboard");
+   await page.goto("/students");
+   await page.getByTestId("add-student-open").click();
+   const name="Synthetic long learner · Александра · אלכסנדרה";
+   const field=page.getByTestId("inline-student-create").getByRole("textbox").first();
+   await field.fill(name);
+   await field.press("Enter");
+   const edit=page.locator(".ccp-name-trigger").filter({hasText:name});
+   await expect(edit).toBeEnabled();
+   const path=new URL(page.url()).pathname;
+   expect(path).toMatch(/^\/students\/[\da-f-]+$/);
+   await page.addInitScript(()=>{
+    document.addEventListener("DOMContentLoaded",()=>{
+     document.documentElement.style.fontSize=sessionStorage.getItem("review-text-size")??"100%";
+    },{once:true});
+   });
+   for(const [profile,scale] of [[profiles[0],100],[profiles[2],125],[{...profiles[1],name:"mobile-ru-light",width:320,height:800,theme:"light"},200]] as const){
+    await configure(page,profile);
+    await page.evaluate(size=>sessionStorage.setItem("review-text-size",size+"%"),scale);
+    const key=engine+"-"+profile.name+"-"+scale;
+    for(const [view,hash] of [["overview",""],["skills","#student-progress"]] as const){
+     const row=await capture(page,info,key+"-"+view,path+hash,profile);
+     rows.push(row);
+     expect(row.loading).toBe(false);
+     expect(row.ready).toBe(true);
+     await expect(page.locator("html")).toHaveAttribute("dir",profile.locale==="he"?"rtl":"ltr");
+     await expect(edit).toBeEnabled();
+     expect.soft(row.overflowPx,key+" "+view).toBeLessThanOrEqual(1);
+     if(view==="skills")await expect(page.locator(".ccp-skill-tiles [role=slider]").first()).toBeVisible();
+     await edit.focus();
+     await page.keyboard.press("Enter");
+     const input=page.locator(".ccp-inline-identity input");
+     await expect(input).toBeFocused();
+     await expect(input).toHaveValue(name);
+     await page.keyboard.press("Escape");
+     await expect(edit).toBeFocused();
+    }
+   }
+  }finally{
+   await browser.close();
+   await report(info,rows,errors);
+  }
+  expect(errors).toBe(0);
+ });
+}
