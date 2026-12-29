@@ -41,7 +41,7 @@ function App(){
 
  const [locale,setLocale]=useState("en"),[theme,setTheme]=useState("dark"),[mode,setMode]=useState("one"),[workplace,setWorkplace]=useState(""),[page,setPage]=useState("students"),[selectedId,setSelectedId]=useState(null),[studentId,setStudentId]=useState("s1"),[materialId,setMaterialId]=useState("lucena"),[drillOrigin,setDrillOrigin]=useState(null),[returnContext,setReturnContext]=useState(null),[mobileDetail,setMobileDetail]=useState(false),[collapsed,setCollapsed]=useState(false),[query,setQuery]=useState(""),[archive,setArchive]=useState(false),[horizon,setHorizon]=useState(7),[calView,setCalView]=useState(()=>window.matchMedia("(max-width:799px)").matches?"agenda":"week"),[calDate,setCalDate]=useState(anchor),[command,setCommand]=useState(false),[reviewed,setReviewed]=useState([]),[editor,setEditor]=useState(null),[returnPage,setReturnPage]=useState("home"),[drafts,setDrafts]=useState({}),[validation,setValidation]=useState(false),[receipt,setReceipt]=useState(null);
  const aw=appearanceWords(locale),w=words[locale],t=copy[locale],cw=contextWords(locale),palette=palettes.find(p=>p.name==="Graphite, Iris & Champagne"),tone=palette[theme],darkTone=palette.dark;
- const filtered=useMemo(()=>schedule(mode).map(lessonValue).filter(s=>!s.cancelled&&(!workplace||s.workplace===workplace)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),[mode,workplace,lessonEdits]);
+ const filtered=schedule(mode).map(lessonValue).filter(s=>!s.cancelled&&(!workplace||s.workplace===workplace)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
  const allPast=previous.map(lessonValue),past=allPast.filter(s=>!workplace||s.workplace===workplace);
  const lw=lessonWorkspaceWords(locale);
  const elapsed=s=>Date.parse(s.date+"T"+s.time+":00Z")+(s.duration??60)*60000<=Date.parse(anchor+"T12:00:00Z");
@@ -122,7 +122,7 @@ function App(){
 
  const [isMobile,setIsMobile]=useState(()=>window.matchMedia("(max-width:799px)").matches);
  useEffect(()=>{const mq=window.matchMedia("(max-width:799px)");function update(){setIsMobile(mq.matches);if(!mq.matches)setMobileDetail(false)}mq.addEventListener("change",update);return()=>mq.removeEventListener("change",update)},[]);
- useEffect(()=>{document.documentElement.lang=locale;document.documentElement.dir=locale==="he"?"rtl":"ltr";document.documentElement.style.colorScheme=theme;for(const [k,v] of Object.entries(tone))document.documentElement.style.setProperty("--"+k,v)},[locale,theme,tone]);
+ useEffect(()=>{document.documentElement.setAttribute("lang",locale);document.documentElement.setAttribute("dir",locale==="he"?"rtl":"ltr");document.documentElement.style.setProperty("color-scheme",theme);for(const [k,v] of Object.entries(tone))document.documentElement.style.setProperty("--"+k,v)},[locale,theme,tone]);
  useEffect(()=>{function key(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();setCommand(true)}}window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key)},[]);
  function navigate(p){if(workspaceRef.current?.querySelector('[data-note-dirty="true"]')&&!window.confirm(aw.leaveNoteDraft))return;setMaterialReturn(null);setLessonReturn(null);setDrillOrigin(null);setReturnContext(null);if(["students","lessons","materials"].includes(p)){focusIntent.current="row";setFocusTick(v=>v+1)}setPage(p);setEditor(null);setMobileDetail(false);setCollapsed(false);setSelectedId(null);window.scrollTo(0,0)}
  function openRecord(kind,id,context){

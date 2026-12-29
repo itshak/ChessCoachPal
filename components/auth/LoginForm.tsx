@@ -239,33 +239,33 @@ export function LoginForm({
         ) : <>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {mode === "signup" && (
+            <label className="grid gap-1 text-sm">{t("name")}
             <ArkInput
               type="text"
-              placeholder={t("name")}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className={inputClass}
               required
-            />
+            /></label>
           )}
+          <label className="grid gap-1 text-sm">{t("email")}
           <ArkInput
-            type="email"
-            placeholder={t("email")}
+            type="email" autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className={inputClass}
             required
-          />
+          /></label>
           {mode !== "waitlist" && mode !== "forgot" && (
+            <label className="grid gap-1 text-sm">{t("password")}
             <ArkInput
-              type="password"
-              placeholder={t("password")}
+              type="password" autoComplete={mode==="signup"?"new-password":"current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={inputClass}
               required
               minLength={6}
-            />
+            /></label>
           )}
           {mode === "signin" && (
             <p className="text-xs text-end -mt-2 flex justify-between gap-2">
@@ -288,14 +288,14 @@ export function LoginForm({
           )}
           {mode === "signup" && betaRequired && (
             <div>
+              <label className="grid gap-1 text-sm">{t("betaCode")}
               <ArkInput
                 type="text"
-                placeholder={t("betaCode")}
                 value={accessCode}
                 onChange={(e) => setAccessCode(e.target.value)}
                 className={inputClass}
                 required
-              />
+              /></label>
               <p className="text-xs text-muted mt-1.5">
                 {t("noCode")}{" "}
                 <ArkButton

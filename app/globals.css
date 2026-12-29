@@ -258,3 +258,14 @@ html[lang="he"] body { --font-nunito: var(--font-hebrew), var(--font-inter); }
 .ccp-ark-list-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:6px 10px;font-size:.875rem;cursor:pointer;border-radius:6px;overflow-wrap:anywhere;}
 .ccp-ark-list-item[data-highlighted]{background:var(--color-surface-dim);outline:1px solid var(--color-primary);outline-offset:-1px;}
 .ccp-ark-list-item[data-state=checked]{color:var(--color-primary);font-weight:600;}
+.ccp-auth-frame>div{max-width:100%}
+.ccp-auth-frame>.ccp-auth-panel{max-width:440px;padding:clamp(14px,5vw,28px);overflow-wrap:anywhere}
+.ccp-auth-frame>div:first-child>div{flex-wrap:wrap;justify-content:center}
+.ccp-auth-frame :is(button,select,input,a){min-width:0;max-width:100%;min-height:44px;white-space:normal}
+.ccp-auth-frame input{padding-inline:12px}
+.ccp-auth-frame button{overflow-wrap:anywhere}
+.ccp-auth-frame form p,.ccp-auth-panel>p{flex-wrap:wrap}
+.ccp-auth-frame a{display:inline-flex;align-items:center}
+.ccp-auth-identity{grid-template-columns:minmax(0,1fr)}
+.ccp-auth-identity h1{font-size:min(1.5rem,9vw)}
+.ccp-auth-identity .ccp-wordmark{white-space:normal}

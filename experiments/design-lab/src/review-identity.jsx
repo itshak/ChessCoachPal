@@ -116,7 +116,7 @@ function StudentProfileForm({student,workplaces,groups,groupChoices,workplaceCho
 }
 function StudentInformation({student,identity,onIdentity,onOpenAvatar,avatarRef,focusAvatar,workplaces,groups,groupChoices,workplaceName,identities,w,locale,onEdit}){
  const editRef=useRef(null);
- useLayoutEffect(()=>{if(focusAvatar)avatarRef.current?.focus();else if(onEdit)editRef.current?.focus()},[]);
+ useLayoutEffect(()=>{if(focusAvatar?.current)avatarRef.current?.focus();else if(onEdit)editRef.current?.focus()},[]);
  const date=v=>v?new Intl.DateTimeFormat(locale,{dateStyle:"medium",timeZone:"UTC"}).format(new Date(v+"T12:00:00Z")):"—";
  const today=new Date(),birth=student.birthday?new Date(student.birthday+"T12:00:00Z"):null;
  const age=birth?today.getUTCFullYear()-birth.getUTCFullYear()-Number(today.getUTCMonth()<birth.getUTCMonth()||today.getUTCMonth()===birth.getUTCMonth()&&today.getUTCDate()<birth.getUTCDate()):null;
@@ -147,8 +147,8 @@ function InlineContact({student,w,onSave}){
  return <section className="review-inline-contact" data-editing={editing}>{editing?<form className="review-modal-form" onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();finish()}}} onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);onSave({contact:String(d.get("contact")||"").trim(),email:String(d.get("email")||"").trim()});finish()}}><label>{w.contact}<input ref={field} name="contact" defaultValue={student.contact||""} maxLength={120}/></label><label>{w.email}<input name="email" type="email" defaultValue={student.email||""} maxLength={120}/></label><div className="review-edit-actions"><A.IconAction kind="cancel" label={w.cancel} type="button" onClick={finish}/><A.IconAction kind="save" label={w.save} type="submit"/></div></form>:<button ref={trigger} type="button" className="review-content-row" aria-label={w.edit+" "+w.contact} onClick={()=>setEditing(true)}><span className="review-content-icon"><VIcon id="person"/></span><span><strong>{student.contact||"—"}</strong>{student.email&&<small>{student.email}</small>}</span><VIcon id="pencil"/></button>}</section>
 }
 function HeaderIdentity({student,workplaces,groups,groupChoices,workplaceChoices,workplaceName,identities,w,editing,onSave,onCancel,onEdit,profileRef,moreRef,onMore}){
- const [draft,setDraft]=useState(null),[choices,setChoices]=useState(false),nameRef=useRef(null),chooser=useRef(null),firstChoice=useRef(null);
- useLayoutEffect(()=>{if(editing){setDraft({name:student.name,alias:student.alias||"",level:student.level||"",workplaces:[...workplaces],groups:[...groups]});setChoices(false)}else{setDraft(null);setChoices(false)}},[editing]);
+ const [draft,setDraft]=useState(()=>editing?{name:student.name,alias:student.alias||"",level:student.level||"",workplaces:[...workplaces],groups:[...groups]}:null);
+ const [choices,setChoices]=useState(false),nameRef=useRef(null),chooser=useRef(null),firstChoice=useRef(null);
  useLayoutEffect(()=>{if(editing&&draft)nameRef.current?.focus({preventScroll:true})},[editing,Boolean(draft)]);
  useLayoutEffect(()=>{if(choices)firstChoice.current?.focus({preventScroll:true})},[choices]);
  const d=editing&&draft?draft:{name:student.name,alias:student.alias||"",level:student.level||"",workplaces,groups};
@@ -227,7 +227,8 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  const federationHandle=student[selectedProvider+"Handle"]??(selectedProvider==="fide"&&student.id==="s1"?"12345678":"");
  const registeredName=selectedProvider==="fide"&&student.id==="s1"&&federationHandle==="12345678"?"Example, Daniel":null;
  const federationPoints=selectedProvider==="fide"&&student.id==="s1"&&federationHandle==="12345678"?(selectedControl==="standard"?[1430,1450,1470,1490,1500,1512]:selectedControl==="rapid"?[1410,1420,1435,1450,1460,1470]:[1380,1390,1400,1405,1415,1420]).map((value,i)=>({date:historyDates[i],value})):[];
- const displayedPoints=online?filterRatingPeriod((fixtureLinked(selectedProvider)?demoRatingHistory[student.id]?.[selectedProvider]?.[selectedControl]??[]:[]).map((value,i)=>({date:historyDates[i],value})),ratingPeriod,demoAsOf):filterRatingPeriod(custom?.points??federationPoints,ratingPeriod,custom?Date.now():demoAsOf);
+ const [reviewTime]=useState(()=>Date.now());
+ const displayedPoints=online?filterRatingPeriod((fixtureLinked(selectedProvider)?demoRatingHistory[student.id]?.[selectedProvider]?.[selectedControl]??[]:[]).map((value,i)=>({date:historyDates[i],value})),ratingPeriod,demoAsOf):filterRatingPeriod(custom?.points??federationPoints,ratingPeriod,custom?reviewTime:demoAsOf);
  function chooseProvider(p){setRatingProvider(p);setAccountEdit(null);setRecordingRating(false);setAddingRating(false);}
  useLayoutEffect(()=>{if(addingRating)addRatingInput.current?.focus();},[addingRating]);
  useLayoutEffect(()=>{if(recordingRating)recordInput.current?.focus();},[recordingRating]);
@@ -287,7 +288,7 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  function timeline(rows){return <div className="review-timeline">{rows.length?rows.map(s=>lessonCard(s)):<div className="review-empty-symbol"><VIcon id="calendar"/><span>{w.noneYet}</span></div>}</div>}
  return <div ref={inspectorRef} className="review-inspector review-v3">
  <div className="review-person" data-inline-edit={inlineEdit}><IdentityPicker name={student.name} identity={identity} onChange={onIdentity} locale={locale} kind="student" size={88}/>
- <div className="review-person-text"><HeaderIdentity {...profileProps} editing={inlineEdit} profileRef={profileRef} moreRef={moreRef} onEdit={()=>setInlineEdit(true)} onCancel={endInline} onSave={patch=>{onUpdate(patch);setSaved(true);endInline()}} onMore={id=>{if(id==="archive"){if(window.confirm(w.confirmArchive))onUpdate({archived:!student.archived});}else setModal("info")}}/></div></div>
+ <div className="review-person-text"><HeaderIdentity key={student.id+":"+inlineEdit} {...profileProps} editing={inlineEdit} profileRef={profileRef} moreRef={moreRef} onEdit={()=>setInlineEdit(true)} onCancel={endInline} onSave={patch=>{onUpdate(patch);setSaved(true);endInline()}} onMore={id=>{if(id==="archive"){if(window.confirm(w.confirmArchive))onUpdate({archived:!student.archived});}else setModal("info")}}/></div></div>
  <div className="review-metric-rail">
  <div className="review-big-metric review-strength-tile"><StrengthDial entry value={overall} decimals={student.autoStrength?1:0} locale={locale} label={w.strength} unsetLabel={w.notAssessed} editing={overallEditing} onEditingChange={setOverallEditing} readOnly={Boolean(student.autoStrength)} onCommit={strength=>change({strength})}/>{overallEditing&&<label className="ccp-auto-toggle" title={averageStrength(skills)===null?w.calculateUnavailable:w.autoHint}><input type="checkbox" checked={Boolean(student.autoStrength)} disabled={averageStrength(skills)===null&&!student.autoStrength} onChange={e=>onUpdate({autoStrength:e.target.checked})}/>{w.auto}</label>}</div>
  {ratingTile("lichess")}{ratingTile("chesscom")}
@@ -335,7 +336,7 @@ export function ReviewStudent({student,identity,onIdentity,onUpdate,locale,next,
  <A.Modal closeLabel={w.close} open={modal!==null} onOpenChange={open=>{if(!open){if(modal==="info-avatar"){infoAvatarReturn.current=true;setModal("info")}else setModal(null)}}} label={modal==="profile"?w.profileEdit:modal==="info-avatar"?w.student:w.studentInformation} returnFocus={moreRef}>
 
  {modal==="profile"&&<StudentProfileForm {...profileProps} onCancel={()=>setModal("info")} onSave={patch=>{onUpdate(patch);setSaved(true);setModal("info")}}/>}
- {modal==="info"&&<StudentInformation student={student} identity={identity} onIdentity={onIdentity} avatarRef={infoAvatarRef} focusAvatar={infoAvatarReturn.current} onOpenAvatar={()=>{infoAvatarReturn.current=false;setModal("info-avatar")}} workplaces={workplaces} groups={groups} groupChoices={groupChoices} workplaceName={workplaceName} identities={workplaceIdentities} w={w} locale={locale} onEdit={()=>setModal("profile")}/>}
+ {modal==="info"&&<StudentInformation student={student} identity={identity} onIdentity={onIdentity} avatarRef={infoAvatarRef} focusAvatar={infoAvatarReturn} onOpenAvatar={()=>{infoAvatarReturn.current=false;setModal("info-avatar")}} workplaces={workplaces} groups={groups} groupChoices={groupChoices} workplaceName={workplaceName} identities={workplaceIdentities} w={w} locale={locale} onEdit={()=>setModal("profile")}/>}
  {modal==="info-avatar"&&<IdentityPickerContent name={student.name} identity={identity} locale={locale} onChange={onIdentity} onDone={()=>{infoAvatarReturn.current=true;setModal("info")}}/>}
  </A.Modal>
  </div>
