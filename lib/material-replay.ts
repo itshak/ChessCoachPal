@@ -1,5 +1,5 @@
 import {Board,parsePgn,type PgnMove} from "gigachess";
-import {fenBoard} from "@/lib/fen-board";
+import {fenBoard} from "./fen-board";
 export type MaterialPosition={fen:string;label:string;comments:string[];branches:MaterialPosition[][]};
 /** Replay with the same pinned rules engine as the server's PGN validator.
  * Gigaboard receives only FEN strings, not a Board instance from another engine version. */

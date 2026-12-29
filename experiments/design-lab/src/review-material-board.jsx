@@ -1,36 +1,7 @@
 import {useMemo,useState} from "react";
 import {Chessboard,useChessGame} from "gigaboard";
-import {Board,parsePgn} from "gigachess";
-const start="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-export function parseMaterialLine(fen,pgn){
- if(pgn?.length>150000)throw Error("PGN limit");
- const parsed=pgn?.trim()?parsePgn(pgn):null;
- if(parsed&&!parsed.ok)throw Error("Invalid PGN");
- const headers=parsed?.value.headers;
- if(headers?.get("Variant")&&!["Standard","Chess"].includes(headers.get("Variant")))throw Error("Variant");
- const initial=headers?.get("FEN")||fen||start;
- const fields=initial.trim().split(/\s+/),ranks=fields[0]?.split("/")||[];
- if(fields.length!==6||ranks.length!==8||ranks.some(row=>!/^[prnbqkPRNBQK1-8]+$/.test(row)||[...row].reduce((sum,c)=>sum+(/[1-8]/.test(c)?Number(c):1),0)!==8)||(fields[0].match(/K/g)||[]).length!==1||(fields[0].match(/k/g)||[]).length!==1||! /^[wb]$/.test(fields[1])||! /^(?:-|K?Q?k?q?)$/.test(fields[2])||! /^(?:-|[a-h][36])$/.test(fields[3])||! /^\d+$/.test(fields[4])||! /^[1-9]\d*$/.test(fields[5]))throw Error("Invalid FEN");
-
- if(fen&&headers?.get("FEN")&&Board.fromFen(fen).toFen()!==Board.fromFen(initial).toFen())throw Error("FEN mismatch");
- let count=0;
- function walk(moves,from,depth=0){
-  if(depth>12)throw Error("Variation depth");
-  const states=[{fen:from,san:"",label:"",comments:[]}],b=Board.fromFen(from);
-  for(const entry of moves){
-   if(++count>8192)throw Error("Move limit");
-   const before=b.toFen();
-   const branches=entry.variations.map(v=>walk(v.moves,before,depth+1));
-   const m=b.parseSan(entry.san);
-   if(m===null||!b.isLegal(m))throw Error("Illegal move");
-   const f=before.split(" "),san=b.toSan(m);
-   b.makeMove(m,new Board());
-   states.push({fen:b.toFen(),san,label:f[5]+(f[1]==="w"?". ":"... ")+san,comments:entry.comments||[],branches});
-  }
-  return states;
- }
- return walk(parsed?.value.moves||[],initial);
-}
+import {materialReplay as parseMaterialLine} from "../../../lib/material-replay";
+export {parseMaterialLine};
 const theme={"--gb-sq-light":"#ded3c0","--gb-sq-dark":"#89809b"};
 export function MaterialBoard({fen,pgn,w}){
  const result=useMemo(()=>{try{return {states:parseMaterialLine(fen,pgn)}}catch{return {error:true}}},[fen,pgn]);

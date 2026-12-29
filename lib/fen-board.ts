@@ -1,5 +1,5 @@
 import {Board} from "gigachess";
-import {fenStaticValidation} from "@/lib/fen-legality";
+import {fenStaticValidation} from "./fen-legality";
 
 export class PuzzleReviewError extends Error {
   constructor(public code:string,message:string){super(message);}
