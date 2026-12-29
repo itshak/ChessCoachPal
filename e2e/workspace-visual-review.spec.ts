@@ -236,6 +236,11 @@ for(const engine of ["chromium","webkit"] as const){
    const page=await browser.newPage({baseURL,reducedMotion:"reduce"});
    observe(page);
    await page.goto("/login");
+   const language=page.locator("#compact-language");
+   await expect(language).toBeVisible();
+   const size=await language.boundingBox();
+   expect(size?.width).toBeGreaterThanOrEqual(44);
+   expect(size?.height).toBeGreaterThanOrEqual(44);
    await page.locator("form input[type=email]").fill(isolatedTeacher.email);
    await page.locator("form input[type=password]").fill(isolatedTeacher.password);
    await page.locator("form button[type=submit]").click();
