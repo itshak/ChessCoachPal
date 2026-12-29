@@ -3,6 +3,7 @@ import {createClient} from "@supabase/supabase-js";
 import {SEED_TEACHER} from "./helpers/auth";
 import {expect,test,type Page} from "@playwright/test";
 import {delegatedTool, type TestMcpReply} from "./helpers/delegated-mcp";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 
 type Tool=(name:string,args:Record<string,unknown>)=>Promise<{
   data?:TestMcpReply["data"];error?:{code:string;message:string};
@@ -36,14 +37,15 @@ async function websiteWorkplace(page:Page,id:string) {
   return row!;
 }
 
-test("PARITY:PARITY-workplaces-rename preserves same ID and session-report history",async({page,request})=>{
-  const callTool=await delegatedTool(page,request);
+isolatedTeacherTest("PARITY:PARITY-workplaces-rename preserves same ID and session-report history",async({page,request,isolatedTeacher})=>{
+  // Use the existing isolated teacher fixture, not the shared seed calendar.
+  const callTool=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   const id=await workplace(callTool);
   const learner=await student(callTool);
   expect((await callTool("ccp_workplaces_enroll",{
     workplaceId:id,studentId:learner,idempotencyKey:randomUUID(),
   })).error).toBeUndefined();
-  const start=new Date(Date.UTC(2046,0,1)+Math.floor(Math.random()*31536000000));
+  const start=new Date(Date.UTC(2046,0,15,12));
   const day=start.toISOString().slice(0,10);
   const session=await callTool("ccp_sessions_create",{
   groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
