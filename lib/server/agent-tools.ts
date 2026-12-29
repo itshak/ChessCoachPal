@@ -1,3 +1,5 @@
+import {teacherOccurrenceRoster,OccurrenceRosterError} from "@/lib/server/occurrence-rosters";
+import {groupRosterPreviewSchema,occurrenceCreateSchema,occurrenceMaterializeSchema,occurrenceCorrectSchema} from "@/lib/occurrence-roster-contract";
 import {customRatingReadSchema,customRatingSourceSchema,customRatingRecordSchema} from "@/lib/custom-rating-contract";
 import {teacherCustomRatingRead,teacherCustomRatingCreate,teacherCustomRatingRecord,CustomRatingError} from "@/lib/server/student-custom-ratings";
 import {studentJournalReadSchema,studentJournalWriteSchema} from "@/lib/student-journal-contract";
@@ -1746,6 +1748,18 @@ const catalogue = [
     schema:completedGroupCaptureSchema,scope:"coach:write",readOnly:false,
   },
   {
+    name:"ccp_group_roster_preview",description:"Read the exact dated group roster and membership pins before creating or overriding a single occurrence. No writes.",schema:groupRosterPreviewSchema,scope:"coach:read",readOnly:true,
+  },
+  {
+    name:"ccp_occurrence_create",description:"Confirm one lesson with selected learner IDs. Group context requires dated preview digest and explicit guest IDs. No membership, attendance or financial posting.",schema:occurrenceCreateSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_occurrence_materialize",description:"Confirm one not-yet-materialized recurring group occurrence with reviewed dated roster and explicit guests. Never change the recurrence template or later lessons.",schema:occurrenceMaterializeSchema,scope:"coach:write",readOnly:false,
+  },
+  {
+    name:"ccp_occurrence_roster_correct",description:"Confirm a revision-checked occurrence roster correction; explicit added guests, full desired roster and reason. Existing evidence and financial locks apply.",schema:occurrenceCorrectSchema,scope:"coach:write",readOnly:false,
+  },
+  {
     name:"ccp_sessions_ad_hoc_create",
     description:"Schedule a single one-off lesson for 2–50 already enrolled students without a permanent class. Freeze roster and unmarked attendance atomically. Confirm approved participants and time.",
     schema:adHocSessionCreateSchema,
@@ -1983,7 +1997,7 @@ const catalogue = [
 // only a side-effect hint: external vision/rating previews legitimately use a
 // coach:read grant while being annotated non-read-only due to outbound calls.
 // Conflating the two previously hid those tools from read-only tools/list.
-const candidateTools=new Set<string>(["ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
+const candidateTools=new Set<string>(["ccp_group_roster_preview","ccp_occurrence_create","ccp_occurrence_materialize","ccp_occurrence_roster_correct","ccp_student_custom_ratings_read","ccp_student_custom_rating_source_create","ccp_student_custom_rating_record","ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info","ccp_lesson_handover_read","ccp_lesson_handover_save","ccp_lesson_handover_acknowledge","ccp_lesson_recording_draft_read","ccp_lesson_recording_draft_save","ccp_lesson_recording_draft_discard","ccp_daily_lesson_complete_with_materials_preview","ccp_daily_lesson_complete_with_materials_commit","ccp_student_journal_read","ccp_student_journal_write"]);
 const availableCatalogue=catalogue.filter(t=>!candidateTools.has(t.name)||lichessImportAvailable());
 export const toolScopeByName = new Map<string,string>(availableCatalogue.map(t => [t.name,t.scope]));
 
@@ -2907,6 +2921,10 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       case "ccp_student_journal_write": {
         return {data:await teacherStudentJournalWrite(db,studentJournalWriteSchema.parse(args))};
       }
+      case "ccp_group_roster_preview": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"preview",input:groupRosterPreviewSchema.parse(args)})};
+      case "ccp_occurrence_create": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"create",input:occurrenceCreateSchema.parse(args)})};
+      case "ccp_occurrence_materialize": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"materialize",input:occurrenceMaterializeSchema.parse(args)})};
+      case "ccp_occurrence_roster_correct": return {data:await teacherOccurrenceRoster(db,teacherId,{action:"correct",input:occurrenceCorrectSchema.parse(args)})};
       case "ccp_lesson_handover_read": {
         return {data:await teacherLessonHandoverRead(db,lessonHandoverReadSchema.parse(args))};
       }
@@ -3259,7 +3277,7 @@ export async function runTool(db: SupabaseClient, teacherId: string,
       return {error:{code:error.code,message:error.message}};
     if (error instanceof PrivateLearnerReportError || error instanceof LearnerReportPreviewError || error instanceof LearnerEvidenceError || error instanceof CoachBriefingError || error instanceof DailyPreparationError || error instanceof DailyCloseError)
       return {error:{code:error.code,message:error.message}};
-    if (error instanceof CustomRatingError || error instanceof StudentJournalError || error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
+    if (error instanceof OccurrenceRosterError || error instanceof CustomRatingError || error instanceof StudentJournalError || error instanceof RecordingDraftError || error instanceof LessonHandoverError || error instanceof UnifiedHistoryError)
       return {error:{code:error.code,message:error.message}};
     if (error instanceof MaterialDefaultError)
       return {error:{code:error.code,message:error.message}};

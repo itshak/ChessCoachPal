@@ -11,6 +11,7 @@ import {PreparationHandover} from "@/components/teacher/PreparationHandover";
 import {SessionObservationsEditor} from "./SessionObservationsEditor";
 import {CoachingLocationFields} from "@/components/teacher/CoachingLocationFields";
 import type {CoachingLocation} from "@/lib/coaching-location";
+import {groupRosterPreviewResultSchema,type GroupRosterPreview} from "@/lib/occurrence-roster-contract";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -44,6 +45,7 @@ function RangeLink(props:ComponentProps<typeof Link>){
 
 type Student={id:string;name:string};
 type Workplace={id:string;name:string;localToday:string};
+type Group={id:string;name:string;workplace_id:string};
 type Event={id:string;title:string;startsAt:string;localDate:string};
 type AttendanceRow={
  studentId:string;status:string;note:string;noticeAt:string|null;
@@ -79,12 +81,12 @@ async function jsonResponse(res:Response){
  * participant, and all writes use the exact website/MCP domain operations.
  */
 export function CanonicalScheduleBoard({
- rangeLabel,weekStart,rangeEnd,anchorDate,view:serverView,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,
+ rangeLabel,weekStart,rangeEnd,anchorDate,view:serverView,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,groups=[],
 }:{
  rangeLabel:string;weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
  workplaceTimezones:Readonly<Record<string,string>>;workplaceNames:Readonly<Record<string,string>>;
  sessions:CanonicalCalendarRow[];events:Event[];
- students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;
+ students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;groups?:Group[];
 }){
  const confirmAction=useConfirm();
  // Agenda and week are two presentations of the same authorized interval.
@@ -134,6 +136,14 @@ export function CanonicalScheduleBoard({
  const [choosingDay,setChoosingDay]=useState(false);
  const dayTrigger=useRef<HTMLButtonElement>(null);
  const [addStudent,setAddStudent]=useState("");
+ const [addGroup,setAddGroup]=useState("");
+ const [addLearners,setAddLearners]=useState<string[]>([]);
+ const [learnerSearch,setLearnerSearch]=useState("");
+ const [addRoster,setAddRoster]=useState<GroupRosterPreview|null>(null);
+ const [addTitle,setAddTitle]=useState("");
+ const [rosterLoading,setRosterLoading]=useState(false);
+ const rosterSequence=useRef(0);
+ const occurrenceRequest=useRef<{signature:string,id:string}|null>(null);
  const [addWorkplace,setAddWorkplace]=useState(selectedWorkplaceId??"");
  const [addDateEdited,setAddDateEdited]=useState(false);
  const [addDate,setAddDate]=useState(today);
@@ -495,6 +505,27 @@ export function CanonicalScheduleBoard({
   }catch(e){showToast(toUserError(e, t("saveError")),"error")}
   finally{writePending.current=false;setBusy(false)}
  }
+ function resetRoster(){rosterSequence.current++;setAddRoster(null);setAddLearners([]);setRosterLoading(false);}
+ async function reviewGroupRoster(){
+  if(!addGroup||!addWorkplace||!addDate)return;
+  const sequence=++rosterSequence.current;setRosterLoading(true);setAddRoster(null);setAddLearners([]);
+  try{
+   const result=groupRosterPreviewResultSchema.parse(await jsonResponse(await fetch("/api/coaching/occurrence-rosters",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"preview",input:{workplaceId:addWorkplace,groupId:addGroup,occurrenceDate:addDate}})})));
+   if(sequence!==rosterSequence.current)return;
+   setAddRoster(result);setAddLearners(result.members.map(m=>m.studentId));
+  }catch(e){if(sequence===rosterSequence.current)showToast(toUserError(e,t("saveError")),"error");}finally{if(sequence===rosterSequence.current)setRosterLoading(false);}
+ }
+ function toggleLearner(id:string){setAddLearners(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);}
+ async function addOccurrence(){
+  if(!addLearners.length||addLearners.length>50||addGroup&&!addRoster||!addWorkplace&&addLearners.length>1)return;
+  const members=new Set(addRoster?.members.map(m=>m.studentId)??[]);
+  const data={workplaceId:addWorkplace||null,groupId:addGroup||null,studentIds:[...addLearners].sort(),guestIds:addGroup?addLearners.filter(id=>!members.has(id)).sort():[],rosterDigest:addRoster?.rosterDigest??null,date:addDate,time:addTime,title:addTitle.trim()||groups.find(g=>g.id===addGroup)?.name||t("lessonDefaultTitle"),durationResolution:addResolution,durationMinutes:addResolution==="specified"?addDuration:null,location:addLocation,confirmed:true};
+  const signature=JSON.stringify(data);if(occurrenceRequest.current?.signature!==signature)occurrenceRequest.current={signature,id:crypto.randomUUID()};
+  writePending.current=true;setBusy(true);
+  try{await jsonResponse(await fetch("/api/coaching/occurrence-rosters",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"create",input:{...data,idempotencyKey:occurrenceRequest.current.id}})}));occurrenceRequest.current=null;setAddOpen(false);resetRoster();showToast(t("lessonScheduled"));router.refresh();}
+  catch(e){showToast(toUserError(e,t("saveError")),"error");}
+  finally{writePending.current=false;setBusy(false);}
+ }
  async function addPrivateSession(){
   if(!addStudent)return showToast(t("chooseStudent"),"error");
   writePending.current=true;setBusy(true);
@@ -570,32 +601,45 @@ export function CanonicalScheduleBoard({
        startTransition(()=>{showView(mode);router.push(calendarHref(selectedDay,mode),{scroll:false});});
       }}><LibraryIcon name={mode}/><span>{words[mode]}</span></RangeLink>)}
    </nav>
-   <ArkButton className="coach-create" aria-expanded={addOpen} title={t("privateSessionButton")} aria-label={"+ "+t("privateSessionButton")}
+   <ArkButton className="coach-create" aria-expanded={addOpen} title={t(handoverEnabled?"lessonButton":"privateSessionButton")} aria-label={"+ "+t(handoverEnabled?"lessonButton":"privateSessionButton")}
     onClick={()=>{
       if(!addOpen){
-       setAddWorkplace(selectedWorkplaceId??"");setAddDate(today);setAddDateEdited(false);
+       setAddWorkplace(selectedWorkplaceId??"");setAddDate(today);setAddDateEdited(false);setAddGroup("");resetRoster();setAddTitle("");setLearnerSearch("");
       }
       setAddOpen(!addOpen);
-    }}><LibraryIcon name={createIcon}/><span>{t("privateSessionButton")}</span></ArkButton>
+    }}><LibraryIcon name={createIcon}/><span>{t(handoverEnabled?"lessonButton":"privateSessionButton")}</span></ArkButton>
   </div>
   {addOpen&&<div className="ccp-calendar-controls cal-compose">
-   <h3 className="sr-only">{t("individualLesson")}</h3>
+   <h3 className="sr-only">{t(handoverEnabled?"lessonButton":"individualLesson")}</h3>
    <div className="cal-fields">
-    <label><span><LibraryIcon name="people"/>{t("student")}</span>
+    {!handoverEnabled&&<label><span><LibraryIcon name="people"/>{t("student")}</span>
      <ArkSelect className={field} value={addStudent} onChange={e=>setAddStudent(e.target.value)}>
       <option value="">{t("chooseStudent")}</option>
       {students.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
      </ArkSelect>
-    </label>
+    </label>}
     <label><span><LibraryIcon name="venue"/>{t("workplace")}</span>
      <ArkSelect className={field} value={addWorkplace} onChange={e=>{
-      const id=e.target.value;setAddWorkplace(id);
+      const id=e.target.value;setAddWorkplace(id);setAddGroup("");resetRoster();
       if(!addDateEdited)setAddDate(workplaces.find(w=>w.id===id)?.localToday??personalToday);
      }}>
       <option value="">{t("personalCoaching")}</option>
       {workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
      </ArkSelect>
     </label>
+    {handoverEnabled&&<>
+     <label><span>{t("lessonTitle")}</span><ArkInput className={field} value={addTitle} maxLength={160} onChange={e=>setAddTitle(e.target.value)}/></label>
+     <label><span>{t("lessonGroupOptional")}</span><ArkSelect className={field} value={addGroup} disabled={!addWorkplace} onChange={e=>{setAddGroup(e.target.value);resetRoster();}}><option value="">{t("noLessonGroup")}</option>{groups.filter(g=>g.workplace_id===addWorkplace).map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</ArkSelect></label>
+     {addGroup&&!addRoster&&<ArkButton disabled={rosterLoading||busy} onClick={reviewGroupRoster}>{t("reviewGroupRoster")}</ArkButton>}
+     {(!addGroup||addRoster)&&<section aria-label={t("lessonParticipants")} className="space-y-2">
+      <p role="status">{t("selectedLearners",{count:addLearners.length})}</p>
+      <div className="flex flex-wrap gap-2">{addLearners.map(id=><ArkButton key={id} className="coach-pick" onClick={()=>toggleLearner(id)} aria-label={t("removeLearner",{name:students.find(s=>s.id===id)?.name??id})}>{students.find(s=>s.id===id)?.name??id}{addGroup&&!addRoster?.members.some(m=>m.studentId===id)?" · "+t("lessonGuest"):""}<LibraryIcon name="close"/></ArkButton>)}</div>
+      <label>{t("searchLearners")}<ArkInput className={field} value={learnerSearch} onChange={e=>setLearnerSearch(e.target.value)}/></label>
+      <div className="max-h-48 overflow-auto space-y-1">{students.filter(s=>!addLearners.includes(s.id)&&s.name.toLocaleLowerCase().includes(learnerSearch.toLocaleLowerCase())).map(s=><ArkButton className="coach-pick" key={s.id} disabled={addLearners.length>=50} onClick={()=>toggleLearner(s.id)}>{s.name}<LibraryIcon name="plus"/></ArkButton>)}</div>
+      {!addWorkplace&&addLearners.length>1&&<p role="status">{t("chooseWorkplaceForRoster")}</p>}
+      {addGroup&&<p>{t("occurrenceOnlyRoster")}</p>}
+     </section>}
+    </>}
     <label><span><LibraryIcon name="timer"/>{t("duration")}</span>
      <ArkSelect className={field} value={addResolution} onChange={e=>setAddResolution(e.target.value as typeof addResolution)}>
        {(["inherit","specified","unspecified"] as const).map(x=><option key={x} value={x}>{durationText(x)}</option>)}
@@ -608,7 +652,7 @@ export function CanonicalScheduleBoard({
      </ArkSelect>
     </label>}
     <label><span><LibraryIcon name="calendar"/>{t("date")}</span>
-     <ArkInput className={field} type="date" value={addDate} onChange={e=>{setAddDate(e.target.value);setAddDateEdited(true)}}/>
+     <ArkInput className={field} type="date" value={addDate} onChange={e=>{setAddDate(e.target.value);setAddDateEdited(true);if(addGroup)resetRoster()}}/>
     </label>
     <label><span><LibraryIcon name="clock"/>{t("localTime")}</span>
      <ArkInput className={field} type="time" value={addTime} onChange={e=>setAddTime(e.target.value)}/>
@@ -616,7 +660,7 @@ export function CanonicalScheduleBoard({
    <div className="cal-location"><CoachingLocationFields icon={<LibraryIcon name="pin"/>} value={addLocation} onChange={setAddLocation} nullLabel="inherit"/></div>
    </div>
    <ArkButton className="cal-action"
-    disabled={busy} onClick={addPrivateSession}><LibraryIcon name="calendarPlus"/>{t("createSession")}</ArkButton>
+    disabled={busy||(handoverEnabled&&(!addLearners.length||!!addGroup&&!addRoster||!addWorkplace&&addLearners.length>1))} onClick={handoverEnabled?addOccurrence:addPrivateSession}><LibraryIcon name="calendarPlus"/>{t("createSession")}</ArkButton>
   </div>}
   {detailMissing&&<p role="alert">{t("lessonLinkUnavailable")}</p>}
   {calendarStatus!=="ready"&&<p role="alert">{calendarStatus==="partial"?words.partial:words.unavailable}</p>}
