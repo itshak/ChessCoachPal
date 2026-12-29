@@ -2,6 +2,10 @@
 
 **Source:** [archived verified development change](../../changes/archive/2026-11-08-verify-self-hosting-and-release-v0-1-0/proposal.md), merged [PR #11](https://github.com/itshak/ChessCoachPal/pull/11) at [main commit 3feae05](https://github.com/itshak/ChessCoachPal/commit/3feae05240339ac525b17593d9d194f80453e898); CI [42427869325](https://github.com/itshak/ChessCoachPal/actions/runs/42427869325), E2E [42427869349](https://github.com/itshak/ChessCoachPal/actions/runs/42427869349), security [42427869343](https://github.com/itshak/ChessCoachPal/actions/runs/42427869343), Compose [42427869301](https://github.com/itshak/ChessCoachPal/actions/runs/42427869301), backup/restore [42427869543](https://github.com/itshak/ChessCoachPal/actions/runs/42427869543). **Status:** Implemented on main, automated evidence only. No v0.1.0 publication or live ChatGPT/Claude interoperability is claimed.
 
+## Purpose
+
+Define operator release evidence and reliable reporting for the hosted application.
+
 ## Requirements
 
 ### Requirement: Release provenance and concurrency-safe external checkout
@@ -40,7 +44,7 @@ For an authenticated teacher and one selected workplace, the app SHALL report no
 - **WHEN** a 60-minute group lesson has four participants
 - **THEN** the report SHALL show 60 minutes and four independent attendance statuses, rather than 240 minutes.
 
-## Release boundary
+### Release boundary
 
 These requirements are implemented and GitHub-verified; final vendor sign-off, historical privacy/license approval, remaining agent tools and the actual v0.1.0 tag/release stay in [active final-publication change](../../changes/archive/2026-11-08-finalize-v0-1-0-publication/proposal.md). Do not check final readiness boxes based on synthetic tests.
 

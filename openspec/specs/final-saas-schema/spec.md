@@ -1,5 +1,9 @@
 # Final pre-production SaaS schema — consolidated requirements
 
+## Purpose
+
+Define ownership and acceptance of the frozen preproduction database.
+
 ## Requirements
 
 ### Requirement: Exactly one authoritative pre-v1 schema owner

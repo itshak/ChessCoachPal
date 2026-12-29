@@ -1,5 +1,9 @@
 # Commercial plan, Free/Pro entitlement and subscription schema
 
+## Purpose
+
+Apply consistent plan limits across teacher operations.
+
 ## Requirements
 
 ### Requirement: Commercial features and limits SHALL use versioned typed data

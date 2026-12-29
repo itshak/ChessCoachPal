@@ -1,5 +1,9 @@
 # Professional persistence and evidence — schema contract
 
+## Purpose
+
+Protect occurrence identity and require deliberate publication of learner reports.
+
 ## Requirements
 
 ### Requirement: Recurrence SHALL preserve original slot occurrence identity
