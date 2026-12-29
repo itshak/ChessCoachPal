@@ -9,7 +9,7 @@ export function materialReplay(fen?:string,pgn?:string):MaterialPosition[]{
  if(parsed&&!parsed.ok)throw Error("Invalid PGN");
  const headers=parsed?.value.headers,variant=headers?.get("Variant");
  if(variant&&variant!=="Standard"&&variant!=="Chess")throw Error("Unsupported variant");
- const start=fen||headers?.get("FEN")||new Board().toFen();fenBoard(start);
+ const start=fen||headers?.get("FEN")||Board.fromFen().toFen();fenBoard(start);
  if(fen&&headers?.get("FEN")&&Board.fromFen(fen).toFen()!==Board.fromFen(headers.get("FEN")!).toFen())throw Error("Starting position mismatch");
  let count=0;
  function walk(moves:PgnMove[],initial:string,depth=0):MaterialPosition[]{
@@ -20,7 +20,7 @@ export function materialReplay(fen?:string,pgn?:string):MaterialPosition[]{
    const before=b.toFen(),m=b.parseSan(entry.san);
    if(m===null)throw Error("Illegal move");
    const branches=entry.variations.map(v=>walk(v.moves,before,depth+1)),fields=before.split(" "),san=b.toSan(m);
-   b.makeMove(m);
+   if(!b.play(m))throw Error("Illegal move");
    positions.push({fen:b.toFen(),label:fields[5]+(fields[1]==="w"?". ":"... ")+san,comments:entry.comments,branches});
   }
   return positions;

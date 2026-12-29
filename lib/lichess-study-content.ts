@@ -8,48 +8,37 @@ export class StudyContentError extends Error {
 }
 function invalid(code:string):never{throw new StudyContentError(code,"Study export cannot be verified completely");}
 
-/** Lichess exports one Event header per chapter. Ignore fake headers inside
- * PGN comments and quoted tag values. Keep the original PGN payload intact. */
-export function splitStudyPgn(raw:string):string[]{
+/** Keep exact provider bytes for the digest. PgnVault ranges are UTF-8 offsets.
+ * Search can inspect larger studies than the 64 chapter import limit. */
+export async function studyRecords(raw:string,limit=64){
  if(Buffer.byteLength(raw,"utf8")>2*1024*1024)invalid("STUDY_TOO_LARGE");
- const starts:number[]=[];let comment=false,quoted=false,tag=false,semicolon=false,escaped=false,atLineStart=true;
- for(let i=0;i<raw.length;i++){
-  const c=raw[i];
-  if(c==="\n"){semicolon=false;atLineStart=true;continue;}
-  if(semicolon)continue;
-  if(comment){if(c==="}")comment=false;continue;}
-  if(tag){
-   if(escaped){escaped=false;continue;}
-   if(quoted&&c==="\\"){escaped=true;continue;}
-   if(c==='"'){quoted=!quoted;continue;}
-   if(!quoted&&c==="]")tag=false;
-   continue;
-  }
-  if(atLineStart&&/[ \t\r]/.test(c))continue;
-  if(atLineStart&&c==="["&&/^\[Event\s+"/.test(raw.slice(i,i+16)))starts.push(i);
-  atLineStart=false;
-  if(c==="{")comment=true;
-  else if(c===";")semicolon=true;
-  else if(c==="[")tag=true;
- }
- if(comment||quoted||tag||starts.length<1||starts.length>64)invalid("INCOMPLETE_STUDY");
- if(raw.slice(0,starts[0]).trim().replace(/^\uFEFF/,"").trim())invalid("INCOMPLETE_STUDY");
- return starts.map((offset,i)=>raw.slice(offset,starts[i+1]??raw.length).trim());
+ const {initialize,split,headers}=await import("pgnvault");
+ await initialize();
+ try{
+  const {records,coverage,trailingGap}=split(raw);
+  if(!records.length||records.length>limit||coverage.errorRecords||coverage.incompleteRecords||coverage.diagnosticCount)
+   invalid("INCOMPLETE_STUDY");
+  const bytes=Buffer.from(raw);
+  const gapHasContent=({start,end}:{start:number;end:number})=>bytes.subarray(start,end).toString().trim().length>0;
+  if(gapHasContent(trailingGap))invalid("INCOMPLETE_STUDY");
+  return records.map(record=>{
+   if(record.status!=="terminated"||gapHasContent(record.precedingGap))invalid("INCOMPLETE_STUDY");
+   const inspected=headers(record.text);
+   if(inspected.diagnostics.length||inspected.tags[0]?.name!=="Event")invalid("INCOMPLETE_STUDY");
+   const tags=new Map<string,string>();
+   for(const {name,value} of inspected.tags){
+    if(tags.has(name))invalid("INCOMPLETE_STUDY");
+    tags.set(name,value);
+   }
+   return {pgn:record.text,tags};
+  });
+ }catch{invalid("INCOMPLETE_STUDY")}
 }
-function headerTags(pgn:string){
- const tags=new Map<string,string>();
- const header=pgn.match(/^(?:\s*\[[A-Za-z][A-Za-z0-9]*\s+"(?:[^"\\]|\\.)*"\]\s*)+/)?.[0]??"";
- for(const m of header.matchAll(/\[([A-Za-z][A-Za-z0-9]*)\s+"((?:[^"\\]|\\.)*)"\]/g)){
-  if(tags.has(m[1]))invalid("INCOMPLETE_STUDY");
-  tags.set(m[1],m[2].replace(/\\(["\\])/g,"$1"));
- }
- return tags;
-}
-export function verifiedStudyChapters(studyId:string,raw:string,selectedIds?:readonly string[]):VerifiedChapter[]{
+export async function verifiedStudyChapters(studyId:string,raw:string,selectedIds?:readonly string[]):Promise<VerifiedChapter[]>{
  if(!id.test(studyId)||selectedIds?.some(x=>!id.test(x))||selectedIds&&new Set(selectedIds).size!==selectedIds.length)invalid("VALIDATION_ERROR");
  const seen=new Set<string>(),matches:VerifiedChapter[]=[];let totalReplayBytes=0;
- for(const [index,pgn] of splitStudyPgn(raw).entries()){
-  const tags=headerTags(pgn),url=tags.get("ChapterURL")??"";
+ for(const [index,{pgn,tags}] of (await studyRecords(raw)).entries()){
+  const url=tags.get("ChapterURL")??"";
   const match=/^https:\/\/lichess\.org\/study\/([A-Za-z0-9]{8})\/([A-Za-z0-9]{8})$/.exec(url);
   if(!match||match[1]!==studyId||seen.has(match[2]))invalid("CHAPTER_ID_UNVERIFIED");
   const chapterId=match[2];seen.add(chapterId);

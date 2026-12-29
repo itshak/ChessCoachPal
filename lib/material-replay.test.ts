@@ -23,3 +23,14 @@ it("numbers Black only when opening a score or variation",()=>{
  expect(materialReplay(game[1].fen,"1... e5 2. Nf3 Nc6 *").map(scoreLabel)).toEqual(["","1... e5","2. Nf3","Nc6"]);
  expect(game[2].label).toBe("1... e5");
 });
+
+it.each([
+ ["r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 17","17... O-O *","r4rk1/8/8/8/8/8/8/R3K2R w KQ - 1 18"],
+ ["7k/8/8/3pP3/8/8/8/K7 w - d6 0 5","5. exd6 *","7k/8/3P4/8/8/8/8/K7 b - - 0 5"],
+ ["7k/P7/8/8/8/8/8/K7 w - - 0 9","9. a8=Q+ *","Q6k/8/8/8/8/8/8/K7 b - - 0 9"],
+])("checks the exact native position after %s",(fen,moves,expected)=>{
+ const line=materialReplay(fen,moves);
+ expect(line).toHaveLength(2);
+ expect(line[1].fen).toBe(expected);
+ expect(line[1].label).toBe(moves.slice(0,-2));
+});

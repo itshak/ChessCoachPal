@@ -23,7 +23,8 @@ const nextConfig: NextConfig = {
   // outside a container.
   output: process.env.VERCEL ? undefined : "standalone",
   // Unicode invoice fonts must exist in Vercel functions and standalone images.
-  outputFileTracingIncludes: {"/*": ["./assets/fonts/*.ttf"]},
+  serverExternalPackages: ["pgnvault"],
+  outputFileTracingIncludes: {"/*": ["./assets/fonts/*.ttf", "./node_modules/pgnvault/pkg/*.wasm"]},
   // Full prefetch uses the private in-memory Router Cache. Cap snapshots
   // rather than letting the framework's five-minute default hide MCP edits.
   experimental: {staleTimes:{dynamic:0,static:NAVIGATION_CACHE_SECONDS}},

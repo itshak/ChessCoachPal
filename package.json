@@ -53,6 +53,7 @@
     "next-intl": "4.15.1",
     "papaparse": "5.7.2",
     "pdf-lib": "^1.17.1",
+    "pgnvault": "0.4.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "recharts": "^3.9.2",

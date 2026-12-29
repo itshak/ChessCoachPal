@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {z} from "zod";
-import {Board} from "gigachess";
+import {Board,Color} from "gigachess";
 import {fenBoard,PuzzleReviewError} from "@/lib/fen-board";
 export {fenBoard,PuzzleReviewError} from "@/lib/fen-board";
 
@@ -47,16 +47,16 @@ export function validatePuzzleSanContinuation(fen:string,movetext:string){
   const label=/^([1-9]\d{0,3})\.(\.\.)?$/.exec(token);
   if(label){
    if(awaitingSan)invalid("A numbered move must contain legal SAN");
-   if(Number(label[1])!==board.fullmoves||Boolean(label[2])!==(board.turn===1))
+   if(Number(label[1])!==board.fullmove||Boolean(label[2])!==(board.turn===Color.Black))
     invalid("Move number or side does not match the reviewed FEN");
    awaitingSan=true;continue;
   }
   if(!/^(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?)(?:[+#])?[!?]{0,2}$/.test(token))
    invalid("Puzzle continuation contains invalid SAN notation");
   const move=board.parseSan(token.replace(/[!?]{1,2}$/,""));
-  if(move===null)throw new PuzzleReviewError("VALIDATION_ERROR",
+  if(move===null||!board.play(move))throw new PuzzleReviewError("VALIDATION_ERROR",
    "Puzzle continuation has an illegal or ambiguous SAN move at ply "+(plies+1));
-  board.makeMove(move);plies++;awaitingSan=false;
+  plies++;awaitingSan=false;
  }
  if(!plies||awaitingSan)invalid("Puzzle continuation needs a complete legal move");
  return {legalPlyCount:plies,endingFen:board.toFen()};

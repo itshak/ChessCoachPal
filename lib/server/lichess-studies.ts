@@ -1,7 +1,7 @@
 import "server-only";
 import {createHash} from "node:crypto";
 import {z} from "zod";
-import {verifiedStudyChapters,StudyContentError} from "@/lib/lichess-study-content";
+import {studyRecords,verifiedStudyChapters,StudyContentError} from "@/lib/lichess-study-content";
 import {LichessConnectionError,authorizedLichessToken,lichessOrigin} from "@/lib/server/lichess-connections";
 
 /**
@@ -110,29 +110,22 @@ function metadata(ndjson:string,query:string,limit:number){
   }
   return {studies,truncated};
 }
-function chapterTags(block:string){
-  const tags=new Map<string,string>();
-  for(const match of block.matchAll(/^\[([A-Za-z][A-Za-z0-9]*)\s+"((?:[^"\\]|\\.)*)"\]\s*$/gm))
-    tags.set(match[1],match[2].replace(/\\(["\\])/g,"$1"));
-  return tags;
-}
 /** PGN chapter ordering is authoritative, including chapter 32 and beyond. */
-export function searchPgnStudy(studyId:string,pgn:string,options:{
+export async function searchPgnStudy(studyId:string,pgn:string,options:{
  query?:string;chapterNumber?:number;limit?:number;
-}):{matches:ChapterMatch[];chapterCount:number;truncated:boolean}{
+}):Promise<{matches:ChapterMatch[];chapterCount:number;truncated:boolean}>{
   if(!studyIdPattern.test(studyId))
     throw fail(400,"VALIDATION_ERROR","Invalid Lichess study ID");
   const query=(options.query??"").trim().toLocaleLowerCase();
   const limit=options.limit??50;
   if(!Number.isInteger(limit)||limit<1||limit>100)
     throw fail(400,"VALIDATION_ERROR","Invalid study result limit");
-  const starts=[...pgn.matchAll(/^\[Event\s+"/gm)].map(m=>m.index??0);
-  if(!starts.length)throw fail(502,"PROVIDER_RESPONSE","Lichess study PGN did not contain chapter metadata");
+  const records=await studyRecords(pgn,4096).catch(()=>{
+    throw fail(502,"PROVIDER_RESPONSE","Lichess study PGN did not contain valid chapter metadata");
+  });
   const matches:ChapterMatch[]=[];
   let truncated=false;
-  for(let i=0;i<starts.length;i++){
-    const block=pgn.slice(starts[i],starts[i+1]??pgn.length);
-    const tags=chapterTags(block);
+  for(const [i,{tags}] of records.entries()){
     const chapterUrlTag=tags.get("ChapterURL")??"";
     const parts=/^https:\/\/lichess\.org\/study\/([A-Za-z0-9]{8})\/([A-Za-z0-9]{8})$/.exec(chapterUrlTag);
     const safeChapterId=parts?.[1]===studyId?parts[2]:null;
@@ -156,7 +149,7 @@ export function searchPgnStudy(studyId:string,pgn:string,options:{
       eco,opening,fen,white,black,event,date,
     });
   }
-  return {matches,chapterCount:starts.length,truncated};
+  return {matches,chapterCount:records.length,truncated};
 }
 export async function teacherLichessStudiesSearch(
   teacherId:string,input:StudySearchInput
@@ -173,7 +166,7 @@ export async function teacherLichessStudiesSearch(
   const raw=await providerRead(
     `/api/study/${a.studyId}.pgn?clocks=false&comments=false&variations=false`,
     token,"application/x-chess-pgn",2*1024*1024);
-  const found=searchPgnStudy(a.studyId,raw,{
+  const found=await searchPgnStudy(a.studyId,raw,{
     query:a.query,chapterNumber:a.chapterNumber,limit:a.limit,
   });
   return {username,studies:[] as StudySummary[],...found};
@@ -184,7 +177,7 @@ export async function teacherVerifiedStudySource(teacherId:string,studyId:string
  if(!studyIdPattern.test(studyId)||chapterIds?.some(id=>!studyIdPattern.test(id)))throw fail(400,"VALIDATION_ERROR","Invalid study or chapter identity");
  const {token}=await authorizedLichessToken(teacherId,"study:read");
  const raw=await providerRead(`/api/study/${studyId}.pgn?clocks=false&comments=true&variations=true`,token,"application/x-chess-pgn",2*1024*1024);
- try{return {chapters:verifiedStudyChapters(studyId,raw,chapterIds),connectionDigest:createHash("sha256").update(token).digest("hex")}}catch(e){if(e instanceof StudyContentError)throw fail(e.code==="NOT_FOUND"?404:e.code==="STUDY_TOO_LARGE"?413:422,e.code,e.message);throw e;}
+ try{return {chapters:await verifiedStudyChapters(studyId,raw,chapterIds),connectionDigest:createHash("sha256").update(token).digest("hex")}}catch(e){if(e instanceof StudyContentError)throw fail(e.code==="NOT_FOUND"?404:e.code==="STUDY_TOO_LARGE"?413:422,e.code,e.message);throw e;}
 }
 export async function teacherVerifiedStudyContent(teacherId:string,studyId:string,chapterIds?:readonly string[]){
  return (await teacherVerifiedStudySource(teacherId,studyId,chapterIds)).chapters;
