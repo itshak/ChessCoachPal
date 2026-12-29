@@ -13,3 +13,10 @@
 - [ ] Add shared request schemas, web routes/MCP tools, dispatcher forwarding and parity registry; prove authenticated cross-interface reads/writes, stale/replay/RLS/owner-B and failure atomicity.
 - [ ] Run strict OpenSpec validation, schema/lock gates, types, i18n, parity, browser/native AT, CI, second-instance fresh/restore and final-cutover audit; document actual client acceptance separately.
 - [ ] Obtain production acceptance and separate operator-approved cutover; archive only when source and acceptance requirements are satisfied.
+
+## Occurrence-specific roster acceptance
+- [ ] Add a shared owner-scoped dated group roster preview, explicit participant origin, idempotent atomic planned creation/materialization and revision-checked edits; preserve original dates, group memberships, recurrence and attendee identity.
+- [ ] Implement guest-specific per-participant financial agreement/payer/credit/period scope and explicitly reviewed instructor per-attendee policy; fail closed on unresolved terms; preserve one lesson/one instructor duration and existing non-guest behavior.
+- [ ] Unify main calendar new lesson and occurrence editor with accessible student multi-picker, group prefill, guest selection, removals and date/roster conflict recovery; expose identical web and MCP contracts, typed reads and existing client compatibility.
+- [ ] Verify arbitrary independent learners; regular 3+1 guest; membership dedup; dated eligibility and stale preview; recurring single occurrence and reschedule/cancel; owner/foreign/archive/anonymous rejection; retries/concurrent edits; independent notes/progress/attendance; finance and period isolation, no double charge; exact recovery including guest origin and audit; actual browser/MCP parity and accessible interaction; calendar performance and baseline regression.
+- [ ] Independently qualify all prior composed persistence inputs plus this input as one immutable exact schema successor with fresh full Supabase, separate-instance populated restore, generated types/ownership/ACL/backup inventory, strict OpenSpec and existing CI; obtain separate exact-byte freeze permit before activation. No live cutover.

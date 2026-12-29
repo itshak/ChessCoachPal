@@ -28,3 +28,28 @@ The system SHALL use a single teacher-owned authority for each student, lesson, 
 - **WHEN** a required UI behavior cannot be represented safely by existing contracts
 - **THEN** the implementation SHALL document the minimal schema delta and receive explicit exact-successor approval before changing the frozen baseline
 - **AND** no synthetic value SHALL be represented as persisted production evidence.
+
+### Requirement: One occurrence can have independently selected participants
+The system SHALL schedule and record one teaching occurrence with a unique frozen roster independently of permanent group membership; the website and MCP SHALL use the same owner-scoped review and confirmed write semantics.
+
+#### Scenario: A regular group has one guest
+- **WHEN** a teacher selects a named group, reviews its dated members and adds an eligible nonmember for one occurrence
+- **THEN** retain the group/series context and the original-date member pins, preserve one distinct guest participant without a group membership pin, and retain one common scheduled duration
+- **AND** do not alter any permanent membership or future occurrence, infer attendance or post a charge.
+
+#### Scenario: Selected independent learners meet together
+- **WHEN** a teacher selects multiple eligible learners without a class
+- **THEN** create exactly one ad hoc lesson without a fabricated group, with independently observable attendance and progress for every participant.
+
+#### Scenario: Reviewed roster changes before confirmation
+- **WHEN** a roster preview becomes stale, a learner is not owned or eligible, or a duplicate/invalid participant is supplied
+- **THEN** fail without partial changes, explain review requirements and require confirmation against current evidence.
+
+#### Scenario: Financial treatment of guests
+- **WHEN** a group lesson includes a guest
+- **THEN** no group-only liability, package, credit or collective-payer terms are applied implicitly to that guest, and instructor time is counted only once
+- **AND** unresolved guest or group per-attendee terms SHALL block affected financial posting until explicitly reviewed, preserving teaching and attendance evidence.
+
+#### Scenario: Edit or restore an occurrence
+- **WHEN** the coach edits one occurrence or corrects historical evidence
+- **THEN** preserve existing revision, attendance, evidence and financial posting safeguards, accurately preserve provenance during independent restore, and leave other occurrences and memberships unchanged.
