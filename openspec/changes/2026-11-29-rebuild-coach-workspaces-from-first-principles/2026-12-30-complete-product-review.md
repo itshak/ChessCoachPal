@@ -36,3 +36,13 @@ No schema, migration, business contract, security model, product version, entitl
 - Billing uses the same Ark RecordDialog, keyboard close and focus restoration as other record editors. Payment settings retains opaque credentials and existing authenticated save path, with dirty discard confirmation and busy guard; export has an accessible icon-only secondary action. No schema, finance semantics or MCP permissions changed.
 - Help displays compact link rows without duplicating action prose. Preserve all instructions, destination links and accessible action names.
 - Actual route inventory marks Events/Help source redesign pending visual, not verified; event editors and financial ledger remain partial. Exact current CI must verify all dimensions. Earlier navigation run 52735870362 candidate never reached measurement: Supabase inbucket host port 54324 already in use. No performance waiver or claim.
+
+### Further owned screens and shared primitives (source 79edd18e)
+
+- Public landing, Try, Hosting and legal documents use the same compact public header, readable document shell, language controls and responsive cards. Legal copy and deployment gate unchanged.
+- Report form uses an intrinsic shared field grid and a single heading. Old output must not remain exportable after date changes; stale asynchronous results are discarded on scope change.
+- Family portal actions now have large touch targets and compact empty states. A failed/invalid RSVP can no longer display the requested answer as acknowledged. Existing capability scope, revoke rules and write endpoint are unchanged.
+- Contacts/Payers distinguish verified-empty from unavailable even after an unrelated editor message resets. Compact mode controls, existing identity safeguards and dialogs retained.
+- Shared view navigation supplies a discoverable overflow menu on narrow layouts while preserving original fragment and keyboard behavior. The visual workflow tests actual account menu selection and records additional Russian mobile and Hebrew RTL deep views.
+- Event editor uses the exact teacher display timezone, shared IANA wall-time resolver, rejects new ambiguous/nonexistent local times, preserves existing unchanged instants (including seconds and both prior fold occurrences), and renders a human-readable zone. Local independent actual-source TypeScript probe 10 assertions passed. Hosted real signed UTC-browser/Israel-teacher and DST tests are mandatory; local Vitest process SIGILL is an execution limitation, not a passed gate.
+- Current inventory: 17 redesigned pending visual, 10 partial, 1 intentionally gated, none verified. No release or deployment.
