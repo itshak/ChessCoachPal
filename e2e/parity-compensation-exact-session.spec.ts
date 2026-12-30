@@ -27,8 +27,14 @@ test("PARITY: review exactly one completed lesson for coach terms and never sile
  expect(review).toMatchObject({previousVersionId:broad.version.id,nextVersionId:exact.version.id,nextRevision:2,serviceOn:day});
  // Browser exposes the same exact immutable review, including a lost
  // acknowledgement retry with the original digest and idempotency key.
+ // An unavailable ledger must not show a silently empty form. Retry is read-only.
+ await page.route("**/api/finance-ledger",route=>route.abort("failed"));
  await page.goto("/billing#ledger");
  const panel=page.getByRole("region",{name:"Native finance ledger"});
+ await expect(panel.getByRole("alert")).toBeVisible();
+ await expect(panel.getByRole("combobox",{name:"Action",exact:true})).toHaveCount(0);
+ await page.unroute("**/api/finance-ledger");
+ await panel.getByRole("button",{name:"Try again",exact:true}).click();
  await panel.getByRole("combobox",{name:"Action",exact:true}).selectOption("terms");
  const lessons=panel.getByLabel("Completed or cancelled lesson");
  await expect(lessons.locator('option[value="'+scheduled+'"]')).toHaveCount(0);

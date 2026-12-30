@@ -2,7 +2,7 @@
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {useTranslations} from "next-intl";
+import {useLocale,useTranslations} from "next-intl";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {formatMoney} from "@/lib/billing";
 type Obligation={id:string;billing_account_id:string;liability_decision_id:string|null;period_assessment_id:string|null;kind:string;amount_cents:number;currency:string;agreement_version_id:string|null;period_start:string};
@@ -40,8 +40,10 @@ async function getJson<T>(url:string,init?:RequestInit):Promise<T>{
 }
 const post=<T,>(url:string,input:unknown)=>getJson<T>(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
 export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{paymentId:string;refundId:string}|null}){
- const confirmAction=useConfirm(),t=useTranslations("nativeFinance"),apiError=useLocalizedApiError();
+ const confirmAction=useConfirm(),t=useTranslations("nativeFinance"),common=useTranslations("common"),locale=useLocale(),apiError=useLocalizedApiError();
+ const money=(minor:number,currency:string)=>formatMoney(minor,currency,locale);
  const [ledger,setLedger]=useState<Ledger>(empty),[allAccounts,setAccounts]=useState<Account[]>([]);
+ const [availability,setAvailability]=useState<"loading"|"ready"|"unavailable">("loading");
  const accounts=allAccounts.filter(x=>x.status==="active");
  const [action,setAction]=useState<Action>(initialRefund?"providerRefund":"approve");
  const [versionId,setVersionId]=useState(""),[accountId,setAccountId]=useState("");
@@ -66,8 +68,10 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const [reportResult,setReport]=useState<{key:string;value:Report}|null>(null);
  const retry=useRef<{payload:string;request:string}|null>(null);
  async function refresh(){
-  const [l,p]=await Promise.all([getJson<Ledger>("/api/finance-ledger"),getJson<Account[]>("/api/billing-accounts")]);
-  setLedger(l);setAccounts(p);
+  setAvailability("loading");
+  try{const [l,p]=await Promise.all([getJson<Ledger>("/api/finance-ledger"),getJson<Account[]>("/api/billing-accounts")]);
+   setLedger(l);setAccounts(p);setAvailability("ready");
+  }catch(e){setAvailability("unavailable");throw e;}
  }
  useEffect(()=>{
   void refresh().catch(e=>setError(apiError(e,t("loadFailed"))));
@@ -106,7 +110,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
   catch(e){setError(apiError(e,t("loadFailed")));}finally{setBusy(false);}
  }
  async function submit(event:FormEvent){
-  event.preventDefault();setError("");setNotice("");setBusy(true);
+  event.preventDefault();if(busy||availability!=="ready")return;setError("");setNotice("");setBusy(true);
   try{
    if(action==="terms"){
     if(!activeTerms){
@@ -126,7 +130,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
      setRefundReview(await post<RefundReview>("/api/finance-ledger/provider-refunds",{operation:"preview",...input}));return;
     }
     const payload={...input,amountMinor:refundReview.amountMinor,currency:refundReview.currency,package:refundPackage?{packageId:refundPackageId,allocationId:refundAllocationId,quantity:Number(refundQuantity),expectedBalance:Number(refundBalance)}:null,reason:reason.trim(),confirmed:true};
-    if(!await confirmAction({message:t("confirmProviderRefund",{amount:formatMoney(payload.amountMinor,payload.currency)})}))return;
+    if(!await confirmAction({message:t("confirmProviderRefund",{amount:money(payload.amountMinor,payload.currency)})}))return;
     await post("/api/finance-ledger/provider-refunds",{operation:"commit",...payload,idempotencyKey:requestKey(payload)});
     setRefundReview(null);setRefundList(null);setRefundId("");setNotice(t("saved"));await refresh();return;
    }
@@ -147,7 +151,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
      const preview=await post<Preview>("/api/coaching/"+(action==="approve"?"occurrence.preview":"period.preview"),reviewInput);
      setReview({key:reviewKey,preview});return;
     }
-    if(!(await confirmAction({message:t("confirmReviewed",{amount:formatMoney(activeReview.amountMinor,activeReview.currency)})})))return;
+    if(!(await confirmAction({message:t("confirmReviewed",{amount:money(activeReview.amountMinor,activeReview.currency)})})))return;
     const payload={...reviewInput,expectedHash:activeReview.previewHash,confirmed:true};
     await post(action==="approve"?"/api/finance-ledger/obligations":"/api/coaching/period.post",{...payload,idempotencyKey:requestKey(payload)});
     setReview(null);
@@ -171,10 +175,12 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
  const moneyAction=action==="payment"||action==="allocate"||action==="reverse";
  return <section aria-label={t("title")} className="mb-8 space-y-4 rounded-xl border border-border bg-surface p-5">
   <h2 className="text-lg font-semibold">{t("title")}</h2>
-  <p className="text-sm text-muted">{t("description")}</p><p className="text-xs text-muted">{t("warning")}</p>
+  <p className="sr-only">{t("description")}</p><p className="text-xs text-muted">{t("warning")}</p>
   {error&&<p role="alert" className="text-sm text-error">{error}</p>}
   {notice&&<p role="status" className="text-sm">{notice}</p>}
-  <form onSubmit={submit} className="space-y-3">
+  {availability==="loading"&&!notice&&<p role="status">{common("loading")}</p>}
+  {availability==="unavailable"&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={()=>{setError("");void refresh().catch(e=>setError(apiError(e,t("loadFailed"))));}}>{common("retry")}</ArkButton>}
+  {availability==="ready"&&<><form onSubmit={submit} className="space-y-3 ccp-finance-form">
    <label className="block text-sm">{t("action")}
     <ArkSelect aria-label={t("action")} className={field} value={action} disabled={busy} onChange={e=>changeAction(e.target.value as Action)}>
      <option value="approve">{t("approve")}</option><option value="terms">{t("reviewInstructorTerms")}</option><option value="period">{t("approvePeriod")}</option><option value="periodReview">{t("reviewPeriods")}</option>
@@ -186,7 +192,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     <label className="block text-sm">{t("completedLesson")}
      <ArkSelect aria-label={t("completedLesson")} required className={field} value={sessionId} disabled={busy} onChange={e=>{setSessionId(e.target.value);setStudentId("");setSelectedExtras([]);setTermsReview(null);setReason("");resetSplit();}}>
       <option value="">{t("select")}</option>
-      {ledger.sessions.map(s=><option key={s.id} value={s.id}>{s.title} · {new Date(s.actual_starts_at??s.starts_at).toLocaleString()} · {s.status}</option>)}
+      {ledger.sessions.map(s=><option key={s.id} value={s.id}>{s.title} · {new Date(s.actual_starts_at??s.starts_at).toLocaleString(locale,{dateStyle:"medium",timeStyle:"short"})} · {s.status}</option>)}
      </ArkSelect>
     </label>
     {action==="approve"&&<><label className="block text-sm">{t("obligationRole")}
@@ -248,7 +254,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     <label className="block text-sm">{t("reason")}<ArkTextarea required minLength={8} maxLength={1000} className={field} value={reason} onChange={e=>setReason(e.target.value)}/></label>
    </>}
    {(action==="report"||action==="periodReview")&&<label className="block text-sm">{t("workplace")}<ArkSelect aria-label={t("workplace")} required className={field} value={workplaceId} onChange={e=>{setWorkplaceId(e.target.value);setCurrency(ledger.workplaces.find(w=>w.id===e.target.value)?.currency??currency);}}><option value="">{t("select")}</option>{ledger.workplaces.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</ArkSelect></label>}
-   {(action==="period"||action==="report"||action==="periodReview")&&<div className="grid gap-3 sm:grid-cols-2">
+   {(action==="period"||action==="report"||action==="periodReview")&&<div className="ccp-form-grid">
     <label className="text-sm">{t("from")}<ArkInput aria-label={t("from")} required type="date" className={field} value={from} onChange={e=>setFrom(e.target.value)}/></label>
     <label className="text-sm">{t("to")}<ArkInput aria-label={t("to")} required type="date" className={field} value={to} onChange={e=>setTo(e.target.value)}/></label>
    </div>}
@@ -269,24 +275,24 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
     <label className="block text-sm">{t("receiptNote")}<ArkTextarea className={field} maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/></label>
    </>}
    {action==="allocate"&&<>
-    <label className="block text-sm">{t("paymentId")}<ArkSelect required className={field} value={paymentId} onChange={e=>setPaymentId(e.target.value)}><option value="">{t("select")}</option>{ledger.receivedPayments.map(x=><option key={x.id} value={x.id}>{allAccounts.find(a=>a.id===x.billing_account_id)?.displayName??x.id.slice(0,8)} · {formatMoney(x.amount_cents,x.currency)}</option>)}</ArkSelect></label>
-    <label className="block text-sm">{t("obligationId")}<ArkSelect required className={field} value={obligationId} onChange={e=>setObligationId(e.target.value)}><option value="">{t("select")}</option>{ledger.obligations.map(x=><option key={x.id} value={x.id}>{x.kind} · {formatMoney(x.amount_cents,x.currency)} · {x.period_start}</option>)}</ArkSelect></label>
+    <label className="block text-sm">{t("paymentId")}<ArkSelect required className={field} value={paymentId} onChange={e=>setPaymentId(e.target.value)}><option value="">{t("select")}</option>{ledger.receivedPayments.map(x=><option key={x.id} value={x.id}>{allAccounts.find(a=>a.id===x.billing_account_id)?.displayName??x.id.slice(0,8)} · {money(x.amount_cents,x.currency)}</option>)}</ArkSelect></label>
+    <label className="block text-sm">{t("obligationId")}<ArkSelect required className={field} value={obligationId} onChange={e=>setObligationId(e.target.value)}><option value="">{t("select")}</option>{ledger.obligations.map(x=><option key={x.id} value={x.id}>{x.kind} · {money(x.amount_cents,x.currency)} · {x.period_start}</option>)}</ArkSelect></label>
    </>}
    {action==="providerRefund"&&<>
     <p className="text-sm text-muted">{t("providerRefundIntro")}</p>
-    <label className="block text-sm">{t("paymentId")}<ArkSelect required className={field} value={paymentId} onChange={e=>{setPaymentId(e.target.value);setRefundReview(null);setRefundList(null);setRefundAllocationId("");}}><option value="">{t("select")}</option>{ledger.receivedPayments.filter(x=>x.provenance==="provider_verified").map(x=><option key={x.id} value={x.id}>{formatMoney(x.amount_cents,x.currency)} · {x.id}</option>)}</ArkSelect></label>
+    <label className="block text-sm">{t("paymentId")}<ArkSelect required className={field} value={paymentId} onChange={e=>{setPaymentId(e.target.value);setRefundReview(null);setRefundList(null);setRefundAllocationId("");}}><option value="">{t("select")}</option>{ledger.receivedPayments.filter(x=>x.provenance==="provider_verified").map(x=><option key={x.id} value={x.id}>{money(x.amount_cents,x.currency)} · {x.id}</option>)}</ArkSelect></label>
     <ArkButton type="button" disabled={busy||!paymentId} onClick={()=>void listRefunds()}>{t("listRefunds")}</ArkButton>
     {refundList?.paymentId===paymentId&&<section className="space-y-2 border border-border rounded-lg p-3" aria-label={t("listRefunds")}>
      {!refundList.items.length&&<p className="text-sm">{t("noRefundsOnPage")}</p>}
-     {refundList.items.map(r=><div key={r.refundId} className="flex flex-wrap items-center gap-2 text-sm"><span>{formatMoney(r.amountMinor,r.currency)} · {new Date(r.refundedAt).toLocaleDateString()}</span><span>{r.reconciled?t("refundReconciled"):t("refundNeedsReview")}</span>{!r.reconciled&&<ArkButton type="button" disabled={busy} onClick={()=>{setRefundId(r.refundId);setRefundReview(null);}}>{t("preview")}</ArkButton>}</div>)}
+     {refundList.items.map(r=><div key={r.refundId} className="flex flex-wrap items-center gap-2 text-sm"><span>{money(r.amountMinor,r.currency)} · {new Date(r.refundedAt).toLocaleDateString()}</span><span>{r.reconciled?t("refundReconciled"):t("refundNeedsReview")}</span>{!r.reconciled&&<ArkButton type="button" disabled={busy} onClick={()=>{setRefundId(r.refundId);setRefundReview(null);}}>{t("preview")}</ArkButton>}</div>)}
      {refundList.nextAfter&&<ArkButton type="button" disabled={busy} onClick={()=>void listRefunds(refundList.nextAfter)}>{t("nextPage")}</ArkButton>}
     </section>}
     <label className="block text-sm">{t("refundId")}<ArkInput className={field} required pattern="re_[A-Za-z0-9_]+" maxLength={240} value={refundId} onChange={e=>{setRefundId(e.target.value);setRefundReview(null);}}/></label>
-    {refundReview&&<div className="space-y-2 border border-border rounded-lg p-3"><p>{formatMoney(refundReview.amountMinor,refundReview.currency)} · {new Date(refundReview.refundedAt).toLocaleString()}</p>
+    {refundReview&&<div className="space-y-2 border border-border rounded-lg p-3"><p>{money(refundReview.amountMinor,refundReview.currency)} · {new Date(refundReview.refundedAt).toLocaleString()}</p>
     <label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={refundPackage} onChange={e=>setRefundPackage(e.target.checked)}/>{t("refundPackage")}</label>
     {refundPackage&&<>
      <label className="block text-sm">{t("refundPackageId")}<ArkInput className={field} required value={refundPackageId} onChange={e=>setRefundPackageId(e.target.value)}/></label>
-     <label className="block text-sm">{t("refundAllocationId")}<ArkSelect className={field} required value={refundAllocationId} onChange={e=>setRefundAllocationId(e.target.value)}><option value="">{t("select")}</option>{ledger.allocations.filter(x=>x.received_payment_id===paymentId).map(x=><option key={x.id} value={x.id}>{x.id} · {formatMoney(x.amount_cents,refundReview.currency)}</option>)}</ArkSelect></label>
+     <label className="block text-sm">{t("refundAllocationId")}<ArkSelect className={field} required value={refundAllocationId} onChange={e=>setRefundAllocationId(e.target.value)}><option value="">{t("select")}</option>{ledger.allocations.filter(x=>x.received_payment_id===paymentId).map(x=><option key={x.id} value={x.id}>{x.id} · {money(x.amount_cents,refundReview.currency)}</option>)}</ArkSelect></label>
      <label className="block text-sm">{t("refundQuantity")}<ArkInput className={field} required type="number" min={1} step={1} value={refundQuantity} onChange={e=>setRefundQuantity(e.target.value)}/></label>
      <label className="block text-sm">{t("refundBalance")}<ArkInput className={field} required type="number" min={0} step={1} value={refundBalance} onChange={e=>setRefundBalance(e.target.value)}/></label>
     </>}
@@ -301,10 +307,10 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    {moneyAction&&<label className="block text-sm">{t("cents")}<ArkInput type="number" min="1" max="1000000000" step="1" required className={field} value={amount} onChange={e=>setAmount(Number(e.target.value))}/></label>}
    {activeReview&&(action==="approve"||action==="period")&&<section className="rounded-lg border border-border p-3 space-y-2" aria-label={t("reviewedCalculation")}>
     <p className="text-xs text-muted">{t("reviewedCalculation")}</p>
-    <p className="text-xl font-semibold tabular-nums">{formatMoney(activeReview.amountMinor,activeReview.currency)}</p>
-    {activeReview.liabilityPortions?<div className="space-y-2">{activeReview.liabilityPortions.map(p=><div key={p.billingAccountId} className="border-b border-border pb-2 text-sm"><p>{allAccounts.find(a=>a.id===p.billingAccountId)?.displayName??p.billingAccountId} · {formatMoney(p.amountMinor,activeReview.currency)}</p><p className="text-muted">{p.reason}</p></div>)}</div>:<p className="text-sm">{allAccounts.find(a=>a.id===activeReview.accountId)?.displayName??activeReview.accountId??t("noPayer")}</p>}
+    <p className="text-xl font-semibold tabular-nums">{money(activeReview.amountMinor,activeReview.currency)}</p>
+    {activeReview.liabilityPortions?<div className="space-y-2">{activeReview.liabilityPortions.map(p=><div key={p.billingAccountId} className="border-b border-border pb-2 text-sm"><p>{allAccounts.find(a=>a.id===p.billingAccountId)?.displayName??p.billingAccountId} · {money(p.amountMinor,activeReview.currency)}</p><p className="text-muted">{p.reason}</p></div>)}</div>:<p className="text-sm">{allAccounts.find(a=>a.id===activeReview.accountId)?.displayName??activeReview.accountId??t("noPayer")}</p>}
     <p className="text-sm text-muted">{activeReview.serviceOn??[activeReview.periodStart,activeReview.periodEnd].join(" – ")}{activeReview.actualMinutes!=null?" · "+t("minutes",{count:activeReview.actualMinutes}):""}</p>
-    {activeReview.components.map(c=><div key={c.componentId} className="flex justify-between gap-2 text-sm"><span>{c.kind}</span><span>{formatMoney(Math.round(c.unroundedMinor),activeReview.currency)}</span></div>)}
+    {activeReview.components.map(c=><div key={c.componentId} className="flex justify-between gap-2 text-sm"><span>{c.kind}</span><span>{money(Math.round(c.unroundedMinor),activeReview.currency)}</span></div>)}
    </section>}
    <ArkButton disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">
     {action==="terms"?(activeTerms?t("confirmAction"):t("preview")):action==="providerRefund"?(refundReview?t("reviewRefund"):t("preview")):action==="report"?t("report"):action==="periodReview"?t("reviewPeriods"):(action==="approve"||action==="period")&&!activeReview?t("preview"):t("confirmAction")}
@@ -314,7 +320,7 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    <p className="text-sm">{t("reviewPeriodCount",{count:reviewPage.total})}</p>
    {reviewPage.items.map(item=><article key={item.versionId} className="border-b border-border py-2 space-y-1">
     <p>{allAccounts.find(a=>a.id===item.billingAccountId)?.displayName??item.billingAccountId} · v{item.revision}</p>
-    <p className="text-sm">{item.amountMinor===null?t("periodBlocked")+": "+item.blockedReason:formatMoney(item.amountMinor,currency)}</p>
+    <p className="text-sm">{item.amountMinor===null?t("periodBlocked")+": "+item.blockedReason:money(item.amountMinor,currency)}</p>
     {item.previewHash&&<ArkButton type="button" disabled={busy} onClick={()=>{changeAction("period");setVersionId(item.versionId);setGroupId(item.groupId??"");}}>{t("preview")}</ArkButton>}
    </article>)}
    <div className="flex gap-2"><ArkButton type="button" disabled={busy||reviewPage.offset===0} onClick={()=>void loadPeriods(Math.max(0,reviewPage.offset-30))}>{t("previousPage")}</ArkButton><ArkButton type="button" disabled={busy||reviewPage.offset+reviewPage.limit>=reviewPage.total} onClick={()=>void loadPeriods(reviewPage.offset+30)}>{t("nextPage")}</ArkButton></div>
@@ -323,13 +329,13 @@ export function NativeFinanceLedgerPanel({initialRefund=null}:{initialRefund?:{p
    <p className="text-sm text-muted">{report.recordedAsOf?t("historicalBalance",{date:new Date(report.recordedAsOf).toLocaleString()}):t("currentBalance")}</p>
    {[...report.categories,{kind:"total" as const,...report.totals}].map(row=><div key={row.kind} className="border-b border-border py-2">
     <h3 className="font-medium">{t(`category.${row.kind}` as const)}</h3>
-    <div className="grid grid-cols-3 gap-2 text-sm"><span>{t("posted")}<br/>{formatMoney(row.correctedPostedMinor,report.currency)}</span><span>{t("allocated")}<br/>{formatMoney(row.netAllocatedMinor,report.currency)}</span><span>{t("outstanding")}<br/>{formatMoney(row.outstandingMinor,report.currency)}</span></div>
+    <div className="ccp-invoice-metrics text-sm"><span>{t("posted")}<br/>{money(row.correctedPostedMinor,report.currency)}</span><span>{t("allocated")}<br/>{money(row.netAllocatedMinor,report.currency)}</span><span>{t("outstanding")}<br/>{money(row.outstandingMinor,report.currency)}</span></div>
    </div>)}
   </section>}
   <div className="grid gap-4 lg:grid-cols-2">
-   <div><h3 className="font-semibold">{t("obligations")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.obligations.map(x=><li key={x.id} className="border-b border-border py-2">{x.kind} · {formatMoney(x.amount_cents,x.currency)} · {allAccounts.find(a=>a.id===x.billing_account_id)?.displayName??x.billing_account_id.slice(0,8)} · {x.period_start} · {(x.liability_decision_id||x.period_assessment_id)?t("splitPayers")+" · ":""}{x.id.slice(0,8)}</li>)}</ul></div>
-   <div><h3 className="font-semibold">{t("receipts")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.receivedPayments.map(x=><li key={x.id} className="border-b border-border py-2">{formatMoney(x.amount_cents,x.currency)} · {x.method_label??x.method} · {x.id.slice(0,8)}</li>)}</ul></div>
+   <div><h3 className="font-semibold">{t("obligations")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.obligations.map(x=><li key={x.id} className="border-b border-border py-2">{x.kind} · {money(x.amount_cents,x.currency)} · {allAccounts.find(a=>a.id===x.billing_account_id)?.displayName??x.billing_account_id.slice(0,8)} · {x.period_start} · {(x.liability_decision_id||x.period_assessment_id)?t("splitPayers")+" · ":""}{x.id.slice(0,8)}</li>)}</ul></div>
+   <div><h3 className="font-semibold">{t("receipts")}</h3><ul className="max-h-52 overflow-auto text-sm">{ledger.receivedPayments.map(x=><li key={x.id} className="border-b border-border py-2">{money(x.amount_cents,x.currency)} · {x.method_label??x.method} · {x.id.slice(0,8)}</li>)}</ul></div>
   </div>
-  <p className="text-xs text-muted">{t("limit",{limit:ledger.limitPerCategory})}</p>
+  <p className="text-xs text-muted">{t("limit",{limit:ledger.limitPerCategory})}</p></>}
  </section>;
 }

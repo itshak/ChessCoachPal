@@ -254,3 +254,6 @@
 .ccp-invoice-metric strong{font-variant-numeric:tabular-nums;font-size:clamp(1rem,2.5vw,1.25rem)}
 .ccp-invoice-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-block-end:1px solid var(--color-border-subtle);padding-block:8px;overflow-wrap:anywhere}
 .ccp-invoice-line>span:last-child{font-variant-numeric:tabular-nums;text-align:end;flex:none;max-width:45%}
+.ccp-finance-form>label:first-child{display:block;padding:12px;background:var(--color-background);border-radius:14px}
+.ccp-finance-form>label:first-child select{background:var(--color-surface);font-weight:600}
+.ccp-finance-form button[type=submit],.ccp-finance-form>button:last-child{min-height:50px}
