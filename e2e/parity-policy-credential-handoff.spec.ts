@@ -32,8 +32,10 @@ test("PARITY:PARITY-policy-secret-handoff-website-mcp uses authenticated private
  await page.goto(stripe.data.setupPath);
  await expect(page.getByRole("dialog",{name:"Payment settings"})).toBeVisible();
  const dialog=page.getByRole("dialog",{name:"Payment settings"}),trigger=page.getByRole("button",{name:"Payment settings"});
+ await expect(dialog.getByTestId("payment-settings-heading")).toBeFocused();
  await page.keyboard.press("Escape");await expect(dialog).not.toBeVisible();await expect(trigger).toBeFocused();
  await trigger.click();await expect(dialog).toBeVisible();
+ await expect(dialog.getByTestId("payment-settings-heading")).toBeFocused();
  const policyAfterOpen=await page.request.get("/api/settings/policy");
  expect(await policyAfterOpen.json()).toEqual(original);
 
