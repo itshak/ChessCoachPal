@@ -29,3 +29,10 @@ The durable canonical individual coverage table and per-route evidence are now i
 ## Guardrails and evidence
 
 No schema, migration, business contract, security model, product version, entitlement, provider, or production deployment change. Strict original OpenSpec and parity gates remain. Public browser baseline screenshots are private scratch; no screenshots with actual account data are committed. Actual browser candidate test matrix now adds mobile RU dark 390, EN light320, HE light375, RU light430, HE dark768 to existing desktop/tablet cases. Public anonymous capture covers public/recovery routes, locale, narrow reflow and actual axe diagnostics for landing/login. The entirety of the old 28-route inventory remains acceptance scope; this source slice is not a claim of final all-screen visual acceptance. Inspect actual PNGs before considering release. Real iOS/macOS VoiceOver and Windows AT actual device acceptance remains separate and cannot be manufactured from axe output.
+
+### Shared secondary workflow refinements (source 347c3130)
+
+- Home and Events now reuse a compact verified-empty state. Events distinguishes query failure from a genuinely empty list, and editor audience reads fail closed instead of substituting empty participant/workplace lists.
+- Billing uses the same Ark RecordDialog, keyboard close and focus restoration as other record editors. Payment settings retains opaque credentials and existing authenticated save path, with dirty discard confirmation and busy guard; export has an accessible icon-only secondary action. No schema, finance semantics or MCP permissions changed.
+- Help displays compact link rows without duplicating action prose. Preserve all instructions, destination links and accessible action names.
+- Actual route inventory marks Events/Help source redesign pending visual, not verified; event editors and financial ledger remain partial. Exact current CI must verify all dimensions. Earlier navigation run 52735870362 candidate never reached measurement: Supabase inbucket host port 54324 already in use. No performance waiver or claim.
