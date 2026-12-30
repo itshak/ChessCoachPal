@@ -3,6 +3,7 @@ import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {DayStamp} from "@/components/teacher/DayStamp";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
+import {calendarDateRangeLabel} from "@/lib/calendar-display";
 import {addDays} from "@/lib/schedule";
 import {calendarCopy,calendarDetailHash} from "@/components/teacher/schedule/calendar-view";
 import {agendaTitle,homeCopy,type AgendaRow} from "./home-agenda";
@@ -22,10 +23,8 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
  const visibleNext=model.next&&rows.some(row=>row.id===model.next?.id);
  const incomplete=!model.windowComplete;
  const windowEmpty=rows.length===0&&!incomplete;
- const rangeStart=new Date(model.start+"T12:00Z"),rangeEnd=new Date(model.end+"T12:00Z");
- const rangeFull=new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).formatRange(rangeStart,rangeEnd);
- const compactDate=new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",timeZone:"UTC"});
- const rangeShort=rangeStart.getUTCFullYear()===rangeEnd.getUTCFullYear()?compactDate.formatRange(rangeStart,rangeEnd):compactDate.format(rangeStart)+" – "+compactDate.format(rangeEnd);
+ const rangeStart=new Date(model.start+"T12:00Z");
+ const {full:rangeFull,short:rangeShort}=calendarDateRangeLabel(locale,model.start,model.end);
  const zoneLabel=(zone:string,instant:Date)=>new Intl.DateTimeFormat(locale,{timeZone:zone,timeZoneName:"shortOffset",hour:"numeric"}).formatToParts(instant).find(part=>part.type==="timeZoneName")?.value??zone;
 
  const selectedCurrent="true" as const;

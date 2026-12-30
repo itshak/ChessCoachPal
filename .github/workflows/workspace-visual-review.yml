@@ -21,6 +21,7 @@ jobs:
       CCP_RUNTIME_SCHEMA: baseline
       CCP_SUCCESSOR_BROWSER_TEST: "1"
       CCP_VISUAL_REVIEW: "1"
+      NEXT_PUBLIC_BETA_ONLY: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -65,14 +66,19 @@ jobs:
           npx --yes wait-on --timeout 60000 http://localhost:3000
       - run: npx playwright install --with-deps chromium webkit
       - name: Capture authenticated screens and fast navigation
-        run: npx playwright test e2e/workspace-visual-review.spec.ts
+        run: npx playwright test e2e/workspace-visual-review.spec.ts --grep-invert "hosted public consent"
+      - name: Capture hosted legal and auth modes (synthetic, no mail)
+        run: |
+          CHESSCOACHPAL_DEPLOYMENT=hosted PORT=3002 npm run start &
+          npx --yes wait-on --timeout 60000 http://localhost:3002/login
+          CHESSCOACHPAL_DEPLOYMENT=hosted PLAYWRIGHT_BASE_URL=http://localhost:3002 npx playwright test e2e/workspace-visual-review.spec.ts --grep "hosted public consent" --output test-results-hosted
       - name: Summarize objective diagnostics
         if: always()
         run: |
           python3 - <<'PY'
           import json, os
           from pathlib import Path
-          manifests=list(Path("test-results").rglob("review-manifest.json"))
+          manifests=list(Path("test-results").rglob("review-manifest.json"))+list(Path("test-results-hosted").rglob("review-manifest.json"))
           with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
               print("## Visual review (synthetic records only)",file=f)
               print("Screenshot review remains a human/agent visual acceptance step. Word counts and overflow are diagnostics, not design scores.",file=f)
@@ -101,5 +107,8 @@ jobs:
             test-results/**/student-create-*.png
             test-results/**/student-create-interactions.json
             test-results/**/learner-latency.json
+            test-results-hosted/**/*-viewport.png
+            test-results-hosted/**/*-full.png
+            test-results-hosted/**/review-manifest.json
           if-no-files-found: error
           retention-days: 14

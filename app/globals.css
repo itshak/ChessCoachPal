@@ -354,3 +354,14 @@ html:not([data-teacher-theme]):has(.ccp-public-frame,.ccp-auth-frame,.ccp-system
 html:not([data-teacher-theme]):has(.ccp-public-frame,.ccp-auth-frame,.ccp-system-frame) .ccp-brand-mark .ccp-brand-dark{display:none}
 html:not([data-teacher-theme]):has(.ccp-public-frame,.ccp-auth-frame,.ccp-system-frame) .ccp-brand-mark .ccp-brand-light{display:block}
 }
+.ccp-public-header-login{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;min-height:44px;padding-inline:12px;color:var(--color-primary);font-size:.9rem;font-weight:650;background:var(--color-surface)}
+.ccp-public-header-login svg{width:19px;height:19px}.ccp-public-header-login:dir(rtl) svg{transform:scaleX(-1)}
+.ccp-auth-identity h1{font-size:clamp(1.25rem,5vw,1.65rem);line-height:1.2;letter-spacing:-.02em;text-align:start;justify-self:start}
+@media(max-width:559px){.ccp-public-header-inner{flex-wrap:nowrap;gap:6px;padding-inline:12px}.ccp-public-header-inner>div{flex-wrap:nowrap;gap:6px}.ccp-public-header-login{width:44px;min-width:44px;padding:0}.ccp-public-header-login span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.ccp-public-header .ccp-public-brand{gap:5px;font-size:15px}.ccp-public-header .ccp-public-brand .ccp-brand-mark{width:30px!important;height:30px!important}.ccp-public-hero{padding-block:22px}.ccp-public-showcase{min-height:155px;padding:12px}.ccp-showcase-screen{width:min(100%,154px)}.ccp-auth-frame>.ccp-auth-panel{margin-top:6px}.ccp-auth-frame .ccp-auth-top{gap:6px}}
+@media(max-width:340px){.ccp-public-header .ccp-public-brand .ccp-wordmark{font-size:.85rem}.ccp-public-header select{max-width:110px}.ccp-public-header-inner>div>div{max-width:115px}}
+.ccp-inline-commit-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:end;min-width:0}
+.ccp-inline-commit-actions{display:flex;align-items:center;gap:4px;align-self:end}
+.ccp-inline-commit-actions button{width:44px;min-width:44px;min-height:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--color-surface-dim);color:var(--color-primary)}
+.ccp-inline-commit-actions button:disabled{opacity:.42}.ccp-inline-commit-save:not(:disabled){background:var(--color-primary);color:var(--color-on-primary)}
+.ccp-inline-commit-actions svg{width:22px;height:22px}.ccp-inline-commit-field>div:first-child{min-width:0}
+@media(max-width:340px){.ccp-inline-commit-field{grid-template-columns:minmax(0,1fr)}.ccp-inline-commit-actions{justify-self:end}}

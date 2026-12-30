@@ -13,6 +13,7 @@ import {canonicalCalendarWindow} from "@/lib/server/canonical-calendar-read";
 import {canonicalSlotsList} from "@/lib/server/canonical-slot-service";
 import {canonicalMakeupCreditsList} from "@/lib/server/canonical-makeup-service";
 import {workplaceCurrentStudentIds} from "@/lib/server/workplace-student-scope";
+import {calendarDateRangeLabel} from "@/lib/calendar-display";
 import {calendarRange,calendarView} from "@/components/teacher/schedule/calendar-view";
 import {CanonicalScheduleBoard} from "@/components/teacher/schedule/CanonicalScheduleBoard";
 import {CanonicalSlotManager,type Slot} from "@/components/teacher/schedule/CanonicalSlotManager";
@@ -68,8 +69,7 @@ export default async function SchedulePage({
  const weekStart=range.start,weekEnd=range.end;
  // Node and browser ICU releases use different spaces around range separators.
  // Send one localized label so hydration never discards a calendar interaction.
- const rangeLabel=new Intl.DateTimeFormat(await getLocale(),{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"})
-  .formatRange(new Date(weekStart+"T12:00Z"),new Date(weekEnd+"T12:00Z"));
+ const {full:rangeLabel,short:compactRangeLabel}=calendarDateRangeLabel(await getLocale(),weekStart,weekEnd);
 
  // GET is read-only. A projection is not a persistent lesson; explicit
  // book/record/prepare actions resolve the exact occurrence first.
@@ -126,7 +126,7 @@ export default async function SchedulePage({
 {id:"calendar",label:t("heading"),content:<>
 <CanonicalScheduleBoard
    key={[anchorDate,view,selection??"all",create==="1"?"create":"view"].join(":")} initialCreate={create==="1"} calendarStatus={calendarStatus}
-   rangeLabel={rangeLabel} weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
+   rangeLabel={rangeLabel} compactRangeLabel={compactRangeLabel} weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
    selectedWorkplaceId={selection} workplaceTimezones={workplaceTimezones} workplaceNames={workplaceNames}
    sessions={scopedCalendar} events={events} students={students} groups={groupsRes.data??[]} handoverEnabled={workspaceSchemaCandidateEnabled()}
    workplaces={workplaces} durationOptions={policy.lesson_duration_options}/>

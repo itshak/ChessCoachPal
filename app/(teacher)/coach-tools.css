@@ -235,3 +235,6 @@
 :is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor) .ccp-record-section{border-radius:18px;overflow-wrap:anywhere}
 .coach-event-editor>a:first-child,.coach-event-editor>div:first-child>a:first-child,.coach-billing>a:first-child{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding-inline:8px;border-radius:12px;color:var(--color-primary)}
 @media(max-width:799px){:is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor){--coach-pad:14px}.coach-billing>div:first-child,.coach-event-editor>div:first-child{margin-block-end:12px}.coach-help>p:first-of-type{margin-block-end:12px}}
+.ccp-account-profile-card .ccp-inline-commit-field input,.ccp-account-profile-card .ccp-ark-list-trigger{min-height:46px}
+.ccp-account-profile-card .ccp-inline-commit-field{gap:6px}.ccp-account-profile-card .ccp-inline-commit-actions button{min-height:44px;min-width:44px}
+@media(max-width:799px){.coach-account .ccp-account-profile-card{padding:14px}.coach-account .ccp-account-profile-card>div:first-child{margin-bottom:10px}.coach-account .ccp-account-profile-card>div:first-child>div{font-size:.8rem}.coach-account .ccp-account-profile-card>div:last-child{gap:14px}.coach-account .ccp-account-profile-card .space-y-5>*+*{margin-top:12px}}

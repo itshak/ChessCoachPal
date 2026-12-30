@@ -1,13 +1,13 @@
 "use client";
 
+import {InlineCommitActions} from "@/components/ui/inline-commit-actions";
 import {ArkListSelect} from "@/components/ui/ark-list-select";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { timezoneSelectOptions } from "@/lib/timezones";
 
 export function TimezoneSettingsForm({
@@ -19,9 +19,10 @@ export function TimezoneSettingsForm({
   embedded?: boolean;
 }) {
   const router = useRouter();
-  const t=useTranslations("timezoneForm");
+  const t=useTranslations("timezoneForm"),common=useTranslations("account");
   const toUserError=useLocalizedApiError();
   const [value, setValue] = useState(timezone);
+  const trigger=useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const options = useMemo(()=>timezoneSelectOptions(timezone),[timezone]);
@@ -47,25 +48,21 @@ export function TimezoneSettingsForm({
       setMessage(t("saveFailed"));
     } finally {
       setBusy(false);
+      requestAnimationFrame(()=>trigger.current?.focus());
     }
     setTimeout(() => setMessage(null), 2500);
   }
 
   const form = (
     <form onSubmit={handleSave} className="flex flex-col gap-3">
-      <ArkListSelect id="account-timezone" label={t("studioTimezone")} value={value}
-        options={options} onValueChange={setValue} disabled={busy}/>
+      <div className="ccp-inline-commit-field"><ArkListSelect id="account-timezone" triggerRef={trigger} label={t("studioTimezone")} value={value}
+        options={options} onValueChange={setValue} disabled={busy}/><InlineCommitActions saveLabel={t("save")} cancelLabel={common("cancel")} dirty={value!==timezone} busy={busy} onCancel={()=>{setValue(timezone);setMessage(null);trigger.current?.focus();}}/></div>
       {embedded && (
         <p className="text-xs text-muted -mt-1">
           {t("hint")}
         </p>
       )}
-      <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" disabled={busy || value === timezone}>
-          {busy?t("saving"):t("save")}
-        </Button>
-        {message && <span role="status" className="text-xs text-muted">{message}</span>}
-      </div>
+      {message && <span role="status" className="text-xs text-muted">{message}</span>}
     </form>
   );
 

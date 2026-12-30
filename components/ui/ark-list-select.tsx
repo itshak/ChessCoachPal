@@ -1,6 +1,6 @@
 "use client";
 
-import {useMemo} from "react";
+import {useMemo,type Ref} from "react";
 import {useLocale} from "next-intl";
 import {LocaleProvider} from "@ark-ui/react/locale";
 import {Portal} from "@ark-ui/react/portal";
@@ -8,9 +8,9 @@ import {Select, createListCollection} from "@ark-ui/react/select";
 
 /** Use the Ark composite for long lists that require predictable scrolling,
  * keyboard typeahead, and collision-aware positioning on every platform. */
-export function ArkListSelect({label,value,options,onValueChange,disabled=false,id}:{
+export function ArkListSelect({label,value,options,onValueChange,disabled=false,id,triggerRef}:{
   label:string; value:string; options:readonly string[];
-  onValueChange:(value:string)=>void; disabled?:boolean; id?:string;
+  onValueChange:(value:string)=>void; disabled?:boolean; id?:string; triggerRef?:Ref<HTMLButtonElement>;
 }) {
   const locale=useLocale();
   const collection=useMemo(()=>createListCollection({
@@ -23,7 +23,7 @@ export function ArkListSelect({label,value,options,onValueChange,disabled=false,
       lazyMount unmountOnExit>
       <Select.Label className="block text-xs font-semibold text-muted mb-1">{label}</Select.Label>
       <Select.Control>
-        <Select.Trigger className="ccp-ark-list-trigger ccp-ark-field">
+        <Select.Trigger ref={triggerRef} className="ccp-ark-list-trigger ccp-ark-field">
           <Select.ValueText className="min-w-0 truncate text-start"/>
           <Select.Indicator aria-hidden="true" className="shrink-0">
             <svg viewBox="0 0 16 16" width="16" height="16" fill="none"><path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>

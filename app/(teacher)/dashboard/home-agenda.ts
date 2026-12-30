@@ -73,7 +73,7 @@ const translations={
   historyUnavailable:"הרשומות האחרונות אינן זמינות",noHistory:"אין רשומות אחרונות",prepare:"הכנת שיעור",moreDay:"שיעורים נוספים בתאריך זה",
   scheduled:"מתוכנן",cancelled:"בוטל",other:"מצב אחר שנרשם",workplaceZone:"אזור הזמן של השיעור",overview:"בית",venueUnavailable:"שם מקום העבודה אינו זמין",localTime:"זמן מקומי של השיעור",materials:"חומר שנרשם",evidence:"מידע להכנת השיעור",loading:"רשומות ההוראה נטענות…"},
  ru:{next:"Следующий урок",agenda:"Предстоящие уроки",attention:"Требует внимания",today:"Сегодня",tomorrow:"Завтра",
-  later:"На этой неделе нет уроков",addLesson:"Добавить урок",attentionClear:"Всё в порядке",historyClear:"Нет недавних уроков",noUpcoming:"Нет предстоящих уроков",partial:"Часть данных расписания недоступна или неполна.",
+  later:"На этой неделе нет уроков",addLesson:"Добавить урок",attentionClear:"Нет задач для проверки",historyClear:"Нет недавних уроков",noUpcoming:"Нет предстоящих уроков",partial:"Часть данных расписания недоступна или неполна.",
   nextUnknown:"Следующий урок неизвестен",unavailable:"Расписание недоступно",
   nextWeek:"Следующие 7 дней",previousWeek:"Предыдущие 7 дней",currentWeek:"К предстоящим урокам",calendar:"Календарь",
   completed:"Недавно завершённые",past:"Прошлое расписание — завершение не подтверждено",historyPartial:"Недавние записи ограничены доступными результатами.",

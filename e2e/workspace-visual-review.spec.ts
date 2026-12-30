@@ -378,3 +378,29 @@ test("visual review: anonymous public and authentication surfaces",async({browse
  }
  await report(info,rows,errors,{accessibility});expect(rows).toHaveLength(49);expect(errors).toBe(0);
 });
+
+test("visual review: hosted public consent, legal and no-write authentication modes",async({browser,baseURL},info)=>{
+ guard(baseURL);test.skip(process.env.CHESSCOACHPAL_DEPLOYMENT!=="hosted","Separate disposable hosted-mode server");test.setTimeout(180000);
+ const rows:Evidence[]=[];let errors=0;
+ for(const profile of [profiles[0],profiles[2],profiles[3],profiles[4]]){
+  const context=await browser.newContext({baseURL,viewport:{width:profile.width,height:profile.height},colorScheme:profile.theme,locale:profile.locale});
+  try{
+   const page=await context.newPage();page.on("pageerror",()=>errors++);
+   expect((await context.request.post("/api/preferences/locale",{data:{locale:profile.locale}})).ok()).toBeTruthy();
+   async function record(name:string,path:string){
+    await expect(page.locator("h1").first()).toBeVisible();await page.evaluate(async()=>document.fonts.ready);
+    const metrics=await page.evaluate(()=>({words:(document.body.innerText.match(/\S+/g)??[]).length,overflowPx:Math.max(0,document.documentElement.scrollWidth-innerWidth),pageHeight:document.documentElement.scrollHeight,heading:document.querySelector("h1")?.textContent?.trim()??""}));
+    expect(metrics.overflowPx,profile.name+name).toBeLessThanOrEqual(2);
+    const screen=profile.name+"-hosted-"+name,files=[screen+"-viewport.png",screen+"-full.png"];
+    await page.screenshot({path:info.outputPath(files[0]),animations:"disabled"});await page.screenshot({path:info.outputPath(files[1]),fullPage:true,animations:"disabled"});rows.push({screen,path,ready:true,loading:false,viewport:profile.width+"x"+profile.height,...metrics,files});
+   }
+   for(const path of ["/privacy","/terms"]){const res=await page.goto(path);expect(res?.status()).toBe(200);await record(path.slice(1),path);}
+   await page.goto("/login");await record("signin","/login");
+   // Exact UI mode transitions only; no form submission or contact with provider.
+   await page.locator(".ccp-auth-panel form+p button").click();await expect(page.locator('form input[type="text"]')).toHaveCount(2);await record("signup","/login");
+   await page.locator(".ccp-auth-panel form div button[type=button]").click();await expect(page.locator('form input[type="password"]')).toHaveCount(0);await record("waitlist","/login");
+   await page.locator(".ccp-auth-panel form+p button").click();await page.locator(".ccp-auth-panel form p button").last().click();await expect(page.locator('form input[type="password"]')).toHaveCount(0);await record("forgot","/login");
+  }finally{await context.close()}
+ }
+ await report(info,rows,errors);expect(rows).toHaveLength(24);expect(errors).toBe(0);
+});

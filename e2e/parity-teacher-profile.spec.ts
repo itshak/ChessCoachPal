@@ -41,7 +41,16 @@ test("PARITY:PARITY-teacher-profile-display-name shares website and MCP without 
    expect(changed.error).toBeUndefined();
    expect(changed.data.ok).toBe(true);
    await page.goto("/account");
-   await expect(page.getByLabel("Display name")).toHaveValue(modelName);
+   const field=page.getByLabel("Display name");
+   await expect(field).toHaveValue(modelName);
+   await field.fill("Discarded name");
+   await page.locator(".ccp-inline-commit-field").filter({has:field}).getByRole("button",{name:"Cancel",exact:true}).click();
+   await expect(field).toHaveValue(modelName);await expect(field).toBeFocused();
+   expect((await call("ccp_teacher_profile_get",{})).data.displayName).toBe(modelName);
+   const confirmedName="Coach visible "+randomUUID().slice(0,8);
+   await field.fill(confirmedName);await page.getByRole("button",{name:"Save name",exact:true}).click();
+   await expect.poll(async()=>(await call("ccp_teacher_profile_get",{})).data.displayName).toBe(confirmedName);
+   await expect(field).toBeFocused();
    const invalid=await call("ccp_teacher_profile_update",{
      avatarUrl:"https://example.com/evil.png",confirmed:true,
    });

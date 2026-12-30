@@ -1,9 +1,10 @@
 "use client";
 
+import {InlineCommitActions} from "@/components/ui/inline-commit-actions";
 import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {useTranslations} from "next-intl";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
 import { useRouter } from "next/navigation";
@@ -39,6 +40,7 @@ export function AccountSettings({
   const toUserError=useLocalizedApiError();
 
   const [name, setName] = useState(initialName);
+  const nameInput=useRef<HTMLInputElement>(null);
   const [nameSaving, setNameSaving] = useState(false);
   const [nameMessage, setNameMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -92,6 +94,7 @@ export function AccountSettings({
       setNameMessage({ type: "error", text: t("saveFailed") });
     } finally {
       setNameSaving(false);
+      requestAnimationFrame(()=>nameInput.current?.focus());
     }
   }
 
@@ -178,8 +181,8 @@ export function AccountSettings({
 
   return (
     <div className="space-y-6">
-      {section==="profile"&&<><Card padding="lg">
-        <div className="flex items-start justify-between gap-3 mb-5">
+      {section==="profile"&&<><Card padding="lg" className="ccp-account-profile-card">
+        <div className="flex items-start justify-between gap-3 mb-3">
           <h2 className="text-lg font-semibold">{t("profile")}</h2>
           <div className="text-end shrink-0">
             <div className="text-xs text-muted">{t("memberSince")}</div>
@@ -199,8 +202,8 @@ export function AccountSettings({
                 <label htmlFor="displayName" className="text-sm font-medium block mb-1">
                   {t("displayName")}
                 </label>
-                <ArkInput
-                  id="displayName"
+                <div className="ccp-inline-commit-field"><ArkInput
+                  id="displayName" ref={nameInput}
                   type="text"
                   autoComplete="name"
                   disabled={nameSaving}
@@ -208,16 +211,13 @@ export function AccountSettings({
                   onChange={(e) => setName(e.target.value)}
                   className={inputClass}
                   required
-                />
+                /><InlineCommitActions saveLabel={t("saveName")} cancelLabel={t("cancel")} dirty={name.trim()!==initialName} valid={!!name.trim()} busy={nameSaving} onCancel={()=>{setName(initialName);setNameMessage(null);nameInput.current?.focus();}}/></div>
               </div>
               {nameMessage && (
                 <p role="status" className={`text-sm ${nameMessage.type === "success" ? "text-success" : "text-error"}`}>
                   {nameMessage.text}
                 </p>
               )}
-              <Button type="submit" size="sm" disabled={nameSaving || !name.trim() || name.trim() === initialName}>
-                {nameSaving ? t("saving") : t("saveName")}
-              </Button>
             </form>
           </div>
 

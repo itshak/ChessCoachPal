@@ -214,13 +214,12 @@ export function LoginForm({
       <header className="ccp-auth-top"><Link href="/" className="ccp-public-brand"><BrandMark size={32}/><Wordmark/></Link><LanguageSwitcher compact /></header>
       <Card padding="lg" className="ccp-auth-panel">
         <div className="ccp-auth-identity">
-          <BrandMark size={48} variant="mentor"/><h1 className="text-2xl font-semibold"><Wordmark/></h1>
-          <p className="text-muted text-sm mt-1">
+          <h1 className="text-2xl font-semibold">
             {mode === "signin" && t("signinSubtitle")}
             {mode === "signup" && t("signupSubtitle")}
             {mode === "waitlist" && t("waitlistSubtitle")}
             {mode === "forgot" && t("forgotSubtitle")}
-          </p>
+          </h1>
         </div>
 
         {awaitingConfirmation ? (

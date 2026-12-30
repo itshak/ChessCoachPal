@@ -161,7 +161,7 @@ test("anonymous locale cookie drives SSR document language and direction",async(
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("lang","he");
     await expect(page.locator("html")).toHaveAttribute("dir","rtl");
-    await expect(page.getByRole("heading",{name:"יותר זמן לאימון. פחות זמן לניהול."})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"יותר זמן לשחמט."})).toBeVisible();
     const next = await context.request.post("/api/preferences/locale",{
       data:{locale:"ru"}
     });
@@ -172,7 +172,7 @@ test("anonymous locale cookie drives SSR document language and direction",async(
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("lang","ru");
     await expect(page.locator("html")).toHaveAttribute("dir","ltr");
-    await expect(page.getByRole("heading",{name:"Больше времени на шахматы. Меньше — на администрирование."})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"Больше времени на шахматы."})).toBeVisible();
     const invalid=await context.request.post("/api/preferences/locale",{
       data:{locale:"fr"}
     });

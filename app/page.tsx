@@ -19,7 +19,7 @@ export default function LandingPage() {
           </Link>
           <div className="flex flex-wrap items-center gap-3">
             <LanguageSwitcher compact />
-            <Link href="/login" className="ccp-public-primary">{t("login")}</Link>
+            <Link href="/login" className="ccp-public-header-login" aria-label={t("login")} title={t("login")}><LibraryIcon name="next"/><span>{t("login")}</span></Link>
           </div>
         </div>
       </header>

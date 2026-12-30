@@ -102,3 +102,12 @@ describe("calendar detail navigation identity",()=>{
    expect(calendarDetailId(hash)).toBeNull();
  });
 });
+
+it("presents a compact date range while retaining exact year information",async()=>{
+ const {calendarDateRangeLabel}=await import("@/lib/calendar-display");
+ for(const locale of ["en","he","ru"]){
+  const {short,full}=calendarDateRangeLabel(locale,"2026-12-30","2027-01-05");
+  expect(short).not.toContain("2026");expect(short).not.toContain("2027");
+  expect(full).toContain("2026");expect(full).toContain("2027");
+ }
+});

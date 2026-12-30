@@ -1018,8 +1018,8 @@
   },
   "landing": {
     "login": "Teacher login",
-    "eyebrow": "Your chess coaching studio",
-    "headline": "More time for coaching. Less time on admin.",
+    "eyebrow": "Chess coaching",
+    "headline": "More time for chess.",
     "intro": "Your coaching studio for lessons, students, groups and progress. Use it on its own or with a connected AI assistant.",
     "notice": "Built using MIT-licensed CogNote components. ChessCoachPal original development is proprietary; integrations and coaching workflows remain under active development.",
     "open": "Open workspace",
