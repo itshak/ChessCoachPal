@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+  "review_candidate": "8833a2f9af0d2db41ba622913a480693593a89b7",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -103,6 +103,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 6,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -158,6 +168,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -213,6 +233,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -251,6 +281,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -306,6 +346,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -317,10 +367,10 @@
       "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "9d791c470369d99a441e7ab4034abc6a212dd228",
+      "source_candidate": "8833a2f9af0d2db41ba622913a480693593a89b7",
       "shared_components": "WorkspaceShell, lesson detail and review components, RecordLink, shared primitives",
       "required_states": "Scheduled/prepared, completed, archived, cancelled, superseded originals, combined occurrence links, attendance, notes, multiple materials, corrections/finance, unauthorized/not found",
-      "remaining_checks": "Real synthetic combined/deep detail, no duplicate attendee/payment, focus and AT, narrow/RTL Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual generated signed fixture and exact identity assertion, legacy owned read only, malformed and foreign identities denied.",
+      "remaining_checks": "Real synthetic combined/deep detail, no duplicate attendee/payment, focus and AT, narrow/RTL Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual generated signed fixture and exact identity assertion, legacy owned read only, malformed and foreign identities denied. Owned historical lesson attendance now recovered through an opt-in read-only service; actual bounded legacy lesson presence, marked attendance and no write actions passed. Full visual and full CI pending.",
       "evidence": {
         "desktop": "PENDING authentic detail capture; prior 106b2 hardcoded legacy-ID screenshot resolved to 404 and cannot qualify this route. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "mobile": "PENDING authentic owned RFC-valid detail plus legacy read fixture; prior 106b2 404 screens excluded. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
@@ -355,6 +405,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 4,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -410,6 +470,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -465,6 +535,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -542,6 +622,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -591,6 +681,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -640,6 +740,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -695,6 +805,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -789,6 +909,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -890,7 +1020,18 @@
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
-        "receipts": []
+        "receipts": [
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 4,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
+          }
+        ]
       }
     },
     {
@@ -966,6 +1107,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -1060,6 +1211,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -1115,6 +1276,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -1170,6 +1341,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
@@ -1221,6 +1402,16 @@
               "mobile-ru-dark"
             ],
             "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          },
+          {
+            "source_commit": "8833a2f9af0d2db41ba622913a480693593a89b7",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52765400042",
+            "artifact": "workspace-visual-review (18247029286)",
+            "manifest_sha256": "fdba8fc2da58b9ccc060c2ff8b31f0014b8a1f50655738e86b412bf26ad5cfb0",
+            "screens": 7,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
           }
         ]
       }
