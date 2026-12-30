@@ -1,10 +1,11 @@
 "use client";
 
 import {InlineCommitActions} from "@/components/ui/inline-commit-actions";
+import {useInlineCommitFocus} from "@/components/ui/use-inline-commit-focus";
 import {ArkListSelect} from "@/components/ui/ark-list-select";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -23,12 +24,17 @@ export function TimezoneSettingsForm({
   const toUserError=useLocalizedApiError();
   const [value, setValue] = useState(timezone);
   const trigger=useRef<HTMLButtonElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [refreshing,refreshPolicy]=useTransition();
+  const busy=saving||refreshing;
+  const restoreFocus=useInlineCommitFocus(trigger,busy);
   const [message, setMessage] = useState<string | null>(null);
   const options = useMemo(()=>timezoneSelectOptions(timezone),[timezone]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if(busy||value===timezone)return;
+    restoreFocus();
     setBusy(true);
     setMessage(null);
     try {
@@ -39,7 +45,7 @@ export function TimezoneSettingsForm({
       });
       if (res.ok) {
         setMessage(t("saved"));
-        router.refresh();
+        refreshPolicy(()=>router.refresh());
       } else {
         const data = await res.json().catch(() => ({}));
         setMessage(toUserError(data, t("saveFailed")));
@@ -48,7 +54,6 @@ export function TimezoneSettingsForm({
       setMessage(t("saveFailed"));
     } finally {
       setBusy(false);
-      requestAnimationFrame(()=>trigger.current?.focus());
     }
     setTimeout(() => setMessage(null), 2500);
   }

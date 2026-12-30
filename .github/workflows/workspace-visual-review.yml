@@ -76,6 +76,7 @@ jobs:
         run: |
           if [ "$CCP_VISUAL_DIAGNOSTIC" = "1" ]; then
             npx playwright test e2e/workspace-visual-review.spec.ts --grep "bounded browser error reproduction"
+            npx playwright test e2e/parity-teacher-profile.spec.ts e2e/parity-inline-commit-focus.spec.ts --workers=1 --repeat-each=3
           else
             npx playwright test e2e/workspace-visual-review.spec.ts --grep-invert "hosted public consent|bounded browser error reproduction"
           fi

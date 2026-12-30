@@ -1,10 +1,11 @@
 "use client";
 
 import {InlineCommitActions} from "@/components/ui/inline-commit-actions";
+import {useInlineCommitFocus} from "@/components/ui/use-inline-commit-focus";
 import {ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import {useTranslations} from "next-intl";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
 import { useRouter } from "next/navigation";
@@ -41,7 +42,10 @@ export function AccountSettings({
 
   const [name, setName] = useState(initialName);
   const nameInput=useRef<HTMLInputElement>(null);
-  const [nameSaving, setNameSaving] = useState(false);
+  const [savingName, setNameSaving] = useState(false);
+  const [refreshingName,refreshName]=useTransition();
+  const nameSaving=savingName||refreshingName;
+  const restoreNameFocus=useInlineCommitFocus(nameInput,nameSaving);
   const [nameMessage, setNameMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const [emailOpen, setEmailOpen] = useState(false);
@@ -72,7 +76,9 @@ export function AccountSettings({
 
   async function handleNameSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (nameSaving||!name.trim()) return;
+    restoreNameFocus();
+    nameInput.current?.focus({preventScroll:true});
     setNameSaving(true);
     setNameMessage(null);
 
@@ -88,13 +94,12 @@ export function AccountSettings({
         setNameMessage({ type: "error", text: toUserError(data,t("nameFailed")) });
       } else {
         setNameMessage({ type: "success", text: t("nameUpdated") });
-        router.refresh();
+        refreshName(()=>router.refresh());
       }
     } catch {
       setNameMessage({ type: "error", text: t("saveFailed") });
     } finally {
       setNameSaving(false);
-      requestAnimationFrame(()=>nameInput.current?.focus());
     }
   }
 
@@ -200,7 +205,7 @@ export function AccountSettings({
                   id="displayName" ref={nameInput}
                   type="text"
                   autoComplete="name"
-                  disabled={nameSaving}
+                  readOnly={nameSaving}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className={inputClass}
