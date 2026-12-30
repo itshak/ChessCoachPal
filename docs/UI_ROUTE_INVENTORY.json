@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "af4606c5ef4656a2d780872e4bd3673a968e3a22",
+  "review_candidate": "b780c2bd09776ce5dc4b35ce195f180695d7e1ba",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -139,10 +139,10 @@
       "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "af4606c5ef4656a2d780872e4bd3673a968e3a22",
+      "source_candidate": "b780c2bd09776ce5dc4b35ce195f180695d7e1ba",
       "shared_components": "WorkspaceShell, WorkspaceViews, NativeInvoiceDraftEditor, NativeFinanceLedgerPanel, InvoiceList, Ark, RecordDialog, CompactEmptyState, icon actions",
       "required_states": "Invoices/ledger/credits, empty or mixed currencies, draft/posted/partial/refund receipt/settlement, export and payment settings",
-      "remaining_checks": "Scope/amount correctness, action hierarchy, actual empty/populated mobile and keyboard/AT Payment dialog keyboard/focus, discard guard; secondary export icon. Finance ledger and mixed-status states remain partial. Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Native finance ledger now explicit unavailable/retry plus localized values; exact signed review/idempotency, mixed ledger states and actual detail visuals pending.",
+      "remaining_checks": "Scope/amount correctness, action hierarchy, actual empty/populated mobile and keyboard/AT Payment dialog keyboard/focus, discard guard; secondary export icon. Finance ledger and mixed-status states remain partial. Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Native finance ledger now explicit unavailable/retry plus localized values; exact signed review/idempotency, mixed ledger states and actual detail visuals pending. Initial payment-settings deep link explicitly waits client hydration and verified initial keyboard focus; exact signed Escape, focus restoration, and no credential changes must pass.",
       "evidence": {
         "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
         "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
