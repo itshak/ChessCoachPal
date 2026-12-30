@@ -1,9 +1,8 @@
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
 import { notFound } from "next/navigation";
-import { BrandMark,Wordmark } from "@/components/brand/BrandMark";
+import {PublicDocumentFrame} from "@/components/public/PublicDocumentFrame";
 import { getDeploymentMode } from "@/lib/entitlements";
-import { BRAND_ICON_SIZE } from "@/lib/ui-constants";
 
 /**
  * Legal pages exist only on the official hosted instance; a self-hosted
@@ -17,32 +16,8 @@ export default async function LegalLayout({
   if (getDeploymentMode() !== "hosted") notFound();
   const t=await getTranslations("legalLayout");
 
-  return (
-    <div className="ccp-public-frame ccp-public-document flex flex-col">
-      <header className="border-b border-border bg-surface shrink-0">
-        <div className="max-w-3xl mx-auto px-4 flex items-center justify-between h-14">
-          <Link
-            href="/"
-            className="ccp-public-brand"
-          >
-            <BrandMark size={BRAND_ICON_SIZE.header} className="h-8 w-8" />
-            <Wordmark/>
-          </Link>
-        </div>
-      </header>
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-10">
-        {children}
-      </main>
-      <footer className="border-t border-border py-4 shrink-0">
-        <div className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted">
-          <Link href="/privacy" className="hover:text-foreground transition-colors">
-            {t("privacy")}
-          </Link>
-          <Link href="/terms" className="hover:text-foreground transition-colors">
-            {t("terms")}
-          </Link>
-        </div>
-      </footer>
-    </div>
-  );
+  return <PublicDocumentFrame footer={<nav className="flex flex-wrap items-center justify-center gap-4 text-sm text-muted">
+    <Link href="/privacy" className="hover:text-foreground transition-colors">{t("privacy")}</Link>
+    <Link href="/terms" className="hover:text-foreground transition-colors">{t("terms")}</Link>
+  </nav>}>{children}</PublicDocumentFrame>;
 }

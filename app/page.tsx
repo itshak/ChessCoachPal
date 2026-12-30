@@ -1,8 +1,8 @@
 import Link from "next/link";
 import {useTranslations} from "next-intl";
-import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
+import {BrandMark} from "@/components/brand/BrandMark";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
-import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
+import {PublicHeader} from "@/components/public/PublicHeader";
 
 const showcasePieces=["♜♞♝♛♚♝♞♜","♟♟♟♟♟♟♟♟","        ","        ","        ","        ","♙♙♙♙♙♙♙♙","♖♘♗♕♔♗♘♖"].join("");
 const features = [{key:"f1",icon:"lesson"},{key:"f2",icon:"people"},{key:"f3",icon:"calendar"},{key:"f4",icon:"shield"}] as const;
@@ -11,18 +11,7 @@ export default function LandingPage() {
   const t=useTranslations("landing");
   return (
     <div className="ccp-public-frame">
-      <header className="ccp-public-header">
-        <div className="ccp-public-header-inner">
-          <Link href="/" className="ccp-public-brand">
-            <BrandMark size={36} className="h-9 w-9" alt="" />
-            <Wordmark/>
-          </Link>
-          <div className="flex flex-wrap items-center gap-3">
-            <LanguageSwitcher compact />
-            <Link href="/login" className="ccp-public-header-login" aria-label={t("login")} title={t("login")}><LibraryIcon name="next"/><span>{t("login")}</span></Link>
-          </div>
-        </div>
-      </header>
+      <PublicHeader signIn={t("login")}/>
       <main className="ccp-public-content">
         <section className="ccp-public-hero"><div className="ccp-public-hero-copy">
           <p className="font-semibold text-primary">{t("eyebrow")}</p>

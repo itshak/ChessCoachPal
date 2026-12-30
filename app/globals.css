@@ -366,3 +366,16 @@ html:not([data-teacher-theme]):has(.ccp-public-frame,.ccp-auth-frame,.ccp-system
 .ccp-inline-commit-actions svg{width:22px;height:22px}.ccp-inline-commit-field>div:first-child{min-width:0}
 @media(max-width:340px){.ccp-inline-commit-field{grid-template-columns:minmax(0,1fr)}.ccp-inline-commit-actions{justify-self:end}}
 .ccp-selectable-copy{min-width:0}.ccp-selectable-copy-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:7px}.ccp-selectable-copy-row input{width:100%;min-width:0;font-family:monospace!important;font-size:.93rem!important}.ccp-selectable-copy-row button{display:grid;place-items:center;width:44px;min-height:44px;border-radius:12px;background:var(--color-primary);color:var(--color-on-primary)}.ccp-selectable-copy p:empty{display:none}
+
+/* Shared readable public document shell: no forced marketing grid on legal or
+ * account-access pages. Body links and heading order remain native. */
+.ccp-public-document-body{width:min(100%,54rem);margin-inline:auto;padding:clamp(20px,5vw,52px) clamp(16px,4vw,30px);line-height:1.6}
+.ccp-public-document-body>article{width:min(100%,70ch);margin-inline:auto;font-size:1rem;line-height:1.65}
+.ccp-public-document-body>article section{padding-block:clamp(8px,1.5vw,14px);border-block-start:1px solid var(--color-border-subtle)}
+.ccp-public-document-body>article h2{font-size:1.15rem}
+.ccp-public-document-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:12px;margin-block:16px}
+.ccp-public-document-cards article,.ccp-public-document-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:clamp(16px,4vw,24px);border-radius:18px;background:var(--color-surface);border:1px solid var(--color-border-subtle)}
+.ccp-public-document-cards article p{flex:1}
+.ccp-public-document-cards .ccp-public-secondary{width:100%;margin-top:8px}
+.ccp-public-document-footer{padding:16px;border-block-start:1px solid var(--color-border-subtle)}
+.ccp-public-document-footer a{min-height:44px;display:inline-flex;align-items:center}
