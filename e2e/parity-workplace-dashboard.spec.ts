@@ -118,7 +118,7 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
     await openSchedule(1,a);
     expect((await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBe(a);
     await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
-    await expect(page.locator(".cal-compose").getByLabel("Workplace",{exact:true})).toHaveValue(a);
+    await expect(page.locator(".cal-compose").getByRole("combobox",{name:"Workplace",exact:true})).toHaveValue(a);
 
     expect((await call("ccp_workplace_context_set",{
       selectedWorkplaceId:null,expectedSelectedWorkplaceId:a,confirmed:true,
@@ -127,7 +127,7 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
     await page.getByText("Administration",{exact:true}).click();
     await openSchedule(4,"all");
     await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
-    await expect(page.locator(".cal-compose").getByLabel("Workplace",{exact:true})).toHaveValue("");
+    await expect(page.locator(".cal-compose").getByRole("combobox",{name:"Workplace",exact:true})).toHaveValue("");
     expect((await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBeNull();
 
     for(const [locale,website,save,hint] of [

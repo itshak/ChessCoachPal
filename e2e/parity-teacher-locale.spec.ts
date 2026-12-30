@@ -63,7 +63,7 @@ isolatedTeacherTest("PARITY: teacher language preference persists identically vi
     await page.goto("/schedule#calendar");
     await page.getByRole("button",{name:"+ שיעור",exact:true}).click();
     await expect(page.locator(".cal-compose").getByRole("heading",{name:"שיעור",exact:true})).toBeAttached();
-    await expect(page.locator(".cal-compose").getByLabel("מקום עבודה",{exact:true})).toBeVisible();
+    await expect(page.locator(".cal-compose").getByRole("combobox",{name:"מקום עבודה",exact:true})).toBeVisible();
     await page.goto("/events");
     await expect(page.getByRole("heading",{name:"אירועי שחמט"})).toBeVisible();
     await page.goto("/contacts");
