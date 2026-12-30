@@ -63,6 +63,9 @@ test("workplace report is teacher-scoped, counts group minutes once, and exports
   const mcp=await call("ccp_reports_workplace_summary",{workplaceId:workplace.id,from:day,to:nextDay});
   expect(mcp.error).toBeUndefined();
   expect(mcp.data).toEqual(await report.json());
+  await page.getByLabel("To date").fill(day);
+  await expect(panel.getByRole("button",{name:"Export CSV"})).toHaveCount(0);
+  await expect(panel.locator('[aria-live="polite"]')).toHaveCount(0);
 
   await page.reload();
   await page.getByLabel("Report workplace").selectOption(workplace.id);

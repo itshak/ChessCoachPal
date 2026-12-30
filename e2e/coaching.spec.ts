@@ -162,7 +162,7 @@ test("teacher navigation centers lessons and training; contacts and billing stay
   await expect(more).toBeHidden();
   await nav.getByRole("button",{name:"More coaching options"}).click();
   await more.getByRole("link",{name:"Reports",exact:true}).click();
-  await expect(page.getByRole("heading",{name:"Teaching reports"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Teaching activity report"})).toBeVisible();
   await page.goto("/learning#assignments");
   await expect(page.getByRole("heading",{name:"Homework and training follow-up"})).toBeVisible();
 });

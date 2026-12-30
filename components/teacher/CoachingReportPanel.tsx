@@ -16,7 +16,6 @@ type ResponseBody = {
   presentation?: ReportPresentation;
   error?: string;
 };
-const today = new Date().toISOString().slice(0, 10);
 
 function saveReport(filename: string, type: string, data: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -33,8 +32,8 @@ export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{init
   const [fallback,setFallback] = useState<Workplace[]>([]);
   const workplaces=initialWorkplaces??fallback;
   const [workplaceId, setWorkplaceId] = useState(initialWorkplaceId??"all");
-  const [from, setFrom] = useState(today.slice(0, 7) + "-01");
-  const [to, setTo] = useState(today);
+  const [from, setFrom] = useState(()=>new Date().toISOString().slice(0,7)+"-01");
+  const [to, setTo] = useState(()=>new Date().toISOString().slice(0,10));
   const [report, setReport] = useState<ReportSummary | null>(null);
   const [presentation,setPresentation]=useState<ReportPresentation|null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +53,7 @@ export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{init
     return () => { cancelled = true; };
   }, [t,initialWorkplaces]);
   useEffect(()=>{setWorkplaceId(initialWorkplaceId??"all");},[initialWorkplaceId]);
-  useEffect(()=>{setReport(null);setPresentation(null);},[workplaceId]);
+  useEffect(()=>{setReport(null);setPresentation(null);},[workplaceId,from,to,reportOutputLocale]);
   async function generate(event: FormEvent) {
     event.preventDefault();
     setBusy(true); setError(""); setReport(null);setPresentation(null);
@@ -73,28 +72,27 @@ export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{init
   return (
     <section aria-label={t("title")} dir={uiLocale==="he"?"rtl":"ltr"}
       className="min-w-0 space-y-5">
-      <h2 className="text-xl font-semibold"><LibraryIcon name="taught"/>{t("title")}</h2>
       <p className="text-sm text-muted-foreground">
         {t("description")}
       </p>
-      <form onSubmit={generate} className="flex min-w-0 flex-wrap items-end gap-3">
-        <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("workplace")}
-          <ArkSelect data-testid="report-workplace-select" value={workplaceId} onChange={event => { setWorkplaceId(event.target.value); setReport(null); }}
+      <form onSubmit={generate} className="ccp-form-grid">
+        <label className="ccp-form-full flex w-full min-w-0 flex-col gap-1">{t("workplace")}
+          <ArkSelect data-testid="report-workplace-select" disabled={busy} value={workplaceId} onChange={event => { setWorkplaceId(event.target.value); setReport(null); }}
             required className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2">
             <option value="all">{nav("allWorkplaces")}</option>
             {workplaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
           </ArkSelect>
         </label>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("from")}
-          <ArkInput type="date" required value={from} onChange={event => setFrom(event.target.value)}
+          <ArkInput type="date" required disabled={busy} value={from} onChange={event => setFrom(event.target.value)}
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2" />
         </label>
         <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("to")}
-          <ArkInput type="date" required value={to} onChange={event => setTo(event.target.value)}
+          <ArkInput type="date" required disabled={busy} value={to} onChange={event => setTo(event.target.value)}
             className="w-full min-w-0 max-w-full rounded border border-border bg-surface p-2" />
         </label>
-        <label className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">{t("outputLocale")}
-          <ArkSelect value={reportOutputLocale} onChange={event=>{
+        <label className="ccp-form-full flex w-full min-w-0 flex-col gap-1">{t("outputLocale")}
+          <ArkSelect disabled={busy} value={reportOutputLocale} onChange={event=>{
               setReportOutputLocale(event.target.value as ""|AppLocale);
               setReport(null);setPresentation(null);
             }}
@@ -104,7 +102,7 @@ export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{init
           </ArkSelect>
         </label>
         <ArkButton type="submit" disabled={busy || !workplaceId}
-          className="ccp-primary-action disabled:opacity-50">
+          className="ccp-form-full ccp-primary-action disabled:opacity-50">
           <LibraryIcon name="report"/>{busy ? t("generating") : t("generate")}
         </ArkButton>
       </form>

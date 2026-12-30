@@ -307,3 +307,9 @@
   .ccp-inline-identity button { justify-self: end; }
 }
 .ccp-secondary-menu{max-height:min(70dvh,32rem);max-width:calc(100vw - 24px);overflow-y:auto;overflow-wrap:anywhere}
+
+/* Field grids use intrinsic minimums, including browser-native date pickers.
+ * Full-width contextual choices and actions retain a single tab sequence. */
+.ccp-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.9rem;align-items:end;min-width:0}
+.ccp-form-grid>.ccp-form-full{grid-column:1/-1}
+.ccp-form-grid>label{min-width:0;max-width:100%;width:100%}

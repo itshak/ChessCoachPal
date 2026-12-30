@@ -20,7 +20,7 @@ export default async function ReportsPage() {
   ]);
   return <div className="coach-tools coach-reports space-y-6">
     <header>
-      <h1 className="text-2xl font-bold">{t("pageTitle")}</h1>
+      <h1 className="text-2xl font-bold">{t("title")}</h1>
       <p className="sr-only">{t("pageIntro")}</p>
     </header>
     <CoachingReportPanel initialWorkplaces={options} initialWorkplaceId={context.selectedWorkplaceId} />

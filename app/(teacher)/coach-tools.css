@@ -132,7 +132,7 @@
 .coach-contacts .ccp-record-row>div{grid-column:2}
 .coach-contacts .ccp-record-row .font-medium{font-size:1.12rem;font-weight:600}
 .coach-contacts .ccp-record-row .text-muted{font-size:.91rem}
-.coach-reports>section>form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:1rem;background:var(--color-background);border-radius:20px}
+.coach-reports>section>form{padding:1rem;background:var(--color-background);border-radius:20px}
 .coach-reports>section>form button{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:.75rem;min-height:56px}
 .coach-reports>section>form :is(input,select){background:var(--color-surface)}
 .coach-reports .ccp-report-metrics{gap:.75rem}
@@ -158,11 +158,8 @@
  .coach-account #profile>div>section{padding:1.3rem;border:0;border-radius:24px;background:var(--color-surface)}
  .coach-account #profile>div>div{margin:0}
 }
-@container coach (max-width:58rem){
- .coach-reports>section>form{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 @container coach (max-width:38rem){
- .coach-reports>section>form,.coach-business form{grid-template-columns:minmax(0,1fr)}
+ .coach-business form{grid-template-columns:minmax(0,1fr)}
  .coach-contacts .ccp-contact-master>div:has(.ccp-record-row){max-height:none;scrollbar-gutter:auto}
  .coach-account #profile .flex.items-start{flex-wrap:wrap}
  .coach-account #profile form{flex-basis:100%}
