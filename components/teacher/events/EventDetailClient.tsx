@@ -6,6 +6,7 @@ import { useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import { useRouter } from "next/navigation";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import { Button } from "@/components/ui/button";
 import {EventPortalInvitationPanel} from "@/components/teacher/events/EventPortalInvitationPanel";
 import { Card } from "@/components/ui/card";
@@ -165,7 +166,7 @@ export function EventDetailClient({
           {location&&<p className="text-muted mt-1"><bdi dir="auto">{location}</bdi></p>}
         </div>
         <div className="ccp-context-actions">
-          {!editing&&<Button size="sm" onClick={()=>setEditing(true)} disabled={deleting}>{common("edit")}</Button>}
+          {!editing&&<Button size="sm" className="coach-icon" aria-label={common("edit")} title={common("edit")} onClick={()=>setEditing(true)} disabled={deleting}><LibraryIcon name="pencil"/></Button>}
           <Button
             variant="secondary"
             size="sm"
@@ -177,17 +178,17 @@ export function EventDetailClient({
           <Button
             variant="ghost"
             size="sm"
-            className="text-error hover:bg-error/10 hover:text-error"
+            className="coach-icon text-error hover:bg-error/10 hover:text-error" aria-label={t("delete")} title={t("delete")}
             onClick={handleDelete}
             disabled={deleting||editing}
           >
-            {t("delete")}
+            <LibraryIcon name="trash"/>
           </Button>
         </div>
       </header>
 
       {emailMessage && (
-        <p className="text-sm text-muted">{emailMessage}</p>
+        <p role="status" className="text-sm text-muted">{emailMessage}</p>
       )}
 
       <section className="ccp-detail-section" aria-label={t("eventDetails")}>

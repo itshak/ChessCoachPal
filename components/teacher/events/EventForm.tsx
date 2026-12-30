@@ -80,6 +80,7 @@ export function EventForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if(loading)return;
     if (!title.trim()) {
       setError(t("titleRequired"));
       return;
@@ -138,7 +139,7 @@ export function EventForm({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="ccp-form-grid">
         <div>
           <label htmlFor={formId+"-starts"} className="block text-sm font-medium mb-1">{t("starts")}</label>
           <ArkInput id={formId+"-starts"}
@@ -228,11 +229,12 @@ export function EventForm({
         )}
       </div>
 
-      <div>
+      <fieldset className="min-w-0">
+        <legend className="font-medium">{t("participants")}</legend>
         <div className="flex flex-wrap items-end justify-between gap-2 mb-2">
-          <label className="block text-sm font-medium">{t("participants")}</label>
           <ArkInput
             className={`${inputClass} max-w-xs`}
+            type="search" aria-label={t("searchStudents")}
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t("searchStudents")}
@@ -264,6 +266,7 @@ export function EventForm({
                           [student.id]: e.target.value,
                         }))
                       }
+                      aria-label={t("focusOptional")+" · "+student.name}
                       placeholder={t("focusOptional")}
                     />
                   )}
@@ -275,7 +278,7 @@ export function EventForm({
             )}
           </div>
         )}
-      </div>
+      </fieldset>
 
       {error && <p role="alert" className="text-sm text-error">{error}</p>}
 
