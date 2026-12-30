@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "eb4ed921bcc0ce835b6835a4377f8a54fd95d680",
+  "review_candidate": "2dc8b35e781d31be49de54300cb7dbbe4027b6a4",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -679,13 +679,13 @@
       "route": "/portal/[token]",
       "source": "app/portal/[token]/page.tsx",
       "area": "scoped-portal",
-      "status": "PARTIAL",
+      "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "1e1ad9ced7bc216ffe7da860a7bad30872dd98a8",
+      "source_candidate": "2dc8b35e781d31be49de54300cb7dbbe4027b6a4",
       "shared_components": "portal frame, public tokens, scoped portal components",
       "required_states": "Valid learner/contact grants and payer scope, locale, schedule, shared material/report/payment, RSVP, expired/revoked/invalid grant and denied foreign access",
-      "remaining_checks": "Synthetic valid/revoked/expired fixture, all locales/themes, mobile actions, AT; no private tokens/data",
+      "remaining_checks": "Synthetic valid/revoked/expired fixture, all locales/themes, mobile actions, AT; no private tokens/data Compact guest navigation, calendar download icon with label, verified empty states, acknowledged RSVP (failed/invalid changes must retain last server-confirmed answer) and 44px controls; actual exact synthetic scope/revocation and full guest visuals pending.",
       "evidence": {
         "desktop": "PENDING exact candidate",
         "mobile": "PENDING exact candidate",
