@@ -21,7 +21,7 @@ export default async function EventDetailPage({
   if (!user) return null;
   const t=await getTranslations("eventPage");
 
-  const [result,{data:allStudents},{data:workplaces},policy]=await Promise.all([
+  const [result,{data:allStudents,error:studentError},{data:workplaces,error:workplaceError},policy]=await Promise.all([
     teacherEventDetail(supabase,user.id,id).catch(error=>{
       if(error instanceof TeacherEventError&&error.status===404)notFound();
       throw error;
@@ -30,6 +30,7 @@ export default async function EventDetailPage({
     supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
     getPolicy(supabase,user.id),
   ]);
+  if(studentError||workplaceError)throw new Error("Event audience unavailable");
   const event=result.event;
   const students=event.students;
   const rsvps=event.rsvps;

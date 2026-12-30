@@ -1,3 +1,4 @@
+import {CompactEmptyState} from "@/components/ui/compact-empty-state";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {Disclosure} from "@/components/ui/disclosure";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
@@ -72,7 +73,7 @@ export default async function BillingPage({
             teacherId={user.id}
             stripeStatus={stripeStatusFromPolicy(policy)}
           />
-          <a href="/api/billing/export" className="coach-create"><LibraryIcon name="download"/>{billingList("exportCsv")}</a>
+          <a href="/api/billing/export" className="coach-icon" aria-label={billingList("exportCsv")} title={billingList("exportCsv")}><LibraryIcon name="download"/></a>
         </div>
       </div>
 
@@ -83,9 +84,7 @@ export default async function BillingPage({
 </Disclosure>
 <Card padding="sm">
         {!rows.length ? (
-          <p className="text-sm text-muted py-4 text-center">
-            {t("empty")}
-          </p>
+          <CompactEmptyState message={t("empty")} icon="wallet"/>
         ) : (
           <InvoiceList invoices={rows} />
         )}

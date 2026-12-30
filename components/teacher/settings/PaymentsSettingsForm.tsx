@@ -4,7 +4,7 @@ import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkTextarea} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -34,7 +34,7 @@ export function PaymentsSettingsForm({
   teacherId,
   stripeStatus,
   embedded = false,
-  onSaved,
+  onSaved,onBusyChange,onDirtyChange,
 }: {
   policy: TeacherPolicy;
   teacherId: string;
@@ -43,6 +43,8 @@ export function PaymentsSettingsForm({
   embedded?: boolean;
   /** Called after a successful save (e.g. close the Billing modal). */
   onSaved?: () => void;
+  onBusyChange?: (busy:boolean)=>void;
+  onDirtyChange?: (dirty:boolean)=>void;
 }) {
   const router = useRouter();
   const t=useTranslations("paymentSettings");
@@ -64,6 +66,10 @@ export function PaymentsSettingsForm({
   const [clearSecret, setClearSecret] = useState(false);
   const [clearPublishable, setClearPublishable] = useState(false);
   const [clearWebhook, setClearWebhook] = useState(false);
+
+  const dirty=provider!==policy.payment_provider||instructions!==policy.payment_instructions||qrDirty||Boolean(secretKey||publishableKey||webhookSecret||clearSecret||clearPublishable||clearWebhook);
+  useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
+  useEffect(()=>{onBusyChange?.(busy);},[busy,onBusyChange]);
 
   const origin =
     typeof window !== "undefined" ? window.location.origin : "https://your-host";
@@ -108,7 +114,8 @@ export function PaymentsSettingsForm({
       }
     }
 
-    const res = await fetch("/api/settings/policy", {
+    let res:Response;
+    try{res = await fetch("/api/settings/policy", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -126,7 +133,7 @@ export function PaymentsSettingsForm({
         ...(clearPublishable && { clearStripePublishableKey: true }),
         ...(clearWebhook && { clearStripeWebhookSecret: true }),
       }),
-    });
+    });}catch(error){setMessage(toUserError(error,t("saveError")));setBusy(false);return;}
     setBusy(false);
     if (res.ok) {
       setMessage(t("saved"));
@@ -342,10 +349,10 @@ export function PaymentsSettingsForm({
         onSubmit={handleSave}
         className="flex flex-col flex-1 min-h-0"
       >
-        <div className="overflow-y-auto flex-1 px-5 py-4 flex flex-col gap-4">
+        <div className="min-w-0 flex flex-col gap-4">
           {fields}
         </div>
-        <div className="shrink-0 border-t border-border bg-surface px-5 py-3">
+        <div className="shrink-0 border-t border-border bg-surface py-3 mt-4">
           {saveRow}
         </div>
       </form>

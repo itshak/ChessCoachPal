@@ -1,3 +1,4 @@
+import {CompactEmptyState} from "@/components/ui/compact-empty-state";
 import {RecordLink} from "@/components/ui/record-link";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {DayStamp} from "@/components/teacher/DayStamp";
@@ -76,7 +77,7 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
    </div>
   </header>
   {!visibleNext&&model.next&&<ul aria-label={w.next}>{row(model.next,true)}</ul>}
-  {windowEmpty?<div className="coach-empty-agenda"><LibraryIcon name="calendar"/><div><p role="status">{w.later}</p>{!model.next&&!model.nextVerified&&<span className="sr-only">{w.nextUnknown}</span>}</div><Link href="/schedule?create=1#calendar" className="coach-create"><LibraryIcon name="plus"/>{w.addLesson}</Link></div>:null}
+  {windowEmpty?<CompactEmptyState icon="calendar" message={w.later} detail={!model.next&&!model.nextVerified&&<span className="sr-only">{w.nextUnknown}</span>} action={<Link href="/schedule?create=1#calendar" className="coach-create"><LibraryIcon name="plus"/>{w.addLesson}</Link>}/>:null}
   {!windowEmpty&&!model.next&&<p role="status">{model.nextVerified?w.noUpcoming:w.nextUnknown}</p>}
   {incomplete&&<p role="status" className="coach-attention-notice">{w.partial}</p>}
   {model.days.filter(day=>day.rows.length||day.status!=="ready"||day.nextAfter).map(day=><section key={day.date} data-agenda-date={day.date}>

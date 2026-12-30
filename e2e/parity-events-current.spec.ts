@@ -59,6 +59,10 @@ test("PARITY:PARITY-events-list-create shares exact event summaries from website
  expect(model.data).toEqual(await site.json());
  expect(model.data.events.some((x:{id:string;title:string})=>
    x.id===eventId&&x.title===title)).toBe(true);
+ await page.goto("/events");
+ await expect(page.getByRole("link").filter({hasText:title})).toBeVisible();
+ await expect(page.getByRole("link",{name:"Create Event"})).toBeVisible();
+ await expect(page.getByText("Events unavailable. Try again.",{exact:true})).toHaveCount(0);
  const other=await call("ccp_events_create",{
    title:"Model chess event "+randomUUID(),
    startsAt:"2045-01-24T14:00:00+02:00",studentIds:[],confirmed:true,

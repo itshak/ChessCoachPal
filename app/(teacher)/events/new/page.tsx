@@ -26,10 +26,12 @@ export default async function NewEventPage({
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
-  const [{data:students},{data:workplaces}] = await Promise.all([
+  const [{data:students,error:studentError},{data:workplaces,error:workplaceError}] = await Promise.all([
     supabase.from("students").select("id,name").eq("teacher_id",user.id).order("name"),
     supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
   ]);
+
+  if(studentError||workplaceError)throw new Error("Event audience unavailable");
 
   return (
     <div className="coach-tools coach-event-editor">
@@ -41,7 +43,7 @@ export default async function NewEventPage({
           <span aria-hidden="true" className="inline-block rtl:rotate-180">←</span> {t("events")}
         </Link>
         <h1 className="text-2xl font-bold mt-2">{t("title")}</h1>
-        <p className="text-muted text-sm mt-1">
+        <p className="sr-only">
           {t("description")}
         </p>
       </div>

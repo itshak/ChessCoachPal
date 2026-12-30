@@ -1,3 +1,4 @@
+import {CompactEmptyState} from "@/components/ui/compact-empty-state";
 import {RecordLink} from "@/components/ui/record-link";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
@@ -81,7 +82,7 @@ export default async function EventsPage() {
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
-  const [t,locale,policy,{data:events}]=await Promise.all([
+  const [t,locale,policy,{data:events,error:eventError}]=await Promise.all([
     getTranslations("events"),getLocale(),
     getPolicy(supabase,user.id),
     supabase
@@ -114,11 +115,13 @@ export default async function EventsPage() {
             {t("intro")}
           </p>
         </div>
-        {rows.length>0&&<RecordLink href="/events/new" className="ccp-primary-action ccp-create-trigger"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</RecordLink>}
+        {!eventError&&rows.length>0&&<RecordLink href="/events/new" className="ccp-primary-action ccp-create-trigger"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</RecordLink>}
       </div>
 
-      {rows.length === 0 ? (
-        <RecordLink href="/events/new" className="ccp-empty-create ccp-empty-create-link"><span aria-hidden="true" className="ccp-create-plus">+</span>{t("create")}</RecordLink>
+      {eventError ? (
+        <p role="alert" className="coach-attention-notice">{t("unavailable")}</p>
+      ) : rows.length === 0 ? (
+        <CompactEmptyState icon="calendar" message={t("none")} action={<RecordLink href="/events/new" className="coach-create"><LibraryIcon name="plus"/>{t("create")}</RecordLink>}/>
       ) : (
         <div className="space-y-8">
           <section>

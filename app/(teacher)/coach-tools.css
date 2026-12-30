@@ -239,3 +239,8 @@
 .ccp-account-profile-card .ccp-inline-commit-field{gap:6px}.ccp-account-profile-card .ccp-inline-commit-actions button{min-height:44px;min-width:44px}
 @media(max-width:799px){.coach-account .ccp-account-profile-card{padding:14px}.coach-account .ccp-account-profile-card>div:first-child{margin-bottom:10px}.coach-account .ccp-account-profile-card>div:first-child>div{font-size:.8rem}.coach-account .ccp-account-profile-card>div:last-child{gap:14px}.coach-account .ccp-account-profile-card .space-y-5>*+*{margin-top:12px}}
 .ccp-connection-setup{display:grid;gap:12px}.ccp-connection-setup .ccp-quiet-action{justify-self:start;display:inline-flex;align-items:center;gap:7px;color:var(--color-primary)}.ccp-connection-record{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px;background:var(--color-background);border-radius:14px;overflow-wrap:anywhere}.ccp-connection-revoke{display:grid;place-items:center;background:var(--color-surface-dim);color:var(--color-error);width:44px;height:44px;min-height:44px}
+.coach-help-grid{gap:.65rem}
+.coach-help-grid>section{padding:.8rem 1rem}
+.coach-help-grid .coach-help-link{display:flex;justify-content:flex-start;align-items:center;gap:.6rem;min-height:44px;color:var(--color-foreground)}
+.coach-help-link>span:nth-child(2){flex:1}
+.coach-help-grid>section>p{margin-inline-start:2.1rem}
