@@ -23,7 +23,8 @@ export async function generateMetadata(){
 
 export default async function LessonDetailPage({params}:{params:Promise<{id:string}>}){
  const {id}=await params;
- if(!z.string().uuid().safeParse(id).success)notFound();
+ if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))notFound();
+ const canonicalId=z.string().uuid().safeParse(id).success;
  const {db,user}=await teacherRenderAuth();
  if(!user)return null;
  // Each service independently checks ownership. Preserve the lesson's 404
@@ -81,9 +82,9 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
      </div>
     </div>
     <div className="ls-actions">
-     {inContext&&scheduled&&starts>=now&&<RecordLink rank={2} href={prepareHref} aria-label={d("dailyPrepareOpen",{title:lesson.title})} className="ls-primary"><LibraryIcon name="study_chapter"/>{h("prepareAction")}</RecordLink>}
-     {inContext&&scheduled&&ended&&<Link href={closeHref} className="ls-primary" aria-label={complete("complete")}><LibraryIcon name="pencil"/>{h("reviewAction")}</Link>}
-     <Link href={scheduleHref} title={nav("calendar")} aria-label={nav("calendar")} className="ls-icon"><LibraryIcon name="lesson"/></Link>
+     {canonicalId&&inContext&&scheduled&&starts>=now&&<RecordLink rank={2} href={prepareHref} aria-label={d("dailyPrepareOpen",{title:lesson.title})} className="ls-primary"><LibraryIcon name="study_chapter"/>{h("prepareAction")}</RecordLink>}
+     {canonicalId&&inContext&&scheduled&&ended&&<Link href={closeHref} className="ls-primary" aria-label={complete("complete")}><LibraryIcon name="pencil"/>{h("reviewAction")}</Link>}
+     {canonicalId&&<Link href={scheduleHref} title={nav("calendar")} aria-label={nav("calendar")} className="ls-icon"><LibraryIcon name="lesson"/></Link>}
     </div>
    </div>
    <div className="ccp-session-metrics">
@@ -101,6 +102,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
     </div>
    </div>
   </header>
+  {!canonicalId&&<p role="status" className="text-sm text-muted">{h("legacyReadOnly")}</p>}
   {lesson.status==="superseded"?<section className="ls-card space-y-3" aria-label={h("superseded")}><p>{h("supersededExplanation")}</p>
    {lesson.superseded_by_session_id&&<Link href={"/coaching/lessons/"+lesson.superseded_by_session_id} className="ls-primary">{h("openCombinedLesson")}</Link>}
    <ul>{participantNames.map(person=><li key={person.id}><bdi>{person.name}</bdi></li>)}</ul>
@@ -126,13 +128,13 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
    </ul>}
   </section>
   <div className="ls-notes">
-  <LessonPlanLinks key={"plan:"+id} sessionId={id}/>
+  {canonicalId&&<LessonPlanLinks key={"plan:"+id} sessionId={id}/>}
   {lesson.lesson_note?.trim()&&<section className="ccp-session-note" aria-label={t("sharedNote")}>
    <h2 className="text-sm font-semibold text-muted">{t("sharedNote")}</h2>
    <p className="whitespace-pre-wrap break-words" dir="auto">{lesson.lesson_note}</p>
   </section>}
-  <LessonNotesReadout scheduleHref={scheduleHref} key={id} sessionId={id} initialNotes={notes} participants={participantNames}/>
+  <LessonNotesReadout scheduleHref={scheduleHref} key={id} sessionId={id} initialNotes={notes} participants={participantNames} readOnly={!canonicalId}/>
   </div></div>
-  {workspaceSchemaCandidateEnabled()&&<LessonHandoverPanel key={id} sessionId={id} updatedAt={lesson.updated_at} canWrite={lesson.status!=="cancelled"} wholeScope={lesson.roster_mode==="standard"} participants={participantNames} timezone={lesson.sessionTimeZone}/>}
+  {canonicalId&&workspaceSchemaCandidateEnabled()&&<LessonHandoverPanel key={id} sessionId={id} updatedAt={lesson.updated_at} canWrite={lesson.status!=="cancelled"} wholeScope={lesson.roster_mode==="standard"} participants={participantNames} timezone={lesson.sessionTimeZone}/>}
  </>}</article>;
 }

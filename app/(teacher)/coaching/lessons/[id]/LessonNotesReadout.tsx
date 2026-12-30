@@ -5,7 +5,7 @@ import {useState,useRef,useEffect} from "react";
 import {useTranslations} from "next-intl";
 
 type Note={id:string;student_id:string|null;body:string;private_body?:string;shared_with_contacts:boolean;emailed_at:string|null};
-export function LessonNotesReadout({sessionId,initialNotes,participants,scheduleHref}:{scheduleHref:string;sessionId:string;initialNotes:Note[]|null;participants:{id:string;name:string}[]}){
+export function LessonNotesReadout({sessionId,initialNotes,participants,scheduleHref,readOnly=false}:{readOnly?:boolean;scheduleHref:string;sessionId:string;initialNotes:Note[]|null;participants:{id:string;name:string}[]}){
  const t=useTranslations("lessonHistory"),c=useTranslations("calendar"),n=useTranslations("lessonNotes"),common=useTranslations("common");
  const [privateNotes,setPrivateNotes]=useState<Note[]|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(false);
@@ -32,9 +32,9 @@ export function LessonNotesReadout({sessionId,initialNotes,participants,schedule
      <rect x="5" y="10" width="14" height="11" rx="3"/><path d={privateNotes?"M8 10V7a4 4 0 0 1 8 0":"M8 10V7a4 4 0 0 1 8 0v3"}/><path d="M12 14v3"/>
     </svg>
    </ArkButton>
-   <Link href={scheduleHref} className="ccp-student-symbol-button" title={common("edit")+" · "+c("notes")} aria-label={common("edit")+" · "+c("notes")}>
+   {!readOnly&&<Link href={scheduleHref} className="ccp-student-symbol-button" title={common("edit")+" · "+c("notes")} aria-label={common("edit")+" · "+c("notes")}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M4 20l4-1L20 7l-4-4L4 15zM13 6l4 4"/></svg>
-   </Link>
+   </Link>}
   </div>
   {error||notes===null?<p role="alert">{t("notesUnavailable")}</p>:notes.length===0?<span className="sr-only" role="status">{n("empty")}</span>:<div className="space-y-3">
    {notes.map(note=><article key={note.id} className="rounded-lg border border-border bg-background p-3 space-y-3">

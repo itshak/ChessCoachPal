@@ -2641,6 +2641,7 @@
     "changed": "The lesson or handover changed. Cancel this edit and refresh the lesson before reviewing again."
   },
   "lessonHistory": {
+    "legacyReadOnly": "Historical lesson, read-only.",
     "emptyRange": "No lessons in this date range.",
     "emptyLoadedMatches": "No matches in the loaded lessons.",
     "superseded": "Combined booking",

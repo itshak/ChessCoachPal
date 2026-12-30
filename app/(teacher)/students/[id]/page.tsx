@@ -51,7 +51,8 @@ import {NextStudentLesson} from "./NextStudentLesson";
 
 // Shared only within the current authenticated render, including metadata.
 const profileRow=cache(async(id:string)=>{
-  if(!learnerEvidenceSchema.safeParse({studentId:id}).success)return null;
+  // PostgreSQL accepts historic UUID versions/variants. This is only an owned read.
+  if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))return null;
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
   const {data,error}=await db.from("students").select("*").eq("id",id).eq("teacher_id",user.id).maybeSingle();
