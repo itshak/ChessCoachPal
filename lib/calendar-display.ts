@@ -7,3 +7,9 @@ export function calendarDateRangeLabel(locale:string,start:string,end:string){
  const short=a.getUTCFullYear()===b.getUTCFullYear()?compact.formatRange(a,b):compact.format(a)+" – "+compact.format(b);
  return {full,short};
 }
+
+/** Localized display zone or offset; exact IANA identity remains separate. */
+export function displayTimeZone(locale:string,zone:string,instant:Date,style:"shortOffset"|"longGeneric"="shortOffset"){
+ return new Intl.DateTimeFormat(locale,{timeZone:zone,timeZoneName:style,hour:"numeric"})
+  .formatToParts(instant).find(part=>part.type==="timeZoneName")?.value??zone;
+}

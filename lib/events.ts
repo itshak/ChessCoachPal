@@ -1,3 +1,4 @@
+import {displayTimeZone} from "@/lib/calendar-display";
 import {utcToWorkplaceLocal,workplaceLocalToUtc} from "@/lib/coaching-time";
 import {
   addDays,
@@ -97,8 +98,7 @@ export function fromEventLocalValue(value:string,timezone:string,original?:strin
 }
 
 export function eventZoneLabel(instant:string,timezone:string,locale:string):string{
- return new Intl.DateTimeFormat(locale,{timeZone:timezone,timeZoneName:"longGeneric",hour:"numeric"})
-  .formatToParts(new Date(instant)).find(p=>p.type==="timeZoneName")?.value??timezone;
+ return displayTimeZone(locale,timezone,new Date(instant),"longGeneric");
 }
 
 /**

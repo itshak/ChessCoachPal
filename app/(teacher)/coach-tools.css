@@ -249,3 +249,8 @@
 .coach-contact-mode>button{min-width:0;min-height:48px;white-space:normal;line-height:1.25}
 .coach-contact-mode>button svg{flex:none}
 @media(max-width:360px){.coach-contact-mode>button:not(.coach-icon){flex-direction:column;gap:4px;font-size:.82rem;padding:6px}}
+.ccp-invoice-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:8px}
+.ccp-invoice-metric{min-width:0;padding:12px;border-radius:14px;background:var(--color-background);overflow-wrap:anywhere}
+.ccp-invoice-metric strong{font-variant-numeric:tabular-nums;font-size:clamp(1rem,2.5vw,1.25rem)}
+.ccp-invoice-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-block-end:1px solid var(--color-border-subtle);padding-block:8px;overflow-wrap:anywhere}
+.ccp-invoice-line>span:last-child{font-variant-numeric:tabular-nums;text-align:end;flex:none;max-width:45%}

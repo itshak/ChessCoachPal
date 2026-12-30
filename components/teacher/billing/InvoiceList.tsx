@@ -6,10 +6,11 @@ import {ArkButton,ArkInput} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useMemo, useState } from "react";
-import {useTranslations} from "next-intl";
+import {useLocale,useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import {calendarDateRangeLabel} from "@/lib/calendar-display";
 import { formatMoney } from "@/lib/billing";
 import { InvoiceStatusBadge } from "@/components/teacher/billing/BillingList";
 
@@ -32,7 +33,8 @@ export interface InvoiceListRow {
  * Bulk delivery is for reviewed drafts only. Void is reviewed per document.
  */
 export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
-  const t=useTranslations("invoiceList");
+  const t=useTranslations("invoiceList"),locale=useLocale();
+  const money=(minor:number,currency:string)=>formatMoney(minor,currency,locale);
   const toUserError=useLocalizedApiError();
   const router = useRouter();
   const confirm = useConfirm();
@@ -82,7 +84,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
         const invoice=actionable.find(row=>row.id===item.id);
         return (invoice?.billingAccountName??item.id)+": "+
           (item.preview.recipients.length?item.preview.recipients.join(", "):t("noEmail"))+
-          " · "+formatMoney(item.preview.subtotalCents,item.preview.currency);
+          " · "+money(item.preview.subtotalCents,item.preview.currency);
       }).join("\n");
       if(!await confirm({title:t("sendTitle"),message:t("sendWarning",{
         count:n,recipients,skipped:skipped>0?t("skippedNonDraft",{count:skipped}):"",
@@ -172,7 +174,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
               <div className="min-w-0">
                 <div className="font-medium [overflow-wrap:anywhere]"><bdi dir="auto">{inv.billingAccountName}</bdi></div>
                 <div className="text-xs text-muted">
-                  {inv.periodStart} → {inv.periodEnd}
+                  {calendarDateRangeLabel(locale,inv.periodStart,inv.periodEnd).full}
                 </div>
               </div>
               <div className="ccp-invoice-amount">
@@ -181,14 +183,14 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
                   partiallyPaid={inv.paidCents > 0&&!inv.settled}
                 />
                 <span className="text-sm font-semibold tabular-nums text-end">
-                  {formatMoney(inv.subtotalCents, inv.currency)}
-                  {!!inv.pendingMinor&&<span className="block text-xs font-normal text-muted">{t("unpostedPreview",{amount:formatMoney(inv.pendingMinor,inv.currency)})}</span>}
+                  {money(inv.subtotalCents, inv.currency)}
+                  {!!inv.pendingMinor&&<span className="block text-xs font-normal text-muted">{t("unpostedPreview",{amount:money(inv.pendingMinor,inv.currency)})}</span>}
                   {inv.settled&&<span className="block text-xs font-normal">{t("settled")}</span>}
                   {inv.status === "sent" &&
                     inv.paidCents > 0 &&
                     inv.paidCents < inv.subtotalCents && (
                       <span className="block text-xs font-normal text-muted">
-                        {formatMoney(
+                        {money(
                           inv.subtotalCents - inv.paidCents,
                           inv.currency
                         )}{" "}

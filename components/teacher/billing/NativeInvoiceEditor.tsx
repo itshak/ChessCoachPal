@@ -1,12 +1,15 @@
 "use client";
 import {Disclosure} from "@/components/ui/disclosure";
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {useTranslations} from "next-intl";
+import {useLocale,useTranslations} from "next-intl";
 import {useRouter} from "next/navigation";
 import {ArkButton,ArkInput,ArkSelect,ArkTextarea} from "@/components/ui/ark-controls";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {formatMoney} from "@/lib/billing";
+import {calendarDateRangeLabel} from "@/lib/calendar-display";
+import {InvoiceStatusBadge} from "@/components/teacher/billing/BillingList";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 
 type Item={lineId:string;obligationId:string;description:string;displayMinor:number;netDue:number;netAllocated:number};
 import type {SuccessorInput} from "@/lib/server/coaching-successor-service";
@@ -48,7 +51,8 @@ function Select({label,value,onChange,items,required=false}:{label:string;value:
 }
 const none={id:"",label:"—"};
 function RecipeEditor({account,currency,from,to,add}:{account:string;currency:string;from:string;to:string;add:(s:Source)=>void}){
- const t=useTranslations("nativeInvoice"),a=useAction();
+ const t=useTranslations("nativeInvoice"),a=useAction(),locale=useLocale();
+ const money=(minor:number,currency:string)=>formatMoney(minor,currency,locale);
  const [kind,setKind]=useState("occurrence"),[session,setSession]=useState(""),[student,setStudent]=useState(""),[group,setGroup]=useState(""),[role,setRole]=useState("coach_earning"),[version,setVersion]=useState(""),[pkg,setPkg]=useState(""),[period,setPeriod]=useState(""),[extras,setExtras]=useState(""),[residual,setResidual]=useState(false);
  const [review,setReview]=useState<{key:string;source:Source}|null>(null);
  const [splitCoverage,setSplitCoverage]=useState(false),[portions,setPortions]=useState<Portion[]>([emptyPortion(),emptyPortion()]);
@@ -86,7 +90,7 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
  <label className="flex gap-2 items-center"><ArkInput type="checkbox" checked={residual} onChange={e=>setResidual(e.target.checked)}/>{t("allowResidual")}</label></>}
  {kind!=="period"&&<Input label={t("extraIds")} value={extras} onChange={setExtras}/>}
  <ErrorNotice error={a.error}/>
- {active&&<p className="font-semibold">{t("proposed")}: {formatMoney(active.displayMinor,currency)}</p>}
+ {active&&<p className="font-semibold">{t("proposed")}: {money(active.displayMinor,currency)}</p>}
  <ArkButton type="button" disabled={a.busy||!account||!from||!to||!validRecipe} onClick={()=>void a.run(async()=>{
   if(active){add(active);setReview(null);return;}
   const p=await request<{previewHash:string;amountMinor:number;accountId:string;currency:string;periodStart:string;periodEnd:string}>("/api/billing/generate",{operation:"sourcePreview",recipe});
@@ -95,7 +99,8 @@ function RecipeEditor({account,currency,from,to,add}:{account:string;currency:st
  })}>{active?t("addSource"):t("preview")}</ArkButton></div></Disclosure>;
 }
 export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",defaultCurrency="ILS",onSaved,onCancel}:{invoice?:Snapshot;defaultStart?:string;defaultEnd?:string;defaultCurrency?:string;onSaved?:()=>Promise<void>;onCancel?:()=>void}){
- const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm(),router=useRouter();
+ const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm(),router=useRouter(),locale=useLocale();
+ const money=(minor:number,currency:string)=>formatMoney(minor,currency,locale);
  const common=useTranslations("common");
  const [accounts,setAccounts]=useState<Account[]>([]),[account,setAccount]=useState(invoice?.accountId??""),[currency,setCurrency]=useState(invoice?.currency??defaultCurrency),[from,setFrom]=useState(invoice?.periodStart??defaultStart),[to,setTo]=useState(invoice?.periodEnd??defaultEnd),[notes,setNotes]=useState(invoice?.notes??"");
  const [selected,setSelected]=useState<Record<string,{amount:number;label:string}>>(()=>Object.fromEntries((invoice?.items??[]).map(x=>[x.obligationId,{amount:x.netDue,label:x.description}])));
@@ -107,14 +112,14 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
  function reset(){if(!invoice){setSelected({});setSources([]);}setLoaded("");}
  async function save(e:FormEvent){e.preventDefault();await a.run(async()=>{
   const input={...scope,expectedHash:invoice?.previewHash??null,obligationIds:Object.keys(selected).sort(),sources:sources.map(({recipe,previewHash})=>({recipe,previewHash})),notes};
-  if(!await confirm({message:t("confirmDraft",{amount:formatMoney(total,currency)})}))return;
+  if(!await confirm({message:t("confirmDraft",{amount:money(total,currency)})}))return;
   const approval={...input,idempotencyKey:a.key("draft",input),confirmed:true};
   const result=invoice?await command<{invoiceId:string}>("invoice.saveDraft",approval):await request<{invoiceId:string}>("/api/billing/generate",{operation:"saveDraft",...approval});
   if(onSaved)await onSaved();else router.push("/billing/"+result.invoiceId);
  });}
  const total=Object.values(selected).reduce((s,x)=>s+x.amount,0)+sources.reduce((s,x)=>s+x.displayMinor,0);
  return <section aria-label={invoice?t("editDraft"):t("newDraft")} className={panel}><h2 className="font-semibold">{invoice?t("editDraft"):t("newDraft")}</h2><p className="text-sm text-muted">{t("draftIntro")}</p><ErrorNotice error={a.error}/>
- <form onSubmit={save} className="space-y-3"><div className="grid gap-3 sm:grid-cols-2">
+ <form onSubmit={save} className="space-y-3"><div className="ccp-form-grid">
  {invoice?<p>{invoice.billingAccount?.displayName??account} · {currency} · {from} – {to}</p>:<>
  <Select label={t("account")} value={account} onChange={v=>{setAccount(v);reset();}} items={[none,...accounts.map(x=>({id:x.id,label:x.displayName}))]} required/>
  <Input label={t("currency")} value={currency} onChange={v=>{setCurrency(v.toUpperCase().slice(0,3));reset();}} required/>
@@ -122,18 +127,19 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
  </div>
  <ArkButton type="button" disabled={a.busy||!account||!from||!to||from>to||!/^[A-Z]{3}$/.test(currency)} onClick={()=>void load()}>{t("findObligations")}</ArkButton>
  {activePage&&<div className="space-y-2"><p className="text-sm">{t("page",{from:page.total?page.offset+1:0,to:Math.min(page.total,page.offset+page.limit),total:page.total})}</p>
- {page.obligations.map(o=><label key={o.id} className="flex gap-2 items-center text-sm border-b border-border py-2"><ArkInput type="checkbox" checked={!!selected[o.id]} disabled={!!invoice?.items.some(i=>i.obligationId===o.id&&i.netAllocated>0)} onChange={e=>setSelected(old=>{const next={...old};if(e.target.checked)next[o.id]={amount:o.netDue,label:o.kind+" · "+o.period_start};else delete next[o.id];return next;})}/>{o.kind} · {o.period_start} · {formatMoney(o.netDue,currency)} ({formatMoney(o.netAllocated,currency)} {t("allocated")})</label>)}
+ {page.obligations.map(o=><label key={o.id} className="flex gap-2 items-center text-sm border-b border-border py-2"><ArkInput type="checkbox" checked={!!selected[o.id]} disabled={!!invoice?.items.some(i=>i.obligationId===o.id&&i.netAllocated>0)} onChange={e=>setSelected(old=>{const next={...old};if(e.target.checked)next[o.id]={amount:o.netDue,label:o.kind+" · "+o.period_start};else delete next[o.id];return next;})}/>{o.kind} · {o.period_start} · {money(o.netDue,currency)} ({money(o.netAllocated,currency)} {t("allocated")})</label>)}
  <div className="flex gap-2"><ArkButton type="button" disabled={a.busy||page.offset===0} onClick={()=>void load(Math.max(0,page.offset-30))}>{t("previous")}</ArkButton><ArkButton type="button" disabled={a.busy||page.offset+30>=page.total} onClick={()=>void load(page.offset+30)}>{t("next")}</ArkButton></div></div>}
- <div className="space-y-1"><strong>{t("selected")}</strong>{Object.entries(selected).map(([id,x])=><div className="flex justify-between items-center text-sm" key={id}><span>{x.label} · {formatMoney(x.amount,currency)}</span><ArkButton type="button" disabled={!!invoice?.items.some(i=>i.obligationId===id&&i.netAllocated>0)} onClick={()=>setSelected(old=>{const n={...old};delete n[id];return n;})}>{t("remove")}</ArkButton></div>)}
- {sources.map((s,i)=><div className="flex justify-between items-center text-sm" key={s.previewHash}><span>{t("proposed")} · {s.recipe.kind} · {formatMoney(s.displayMinor,currency)}</span><ArkButton type="button" onClick={()=>setSources(old=>old.filter((_,j)=>j!==i))}>{t("remove")}</ArkButton></div>)}</div>
+ <div className="space-y-1"><strong>{t("selected")}</strong>{Object.entries(selected).map(([id,x])=><div className="flex justify-between items-center text-sm" key={id}><span>{x.label} · {money(x.amount,currency)}</span><ArkButton type="button" disabled={!!invoice?.items.some(i=>i.obligationId===id&&i.netAllocated>0)} onClick={()=>setSelected(old=>{const n={...old};delete n[id];return n;})}>{t("remove")}</ArkButton></div>)}
+ {sources.map((s,i)=><div className="flex justify-between items-center text-sm" key={s.previewHash}><span>{t("proposed")} · {s.recipe.kind} · {money(s.displayMinor,currency)}</span><ArkButton type="button" onClick={()=>setSources(old=>old.filter((_,j)=>j!==i))}>{t("remove")}</ArkButton></div>)}</div>
  <RecipeEditor account={account} currency={currency} from={from} to={to} add={s=>setSources(old=>old.some(x=>JSON.stringify(x.recipe)===JSON.stringify(s.recipe))?old:[...old,s])}/>
  <label className="block text-sm">{t("notes")}<ArkTextarea aria-label={t("notes")} className={field} value={notes} maxLength={5000} onChange={e=>setNotes(e.target.value)}/></label>
- <p className="font-semibold text-xl">{t("total")}: {formatMoney(total,currency)}</p>
+ <p className="font-semibold text-xl">{t("total")}: {money(total,currency)}</p>
  <div className="flex flex-wrap gap-2"><ArkButton className={primary} disabled={a.busy||!account||!from||!to||from>to||Object.keys(selected).length+sources.length===0}>{t("saveDraft")}</ArkButton>{onCancel&&<ArkButton type="button" disabled={a.busy} onClick={onCancel}>{common("cancel")}</ArkButton>}</div></form></section>;
 }
 
 export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot;stripeConfigured:boolean}){
- const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm();
+ const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm(),locale=useLocale(),common=useTranslations("common");
+ const money=(minor:number,currency:string)=>formatMoney(minor,currency,locale);
  type CheckoutAttempt={sessionId:string;amountMinor:number;currency:string;state:string};
  const [checkoutReview,setCheckoutReview]=useState<{previewHash:string;checkout:CheckoutAttempt|null;reconciliation:CheckoutAttempt[]}|null>(null);
  const [snap,setSnap]=useState(initial),[edit,setEdit]=useState(false),[allocations,setAllocations]=useState<Record<string,string>>({}),[received,setReceived]=useState(""),[method,setMethod]=useState("bank_transfer"),[methodLabel,setMethodLabel]=useState(""),[reference,setReference]=useState(""),[note,setNote]=useState(""),[delivery,setDelivery]=useState<Delivery|null>(null),[link,setLink]=useState<string|null>(null),[notice,setNotice]=useState("");
@@ -145,27 +151,28 @@ export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot
  async function payment(e:FormEvent){e.preventDefault();await a.run(async()=>{
   if(amounts.some(x=>!Number.isSafeInteger(x.amountMinor)||x.amountMinor>(lines.find(l=>l.lineId===x.lineId)?.available??0)))throw Error(t("invalidAllocation"));
   const input={invoiceId:id,expectedHash:snap.previewHash,amountMinor:amount,receivedAt:new Date(received).toISOString(),method,methodLabel:methodLabel.trim()||null,reference:reference.trim()||null,note,allocations:amounts};
-  if(!await confirm({message:t("confirmPayment",{amount:formatMoney(amount,snap.currency)})}))return;
+  if(!await confirm({message:t("confirmPayment",{amount:money(amount,snap.currency)})}))return;
   await command("invoice.recordPayment",{...input,idempotencyKey:a.key("payment",input),confirmed:true});setNotice(t("saved"));await refresh();
  });}
- return <div data-invoice-record className="space-y-4"><section className={panel}><h1 className="text-xl font-semibold">{snap.billingAccount?.displayName??snap.accountId}</h1><p>{snap.periodStart} – {snap.periodEnd} · {snap.status} · v{snap.revision}</p>
- <div className="grid gap-3 sm:grid-cols-3">{[[t("posted"),snap.balance.net_due],[t("allocated"),snap.balance.net_allocated],[t("outstanding"),snap.balance.outstanding],[t("proposed"),snap.previewTotalMinor-snap.balance.net_due],[t("total"),snap.previewTotalMinor],[t("previewOutstanding"),snap.previewOutstandingMinor]].map(([label,n])=><div className="border border-border rounded-lg p-3" key={label}><p className="text-sm text-muted">{label}</p><strong>{formatMoney(Number(n),snap.currency)}</strong></div>)}</div>
- <p className="whitespace-pre-wrap">{snap.notes}</p><ErrorNotice error={a.error}/>{notice&&<p role="status">{notice}</p>}
- {snap.items.map(x=><p key={x.lineId} className="flex justify-between text-sm"><span>{x.description}</span><span>{formatMoney(x.netDue,snap.currency)}</span></p>)}
- {snap.pendingSources.map(x=><p key={x.lineId} className="flex justify-between text-sm"><span>{t("proposed")} · {x.recipe.kind}</span><span>{formatMoney(x.displayMinor,snap.currency)}</span></p>)}
+ return <div data-invoice-record className="ccp-invoice-detail space-y-4"><section className={panel}>
+ <header className="ccp-record-title"><div><h1 className="text-xl font-semibold"><bdi dir="auto">{snap.billingAccount?.displayName??common("unknown")}</bdi></h1><p className="text-sm text-muted">{calendarDateRangeLabel(locale,snap.periodStart,snap.periodEnd).full}</p></div><InvoiceStatusBadge status={snap.status} partiallyPaid={snap.balance.net_allocated>0&&!snap.balance.settled}/></header>
+ <div className="ccp-invoice-metrics">{[[t("posted"),snap.balance.net_due],[t("allocated"),snap.balance.net_allocated],[t("outstanding"),snap.balance.outstanding],[t("proposed"),snap.previewTotalMinor-snap.balance.net_due],[t("total"),snap.previewTotalMinor],[t("previewOutstanding"),snap.previewOutstandingMinor]].map(([label,n])=><div className="ccp-invoice-metric" key={label}><p className="text-sm text-muted">{label}</p><strong>{money(Number(n),snap.currency)}</strong></div>)}</div>
+ {snap.notes&&<p className="whitespace-pre-wrap">{snap.notes}</p>}<ErrorNotice error={a.error}/>{notice&&<p role="status">{notice}</p>}
+ {snap.items.map(x=><p key={x.lineId} className="ccp-invoice-line"><span>{x.description}</span><span>{money(x.netDue,snap.currency)}</span></p>)}
+ {snap.pendingSources.map(x=><p key={x.lineId} className="ccp-invoice-line"><span>{t("proposed")} · {x.recipe.kind}</span><span>{money(x.displayMinor,snap.currency)}</span></p>)}
  <div className="flex flex-wrap gap-3">
- {snap.status==="draft"&&<ArkButton type="button" disabled={a.busy} onClick={()=>setEdit(v=>!v)}>{t("editDraft")}</ArkButton>}
- {snap.status!=="void"&&snap.pendingSources.length===0&&snap.items.length>0&&<a className="underline text-primary" href={path+"/pdf"}>{t("pdf")}</a>}
+ {snap.status==="draft"&&<ArkButton type="button" className="coach-icon" aria-label={t("editDraft")} title={t("editDraft")} disabled={a.busy} onClick={()=>setEdit(v=>!v)}><LibraryIcon name="pencil"/></ArkButton>}
+ {snap.status!=="void"&&snap.pendingSources.length===0&&snap.items.length>0&&<a className="coach-icon" aria-label={t("pdf")} title={t("pdf")} href={path+"/pdf"}><LibraryIcon name="download"/></a>}
  {snap.status!=="void"&&!snap.balance.net_allocated&&<ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{if(!await confirm({message:t("confirmVoid"),variant:"danger"}))return;const input={invoiceId:id,expectedRevision:snap.revision};await command("invoice.void",{...input,idempotencyKey:a.key("void",input),confirmed:true});await refresh();})}>{t("void")}</ArkButton>}
  </div></section>
  {edit&&snap.status==="draft"&&<NativeInvoiceDraftEditor key={snap.previewHash} invoice={snap} onSaved={refresh} onCancel={()=>setEdit(false)}/>}
  {snap.status!=="void"&&snap.previewOutstandingMinor>0&&<form className={panel} onSubmit={payment}><h2 className="font-semibold">{t("payment")}</h2><p className="text-sm text-muted">{t("paymentIntro")}</p>
- {lines.filter(l=>l.available>0).map(l=><Input key={l.lineId} label={l.label+" · "+t("outstanding")+" "+formatMoney(l.available,snap.currency)} value={allocations[l.lineId]??""} onChange={v=>setAllocations(old=>({...old,[l.lineId]:v}))} type="number" min={0} max={l.available}/>)}
+ {lines.filter(l=>l.available>0).map(l=><Input key={l.lineId} label={l.label+" · "+t("outstanding")+" "+money(l.available,snap.currency)} value={allocations[l.lineId]??""} onChange={v=>setAllocations(old=>({...old,[l.lineId]:v}))} type="number" min={0} max={l.available}/>)}
  <Input label={t("received")} value={received} onChange={setReceived} type="datetime-local" required/>
  <Select label={t("method")} value={method} onChange={v=>{setMethod(v);setMethodLabel("");}} items={(["bank_transfer","cash","card","wallet","other"] as const).map(id=>({id,label:t(id)}))}/>
  <Input label={t("methodLabel")} value={methodLabel} onChange={setMethodLabel} required={method==="wallet"||method==="other"}/>
  <Input label={t("reference")} value={reference} onChange={setReference}/><Input label={t("notes")} value={note} onChange={setNote}/>
- <p>{t("allocated")}: {formatMoney(amount,snap.currency)}</p><ArkButton className={primary} disabled={a.busy||!received||amount<=0||!Number.isSafeInteger(amount)}>{t("reviewPayment")}</ArkButton></form>}
+ <p>{t("allocated")}: {money(amount,snap.currency)}</p><ArkButton className={primary} disabled={a.busy||!received||amount<=0||!Number.isSafeInteger(amount)}>{t("reviewPayment")}</ArkButton></form>}
  {snap.status==="draft"&&<section className={panel}><h2 className="font-semibold">{t("send")}</h2><p className="text-sm text-muted">{t("sendIntro")}</p>
  {activeDelivery&&<div className="space-y-2 text-sm"><p>{activeDelivery.recipients.join(", ")}</p><strong>{activeDelivery.messageSubject}</strong><p className="whitespace-pre-wrap">{activeDelivery.messagePreview}</p></div>}
  <ArkButton className={primary} disabled={a.busy} type="button" onClick={()=>void a.run(async()=>{
@@ -175,15 +182,15 @@ export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot
   await request(path+"/send",{...payload,idempotencyKey:a.key("send",payload)});setNotice(t("sent"));await refresh();
  })}>{activeDelivery?t("confirmDelivery"):t("previewDelivery")}</ArkButton></section>}
  <section className={panel}><h2 className="font-semibold">{t("checkout")}</h2><p className="text-sm text-muted">{t("checkoutIntro")}</p>
- {stripeConfigured&&snap.status!=="void"&&!snap.pendingSources.length&&snap.balance.outstanding>0&&<ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{if(!await confirm({message:t("confirmCheckout",{amount:formatMoney(snap.balance.outstanding,snap.currency)})}))return;const r=await request<{url:string}>(path+"/checkout",{expectedHash:snap.previewHash,confirmed:true,confirmedExternal:true});const url=new URL(r.url);if(url.origin!=="https://checkout.stripe.com")throw Error(t("failed"));setLink(r.url);})}>{t("checkout")}</ArkButton>}
+ {stripeConfigured&&snap.status!=="void"&&!snap.pendingSources.length&&snap.balance.outstanding>0&&<ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{if(!await confirm({message:t("confirmCheckout",{amount:money(snap.balance.outstanding,snap.currency)})}))return;const r=await request<{url:string}>(path+"/checkout",{expectedHash:snap.previewHash,confirmed:true,confirmedExternal:true});const url=new URL(r.url);if(url.origin!=="https://checkout.stripe.com")throw Error(t("failed"));setLink(r.url);})}>{t("checkout")}</ArkButton>}
  <div className="flex flex-wrap gap-2">
  <ArkButton type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{setCheckoutReview(await request<typeof checkoutReview>(path+"/checkout"));})}>{t("reviewCheckout")}</ArkButton>
  {checkoutReview&&checkoutReview.previewHash===snap.previewHash&&[...(checkoutReview.checkout?[checkoutReview.checkout]:[]),...checkoutReview.reconciliation].map(reviewed=><ArkButton key={reviewed.sessionId} type="button" disabled={a.busy} onClick={()=>void a.run(async()=>{
-  if(!await confirm({message:t("confirmExpiry",{amount:formatMoney(reviewed.amountMinor,reviewed.currency)}),variant:"danger"}))return;
+  if(!await confirm({message:t("confirmExpiry",{amount:money(reviewed.amountMinor,reviewed.currency)}),variant:"danger"}))return;
   const r=await fetch(path+"/checkout",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId:reviewed.sessionId,expectedHash:checkoutReview.previewHash,confirmed:true,confirmedExternal:true})});
   const data=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(Error(data?.error??t("failed")),{code:data?.code});
   setNotice(t("checkoutExpired"));await refresh();
- })}>{reviewed.state==="rejected"?t("reconcileRejected",{session:reviewed.sessionId,amount:formatMoney(reviewed.amountMinor,reviewed.currency)}):t("expireCheckout")}</ArkButton>)}
+ })}>{reviewed.state==="rejected"?t("reconcileRejected",{session:reviewed.sessionId,amount:money(reviewed.amountMinor,reviewed.currency)}):t("expireCheckout")}</ArkButton>)}
  </div>{checkoutReview&&!checkoutReview.checkout&&!checkoutReview.reconciliation.length&&<p className="text-sm text-muted">{t("noOpenCheckout")}</p>}
  {link&&<a href={link} target="_blank" rel="noreferrer" className="block break-all underline text-primary">{link}</a>}</section></div>;
 }

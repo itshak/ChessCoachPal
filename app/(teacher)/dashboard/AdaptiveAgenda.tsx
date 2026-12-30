@@ -4,7 +4,7 @@ import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {DayStamp} from "@/components/teacher/DayStamp";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
-import {calendarDateRangeLabel} from "@/lib/calendar-display";
+import {calendarDateRangeLabel,displayTimeZone} from "@/lib/calendar-display";
 import {addDays} from "@/lib/schedule";
 import {calendarCopy,calendarDetailHash} from "@/components/teacher/schedule/calendar-view";
 import {agendaTitle,homeCopy,type AgendaRow} from "./home-agenda";
@@ -26,7 +26,7 @@ export async function AdaptiveAgenda({model,locale,selectedId}:{model:HomeAgenda
  const windowEmpty=rows.length===0&&!incomplete;
  const rangeStart=new Date(model.start+"T12:00Z");
  const {full:rangeFull,short:rangeShort}=calendarDateRangeLabel(locale,model.start,model.end);
- const zoneLabel=(zone:string,instant:Date)=>new Intl.DateTimeFormat(locale,{timeZone:zone,timeZoneName:"shortOffset",hour:"numeric"}).formatToParts(instant).find(part=>part.type==="timeZoneName")?.value??zone;
+ const zoneLabel=(zone:string,instant:Date)=>displayTimeZone(locale,zone,instant);
 
  const selectedCurrent="true" as const;
  const copy=calendarCopy(locale);

@@ -1,4 +1,5 @@
 import {RecordLink} from "@/components/ui/record-link";
+import {displayTimeZone} from "@/lib/calendar-display";
 import {LessonDate,LessonPlanLinks} from "@/components/teacher/LessonOverview";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
@@ -75,7 +76,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
     <div className="ls-record-name">
      <h1><bdi dir="auto">{lesson.title}</bdi></h1>
      <div className="ls-sub"><bdi dir="auto">{workspace?.name??common("unknown")}</bdi>
-      <bdi title={zone}>{lesson.sessionTimeZone}</bdi>
+      <bdi title={zone}><span className="sr-only">{zone}</span><span aria-hidden="true">{displayTimeZone(locale,lesson.sessionTimeZone,start)}</span></bdi>
       <span className="ls-state" data-state={recordingStatus} data-recording-status={recordingStatus} data-tone={recordingTone}>{lessonStatus}</span>
      </div>
     </div>
