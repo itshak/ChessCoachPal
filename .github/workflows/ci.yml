@@ -88,6 +88,8 @@ jobs:
 
       - name: Guard Ark UI foundation
         run: node scripts/ark-ui-foundation-audit.mjs
+      - name: Validate canonical UI route inventory
+        run: node scripts/ui-route-inventory.mjs
 
       - name: Typecheck
         run: npm run typecheck

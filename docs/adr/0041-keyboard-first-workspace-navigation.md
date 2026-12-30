@@ -16,3 +16,7 @@ Every ChessCoachPal surface is a keyboard-first workstation, including desktop b
 
 ## Scope and rollout
 Students is the reference implementation. Shared focus primitives, section navigation, shell navigation and Escape fallback establish reusable infrastructure. Each existing route, nested table, calendar, board, form, portal and administrative screen must be audited and receive its own explicit entry and restoration contract. Do not claim application-wide acceptance from the first reference test. Add keyboard journey checks to the redesign acceptance gate. No schema changes or public release implied.
+
+
+## Route-by-route evidence
+The [canonical UI route inventory](../UI_ROUTE_INVENTORY.md) records exact individual page coverage, shared foundations and keyboard/assistive-technology evidence. A route is not accepted because its shell has keyboard support; review its own records, forms, state transitions, and applicable device evidence.

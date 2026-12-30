@@ -4,6 +4,8 @@ Exact published baseline `e0411611cfe58a7b237afffa68eefaf6578af694` (0.4.0-rc.2)
 
 ## Route and state ledger
 
+The durable canonical individual coverage table and per-route evidence are now in [UI_ROUTE_INVENTORY.md](../../../docs/UI_ROUTE_INVENTORY.md). This milestone ledger records the current correction only; update the canonical JSON and regenerate its table for every route/state acceptance or new page.
+
 | Route or state | Actual source audit / correction in this slice | Remaining acceptance |
 |---|---|---|
 | `/` | Real 390px production Chromium baseline 1560px page height, text-heavy hero/large decorative mark. Compact typography, one strong CTA, chess illustration explicitly decorative, feature icons and concise localized benefit copy; license notice retained in footer. | Inspect actual candidate screenshots, not illustration as app screenshot; verify all widths and system themes. |
