@@ -2,6 +2,7 @@
 
 import {available,firstAvailable,focusElement,nestedEscape,rowTarget} from "@/components/ui/workspace-focus";
 import {MaterialUsage} from "./MaterialUsage";
+import {CompactEmptyState} from "@/components/ui/compact-empty-state";
 import {LibraryIcon} from "./LibraryIcon";
 import {MaterialReplayBoard,StoredLichessChapterReplay} from "@/components/teacher/MaterialReplayBoard";
 import {MaterialReadCache} from "@/lib/material-read-cache";
@@ -363,11 +364,10 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
     editorOrigin.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
     setEditorDirty(false);setError("");setStatus("");setFormOpen(true);
   }
-  const emptyCreate=!loading&&!listUnavailable&&!items.length&&!search.trim()&&!filter&&libraryView.view==="all"&&!showArchived;
-  const addActionClass=emptyCreate?"ccp-empty-create":"ccp-create-trigger";
+  const emptyCreate=!loading&&!listUnavailable&&!items.length&&!linkedDetail&&!offset&&!cursor&&!search.trim()&&!filter&&["all","uncategorized"].includes(libraryView.view)&&!showArchived;
   const editor=<RecordDialog open={formOpen} title={editing?t("correctMaterial"):t("addMaterial")} busy={busy} dirty={editorDirty} wide onClose={closeEditor} finalFocusEl={()=>editorOrigin.current}>
     <form onSubmit={create} onChangeCapture={()=>{setEditorDirty(true);}} className="ccp-record-form">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="ccp-form-grid">
         <label className="text-sm">{t("materialType")}
           <ArkSelect className={field} value={kind} disabled={!!editing} onChange={e=>setKind(e.target.value as MaterialKind)}>
             {kinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}
@@ -387,7 +387,7 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
         <label className="block text-sm">{t("gamePgn")}
           <ArkTextarea dir="ltr" className={field} rows={5} value={pgn} required onChange={e=>setPgn(e.target.value)} placeholder={"1. e4 e5 2. Nf3 Nc6 *"}/>
         </label>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="ccp-form-grid">
           <label className="text-sm">{t("white")}<ArkInput className={field} value={white} maxLength={120} onChange={e=>setWhite(e.target.value)}/></label>
           <label className="text-sm">{t("black")}<ArkInput className={field} value={black} maxLength={120} onChange={e=>setBlack(e.target.value)}/></label>
           <label className="text-sm">{t("result")}
@@ -413,7 +413,7 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
         <label className="block text-sm">{t("drillInstructions")}
           <ArkTextarea className={field} rows={3} required value={instructions} onChange={e=>setInstructions(e.target.value)}/>
         </label>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="ccp-form-grid">
           <label className="text-sm">{t("mode")}
             <ArkSelect className={field} value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>
               {(["other","calculation","repetition","endgame","opening"] as const).map(v=>
@@ -426,7 +426,7 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
           </label>
         </div>
       </div>}
-      {kind==="study_chapter"&&<div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {kind==="study_chapter"&&<div className="ccp-form-grid">
         <label className="text-sm">{t("provider")}
           <ArkSelect className={field} value={provider} onChange={e=>setProvider(e.target.value as typeof provider)}>
             <option value="lichess">Lichess</option><option value="other">{t("providerOther")}</option>
@@ -539,7 +539,7 @@ export function LearningMaterialsCatalog({workplaceId,directory,initial=null,lin
     <div className="ml-files">
     {loading&&<p role="status">{common("loading")}</p>}
     {!loading&&listUnavailable&&<p role="alert">{t("loadError")}</p>}
-    {emptyCreate?<Button variant="secondary" type="button" className={addActionClass} disabled={reviewOpen} onClick={openEditor}><span className="ccp-create-plus" aria-hidden="true">+</span>{t("addMaterial")}</Button>:!loading&&!listUnavailable&&!items.length&&<p>{common("noResults")}</p>}
+    {emptyCreate?<CompactEmptyState icon="root" message={t("emptyView")} action={<Button type="button" className="coach-create" disabled={reviewOpen} onClick={openEditor}><LibraryIcon name="plus"/>{t("addMaterial")}</Button>}/>:!loading&&!listUnavailable&&!displayedItems.length&&<p role="status">{common("noResults")}</p>}
     {!loading&&!listUnavailable&&displayedItems.map(material=><div key={material.id} data-material-id={material.id} onPointerEnter={()=>warm(material)} onPointerLeave={()=>clearTimeout(warmTimer.current)} onFocus={()=>warm(material)} onBlur={()=>clearTimeout(warmTimer.current)} className="min-w-0"><RecordRow title={<span className="ml-file"><span className="ml-glyph" data-kind={material.kind} title={labels[material.kind]}><LibraryIcon name={material.kind}/></span><bdi dir="auto">{material.title}</bdi></span>} description={<span className="sr-only">{labels[material.kind]}</span>} selected={selectedId===material.id} disabled={reviewOpen||loading} onSelect={()=>choose(material)}/></div>)}
     </div>
     {scoped&&!listUnavailable&&!loading&&(cursor||nextCursor)&&<nav aria-label={t("title")} className="flex gap-3"><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!cursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(null);}}>{libraryLabels("firstPage")}</ArkButton><ArkButton type="button" className="ccp-quiet-action" disabled={reviewOpen||!nextCursor} onClick={()=>{setSelectedId(null);selectedRef.current=null;setCursor(nextCursor);}}>{common("next")}</ArkButton></nav>}

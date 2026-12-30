@@ -1715,6 +1715,7 @@
     "retractFailed": "Could not correct history"
   },
   "materialCatalog": {
+    "emptyView": "No materials in this view.",
     "usage": "Student activity",
     "usedBy": "Students taught or completed",
     "lastUse": "Last used",

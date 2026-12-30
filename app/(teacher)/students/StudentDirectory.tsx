@@ -1,4 +1,5 @@
 import {cache} from "react";
+import {CompactEmptyState} from "@/components/ui/compact-empty-state";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import "./directory.css";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
@@ -103,6 +104,7 @@ export async function StudentDirectory({
     getTranslations("students"),getTranslations("common"),directoryData(showArchived,query),
   ]);
   const limit = entitlements ? reachedStudentCapacity(entitlements) : null;
+  const emptyIcon=showArchived?"archived":"people";
 
   return (
     <div className="sd-directory">
@@ -135,7 +137,7 @@ export async function StudentDirectory({
       <div className="min-w-0">
         <div className="min-w-0">
           {rosterError ? null : !students.length ? (
-            <p className="py-5 text-sm text-muted">{query ? common("noResults") : showArchived ? t("noArchived") : t("noStudents")}</p>
+            <CompactEmptyState icon={emptyIcon} message={query?common("noResults"):showArchived?t("noArchived"):t("noStudents")}/>
           ) : (
             <StudentDirectoryScroll ownerId={user.id} scopeKey={JSON.stringify([workplaceId,showArchived,query])}>
             <div className="sd-rows">

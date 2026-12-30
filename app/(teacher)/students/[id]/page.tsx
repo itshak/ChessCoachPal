@@ -51,9 +51,11 @@ import {NextStudentLesson} from "./NextStudentLesson";
 
 // Shared only within the current authenticated render, including metadata.
 const profileRow=cache(async(id:string)=>{
+  if(!learnerEvidenceSchema.safeParse({studentId:id}).success)return null;
   const {db,user}=await teacherRenderAuth();
   if(!user)return null;
-  const {data}=await db.from("students").select("*").eq("id",id).eq("teacher_id",user.id).maybeSingle();
+  const {data,error}=await db.from("students").select("*").eq("id",id).eq("teacher_id",user.id).maybeSingle();
+  if(error)throw new Error("Student profile unavailable");
   return data;
 });
 
@@ -117,7 +119,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
   });
   // The report chooser is independent of opening or editing the learner.
   const reportWorkplaces=Promise.resolve(supabase.from("workplaces").select("id,name").eq("teacher_id",owner).order("name"))
-    .then(({data})=>data??[]);
+    .then(({data,error})=>error?null:data);
   const [student,policy,strengthSummary] = await Promise.all([
     profile,policyRead,
     workspaceSchemaCandidateEnabled()?teacherStudentStrengthSummaries(supabase,[id]).then(rows=>rows.get(id)).catch(()=>undefined):undefined,
@@ -255,7 +257,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 <Suspense fallback={waiting}>{journalEntries}</Suspense>
 </>},
 {id:"student-reports",label:nav("reports"),icon:"reports",secondary:true,content:<>
-<Suspense fallback={waiting}>{reportWorkplaces.then(rows=><LearnerReportPreviewPanel studentId={id} workplaces={rows} />)}</Suspense>
+<Suspense fallback={waiting}>{reportWorkplaces.then(rows=>rows?<LearnerReportPreviewPanel studentId={id} workplaces={rows}/>:<p role="alert" className="text-error">{common("error")}</p>)}</Suspense>
 </>}
 ]}/>      </article>}>
       <StudentDirectory searchParams={Promise.resolve(directoryParams)} selectedId={id}/>
