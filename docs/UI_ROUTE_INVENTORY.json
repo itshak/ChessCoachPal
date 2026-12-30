@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "8833a2f9af0d2db41ba622913a480693593a89b7",
+  "review_candidate": "4a14f8bb38e73b601d40bde1cf3e55ae1c99d4a8",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -59,16 +59,16 @@
       "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "d168a02cf108c3fe5872f80c9a4b41d5b935dbfb",
+      "source_candidate": "4a14f8bb38e73b601d40bde1cf3e55ae1c99d4a8",
       "shared_components": "WorkspaceShell, WorkspaceViews, AccountSettings, account MFA, shared forms and Ark, shared compact date range or InlineCommitActions",
       "required_states": "Profile, avatar, security/password/MFA, plan/entitlement, language, theme, notifications, data export/import/restore/lifecycle and connections",
-      "remaining_checks": "Existing account safe workflows plus focused form aesthetics, device/keyboard/AT Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending.",
+      "remaining_checks": "Existing account safe workflows plus focused form aesthetics, device/keyboard/AT Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual repeated signed pointer/keyboard name and timezone commits, preserved focus after React refresh and deliberate focus move during held reply verified in bounded run; full current candidate visual and real AT remain open.",
       "evidence": {
         "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
-        "keyboard": "PENDING exact candidate",
+        "keyboard": "Bounded exact 4a14f8bb 6/6 repeated signed scalar focus tests PASS; full current route/state matrix and real AT PENDING.",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
         "receipts": [
@@ -113,6 +113,18 @@
             "all_zero_horizontal_overflow": true,
             "page_errors": 0,
             "limitation": "Bounded actual authenticated and scoped guest Chromium diagnostic; full visual/state/real AT acceptance still pending."
+          },
+          {
+            "source_commit": "4a14f8bb38e73b601d40bde1cf3e55ae1c99d4a8",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52781217854",
+            "artifact": "workspace-visual-review (18254038974)",
+            "focus_proof_sha256": "7eeb663d0f087dc09b1778868e6d4d3c3f5625d70a7e7f5debfa5fc6958df367",
+            "manifest_sha256": "45ee06a1f32710cc23278e6d9640ff7db7d54268dfac1b4d6704bcedc72f2c72",
+            "expected": 6,
+            "unexpected": 0,
+            "flaky": 0,
+            "skipped": 0,
+            "limitation": "Repeated actual signed scalar commit focus, plus bounded Chromium visual; no full final or real AT waiver."
           }
         ]
       }
