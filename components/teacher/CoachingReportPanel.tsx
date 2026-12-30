@@ -7,7 +7,7 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import {useLocale,useTranslations} from "next-intl";
 import {locales,localeDetails, type AppLocale} from "@/i18n/locales";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { reportCsv, reportText, type ReportSummary, type ReportPresentation } from "@/lib/coaching-report";
 
 type Workplace = { id: string; name: string; locale: string };
@@ -38,6 +38,7 @@ export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{init
   const [presentation,setPresentation]=useState<ReportPresentation|null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const requestGeneration=useRef(0);
   useEffect(() => {
     if(initialWorkplaces)return;
     let cancelled = false;
@@ -53,9 +54,11 @@ export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{init
     return () => { cancelled = true; };
   }, [t,initialWorkplaces]);
   useEffect(()=>{setWorkplaceId(initialWorkplaceId??"all");},[initialWorkplaceId]);
-  useEffect(()=>{setReport(null);setPresentation(null);},[workplaceId,from,to,reportOutputLocale]);
+  useEffect(()=>{requestGeneration.current++;setReport(null);setPresentation(null);},[workplaceId,from,to,reportOutputLocale]);
   async function generate(event: FormEvent) {
     event.preventDefault();
+    if(busy)return;
+    const generation=++requestGeneration.current;
     setBusy(true); setError(""); setReport(null);setPresentation(null);
     try {
       const query = new URLSearchParams({ workplaceId, from, to });
@@ -63,10 +66,9 @@ export function CoachingReportPanel({initialWorkplaceId,initialWorkplaces}:{init
       const response = await fetch("/api/coaching/report?" + query, { cache: "no-store" });
       const body = await response.json() as ResponseBody;
       if (!response.ok || !body.report) throw new Error(toUserError(body, t("reportFailed")));
-      setReport(body.report);
-      setPresentation(body.presentation??null);
+      if(generation===requestGeneration.current){setReport(body.report);setPresentation(body.presentation??null);}
     } catch (reason) {
-      setError(toUserError(reason, t("reportFailed")));
+      if(generation===requestGeneration.current)setError(toUserError(reason, t("reportFailed")));
     } finally { setBusy(false); }
   }
   return (
