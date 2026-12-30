@@ -19,7 +19,8 @@ export default async function HelpPage() {
     <div className="coach-help-grid">
       {sections.map(({id,href})=>{
         const title=t(`section${id}Title`);
-        return <section key={id} id={id===7?"billing-payments":undefined} className="ccp-record-section mt-0">
+        const anchor=id===7?"billing-payments":undefined;
+        return <section key={id} id={anchor} className="ccp-record-section mt-0">
           <h2 className="font-semibold"><Link href={href} className="coach-help-link"><LibraryIcon name={symbols[id-1]}/><span>{title}<span className="sr-only"> · {t(`section${id}Action`)}</span></span><span className="coach-direction"><LibraryIcon name="next"/></span></Link></h2>
           <p className="text-sm text-muted">{t(`section${id}Description`)}</p>
         </section>;
