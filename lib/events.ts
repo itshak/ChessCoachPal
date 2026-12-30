@@ -1,3 +1,4 @@
+import {utcToWorkplaceLocal,workplaceLocalToUtc} from "@/lib/coaching-time";
 import {
   addDays,
   formatLessonDate,
@@ -82,17 +83,22 @@ export function isEventReminderDay(
   return todayLocal === addDays(eventLocalDate, -1);
 }
 
-/** Convert an ISO timestamp to a value for `<input type="datetime-local">`. */
-export function toDatetimeLocalValue(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** Event editors use the same explicit teacher display timezone as the
+ * event list/detail, never an incidental server/browser timezone. */
+export function toEventLocalValue(iso:string,timezone:string):string{
+ return utcToWorkplaceLocal(iso,timezone);
 }
 
-/** Parse datetime-local input into an ISO UTC string. */
-export function fromDatetimeLocalValue(value: string): string {
-  return new Date(value).toISOString();
+/** Preserve an unchanged displayed minute exactly (including original seconds
+ * and either occurrence of a DST fold). New/changed times must be unique. */
+export function fromEventLocalValue(value:string,timezone:string,original?:string|null):string{
+ if(original&&toEventLocalValue(original,timezone)===value)return original;
+ return workplaceLocalToUtc(value,timezone);
+}
+
+export function eventZoneLabel(instant:string,timezone:string,locale:string):string{
+ return new Intl.DateTimeFormat(locale,{timeZone:timezone,timeZoneName:"longGeneric",hour:"numeric"})
+  .formatToParts(new Date(instant)).find(p=>p.type==="timeZoneName")?.value??timezone;
 }
 
 /**

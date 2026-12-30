@@ -5,6 +5,7 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 
 import { useId, useMemo, useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
+import {eventZoneLabel,fromEventLocalValue} from "@/lib/events";
 import { Button } from "@/components/ui/button";
 
 const inputClass =
@@ -12,6 +13,8 @@ const inputClass =
 
 export type EventFormStudent = { id: string; name: string };
 export type EventFormWorkplace = { id: string; name: string };
+
+export type EventFormInstantValues={startsAt:string;endsAt:string|null};
 
 export type EventFormValues = {
   title: string;
@@ -32,13 +35,14 @@ export function EventForm({
   submitLabel,
   onSubmit,
   onCancel,
-  reminderSentAt = null,
+  reminderSentAt = null,timezone,initialInstants,
 }: {
   students: EventFormStudent[];
   workplaces: EventFormWorkplace[];
   initial: EventFormValues;
   submitLabel: string;
-  onSubmit: (values: EventFormValues) => Promise<void>;
+  onSubmit: (values: EventFormValues,times:EventFormInstantValues) => Promise<void>;
+  timezone:string;initialInstants?:EventFormInstantValues;
   onCancel?:()=>void;
   /** ISO timestamp when the day-before reminder was already sent (detail page). */
   reminderSentAt?: string | null;
@@ -89,13 +93,17 @@ export function EventForm({
       setError(t("startRequired"));
       return;
     }
-    if (endsAt) {
-      const startMs = new Date(startsAt).getTime();
-      const endMs = new Date(endsAt).getTime();
-      if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs <= startMs) {
-        setError(t("endAfterStart"));
-        return;
-      }
+    let times:EventFormInstantValues;
+    try{
+      times={
+        startsAt:fromEventLocalValue(startsAt,timezone,initialInstants?.startsAt),
+        endsAt:endsAt?fromEventLocalValue(endsAt,timezone,initialInstants?.endsAt):null,
+      };
+    }catch{
+      setError(t("invalidLocalTime"));return;
+    }
+    if(times.endsAt&&Date.parse(times.endsAt)<=Date.parse(times.startsAt)){
+      setError(t("endAfterStart"));return;
     }
 
     setLoading(true);
@@ -118,7 +126,7 @@ export function EventForm({
         workplaceId:workplaceId || null,
         studentIds,
         repertoireByStudent,
-      });
+      },times);
     } catch (err) {
       setError(toUserError(err, t("unknownError")));
     } finally {
@@ -139,6 +147,7 @@ export function EventForm({
         />
       </div>
 
+      <p className="text-sm text-muted" title={timezone}>{t("displayTimezone",{zone:eventZoneLabel(initialInstants?.startsAt??new Date().toISOString(),timezone,locale)})}</p>
       <div className="ccp-form-grid">
         <div>
           <label htmlFor={formId+"-starts"} className="block text-sm font-medium mb-1">{t("starts")}</label>
@@ -158,7 +167,6 @@ export function EventForm({
             type="datetime-local"
             className={inputClass}
             value={endsAt}
-            min={startsAt || undefined}
             onChange={(e) => setEndsAt(e.target.value)}
           />
         </div>

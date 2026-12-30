@@ -15,12 +15,11 @@ import {
   EventForm,
   type EventFormStudent,
   type EventFormWorkplace,
-  type EventFormValues,
+  type EventFormValues,type EventFormInstantValues,
 } from "@/components/teacher/events/EventForm";
 import {
   formatEventWhen,
-  fromDatetimeLocalValue,
-  toDatetimeLocalValue,
+  eventZoneLabel,toEventLocalValue,
 } from "@/lib/events";
 import type {Enums} from "@/lib/supabase/successor-database.generated";
 type RsvpStatus=Enums<"rsvp_status">;
@@ -80,8 +79,8 @@ export function EventDetailClient({
 
   const initial: EventFormValues = {
     title,
-    startsAt: toDatetimeLocalValue(startsAt),
-    endsAt: endsAt ? toDatetimeLocalValue(endsAt) : "",
+    startsAt: toEventLocalValue(startsAt,timezone),
+    endsAt: endsAt ? toEventLocalValue(endsAt,timezone) : "",
     location,
     description,
     sendReminder,
@@ -92,7 +91,7 @@ export function EventDetailClient({
     ),
   };
 
-  async function handleSave(values: EventFormValues) {
+  async function handleSave(values: EventFormValues,times:EventFormInstantValues) {
     const res = await fetch(`/api/events/${eventId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -100,10 +99,8 @@ export function EventDetailClient({
         title: values.title,
         description: values.description,
         location: values.location,
-        startsAt: fromDatetimeLocalValue(values.startsAt),
-        endsAt: values.endsAt
-          ? fromDatetimeLocalValue(values.endsAt)
-          : null,
+        startsAt:times.startsAt,
+        endsAt:times.endsAt,
         sendReminder: values.sendReminder,
         workplaceId:values.workplaceId,
         studentIds: values.studentIds,
@@ -162,7 +159,7 @@ export function EventDetailClient({
       <header className="ccp-record-title">
         <div>
           <h1 className="text-2xl font-bold"><bdi dir="auto">{title}</bdi></h1>
-          <p className="text-muted mt-1"><bdi>{formatEventWhen(startsAt,endsAt,timezone,locale)}</bdi>{" · "}<bdi dir="ltr">{timezone}</bdi></p>
+          <p className="text-muted mt-1"><bdi>{formatEventWhen(startsAt,endsAt,timezone,locale)}</bdi>{" · "}<bdi title={timezone}>{eventZoneLabel(startsAt,timezone,locale)}</bdi></p>
           {location&&<p className="text-muted mt-1"><bdi dir="auto">{location}</bdi></p>}
         </div>
         <div className="ccp-context-actions">
@@ -197,7 +194,7 @@ export function EventDetailClient({
           key={`${eventId}-${startsAt}-${sendReminder}-${reminderSentAt ?? ""}-${students.map((s) => s.studentId).join(",")}`}
           students={allStudents}
           workplaces={workplaces}
-          initial={initial}
+          initial={initial} timezone={timezone} initialInstants={{startsAt,endsAt}}
           submitLabel={t("saveChanges")}
           onSubmit={handleSave}
           reminderSentAt={reminderSentAt}

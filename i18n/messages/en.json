@@ -2836,6 +2836,8 @@
     "due": "due"
   },
   "eventForm": {
+    "displayTimezone": "Event times: {zone}",
+    "invalidLocalTime": "Choose a valid, unambiguous local time. Some times do not exist or occur twice when clocks change.",
     "titleRequired": "Title is required",
     "startRequired": "Start date/time is required",
     "endAfterStart": "End time must be after the start time",

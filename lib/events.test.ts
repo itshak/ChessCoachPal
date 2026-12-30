@@ -3,7 +3,7 @@ import {
   formatEventDateKey,
   formatEventWhen,
   isEventReminderDay,
-  validateEventEndAfterStart,
+  validateEventEndAfterStart,fromEventLocalValue,toEventLocalValue,
 } from "@/lib/events";
 
 const CHICAGO = "America/Chicago";
@@ -99,4 +99,23 @@ describe("event human formatting by teacher interface language",()=>{
     expect(he).toContain("16:30");
     expect(ru).toContain("16:30");
   });
+});
+
+
+describe("explicit event editor timezone",()=>{
+ const zone="Asia/Jerusalem";
+ it("roundtrips displayed Israel wall time and retains unchanged seconds",()=>{
+  const original="2027-01-23T09:00:37.500Z";
+  expect(toEventLocalValue(original,zone)).toBe("2027-01-23T11:00");
+  expect(fromEventLocalValue("2027-01-23T11:00",zone,original)).toBe(original);
+  expect(fromEventLocalValue("2027-01-23T14:30",zone,original)).toBe("2027-01-23T12:30:00.000Z");
+ });
+ it("rejects new DST gaps/folds and preserves both unchanged fold instants",()=>{
+  expect(()=>fromEventLocalValue("2027-03-26T02:30",zone)).toThrow(/does not exist/);
+  expect(()=>fromEventLocalValue("2027-10-31T01:30",zone)).toThrow(/occurs twice/);
+  for(const original of ["2027-10-30T22:30:12.000Z","2027-10-30T23:30:47.000Z"]){
+   expect(toEventLocalValue(original,zone)).toBe("2027-10-31T01:30");
+   expect(fromEventLocalValue("2027-10-31T01:30",zone,original)).toBe(original);
+  }
+ });
 });

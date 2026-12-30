@@ -10,24 +10,24 @@ import {
   EventForm,
   type EventFormStudent,
   type EventFormWorkplace,
-  type EventFormValues,
+  type EventFormValues,type EventFormInstantValues,
 } from "@/components/teacher/events/EventForm";
-import { fromDatetimeLocalValue } from "@/lib/events";
 
 export function NewEventForm({
   students,
   workplaces,
-  initialStartsAt,
+  initialStartsAt,timezone,
 }: {
   students: EventFormStudent[];
   workplaces:EventFormWorkplace[];
   initialStartsAt: string;
+  timezone:string;
 }) {
   const router = useRouter();
   const t=useTranslations("newEventPage");
   const toUserError=useLocalizedApiError();
 
-  async function handleSubmit(values: EventFormValues) {
+  async function handleSubmit(values: EventFormValues,times:EventFormInstantValues) {
     const res = await fetch("/api/events", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -35,10 +35,8 @@ export function NewEventForm({
         title: values.title,
         description: values.description || undefined,
         location: values.location || undefined,
-        startsAt: fromDatetimeLocalValue(values.startsAt),
-        endsAt: values.endsAt
-          ? fromDatetimeLocalValue(values.endsAt)
-          : undefined,
+        startsAt:times.startsAt,
+        endsAt:times.endsAt??undefined,
         sendReminder: values.sendReminder,
         workplaceId:values.workplaceId,
         studentIds: values.studentIds,
@@ -58,6 +56,7 @@ export function NewEventForm({
       <EventForm
         students={students}
         workplaces={workplaces}
+        timezone={timezone}
         initial={{
           title: "",
           startsAt: initialStartsAt,

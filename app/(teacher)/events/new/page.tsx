@@ -1,19 +1,16 @@
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import Link from "next/link";
 import {getTranslations} from "next-intl/server";
+import {getPolicy} from "@/lib/server/scheduling";
+import {toEventLocalValue} from "@/lib/events";
 import { NewEventForm } from "@/components/teacher/events/NewEventForm";
 
 export async function generateMetadata(){const t=await getTranslations("newEventPage");return {title:t("title")};}
 
-function defaultStartsAt(dateParam?: string): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
-    return `${dateParam}T15:00`;
-  }
-  const d = new Date();
-  d.setMinutes(0, 0, 0);
-  d.setHours(d.getHours() + 1);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function defaultStartsAt(dateParam:string|undefined,timezone:string):string {
+ if(dateParam&&/^\d{4}-\d{2}-\d{2}$/.test(dateParam))return dateParam+"T15:00";
+ const next=new Date();next.setUTCMinutes(0,0,0);next.setUTCHours(next.getUTCHours()+1);
+ return toEventLocalValue(next.toISOString(),timezone);
 }
 
 export default async function NewEventPage({
@@ -26,9 +23,10 @@ export default async function NewEventPage({
   const {db:supabase,user}=await teacherRenderAuth();
   if (!user) return null;
 
-  const [{data:students,error:studentError},{data:workplaces,error:workplaceError}] = await Promise.all([
+  const [{data:students,error:studentError},{data:workplaces,error:workplaceError},policy] = await Promise.all([
     supabase.from("students").select("id,name").eq("teacher_id",user.id).order("name"),
     supabase.from("workplaces").select("id,name").eq("teacher_id",user.id).order("name"),
+    getPolicy(supabase,user.id),
   ]);
 
   if(studentError||workplaceError)throw new Error("Event audience unavailable");
@@ -50,7 +48,8 @@ export default async function NewEventPage({
       <NewEventForm
         students={students ?? []}
         workplaces={workplaces ?? []}
-        initialStartsAt={defaultStartsAt(params.date)}
+        timezone={policy.timezone}
+        initialStartsAt={defaultStartsAt(params.date,policy.timezone)}
       />
     </div>
   );
