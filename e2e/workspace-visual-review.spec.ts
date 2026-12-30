@@ -84,15 +84,17 @@ const deep=[
  ["student-overview","/students/10000000-0000-0000-0000-000000000001"],
  ["student-learning","/students/10000000-0000-0000-0000-000000000001#student-learning"],
  ["student-ratings","/students/10000000-0000-0000-0000-000000000001#student-ratings"],
+ ["student-materials","/students/10000000-0000-0000-0000-000000000001#student-materials"],
  ["student-progress","/students/10000000-0000-0000-0000-000000000001#student-progress"],
  ["student-contacts","/students/10000000-0000-0000-0000-000000000001#student-relationships"],
  ["student-finance","/students/10000000-0000-0000-0000-000000000001#student-finance"],
  ["student-reports","/students/10000000-0000-0000-0000-000000000001#student-reports"],
  ["lesson-detail","/coaching/lessons/70000000-0000-0000-0000-000000000001"],
 ] as const;
+const mobileDeep=deep.filter(([name])=>["calendar-recurring","lessons-management","lessons-completion","settings-billing","settings-compensation","learning-lichess","account-security","account-preferences","account-data","events-new","student-overview","student-materials","student-progress","student-contacts","student-finance","student-reports","lesson-detail"].includes(name));
 test("visual review: actual populated workspaces and details",async({page,baseURL},info)=>{
  test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
- guard(baseURL);test.setTimeout(900000);
+ guard(baseURL);test.setTimeout(1200000);
  let errors=0;page.on("pageerror",()=>errors++);
  const rows:Evidence[]=[];
  try{
@@ -102,6 +104,8 @@ test("visual review: actual populated workspaces and details",async({page,baseUR
    for(const route of routes)rows.push(await capture(page,info,profile.name+"-"+route,"/"+route,profile));
    if(profile.name==="desktop-en-dark"){
     for(const [name,path] of deep)rows.push(await capture(page,info,profile.name+"-"+name,path,profile));
+   }else if(profile.name==="mobile-ru-dark"||profile.name==="mobile-375-he-light"){
+    for(const [name,path] of mobileDeep)rows.push(await capture(page,info,profile.name+"-"+name,path,profile));
    }
   }
  }finally{
@@ -109,7 +113,7 @@ test("visual review: actual populated workspaces and details",async({page,baseUR
   const saved=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"en"}});
   expect(saved.ok()).toBeTruthy();
  }
- expect(rows.length).toBe(routes.length*profiles.length+deep.length);
+ expect(rows.length).toBe(routes.length*profiles.length+deep.length+mobileDeep.length*2);
  expect(errors,"Uncaught browser errors during capture").toBe(0);
 });
 isolatedTeacherTest("visual review: actual empty account",async({page,baseURL,isolatedTeacher},info)=>{
@@ -408,6 +412,11 @@ test("visual review: hosted public consent, legal and no-write authentication mo
 
 isolatedTeacherTest("visual review: mobile shared section menu is accessible and reachable",async({page,baseURL,isolatedTeacher},info)=>{
  guard(baseURL);
+ await page.goto("/login");
+ await page.locator('form input[type=email]').fill(isolatedTeacher.email);
+ await page.locator('form input[type=password]').fill(isolatedTeacher.password);
+ await page.locator('form button[type=submit]').click();
+ await page.waitForURL("**/dashboard");
  const profile={name:"account-overflow",locale:"en",theme:"dark",width:320,height:720} as const;
  await configure(page,profile);await page.goto("/account");
  const more=page.getByRole("button",{name:"More sections",exact:true});
