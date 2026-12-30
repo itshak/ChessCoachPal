@@ -981,6 +981,7 @@
     "rsvpNo": "לא",
     "rsvpLabel": "תשובתכם: {answer}",
     "rsvpQuestion": "האם תשתתפו?",
+    "rsvpPartyInvalid": "הזינו מספר שלם בין 1 ל-99, או השאירו ריק.",
     "rsvpPartySize": "מספר משתתפים",
     "optional": "רשות",
     "rsvpNote": "הערה",

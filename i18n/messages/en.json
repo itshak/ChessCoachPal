@@ -981,6 +981,7 @@
     "rsvpNo": "No",
     "rsvpLabel": "Your RSVP: {answer}",
     "rsvpQuestion": "Will you attend?",
+    "rsvpPartyInvalid": "Enter a whole number from 1 to 99, or leave it empty.",
     "rsvpPartySize": "Party size",
     "optional": "Optional",
     "rsvpNote": "Note",

@@ -88,6 +88,22 @@ test("PARITY:PARITY-scoped-event-invitations require an explicit teacher grant a
   expect(checked.error).toBeUndefined();
   const updated=checked.data.find((row:{id:string})=>row.id===invite.id);
   expect(updated).toMatchObject({status:"yes",partySize:2});
+  // A failed browser RSVP must retain the previously acknowledged answer.
+  await page.goto("/portal/"+secret);
+  await expect(page.getByText("Your RSVP: Yes",{exact:true})).toBeVisible();
+  await page.getByLabel("Party size").fill("1.5");
+  await page.getByRole("button",{name:"Maybe",exact:true}).click();
+  await expect(page.getByRole("alert")).toHaveText("Enter a whole number from 1 to 99, or leave it empty.");
+  await expect(page.getByRole("button",{name:"Yes",exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.getByLabel("Party size").fill("2");
+  const path="**/api/portal/*/events/"+eventId+"/rsvp";
+  await page.route(path,route=>route.abort("failed"));
+  await page.getByRole("button",{name:"Maybe",exact:true}).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("Your RSVP: Yes",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Yes",exact:true})).toHaveAttribute("aria-pressed","true");
+  await page.unroute(path);
+
   const revoked=await call("ccp_events_portal_invitations_revoke",{
     eventId,inviteId:invite.id,expectedRevision:2,
     idempotencyKey:randomUUID(),confirmed:true,

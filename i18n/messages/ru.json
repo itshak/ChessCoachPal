@@ -981,6 +981,7 @@
     "rsvpNo": "Нет",
     "rsvpLabel": "Ваш ответ: {answer}",
     "rsvpQuestion": "Вы будете участвовать?",
+    "rsvpPartyInvalid": "Введите целое число от 1 до 99 или оставьте поле пустым.",
     "rsvpPartySize": "Количество участников",
     "optional": "Необязательно",
     "rsvpNote": "Заметка",

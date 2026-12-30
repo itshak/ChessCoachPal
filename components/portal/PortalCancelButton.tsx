@@ -29,13 +29,15 @@ export function PortalCancelButton({
   const [error, setError] = useState<string | null>(null);
 
   async function submit() {
+    if(busy)return;
     setBusy(true);
     setError(null);
-    const res = await fetch(`/api/portal/${encodeURIComponent(token)}/sessions/${lessonId}/students/${studentId}/cancel`, {
+    let res:Response;
+    try{res = await fetch(`/api/portal/${encodeURIComponent(token)}/sessions/${lessonId}/students/${studentId}/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ note }),
-    });
+    });}catch(error){setError(toUserError(error,t("couldNotCancel")));setBusy(false);return;}
     setBusy(false);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -51,7 +53,7 @@ export function PortalCancelButton({
       <ArkButton
         type="button"
         onClick={() => setOpen(true)}
-        className="text-xs text-error hover:underline cursor-pointer shrink-0"
+        className="ccp-portal-cancel text-sm text-error hover:underline cursor-pointer shrink-0"
       >
         {t("cancelLesson")}
       </ArkButton>
@@ -66,13 +68,15 @@ export function PortalCancelButton({
       </p>
       <ArkTextarea
         value={note}
+        aria-label={t("optionalNote")}
+        disabled={busy}
         onChange={(e) => setNote(e.target.value)}
         placeholder={t("optionalNote")}
         rows={2}
         className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm mb-2"
       />
-      {error && <p className="text-xs text-error mb-2">{error}</p>}
-      <div className="flex gap-2">
+      {error && <p role="alert" className="text-sm text-error mb-2">{error}</p>}
+      <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="primary" disabled={busy} onClick={() => void submit()}>
           {busy ? t("cancelling") : t("confirmCancel")}
         </Button>

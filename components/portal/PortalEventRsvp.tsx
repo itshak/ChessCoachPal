@@ -40,22 +40,21 @@ export function PortalEventRsvp({
   const [saved, setSaved] = useState(initialStatus !== "pending");
 
   async function submit(next: RespondStatus) {
-    setBusy(true);
+    if(busy)return;
     setError(null);
-    setStatus(next);
-
-    const party =
-      partySize.trim() === "" ? null : Number.parseInt(partySize.trim(), 10);
-
-    const res = await fetch(`/api/portal/${token}/events/${eventId}/rsvp`, {
+    const party=partySize.trim()===""?null:Number(partySize);
+    if(party!==null&&(!Number.isInteger(party)||party<1||party>99)){setError(t("rsvpPartyInvalid"));return;}
+    setBusy(true);
+    let res:Response;
+    try{res = await fetch(`/api/portal/${token}/events/${eventId}/rsvp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         status: next,
-        partySize: Number.isFinite(party) ? party : null,
+        partySize:party,
         note,
       }),
-    });
+    });}catch(error){setError(toUserError(error,t("couldNotRsvp")));setBusy(false);return;}
     setBusy(false);
 
     if (!res.ok) {
@@ -64,18 +63,19 @@ export function PortalEventRsvp({
       return;
     }
 
+    setStatus(next);
     setSaved(true);
     router.refresh();
   }
 
   return (
     <div className="mt-3 pt-3 border-t border-border space-y-2">
-      <p className="text-xs font-medium text-muted">
+      <p role="status" className="text-sm font-medium text-muted">
         {saved && status
           ? t("rsvpLabel",{answer:t(status==="yes"?"rsvpYes":status==="no"?"rsvpNo":"rsvpMaybe")})
           : t("rsvpQuestion")}
       </p>
-      <div className="flex flex-wrap gap-2">
+      <div className="ccp-portal-rsvp-actions">
         {(["yes", "maybe", "no"] as const).map((value) => (
           <Button
             key={value}
@@ -83,6 +83,7 @@ export function PortalEventRsvp({
             size="sm"
             variant={status === value ? "primary" : "secondary"}
             disabled={busy}
+            aria-pressed={status===value}
             onClick={() => void submit(value)}
           >
             {t(value==="yes"?"rsvpYes":value==="maybe"?"rsvpMaybe":"rsvpNo")}
@@ -98,6 +99,7 @@ export function PortalEventRsvp({
             max={99}
             inputMode="numeric"
             value={partySize}
+            disabled={busy}
             onChange={(e) => setPartySize(e.target.value)}
             placeholder={t("optional")}
             className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-sm text-foreground"
@@ -108,13 +110,14 @@ export function PortalEventRsvp({
           <ArkInput
             type="text"
             value={note}
+            disabled={busy}
             onChange={(e) => setNote(e.target.value)}
             placeholder={t("optionalRsvpNote")}
             className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-sm text-foreground"
           />
         </label>
       </div>
-      {error && <p className="text-xs text-error">{error}</p>}
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
       {saved && status && (
         <p className="text-xs text-muted">
           {t("rsvpHint")}

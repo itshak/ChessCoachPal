@@ -6,6 +6,7 @@ import {createServiceClient} from "@/lib/supabase/server";
 import {toLocalDateString,addDays} from "@/lib/schedule";
 import {isAppLocale,languageDirection} from "@/i18n/locales";
 import {formatMoney} from "@/lib/billing";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {Card} from "@/components/ui/card";
 import {BrandMark} from "@/components/brand/BrandMark";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
@@ -62,20 +63,20 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
     <div className="ccp-public-frame ccp-portal-frame" dir={languageDirection(isAppLocale(locale)?locale:"en")}>
       <header className="bg-surface border-b border-border">
         <div className="max-w-3xl mx-auto px-4 min-h-14 py-2 flex flex-wrap items-center gap-2">
-          <BrandMark size={28} className="h-7 w-7" />
+          <BrandMark size={28} className="h-7 w-7" alt=""/>
           <span className="text-lg font-semibold text-foreground tracking-tight min-w-0">
             <bdi dir="auto">{ctx.workplace.name}</bdi>
           </span>
-          <span className="text-muted text-sm ms-2">{t("title")}</span>
+          <span className="sr-only">{t("title")}</span>
           <div className="ms-auto"><LanguageSwitcher compact /></div>
         </div>
       </header>
-      <main className="max-w-3xl mx-auto px-4 py-8 space-y-8">
-        <section>
-          <h1 className="text-3xl font-semibold [overflow-wrap:anywhere]">{t("welcome",{name:ctx.contact.displayName})}</h1>
+      <main className="max-w-3xl mx-auto px-4 ccp-portal-content">
+        <section className="ccp-portal-intro">
+          <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{t("welcome",{name:ctx.contact.displayName})}</h1>
           <p className="text-muted text-sm mt-1">{t("scopedIntro")}</p>
           <p className="text-muted text-xs mt-2" dir="auto">
-            {ctx.student.name} · {ctx.workplace.name}
+            {ctx.student.name}
           </p>
           <nav className="ccp-portal-nav mt-4" aria-label={t("title")}>
             {ctx.grant.permissions.has("calendar")&&<a href="#portal-calendar">{t("upcoming")}</a>}
@@ -105,11 +106,11 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <h2 className="text-lg font-semibold">{t("upcoming")}</h2>
               <a href={calendarPath} download
-                className="border border-border rounded-lg px-3 py-1.5 text-xs font-semibold hover:border-primary/50">
-                {t("calendarDownload")}
+                className="ccp-portal-icon" aria-label={t("calendarDownload")} title={t("calendarDownload")}>
+                <LibraryIcon name="download"/>
               </a>
             </div>
-            {upcoming.length===0?<Card className="text-center text-muted">{t("noneLessons")}</Card>:
+            {upcoming.length===0?<p role="status" className="ccp-portal-empty">{t("noneLessons")}</p>:
               <div className="space-y-2">{upcoming.map(session=>{
                 const person=session.participants[0];
                 const cancelled=["teacher_cancelled","student_cancelled"].includes(
@@ -117,7 +118,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
                 return <Card key={session.id} padding="sm">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <p className="font-medium">{dateTime(session.starts_at)}</p>
+                      <time dateTime={session.starts_at} className="font-medium">{dateTime(session.starts_at)}</time>
                       <p className="text-muted text-xs">{t("shortMinutes",{count:session.duration_minutes})}</p>
                       <p className="text-muted text-xs" dir="auto">{ctx.student.name}</p>
                     </div>
@@ -135,7 +136,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
         {ctx.grant.permissions.has("shared_notes")&&(
           <section id="portal-notes">
             <h2 className="text-lg font-semibold mb-3">{t("teacherNotes")}</h2>
-            {notes.length===0?<Card className="text-center text-muted">{t("noneNotes")}</Card>:
+            {notes.length===0?<p role="status" className="ccp-portal-empty">{t("noneNotes")}</p>:
               <div className="space-y-2">{notes.map(note=><Card key={note.id} padding="sm">
                 <p className="text-muted text-xs mb-1">{note.date}</p>
                 <p className="text-sm whitespace-pre-wrap" dir="auto">{note.body}</p>
@@ -170,7 +171,7 @@ export default async function PortalPage({params}:{params:Promise<{token:string}
         {ctx.grant.permissions.has("finance")&&(
           <section id="portal-finance">
             <h2 className="text-lg font-semibold mb-3">{t("invoices")}</h2>
-            {invoices.length===0?<Card className="text-center text-muted">{t("noneInvoices")}</Card>:
+            {invoices.length===0?<p role="status" className="ccp-portal-empty">{t("noneInvoices")}</p>:
               <div className="space-y-2">{invoices.map(invoice=>{
                 const due=Math.max(0,invoice.subtotalCents-invoice.paidCents);
                 return <Card key={invoice.id} padding="sm">

@@ -379,3 +379,13 @@ html:not([data-teacher-theme]):has(.ccp-public-frame,.ccp-auth-frame,.ccp-system
 .ccp-public-document-cards .ccp-public-secondary{width:100%;margin-top:8px}
 .ccp-public-document-footer{padding:16px;border-block-start:1px solid var(--color-border-subtle)}
 .ccp-public-document-footer a{min-height:44px;display:inline-flex;align-items:center}
+.ccp-portal-content{display:grid;gap:12px}
+.ccp-portal-frame main>section{margin-block:0}
+.ccp-portal-frame .ccp-portal-intro h1{line-height:1.2}
+.ccp-portal-frame .ccp-portal-nav{display:flex;flex-wrap:wrap;gap:6px}
+.ccp-portal-frame .ccp-portal-nav a,.ccp-portal-icon,.ccp-portal-cancel{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:48px}
+.ccp-portal-icon{border-radius:12px;background:var(--color-background);color:var(--color-primary)}
+.ccp-portal-empty{padding:.5rem 0;color:var(--color-muted);line-height:1.45}
+.ccp-portal-rsvp-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,5rem),1fr));gap:8px}
+.ccp-portal-frame :is(button,input,textarea):not([type=hidden]){min-height:44px}
+.ccp-portal-frame input,.ccp-portal-frame textarea{font-size:1rem}
