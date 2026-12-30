@@ -64,10 +64,10 @@
       "required_states": "Profile, avatar, security/password/MFA, plan/entitlement, language, theme, notifications, data export/import/restore/lifecycle and connections",
       "remaining_checks": "Existing account safe workflows plus focused form aesthetics, device/keyboard/AT Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -88,6 +88,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 6,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -104,10 +119,10 @@
       "required_states": "MCP endpoint and current connection, unconnected/connected/revoked, provider scopes, calendar feed, copy/revoke/rotate, errors",
       "remaining_checks": "Actual OAuth/connection fixtures, no claim native client, locale/theme and AT",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -128,6 +143,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -142,12 +172,12 @@
       "source_candidate": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
       "shared_components": "WorkspaceShell, WorkspaceViews, NativeInvoiceDraftEditor, NativeFinanceLedgerPanel, InvoiceList, Ark, RecordDialog, CompactEmptyState, icon actions",
       "required_states": "Invoices/ledger/credits, empty or mixed currencies, draft/posted/partial/refund receipt/settlement, export and payment settings",
-      "remaining_checks": "Scope/amount correctness, action hierarchy, actual empty/populated mobile and keyboard/AT Payment dialog keyboard/focus, discard guard; secondary export icon. Finance ledger and mixed-status states remain partial. Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Native finance ledger now explicit unavailable/retry plus localized values; exact signed review/idempotency, mixed ledger states and actual detail visuals pending. Initial payment-settings deep link explicitly waits client hydration and verified initial keyboard focus; exact signed Escape, focus restoration, and no credential changes must pass. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded and full browser qualification pending.",
+      "remaining_checks": "Scope/amount correctness, action hierarchy, actual empty/populated mobile and keyboard/AT Payment dialog keyboard/focus, discard guard; secondary export icon. Finance ledger and mixed-status states remain partial. Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Native finance ledger now explicit unavailable/retry plus localized values; exact signed review/idempotency, mixed ledger states and actual detail visuals pending. Initial payment-settings deep link explicitly waits client hydration and verified initial keyboard focus; exact signed Escape, focus restoration, and no credential changes must pass. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded browser qualification passed; full matrix pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -168,6 +198,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -182,16 +227,32 @@
       "source_candidate": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
       "shared_components": "WorkspaceShell, NativeInvoiceDetail, shared back action, Ark",
       "required_states": "Invoice lines, payer/currency/status, draft/posted/paid/partial/voided, payment/credit allocation, reviewed actions, denied/not found",
-      "remaining_checks": "Actual synthetic detail screenshots and signed finance/keyboard/AT; route-specific layout still review Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual generated signed detail fixture/guest scope must be present in final visual artifact; no token/identifiers in manifest. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded and full browser qualification pending.",
+      "remaining_checks": "Actual synthetic detail screenshots and signed finance/keyboard/AT; route-specific layout still review Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual generated signed detail fixture/guest scope must be present in final visual artifact; no token/identifiers in manifest. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded browser qualification passed; full matrix pending.",
       "evidence": {
-        "desktop": "PENDING exact candidate",
-        "mobile": "PENDING exact candidate",
-        "locale_rtl": "PENDING EN/HE/RU and Hebrew RTL",
-        "theme": "PENDING dark/light",
+        "desktop": "PENDING exact candidate Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "PENDING exact candidate Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "PENDING EN/HE/RU and Hebrew RTL Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "PENDING dark/light Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
-        "receipts": []
+        "receipts": [
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
+          }
+        ]
       }
     },
     {
@@ -204,12 +265,12 @@
       "source_candidate": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
       "shared_components": "WorkspaceShell, WorkspaceViews, lesson capture/detail instruments, Ark controls",
       "required_states": "Lesson list, upcoming/recorded, capture=1, completion, empty, review/confirm, combined/superseded records, management/group/workplace, stale drafts and boundaries",
-      "remaining_checks": "Focused task/empty/populated screenshots, edit/cancel safety, keyboard/AT, no direct proof of new route-wide redesign Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded and full browser qualification pending.",
+      "remaining_checks": "Focused task/empty/populated screenshots, edit/cancel safety, keyboard/AT, no direct proof of new route-wide redesign Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded browser qualification passed; full matrix pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -230,6 +291,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -246,10 +322,10 @@
       "required_states": "Scheduled/prepared, completed, archived, cancelled, superseded originals, combined occurrence links, attendance, notes, multiple materials, corrections/finance, unauthorized/not found",
       "remaining_checks": "Real synthetic combined/deep detail, no duplicate attendee/payment, focus and AT, narrow/RTL Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual generated signed fixture and exact identity assertion, legacy owned read only, malformed and foreign identities denied.",
       "evidence": {
-        "desktop": "PENDING authentic detail capture; prior 106b2 hardcoded legacy-ID screenshot resolved to 404 and cannot qualify this route.",
-        "mobile": "PENDING authentic owned RFC-valid detail plus legacy read fixture; prior 106b2 404 screens excluded.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "PENDING authentic detail capture; prior 106b2 hardcoded legacy-ID screenshot resolved to 404 and cannot qualify this route. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "PENDING authentic owned RFC-valid detail plus legacy read fixture; prior 106b2 404 screens excluded. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -264,6 +340,21 @@
               "1440x900"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -280,10 +371,10 @@
       "required_states": "Empty/populated directory, search, guardian/payer/independent relationships, add/edit/link/unlink/grant/revoke, validation/denied",
       "remaining_checks": "Route-specific screenshot and interactive parity, keyboard/mobility, AT Compact mode controls, verified-empty action and list failure independent of editor messages. Existing roster, payer and duplicate name safety retained. Exact visual and signed parity pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -304,6 +395,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -320,10 +426,10 @@
       "required_states": "Verified empty 7-day window, partial/unavailable/unknown next, populated future/past/projected, date ranges, quiet or active attention, preparation/record inspection, direct add lesson",
       "remaining_checks": "Actual RU390 owner case, canonical window negative tests, direct composer, populated and unknown, all profiles, keyboard/AT Shared verified-window compact empty surface; current exact visual pending. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -344,6 +450,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -382,10 +503,10 @@
       "required_states": "Empty/upcoming/past/cancelled, new action, calendar crosslinks, event/RSVP status",
       "remaining_checks": "All profiles, actual empty/populated row, keyboard+AT Verified-empty compact CTA and real list failure distinct; signed populated route parity pending exact candidate.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -406,6 +527,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -422,10 +558,10 @@
       "required_states": "Event details, edit, invitation, RSVP, attendance/status, cancel, expired/foreign/not found",
       "remaining_checks": "Real dynamic event detail, recipient scope, all profiles keyboard/AT Audience read failure no longer becomes empty audience. Detail workflow still partial. Explicit teacher display timezone, DST gap/fold rejection and exact unchanged instant; accessible audience fields, actual signed browser UTC/Israel creation/edit pending. Actual generated signed detail fixture/guest scope must be present in final visual artifact; no token/identifiers in manifest.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -440,6 +576,21 @@
               "1440x900"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -456,10 +607,10 @@
       "required_states": "Create title/date/location/audience, optional invite/RSVP, invalid input/permission, cancel and reviewed single write",
       "remaining_checks": "Focused form keyboard/mobile, date/RTL, real test fixtures, AT Audience read failure no longer becomes empty audience. Focus/layout/creation still partial. Explicit teacher display timezone, DST gap/fold rejection and exact unchanged instant; accessible audience fields, actual signed browser UTC/Israel creation/edit pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -474,6 +625,21 @@
               "1440x900"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -490,10 +656,10 @@
       "required_states": "Feature guidance grouped, contextual links and connection support; internal release boilerplate removed",
       "remaining_checks": "Review concise discoverability and keyboard/AT, no stale product promises Compact title-first link rows; existing guidance retained, visible redundant action removed. Exact visual/focus pending. Restored previously missing billing-payment help anchor, accurate current OAuth/MCP guidance.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -514,6 +680,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -569,10 +750,10 @@
       "required_states": "Library empty/populated, folder/collections, material details/editor/board, direct homework query, evidence, Lichess unavailable/connected, reviewed puzzle import/publish and goals",
       "remaining_checks": "No loss of board interaction, source consent/retry, mobile and desktop actual fixtures, keyboard+AT Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Shared verified-empty presentation, intrinsic fields and/or error distinction; actual deep route state and keyboard evidence still required.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -593,6 +774,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -731,10 +927,10 @@
       "required_states": "Report type, scoped subject/period, unavailable evidence, draft/reviewed/published audience, sharing/revocation and export",
       "remaining_checks": "Actual report preview, empty and deny paths, mobile/desktop/RTL, keyboard/AT Compact single report heading, mobile grid, stale result invalidated on date/scope change. Actual exact report/export and visual pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -755,6 +951,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -810,10 +1021,10 @@
       "required_states": "Agenda/week/month/day, today/prev/next, no sessions, incomplete projection, add via create=1, group/guest mixed roster, combine, recurrence slots/makeup, view/edit/cancel/materialize, stale/foreign/failure",
       "remaining_checks": "Targeted layout and direct composer, civil dates/DST, keyboard + real AT, all mobile views and populated/error screenshots Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Compact civil date range, direct create/composer, narrow section overflow and original calendar semantics retained. Exact current all-view and deep mobile schedule checks pending.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -834,6 +1045,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -850,10 +1076,10 @@
       "required_states": "Teaching/scheduling policy, workplace defaults, billing and compensation, inherited vs specified, explicit review and stale/errors",
       "remaining_checks": "Preserved existing view tabs; review each nested form, mobile, keyboard, AT Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Shared verified-empty presentation, intrinsic fields and/or error distinction; actual deep route state and keyboard evidence still required. Practice form compact intrinsic fields and accurate localized disclosure; shared narrow section menu; every nested security/compensation/policy form still requires visual/keyboard acceptance.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -874,6 +1100,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -890,10 +1131,10 @@
       "required_states": "Empty, active/paged/archived roster, no-match, add name, filters, scope, search and navigation",
       "remaining_checks": "Prior redesign candidate retained; exact new shell and route audit, long names, keyboard focus, 200%, AT Shared verified-empty presentation, intrinsic fields and/or error distinction; actual deep route state and keyboard evidence still required.",
       "evidence": {
-        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -914,6 +1155,21 @@
               "768x1024"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 3,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
@@ -928,12 +1184,12 @@
       "source_candidate": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
       "shared_components": "WorkspaceShell, RouteMasterDetail, StudentOverviewInstruments, RecordLink, shared workspace views",
       "required_states": "Overview, history, ratings/automatic strength, custom ratings, learner evidence/skills/goals, materials, private journal, relationships/contacts/portal, finance, reports, edit/archive/remove and missing/unknown/foreign",
-      "remaining_checks": "Full deep screenshots across profiles, real sequential/arrow focus, long names, 200%, AT; no claim from inherited UI Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Shared verified-empty presentation, intrinsic fields and/or error distinction; actual deep route state and keyboard evidence still required. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual generated signed fixture and exact identity assertion, legacy owned read only, malformed and foreign identities denied. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded and full browser qualification pending.",
+      "remaining_checks": "Full deep screenshots across profiles, real sequential/arrow focus, long names, 200%, AT; no claim from inherited UI Narrow shared section overflow menu accessible; existing action/fragment/focus behavior unchanged. Route-specific completion still partial. Shared verified-empty presentation, intrinsic fields and/or error distinction; actual deep route state and keyboard evidence still required. Localized/compact date, finance or scalar action instruments; exact visual and state-specific signed tests pending. Actual generated signed fixture and exact identity assertion, legacy owned read only, malformed and foreign identities denied. Initial civil-date labels serialized server-side to avoid React hydration text mismatch; actual bounded browser qualification passed; full matrix pending.",
       "evidence": {
-        "desktop": "PENDING authentic detail capture; prior 106b2 hardcoded legacy-ID screenshot resolved to 404 and cannot qualify this route.",
-        "mobile": "PENDING authentic owned RFC-valid detail plus legacy read fixture; prior 106b2 404 screens excluded.",
-        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING.",
-        "theme": "Prior capture theme profile where available; exact current candidate PENDING.",
+        "desktop": "PENDING authentic detail capture; prior 106b2 hardcoded legacy-ID screenshot resolved to 404 and cannot qualify this route. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "mobile": "PENDING authentic owned RFC-valid detail plus legacy read fixture; prior 106b2 404 screens excluded. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "locale_rtl": "Prior synthetic screenshot profiles EN/HE/RU where captured; full locale/state coverage PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
+        "theme": "Prior capture theme profile where available; exact current candidate PENDING. Bounded exact 2a0c4c7f receipt passed; full matrix PENDING.",
         "keyboard": "PENDING exact candidate",
         "automated_accessibility": "PENDING route-specific evidence",
         "real_at": "NOT VERIFIED real device/native AT",
@@ -950,6 +1206,21 @@
               "390x844"
             ],
             "limitation": "Synthetic visual capture of prior source slice only. Exact new route/state and actual visual/device acceptance remain pending."
+          },
+          {
+            "source_commit": "2a0c4c7f8100e15446e7b396f31cbea9f0c6126a",
+            "run": "https://github.com/itshak/ChessCoachPal/actions/runs/52755242416",
+            "artifact": "workspace-visual-review (18243371397)",
+            "manifest_sha256": "8cbb503d2ac102a47222360438c6788f62d48323f245c743829f4f567b9a5678",
+            "screens": 6,
+            "all_zero_horizontal_overflow": true,
+            "page_errors": 0,
+            "profiles": [
+              "desktop-en-dark",
+              "mobile-he-dark",
+              "mobile-ru-dark"
+            ],
+            "limitation": "Bounded diagnostic only: authentic signed routes; 3 dark Chromium profiles (EN desktop, HE/RU mobile), no full visual/state/real AT disposition."
           }
         ]
       }
