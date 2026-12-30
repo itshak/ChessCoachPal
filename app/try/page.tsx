@@ -7,9 +7,9 @@ export async function generateMetadata(){
 export default async function TryPage() {
   const t=await getTranslations("publicTry");
   return (
-    <main className="ccp-public-frame max-w-3xl mx-auto px-4 py-10">
+    <main className="ccp-public-frame ccp-public-document max-w-3xl mx-auto px-4 py-10">
       <Link href="/" className="ccp-public-brand mb-8"><BrandMark size={36}/><Wordmark/></Link>
-      <h1 className="text-3xl font-bold mb-3">{t("title")}</h1>
+      <h1 className="ccp-public-title">{t("title")}</h1>
       <p className="text-muted mb-6">{t("intro")}</p>
       <section className="border-t border-border pt-6">
         <h2 className="font-semibold mb-2">{t("starting")}</h2>

@@ -26,10 +26,10 @@ export async function generateMetadata(){
 
 export default async function SchedulePage({
  searchParams,
-}:{searchParams:Promise<{week?:string;session?:string;view?:string}>}){
+}:{searchParams:Promise<{week?:string;session?:string;view?:string;create?:string}>}){
  const {db,user}=await teacherRenderAuth();
  if(!user)return null;
- const {week,session:requestedSession,view:rawView}=await searchParams;
+ const {week,session:requestedSession,view:rawView,create}=await searchParams;
  const view=calendarView(rawView);
  const [t,v,policy,context,workplacesRes,studentsRes,groupsRes]=await Promise.all([
   getTranslations("calendar"),getTranslations("workspaceViews"),
@@ -125,7 +125,7 @@ export default async function SchedulePage({
 <WorkspaceViews label={t("heading")} views={[
 {id:"calendar",label:t("heading"),content:<>
 <CanonicalScheduleBoard
-   key={[anchorDate,view,selection??"all"].join(":")} calendarStatus={calendarStatus}
+   key={[anchorDate,view,selection??"all",create==="1"?"create":"view"].join(":")} initialCreate={create==="1"} calendarStatus={calendarStatus}
    rangeLabel={rangeLabel} weekStart={weekStart} rangeEnd={weekEnd} anchorDate={anchorDate} view={view} nowIso={now.toISOString()} today={today} timezone={timezone} personalToday={teacherToday}
    selectedWorkplaceId={selection} workplaceTimezones={workplaceTimezones} workplaceNames={workplaceNames}
    sessions={scopedCalendar} events={events} students={students} groups={groupsRes.data??[]} handoverEnabled={workspaceSchemaCandidateEnabled()}

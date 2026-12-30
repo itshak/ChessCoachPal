@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {discoverHome,nextWithinVerifiedDays,verifiedHintDates,type DiscoveryRow} from "@/app/(teacher)/dashboard/home-agenda";
+import {agendaWindowComplete,discoverHome,nextWithinVerifiedDays,verifiedHintDates,type DiscoveryRow} from "@/app/(teacher)/dashboard/home-agenda";
 import {calendarDates,calendarRange,calendarView,calendarDetailHash,calendarDetailId} from "@/components/teacher/schedule/calendar-view";
 
 const now=new Date("2026-11-27T08:00:00Z");
@@ -9,6 +9,15 @@ const row=(id:string,starts_at:string,status="scheduled",workplace_id="a"):Disco
 const home=(rows:DiscoveryRow[]|null,zone="UTC")=>discoverHome(rows,now,zone,"2026-11-27");
 
 describe("adaptive Home presentation using canonical discovery",()=>{
+ it("only confirms an empty week with all seven dates and an unblocked projection",()=>{
+  const days=home([]).days;
+  expect(agendaWindowComplete(days,true,0)).toBe(true);
+  expect(agendaWindowComplete(days,false,0)).toBe(false);
+  expect(agendaWindowComplete(days,true,1)).toBe(false);
+  expect(agendaWindowComplete(days.slice(0,6),true,0)).toBe(false);
+  expect(agendaWindowComplete([{...days[0],status:"unavailable"},...days.slice(1)],true,0)).toBe(false);
+  expect(agendaWindowComplete([{...days[0],nextAfter:"cursor"},...days.slice(1)],true,0)).toBe(false);
+ });
  it("shows a next lesson tomorrow without creating empty today rows",()=>{
   const result=home([row("tomorrow","2026-11-28T09:00:00Z")]);
   expect(result.days[0].rows).toEqual([]);

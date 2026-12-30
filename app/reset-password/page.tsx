@@ -58,7 +58,7 @@ export default function ResetPasswordPage() {
     <div className="ccp-auth-frame">
       <Card padding="lg" className="ccp-auth-panel">
         <div className="ccp-auth-identity">
-          <BrandMark size={72} variant="mentor"/><h1 className="text-2xl font-semibold"><Wordmark/></h1>
+          <BrandMark size={48} variant="mentor"/><h1 className="text-2xl font-semibold"><Wordmark/></h1>
           <p className="text-muted text-sm mt-1">{t("intro")}</p>
         </div>
 
@@ -77,9 +77,9 @@ export default function ResetPasswordPage() {
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <ArkInput
-              type="password"
+          <form onSubmit={handleSubmit} className="ccp-auth-form">
+            <label className="grid gap-1 text-sm">{t("newPassword")}<ArkInput
+              type="password" autoComplete="new-password"
               placeholder={t("newPassword")} aria-label={t("newPassword")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -87,16 +87,16 @@ export default function ResetPasswordPage() {
               required
               minLength={6}
               autoFocus
-            />
-            <ArkInput
-              type="password"
+            /></label>
+            <label className="grid gap-1 text-sm">{t("confirmPassword")}<ArkInput
+              type="password" autoComplete="new-password"
               placeholder={t("confirmPassword")} aria-label={t("confirmPassword")}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               className={inputClass}
               required
               minLength={6}
-            />
+            /></label>
             {error && <p role="alert" className="text-error text-sm text-center">{error}</p>}
             <Button type="submit" size="lg" disabled={saving} className="w-full">
               {saving ? t("saving") : t("save")}

@@ -2,6 +2,7 @@ import {expect,test,type Page,type TestInfo} from "@playwright/test";
 import {signInAsTeacher} from "./helpers/auth";
 import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {mkdir,writeFile} from "node:fs/promises";
+import axe from "axe-core";
 import {performance as clock} from "node:perf_hooks";
 
 // Skip at suite registration, before any isolated-teacher fixture is started.
@@ -18,6 +19,11 @@ const profiles=[
  {name:"desktop-en-dark",locale:"en",theme:"dark",width:1440,height:900},
  {name:"desktop-ru-dark",locale:"ru",theme:"dark",width:1440,height:900},
  {name:"mobile-he-dark",locale:"he",theme:"dark",width:390,height:844},
+ {name:"mobile-ru-dark",locale:"ru",theme:"dark",width:390,height:844},
+ {name:"mobile-320-en-light",locale:"en",theme:"light",width:320,height:720},
+ {name:"mobile-375-he-light",locale:"he",theme:"light",width:375,height:812},
+ {name:"mobile-430-ru-light",locale:"ru",theme:"light",width:430,height:932},
+ {name:"tablet-768-he-dark",locale:"he",theme:"dark",width:768,height:1024},
  {name:"tablet-en-dark",locale:"en",theme:"dark",width:1024,height:768},
  {name:"desktop-en-light",locale:"en",theme:"light",width:1440,height:900},
 ] as const;
@@ -86,7 +92,7 @@ const deep=[
 ] as const;
 test("visual review: actual populated workspaces and details",async({page,baseURL},info)=>{
  test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
- guard(baseURL);test.setTimeout(600000);
+ guard(baseURL);test.setTimeout(900000);
  let errors=0;page.on("pageerror",()=>errors++);
  const rows:Evidence[]=[];
  try{
@@ -117,13 +123,13 @@ isolatedTeacherTest("visual review: actual empty account",async({page,baseURL,is
   await page.locator('form input[type=password]').fill(isolatedTeacher.password);
   await page.locator('form button[type=submit]').click();
   await page.waitForURL("**/dashboard");
-  for(const profile of [profiles[1],profiles[2]]){
+  for(const profile of [profiles[1],profiles[2],profiles[3]]){
    await configure(page,profile);
    for(const route of ["dashboard","schedule","students","coaching","settings","learning"])
     rows.push(await capture(page,info,"empty-"+profile.name+"-"+route,"/"+route,profile));
   }
  }finally{await report(info,rows,errors);}
- expect(rows.length).toBe(12);
+ expect(rows.length).toBe(18);
  expect(errors).toBe(0);
 });
 test("visual review: immediate Lessons and Settings navigation, without hover lead time",async({page,baseURL},info)=>{
@@ -344,3 +350,31 @@ for(const engine of ["chromium","webkit"] as const){
   expect(issues).toEqual([]);
  });
 }
+
+test("visual review: anonymous public and authentication surfaces",async({browser,baseURL},info)=>{
+ guard(baseURL);test.setTimeout(240000);
+ const rows:Evidence[]=[];let errors=0;const accessibility:unknown[]=[];
+ for(const profile of [profiles[0],profiles[2],profiles[3],profiles[4],profiles[5],profiles[6],profiles[7]]){
+  const context=await browser.newContext({baseURL,viewport:{width:profile.width,height:profile.height},colorScheme:profile.theme,locale:profile.locale});
+  try{
+   const page=await context.newPage();page.on("pageerror",()=>errors++);
+   const pref=await context.request.post("/api/preferences/locale",{data:{locale:profile.locale}});expect(pref.ok()).toBeTruthy();
+   for(const path of ["/","/login","/reset-password","/hosting","/try","/offline","/not-found-visual-proof"]){
+    await page.goto(path,{waitUntil:"domcontentloaded"});await expect(page.locator("h1").first()).toBeVisible();
+    await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0);});
+    const metrics=await page.evaluate(()=>({words:(document.body.innerText.match(/\S+/g)??[]).length,overflowPx:Math.max(0,document.documentElement.scrollWidth-innerWidth),pageHeight:document.documentElement.scrollHeight,heading:document.querySelector("h1")?.textContent?.trim()??""}));
+    expect(metrics.overflowPx,profile.name+path).toBeLessThanOrEqual(2);
+    if(path==="/"||path==="/login"){
+     await page.addScriptTag({content:axe.source});
+     const violations=await page.evaluate(async()=>{const engine=(window as unknown as {axe:{run:(options:unknown)=>Promise<{violations:Array<{id:string;impact:string;nodes:Array<{target:unknown}>}>}>}}).axe;return (await engine.run({runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]}})).violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}));});
+     accessibility.push({profile:profile.name,path,violations});
+     if(profile.width<=430){await page.evaluate(()=>document.documentElement.style.fontSize="200%");expect(await page.evaluate(()=>Math.max(0,document.documentElement.scrollWidth-innerWidth)),"200% text reflow "+profile.name+path).toBeLessThanOrEqual(2);await page.evaluate(()=>document.documentElement.style.fontSize="");}
+    }
+    const screen=profile.name+"-public-"+(path.slice(1)||"landing"),files=[screen+"-viewport.png",screen+"-full.png"];
+    await page.screenshot({path:info.outputPath(files[0]),animations:"disabled"});await page.screenshot({path:info.outputPath(files[1]),fullPage:true,animations:"disabled"});
+    rows.push({screen,path,ready:true,loading:false,viewport:profile.width+"x"+profile.height,...metrics,files});
+   }
+  }finally{await context.close()}
+ }
+ await report(info,rows,errors,{accessibility});expect(rows).toHaveLength(49);expect(errors).toBe(0);
+});

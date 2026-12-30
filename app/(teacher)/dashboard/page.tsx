@@ -381,14 +381,13 @@ export default async function DashboardPage({ searchParams }: {
         </>}
       </section>}/>
       </div>
-      {home&&!home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
-      <h2 className="text-xl font-semibold mb-3">{words.attention}</h2>
-      {activeAttention.length>0?<div className="ccp-home-attention">{activeAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>:
-        filters.success&&daily?<p className="text-sm text-muted mb-3">{v("noAttention")}</p>:null}
+      {home&&!home.next&&<div className="ccp-home-history"><RecentTeaching model={home} locale={locale}/></div>}
+      {activeAttention.length>0?<><h2 className="text-xl font-semibold mb-3">{words.attention}</h2><div className="ccp-home-attention">{activeAttention.map(item=><div key={item.id}>{item.content}</div>)}</div></>:
+        filters.success&&daily?<section className="coach-quiet-line" aria-label={words.attention}><LibraryIcon name="check"/><p>{words.attentionClear}</p></section>:null}
       {quietAttention.length>0&&<Disclosure className="ccp-disclosure ccp-quiet-reviews mb-6" defaultOpen={rawDate!==undefined} label={<><LibraryIcon name="completed"/>{v("review")}</>}>
         <div className="ccp-home-attention">{quietAttention.map(item=><div key={item.id}>{item.content}</div>)}</div>
       </Disclosure>}
-      {home&&home.next&&<div className="mb-8"><RecentTeaching model={home} locale={locale}/></div>}
+      {home&&home.next&&<div className="ccp-home-history"><RecentTeaching model={home} locale={locale}/></div>}
       <Disclosure className="ccp-disclosure mt-6" label={<><LibraryIcon name="adjust"/>{v("administration")}</>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-8 mb-6 min-w-0 border-t border-border pt-4">
         <div className="min-w-0 [overflow-wrap:anywhere]">

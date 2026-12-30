@@ -142,3 +142,11 @@ Owner correction implementation follow-up (candidate; not live acceptance): all 
 
 ## Keyboard-first acceptance (mandatory)
 - [ ] Complete the route-level [keyboard acceptance gate](keyboard-acceptance.md) before visual/workflow acceptance.
+
+## Owner corrective review — December 30 rc.2
+- [x] Reinspect actual owner complaint and actual public mobile baseline; reconcile 28 route inventory and existing screenshot coverage gaps in [review ledger](2026-12-30-complete-product-review.md).
+- [x] Implement shared public/auth design, concise localized copy, compact verified-week dashboard/direct Calendar action, and secondary surface consistency without changing schema or domain contracts.
+- [x] Add exact verified-week negative cases, real empty→composer parity, RU mobile and additional responsive public/auth evidence; retain native existing accessibility controls.
+- [ ] Complete exact candidate hosted production visual, responsive/zoom/axe/keyboard and all existing regression gates; inspect actual images, resolve defects.
+- [ ] Complete all route-detail and hosted legal/auth/portal/gated states not yet covered, explicitly review real-device/actual native client limits.
+- [ ] Owner deployment approval and live validation separate; no release or deployment by this source change.

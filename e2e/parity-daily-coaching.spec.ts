@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 import {configureSyntheticStudentCapacity} from "./helpers/normalized-entitlements";
 
@@ -349,4 +350,18 @@ test("PARITY:PARITY-daily-canonical-upcoming",async({page,request,baseURL},testI
       expect((await admin.auth.admin.deleteUser(id)).error).toBeNull();
     }
   }
+});
+
+isolatedTeacherTest("PARITY: complete empty Home opens the actual lesson composer without creating data",async({page,request,isolatedTeacher})=>{
+ const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/dashboard");
+ const agenda=page.locator("[data-home-agenda]");
+ await expect(agenda.getByText("No lessons this week",{exact:true})).toBeVisible();
+ await expect(agenda.getByRole("status")).toHaveText("No lessons this week");
+ const before=await call("ccp_dashboard_summary",{});expect(before.error).toBeUndefined();
+ await agenda.getByRole("link",{name:"Add lesson",exact:true}).click();
+ await expect(page).toHaveURL(/\/schedule\?create=1#calendar$/);
+ await expect(page.locator(".cal-compose").getByRole("combobox",{name:"Workplace",exact:true})).toBeVisible();
+ const after=await call("ccp_dashboard_summary",{});expect(after.error).toBeUndefined();expect(after.data).toEqual(before.data);
 });

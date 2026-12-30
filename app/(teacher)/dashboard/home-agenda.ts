@@ -24,6 +24,9 @@ export function verifiedHintDates(hints:readonly {starts_at:string}[],zone:strin
  return [...new Set(hints.map(row=>toLocalDateString(new Date(row.starts_at),zone)))].filter(date=>date>=today).sort();
 }
 export function agendaDates(start:string){return Array.from({length:7},(_,i)=>addDays(start,i));}
+export function agendaWindowComplete(days:AgendaDay[],projectionAvailable:boolean,blockedCount:number){
+ return projectionAvailable&&blockedCount===0&&days.length===7&&days.every(day=>day.status==="ready"&&!day.nextAfter);
+}
 export function nextWithinVerifiedDays(days:AgendaDay[]):AgendaRow|null {
  for(const day of days){
   if(day.status!=="ready")return null;
@@ -56,22 +59,22 @@ export function discoverHome(rows:DiscoveryRow[]|null,now:Date,zone:string,start
 
 const translations={
  en:{next:"Next lesson",agenda:"Upcoming agenda",attention:"Needs attention",today:"Today",tomorrow:"Tomorrow",
-  later:"No lessons in this seven-day period",noUpcoming:"No upcoming lessons",partial:"Some schedule data is unavailable or incomplete.",
-  nextUnknown:"The actual next lesson cannot be verified from the available records.",unavailable:"Schedule unavailable",
+  later:"No lessons this week",addLesson:"Add lesson",attentionClear:"Nothing to review",historyClear:"No recent lessons",noUpcoming:"No upcoming lessons",partial:"Some schedule data is unavailable or incomplete.",
+  nextUnknown:"Next lesson unavailable",unavailable:"Schedule unavailable",
   nextWeek:"Next 7 days",previousWeek:"Previous 7 days",currentWeek:"Return to upcoming",calendar:"Calendar",
   completed:"Recently completed",past:"Past schedule — completion not confirmed",historyPartial:"Recent records are limited to the available discovery results.",
   historyUnavailable:"Recent records unavailable",noHistory:"No recent records",prepare:"Prepare lesson",moreDay:"More lessons on this date",
   scheduled:"Scheduled",cancelled:"Cancelled",other:"Other recorded status",workplaceZone:"Lesson timezone",overview:"Home",venueUnavailable:"Workplace name unavailable",localTime:"Lesson local time",materials:"Recorded material",evidence:"Preparation evidence",loading:"Loading coaching records…"},
  he:{next:"השיעור הבא",agenda:"שיעורים קרובים",attention:"דורש טיפול",today:"היום",tomorrow:"מחר",
-  later:"אין שיעורים בשבעת הימים האלה",noUpcoming:"אין שיעורים קרובים",partial:"חלק מנתוני היומן אינם זמינים או אינם מלאים.",
-  nextUnknown:"לא ניתן לאמת את השיעור הבא בפועל לפי הרשומות הזמינות.",unavailable:"היומן אינו זמין",
+  later:"אין שיעורים השבוע",addLesson:"הוספת שיעור",attentionClear:"אין משימות לבדיקה",historyClear:"אין שיעורים אחרונים",noUpcoming:"אין שיעורים קרובים",partial:"חלק מנתוני היומן אינם זמינים או אינם מלאים.",
+  nextUnknown:"השיעור הבא אינו זמין",unavailable:"היומן אינו זמין",
   nextWeek:"7 הימים הבאים",previousWeek:"7 הימים הקודמים",currentWeek:"חזרה לשיעורים קרובים",calendar:"יומן",
   completed:"שיעורים שהושלמו לאחרונה",past:"שיעורי עבר — השלמה לא אושרה",historyPartial:"הרשומות האחרונות מוגבלות לתוצאות הזמינות.",
   historyUnavailable:"הרשומות האחרונות אינן זמינות",noHistory:"אין רשומות אחרונות",prepare:"הכנת שיעור",moreDay:"שיעורים נוספים בתאריך זה",
   scheduled:"מתוכנן",cancelled:"בוטל",other:"מצב אחר שנרשם",workplaceZone:"אזור הזמן של השיעור",overview:"בית",venueUnavailable:"שם מקום העבודה אינו זמין",localTime:"זמן מקומי של השיעור",materials:"חומר שנרשם",evidence:"מידע להכנת השיעור",loading:"רשומות ההוראה נטענות…"},
  ru:{next:"Следующий урок",agenda:"Предстоящие уроки",attention:"Требует внимания",today:"Сегодня",tomorrow:"Завтра",
-  later:"Нет уроков в этот семидневный период",noUpcoming:"Нет предстоящих уроков",partial:"Часть данных расписания недоступна или неполна.",
-  nextUnknown:"Невозможно подтвердить следующий урок по доступным записям.",unavailable:"Расписание недоступно",
+  later:"На этой неделе нет уроков",addLesson:"Добавить урок",attentionClear:"Всё в порядке",historyClear:"Нет недавних уроков",noUpcoming:"Нет предстоящих уроков",partial:"Часть данных расписания недоступна или неполна.",
+  nextUnknown:"Следующий урок неизвестен",unavailable:"Расписание недоступно",
   nextWeek:"Следующие 7 дней",previousWeek:"Предыдущие 7 дней",currentWeek:"К предстоящим урокам",calendar:"Календарь",
   completed:"Недавно завершённые",past:"Прошлое расписание — завершение не подтверждено",historyPartial:"Недавние записи ограничены доступными результатами.",
   historyUnavailable:"Недавние записи недоступны",noHistory:"Нет недавних записей",prepare:"Подготовка к уроку",moreDay:"Другие уроки на эту дату",

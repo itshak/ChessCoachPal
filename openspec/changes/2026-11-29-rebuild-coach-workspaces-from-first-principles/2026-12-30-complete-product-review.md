@@ -1,0 +1,29 @@
+# 2026-12-30 owner mobile review — complete product correction
+
+Exact published baseline `e0411611cfe58a7b237afffa68eefaf6578af694` (0.4.0-rc.2). The owner rejected the actual Russian mobile Home and public/auth experience. The prior screenshot dossier was supplemental and omitted public pages in its current 13-teacher-route workflow, narrow RU mobile, several deep detail states and broader empty-state profiles. Passing those screenshots never meant every screen was complete. No actual private account screenshot is stored in this repository.
+
+## Route and state ledger
+
+| Route or state | Actual source audit / correction in this slice | Remaining acceptance |
+|---|---|---|
+| `/` | Real 390px production Chromium baseline 1560px page height, text-heavy hero/large decorative mark. Compact typography, one strong CTA, chess illustration explicitly decorative, feature icons and concise localized benefit copy; license notice retained in footer. | Inspect actual candidate screenshots, not illustration as app screenshot; verify all widths and system themes. |
+| `/login` sign-in/signup/waitlist/forgot/confirmation | Legacy centered account card, repetitive branding and links. Shared header, premium form spacing, larger controls, actual mode and accessible errors; preserve existing verification/credentials/deployment gates. | Hosted signup/access-code/confirmation states and actual sign-in keyboard/touch, no real mail. |
+| `/reset-password` | Legacy shared card, placeholder-only input labels. New shared visual frame and permanent labels/autocomplete. | Expired/active synthetic recovery, no real account change. |
+| `/hosting`, `/try` | Old text-led isolated pages. Shared public document and CTA styling, no invented hosting/pricing. | Visual and link check. |
+| `/privacy`, `/terms` | Existing hosted-only route guards; public document shared typography/header. No substantive legal edits. | Hosted synthetic rendering specifically required. |
+| `/offline`, `/not-found`, root/error | Honest minimal offline treatment preserved (inline cache independent), error/not-found use shared product panel. | Verify actual offline service worker, retry, error and 404; no hidden protected data. |
+| `/portal/[token]` | Existing token-specific scope preserved; common readable public panel/layout style. | Real synthetic grant/expired/revoked and locale case review. |
+| `/design-lab` | Gated historical design reference; intentionally not production acceptance nor public demo. | Guard test; no activation. |
+| `/dashboard` | Real owner screenshot showed raw zone, date range with two full years and verbose next-unknown. A verified seven-day empty window now gets direct Add lesson (read-only query opens composer); any missing date, cursor or blocked projection remains incomplete, recent/attention quiet state compact and full detailed reviews retained. Zone displayed localized UTC offset, exact IANA metadata accessible; no global absence claim. | Actual blank Russian and populated Home visual comparison, direct composer test, signed parity. |
+| `/schedule` | Existing dedicated Calendar, slots/makeup views; add navigation parameter initializes existing composer, no duplicate workflow or write. Header/tap consistency. | Week/day/month, touch/keyboard, populated and empty; exact civil-time/week and disclosure parity. |
+| `/students`, `/students/[id]` | Existing searchable roster/record, profile instruments, separate history/rating/financial views; action hit target and mobile shell common. Do not regress prior focus semantics. | All deep views and empty/archived/foreign, actual screenshot review. |
+| `/coaching`, `/coaching/lessons/[id]` and capture | Existing reviewed capture/record detail and separate workspace tabs, not rewritten merely because old code remains. | Actual busy/empty/cancel/combined lesson and continuity review. |
+| `/learning` and direct homework/source views | Existing collection/board and separate source/assignment views; no new provider interaction. | Real board, source and empty state review, accessible keyboard. |
+| `/contacts`, `/events`, `/events/new`, `/events/[id]` | Existing directory/events rows and dedicated focused creation/detail. Secondary page controls, consistent headings, tap targets and back actions. | Real populated, empty, validation, RTL and narrow detail views. |
+| `/billing`, `/billing/[id]` | Existing invoice/ledger sections; secondary instrument styling and back action, no finance changes. | Posted, partial, paid, failed/empty visual and signed finance. |
+| `/reports` | Existing report request/publish surface; secondary focused layout, no report generation without approval. | Real typed report preview, protected/empty/validation visual. |
+| `/settings`, `/account`, `/ai-connections`, `/help` | Context category/view separation preserved; common compact shell, secondary heading/control styling; remove obsolete internal release instructions from user help. | Real security/provider/locale and category selection, empty connections, accessibility. |
+
+## Guardrails and evidence
+
+No schema, migration, business contract, security model, product version, entitlement, provider, or production deployment change. Strict original OpenSpec and parity gates remain. Public browser baseline screenshots are private scratch; no screenshots with actual account data are committed. Actual browser candidate test matrix now adds mobile RU dark 390, EN light320, HE light375, RU light430, HE dark768 to existing desktop/tablet cases. Public anonymous capture covers public/recovery routes, locale, narrow reflow and actual axe diagnostics for landing/login. The entirety of the old 28-route inventory remains acceptance scope; this source slice is not a claim of final all-screen visual acceptance. Inspect actual PNGs before considering release. Real iOS/macOS VoiceOver and Windows AT actual device acceptance remains separate and cannot be manufactured from axe output.

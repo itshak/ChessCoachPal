@@ -83,12 +83,12 @@ async function jsonResponse(res:Response){
  * participant, and all writes use the exact website/MCP domain operations.
  */
 export function CanonicalScheduleBoard({
- rangeLabel,weekStart,rangeEnd,anchorDate,view:serverView,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,groups=[],
+ rangeLabel,weekStart,rangeEnd,anchorDate,view:serverView,calendarStatus,nowIso,today,timezone,personalToday,selectedWorkplaceId,workplaceTimezones,workplaceNames,sessions,events,students,workplaces,durationOptions,handoverEnabled=false,groups=[],initialCreate=false,
 }:{
  rangeLabel:string;weekStart:string;rangeEnd:string;anchorDate:string;view:CalendarView;calendarStatus:"ready"|"partial"|"unavailable";nowIso:string;today:string;timezone:string;personalToday:string;selectedWorkplaceId:string|null;
  workplaceTimezones:Readonly<Record<string,string>>;workplaceNames:Readonly<Record<string,string>>;
  sessions:CanonicalCalendarRow[];events:Event[];
- students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;groups?:Group[];
+ students:Student[];workplaces:Workplace[];durationOptions:number[];handoverEnabled?:boolean;groups?:Group[];initialCreate?:boolean;
 }){
  const confirmAction=useConfirm();
  // Agenda and week are two presentations of the same authorized interval.
@@ -134,7 +134,7 @@ export function CanonicalScheduleBoard({
  const [shareWithContacts,setShareWithContacts]=useState(false);
  const [emailContacts,setEmailContacts]=useState(false);
  const [busy,setBusy]=useState(false);
- const [addOpen,setAddOpen]=useState(false);
+ const [addOpen,setAddOpen]=useState(initialCreate);
  const [choosingDay,setChoosingDay]=useState(false);
  const dayTrigger=useRef<HTMLButtonElement>(null);
  const [addStudent,setAddStudent]=useState("");

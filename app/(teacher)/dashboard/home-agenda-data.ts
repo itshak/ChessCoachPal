@@ -3,7 +3,7 @@ import {sessionsList,workplacesList} from "@/lib/server/coach-service";
 import {teacherDashboardPageModel,teacherDashboardSummary} from "@/lib/server/teacher-overview-service";
 import {addDays,isDateString,toLocalDateString} from "@/lib/schedule";
 import {teacherCalendarProjection,mergeTeacherCalendar} from "@/lib/server/teacher-calendar-projection";
-import {agendaDates,discoverHome,type AgendaDay,type AgendaRow} from "./home-agenda";
+import {agendaDates,agendaWindowComplete,discoverHome,type AgendaDay,type AgendaRow} from "./home-agenda";
 
 type Daily=NonNullable<Awaited<ReturnType<typeof teacherDashboardPageModel>>["daily"]>;
 
@@ -49,7 +49,9 @@ export async function loadHomeAgenda(db:SupabaseClient,teacherId:string,workplac
  const actualNext:AgendaRow|null=nextScheduled.status==="ready"?nextScheduled.lesson:projection.next;
  const next:AgendaRow|null=[...future,...(actualNext?[actualNext]:[])].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)||a.id.localeCompare(b.id))[0]??null;
  const completeProjection=!!recurrence&&!recurrence.blocked.length;
- return {...projection,next,nextVerified:completeProjection&&!!next&&Date.parse(next.starts_at)<Date.parse(horizon+"T00:00:00Z")&&(nextScheduled.status==="ready"||projection.futureComplete),
+ const windowProjection=start>addDays(horizon,-7)?requestedRecurrence:recurrence;
+ const windowComplete=agendaWindowComplete(projection.days,!!windowProjection,windowProjection?.blocked.length??0);
+ return {...projection,next,windowComplete,nextVerified:completeProjection&&!!next&&Date.parse(next.starts_at)<Date.parse(horizon+"T00:00:00Z")&&(nextScheduled.status==="ready"||projection.futureComplete),
   futureComplete:projection.futureComplete&&completeProjection,start,today,end:addDays(start,6),timeZone:daily.timeZone,workplaceNames};
 }
 export type HomeAgendaModel=Awaited<ReturnType<typeof loadHomeAgenda>>;

@@ -7,6 +7,7 @@ import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
 import { useEffect, useState } from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AUTH_REQUEST_TIMEOUT_MS,
@@ -210,10 +211,10 @@ export function LoginForm({
   const passwordAutocomplete = mode === "signup" ? "new-password" : "current-password";
   return (
     <div className="ccp-auth-frame">
-      <div className="mb-4"><LanguageSwitcher compact /></div>
+      <header className="ccp-auth-top"><Link href="/" className="ccp-public-brand"><BrandMark size={32}/><Wordmark/></Link><LanguageSwitcher compact /></header>
       <Card padding="lg" className="ccp-auth-panel">
         <div className="ccp-auth-identity">
-          <BrandMark size={72} variant="mentor"/><h1 className="text-2xl font-semibold"><Wordmark/></h1>
+          <BrandMark size={48} variant="mentor"/><h1 className="text-2xl font-semibold"><Wordmark/></h1>
           <p className="text-muted text-sm mt-1">
             {mode === "signin" && t("signinSubtitle")}
             {mode === "signup" && t("signupSubtitle")}
@@ -238,7 +239,7 @@ export function LoginForm({
             </ArkButton>
           </section>
         ) : <>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="ccp-auth-form">
           {mode === "signup" && (
             <label className="grid gap-1 text-sm">{t("name")}
             <ArkInput
@@ -316,7 +317,7 @@ export function LoginForm({
           )}
 
           {error && (
-            <div className="text-center">
+            <div role="alert" className="ccp-auth-feedback">
               <p className="text-error text-sm">{error.headline}</p>
               {error.detail && (
                 <Disclosure className="mt-1" triggerClassName="text-xs text-muted cursor-pointer hover:text-foreground select-none" label={<>
@@ -329,7 +330,7 @@ export function LoginForm({
               )}
             </div>
           )}
-          {info && <p className="text-primary text-sm text-center">{info}</p>}
+          {info && <p role="status" className="ccp-auth-feedback text-primary text-sm">{info}</p>}
 
           <Button type="submit" size="lg" disabled={loading} className="w-full">
             {loading

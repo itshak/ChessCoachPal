@@ -213,3 +213,25 @@
  [data-record-link] .ccp-record-progress{animation:ccp-record-reading .68s ease-in-out infinite alternate}
  @keyframes ccp-record-reading{from{transform:scaleX(.22);opacity:.6}to{transform:scaleX(1)}}
 }
+
+/* Dashboard: one actionable agenda, quiet secondary evidence. */
+.coach-agenda-title{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0}
+.coach-agenda-title h2{font-size:clamp(1.125rem,4.3vw,1.45rem);line-height:1.2}
+.coach-agenda-title .coach-zone{margin:0;flex:none;font-size:.77rem;gap:.25rem}.coach-agenda-title .coach-zone svg{width:14px;height:14px}
+.coach-agenda-bar{gap:.65rem;padding-bottom:0;align-items:center}.coach-range{font-size:.95rem;min-width:0;padding-inline:.65rem;white-space:normal}
+.coach-empty-agenda{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center;background:var(--color-surface);border-radius:18px;padding:14px;color:var(--color-foreground)}
+.coach-empty-agenda>svg{color:var(--color-primary);width:30px;height:30px}.coach-empty-agenda .coach-create{grid-column:1/-1;justify-content:center;text-decoration:none;min-height:48px;border-radius:13px;padding:.6rem .8rem}
+.coach-empty-agenda p{font-weight:600;line-height:1.3}.coach-quiet-line{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--color-muted);font-size:.93rem;line-height:1.35;margin-block:4px;padding-inline:4px}.coach-quiet-line svg{color:var(--color-primary);width:20px;height:20px;flex:none}
+.ccp-home-history{margin-block:8px}.ccp-home-page .ccp-quiet-reviews{margin-block:4px 10px}.ccp-home-page .ccp-disclosure>.ccp-ark-disclosure-trigger{min-height:44px}
+.coach-attention-notice{font-size:.93rem;color:var(--color-muted)}
+@media(max-width:799px){.ccp-home-page .ccp-home-workspace{margin-bottom:0}.ccp-home-page .ccp-home-workspace section.mb-6{margin-bottom:8px}.coach-agenda-bar .coach-week{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}.coach-agenda-bar .coach-week:has(>a:nth-child(4)){grid-template-columns:auto minmax(0,1fr) auto auto}.coach-agenda-bar .coach-icon{min-width:44px;min-height:44px;border-radius:12px}.coach-agenda-bar .coach-range{min-height:44px;border-radius:12px}.ccp-home-page .ccp-home-workspace [data-home-agenda]{gap:10px}}
+
+:is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor)>h1,
+:is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor)>header>h1{
+ font-size:clamp(1.25rem,3vw,1.65rem);font-weight:650;letter-spacing:-.02em;line-height:1.25;margin-block-end:12px
+}
+:is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor) :is(.ccp-ark-field,select,textarea,input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range])){min-width:0;max-width:100%;font-size:1rem}
+:is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor) :is(.ccp-ark-field,select,input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range])){min-height:44px}
+:is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor) .ccp-record-section{border-radius:18px;overflow-wrap:anywhere}
+.coach-event-editor>a:first-child,.coach-event-editor>div:first-child>a:first-child,.coach-billing>a:first-child{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding-inline:8px;border-radius:12px;color:var(--color-primary)}
+@media(max-width:799px){:is(.coach-account,.coach-billing,.coach-contacts,.coach-reports,.coach-help,.coach-connections,.coach-event-editor){--coach-pad:14px}.coach-billing>div:first-child,.coach-event-editor>div:first-child{margin-block-end:12px}.coach-help>p:first-of-type{margin-block-end:12px}}

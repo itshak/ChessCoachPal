@@ -18,7 +18,7 @@ export default async function LegalLayout({
   const t=await getTranslations("legalLayout");
 
   return (
-    <div className="ccp-public-frame flex flex-col">
+    <div className="ccp-public-frame ccp-public-document flex flex-col">
       <header className="border-b border-border bg-surface shrink-0">
         <div className="max-w-3xl mx-auto px-4 flex items-center justify-between h-14">
           <Link

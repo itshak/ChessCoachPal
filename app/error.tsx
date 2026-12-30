@@ -14,8 +14,8 @@ export default function Error({
 }) {
   const t=useTranslations("systemUi");
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <div className="text-center">
+    <div className="ccp-system-frame">
+      <div className="ccp-system-panel">
         <BrandMark
           size={BRAND_ICON_SIZE.panel}
           alt="ChessCoachPal"

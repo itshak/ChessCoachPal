@@ -26,6 +26,6 @@ export default async function HelpPage() {
         </section>;
       })}
     </div>
-    <p className="text-sm text-muted mt-8">{t("release")}</p>
+
   </div>;
 }

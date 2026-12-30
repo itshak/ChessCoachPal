@@ -237,3 +237,8 @@ button.ccp-notice-copy {cursor:pointer}
  @keyframes ccp-select{from{transform:scale(.85)}65%{transform:scale(1.1)}}
  @keyframes ccp-page-sweep{from{transform:translateX(-100%)}to{transform:translateX(285%)}}
 }
+@media(max-width:559px){
+ .ccp-shell-topbar{grid-template-columns:minmax(0,1fr) auto;gap:5px;padding-inline:10px;min-height:56px;padding-block:calc(5px + env(safe-area-inset-top,0px)) 5px}
+ .ccp-top-brand{display:none}.ccp-workspace-context{justify-self:start;width:100%}.ccp-workplace-select{padding-inline:4px 10px;gap:5px;min-height:44px}.ccp-workplace-title{font-size:.91rem}.ccp-workplace-icon{width:32px;height:32px}.ccp-workplace-icon svg{width:19px;height:19px}
+ .ccp-top-utilities,.ccp-teacher-utilities{gap:4px}.ccp-top-utilities .ccp-search-trigger,.ccp-account-trigger{width:44px;height:44px;min-height:44px}.ccp-top-utilities svg{width:21px;height:21px}.ccp-shell-main{padding-inline:14px;padding-block-start:14px}
+}

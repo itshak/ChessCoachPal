@@ -7,9 +7,9 @@ export async function generateMetadata(){
 export default async function HostingPage() {
   const t=await getTranslations("hostingPage");
   return (
-    <main className="ccp-public-frame max-w-3xl mx-auto px-4 py-10">
+    <main className="ccp-public-frame ccp-public-document max-w-3xl mx-auto px-4 py-10">
       <Link href="/" className="ccp-public-brand mb-8"><BrandMark size={36}/><Wordmark/></Link>
-      <h1 className="text-3xl font-bold mb-3">{t("title")}</h1>
+      <h1 className="ccp-public-title">{t("title")}</h1>
       <p className="text-muted mb-6">{t("intro")}</p>
       <div className="ccp-public-features mb-8">
         <article>

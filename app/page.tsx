@@ -1,9 +1,11 @@
 import Link from "next/link";
 import {useTranslations} from "next-intl";
 import {BrandMark,Wordmark} from "@/components/brand/BrandMark";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {LanguageSwitcher} from "@/components/locale/LanguageSwitcher";
 
-const features = ["f1","f2","f3","f4"] as const;
+const showcasePieces=["♜♞♝♛♚♝♞♜","♟♟♟♟♟♟♟♟","        ","        ","        ","        ","♙♙♙♙♙♙♙♙","♖♘♗♕♔♗♘♖"].join("");
+const features = [{key:"f1",icon:"lesson"},{key:"f2",icon:"people"},{key:"f3",icon:"calendar"},{key:"f4",icon:"shield"}] as const;
 
 export default function LandingPage() {
   const t=useTranslations("landing");
@@ -21,27 +23,34 @@ export default function LandingPage() {
           </div>
         </div>
       </header>
-      <main className="max-w-[1120px] mx-auto px-5 py-6">
-        <section className="ccp-public-hero"><div className="space-y-5 min-w-0">
+      <main className="ccp-public-content">
+        <section className="ccp-public-hero"><div className="ccp-public-hero-copy">
           <p className="font-semibold text-primary">{t("eyebrow")}</p>
           <h1 className="font-semibold">{t("headline")}</h1>
-          <p className="text-lg text-muted">{t("intro")}</p>
-          <p className="text-sm text-muted">{t("notice")}</p>
-          <div className="flex flex-wrap gap-3">
+          <p className="ccp-public-intro">{t("intro")}</p>
+          <div className="ccp-public-actions">
             <Link href="/login" className="ccp-public-primary">{t("open")}</Link>
             <a href="https://github.com/itshak/ChessCoachPal" className="ccp-public-secondary">{t("source")}</a>
           </div>
-        </div><div className="ccp-public-mark" aria-hidden="true"><BrandMark size={200} variant="mentor"/></div></section>
+        </div><div className="ccp-public-showcase" aria-hidden="true">
+          <div className="ccp-showcase-orbit"/><div className="ccp-showcase-screen">
+            <div className="ccp-showcase-bar"><BrandMark size={32}/><span/><LibraryIcon name="calendar"/></div>
+            <div className="ccp-showcase-board">{Array.from({length:64},(_,i)=><span key={i} data-dark={(Math.floor(i/8)+i%8)%2===1} data-white={i>=48}>{showcasePieces[i]}</span>)}</div>
+            <div className="ccp-showcase-controls"><LibraryIcon name="first"/><LibraryIcon name="previous"/><LibraryIcon name="flip"/><LibraryIcon name="next"/><LibraryIcon name="last"/></div>
+            <div className="ccp-showcase-row"><LibraryIcon name="people"/><i/><LibraryIcon name="lesson"/></div>
+          </div>
+        </div></section>
         <section className="ccp-public-features">
-          {features.map(key => (
+          {features.map(({key,icon}) => (
             <article key={key} className="min-w-0">
+              <div className="ccp-feature-icon"><LibraryIcon name={icon}/></div>
               <h2 className="font-semibold text-lg">{t((key+"Title") as "f1Title"|"f2Title"|"f3Title"|"f4Title")}</h2>
               <p className="text-muted mt-2">{t((key+"Detail") as "f1Detail"|"f2Detail"|"f3Detail"|"f4Detail")}</p>
             </article>
           ))}
         </section>
       </main>
-      <footer className="border-t border-border py-6 text-center text-sm text-muted">{t("credits")}</footer>
+      <footer className="ccp-public-footer"><p>{t("notice")}</p><p>{t("credits")}</p></footer>
     </div>
   );
 }
