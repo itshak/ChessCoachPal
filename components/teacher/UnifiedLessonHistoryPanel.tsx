@@ -16,7 +16,7 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import {useLocale,useTranslations} from "next-intl";
 import {lessonRecordingStatus} from "@/lib/unified-lesson-history";
 import {isFreshHydration} from "@/lib/navigation-performance";
-import {addDays} from "@/lib/schedule";
+import {addDays,isDateString} from "@/lib/schedule";
 
 type Workplace={id:string;name:string};
 type Row={id:string;kind:"coaching";title:string;timeZone:string;startsAt:string;durationMinutes:number;
@@ -124,7 +124,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
   if(!result||result.nextOffset===null||busy)return;
   setBusy(true);setError("");setRequested({...requested,offset:result.nextOffset});
  }
- const dateRange=from&&to&&Number.isFinite(Date.parse(from))&&Number.isFinite(Date.parse(to))&&from<=to?calendarDateRangeLabel(locale,from,to):{short:"—",full:"—"};
+ const dateRange=isDateString(from)&&isDateString(to)&&from<=to?calendarDateRangeLabel(locale,from,to):{short:"—",full:"—"};
  const emptyMessage=result?.total===0&&!query.trim()&&!statusFilter?t("emptyRange"):t("emptyLoadedMatches");
  const dates=<><Disclosure className="ccp-disclosure" label={<span className="ls-range" title={t("dateRange")}>
    <LibraryIcon name="lesson"/><span className="sr-only">{t("dateRange")}: {dateRange.full}</span>

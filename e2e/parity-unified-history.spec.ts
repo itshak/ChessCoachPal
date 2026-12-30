@@ -70,7 +70,7 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  await page.goto("/coaching");
  const register=page.getByRole("region",{name:"Canonical teaching session history"});
  await expect(register).toBeVisible();
- await register.getByRole("button",{name:"Date range and workplace",exact:true}).click();
+ await register.getByRole("button",{name:/^Date range and workplace: .+$/}).click();
  await register.getByLabel("From",{exact:true}).fill(day);
  await register.getByLabel("To",{exact:true}).fill(day);
  await register.getByRole("button",{name:"Show history",exact:true}).click();
@@ -107,7 +107,7 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  await expect(page.getByRole("region",{name:"Session attendance"}).getByText("Present",{exact:true})).toBeVisible();
  await page.goto("/students/"+id+"#student-learning");
  const history=page.locator("main#workspace-main .sd-history");
- await history.getByRole("button",{name:"Date range and workplace",exact:true}).click();
+ await history.getByRole("button",{name:/^Date range and workplace: .+$/}).click();
  await history.getByLabel("From",{exact:true}).fill(day);
  await history.getByLabel("To",{exact:true}).fill(day);
  await history.getByRole("button",{name:"Show history",exact:true}).click();
