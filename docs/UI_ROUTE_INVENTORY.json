@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "00231f920a7056591a91594f07c4d8af4fd7882c",
+  "review_candidate": "02bc27c62d84e80f22ed1b0582df8749bc0550fb",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -485,7 +485,7 @@
       "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "00231f920a7056591a91594f07c4d8af4fd7882c",
+      "source_candidate": "02bc27c62d84e80f22ed1b0582df8749bc0550fb",
       "shared_components": "WorkspaceShell, LibraryIcon, shared record section/link styles",
       "required_states": "Feature guidance grouped, contextual links and connection support; internal release boilerplate removed",
       "remaining_checks": "Review concise discoverability and keyboard/AT, no stale product promises Compact title-first link rows; existing guidance retained, visible redundant action removed. Exact visual/focus pending. Restored previously missing billing-payment help anchor, accurate current OAuth/MCP guidance.",
