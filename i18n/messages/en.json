@@ -1052,11 +1052,14 @@
     "section4Description": "Track chess skill observations, review suggestions made by AI agents, and save curated HTTPS or Lichess Study links. Suggestions are unverified until you explicitly approve them in the website.",
     "section4Action": "Open chess learning",
     "section5Title": "Connect an AI assistant",
-    "section5Description": "Connect a supported ChatGPT or Claude client through delegated OAuth and MCP. Agent actions are scoped to your teacher account and never receive a service-role key. Live client interoperability is reserved for final v0.1.0 release acceptance.",
+    "section5Description": "Connect a compatible AI client through OAuth and MCP. Access is limited to your teacher account. Review the connection in AI connections; do not share passwords or private keys.",
     "section5Action": "Review AI connections",
     "section6Title": "Account and hosting",
     "section6Description": "Configure your profile, notifications and optional services. ChessCoachPal is self-hostable. Back up both your PostgreSQL database and any uploaded objects before resetting or replacing a development installation.",
-    "section6Action": "Account settings"
+    "section6Action": "Account settings",
+    "section7Title": "Billing and payments",
+    "section7Description": "Review invoice drafts and payment records before making changes. Set manual payment instructions or connect your own supported payment provider in Payment settings.",
+    "section7Action": "Open billing"
   },
   "offline": {
     "title": "You're offline",
