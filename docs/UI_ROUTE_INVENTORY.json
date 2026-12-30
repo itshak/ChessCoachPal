@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "64f6f769f3a358c60c2397a3533f6290908376dc",
+  "review_candidate": "ea87d5018ca0f10e20bfa4dd8a2048a0cf3e8b47",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -272,13 +272,13 @@
       "route": "/contacts",
       "source": "app/(teacher)/contacts/page.tsx",
       "area": "teacher",
-      "status": "PARTIAL",
+      "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "1e1ad9ced7bc216ffe7da860a7bad30872dd98a8",
-      "shared_components": "WorkspaceShell, ContactsManager, RecordDialog, Ark, shared secondary page tokens",
+      "source_candidate": "ea87d5018ca0f10e20bfa4dd8a2048a0cf3e8b47",
+      "shared_components": "WorkspaceShell, ContactsManager, RecordDialog, Ark, shared secondary page tokens, CompactEmptyState, RecordDialog",
       "required_states": "Empty/populated directory, search, guardian/payer/independent relationships, add/edit/link/unlink/grant/revoke, validation/denied",
-      "remaining_checks": "Route-specific screenshot and interactive parity, keyboard/mobility, AT",
+      "remaining_checks": "Route-specific screenshot and interactive parity, keyboard/mobility, AT Compact mode controls, verified-empty action and list failure independent of editor messages. Existing roster, payer and duplicate name safety retained. Exact visual and signed parity pending.",
       "evidence": {
         "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
         "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
