@@ -1,11 +1,13 @@
 import {randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {expect,test} from "@playwright/test";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
-test("PARITY: teacher language preference persists identically via website and MCP", async ({page,request}) => {
+isolatedTeacherTest("PARITY: teacher language preference persists identically via website and MCP", async ({page,request,isolatedTeacher}) => {
   test.setTimeout(180_000);
-  const call = await delegatedTool(page,request);
+  const call = await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
+  expect((await call("ccp_students_create",{name:"Locale synthetic learner",idempotencyKey:randomUUID()})).error).toBeUndefined();
   const original = await call("ccp_teacher_profile_get",{});
   expect(original.error).toBeUndefined();
   const initial = original.data.preferredLocale as "en"|"he"|"ru";
@@ -29,9 +31,10 @@ test("PARITY: teacher language preference persists identically via website and M
     }>).map(({id,timezone,currency,locale})=>({id,timezone,currency,locale}));
   };
   // A teacher's display language must not silently modify any workplace's
-  // business locale, billing currency or timezone (including a seeded legacy
+  // business locale, billing currency or timezone (including the default
   // workplace). Compare through the live authenticated MCP data service.
   const originalWorkplaces=await readWorkplaceContracts();
+  expect(originalWorkplaces.length).toBeGreaterThan(0);
   try {
     const web = await page.request.put("/api/auth/update-profile", {
       data:{preferredLocale:"he"}
@@ -58,8 +61,9 @@ test("PARITY: teacher language preference persists identically via website and M
     await page.goto("/schedule#makeup");
     await expect(page.getByRole("heading",{name:"זיכויי שיעורי השלמה"})).toBeVisible();
     await page.goto("/schedule#calendar");
-    await page.getByRole("button",{name:/Private session|שיעור פרטי/}).click();
-    await expect(page.getByRole("heading",{name:"קביעת שיעור שחמט פרטי"})).toBeVisible();
+    await page.getByRole("button",{name:"+ שיעור",exact:true}).click();
+    await expect(page.locator(".cal-compose").getByRole("heading",{name:"שיעור",exact:true})).toBeAttached();
+    await expect(page.locator(".cal-compose").getByLabel("מקום עבודה",{exact:true})).toBeVisible();
     await page.goto("/events");
     await expect(page.getByRole("heading",{name:"אירועי שחמט"})).toBeVisible();
     await page.goto("/contacts");

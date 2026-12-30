@@ -7,7 +7,7 @@ import {delegatedTool} from "./helpers/delegated-mcp";
 const sampleFen="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const draft={studyId:"StUd1234",chapterName:"Reviewed chess photo",
   fen:sampleFen,moves:"1. e4 e5 2. Nf3 Nc6",orientation:"white" as const};
-async function startProvider(){
+async function startProvider(chapterPrefix="PuZz"){
  const codes=new Map<string,{scope:string;challenge:string}>();
  const tokens=new Map<string,string>();
  const imports:Array<{chapterId:string;pgn:string;name:string}>=[];
@@ -72,7 +72,7 @@ async function startProvider(){
       !name||form.get("mode")!=="practice"){
     res.writeHead(400);res.end();return;
    }
-   const chapterId="PuZz"+String(imports.length+1).padStart(4,"0");
+   const chapterId=chapterPrefix+String(imports.length+1).padStart(4,"0");
    imports.push({chapterId,pgn,name});
    if(failImport){res.writeHead(503);res.end();return;}
    res.writeHead(200,{"Content-Type":"application/json"});
@@ -319,7 +319,9 @@ test("PARITY:PARITY-image-photo-vision-to-reviewed-FEN-to-published-typed-study 
   let provider:Awaited<ReturnType<typeof startProvider>>|null=null;
   let policySet=false;
   try{
-    provider=await startProvider();
+    // The provider must allocate a new chapter across test server restarts.
+    // Reusing PuZz0001 would deliberately collide with the earlier study.
+    provider=await startProvider("ViZn");
     const call=await delegatedTool(page,request);
     const before=await page.request.get("/api/settings/policy");
     expect(before.status(),await before.text()).toBe(200);
@@ -372,6 +374,7 @@ test("PARITY:PARITY-image-photo-vision-to-reviewed-FEN-to-published-typed-study 
     const published=await call("ccp_lichess_puzzle_publish",approved);
     expect(published.error).toBeUndefined();
     expect(published.data.ok).toBe(true);
+    expect(published.data.chapterId).toBe("ViZn0001");
     expect(provider.imports).toHaveLength(1);
     expect(provider.imports[0].pgn).toContain('[FEN "'+sampleFen+'"]');
     const materialWeb=await page.request.get("/api/training/materials?id="+published.data.materialId);

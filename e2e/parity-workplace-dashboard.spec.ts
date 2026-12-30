@@ -117,8 +117,8 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
     };
     await openSchedule(1,a);
     expect((await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBe(a);
-    await page.getByRole("button",{name:"Private session"}).click();
-    await expect(page.getByRole("heading",{name:"Schedule an individual chess lesson"}).locator("..").locator("select").nth(1)).toHaveValue(a);
+    await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
+    await expect(page.locator(".cal-compose").getByLabel("Workplace",{exact:true})).toHaveValue(a);
 
     expect((await call("ccp_workplace_context_set",{
       selectedWorkplaceId:null,expectedSelectedWorkplaceId:a,confirmed:true,
@@ -126,8 +126,8 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
     await page.goto("/dashboard");
     await page.getByText("Administration",{exact:true}).click();
     await openSchedule(4,"all");
-    await page.getByRole("button",{name:"Private session"}).click();
-    await expect(page.getByRole("heading",{name:"Schedule an individual chess lesson"}).locator("..").locator("select").nth(1)).toHaveValue("");
+    await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
+    await expect(page.locator(".cal-compose").getByLabel("Workplace",{exact:true})).toHaveValue("");
     expect((await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBeNull();
 
     for(const [locale,website,save,hint] of [

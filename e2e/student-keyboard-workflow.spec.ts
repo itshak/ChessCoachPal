@@ -26,6 +26,8 @@ test("Students keyboard journey preserves roster origin and nested Escape",async
  await page.keyboard.press("Enter");
  const dial=page.getByRole("slider",{name:"Coach strength"});
  await expect(dial).toBeFocused();
+ await page.keyboard.press("Tab");await expect(page.getByRole("button",{name:"Manual",exact:true})).toBeFocused();
+ await page.keyboard.press("Tab");await expect(page.getByRole("button",{name:"Auto",exact:true})).toBeFocused();
  await page.keyboard.press("Tab");await expect(page.getByRole("link",{name:/Lichess/})).toBeFocused();
  await page.keyboard.press("Tab");await expect(page.getByRole("link",{name:/Chess.com/})).toBeFocused();
  await page.keyboard.press("Escape");await expect(origin).toBeFocused();
