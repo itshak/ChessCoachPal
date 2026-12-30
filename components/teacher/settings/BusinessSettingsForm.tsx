@@ -58,6 +58,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if(busy)return;
     if (blocks.length === 0) {
       setMessage(t("needBlock"));
       setTimeout(() => setMessage(null), 2500);
@@ -65,7 +66,8 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
     }
     setBusy(true);
     setMessage(null);
-    const res = await fetch("/api/settings/policy", {
+    let res:Response;
+    try{res = await fetch("/api/settings/policy", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -76,7 +78,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
         businessInfo,
         lessonDurationOptions: blocks,
       }),
-    });
+    });}catch(error){setMessage(toUserError(error,t("saveError")));setBusy(false);return;}
     setBusy(false);
     if (res.ok) {
       setMessage(t("saved"));
@@ -91,14 +93,14 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
   return (
     <Card padding="sm" className="coach-business">
       <h2 className="font-semibold mb-3"><LibraryIcon name="root"/>{t("title")}</h2>
-      <form onSubmit={handleSave} className="flex flex-col gap-4">
+      <form onSubmit={handleSave} className="ccp-form-grid">
         <label className="text-sm">
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("businessName")}
           </span>
           <ArkInput
             type="text"
-            value={businessName}
+            disabled={busy} value={businessName}
             onChange={(e) => setBusinessName(e.target.value)}
             placeholder={t("businessPlaceholder")}
             maxLength={120}
@@ -115,7 +117,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           </span>
           <ArkInput
             type="text"
-            value={lessonLabel}
+            disabled={busy} value={lessonLabel}
             onChange={(e) => setLessonLabel(e.target.value)}
             placeholder={t("lessonPlaceholder")}
             maxLength={60}
@@ -126,14 +128,14 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           </span>
         </label>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="ccp-form-grid ccp-form-full">
           <label className="text-sm">
             <span className="block text-xs font-semibold text-muted mb-1">
               {t("website")}
             </span>
             <ArkInput
               type="url"
-              value={businessWebsite}
+              disabled={busy} value={businessWebsite}
               onChange={(e) => setBusinessWebsite(e.target.value)}
               placeholder={t("websitePlaceholder")}
               dir="ltr"
@@ -147,7 +149,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
             </span>
             <ArkInput
               type="text"
-              value={businessContact}
+              disabled={busy} value={businessContact}
               onChange={(e) => setBusinessContact(e.target.value)}
               placeholder={t("contactPlaceholder")}
               maxLength={300}
@@ -156,12 +158,12 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           </label>
         </div>
 
-        <label className="text-sm">
+        <label className="ccp-form-full text-sm">
           <span className="block text-xs font-semibold text-muted mb-1">
             {t("info")}
           </span>
           <ArkTextarea
-            value={businessInfo}
+            disabled={busy} value={businessInfo}
             onChange={(e) => setBusinessInfo(e.target.value)}
             placeholder={
               t("infoPlaceholder")
@@ -175,7 +177,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           </span>
         </label>
 
-        <fieldset>
+        <fieldset className="ccp-form-full">
           <legend className="text-xs font-semibold text-muted mb-1">
             <LibraryIcon name="clock"/>{t("timeBlocks")}
           </legend>
@@ -184,7 +186,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
               const active = blocks.includes(minutes);
               return (
                 <ArkButton
-                  key={minutes} aria-pressed={active}
+                  key={minutes} aria-pressed={active} disabled={busy}
                   type="button"
                   onClick={() => toggleBlock(minutes)}
                   className={`px-3 py-1.5 rounded-full text-sm border cursor-pointer transition-colors ${
@@ -204,7 +206,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
               min={5}
               max={240}
               step={5}
-              placeholder={t("custom")}
+              placeholder={t("custom")} aria-label={t("custom")} disabled={busy}
               value={customBlock}
               onChange={(e) => setCustomBlock(e.target.value)}
               onKeyDown={(e) => {
@@ -215,7 +217,7 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
               }}
               className={`${inputClass} w-24`}
             />
-            <Button type="button" size="sm" variant="secondary" onClick={addCustom}>
+            <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={addCustom}>
               {t("add")}
             </Button>
           </div>
@@ -224,11 +226,11 @@ export function BusinessSettingsForm({ policy }: { policy: TeacherPolicy }) {
           </span>
         </fieldset>
 
-        <div className="flex items-center gap-3">
+        <div className="ccp-form-full flex flex-wrap items-center gap-3">
           <Button type="submit" size="sm" disabled={busy}>
             {busy?t("saving"):t("save")}
           </Button>
-          {message && <span className="text-xs text-muted">{message}</span>}
+          {message && <span role="status" className="text-sm text-muted">{message}</span>}
         </div>
       </form>
     </Card>

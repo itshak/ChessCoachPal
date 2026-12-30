@@ -104,8 +104,6 @@
 .coach-tools .ccp-view-nav,.ccp-calendar-page .ccp-view-nav{gap:6px;border:0;margin-top:0}
 :is(.coach-tools,.ccp-calendar-page) .ccp-view-nav a{border:0;padding:.75rem 1rem;border-radius:16px;min-height:50px;font-size:1rem}
 :is(.coach-tools,.ccp-calendar-page) .ccp-view-nav a[aria-current=page]{background:var(--coach-tint)}
-.coach-business form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
-.coach-business form>:is(div,fieldset,label:nth-of-type(3)){grid-column:1/-1}
 .coach-business form>label>span:last-child:not(:first-child){font-size:.85rem}
 .coach-business fieldset input{width:8rem}
 .coach-business fieldset{border-radius:18px;padding:1rem;background:var(--color-background)}
@@ -159,7 +157,6 @@
  .coach-account #profile>div>div{margin:0}
 }
 @container coach (max-width:38rem){
- .coach-business form{grid-template-columns:minmax(0,1fr)}
  .coach-contacts .ccp-contact-master>div:has(.ccp-record-row){max-height:none;scrollbar-gutter:auto}
  .coach-account #profile .flex.items-start{flex-wrap:wrap}
  .coach-account #profile form{flex-basis:100%}
