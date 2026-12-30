@@ -111,9 +111,19 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await page.locator(".ccp-calendar-controls").getByRole("link",{name:"Today",exact:true}).click();
   await expectDateMarkers(venueToday,venueToday);
   const start=startOfWeek(venueToday),end=addDays(start,6);
-  const localizedWeek=await page.evaluate(({start,end})=>new Intl.DateTimeFormat(document.documentElement.lang,
-    {month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).formatRange(new Date(start+"T12:00Z"),new Date(end+"T12:00Z")),{start,end});
-  await expect(page.locator(".ccp-calendar-controls").getByText(localizedWeek,{exact:true})).toBeVisible();
+  // The compact visual range must retain the complete civil dates in its
+  // accessible name/title, including both years for a cross-year week.
+  const localizedWeek=await page.evaluate(({start,end})=>{
+   const a=new Date(start+"T12:00Z"),b=new Date(end+"T12:00Z"),locale=document.documentElement.lang;
+   const short=new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",timeZone:"UTC"});
+   const full=new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+   return {compact:a.getUTCFullYear()===b.getUTCFullYear()?short.formatRange(a,b):short.format(a)+" – "+short.format(b),full:full.formatRange(a,b)};
+  },{start,end});
+  const dateControl=page.locator(".ccp-calendar-controls .coach-pick");
+  await expect(dateControl.getByText(localizedWeek.compact,{exact:true})).toBeVisible();
+  const normalize=(value:string)=>value.replace(/\s+/g," ").trim();
+  expect(normalize(await dateControl.getAttribute("title")??"")).toBe(normalize(localizedWeek.full));
+  await expect(dateControl).toHaveAccessibleName(new RegExp(": "+normalize(localizedWeek.full).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"$"));
   await expect(page.locator('[data-calendar-date="'+start+'"]')).toHaveCount(1);
   await expect(page.locator('[data-calendar-date="'+end+'"]')).toHaveCount(1);
   await expect(page.getByRole("link",{name:"Teacher settings"})).toBeVisible();
