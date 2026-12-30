@@ -37,8 +37,12 @@ export function validateCanonicalAttendance(input:CanonicalAttendanceSetInput){
  if(!parsed.success)fail("VALIDATION_ERROR",400,"Review attendance, observation details and session revision");
  return parsed.data;
 }
-export async function canonicalAttendanceList(db:Db,teacherId:string,sessionId:string){
- if(!uuid.safeParse(sessionId).success)fail("VALIDATION_ERROR",400,"Invalid session ID");
+/** Stored PostgreSQL identifiers can predate RFC UUID version/variant constraints.
+ * This explicitly opt-in read-only history projection retains the exact same
+ * ownership, revision and complete-register checks; write DTOs remain strict. */
+export async function canonicalAttendanceList(db:Db,teacherId:string,sessionId:string,options:{storedHistoryId?:boolean}={}){
+ const storedId=options.storedHistoryId&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sessionId);
+ if(!uuid.safeParse(sessionId).success&&!storedId)fail("VALIDATION_ERROR",400,"Invalid session ID");
  const own=async()=>db.from("teaching_sessions").select("id,updated_at,status").eq("teacher_id",teacherId).eq("id",sessionId).maybeSingle();
  const before=await own();
  if(before.error)fail("DATABASE_ERROR",500,"Unable to verify session ownership");

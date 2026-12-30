@@ -138,6 +138,44 @@ function materializeReviewPath(path:string,fixture:ReviewFixture){
 function headingForPath(path:string){
  return path.includes(":studentId")?detailNames.student:path.includes(":lessonId")?detailNames.lesson:path.includes(":eventId")?detailNames.event:path.includes(":invoiceId")?detailNames.invoice:undefined;
 }
+/** The same actual owned historical records and scoped portal are required by
+ * both the full review and bounded diagnosis; no late untested fixture. */
+async function captureHistoricalAndGuest(page:Page,browser:import("@playwright/test").Browser,baseURL:string|undefined,info:TestInfo,fixture:ReviewFixture,rows:Evidence[],issues:ReturnType<typeof diagnosticError>[],setStage:(stage:string)=>void,guestProfiles:readonly Profile[]){
+ let stage="legacy-owned-student";
+ const mark=(value:string)=>{stage=value;setStage(value);};
+  await configure(page,profiles[0]);
+  mark("legacy-owned-student");rows.push(await capture(page,info,stage,"/students/10000000-0000-0000-0000-000000000001",profiles[0],"Emma"));
+  mark("legacy-owned-lesson");rows.push(await capture(page,info,stage,"/coaching/lessons/70000000-0000-0000-0000-000000000001",profiles[0],"Private chess lesson"));
+  await expect(page.getByText("Historical lesson, read-only.",{exact:true})).toBeVisible();
+  await expect(page.locator(".ls-actions a")).toHaveCount(0);
+  await expect(page.locator(".ls-attendance")).toContainText("Emma");
+  await expect(page.locator(".ls-attendance")).toContainText("Present");
+  const guestContext=await browser.newContext({baseURL});
+  try{
+   const guest=await guestContext.newPage();guest.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
+   for(const profile of guestProfiles){
+    mark(profile.name+"-scoped-portal");
+    await guest.setViewportSize({width:profile.width,height:profile.height});
+    await guest.emulateMedia({colorScheme:profile.theme});
+    expect((await guest.request.post("/api/preferences/locale",{data:{locale:profile.locale}})).status()).toBe(200);
+    await guest.goto("/portal/"+fixture.portalToken);
+    await expect(guest.locator(".ccp-portal-frame h1")).toBeVisible();
+    expect(new URL(guest.url()).pathname).toBe("/portal/"+fixture.portalToken);
+    await expect(guest.locator("html")).toHaveAttribute("lang",profile.locale);
+    await expect(guest.locator("#portal-calendar")).toBeVisible();
+    await expect(guest.locator("#portal-events")).toContainText(detailNames.event);
+    await expect(guest.locator("#portal-finance,#portal-notes")).toHaveCount(0);
+    const metrics=await guest.locator(".ccp-portal-frame main").evaluate(el=>({
+     words:((el as HTMLElement).innerText.match(/\S+/g)??[]).length,overflowPx:Math.max(0,document.documentElement.scrollWidth-innerWidth),
+     pageHeight:document.documentElement.scrollHeight,heading:el.querySelector("h1")?.textContent?.trim()??""
+    }));
+    expect(metrics.overflowPx).toBe(0);
+    const files=[stage+"-viewport.png",stage+"-full.png"];
+    await guest.screenshot({path:info.outputPath(files[0]),animations:"disabled"});await guest.screenshot({path:info.outputPath(files[1]),fullPage:true,animations:"disabled"});
+    rows.push({screen:stage,path:"/portal/:synthetic-token",ready:true,loading:false,viewport:profile.width+"x"+profile.height,...metrics,files});
+   }
+  }finally{await guestContext.close();}
+}
 test("visual review: actual populated workspaces and details",async({page,baseURL,request,browser},info)=>{
  test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
  guard(baseURL);test.setTimeout(1200000);
@@ -154,33 +192,7 @@ test("visual review: actual populated workspaces and details",async({page,baseUR
     for(const [name,path] of mobileDeep){stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,materializeReviewPath(path,fixture),profile,headingForPath(path)));}
    }
   }
-  await configure(page,profiles[0]);
-  stage="legacy-owned-student";rows.push(await capture(page,info,stage,"/students/10000000-0000-0000-0000-000000000001",profiles[0],"Emma"));
-  stage="legacy-owned-lesson";rows.push(await capture(page,info,stage,"/coaching/lessons/70000000-0000-0000-0000-000000000001",profiles[0],"Private chess lesson"));
-  await expect(page.getByText("Historical lesson, read-only.",{exact:true})).toBeVisible();
-  await expect(page.locator(".ls-actions a")).toHaveCount(0);
-  const guestContext=await browser.newContext({baseURL});
-  try{
-   const guest=await guestContext.newPage();guest.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
-   for(const profile of [profiles[0],profiles[2],profiles[3],profiles[5]]){
-    stage=profile.name+"-scoped-portal";
-    await guest.setViewportSize({width:profile.width,height:profile.height});
-    await guest.emulateMedia({colorScheme:profile.theme});
-    expect((await guest.request.post("/api/preferences/locale",{data:{locale:profile.locale}})).status()).toBe(200);
-    await guest.goto("/portal/"+fixture.portalToken);
-    await expect(guest.locator(".ccp-portal-frame h1")).toBeVisible();
-    await expect(guest.locator("#portal-calendar")).toBeVisible();
-    await expect(guest.locator("#portal-events")).toContainText(detailNames.event);
-    await expect(guest.locator("#portal-finance,#portal-notes")).toHaveCount(0);
-    const metrics=await guest.locator(".ccp-portal-frame main").evaluate(el=>({
-     words:((el as HTMLElement).innerText.match(/\S+/g)??[]).length,overflowPx:Math.max(0,document.documentElement.scrollWidth-innerWidth),
-     pageHeight:document.documentElement.scrollHeight,heading:el.querySelector("h1")?.textContent?.trim()??""
-    }));
-    const files=[stage+"-viewport.png",stage+"-full.png"];
-    await guest.screenshot({path:info.outputPath(files[0]),animations:"disabled"});await guest.screenshot({path:info.outputPath(files[1]),fullPage:true,animations:"disabled"});
-    rows.push({screen:stage,path:"/portal/:synthetic-token",ready:true,loading:false,viewport:profile.width+"x"+profile.height,...metrics,files});
-   }
-  }finally{await guestContext.close();}
+  await captureHistoricalAndGuest(page,browser,baseURL,info,fixture,rows,issues,next=>{stage=next;},[profiles[0],profiles[2],profiles[3],profiles[5]]);
  }finally{
   await report(info,rows,issues.length,{issues});
   const saved=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"en"}});
@@ -518,7 +530,7 @@ isolatedTeacherTest("visual review: mobile shared section menu is accessible and
 });
 
 
-test("visual review: bounded browser error reproduction",async({page,baseURL,request},info)=>{
+test("visual review: bounded browser error reproduction",async({page,baseURL,request,browser},info)=>{
  test.skip(process.env.CCP_VISUAL_DIAGNOSTIC!=="1","Diagnostic-only hosted run");
  guard(baseURL);test.setTimeout(360000);
  let stage="sign-in";const issues:ReturnType<typeof diagnosticError>[]=[];
@@ -554,6 +566,9 @@ test("visual review: bounded browser error reproduction",async({page,baseURL,req
     stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,materializeReviewPath(path,fixture),profile,headingForPath(path)));
    }
   }
+  await captureHistoricalAndGuest(page,browser,baseURL,info,fixture,rows,issues,next=>{stage=next;},[profiles[0],profiles[2],profiles[3],profiles[5]]);
  }finally{await report(info,rows,issues.length,{issues,rangeComparisons});}
+ expect(rows).toHaveLength(66);
+ expect(rows.filter(r=>!r.ready||r.loading||r.overflowPx!==0)).toEqual([]);
  expect(issues,"Uncaught browser errors during bounded reproduction").toEqual([]);
 });

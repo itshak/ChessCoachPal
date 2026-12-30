@@ -31,7 +31,7 @@ export default async function LessonDetailPage({params}:{params:Promise<{id:stri
  // even if its register also reports missing during the concurrent read.
  const [lesson,register,workplaces,context,notes,t,h,c,d,common,nav,locale]=await Promise.all([
   sessionsDetails(db,user.id,id),
-  attendanceList(db,user.id,id).then(rows=>({ok:true as const,rows}),error=>({ok:false as const,error})),
+  attendanceList(db,user.id,id,{storedHistoryId:!canonicalId}).then(rows=>({ok:true as const,rows}),error=>({ok:false as const,error})),
   workplacesList(db,user.id),teacherRenderWorkplaceContext(),
   sessionNotesList(db,user.id,id).catch(()=>null),
   getTranslations("coaching"),getTranslations("lessonHistory"),getTranslations("calendar"),

@@ -239,8 +239,8 @@ export async function sessionsParticipants(db: Db, teacherId: string, sessionId:
   return data;
 }
 
-export async function attendanceList(db:Db,teacherId:string,sessionId:string){
- const register=await canonicalAttendanceList(db,teacherId,sessionId).catch(error=>{
+export async function attendanceList(db:Db,teacherId:string,sessionId:string,options:{storedHistoryId?:boolean}={}){
+ const register=await canonicalAttendanceList(db,teacherId,sessionId,options).catch(error=>{
   if(error instanceof CanonicalAttendanceError)throw new CoachError(error.status===404?"NOT_FOUND":error.status===409?"CONFLICT":error.status===400?"VALIDATION_ERROR":"DATABASE_ERROR",error.status,error.message);
   throw error;
  });
