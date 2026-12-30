@@ -182,13 +182,7 @@ export function AccountSettings({
   return (
     <div className="space-y-6">
       {section==="profile"&&<><Card padding="lg" className="ccp-account-profile-card">
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <h2 className="text-lg font-semibold">{t("profile")}</h2>
-          <div className="text-end shrink-0">
-            <div className="text-xs text-muted">{t("memberSince")}</div>
-            <div className="text-sm font-medium">{memberSinceLabel}</div>
-          </div>
-        </div>
+        <h2 className="sr-only">{t("profile")}</h2>
 
         <div className="space-y-5">
           <div className="flex items-start gap-4">
@@ -225,6 +219,7 @@ export function AccountSettings({
             <div className="pt-4">
               <TimezoneSettingsForm timezone={timezone} embedded />
               <div className="pt-4"><LanguageSwitcher authenticated /></div>
+              <p className="text-xs text-muted mt-4">{t("memberSince")}: {memberSinceLabel}</p>
             </div>
           </div>
         </div>
