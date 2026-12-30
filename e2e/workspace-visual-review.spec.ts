@@ -5,6 +5,7 @@ import {nativeInvoiceFixture} from "./helpers/native-invoice";
 import {createScopedPortalAccess} from "./helpers/canonical-payer";
 import {createClient} from "@supabase/supabase-js";
 import {randomUUID} from "node:crypto";
+import {calendarDateRangeLabel} from "../lib/calendar-display";
 import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {mkdir,writeFile} from "node:fs/promises";
 import axe from "axe-core";
@@ -523,15 +524,36 @@ test("visual review: bounded browser error reproduction",async({page,baseURL,req
  let stage="sign-in";const issues:ReturnType<typeof diagnosticError>[]=[];
  page.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
  const rows:Evidence[]=[];
+ const rangeComparisons:unknown[]=[];
  try{
   const fixture=await provisionReviewDetails(page,request);
   for(const profile of [profiles[0],profiles[2],profiles[3]]){
    await configure(page,profile);
-   for(const route of routes){stage=profile.name+"-"+route;rows.push(await capture(page,info,stage,"/"+route,profile));}
-   for(const [name,path] of deep.filter(([name])=>["student-learning","student-overview","lesson-detail","events-new","account-preferences"].includes(name))){
+   for(const route of routes){
+    stage=profile.name+"-"+route;rows.push(await capture(page,info,stage,"/"+route,profile));
+    if(route==="coaching"){
+     const inputs=page.locator(".ls-dates input[type=date]");
+     await expect(inputs).toHaveCount(2);
+     const from=await inputs.nth(0).inputValue(),to=await inputs.nth(1).inputValue();
+     const node=calendarDateRangeLabel(profile.locale,from,to);
+     const browser=await page.evaluate(({locale,from,to})=>{
+      const a=new Date(from+"T12:00:00Z"),b=new Date(to+"T12:00:00Z");
+      const full=new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).formatRange(a,b);
+      const f=new Intl.DateTimeFormat(locale,{month:"short",day:"numeric",timeZone:"UTC"});
+      return {full,short:a.getUTCFullYear()===b.getUTCFullYear()?f.formatRange(a,b):f.format(a)+" – "+f.format(b)};
+     },{locale:profile.locale,from,to});
+     const control=page.locator(".ls-dates .ls-range");
+     await expect(control.locator("bdi[aria-hidden=true]")).toHaveText(node.short);
+     const fullName=await control.locator(".sr-only").innerText();
+     expect(fullName.replace(/\s+/g," ")).toContain(node.full.replace(/\s+/g," "));
+     // Synthetic dates only; retain exact code points to prove ICU variance.
+     rangeComparisons.push({profile:profile.name,from,to,node,browser,differs:JSON.stringify(node)!==JSON.stringify(browser)});
+    }
+   }
+   for(const [name,path] of deep.filter(([name])=>["student-learning","student-overview","lesson-detail","events-new","account-preferences","event-detail","invoice-detail"].includes(name))){
     stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,materializeReviewPath(path,fixture),profile,headingForPath(path)));
    }
   }
- }finally{await report(info,rows,issues.length,{issues});}
+ }finally{await report(info,rows,issues.length,{issues,rangeComparisons});}
  expect(issues,"Uncaught browser errors during bounded reproduction").toEqual([]);
 });
