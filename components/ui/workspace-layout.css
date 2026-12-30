@@ -86,6 +86,7 @@
 .ccp-student-link[aria-current=page]{background:color-mix(in srgb,var(--color-primary) 12%,transparent);}
 .ccp-student-link:hover{background:var(--color-surface-dim);}
 .ccp-workspace-views{min-width:0;}
+.ccp-secondary-views{display:flex;align-items:center;gap:5px;min-height:44px;padding:8px 12px;border-radius:12px}.ccp-secondary-menu{z-index:1000;background:var(--color-surface);border:1px solid var(--color-border);border-radius:12px;padding:6px;box-shadow:0 12px 32px #0005}.ccp-secondary-menu [role=menuitem]{padding:10px 14px;border-radius:8px;min-height:44px;cursor:pointer}.ccp-secondary-menu [data-highlighted]{background:var(--color-surface-dim)}
 .ccp-view-nav{display:flex;gap:4px 12px;flex-wrap:wrap;border-block-end:1px solid var(--color-border-subtle);margin-block:12px 20px;}
 .ccp-view-nav a{display:flex;align-items:center;min-height:44px;padding:4px 10px;border-block-end:2px solid transparent;color:var(--color-muted);font-size:14px;font-weight:500;overflow-wrap:anywhere;}
 .ccp-view-nav a[aria-current=page]{border-block-end-color:var(--color-primary);color:var(--color-primary);font-weight:650;}

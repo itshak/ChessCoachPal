@@ -404,3 +404,24 @@ test("visual review: hosted public consent, legal and no-write authentication mo
  }
  await report(info,rows,errors);expect(rows).toHaveLength(24);expect(errors).toBe(0);
 });
+
+
+isolatedTeacherTest("visual review: mobile shared section menu is accessible and reachable",async({page,baseURL,isolatedTeacher},info)=>{
+ guard(baseURL);
+ const profile={name:"account-overflow",locale:"en",theme:"dark",width:320,height:720} as const;
+ await configure(page,profile);await page.goto("/account");
+ const more=page.getByRole("button",{name:"More sections",exact:true});
+ await expect(more).toBeVisible();await more.click();
+ await expect(page.getByRole("menuitem",{name:"Data management",exact:true})).toBeVisible();
+ await page.screenshot({path:info.outputPath("account-overflow-menu.png"),animations:"disabled"});
+ await page.getByRole("menuitem",{name:"Data management",exact:true}).click();
+ await expect(page).toHaveURL(/#data-management$/);
+ const selected=page.locator('.ccp-view-nav [data-view-id="data-management"]');
+ await expect(selected).toHaveAttribute("aria-current","page");
+ await expect.poll(()=>selected.evaluate(item=>{
+  const nav=item.parentElement!,bounds=nav.getBoundingClientRect(),tab=item.getBoundingClientRect();
+  const control=nav.querySelector(".ccp-secondary-views")!.getBoundingClientRect();
+  return tab.left>=bounds.left-1&&tab.right<=bounds.right+1&&(tab.right<=control.left+1||tab.left>=control.right-1);
+ })).toBe(true);
+ await page.screenshot({path:info.outputPath("account-overflow-selected.png"),animations:"disabled"});
+});
