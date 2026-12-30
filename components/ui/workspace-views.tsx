@@ -33,6 +33,8 @@ export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{
  const currentLink=()=>links().find(a=>a.getAttribute("aria-current")==="page");
  const selectedId=selected?.id;
  const [overflow,setOverflow]=useState(false);
+ const hasSecondary=views.some(v=>v.secondary);
+ const menuLabel=moreLabel??(hasSecondary?journal("otherSections"):t("moreSections"));
  useLayoutEffect(()=>{
   const nav=navRef.current;
   if(!nav)return;
@@ -40,7 +42,13 @@ export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{
   function reveal(){
    const active=nav?.querySelector<HTMLElement>('a[aria-current="page"]');
    if(!nav||!active)return;
-   setOverflow(nav.scrollWidth>nav.clientWidth+1);
+   // Measure intrinsic link strip separately so mounting the fallback menu
+   // cannot keep itself visible after the viewport is wide enough.
+   const style=getComputedStyle(nav),anchors=Array.from(nav.querySelectorAll<HTMLElement>("[data-view-id]"));
+   const gap=Number.parseFloat(style.columnGap)||0;
+   const linkWidth=anchors.reduce((width,item)=>width+item.getBoundingClientRect().width,0)+Math.max(0,anchors.length-1)*gap;
+   const crowded=style.flexWrap==="nowrap"&&style.flexDirection==="row"&&linkWidth>nav.clientWidth+1;
+   setOverflow(hasSecondary?nav.scrollWidth>nav.clientWidth+1:crowded);
    if(nav.scrollWidth<=nav.clientWidth)return;
    const bounds=nav.getBoundingClientRect(),tab=active.getBoundingClientRect();
    const more=secondaryRef.current;
@@ -60,7 +68,7 @@ export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{
   observer.observe(nav);
   for(const link of nav.querySelectorAll("a"))observer.observe(link);
   return ()=>{observer.disconnect();cancelAnimationFrame(frame);};
- },[selectedId]);
+ },[selectedId,hasSecondary,overflow]);
  useLayoutEffect(()=>{
   if(enterRequest.current!==selectedId)return;
   enterRequest.current=null;
@@ -103,7 +111,7 @@ export function WorkspaceViews({label,views,initialView,moreLabel,pendingHref}:{
   <nav ref={navRef} aria-label={label} className="ccp-view-nav" onKeyDown={navKeys}>
    {[...views.filter(v=>!v.secondary),...(selected.secondary?[selected]:[])].map(v=><a data-view-id={v.id} key={v.id} href={v.href??((pendingHref??"")+"#"+v.id)} aria-current={selected.id===v.id?currentPage:undefined}
      onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||v.href&&!v.href.startsWith("#"))return;e.preventDefault();void select(v,false);}}>{v.icon&&iconPaths[v.icon]&&<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[v.icon]}/></svg>}{v.label}</a>)}
-   {views.some(v=>v.secondary)&&<Menu.Root positioning={{placement:"bottom-end"}} onSelect={e=>{const v=views.find(v=>v.id===e.value);if(v)void select(v,false);}}><Menu.Trigger ref={secondaryRef} className="ccp-secondary-views" aria-label={moreLabel??journal("otherSections")} title={moreLabel??journal("otherSections")}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg></Menu.Trigger><Portal><Menu.Positioner style={{zIndex:1000}}><Menu.Content className="ccp-secondary-menu">{views.filter(v=>v.secondary||overflow&&v.id!==selectedId).map(v=><Menu.Item key={v.id} value={v.id}>{v.label}</Menu.Item>)}</Menu.Content></Menu.Positioner></Portal></Menu.Root>}
+   {(hasSecondary||overflow)&&<Menu.Root positioning={{placement:"bottom-end"}} onSelect={e=>{const v=views.find(v=>v.id===e.value);if(v)void select(v,false);}}><Menu.Trigger ref={secondaryRef} className="ccp-secondary-views" aria-label={menuLabel} title={menuLabel}><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M5 12h.01 M12 12h.01 M19 12h.01"/></svg></Menu.Trigger><Portal><Menu.Positioner style={{zIndex:1000}}><Menu.Content className="ccp-secondary-menu">{views.filter(v=>v.secondary||overflow&&v.id!==selectedId).map(v=><Menu.Item key={v.id} value={v.id}>{v.label}</Menu.Item>)}</Menu.Content></Menu.Positioner></Portal></Menu.Root>}
   </nav>
   <div ref={panel} key={selected.id} id={selected.id} tabIndex={-1} className="ccp-view-content" onChangeCapture={e=>{if(e.target instanceof HTMLElement&&e.target.closest("form"))dirty.current=true;}}>
    {selected.content}

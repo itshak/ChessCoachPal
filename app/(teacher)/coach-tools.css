@@ -241,3 +241,6 @@
 .coach-help-grid .coach-help-link{display:flex;justify-content:flex-start;align-items:center;gap:.6rem;min-height:44px;color:var(--color-foreground)}
 .coach-help-link>span:nth-child(2){flex:1}
 .coach-help-grid>section>p{margin-inline-start:2.1rem}
+@media(max-width:799px){
+ :is(.coach-tools,.ccp-calendar-page) .ccp-view-nav .ccp-secondary-views{position:sticky;inset-inline-end:0;z-index:1;flex:none;min-width:48px;min-height:48px;justify-content:center;background:var(--color-surface);color:var(--color-primary);border:1px solid var(--color-border-subtle);border-radius:14px;padding:8px}
+}

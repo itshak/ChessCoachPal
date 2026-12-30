@@ -71,6 +71,7 @@
     "loading": "Загрузка…"
   },
   "workspaceViews": {
+    "moreSections": "Другие разделы",
     "completeLesson": "Завершить урок",
     "recordLesson": "Записать урок",
     "noAttention": "В загруженных записях нет исключений, требующих внимания.",

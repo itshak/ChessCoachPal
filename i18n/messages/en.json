@@ -71,6 +71,7 @@
     "loading": "Loading…"
   },
   "workspaceViews": {
+    "moreSections": "More sections",
     "completeLesson": "Complete lesson",
     "recordLesson": "Record lesson",
     "noAttention": "No actionable exceptions in the loaded records.",
