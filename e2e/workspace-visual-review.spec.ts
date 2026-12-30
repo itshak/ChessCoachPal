@@ -199,6 +199,14 @@ isolatedTeacherTest("visual review: actual empty account",async({page,baseURL,is
   await page.locator('form input[type=password]').fill(isolatedTeacher.password);
   await page.locator('form button[type=submit]').click();
   await page.waitForURL("**/dashboard");
+  // The legacy owner route is a read-only compatibility path, not a broad
+  // validation/tenant bypass. These are foreign seed IDs under an isolated teacher.
+  for(const path of ["/students/10000000-0000-0000-0000-000000000001","/coaching/lessons/70000000-0000-0000-0000-000000000001","/students/not-a-uuid","/coaching/lessons/not-a-uuid"]){
+   stage="foreign-or-malformed-detail";
+   await page.goto(path);
+   await expect(page.locator(".ccp-system-panel")).toBeVisible();
+   await expect(page.locator("[data-student-detail],.ccp-lesson-detail")).toHaveCount(0);
+  }
   for(const profile of [profiles[1],profiles[2],profiles[3]]){
    await configure(page,profile);
    for(const route of ["dashboard","schedule","students","coaching","settings","learning"]){
