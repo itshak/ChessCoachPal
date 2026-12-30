@@ -1,6 +1,8 @@
 "use client";
 
 import {RecordLink,useStudentIntent} from "@/components/ui/record-link";
+import {CompactEmptyState} from "@/components/ui/compact-empty-state";
+import {calendarDateRangeLabel,displayTimeZone} from "@/lib/calendar-display";
 import {Disclosure} from "@/components/ui/disclosure";
 import {ArkButton,ArkInput,ArkSelect} from "@/components/ui/ark-controls";
 import {useLocalizedApiError} from "@/i18n/use-localized-api-error";
@@ -122,21 +124,22 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
   if(!result||result.nextOffset===null||busy)return;
   setBusy(true);setError("");setRequested({...requested,offset:result.nextOffset});
  }
- const shortDate=(day:string)=>day&&Number.isFinite(Date.parse(day))?new Intl.DateTimeFormat(locale,{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z")):"—";
+ const dateRange=from&&to&&Number.isFinite(Date.parse(from))&&Number.isFinite(Date.parse(to))&&from<=to?calendarDateRangeLabel(locale,from,to):{short:"—",full:"—"};
+ const emptyMessage=result?.total===0&&!query.trim()&&!statusFilter?t("emptyRange"):t("emptyLoadedMatches");
  const dates=<><Disclosure className="ccp-disclosure" label={<span className="ls-range" title={t("dateRange")}>
-   <LibraryIcon name="lesson"/><span className="sr-only">{t("dateRange")}</span>
-   <span aria-hidden="true"><bdi>{shortDate(from)}</bdi> – <bdi>{shortDate(to)}</bdi></span>
+   <LibraryIcon name="lesson"/><span className="sr-only">{t("dateRange")}: {dateRange.full}</span>
+   <bdi aria-hidden="true">{dateRange.short}</bdi>
   </span>}>
-   <form onSubmit={submit} className="flex flex-wrap gap-3 items-end py-3">
+   <form onSubmit={submit} className="ccp-form-grid py-3">
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("from")} <ArkInput type="date" value={from} disabled={busy} onChange={e=>{setFrom(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
     <label className="block min-w-0 w-full text-sm sm:w-auto">{t("to")} <ArkInput type="date" value={to} disabled={busy} onChange={e=>{setTo(e.target.value);clearHistory();}} className={"block "+classes} required/></label>
-    <label className="block min-w-0 w-full text-sm sm:w-auto">{t("workplace")}
+    <label className="ccp-form-full block min-w-0 w-full text-sm">{t("workplace")}
      <ArkSelect data-testid="history-workplace-select" value={workplaceId} disabled={busy} onChange={e=>{setWorkplaceId(e.target.value);clearHistory();}} className={"block "+classes}>
       <option value="">{t("allWorkplaces")}</option>
       {workplaces.map(w=><option value={w.id} key={w.id}>{w.name}</option>)}
      </ArkSelect>
     </label>
-    <ArkButton type="submit" disabled={busy} className="ccp-primary-action disabled:opacity-50">{t("showHistory")}</ArkButton>
+    <ArkButton type="submit" disabled={busy} className="ccp-form-full ccp-primary-action disabled:opacity-50">{t("showHistory")}</ArkButton>
    </form>
   </Disclosure></>;
  const totals=result&&<><Disclosure className="ccp-disclosure" label={<>{t("summary")}</>}>
@@ -195,7 +198,7 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
     </li>)}
    </ol>
    {busy&&<p role="status">{common("loading")}</p>}
-   {!busy&&result&&!visibleRows.length&&<p>{common("noResults")}</p>}
+   {!busy&&!error&&result&&!visibleRows.length&&<CompactEmptyState icon="lesson" message={emptyMessage}/>}
    {result&&result.nextOffset!==null&&<ArkButton type="button" className="ccp-quiet-action" disabled={busy} onClick={more}>{t("loadMore")}</ArkButton>}
    {totals}
   </div>;
@@ -236,12 +239,12 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
       </span>
      </RecordLink>
      <Disclosure inlineRecord label={<span title={nav("showDetails")}><LibraryIcon name="more"/><span className="sr-only">{nav("showDetails")} · {row.title}</span></span>} triggerClassName="sd-evidence">
-      <p>{rowLabel(row)} · {t("students",{count:row.studentIds.length})} · {row.timeZone}</p>
+      <p>{rowLabel(row)} · {t("students",{count:row.studentIds.length})} · <bdi title={row.timeZone}>{displayTimeZone(locale,row.timeZone,new Date(row.startsAt))}</bdi></p>
       <p>{row.delivered?t("teachingEvidenced"):row.booked?t("bookedNotTaught"):row.status==="superseded"?t("superseded"):t("cancelled")}</p>
      </Disclosure>
     </li>)}
    </ol>
-   {!visibleRows.length&&<p className="text-muted text-sm">{common("noResults")}</p>}
+   {!busy&&!error&&!visibleRows.length&&<CompactEmptyState icon="lesson" message={emptyMessage}/>}
    {result.nextOffset!==null&&<ArkButton type="button" disabled={busy} className="ccp-quiet-action" onClick={more}>{t("loadMore")}</ArkButton>}
    {totals}
   </div>}

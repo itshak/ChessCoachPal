@@ -2641,6 +2641,8 @@
     "changed": "The lesson or handover changed. Cancel this edit and refresh the lesson before reviewing again."
   },
   "lessonHistory": {
+    "emptyRange": "No lessons in this date range.",
+    "emptyLoadedMatches": "No matches in the loaded lessons.",
     "superseded": "Combined booking",
     "supersededExplanation": "This original booking was combined into another lesson. Its planned roster is preserved for history; it was not cancelled or taught separately.",
     "openCombinedLesson": "Open effective lesson",
