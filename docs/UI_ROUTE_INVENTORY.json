@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "e3b6e0726646b18d2dfc95c6b8daaa5ebc5abe00",
+  "review_candidate": "22d2a0a40dbe39c7e62b7fd19a239a502b955f54",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -96,11 +96,11 @@
       "route": "/ai-connections",
       "source": "app/(teacher)/ai-connections/page.tsx",
       "area": "teacher",
-      "status": "PARTIAL",
+      "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "1e1ad9ced7bc216ffe7da860a7bad30872dd98a8",
-      "shared_components": "WorkspaceShell, AgentConnections, provider/calendar components, shared controls",
+      "source_candidate": "22d2a0a40dbe39c7e62b7fd19a239a502b955f54",
+      "shared_components": "WorkspaceShell, AgentConnections, shared SelectableCopyField, LibraryIcon, Ark",
       "required_states": "MCP endpoint and current connection, unconnected/connected/revoked, provider scopes, calendar feed, copy/revoke/rotate, errors",
       "remaining_checks": "Actual OAuth/connection fixtures, no claim native client, locale/theme and AT",
       "evidence": {

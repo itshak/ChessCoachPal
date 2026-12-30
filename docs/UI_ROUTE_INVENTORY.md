@@ -3,9 +3,9 @@
 Generated from [UI_ROUTE_INVENTORY.json](UI_ROUTE_INVENTORY.json) (`node scripts/ui-route-inventory.mjs --write`). This is the durable route-level design ledger. Update the JSON as each exact candidate is independently reviewed; the CI guard rejects unlisted or stale app pages and unsupported verification claims. Never promote shell-only work to a verified route.
 
 **Production:** `0.4.0-rc.2` / `e0411611cfe58a7b237afffa68eefaf6578af694`  
-**Review source checkpoint:** `e3b6e0726646b18d2dfc95c6b8daaa5ebc5abe00` (not deployed).
+**Review source checkpoint:** `22d2a0a40dbe39c7e62b7fd19a239a502b955f54` (not deployed).
 
-**28 actual app page routes.** NOT_REDESIGNED: 0 · PARTIAL: 22 · REDESIGNED_PENDING_VISUAL: 5 · VERIFIED: 0 · INTENTIONALLY_GATED: 1.
+**28 actual app page routes.** NOT_REDESIGNED: 0 · PARTIAL: 21 · REDESIGNED_PENDING_VISUAL: 6 · VERIFIED: 0 · INTENTIONALLY_GATED: 1.
 
 - **NOT_REDESIGNED** — Retained existing design, no current redesign acceptance.
 - **PARTIAL** — Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.
@@ -19,7 +19,7 @@ Generated from [UI_ROUTE_INVENTORY.json](UI_ROUTE_INVENTORY.json) (`node scripts
 |---|---|---|---|---|---|
 | `/` | public | **REDESIGNED_PENDING_VISUAL** | Public landing hero, product illustration, feature cards, source/licence footer; no pretend teacher data | PublicFrame, BrandMark, LanguageSwitcher, LibraryIcon, shared CTA tokens | Desktop/mobile all widths, EN/HE/RTL/RU, system light/dark, keyboard, public CTA, axe, real AT |
 | `/account` | teacher | **PARTIAL** | Profile, avatar, security/password/MFA, plan/entitlement, language, theme, notifications, data export/import/restore/lifecycle and connections | WorkspaceShell, WorkspaceViews, AccountSettings, account MFA, shared forms and Ark, shared compact date range or InlineCommitActions | Existing account safe workflows plus focused form aesthetics, device/keyboard/AT |
-| `/ai-connections` | teacher | **PARTIAL** | MCP endpoint and current connection, unconnected/connected/revoked, provider scopes, calendar feed, copy/revoke/rotate, errors | WorkspaceShell, AgentConnections, provider/calendar components, shared controls | Actual OAuth/connection fixtures, no claim native client, locale/theme and AT |
+| `/ai-connections` | teacher | **REDESIGNED_PENDING_VISUAL** | MCP endpoint and current connection, unconnected/connected/revoked, provider scopes, calendar feed, copy/revoke/rotate, errors | WorkspaceShell, AgentConnections, shared SelectableCopyField, LibraryIcon, Ark | Actual OAuth/connection fixtures, no claim native client, locale/theme and AT |
 | `/billing` | teacher | **PARTIAL** | Invoices/ledger/credits, empty or mixed currencies, draft/posted/partial/refund receipt/settlement, export and payment settings | WorkspaceShell, WorkspaceViews, NativeInvoiceDraftEditor, NativeFinanceLedgerPanel, InvoiceList, Ark | Scope/amount correctness, action hierarchy, actual empty/populated mobile and keyboard/AT |
 | `/billing/[id]` | teacher | **PARTIAL** | Invoice lines, payer/currency/status, draft/posted/paid/partial/voided, payment/credit allocation, reviewed actions, denied/not found | WorkspaceShell, NativeInvoiceDetail, shared back action, Ark | Actual synthetic detail screenshots and signed finance/keyboard/AT; route-specific layout still review |
 | `/coaching` | teacher | **PARTIAL** | Lesson list, upcoming/recorded, capture=1, completion, empty, review/confirm, combined/superseded records, management/group/workplace, stale drafts and boundaries | WorkspaceShell, WorkspaceViews, lesson capture/detail instruments, Ark controls | Focused task/empty/populated screenshots, edit/cancel safety, keyboard/AT, no direct proof of new route-wide redesign |
