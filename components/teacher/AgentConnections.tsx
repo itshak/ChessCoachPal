@@ -1,4 +1,5 @@
 "use client";
+import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {useConfirm} from "@/components/ui/confirm-dialog";
 import {ArkButton} from "@/components/ui/ark-controls";
 import { useCallback, useEffect, useState } from "react";
@@ -7,7 +8,7 @@ type Grant = { id:string;client_id:string;scopes:string;created_at:string };
 export function AgentConnections() {
  const confirmAction=useConfirm();
   const t=useTranslations("agentConnections"),locale=useLocale();
-  const [rows,setRows]=useState<Grant[]>([]);
+  const [rows,setRows]=useState<Grant[]|null>(null);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState("");
   const reload=useCallback(async()=>{
@@ -33,13 +34,15 @@ export function AgentConnections() {
     finally {setBusy("");}
   }
   return <section className="space-y-4" aria-label={t("title")}>
-    {error && <p role="alert" className="text-red-600">{error}</p>}
-    {!rows.length && !error && <p>{t("empty")}</p>}
-    {rows.map(row=><div className="p-4 border rounded" key={row.id}>
-      <p className="font-medium">{t("client")} <bdi dir="ltr">{row.client_id.slice(0,16)}…</bdi></p>
-      <p>{t("permissions")} <bdi dir="ltr">{row.scopes}</bdi></p>
-      <p>{t("connected",{date:new Date(row.created_at).toLocaleDateString(locale)})}</p>
-      <ArkButton className="underline mt-2" disabled={busy===row.id} onClick={()=>void revoke(row.id)}>{t("revoke")}</ArkButton>
+    <h2>{t("title")}</h2>
+    {error && <p role="alert" className="text-error">{error}</p>}
+    {rows===null&&!error&&<p role="status" className="text-muted">{t("loading")}</p>}
+    {rows?.length===0&&!error&&<div className="coach-quiet-line"><LibraryIcon name="link"/><p>{t("empty")}</p></div>}
+    {rows?.map(row=><div className="ccp-connection-record" key={row.id}>
+      <div className="min-w-0"><p className="font-medium">{t("client")} <bdi dir="ltr">{row.client_id.slice(0,16)}…</bdi></p>
+      <p className="text-sm">{t("permissions")} <bdi dir="ltr">{row.scopes}</bdi></p>
+      <p className="text-sm text-muted">{t("connected",{date:new Date(row.created_at).toLocaleDateString(locale)})}</p></div>
+      <ArkButton className="ccp-connection-revoke" aria-label={t("revoke")} title={t("revoke")} disabled={busy===row.id} onClick={()=>void revoke(row.id)}><LibraryIcon name="close"/></ArkButton>
     </div>)}
   </section>;
 }

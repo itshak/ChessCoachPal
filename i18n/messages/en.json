@@ -3217,7 +3217,8 @@
     "client": "Client:",
     "permissions": "Permissions:",
     "connected": "Connected: {date}",
-    "revoke": "Revoke access"
+    "revoke": "Revoke access",
+    "loading": "Loading connections…"
   },
   "bell": {
     "noHistory": "No read notifications yet.",
@@ -3522,7 +3523,15 @@
   "connectionsPage": {
     "title": "ChatGPT and Claude connections",
     "description": "Disconnect a tool client at any time. Revocation stops future tool calls immediately.",
-    "back": "Back to account settings"
+    "back": "Back to account settings",
+    "connectTitle": "Connect an AI assistant",
+    "connectHint": "Add this server in a compatible client. Authorize the requested permissions in your browser.",
+    "endpoint": "MCP server address",
+    "copyEndpoint": "Copy server address",
+    "copiedEndpoint": "Address copied",
+    "manualCopy": "Select and copy the address.",
+    "notConfigured": "Remote connection is unavailable.",
+    "helpLink": "Connection help"
   },
   "billingPage": {
     "previousPage": "Previous page",

@@ -15,7 +15,7 @@
         "ccp_connections_list",
         "ccp_connections_revoke"
       ],
-      "explanation": "Verified website GET/DELETE and delegated MCP list/confirmed revoke share tenant-filtered, secret-free OAuth grant service; browser CSRF/consent remains protected. Independent 99-pass E2E at 3fce603 checks connection identity, redaction and revocation; comprehensive agent E2E checks immediate token denial, read-only permission and website-side revocation.",
+      "explanation": "Verified website GET/DELETE and delegated MCP list/confirmed revoke share tenant-filtered, secret-free OAuth grant service; browser CSRF/consent remains protected. Independent 99-pass E2E at 3fce603 checks connection identity, redaction and revocation; comprehensive agent E2E checks immediate token denial, read-only permission and website-side revocation. Connections UI exposes the canonical public MCP endpoint (not credentials), and signed parity verifies actual copy and redacted grant display; loading and unavailable remain distinct from a verified empty grant list.",
       "evidenceTest": "e2e/parity-connections.spec.ts"
     },
     {

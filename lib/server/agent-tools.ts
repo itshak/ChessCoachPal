@@ -623,7 +623,7 @@ const catalogue = [
   },
   {
     name:"ccp_connections_list",
-    description:"List active authorized AI connector grants (client ID, scopes and timestamp only). Never reveal OAuth tokens or stored provider secrets.",
+    description:"List active authorized AI connector grants (client ID, scopes and timestamp only). Distinguish an unavailable list from verified empty. Never reveal OAuth tokens or stored provider secrets.",
     schema:z.object({}).strict(),scope:"coach:read",readOnly:true,
   },
   {

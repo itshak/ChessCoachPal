@@ -3217,7 +3217,8 @@
     "client": "לקוח:",
     "permissions": "הרשאות:",
     "connected": "חובר בתאריך {date}",
-    "revoke": "ביטול גישה"
+    "revoke": "ביטול גישה",
+    "loading": "החיבורים נטענים…"
   },
   "bell": {
     "noHistory": "עדיין אין התראות שנקראו.",
@@ -3522,7 +3523,15 @@
   "connectionsPage": {
     "title": "חיבורים ל-ChatGPT ול-Claude",
     "description": "אפשר לנתק לקוח כלים בכל עת. ביטול ההרשאה מפסיק מיד קריאות עתידיות לכלים.",
-    "back": "חזרה להגדרות החשבון"
+    "back": "חזרה להגדרות החשבון",
+    "connectTitle": "חיבור עוזר בינה מלאכותית",
+    "connectHint": "הוסף את השרת הזה בלקוח תואם ואשר את ההרשאות בדפדפן.",
+    "endpoint": "כתובת שרת MCP",
+    "copyEndpoint": "העתקת כתובת השרת",
+    "copiedEndpoint": "הכתובת הועתקה",
+    "manualCopy": "בחר והעתק את הכתובת.",
+    "notConfigured": "החיבור מרחוק אינו זמין.",
+    "helpLink": "עזרה בחיבור"
   },
   "billingPage": {
     "previousPage": "העמוד הקודם",
