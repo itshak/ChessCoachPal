@@ -2,7 +2,8 @@
 
 Generated from [UI_ROUTE_INVENTORY.json](UI_ROUTE_INVENTORY.json) (`node scripts/ui-route-inventory.mjs --write`). This is the durable route-level design ledger. Update the JSON as each exact candidate is independently reviewed; the CI guard rejects unlisted or stale app pages and unsupported verification claims. Never promote shell-only work to a verified route.
 
-**Production:** `0.4.0-rc.2` / `e0411611cfe58a7b237afffa68eefaf6578af694`  
+**Production:** `0.4.0-rc.2` / `e0411611cfe58a7b237afffa68eefaf6578af694`
+
 **Review source checkpoint:** `af4606c5ef4656a2d780872e4bd3673a968e3a22` (not deployed).
 
 **28 actual app page routes.** NOT_REDESIGNED: 0 · PARTIAL: 0 · REDESIGNED_PENDING_VISUAL: 27 · VERIFIED: 0 · INTENTIONALLY_GATED: 1.
