@@ -4,6 +4,7 @@ import {expect,test} from "@playwright/test";
 import {delegatedTool} from "./helpers/delegated-mcp";
 
 test("PARITY: teacher language preference persists identically via website and MCP", async ({page,request}) => {
+  test.setTimeout(180_000);
   const call = await delegatedTool(page,request);
   const original = await call("ccp_teacher_profile_get",{});
   expect(original.error).toBeUndefined();

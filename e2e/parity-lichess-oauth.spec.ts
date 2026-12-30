@@ -3,6 +3,7 @@ import {createServer,type Server} from "node:http";
 import {expect,test} from "@playwright/test";
 import {createClient} from "@supabase/supabase-js";
 import {delegatedTool} from "./helpers/delegated-mcp";
+import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 
 type Issued={scope:string;challenge:string};
 async function startMockLichess(){
@@ -328,11 +329,11 @@ test("PARITY:PARITY-lichess-study-chapter-32 searches actual OAuth-authorized PG
   }
 });
 
-test("PARITY: candidate study import, shared review receipt and exact stored snapshot",async({page,request})=>{
+isolatedTeacherTest("PARITY: candidate study import, shared review receipt and exact stored snapshot",async({page,request,isolatedTeacher})=>{
 
  const provider=await startMockLichess();
  try{
-  const call=await delegatedTool(page,request);
+  const call=await delegatedTool(page,request,"coach:read coach:write",isolatedTeacher);
   const tools=new Map((await call.listTools()).map(t=>[t.name,t]));
   for(const name of ["ccp_lichess_study_import_preview","ccp_lichess_study_import_commit","ccp_lichess_snapshot_replay_info"])expect(tools.get(name)?.inputSchema,name).toBeDefined();
   await page.request.delete("/api/lichess/connection",{data:{confirmed:true}});

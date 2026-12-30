@@ -48,7 +48,7 @@ test("PARITY:PARITY-skill-assessment-receipts replays one atomic round between r
  });
  expect(refused.error?.code).toBe("CONFLICT");
  const invalid=await page.request.post("/api/students/"+studentId+"/skills",{
-   data:{ratings:[{dimensionId,rating:6}],idempotencyKey:randomUUID()},
+   data:{ratings:[{dimensionId,rating:11}],idempotencyKey:randomUUID()},
  });
  expect(invalid.status()).toBe(400);
  const source=await page.request.get("/api/students/"+studentId+"/skills");

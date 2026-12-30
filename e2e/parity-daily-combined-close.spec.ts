@@ -132,25 +132,25 @@ test("PARITY:PARITY-daily-combined-close commits four explicit group decisions a
     await panel.getByRole("textbox",{name:/Shared coaching lesson note/}).fill(ready.lessonNote);
     await panel.getByRole("combobox",{name:"Instructor service",exact:true}).selectOption("worked");
     await panel.getByRole("textbox",{name:"Instructor service evidence",exact:true}).fill(ready.instructorObservation.instructorOutcomeNote);
-    await panel.getByRole("checkbox",{name:"Record taught material together with this lesson"}).check();
     await panel.getByRole("textbox",{name:"Search active materials by title"}).fill("Exact revised taught chapter");
     await panel.getByRole("button",{name:"Find materials"}).click();
     await panel.getByRole("combobox",{name:"Existing material"}).selectOption(materialId);
+    await panel.getByRole("button",{name:"Add material",exact:true}).click();
     await expect(panel.getByRole("checkbox",{name:names[1]})).toBeDisabled();
     await expect(panel.getByRole("checkbox",{name:names[3]})).toBeDisabled();
     await panel.getByRole("checkbox",{name:names[0]}).check();
     await panel.getByRole("checkbox",{name:names[2]}).check();
-    const save=panel.getByRole("button",{name:"Complete lesson and save taught material"});
+    const save=panel.getByRole("button",{name:"Complete lesson and save materials"});
     await expect(save).toBeDisabled();
-    await panel.getByRole("button",{name:"Review lesson and taught material"}).click();
+    await panel.getByRole("button",{name:"Review lesson and taught materials"}).click();
     await expect(panel.getByRole("status").filter({hasText:"Exact revised taught chapter"})).toBeVisible();
     expect(await snapshot()).toEqual(original);
-    await panel.getByRole("checkbox",{name:"I approve these exact attendance decisions, notes and selected taught material."}).check();
+    await panel.getByRole("checkbox",{name:"I approve these exact attendance decisions, notes and selected taught materials."}).check();
 
     const observed:Record<string,unknown>[]=[];
-    await page.route("**"+api,async route=>{
+    await page.route("**/api/coaching/lesson-completion/materials",async route=>{
       const payload=route.request().postDataJSON() as Record<string,unknown>;
-      if(payload.action!=="commit"){await route.continue();return;}
+      if(payload.action!=="commitMaterials"){await route.continue();return;}
       observed.push(payload);
       if(observed.length!==1){await route.continue();return;}
       const committed=await route.fetch();
@@ -164,10 +164,10 @@ test("PARITY:PARITY-daily-combined-close commits four explicit group decisions a
     expect(observed).toHaveLength(2);
     expect(observed[1]).toEqual(observed[0]);
     const {action,...approved}=observed[0];
-    expect(action).toBe("commit");
-    const replay=await tool(commitTool,approved);
+    expect(action).toBe("commitMaterials");
+    const replay=await tool("ccp_daily_lesson_complete_with_materials_commit",approved);
     expect(replay.error).toBeUndefined();
-    expect(replay.data).toMatchObject({sessionId,materialId,materialRevision:"2",contentRevision:"2",instructorOutcome:"worked",instructorOutcomeNote:ready.instructorObservation.instructorOutcomeNote,oneTransaction:true,attendanceCount:4,replayed:true,inferredMastery:false});
+    expect(replay.data).toMatchObject({sessionId,materials:[{materialId,materialRevision:"2",contentRevision:"2"}],instructorOutcome:"worked",instructorOutcomeNote:ready.instructorObservation.instructorOutcomeNote,oneTransaction:true,attendanceCount:4,replayed:true,inferredMastery:false});
     const [lesson,attendance,links,evidence]=await snapshot();
     expect(lesson).toMatchObject({id:sessionId,status:"completed",lesson_note:ready.lessonNote,instructor_outcome:"worked",instructor_outcome_note:ready.instructorObservation.instructorOutcomeNote});
     expect(attendance).toEqual(ready.attendance.map(({studentId,status,note})=>({student_id:studentId,status,note}))

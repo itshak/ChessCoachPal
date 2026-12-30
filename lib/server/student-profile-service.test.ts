@@ -1,6 +1,6 @@
 import {describe,expect,it,vi} from "vitest";
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {teacherStudentStrengthSummaries,teacherStudentsRoster,teacherStudentPatch,teacherStudentChessHistory} from "@/lib/server/student-profile-service";
+import {teacherStudentProfile,teacherStudentStrengthSummaries,teacherStudentsRoster,teacherStudentPatch,teacherStudentChessHistory} from "@/lib/server/student-profile-service";
 import {studentUpdateSchema} from "@/lib/server/api-schemas";
 
 type Student={id:string;teacher_id:string;name:string;archived_at:string|null;name_search:string};
@@ -143,4 +143,11 @@ it("reads PostgreSQL fixture identities without accepting a missing or substitut
   row.basis[0].dimensionId="invalid";
   await expect(teacherStudentStrengthSummaries(db,[studentId])).rejects.toMatchObject({code:"DATABASE_ERROR"});
  }finally{vi.unstubAllEnvs()}
+});
+
+it("distinguishes concurrent profile removal from a genuine strength service failure",async()=>{
+ const owner="10000000-0000-0000-0000-000000000001",id="10000000-0000-0000-0000-000000000002";
+ const make=(removed:boolean)=>{let reads=0;const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({error:null,data:++reads===1?{id}:removed?null:{id}})};return {from:()=>q,rpc:async()=>({data:[],error:null})} as unknown as SupabaseClient};
+ await expect(teacherStudentProfile(make(true),owner,id)).rejects.toMatchObject({status:404,code:"NOT_FOUND"});
+ await expect(teacherStudentProfile(make(false),owner,id)).rejects.toMatchObject({status:500,code:"DATABASE_ERROR"});
 });

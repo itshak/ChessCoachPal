@@ -52,7 +52,7 @@ test.describe("mobile layout", () => {
     await signInAsTeacher(page);
     await page.goto("/schedule");
 
-    await page.getByRole("button", { name: "+ Private session" }).click();
+    await page.getByRole("button", { name: "+ Lesson" }).click();
     await expect(page.getByLabel("Date",{exact:true})).toBeVisible();
   });
 
@@ -82,11 +82,12 @@ test.describe("mobile layout", () => {
 
       // Use the canonical private-session form and frozen-roster calendar card.
       await page.goto("/schedule");
-      await page.getByRole("button",{name:"+ Private session"}).click();
-      await page.locator("select").filter({has:page.getByRole("option",{name:longName,exact:true})}).first().selectOption({label:longName});
+      await page.getByRole("button",{name:"+ Lesson"}).click();
+      await page.locator(".cal-compose").getByLabel("Search learners").fill(longName);
+      await page.locator(".cal-compose").getByRole("button",{name:longName,exact:true}).click();
       await page.getByLabel("Local time",{exact:true}).fill("09:07");
        await page.getByRole("button",{name:"Create session"}).click();
-       await expect(page.getByText("Private teaching session scheduled")).toBeVisible();
+       await expect(page.getByText("Lesson scheduled")).toBeVisible();
       const card=page.locator("[data-calendar-session]")
         .filter({hasText:longName}).first();
       await expect(card).toBeVisible();
@@ -198,11 +199,12 @@ test.describe("mobile layout", () => {
     expect(studentId).toBeTruthy();
     await enrollForCalendar(page,studentId!);
     await page.goto("/schedule");
-    await page.getByRole("button",{name:"+ Private session"}).click();
-    await page.locator("select").filter({has:page.getByRole("option",{name:name,exact:true})}).first().selectOption({label:name});
+    await page.getByRole("button",{name:"+ Lesson"}).click();
+    await page.locator(".cal-compose").getByLabel("Search learners").fill(name);
+    await page.locator(".cal-compose").getByRole("button",{name,exact:true}).click();
     await page.getByLabel("Local time",{exact:true}).fill("11:13");
      await page.getByRole("button",{name:"Create session"}).click();
-     await expect(page.getByText("Private teaching session scheduled")).toBeVisible();
+     await expect(page.getByText("Lesson scheduled")).toBeVisible();
     const card=page.locator("[data-calendar-session]")
       .filter({hasText:name}).first();
     await expect(card).toBeVisible();

@@ -83,15 +83,15 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
    }
   };
   await expectDateMarkers(personalToday,personalToday);
-  await page.getByRole("button",{name:"Private session"}).click();
-  const heading=page.getByRole("heading",{name:"Schedule an individual chess lesson"});
+  await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
+  const heading=page.getByRole("heading",{name:"Lesson",exact:true});
   await expect(heading).toBeVisible();
-  const draft=heading.locator("..");
+  const draft=page.locator(".cal-compose");
   const fields={
-   venue:draft.locator("select").nth(1),
+   venue:draft.getByRole("combobox",{name:"Workplace",exact:true}),
    date:draft.locator('input[type="date"]'),
    time:draft.locator('input[type="time"]'),
-   student:draft.locator("select").first(),
+   student:draft.getByRole("button",{name:learnerName,exact:true}),
   };
   await expect(fields.venue).toHaveValue("");
   await expect(fields.date).toHaveValue(personalToday);
@@ -101,7 +101,7 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await fields.date.fill(custom);
   await fields.venue.selectOption("");
   await expect(fields.date).toHaveValue(custom);
-  await page.getByRole("button",{name:"Private session"}).click();
+  await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
 
   expect((await call("ccp_workplace_context_set",{selectedWorkplaceId:workplaceId,expectedSelectedWorkplaceId:null,confirmed:true})).error)
    .toBeUndefined();
@@ -135,23 +135,24 @@ test("PARITY: calendar venue context sets local defaults, preserves snapshot dat
   await expect(makeup.locator('input[type="date"]')).toHaveValue(venueToday);
   await makeup.getByRole("button",{name:"Cancel",exact:true}).click();
   await page.goto("/schedule#calendar");
-  await page.getByRole("button",{name:"Private session"}).click();
+  await page.getByRole("button",{name:"+ Lesson",exact:true}).click();
   await expect(fields.venue).toHaveValue(workplaceId);
   await expect(fields.date).toHaveValue(venueToday);
   const before=await admin.from("teaching_sessions").select("id",{count:"exact",head:true}).eq("teacher_id",teacherId);
   expect(before.error).toBeNull();expect(before.count).toBe(2);
 
   const date=addDays(venueToday,1),time="10:15";
-  await fields.student.selectOption(studentId);
+  await draft.getByLabel("Search learners").fill(learnerName);
+  await fields.student.click();
   await fields.date.fill(date);await fields.time.fill(time);
-  const awaited=page.waitForResponse(r=>r.url().endsWith("/api/coaching/calendar/private-sessions")&&r.request().method()==="POST");
+  const awaited=page.waitForResponse(r=>r.url().endsWith("/api/coaching/occurrence-rosters")&&r.request().method()==="POST");
   await page.getByRole("button",{name:"Create session",exact:true}).click();
   const result=await awaited;
   expect(result.ok(),await result.text()).toBe(true);
-  const requestBody=result.request().postDataJSON();
-  expect(requestBody).toMatchObject({studentId,workplaceId,date,time});
+  const requestBody=result.request().postDataJSON().input;
+  expect(requestBody).toMatchObject({studentIds:[studentId],workplaceId,date,time});
   const website=await result.json();
-  const replay=await call("ccp_private_sessions_create",{...requestBody,confirmed:true});
+  const replay=await call("ccp_occurrence_create",{...requestBody,confirmed:true});
   expect(replay.error).toBeUndefined();
   expect(replay.data).toEqual({...website,replayed:true});
   expect(replay.data.session).toMatchObject({id:website.session.id,workplace_id:workplaceId});

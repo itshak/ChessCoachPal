@@ -88,7 +88,17 @@ export async function teacherStudentProfile(db: Db, teacherId: string, studentId
     .eq("teacher_id",teacherId).eq("id",studentId).maybeSingle();
   if (error) throw new StudentProfileError(500,"DATABASE_ERROR","Student lookup failed");
   if (!data) throw new StudentProfileError(404,"NOT_FOUND","Student not found");
-  return withStrength(db,data);
+  try{return await withStrength(db,data);}
+  catch(error){
+    // Concurrent approved lifecycle removal can occur between the owned row
+    // read and its derived strength read. Distinguish the vanished row from
+    // a genuine strength failure; never return stale or fabricated data.
+    if(error instanceof StudentProfileError&&error.code==="DATABASE_ERROR"){
+      const current=await db.from("students").select("id").eq("teacher_id",teacherId).eq("id",studentId).maybeSingle();
+      if(!current.error&&!current.data)throw new StudentProfileError(404,"NOT_FOUND","Student not found");
+    }
+    throw error;
+  }
 }
 /** Append-only, owner-scoped manual chess ratings/strength/goals audit history. */
 export async function teacherStudentChessHistory(db:Db,teacherId:string,studentId:string,
