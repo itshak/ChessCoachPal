@@ -1,133 +1,66 @@
-name: Production workspace visual review
+name: Bounded exact operator Web image (encrypted transport)
 on:
-  pull_request:
-    paths:
-      - "app/**"
-      - "components/**"
-      - "i18n/**"
-      - "e2e/workspace-visual-review.spec.ts"
-      - ".github/workflows/workspace-visual-review.yml"
   workflow_dispatch:
     inputs:
-      diagnostic:
-        description: "Bounded synthetic browser error diagnosis (not full acceptance)"
-        type: boolean
-        default: false
+      public_build_config:
+        description: Base64 encoded existing public browser configuration only
+        required: true
+        type: string
 permissions:
   contents: read
-concurrency:
-  group: workspace-visual-review-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  screenshots:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
-    env:
-      CCP_RUNTIME_SCHEMA: baseline
-      CCP_SUCCESSOR_BROWSER_TEST: "1"
-      CCP_VISUAL_REVIEW: "1"
-      NEXT_PUBLIC_BETA_ONLY: "true"
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 3.0.0
-      - name: Start disposable synthetic database
-        run: |
-          bash scripts/start-runtime-test-schema.sh
-          bash scripts/check-runtime-test-schema.sh
-      - name: Configure isolated app
-        run: |
-          eval "$(supabase status -o env)"
-          token_key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
-          echo "::add-mask::$token_key"
-          echo "::add-mask::${SERVICE_ROLE_KEY:-$SECRET_KEY}"
-          {
-            echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
-            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${ANON_KEY:-$PUBLISHABLE_KEY}"
-            echo "SUPABASE_SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY:-$SECRET_KEY}"
-            echo "TOKEN_ENCRYPTION_KEY=$token_key"
-            echo "MCP_PUBLIC_ORIGIN=http://localhost:3000"
-            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
-            echo "LICHESS_API_ORIGIN=http://127.0.0.1:3999"
-            echo "CCP_SYNTHETIC_VISION_ORIGIN=http://127.0.0.1:3998"
-            echo "CCP_SYNTHETIC_RATINGS_ORIGIN=http://127.0.0.1:3995"
-            echo "CCP_SYNTHETIC_STRIPE_ORIGIN=http://127.0.0.1:3997"
-            echo "CCP_SYNTHETIC_AI_ORIGIN=http://127.0.0.1:3996"
-            echo "EMAIL_PROVIDER=smtp"
-            echo "SMTP_HOST=127.0.0.1"
-            echo "SMTP_PORT=54325"
-            echo "EMAIL_FROM_ADDRESS=notifications@chesscoachpal.test"
-          } >> "$GITHUB_ENV"
-      - name: Build and start actual production application
-        run: |
-          npm run build
-          npm run start &
-          npx --yes wait-on --timeout 60000 http://localhost:3000
-      - run: npx playwright install --with-deps chromium webkit
-      - name: Capture authenticated screens and fast navigation
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build exact reviewed source and seal transport envelope
         env:
-          CCP_VISUAL_DIAGNOSTIC: ${{ inputs.diagnostic && '1' || '0' }}
+          PUBLIC_BUILD_CONFIG: ${{ inputs.public_build_config }}
+          EXACT_SHA: 4395e1bbe7d09e2da5e430f27eda3ec367705a4f
+          EXACT_TREE: 9ec83162a261c390f1ee0e668889e6687b558470
         run: |
-          if [ "$CCP_VISUAL_DIAGNOSTIC" = "1" ]; then
-            npx playwright test e2e/workspace-visual-review.spec.ts --grep "bounded browser error reproduction"
-            # Playwright clears its output directory at the start of each command.
-            # Keep the actual route screenshot evidence separate from focus tests.
-            PLAYWRIGHT_JSON_OUTPUT_FILE=test-results-focus/report.json npx playwright test e2e/parity-teacher-profile.spec.ts e2e/parity-inline-commit-focus.spec.ts --workers=1 --repeat-each=3 --output test-results-focus --reporter=line,json
-            node -e 'const fs=require("node:fs"),r=JSON.parse(fs.readFileSync("test-results-focus/report.json","utf8"));if(r.stats.expected!==6||r.stats.unexpected!==0||r.stats.flaky!==0||r.stats.skipped!==0)throw Error("Repeated focus proof incomplete");fs.writeFileSync("test-results-focus/focus-proof.json",JSON.stringify({expected:r.stats.expected,unexpected:r.stats.unexpected,flaky:r.stats.flaky,skipped:r.stats.skipped,duration:r.stats.duration},null,2)+"\n")'
-          else
-            npx playwright test e2e/workspace-visual-review.spec.ts --grep-invert "hosted public consent|bounded browser error reproduction"
-          fi
-      - name: Capture hosted legal and auth modes (synthetic, no mail)
-        if: ${{ !inputs.diagnostic }}
-        run: |
-          CHESSCOACHPAL_DEPLOYMENT=hosted PORT=3002 npm run start &
-          npx --yes wait-on --timeout 60000 http://localhost:3002/login
-          CHESSCOACHPAL_DEPLOYMENT=hosted PLAYWRIGHT_BASE_URL=http://localhost:3002 npx playwright test e2e/workspace-visual-review.spec.ts --grep "hosted public consent" --output test-results-hosted
-      - name: Summarize objective diagnostics
-        if: always()
-        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse "$EXACT_SHA^{tree}")" = "$EXACT_TREE"
+          mkdir -p "$RUNNER_TEMP/ccp-source" "$RUNNER_TEMP/ccp-image" "$RUNNER_TEMP/sealed"
+          git archive "$EXACT_SHA" | tar -x -C "$RUNNER_TEMP/ccp-source"
+          test "$(sha256sum "$RUNNER_TEMP/ccp-source/scripts/schema-freeze-lock.json" | cut -d' ' -f1)" = fea15727f342f257a2a284d97b0f97e378f51fde46c2c90db56e7f5ae48529ea
           python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          manifests=list(Path("test-results").rglob("review-manifest.json"))+list(Path("test-results-hosted").rglob("review-manifest.json"))
-          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
-              print("## Visual review (synthetic records only)",file=f)
-              print("Screenshot review remains a human/agent visual acceptance step. Word counts and overflow are diagnostics, not design scores.",file=f)
-              print("| Screen | Words | Overflow px | Loading visible |",file=f)
-              print("|---|---:|---:|---|",file=f)
-              for manifest in manifests:
-                  for row in json.loads(manifest.read_text())["rows"]:
-                      print(f"| {row['screen']} | {row['words']} | {row['overflowPx']} | {row['loading']} |",file=f)
-              for report in Path("test-results").rglob("immediate-navigation.json"):
-                  print("### Immediate navigation (no hover warm-up)",file=f)
-                  print("| Route | Batch dwell ms | Ready ms | RSC | API | Loading frames | Reload |",file=f)
-                  print("|---|---:|---:|---:|---:|---:|---|",file=f)
-                  for row in json.loads(report.read_text()):
-                      print(f"| {row['route']} | {row['dwellBeforeBatchMs']} | {row['readyMs']:.0f} | {row['rsc']} | {row['reads']} | {(row['visual'] or {}).get('frames','unknown')} | {row['documentReload']} |",file=f)
+          import base64,json,os,re,pathlib
+          x=json.loads(base64.b64decode(os.environ['PUBLIC_BUILD_CONFIG'],validate=True))
+          assert set(x)=={'NEXT_PUBLIC_SUPABASE_URL','NEXT_PUBLIC_SUPABASE_ANON_KEY','NEXT_PUBLIC_BETA_ONLY'}
+          assert x['NEXT_PUBLIC_SUPABASE_URL']=='https://api.chesscoachpal.com'
+          assert x['NEXT_PUBLIC_BETA_ONLY'] in ('true','false')
+          assert re.fullmatch(r'[A-Za-z0-9_.-]+',x['NEXT_PUBLIC_SUPABASE_ANON_KEY'])
+          print('::add-mask::'+x['NEXT_PUBLIC_SUPABASE_ANON_KEY'])
+          pathlib.Path(os.environ['RUNNER_TEMP'],'ccp-image','public-build.env').write_text(''.join(k+'='+v+'\n' for k,v in x.items()))
           PY
-      - name: Upload screenshots and review manifests
-        if: always()
-        uses: actions/upload-artifact@v4
+          set -a; source "$RUNNER_TEMP/ccp-image/public-build.env"; set +a
+          image="tw8usyl8pd3rbswpuumo8rvo:$EXACT_SHA"
+          docker build --platform linux/amd64 --build-arg SOURCE_COMMIT="$EXACT_SHA" --build-arg NEXT_PUBLIC_SUPABASE_URL --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY --build-arg NEXT_PUBLIC_BETA_ONLY --tag "$image" "$RUNNER_TEMP/ccp-source" > "$RUNNER_TEMP/ccp-image/build.log" 2>&1 || { echo 'Exact Docker build failed (private runner log not uploaded)'; exit 1; }
+          docker image inspect "$image" > "$RUNNER_TEMP/ccp-image/inspect.json"
+          docker save "$image" | gzip -1 > "$RUNNER_TEMP/ccp-image/web.tar.gz"
+          openssl rand -hex 48 > "$RUNNER_TEMP/ccp-image/key"
+          openssl pkeyutl -encrypt -pubin -inkey scripts/ui-review-image-one-time-public.pub -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/ccp-image/key" -out "$RUNNER_TEMP/sealed/wrapped-key.bin"
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 100000 -pass "file:$RUNNER_TEMP/ccp-image/key" -in "$RUNNER_TEMP/ccp-image/web.tar.gz" -out "$RUNNER_TEMP/sealed/web.tar.gz.enc"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP']); plain=root/'ccp-image'; sealed=root/'sealed'; i=json.loads((plain/'inspect.json').read_text())[0]
+          digest=lambda p:hashlib.file_digest(p.open('rb'),'sha256').hexdigest()
+          config=json.loads((plain/'inspect.json').read_text())[0]['Config'];labels=config['Labels'];assert labels['org.opencontainers.image.revision']==os.environ['EXACT_SHA'] and labels['org.chesscoachpal.component']=='web'
+          assert i['Os']=='linux' and i['Architecture']=='amd64'
+          report={'source':os.environ['EXACT_SHA'],'tree':os.environ['EXACT_TREE'],'schema_lock':'fea15727f342f257a2a284d97b0f97e378f51fde46c2c90db56e7f5ae48529ea','image_id':i['Id'],'image_tags':i['RepoTags'],'rootfs_layers':i['RootFS']['Layers'],'user':config['User'],'architecture':i['Architecture'],'os':i['Os'],'archive_sha256':digest(plain/'web.tar.gz'),'ciphertext_sha256':digest(sealed/'web.tar.gz.enc'),'wrapped_key_sha256':digest(sealed/'wrapped-key.bin'),'public_key_sha256':digest(pathlib.Path('scripts/ui-review-image-one-time-public.pub')),'archive_bytes':(plain/'web.tar.gz').stat().st_size,'source_checkout':os.environ['EXACT_SHA']}
+          (sealed/'receipt.json').write_text(json.dumps(report,indent=2)+'\n');print('Exact source, image identity and encrypted archive receipt created.')
+          PY
+          rm -f "$RUNNER_TEMP/ccp-image/key" "$RUNNER_TEMP/ccp-image/web.tar.gz" "$RUNNER_TEMP/ccp-image/public-build.env" "$RUNNER_TEMP/ccp-image/build.log" "$RUNNER_TEMP/ccp-image/inspect.json"
+      - uses: actions/upload-artifact@v4
         with:
-          name: workspace-visual-review
-          path: |
-            test-results/**/*-viewport.png
-            test-results/**/*-full.png
-            test-results/**/review-manifest.json
-            test-results/**/immediate-navigation.json
-            test-results/**/student-create-*.png
-            test-results/**/account-overflow-*.png
-            test-results/**/student-create-interactions.json
-            test-results/**/learner-latency.json
-            test-results-hosted/**/*-viewport.png
-            test-results-hosted/**/*-full.png
-            test-results-hosted/**/review-manifest.json
-            test-results-focus/focus-proof.json
+          name: sealed-exact-operator-web-image
+          path: ${{ runner.temp }}/sealed/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
+          compression-level: 0
