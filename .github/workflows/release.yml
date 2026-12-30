@@ -68,7 +68,7 @@ jobs:
           # An operator-controlled cutover remains mandatory, independently of publication.
           previous="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
           schema_cutover=true
-          if [[ -n "$previous" ]] && git cat-file -e "$previous:scripts/schema-freeze-lock.json" 2>/dev/null; then
+          if [[ "$VERSION" != *-* && -n "$previous" ]] && git cat-file -e "$previous:scripts/schema-freeze-lock.json" 2>/dev/null; then
             if git show "$previous:scripts/schema-freeze-lock.json" | cmp -s - scripts/schema-freeze-lock.json; then schema_cutover=false; fi
           fi
           echo "schema_cutover=$schema_cutover" >> "$GITHUB_OUTPUT"

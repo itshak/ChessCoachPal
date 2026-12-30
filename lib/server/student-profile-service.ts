@@ -28,6 +28,12 @@ async function withStrength<T extends {id:string}>(db:Db,row:T):Promise<T&{stren
 export class StudentProfileError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
 }
+/** Confirm an owner-scoped row vanished before converting a failed derived read
+ * into NOT_FOUND; failed rechecks or existing rows preserve the original error. */
+async function rejectVanishedProfile(db:Db,teacherId:string,studentId:string){
+  const current=await db.from("students").select("id").eq("teacher_id",teacherId).eq("id",studentId).maybeSingle();
+  if(!current.error&&!current.data)throw new StudentProfileError(404,"NOT_FOUND","Student not found");
+}
 export type StudentProfilePatch = z.infer<typeof studentUpdateSchema>;
 export const studentRosterWorkplaceFilter=z.union([z.string().uuid(),z.literal("context"),z.null()]).optional();
 /** Bounded, navigable roster. Archived students remain accessible via explicit filter. */
@@ -94,8 +100,7 @@ export async function teacherStudentProfile(db: Db, teacherId: string, studentId
     // read and its derived strength read. Distinguish the vanished row from
     // a genuine strength failure; never return stale or fabricated data.
     if(error instanceof StudentProfileError&&error.code==="DATABASE_ERROR"){
-      const current=await db.from("students").select("id").eq("teacher_id",teacherId).eq("id",studentId).maybeSingle();
-      if(!current.error&&!current.data)throw new StudentProfileError(404,"NOT_FOUND","Student not found");
+      await rejectVanishedProfile(db,teacherId,studentId);
     }
     throw error;
   }
@@ -243,14 +248,19 @@ export async function teacherStudentDeleteImpact(db: Db, teacherId: string, stud
     if(scope)query=query.eq("teacher_id",teacherId);
     return query;
   }));
-  if(counts.some(row=>row.error))
+  if(counts.some(row=>row.error)){
+    await rejectVanishedProfile(db,teacherId,studentId);
     throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Unable to verify linked teaching history; deletion not performed");
+  }
   const blockers=Object.fromEntries(references.map(([name],i)=>[name,counts[i].count??0])) as Record<string,number>;
   if(workspaceSchemaCandidateEnabled()){
     try{blockers.journalRevisions=await teacherStudentJournalRevisionCount(db,studentId);
       const sources=await db.from("student_custom_rating_sources").select("id",{head:true,count:"exact"}).eq("student_id",studentId).eq("teacher_id",teacherId);
       if(sources.error)throw sources.error;blockers.customRatingSources=sources.count??0;}
-    catch{throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Unable to verify journal history; deletion not performed");}
+    catch{
+      await rejectVanishedProfile(db,teacherId,studentId);
+      throw new StudentProfileError(503,"PREVIEW_UNAVAILABLE","Unable to verify journal history; deletion not performed");
+    }
   }
   return {studentId,name:student.name,archived:Boolean(student.archived_at),
     updatedAt:student.updated_at,blockers,canDelete:Object.values(blockers).every(count=>count===0)};

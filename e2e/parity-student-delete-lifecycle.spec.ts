@@ -74,9 +74,11 @@ test("PARITY:PARITY-student-delete-impact-current-material-schema denies histori
 });
 
 test("PARITY:PARITY-student-delete-revision-race-and-tenant-isolation allow one approved empty-profile removal",async({page,request})=>{
+ test.setTimeout(120_000);
  const call=await delegatedTool(page,request);
  const {admin,browserDb}=clients();
  expect((await browserDb.auth.signInWithPassword(SEED_TEACHER)).error).toBeNull();
+ for(let attempt=0;attempt<6;attempt++){
  const student=await call("ccp_students_create",{
   name:"Deletable empty profile "+randomUUID(),idempotencyKey:randomUUID(),
  });
@@ -103,11 +105,12 @@ test("PARITY:PARITY-student-delete-revision-race-and-tenant-isolation allow one 
  ]);
  const websiteWon=web.status()===200,mcpWon=mcp.error===undefined;
  expect(Number(websiteWon)+Number(mcpWon)).toBe(1);
- if(!websiteWon)expect([404,409]).toContain(web.status());
+ if(!websiteWon)expect([404,409],await web.text()).toContain(web.status());
  if(!mcpWon)expect(["NOT_FOUND","CONFLICT"]).toContain(mcp.error?.code);
  const deleted=await admin.from("students").select("id").eq("id",studentId).maybeSingle();
  expect(deleted.error).toBeNull();
  expect(deleted.data).toBeNull();
+ }
 
  // A different real tenant's existing student is never exposable or deleted.
  const foreignEmail="foreign-delete-"+randomUUID()+"@example.com";

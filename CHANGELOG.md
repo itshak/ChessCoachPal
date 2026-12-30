@@ -6,6 +6,11 @@ All published ChessCoachPal versions appear here and on [GitHub Releases](https:
 
 _Changes for the next release go here._
 
+## [0.4.0-rc.2] - 2026-12-30
+
+- Preserve shared Web/MCP deletion semantics when a concurrent approved request removes the student during linked-history or journal preview. A confirmed owner-scoped disappearance returns not found; genuine unavailable evidence still fails closed. The approved persistence schema and release lock are unchanged.
+- Prereleases require explicit operator-coordinated deployment; publishing a later prerelease cannot infer that its predecessor's schema was activated.
+
 ## [0.4.0-rc.1] - 2026-12-30
 
 ### Coaching workspaces

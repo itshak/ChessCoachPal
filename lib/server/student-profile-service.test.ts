@@ -151,3 +151,22 @@ it("distinguishes concurrent profile removal from a genuine strength service fai
  await expect(teacherStudentProfile(make(true),owner,id)).rejects.toMatchObject({status:404,code:"NOT_FOUND"});
  await expect(teacherStudentProfile(make(false),owner,id)).rejects.toMatchObject({status:500,code:"DATABASE_ERROR"});
 });
+
+it("distinguishes vanished profiles during delete-preview dependencies from actual unavailable evidence",async()=>{
+ const {teacherStudentDeleteImpact}=await import("@/lib/server/student-profile-service");
+ const teacher="10000000-0000-0000-0000-000000000001",id="10000000-0000-0000-0000-000000000002";
+ for(const lane of ["linked","journal","ratings"]){
+  for(const state of ["removed","present","lookup-error"]){
+   let reads=0;const filters:Array<[string,unknown]>=[];
+   const db={
+    from(table:string){
+     const q={select:()=>q,eq:(key:string,value:unknown)=>{if(table==="students")filters.push([key,value]);return q;},
+      maybeSingle:async()=>{expect(table).toBe("students");return ++reads===1?{error:null,data:{id,name:"Fixture"}}:state==="lookup-error"?{error:{message:"unavailable"},data:null}:{error:null,data:state==="removed"?null:{id}};},
+      then:(resolve:(value:unknown)=>unknown)=>Promise.resolve(resolve({count:0,error:lane==="linked"&&table==="lesson_slots"||lane==="ratings"&&table==="student_custom_rating_sources"?{message:"unavailable"}:null}))};return q;},
+    rpc:async(name:string)=>name==="ccp_student_strength_summary"?{error:null,data:[{studentId:id,mode:"manual",manualStrength:null,effectiveStrength:null,assessed:0,required:0,sum:0,basis:[]}]}:{error:lane==="journal"?{message:"unavailable"}:null,data:0},
+   } as unknown as SupabaseClient;
+   await expect(teacherStudentDeleteImpact(db,teacher,id)).rejects.toMatchObject(state==="removed"?{status:404,code:"NOT_FOUND"}:{status:503,code:"PREVIEW_UNAVAILABLE"});
+   expect(filters).toEqual([["teacher_id",teacher],["id",id],["teacher_id",teacher],["id",id]]);
+  }
+ }
+});
