@@ -1,4 +1,5 @@
 "use client";
+import {CompactEmptyState} from "@/components/ui/compact-empty-state";
 import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 
 
@@ -78,6 +79,7 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
   const [payers,setPayers]=useState<Payer[]>(()=>initial?.payers??[]);
   const [students,setStudents]=useState<Student[]>(()=>initial?.students??[]);
   const [loading,setLoading]=useState(!initial);
+  const [listAvailable,setListAvailable]=useState(Boolean(initial));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -113,10 +115,10 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
         fetch("/api/billing-accounts",{cache:"no-store"}).then(jsonResponse<Payer[]>),loadRoster(),
       ]);
       if(sequence!==reloadSequence.current)return;
-      setContacts(contactRows);setPayers(payerRows);setStudents(learnerRows);
+      setContacts(contactRows);setPayers(payerRows);setStudents(learnerRows);setListAvailable(true);
       setError("");
     }catch{
-      if(sequence===reloadSequence.current)setError(t("loadError"));
+      if(sequence===reloadSequence.current)setListAvailable(false);
     }finally{
       if(sequence===reloadSequence.current)setLoading(false);
     }
@@ -280,35 +282,36 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
     payerSelection.current++;resetMessages();setPayerEditing(true);setEditingPayer("new");setPayer(null);setPayerForm(emptyPayer);
   }
   return <div className="space-y-6" data-workspace-loading={loading||undefined}>
-    <div className="flex flex-wrap gap-2" role="group" aria-label={t("title")}>
+    <div className="coach-contact-mode" role="group" aria-label={t("title")}>
       <Button aria-pressed={mode==="contacts"} variant={mode==="contacts"?activeVariant:inactiveVariant} size="sm"
         onClick={()=>{setMode("contacts");resetMessages();}}><LibraryIcon name="people"/>{t("contacts")}</Button>
       <Button aria-pressed={mode==="billing"} variant={mode==="billing"?activeVariant:inactiveVariant} size="sm"
         onClick={()=>{setMode("billing");resetMessages();}}><LibraryIcon name="wallet"/>{t("payers")}</Button>
-      <Button variant="ghost" size="sm" aria-label={t("refresh")} title={t("refresh")} onClick={()=>{setLoading(true);void reload();}}>
+      <Button variant="ghost" size="sm" className="coach-icon" aria-label={t("refresh")} title={t("refresh")} onClick={()=>{setLoading(true);void reload();}}>
         <LibraryIcon name="restore"/>
       </Button>
     </div>
+    {!loading&&!listAvailable&&<p role="alert" className="coach-attention-notice">{t("loadError")}</p>}
     {error&&!contactEditing&&!payerEditing&&<p role="alert" className="text-error text-sm">{error}</p>}
     {notice&&<p role="status" className="text-sm">{notice}</p>}
     {loading&&<p className="text-muted">{t("loading")}</p>}
     {mode==="contacts"&&<div className="ccp-contact-workspace" data-selected={editingContact!==null&&editingContact!=="new"}>
       <Card className="ccp-contact-master space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold">{t("allContacts")}</h2>
-          {(loading||contacts.length>0||error&&!contactEditing)&&<Button ref={contactTrigger} size="sm" className="ccp-create-trigger" disabled={busy||loading} onClick={startContact}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("addContact")}</Button>}
+          <h2 className="sr-only">{t("allContacts")}</h2>
+          {(loading||contacts.length>0||!listAvailable)&&<Button ref={contactTrigger} size="sm" className="ccp-create-trigger" disabled={busy||loading} onClick={startContact}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("addContact")}</Button>}
         </div>
-        <label className="coach-find"><LibraryIcon name="search"/><span className="sr-only">{t("searchContacts")}</span>
+        {contacts.length>0&&<label className="coach-find"><LibraryIcon name="search"/><span className="sr-only">{t("searchContacts")}</span>
           <ArkInput className={control} type="search" dir="auto" placeholder={t("searchContacts")}
             maxLength={CONTACT_QUERY_MAX_LENGTH} value={contactQuery}
             onChange={e=>setContactQuery(e.target.value)}/>
-        </label>
+        </label>}
         <p role="status" className="text-sm text-muted">
-          {loading||error||contacts.length===0?"":
+          {loading||!listAvailable||contacts.length===0?"":
             visibleContacts.length===0?t("noMatchingContacts"):
             contactQuery.trim()?t("contactMatches",{count:visibleContacts.length}):""}
         </p>
-        {!loading&&(!error||contactEditing)&&contacts.length===0&&<Button ref={contactTrigger} variant="secondary" className="ccp-empty-create" disabled={busy} onClick={startContact}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("addContact")}</Button>}
+        {!loading&&listAvailable&&contacts.length===0&&<CompactEmptyState icon="people" message={t("emptyContacts")} action={<Button ref={contactTrigger} className="coach-create" disabled={busy} onClick={startContact}><LibraryIcon name="plus"/>{t("addContact")}</Button>}/>}
         <div className="space-y-1 max-h-[38rem] overflow-y-auto">
           {visibleContacts.map(c=><ArkButton key={c.id} type="button"
             className={"ccp-record-row "+
@@ -377,10 +380,10 @@ export function ContactsManager({initial=null}:{initial?:InitialContacts|null}){
     {mode==="billing"&&<div className="ccp-contact-workspace" data-selected={editingPayer!==null&&editingPayer!=="new"}>
       <Card className="ccp-contact-master space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">{t("allPayers")}</h2>
-          {(loading||payers.length>0||error&&!payerEditing)&&<Button ref={payerTrigger} size="sm" className="ccp-create-trigger" disabled={busy||loading} onClick={startPayer}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("addPayer")}</Button>}
+          <h2 className="sr-only">{t("allPayers")}</h2>
+          {(loading||payers.length>0||!listAvailable)&&<Button ref={payerTrigger} size="sm" className="ccp-create-trigger" disabled={busy||loading} onClick={startPayer}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("addPayer")}</Button>}
         </div>
-        {!loading&&(!error||payerEditing)&&payers.length===0&&<Button ref={payerTrigger} variant="secondary" className="ccp-empty-create" disabled={busy} onClick={startPayer}><span aria-hidden="true" className="ccp-create-plus">+</span>{t("addPayer")}</Button>}
+        {!loading&&listAvailable&&payers.length===0&&<CompactEmptyState icon="wallet" message={t("emptyPayers")} action={<Button ref={payerTrigger} className="coach-create" disabled={busy} onClick={startPayer}><LibraryIcon name="plus"/>{t("addPayer")}</Button>}/>}
         <div className="space-y-1 max-h-[38rem] overflow-y-auto">
           {payers.map(p=><ArkButton key={p.id} type="button"
             className={"ccp-record-row "+

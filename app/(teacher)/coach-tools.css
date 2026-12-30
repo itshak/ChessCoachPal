@@ -248,3 +248,7 @@
 .coach-event-editor fieldset legend{margin-block-end:8px}
 .coach-event-editor fieldset label:has(input[type=checkbox]){min-height:42px}
 .coach-event-editor .ccp-detail-summary{gap:12px}
+.coach-contact-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:6px;align-items:stretch}
+.coach-contact-mode>button{min-width:0;min-height:48px;white-space:normal;line-height:1.25}
+.coach-contact-mode>button svg{flex:none}
+@media(max-width:360px){.coach-contact-mode>button:not(.coach-icon){flex-direction:column;gap:4px;font-size:.82rem;padding:6px}}

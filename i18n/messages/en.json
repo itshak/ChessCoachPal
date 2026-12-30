@@ -3619,7 +3619,7 @@
     "saving": "Saving…",
     "loadError": "Unable to load records.",
     "saveError": "Unable to save. Check the details and try again.",
-    "emptyContacts": "No contacts yet. Add a person or organization.",
+    "emptyContacts": "No contacts yet.",
     "contactCreated": "Contact saved.",
     "contactUpdated": "Contact updated.",
     "selectContact": "Select a contact to edit and manage relationships.",
