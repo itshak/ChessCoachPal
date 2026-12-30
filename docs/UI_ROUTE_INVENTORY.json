@@ -4,7 +4,7 @@
     "version": "0.4.0-rc.2",
     "commit": "e0411611cfe58a7b237afffa68eefaf6578af694"
   },
-  "review_candidate": "02bc27c62d84e80f22ed1b0582df8749bc0550fb",
+  "review_candidate": "ae9b906af7b6a84138b3a4d2766c9b913bf981cc",
   "status_definitions": {
     "NOT_REDESIGNED": "Retained existing design, no current redesign acceptance.",
     "PARTIAL": "Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.",
@@ -723,13 +723,13 @@
       "route": "/reports",
       "source": "app/(teacher)/reports/page.tsx",
       "area": "teacher",
-      "status": "PARTIAL",
+      "status": "REDESIGNED_PENDING_VISUAL",
       "production_version": "0.4.0-rc.2",
       "production_commit": "e0411611cfe58a7b237afffa68eefaf6578af694",
-      "source_candidate": "1e1ad9ced7bc216ffe7da860a7bad30872dd98a8",
-      "shared_components": "WorkspaceShell, CoachingReportPanel, shared focused controls/tokens",
+      "source_candidate": "ae9b906af7b6a84138b3a4d2766c9b913bf981cc",
+      "shared_components": "WorkspaceShell, CoachingReportPanel, shared focused controls/tokens, shared intrinsic ccp-form-grid",
       "required_states": "Report type, scoped subject/period, unavailable evidence, draft/reviewed/published audience, sharing/revocation and export",
-      "remaining_checks": "Actual report preview, empty and deny paths, mobile/desktop/RTL, keyboard/AT",
+      "remaining_checks": "Actual report preview, empty and deny paths, mobile/desktop/RTL, keyboard/AT Compact single report heading, mobile grid, stale result invalidated on date/scope change. Actual exact report/export and visual pending.",
       "evidence": {
         "desktop": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",
         "mobile": "Prior 1e1ad9ce screenshot evidence where captured; exact current candidate PENDING.",

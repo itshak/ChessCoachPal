@@ -3,9 +3,9 @@
 Generated from [UI_ROUTE_INVENTORY.json](UI_ROUTE_INVENTORY.json) (`node scripts/ui-route-inventory.mjs --write`). This is the durable route-level design ledger. Update the JSON as each exact candidate is independently reviewed; the CI guard rejects unlisted or stale app pages and unsupported verification claims. Never promote shell-only work to a verified route.
 
 **Production:** `0.4.0-rc.2` / `e0411611cfe58a7b237afffa68eefaf6578af694`  
-**Review source checkpoint:** `02bc27c62d84e80f22ed1b0582df8749bc0550fb` (not deployed).
+**Review source checkpoint:** `ae9b906af7b6a84138b3a4d2766c9b913bf981cc` (not deployed).
 
-**28 actual app page routes.** NOT_REDESIGNED: 0 · PARTIAL: 19 · REDESIGNED_PENDING_VISUAL: 8 · VERIFIED: 0 · INTENTIONALLY_GATED: 1.
+**28 actual app page routes.** NOT_REDESIGNED: 0 · PARTIAL: 18 · REDESIGNED_PENDING_VISUAL: 9 · VERIFIED: 0 · INTENTIONALLY_GATED: 1.
 
 - **NOT_REDESIGNED** — Retained existing design, no current redesign acceptance.
 - **PARTIAL** — Existing page with shared shell or some targeted work; specific route not yet fully redesigned or visually accepted.
@@ -37,7 +37,7 @@ Generated from [UI_ROUTE_INVENTORY.json](UI_ROUTE_INVENTORY.json) (`node scripts
 | `/offline` | public-system | **REDESIGNED_PENDING_VISUAL** | Offline/online recovery; no cached private HTML; retained implementation is not redesign acceptance | Cache-safe inline product palette and surface, retry Link; no network assets | Real offline/PWA, contrast and visual alignment, keyboard and AT |
 | `/portal/[token]` | scoped-portal | **PARTIAL** | Valid learner/contact grants and payer scope, locale, schedule, shared material/report/payment, RSVP, expired/revoked/invalid grant and denied foreign access | portal frame, public tokens, scoped portal components | Synthetic valid/revoked/expired fixture, all locales/themes, mobile actions, AT; no private tokens/data |
 | `/privacy` | hosted-public | **PARTIAL** | Hosted policy document; self-hosted not found; substantive legal text unchanged | legal layout, public document frame, BrandMark | Actual hosted fixture render, reading width/reflow, locale/theme, keyboard/AT |
-| `/reports` | teacher | **PARTIAL** | Report type, scoped subject/period, unavailable evidence, draft/reviewed/published audience, sharing/revocation and export | WorkspaceShell, CoachingReportPanel, shared focused controls/tokens | Actual report preview, empty and deny paths, mobile/desktop/RTL, keyboard/AT |
+| `/reports` | teacher | **REDESIGNED_PENDING_VISUAL** | Report type, scoped subject/period, unavailable evidence, draft/reviewed/published audience, sharing/revocation and export | WorkspaceShell, CoachingReportPanel, shared focused controls/tokens, shared intrinsic ccp-form-grid | Actual report preview, empty and deny paths, mobile/desktop/RTL, keyboard/AT Compact single report heading, mobile grid, stale result invalidated on date/scope change. Actual exact report/export and visual pending. |
 | `/reset-password` | public-auth | **REDESIGNED_PENDING_VISUAL** | Checking, valid recovery session, expired link, mismatch, error, saving, success | shared auth frame, ArkInput, Button, Card, BrandMark | Active/expired recovery on disposable Auth, keyboard, locale/theme, real AT |
 | `/schedule` | teacher | **PARTIAL** | Agenda/week/month/day, today/prev/next, no sessions, incomplete projection, add via create=1, group/guest mixed roster, combine, recurrence slots/makeup, view/edit/cancel/materialize, stale/foreign/failure | WorkspaceShell, WorkspaceViews, CanonicalScheduleBoard, DayStamp, Ark controls, shared compact date range or InlineCommitActions | Targeted layout and direct composer, civil dates/DST, keyboard + real AT, all mobile views and populated/error screenshots |
 | `/settings` | teacher | **PARTIAL** | Teaching/scheduling policy, workplace defaults, billing and compensation, inherited vs specified, explicit review and stale/errors | WorkspaceShell, WorkspaceViews, NativeDefaultsEditor, policy forms, Ark | Preserved existing view tabs; review each nested form, mobile, keyboard, AT |
