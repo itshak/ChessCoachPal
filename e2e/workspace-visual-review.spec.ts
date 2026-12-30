@@ -1,5 +1,10 @@
-import {expect,test,type Page,type TestInfo} from "@playwright/test";
-import {signInAsTeacher} from "./helpers/auth";
+import {expect,test,type Page,type TestInfo,type APIRequestContext} from "@playwright/test";
+import {signInAsTeacher,SEED_TEACHER} from "./helpers/auth";
+import {delegatedTool} from "./helpers/delegated-mcp";
+import {nativeInvoiceFixture} from "./helpers/native-invoice";
+import {createScopedPortalAccess} from "./helpers/canonical-payer";
+import {createClient} from "@supabase/supabase-js";
+import {randomUUID} from "node:crypto";
 import {isolatedTeacherTest} from "./helpers/isolated-teacher";
 import {mkdir,writeFile} from "node:fs/promises";
 import axe from "axe-core";
@@ -43,9 +48,10 @@ async function configure(page:Page,profile:Profile){
  await page.evaluate(theme=>localStorage.setItem("chesscoachpal-teacher-theme",theme),profile.theme);
  await page.setViewportSize({width:profile.width,height:profile.height});
 }
-async function capture(page:Page,info:TestInfo,screen:string,path:string,profile:Profile):Promise<Evidence>{
+async function capture(page:Page,info:TestInfo,screen:string,path:string,profile:Profile,expectedHeading?:string):Promise<Evidence>{
  await page.goto(path,{waitUntil:"domcontentloaded"});
  await expect(page.locator(main)).toBeVisible();
+ if(expectedHeading)await expect(page.locator(main).getByRole("heading",{level:1,name:expectedHeading,exact:true})).toBeVisible();
  await expect(page.locator("html")).toHaveAttribute("lang",profile.locale);
  await expect(page.locator("html")).toHaveAttribute("data-teacher-theme",profile.theme);
  // Actual rendered content, never disable loading or hide defects in CSS.
@@ -88,39 +94,98 @@ const deep=[
  ["settings-calendar","/settings#scheduling-policy"],["settings-billing","/settings#billing-policy"],["settings-workplaces","/settings#workplace-policy"],["settings-compensation","/settings#compensation"],
  ["learning-lichess","/learning#lichess-library"],["learning-evidence","/learning#learning-evidence"],
  ["account-security","/account#security"],["account-connections","/account#connections"],["account-preferences","/account#preferences"],["account-data","/account#data-management"],["events-new","/events/new"],
- ["student-overview","/students/10000000-0000-0000-0000-000000000001"],
- ["student-learning","/students/10000000-0000-0000-0000-000000000001#student-learning"],
- ["student-ratings","/students/10000000-0000-0000-0000-000000000001#student-ratings"],
- ["student-materials","/students/10000000-0000-0000-0000-000000000001#student-materials"],
- ["student-progress","/students/10000000-0000-0000-0000-000000000001#student-progress"],
- ["student-contacts","/students/10000000-0000-0000-0000-000000000001#student-relationships"],
- ["student-finance","/students/10000000-0000-0000-0000-000000000001#student-finance"],
- ["student-reports","/students/10000000-0000-0000-0000-000000000001#student-reports"],
- ["lesson-detail","/coaching/lessons/70000000-0000-0000-0000-000000000001"],
+ ["student-overview","/students/:studentId"],
+ ["student-learning","/students/:studentId#student-learning"],
+ ["student-ratings","/students/:studentId#student-ratings"],
+ ["student-materials","/students/:studentId#student-materials"],
+ ["student-progress","/students/:studentId#student-progress"],
+ ["student-contacts","/students/:studentId#student-relationships"],
+ ["student-finance","/students/:studentId#student-finance"],
+ ["student-reports","/students/:studentId#student-reports"],
+ ["lesson-detail","/coaching/lessons/:lessonId"],["event-detail","/events/:eventId"],["invoice-detail","/billing/:invoiceId"],
 ] as const;
-const mobileDeep=deep.filter(([name])=>["calendar-recurring","lessons-management","lessons-completion","settings-billing","settings-compensation","learning-lichess","account-security","account-preferences","account-data","events-new","student-overview","student-materials","student-progress","student-contacts","student-finance","student-reports","lesson-detail"].includes(name));
-test("visual review: actual populated workspaces and details",async({page,baseURL},info)=>{
+const mobileDeep=deep.filter(([name])=>["calendar-recurring","lessons-management","lessons-completion","settings-billing","settings-compensation","learning-lichess","account-security","account-preferences","account-data","events-new","student-overview","student-materials","student-progress","student-contacts","student-finance","student-reports","lesson-detail","event-detail","invoice-detail"].includes(name));
+type ReviewFixture={studentId:string;lessonId:string;eventId:string;invoiceId:string;portalToken:string};
+const detailNames={student:"Synthetic visual detail learner",lesson:"Synthetic visual detail lesson",event:"Synthetic visual detail event",invoice:"Synthetic visual detail payer"};
+/** Actual signed writes in the dedicated synthetic visual DB. No fake route IDs. */
+async function provisionReviewDetails(page:Page,request:APIRequestContext):Promise<ReviewFixture>{
+ const call=await delegatedTool(page,request);
+ const run=async(name:string,args:Record<string,unknown>)=>{
+  const reply=await call(name,args);expect(reply.error,name).toBeUndefined();return reply.data;
+ };
+ const studentId=(await run("ccp_students_create",{name:detailNames.student,idempotencyKey:randomUUID()})).entityId as string;
+ const workplaceId=(await run("ccp_workplaces_create",{name:"Synthetic visual venue",timezone:"Asia/Jerusalem",currency:"ILS",locale:"en",policy:{},idempotencyKey:randomUUID()})).entityId as string;
+ await run("ccp_workplaces_enroll",{studentId,workplaceId,idempotencyKey:randomUUID()});
+ const lessonId=(await run("ccp_sessions_create",{
+  groupId:null,adHocStudents:null,location:null,confirmed:true,durationResolution:"specified",
+  studentId,workplaceId,title:detailNames.lesson,durationMinutes:45,startsAt:new Date(Date.now()+2*86400000).toISOString(),idempotencyKey:randomUUID()
+ })).session.id as string;
+ const eventId=(await run("ccp_events_create",{title:detailNames.event,workplaceId,studentIds:[studentId],location:"Synthetic tournament hall",description:"Review the rook ending plan",startsAt:new Date(Date.now()+8*86400000).toISOString(),repertoireByStudent:{[studentId]:"Rook endings"},idempotencyKey:randomUUID(),confirmed:true})).event.id as string;
+ const portal=await createScopedPortalAccess(call,page,{studentId,workplaceId,permissions:["calendar","event_rsvp"]});
+ await run("ccp_events_portal_invitations_create",{eventId,portalGrantId:portal.grantId,idempotencyKey:randomUUID(),confirmed:true});
+ const url=process.env.NEXT_PUBLIC_SUPABASE_URL!;
+ const admin=createClient(url,process.env.SUPABASE_SERVICE_ROLE_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ const signed=createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
+ expect((await signed.auth.signInWithPassword(SEED_TEACHER)).error).toBeNull();
+ const invoice=await nativeInvoiceFixture(admin,signed,{amounts:[9000],source:"period",currency:"ILS",name:detailNames.invoice,notes:"Synthetic reviewed teaching"});
+ await run("ccp_student_billing_assignments_create",{studentId,workplaceId,billingAccountId:invoice.scope.billingAccountId,effectiveFrom:"2042-06-01",effectiveTo:null,idempotencyKey:randomUUID(),confirmed:true});
+ return {studentId,lessonId,eventId,invoiceId:invoice.id,portalToken:portal.token};
+}
+function materializeReviewPath(path:string,fixture:ReviewFixture){
+ return path.replace(":studentId",fixture.studentId).replace(":lessonId",fixture.lessonId).replace(":eventId",fixture.eventId).replace(":invoiceId",fixture.invoiceId);
+}
+function headingForPath(path:string){
+ return path.includes(":studentId")?detailNames.student:path.includes(":lessonId")?detailNames.lesson:path.includes(":eventId")?detailNames.event:path.includes(":invoiceId")?detailNames.invoice:undefined;
+}
+test("visual review: actual populated workspaces and details",async({page,baseURL,request,browser},info)=>{
  test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
  guard(baseURL);test.setTimeout(1200000);
  let stage="sign-in";const issues:ReturnType<typeof diagnosticError>[]=[];page.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
  const rows:Evidence[]=[];
  try{
-  await signInAsTeacher(page);
+  const fixture=await provisionReviewDetails(page,request);
   for(const profile of profiles){
    await configure(page,profile);
    for(const route of routes){stage=profile.name+"-"+route;rows.push(await capture(page,info,stage,"/"+route,profile));}
    if(profile.name==="desktop-en-dark"){
-    for(const [name,path] of deep){stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,path,profile));}
+    for(const [name,path] of deep){stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,materializeReviewPath(path,fixture),profile,headingForPath(path)));}
    }else if(profile.name==="mobile-ru-dark"||profile.name==="mobile-375-he-light"){
-    for(const [name,path] of mobileDeep){stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,path,profile));}
+    for(const [name,path] of mobileDeep){stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,materializeReviewPath(path,fixture),profile,headingForPath(path)));}
    }
   }
+  await configure(page,profiles[0]);
+  stage="legacy-owned-student";rows.push(await capture(page,info,stage,"/students/10000000-0000-0000-0000-000000000001",profiles[0],"Emma"));
+  stage="legacy-owned-lesson";rows.push(await capture(page,info,stage,"/coaching/lessons/70000000-0000-0000-0000-000000000001",profiles[0],"Private chess lesson"));
+  await expect(page.getByText("Historical lesson, read-only.",{exact:true})).toBeVisible();
+  await expect(page.locator(".ls-actions a")).toHaveCount(0);
+  const guestContext=await browser.newContext({baseURL});
+  try{
+   const guest=await guestContext.newPage();guest.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
+   for(const profile of [profiles[0],profiles[2],profiles[3],profiles[5]]){
+    stage=profile.name+"-scoped-portal";
+    await guest.setViewportSize({width:profile.width,height:profile.height});
+    await guest.emulateMedia({colorScheme:profile.theme});
+    expect((await guest.request.post("/api/preferences/locale",{data:{locale:profile.locale}})).status()).toBe(200);
+    await guest.goto("/portal/"+fixture.portalToken);
+    await expect(guest.locator(".ccp-portal-frame h1")).toBeVisible();
+    await expect(guest.locator("#portal-calendar")).toBeVisible();
+    await expect(guest.locator("#portal-events")).toContainText(detailNames.event);
+    await expect(guest.locator("#portal-finance,#portal-notes")).toHaveCount(0);
+    const metrics=await guest.locator(".ccp-portal-frame main").evaluate(el=>({
+     words:((el as HTMLElement).innerText.match(/\S+/g)??[]).length,overflowPx:Math.max(0,document.documentElement.scrollWidth-innerWidth),
+     pageHeight:document.documentElement.scrollHeight,heading:el.querySelector("h1")?.textContent?.trim()??""
+    }));
+    const files=[stage+"-viewport.png",stage+"-full.png"];
+    await guest.screenshot({path:info.outputPath(files[0]),animations:"disabled"});await guest.screenshot({path:info.outputPath(files[1]),fullPage:true,animations:"disabled"});
+    rows.push({screen:stage,path:"/portal/:synthetic-token",ready:true,loading:false,viewport:profile.width+"x"+profile.height,...metrics,files});
+   }
+  }finally{await guestContext.close();}
  }finally{
   await report(info,rows,issues.length,{issues});
   const saved=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"en"}});
   expect(saved.ok()).toBeTruthy();
  }
- expect(rows.length).toBe(routes.length*profiles.length+deep.length+mobileDeep.length*2);
+ expect(rows.length).toBe(routes.length*profiles.length+deep.length+mobileDeep.length*2+6);
  expect(issues,"Uncaught browser errors during capture").toEqual([]);
 });
 isolatedTeacherTest("visual review: actual empty account",async({page,baseURL,isolatedTeacher},info)=>{
@@ -444,19 +509,19 @@ isolatedTeacherTest("visual review: mobile shared section menu is accessible and
 });
 
 
-test("visual review: bounded browser error reproduction",async({page,baseURL},info)=>{
+test("visual review: bounded browser error reproduction",async({page,baseURL,request},info)=>{
  test.skip(process.env.CCP_VISUAL_DIAGNOSTIC!=="1","Diagnostic-only hosted run");
  guard(baseURL);test.setTimeout(360000);
  let stage="sign-in";const issues:ReturnType<typeof diagnosticError>[]=[];
  page.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
  const rows:Evidence[]=[];
  try{
-  await signInAsTeacher(page);
+  const fixture=await provisionReviewDetails(page,request);
   for(const profile of [profiles[0],profiles[2],profiles[3]]){
    await configure(page,profile);
    for(const route of routes){stage=profile.name+"-"+route;rows.push(await capture(page,info,stage,"/"+route,profile));}
    for(const [name,path] of deep.filter(([name])=>["student-learning","student-overview","lesson-detail","events-new","account-preferences"].includes(name))){
-    stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,path,profile));
+    stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,materializeReviewPath(path,fixture),profile,headingForPath(path)));
    }
   }
  }finally{await report(info,rows,issues.length,{issues});}
