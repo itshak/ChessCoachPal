@@ -8,6 +8,11 @@ on:
       - "e2e/workspace-visual-review.spec.ts"
       - ".github/workflows/workspace-visual-review.yml"
   workflow_dispatch:
+    inputs:
+      diagnostic:
+        description: "Bounded synthetic browser error diagnosis (not full acceptance)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -66,8 +71,16 @@ jobs:
           npx --yes wait-on --timeout 60000 http://localhost:3000
       - run: npx playwright install --with-deps chromium webkit
       - name: Capture authenticated screens and fast navigation
-        run: npx playwright test e2e/workspace-visual-review.spec.ts --grep-invert "hosted public consent"
+        env:
+          CCP_VISUAL_DIAGNOSTIC: ${{ inputs.diagnostic && '1' || '0' }}
+        run: |
+          if [ "$CCP_VISUAL_DIAGNOSTIC" = "1" ]; then
+            npx playwright test e2e/workspace-visual-review.spec.ts --grep "bounded browser error reproduction"
+          else
+            npx playwright test e2e/workspace-visual-review.spec.ts --grep-invert "hosted public consent|bounded browser error reproduction"
+          fi
       - name: Capture hosted legal and auth modes (synthetic, no mail)
+        if: ${{ !inputs.diagnostic }}
         run: |
           CHESSCOACHPAL_DEPLOYMENT=hosted PORT=3002 npm run start &
           npx --yes wait-on --timeout 60000 http://localhost:3002/login
@@ -105,6 +118,7 @@ jobs:
             test-results/**/review-manifest.json
             test-results/**/immediate-navigation.json
             test-results/**/student-create-*.png
+            test-results/**/account-overflow-*.png
             test-results/**/student-create-interactions.json
             test-results/**/learner-latency.json
             test-results-hosted/**/*-viewport.png
