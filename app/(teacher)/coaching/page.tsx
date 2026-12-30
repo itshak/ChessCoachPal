@@ -1,7 +1,8 @@
 import {WorkspaceStart} from "@/components/ui/workspace-start";
 import {teacherRenderAuth,teacherRenderWorkplaceContext} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
-import {getTranslations} from "next-intl/server";
+import {getLocale,getTranslations} from "next-intl/server";
+import {calendarDateRangeLabel} from "@/lib/calendar-display";
 import Link from "next/link";
 import {getPolicy} from "@/lib/server/scheduling";
 import {teacherUnifiedLessonHistory} from "@/lib/server/unified-lesson-service";
@@ -53,6 +54,7 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   }
   const now=new Date();
   const today=toLocalDateString(now,context.workplaces.find(w=>w.id===selected)?.timezone??policy.timezone);
+  const initialRange=calendarDateRangeLabel(await getLocale(),addDays(today,-30),addDays(today,14));
   const initialHistory=await teacherUnifiedLessonHistory(db,user.id,{from:addDays(today,-30),to:addDays(today,14),workplaceId:selected,offset:0,limit:50},{teacherTimezone:policy.timezone}).then(historySnapshot).catch(()=>null);
   return <>
   <WorkspaceStart owner={user.id} scope={selected??"all"}
@@ -63,7 +65,7 @@ export default async function CoachingPage({searchParams}:{searchParams:Promise<
   <div className="ls-workspace">
     <h1 className="sr-only">{nav("lessons")}</h1>
     <WorkspaceViews label={nav("lessons")} moreLabel={nav("more")+" · "+nav("lessons")} views={[
-      {id:"lesson-history",label:history("timeline"),icon:"lessons",content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} initial={initialHistory} initialWorkplaces={context.workplaces} includeUpcoming/>},
+      {id:"lesson-history",label:history("timeline"),icon:"lessons",content:<UnifiedLessonHistoryPanel key={selected??"all"} initialWorkplaceId={selected} initialDate={today} initialRange={initialRange} initial={initialHistory} initialWorkplaces={context.workplaces} includeUpcoming/>},
       {id:"coaching-admin",secondary:true,label:v("management"),aliases:["manage-workplaces","manage-workplaces-heading","coaching-session-timeline","admin-workplaces","admin-students","admin-groups","admin-schedule","admin-sessions"],content:<ChessCoachWorkspace initialWorkplaceId={selected}/>},
       {id:"lesson-completion",icon:"progress",label:history("reviewAction"),content:<LessonCompletionPanel key={"completion:"+(selected??"all")} workplaceId={selected}/>},
       {id:"lesson-capture",icon:"journal",label:history("recordAction"),content:<LessonCapturePreviewPanel key={"capture:"+(selected??"all")} initialWorkplaceId={selected} initialWorkplaces={context.workplaces}/>},

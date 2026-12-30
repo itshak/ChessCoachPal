@@ -10,7 +10,6 @@ import {useLocale,useTranslations} from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import {calendarDateRangeLabel} from "@/lib/calendar-display";
 import { formatMoney } from "@/lib/billing";
 import { InvoiceStatusBadge } from "@/components/teacher/billing/BillingList";
 
@@ -19,6 +18,7 @@ export interface InvoiceListRow {
   billingAccountName: string;
   periodStart: string;
   periodEnd: string;
+  periodLabel:string;
   status: string;
   subtotalCents: number;
   /** Sum of recorded payments. */
@@ -174,7 +174,7 @@ export function InvoiceList({ invoices }: { invoices: InvoiceListRow[] }) {
               <div className="min-w-0">
                 <div className="font-medium [overflow-wrap:anywhere]"><bdi dir="auto">{inv.billingAccountName}</bdi></div>
                 <div className="text-xs text-muted">
-                  {calendarDateRangeLabel(locale,inv.periodStart,inv.periodEnd).full}
+                  {inv.periodLabel}
                 </div>
               </div>
               <div className="ccp-invoice-amount">

@@ -15,7 +15,8 @@ import {StudentStrength,StudentRating} from "@/components/teacher/StudentOvervie
 import {Disclosure} from "@/components/ui/disclosure";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
 import type { Metadata } from "next";
-import {getTranslations} from "next-intl/server";
+import {getLocale,getTranslations} from "next-intl/server";
+import {calendarDateRangeLabel} from "@/lib/calendar-display";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {LearnerReportPreviewPanel} from "@/components/teacher/LearnerReportPreviewPanel";
@@ -45,7 +46,7 @@ import {NativeCreditEditor} from "@/components/teacher/NativeTermsEditors";
 import { readDimensions } from "@/lib/server/skills";
 import { getPolicy } from "@/lib/server/scheduling";
 import {studentCurrentWorkplaces} from "@/lib/server/workplace-student-scope";
-import { oneToOne, toLocalDateString } from "@/lib/schedule";
+import { addDays,oneToOne, toLocalDateString } from "@/lib/schedule";
 import {StudentDirectory,directoryData} from "../StudentDirectory";
 import {NextStudentLesson} from "./NextStudentLesson";
 
@@ -152,6 +153,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
  <StudentLessonNotes key={id} studentId={id} timeZone={policy.timezone} notes={lessonNotes} progressNotes={journalProgressNotes} partial={lessonPartial} unavailable={lessonNoteRows===null||assessments===null}/>;
   });
   const today=toLocalDateString(new Date(),policy.timezone);
+  const initialHistoryRange=calendarDateRangeLabel(await getLocale(),addDays(today,-30),today);
   const directoryParams={show: rosterParams.show ?? (student.archived_at ? "archived" : undefined), q:query};
   const backQuery=new URLSearchParams();
   if(directoryParams.show==="archived")backQuery.set("show","archived");
@@ -209,7 +211,7 @@ export default async function StudentDetailPage({ params, searchParams }: { para
 
 </>},
 {id:"student-learning",label:nav("lessons"),icon:"lessons",content:<>
-<UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today}/>
+<UnifiedLessonHistoryPanel key={id} fixedStudentId={id} initialDate={today} initialRange={initialHistoryRange}/>
 </>},
 {id:"student-materials",label:t("materialsShort"),icon:"materials",content:<><MaterialHistoryPanel fixedStudentId={id}/><TrainingHomeworkPanel fixedStudentId={id}/></>},
 {id:"student-ratings",label:st("chessProfile"),icon:"ratings",aliases:["automatic-ratings"],content:<>

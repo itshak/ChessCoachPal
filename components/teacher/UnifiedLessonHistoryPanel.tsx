@@ -30,8 +30,8 @@ type HistoryQuery={from:string;to:string;workplaceId:string;offset:number};
 const classes="min-w-0 w-full max-w-full rounded-lg border border-border bg-surface px-3 py-2 min-h-11 text-base text-foreground";
 const warning="Booked minutes do not prove instruction. Evidenced interval minutes require reviewed instructor work, actual start and duration; recorded durations without start are reported separately.";
 
-export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,initialDate,includeUpcoming=false,initial=null,initialWorkplaces=[]}:{
- fixedStudentId?:string;initialWorkplaceId?:string|null;initialDate:string;includeUpcoming?:boolean;initial?:LessonHistoryInitial|null;initialWorkplaces?:Workplace[];
+export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,initialDate,initialRange,includeUpcoming=false,initial=null,initialWorkplaces=[]}:{
+ fixedStudentId?:string;initialWorkplaceId?:string|null;initialDate:string;initialRange:{short:string;full:string};includeUpcoming?:boolean;initial?:LessonHistoryInitial|null;initialWorkplaces?:Workplace[];
 }){
  const t=useTranslations("lessonHistory"),locale=useLocale(),common=useTranslations("common");
  const nav=useTranslations("nav");
@@ -124,7 +124,11 @@ export function UnifiedLessonHistoryPanel({fixedStudentId,initialWorkplaceId,ini
   if(!result||result.nextOffset===null||busy)return;
   setBusy(true);setError("");setRequested({...requested,offset:result.nextOffset});
  }
- const dateRange=isDateString(from)&&isDateString(to)&&from<=to?calendarDateRangeLabel(locale,from,to):{short:"—",full:"—"};
+ // Initial labels are serialized once by the server. Node and browser ICU
+ // formatRange implementations can differ in punctuation/spacing, including
+ // on the same locale and dates; recalculating during hydration is unsafe.
+ const originalRange=from===addDays(initialDate,-30)&&to===addDays(initialDate,includeUpcoming?14:0);
+ const dateRange=originalRange?initialRange:isDateString(from)&&isDateString(to)&&from<=to?calendarDateRangeLabel(locale,from,to):{short:"—",full:"—"};
  const emptyMessage=result?.total===0&&!query.trim()&&!statusFilter?t("emptyRange"):t("emptyLoadedMatches");
  const dates=<><Disclosure className="ccp-disclosure" label={<span className="ls-range" title={t("dateRange")}>
    <LibraryIcon name="lesson"/><span className="sr-only">{t("dateRange")}: {dateRange.full}</span>

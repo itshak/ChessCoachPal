@@ -137,7 +137,7 @@ export function NativeInvoiceDraftEditor({invoice,defaultStart="",defaultEnd="",
  <div className="flex flex-wrap gap-2"><ArkButton className={primary} disabled={a.busy||!account||!from||!to||from>to||Object.keys(selected).length+sources.length===0}>{t("saveDraft")}</ArkButton>{onCancel&&<ArkButton type="button" disabled={a.busy} onClick={onCancel}>{common("cancel")}</ArkButton>}</div></form></section>;
 }
 
-export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot;stripeConfigured:boolean}){
+export function NativeInvoiceDetail({initial,initialPeriodLabel,stripeConfigured}:{initial:Snapshot;initialPeriodLabel:string;stripeConfigured:boolean}){
  const t=useTranslations("nativeInvoice"),a=useAction(),confirm=useConfirm(),locale=useLocale(),common=useTranslations("common");
  const money=(minor:number,currency:string)=>formatMoney(minor,currency,locale);
  type CheckoutAttempt={sessionId:string;amountMinor:number;currency:string;state:string};
@@ -155,7 +155,7 @@ export function NativeInvoiceDetail({initial,stripeConfigured}:{initial:Snapshot
   await command("invoice.recordPayment",{...input,idempotencyKey:a.key("payment",input),confirmed:true});setNotice(t("saved"));await refresh();
  });}
  return <div data-invoice-record className="ccp-invoice-detail space-y-4"><section className={panel}>
- <header className="ccp-record-title"><div><h1 className="text-xl font-semibold"><bdi dir="auto">{snap.billingAccount?.displayName??common("unknown")}</bdi></h1><p className="text-sm text-muted">{calendarDateRangeLabel(locale,snap.periodStart,snap.periodEnd).full}</p></div><InvoiceStatusBadge status={snap.status} partiallyPaid={snap.balance.net_allocated>0&&!snap.balance.settled}/></header>
+ <header className="ccp-record-title"><div><h1 className="text-xl font-semibold"><bdi dir="auto">{snap.billingAccount?.displayName??common("unknown")}</bdi></h1><p className="text-sm text-muted">{snap.periodStart===initial.periodStart&&snap.periodEnd===initial.periodEnd?initialPeriodLabel:calendarDateRangeLabel(locale,snap.periodStart,snap.periodEnd).full}</p></div><InvoiceStatusBadge status={snap.status} partiallyPaid={snap.balance.net_allocated>0&&!snap.balance.settled}/></header>
  <div className="ccp-invoice-metrics">{[[t("posted"),snap.balance.net_due],[t("allocated"),snap.balance.net_allocated],[t("outstanding"),snap.balance.outstanding],[t("proposed"),snap.previewTotalMinor-snap.balance.net_due],[t("total"),snap.previewTotalMinor],[t("previewOutstanding"),snap.previewOutstandingMinor]].map(([label,n])=><div className="ccp-invoice-metric" key={label}><p className="text-sm text-muted">{label}</p><strong>{money(Number(n),snap.currency)}</strong></div>)}</div>
  {snap.notes&&<p className="whitespace-pre-wrap">{snap.notes}</p>}<ErrorNotice error={a.error}/>{notice&&<p role="status">{notice}</p>}
  {snap.items.map(x=><p key={x.lineId} className="ccp-invoice-line"><span>{x.description}</span><span>{money(x.netDue,snap.currency)}</span></p>)}

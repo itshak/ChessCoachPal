@@ -3,7 +3,8 @@ import {LibraryIcon} from "@/components/teacher/LibraryIcon";
 import {Disclosure} from "@/components/ui/disclosure";
 import {teacherRenderAuth} from "@/lib/server/teacher-render-context";
 import {WorkspaceViews} from "@/components/ui/workspace-views";
-import {getTranslations} from "next-intl/server";
+import {getLocale,getTranslations} from "next-intl/server";
+import {calendarDateRangeLabel} from "@/lib/calendar-display";
 import { getPolicy } from "@/lib/server/scheduling";
 import { toLocalDateString } from "@/lib/schedule";
 import {teacherInvoicesList} from "@/lib/server/teacher-billing-read-service";
@@ -35,16 +36,17 @@ export default async function BillingPage({
 
   if (!user) return null;
 
-  const [policy,{invoices,nextOffset},t,v,draft,billingList]=await Promise.all([
+  const [policy,{invoices,nextOffset},t,v,draft,billingList,locale]=await Promise.all([
     getPolicy(supabase,user.id),
     teacherInvoicesList(supabase,user.id,{offset,limit:50}),
-    getTranslations("billingPage"),getTranslations("workspaceViews"),getTranslations("nativeInvoice"),getTranslations("billingList"),
+    getTranslations("billingPage"),getTranslations("workspaceViews"),getTranslations("nativeInvoice"),getTranslations("billingList"),getLocale(),
   ]);
   const today = toLocalDateString(new Date(), policy.timezone);
   const period = defaultInvoicePeriod(today, policy.invoice_cadence);
 
   const rows=invoices.map(inv=>({
     id:inv.id,billingAccountName:inv.billingAccountName,periodStart:inv.periodStart,periodEnd:inv.periodEnd,
+    periodLabel:calendarDateRangeLabel(locale,inv.periodStart,inv.periodEnd).full,
     status:inv.status,subtotalCents:inv.balance.net_due,paidCents:inv.balance.net_allocated,currency:inv.currency,
     pendingMinor:inv.previewTotalMinor-inv.balance.net_due,settled:inv.balance.settled,
   }));
