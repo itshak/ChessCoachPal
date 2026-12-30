@@ -93,13 +93,14 @@ test("PARITY:PARITY-scoped-event-invitations require an explicit teacher grant a
   await expect(page.getByText("Your RSVP: Yes",{exact:true})).toBeVisible();
   await page.getByLabel("Party size").fill("1.5");
   await page.getByRole("button",{name:"Maybe",exact:true}).click();
-  await expect(page.getByRole("alert")).toHaveText("Enter a whole number from 1 to 99, or leave it empty.");
+  await expect(page.locator("#portal-events").getByRole("alert")).toHaveText("Enter a whole number from 1 to 99, or leave it empty.");
   await expect(page.getByRole("button",{name:"Yes",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.getByLabel("Party size").fill("2");
   const path="**/api/portal/*/events/"+eventId+"/rsvp";
   await page.route(path,route=>route.abort("failed"));
   await page.getByRole("button",{name:"Maybe",exact:true}).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator("#portal-events").getByRole("alert")).toBeVisible();
+  await expect(page.locator("#portal-events").getByRole("alert")).not.toHaveText("Enter a whole number from 1 to 99, or leave it empty.");
   await expect(page.getByText("Your RSVP: Yes",{exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"Yes",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.unroute(path);

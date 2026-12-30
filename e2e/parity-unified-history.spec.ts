@@ -118,7 +118,9 @@ test("PARITY:PARITY-unified-lessons-reconcile counts canonical teaching time onl
  await details.focus();
  await page.keyboard.press("Enter");
  await expect(details).toHaveAttribute("aria-expanded","true");
- await expect(item.locator(".ccp-ark-disclosure-content").getByText(/UTC/)).toBeVisible();
+ const zone=item.locator('.ccp-ark-disclosure-content bdi[title="UTC"]');
+ const offset=await page.evaluate(()=>new Intl.DateTimeFormat(document.documentElement.lang,{timeZone:"UTC",timeZoneName:"shortOffset",hour:"numeric"}).formatToParts(new Date()).find(p=>p.type==="timeZoneName")!.value);
+ await expect(zone).toHaveText(offset);await expect(zone).toBeVisible();
  await page.keyboard.press("Escape");
  await expect(details).toHaveAttribute("aria-expanded","false");
  await expect(details).toBeFocused();

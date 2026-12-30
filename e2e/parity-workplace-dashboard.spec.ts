@@ -131,9 +131,9 @@ test("PARITY: dashboard browser, HTTP and delegated MCP apply the same workplace
     expect((await call("ccp_workplace_context_get",{})).data.selectedWorkplaceId).toBeNull();
 
     for(const [locale,website,save,hint] of [
-      ["en","Business website","Save business settings","This does not publish anything to the guest portal."],
-      ["he","אתר העסק","שמירת הגדרות העסק","ואינו מתפרסם בפורטל האורחים."],
-      ["ru","Сайт преподавательской практики","Сохранить настройки практики","и не публикуется в гостевом портале."],
+      ["en","Business website","Save business settings","Stored privately in settings; not published to the guest portal."],
+      ["he","אתר העסק","שמירת הגדרות העסק","נשמר בהגדרות ואינו מתפרסם בפורטל האורחים."],
+      ["ru","Сайт преподавательской практики","Сохранить настройки практики","Хранится в настройках, не публикуется в гостевом портале."],
     ]){
       const updatedLocale=await call("ccp_teacher_profile_update",{preferredLocale:locale,confirmed:true});
       expect(updatedLocale.error).toBeUndefined();

@@ -71,6 +71,13 @@ async function capture(page:Page,info:TestInfo,screen:string,path:string,profile
  expect(url.pathname).toBe(new URL(path,page.url()).pathname);
  return {screen,path:path.replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/gi,":synthetic-id"),ready,loading:await page.locator(loaders).count()>0,viewport:profile.width+"x"+profile.height,...metrics,files};
 }
+/** Synthetic-only diagnostics: record current review stage and an allowlisted
+ * error signature, not URLs, identity, arbitrary React payload, or credentials. */
+function diagnosticError(error:Error,stage:string){
+ const reason=error.message.match(/ResizeObserver loop[^.]*|Minified React error #\d+|Load failed|AbortError|FetchEvent|cancelled|canceled|request was aborted|unhandled promise rejection|The operation was aborted|The Internet connection appears to be offline|access control checks|SyntaxError|ReferenceError|TypeError|InvalidStateError|SecurityError|hydration/i)?.[0]??error.name;
+ const frames=Array.from(error.stack?.matchAll(/[a-zA-Z0-9._-]+\.js:\d+:\d+/g)??[],m=>m[0]).slice(0,4);
+ return {stage,reason,frames};
+}
 async function report(info:TestInfo,rows:Evidence[],errors:number,extra:unknown={}){
  await mkdir(info.outputDir,{recursive:true});
  await writeFile(info.outputPath("review-manifest.json"),JSON.stringify({rows,pageErrors:errors,extra},null,2));
@@ -95,31 +102,31 @@ const mobileDeep=deep.filter(([name])=>["calendar-recurring","lessons-management
 test("visual review: actual populated workspaces and details",async({page,baseURL},info)=>{
  test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
  guard(baseURL);test.setTimeout(1200000);
- let errors=0;page.on("pageerror",()=>errors++);
+ let stage="sign-in";const issues:ReturnType<typeof diagnosticError>[]=[];page.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
  const rows:Evidence[]=[];
  try{
   await signInAsTeacher(page);
   for(const profile of profiles){
    await configure(page,profile);
-   for(const route of routes)rows.push(await capture(page,info,profile.name+"-"+route,"/"+route,profile));
+   for(const route of routes){stage=profile.name+"-"+route;rows.push(await capture(page,info,stage,"/"+route,profile));}
    if(profile.name==="desktop-en-dark"){
-    for(const [name,path] of deep)rows.push(await capture(page,info,profile.name+"-"+name,path,profile));
+    for(const [name,path] of deep){stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,path,profile));}
    }else if(profile.name==="mobile-ru-dark"||profile.name==="mobile-375-he-light"){
-    for(const [name,path] of mobileDeep)rows.push(await capture(page,info,profile.name+"-"+name,path,profile));
+    for(const [name,path] of mobileDeep){stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,path,profile));}
    }
   }
  }finally{
-  await report(info,rows,errors);
+  await report(info,rows,issues.length,{issues});
   const saved=await page.request.put("/api/auth/update-profile",{data:{preferredLocale:"en"}});
   expect(saved.ok()).toBeTruthy();
  }
  expect(rows.length).toBe(routes.length*profiles.length+deep.length+mobileDeep.length*2);
- expect(errors,"Uncaught browser errors during capture").toBe(0);
+ expect(issues,"Uncaught browser errors during capture").toEqual([]);
 });
 isolatedTeacherTest("visual review: actual empty account",async({page,baseURL,isolatedTeacher},info)=>{
  test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
  guard(baseURL);test.setTimeout(180000);
- let errors=0;page.on("pageerror",()=>errors++);
+ let stage="sign-in";const issues:ReturnType<typeof diagnosticError>[]=[];page.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
  const rows:Evidence[]=[];
  try{
   await page.goto("/login");
@@ -129,12 +136,13 @@ isolatedTeacherTest("visual review: actual empty account",async({page,baseURL,is
   await page.waitForURL("**/dashboard");
   for(const profile of [profiles[1],profiles[2],profiles[3]]){
    await configure(page,profile);
-   for(const route of ["dashboard","schedule","students","coaching","settings","learning"])
-    rows.push(await capture(page,info,"empty-"+profile.name+"-"+route,"/"+route,profile));
+   for(const route of ["dashboard","schedule","students","coaching","settings","learning"]){
+    stage="empty-"+profile.name+"-"+route;rows.push(await capture(page,info,stage,"/"+route,profile));
+   }
   }
- }finally{await report(info,rows,errors);}
+ }finally{await report(info,rows,issues.length,{issues});}
  expect(rows.length).toBe(18);
- expect(errors).toBe(0);
+ expect(issues).toEqual([]);
 });
 test("visual review: immediate Lessons and Settings navigation, without hover lead time",async({page,baseURL},info)=>{
  test.skip(process.env.CCP_VISUAL_REVIEW!=="1","Dedicated synthetic screenshot workflow");
@@ -433,4 +441,24 @@ isolatedTeacherTest("visual review: mobile shared section menu is accessible and
   return tab.left>=bounds.left-1&&tab.right<=bounds.right+1&&(tab.right<=control.left+1||tab.left>=control.right-1);
  })).toBe(true);
  await page.screenshot({path:info.outputPath("account-overflow-selected.png"),animations:"disabled"});
+});
+
+
+test("visual review: bounded browser error reproduction",async({page,baseURL},info)=>{
+ test.skip(process.env.CCP_VISUAL_DIAGNOSTIC!=="1","Diagnostic-only hosted run");
+ guard(baseURL);test.setTimeout(360000);
+ let stage="sign-in";const issues:ReturnType<typeof diagnosticError>[]=[];
+ page.on("pageerror",e=>issues.push(diagnosticError(e,stage)));
+ const rows:Evidence[]=[];
+ try{
+  await signInAsTeacher(page);
+  for(const profile of [profiles[0],profiles[2],profiles[3]]){
+   await configure(page,profile);
+   for(const route of routes){stage=profile.name+"-"+route;rows.push(await capture(page,info,stage,"/"+route,profile));}
+   for(const [name,path] of deep.filter(([name])=>["student-learning","student-overview","lesson-detail","events-new","account-preferences"].includes(name))){
+    stage=profile.name+"-"+name;rows.push(await capture(page,info,stage,path,profile));
+   }
+  }
+ }finally{await report(info,rows,issues.length,{issues});}
+ expect(issues,"Uncaught browser errors during bounded reproduction").toEqual([]);
 });

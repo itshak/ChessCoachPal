@@ -87,7 +87,7 @@ isolatedTeacherTest("PARITY:PARITY-events-list-create shares exact event summari
  await page.getByLabel("Title",{exact:true}).fill("Timezone browser "+randomUUID());
  for(const invalid of ["2027-03-26T02:30","2027-10-31T01:30"]){
   await start.fill(invalid);await page.getByRole("button",{name:"Create Event",exact:true}).click();
-  await expect(page.getByRole("alert")).toContainText("Choose a valid, unambiguous local time.");
+  await expect(page.locator("main#workspace-main form").getByRole("alert")).toContainText("Choose a valid, unambiguous local time.");
   await expect(page).toHaveURL(/\/events\/new/);
  }
  await start.fill("2045-01-25T14:30");
