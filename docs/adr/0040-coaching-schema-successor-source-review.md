@@ -1,6 +1,6 @@
 # ADR-0040: Review exact coaching schema successor baseline
 
-**Status: Proposed (approval-only permit; pending independent owner inspection and merge).** Date: 2026-12-06. This record documents the independent technical review and acceptance evidence for the exact coaching schema successor (`openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts`) under [ADR-0020](0020-review-exact-preproduction-schema-successors.md). This separate approval-only PR does **not** alter the active canonical baseline SQL, transition manifest, active schema freeze lock, or freeze guard script. Landing this PR requires independent owner inspection and merge; no deployment, production database access, live cutover, or external billing activation is authorized.
+**Status: Accepted and integrated in source (2026-12-07).** Date: 2026-12-06. This record documents the independent technical review and acceptance evidence for the exact coaching schema successor (`openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts`) under [ADR-0020](0020-review-exact-preproduction-schema-successors.md). This separate approval-only PR does **not** alter the active canonical baseline SQL, transition manifest, active schema freeze lock, or freeze guard script. Landing this PR requires independent owner inspection and merge; no deployment, production database access, live cutover, or external billing activation is authorized.
 
 ## Requirement and decision
 
@@ -122,7 +122,11 @@ The separate version-1 permit (`scripts/approved-schema-freeze-successor.json`) 
 
 - [x] Independent critical review, ACL hardening, ordering/lint/revenue-share fixes, and full hosted CI green on PR #290 (`23a7959`).
 - [x] Activation candidate PR [#292](https://github.com/itshak/ChessCoachPal/pull/292) prepared at `2e7c2a6` with unchanged lock and guard.
-- [ ] Independent owner inspection and merge of this ADR-0040 approval-only PR after its checks pass.
-- [ ] Merge updated `main` into PR #292 (preserving `ccda73f`, `2e7c2a6`, and the approval commit in ancestry — no squash/rebase), write the exact approved `scripts/schema-freeze-lock.json` bytes (`069a51a4...`), confirm all required protected CI checks pass green, and merge PR #292.
+- [x] Independent owner inspection and merge of this ADR-0040 approval-only PR after its checks pass (#293, `7a3b080`).
+- [x] Merge updated `main` into PR #292 (preserving `ccda73f`, `2e7c2a6`, and the approval commit in ancestry — no squash/rebase), write the exact approved `scripts/schema-freeze-lock.json` bytes (`069a51a4...`), confirm all required protected CI checks pass green, and merge PR #292.
 - [ ] Archive OpenSpec change `2026-12-01-mixed-mode-attendance-and-financial-contracts` only after PR #292 is merged and verified on `main`.
 - [ ] Separate real-client acceptance and expressly authorized live cutover gates remain outside this decision.
+
+## Source integration outcome
+
+The owner approved ADR-0040, #293 landed before the lock changed, and the exact lock was activated on #292. All nine hosted workflows passed on `d72f187`; main merged the identical tested tree as `b082d6a`. See [source acceptance](../../openspec/changes/2026-12-01-mixed-mode-attendance-and-financial-contracts/SOURCE_ACCEPTANCE.md). Earlier prospective descriptions in this ADR preserve the original review context; operational acceptance and OpenSpec reconciliation are not asserted complete.

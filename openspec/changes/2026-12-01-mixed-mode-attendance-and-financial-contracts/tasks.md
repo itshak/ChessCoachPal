@@ -1,4 +1,6 @@
-# Implementation tasks — all unchecked until evidence
+# Implementation tasks — source acceptance recorded separately
+
+See [SOURCE_ACCEPTANCE.md](SOURCE_ACCEPTANCE.md) for the exact merged source and completed automated verification. Detailed task/spec reconciliation and live operator gates are distinct.
 
 ## 0. Pinned review and approval
 
@@ -34,9 +36,10 @@
 
 ## 4. Exact acceptance and schema lock
 
-- [ ] Run strict canonical schema/guard tests, final inventory, pre1:final-cutover:audit, mcp:parity:strict, lint, typecheck, unit/integration, authenticated browser/MCP E2E, required exact-head CI/security/Compose/backup-restore; record run URLs and exact candidate SHA.
-- [ ] Independent review, exact candidate/manifest/checksum and successor lock. Separate numbered ADR and exact permit on protected base under ADR-0020; prior SQL/lock untouched on approval PR.
-- [ ] Integrate reviewed base, preserve accepted ancestry, run exact final required workflows; activate new lock and merge only on green required checks. Document source acceptance and update dependent specs/status. Do not archive this change on a draft or unverified run.
+- [x] Run strict canonical schema/guard tests, final inventory, pre1:final-cutover:audit, mcp:parity:strict, lint, typecheck, unit/integration, authenticated browser/MCP E2E, required exact-head CI/security/Compose/backup-restore; record run URLs and exact candidate SHA.
+- [x] Independent review, exact candidate/manifest/checksum and successor lock. Separate numbered ADR and exact permit on protected base under ADR-0020; prior SQL/lock untouched on approval PR.
+- [x] Integrate reviewed base, preserve accepted ancestry, run exact final required workflows; activate new lock and merge only on green required checks. Document source acceptance.
+- [ ] Reconcile dependent canonical specs/status and archive the source change, preserving executable evidence references. Do not archive on a draft or unverified run.
 
 ## 5. Separate live cutover (not authorized by proposal)
 
